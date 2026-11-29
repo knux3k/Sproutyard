@@ -113,7 +113,7 @@ Files are in `docs/decisions/`. Add a line here with every new record.
 | 0212 | Steam is an optional backend that loads the game's own steam_api library at run time (no SDK files) | accepted |
 | 0213 | Achievements, stats and cloud files behind interfaces, offline backend, three-way save-folder sync (`marionette-platform`) | accepted |
 | 0214 | Hosted sessions (host owns the world, guests connect), LAN discovery, received-message cap, `Transport::forget`, lobby invites | accepted |
-| 0215 | Leaderboards and rich presence behind interfaces, offline backend (`marionette-platform`) | accepted |
+| 0215 | Leaderboards and rich presence behind interfaces, offline backend (`marionette-platform`); Steam backend calls reviewed and approved by the owner | accepted |
 | 0220 | Real-time synth crate (lock-free commands, sample-accurate notes, generators, disk streaming), offline render with numeric checks, `audio-check` device run | accepted |
 | 0221 | Game-made sounds (`SoundBank`, `bank:<name>`), synth commands from game systems (`SynthOutbox`), `SoundPitch` and event `pitch`, `Player::frame` | accepted |
 | 0230 | Round worlds: `GravityWell` (summed point gravity), `SphereFluid`, `PlanetCharacter` with up from gravity, `MoveIntent` in core | accepted |
