@@ -13,17 +13,18 @@ check a feature there before building on it, and update its row when your work m
 
 | Line | Topic | Status |
 | --- | --- | --- |
-| 1 | Workspace, CI | Landed: fast check on pull requests, full suite on main, no merge queue on a personal repository (0260); code rules enforced: `unsafe` only in listed FFI files (0104, QuickJS copy reviewed), no `unwrap`/`expect`/`panic!` outside tests (0105). reference counts cloned with `Arc::clone` (0106). |
+| 1 | Workspace, CI | Landed: fast check on PRs, full suite on main, no merge queue on a personal repository (0260); code rules enforced: `unsafe` only in listed FFI files (0104, QuickJS copy reviewed), no `unwrap`/`expect`/`panic!` outside tests (0105). `Arc::clone` for reference counts (0106). |
 | 2 | Core | Landed: save games (0076), indexed edits (0270), parent and child transforms (0272). |
-| 3 | Renderer | Landed: opt-in looks (0063 to 0067), culling and level of detail (0080), cascades, environments, probes, ray tracing (0090 to 0093), mipmaps, alpha, particles, BC7, stereo (0280 to 0285); optimization pass (0102 to 0109, 0300 to 0304): realistic scene 6.45 ms vs Unity 13.4 windowed on an RTX 2080 (proofs/performance.md). |
+| 3 | Renderer | Landed: opt-in looks (0063-0067), culling, level of detail (0080), cascades, environments, probes, ray tracing (0090-0093), mipmaps, alpha, particles, BC7, stereo (0280-0285); optimization pass (0102-0109, 0300-0304): realistic scene 6.45 ms vs Unity 13.4 windowed on an RTX 2080 (proofs/performance.md); skinned game meshes (0185). |
 | 4 | Scripting | Landed: TypeScript (0022, 0271), job TypeScript from scenes and scripts (0070). |
 | 5 | Agent interface (CLI + MCP) | Landed: skills (0160), handoffs and claims (0161), a game's own Rust modules and cargo features (0062, 0290). |
-| 6 | Input, physics, audio, UI | Landed: joints (0310, 0311), windowed play (0170-0175), game-mesh colliders (0183), 3D sound and music (0075), world UI (0200, 0201), synth (0220). |
-| 7 | Providers | Landed (0019, 0045, 0046); live Qwen and Tripo calls made on the owner's PC. |
+| 6 | Input, physics, audio, UI | Landed: joints (0310, 0311), windowed play (0170-0175), game-mesh colliders (0183), 3D sound and music (0075), world UI (0200, 0201), synth (0220), game-made sounds (0221). |
+| 7 | Providers | Landed (0019, 0045, 0046); live Qwen and Tripo calls made. |
 | 8 | Assets (import, pool, generation) | Landed: owned library, Unity and Unreal importers, FBX conversion, prefabs (0027, 0029, 0040), generation (0045 to 0048), CC0 pool and search (0041). |
 | 9 | Six proof scenes | Landed (0050): six games under `games/` with stability modes. Gaps found: `docs/ai/PROOF-SCENES.md`. |
 | 10 | Later | OpenXR (0190), inspector (0130), co-op networking, achievements, cloud saves, Steam (0210 to 0213) landed; rest not started. |
 | - | Game packages | Landed (0140): Windows, Linux, Steam Deck, Steam Frame (ARM64). |
+| - | Public release | 0.1.0 ready, untagged (0141, 0142). |
 
 ## UNVERIFIED
 
@@ -34,8 +35,7 @@ check a feature there before building on it, and update its row when your work m
 - Networking and Steam (0210-0215): loopback and 127.0.0.1 UDP only; the Steam backend has
   never run against a Steam client (first check: `steam_check`, app id 480, owner login).
 - Synth and streamed audio (decision 0220): rendered and checked as numbers only; played through a real
-  device twice (64 and 128 voices clean on a 96-frame buffer, 256 and up miss deadlines; see
-  proofs/play.md); no one has listened; the device buffer size is not configurable yet. OGG streaming untested (WAV is).
+  device twice (proofs/play.md); no one has listened; the device buffer size is not configurable yet. OGG streaming untested (WAV is).
 - World-space UI (decisions 0200, 0201): checked offscreen on Mesa lavapipe and by CPU timing only;
   not on the RTX 2080, in a headset, with a TrueType font, or with hand-tracked touch.
 - Game handoffs (decision 0161): tested with two claims in one working tree; no game has
@@ -45,7 +45,7 @@ check a feature there before building on it, and update its row when your work m
   their documentation; one agent listed all 15 from the repository unprompted in the session that wrote them; no
   session has been watched choosing one for a task, and other agents reading `.agents/skills` is assumed from the open format.
 - Headsets (0190): only a simulated headset; never worn (SteamVR, hands, haptics, 90 Hz).
-- Game meshes, shaders, 0280-0285 renderer work (0180-0182): lavapipe only.
+- Game meshes, shaders, 0280-0285 renderer work and images (0180-0182, 0184): lavapipe only.
 - Opt-in looks (0063): checked offscreen on one desktop GPU (numbers in the decision);
   not on AMD or Intel GPUs.
 - Bloom, local light shadows, environment, glTF emissive (0064-0067): checked
