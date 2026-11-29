@@ -33,8 +33,7 @@ check a feature there before building on it, and update its row when your work m
   ran headless on generic ARM64 Linux (CI) only, not in the Steam runtime.
 - Starter (0150): made games not played by a person.
 - Networking and Steam (0210-0215): loopback and 127.0.0.1 UDP only; the Steam backend has
-  never run against a Steam client (first check: `steam_check`, app id 480, owner login);
-  its leaderboards, presence and invite calls passed the owner's unsafe review (0215).
+  never run against a Steam client (first check: `steam_check`, app id 480, owner login).
 - Synth and streamed audio (decision 0220): rendered and checked as numbers only; played through a real
   device twice (proofs/play.md); no one has listened; the device buffer size is not configurable yet. OGG streaming untested (WAV is).
 - World-space UI (decisions 0200, 0201): checked offscreen on Mesa lavapipe and by CPU timing only;
