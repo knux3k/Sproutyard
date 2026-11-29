@@ -65,6 +65,8 @@ Files are in `docs/decisions/`. Add a line here with every new record.
 | 0181 | Game shaders: WGSL `surface`/`vertex` hooks spliced into the PBR shader (`ShaderMaterial`, `GameShaders`, `.wgsl` files), blend options, game time, `primitive:grid` | accepted |
 | 0182 | Game shader option `// @no_fog`: fog distance times a composed constant, for sky domes and backdrops | accepted |
 | 0183 | Colliders from game meshes: `TriMesh`/`ConvexHull` accept `mesh:<name>`, wait for the mesh, rebuild when it is stored again; `main_with_args` | accepted |
+| 0184 | Images made in game code: `GameImages` resource, `game:<name>` images for sprites, UI, world quads and shader textures, rewritten in place each frame | accepted |
+| 0185 | Skinned game meshes: `GameMesh` joints and weights, `BulkDraw::palettes` per copy, drawn by the GPU skinning pass, with a skinned variant of every game shader | accepted |
 | 0080 | Frustum culling always on (pixel-identical, shadow casters kept); level of detail opt-in (`LevelOfDetail`, generated levels) | accepted |
 | 0081 | Render scale 0.5 to 2 with a clamped Catmull-Rom upscaler and sharpening (`RenderScale`), opt-in | accepted |
 | 0082 | Foveated rendering by skipping 2x2 quads outside an ellipse and filling them (`Foveation`), opt-in | accepted |
@@ -85,9 +87,12 @@ Files are in `docs/decisions/`. Add a line here with every new record.
 | 0109 | Sun shadow maps leave out casters whose shadow lands outside the views' frustums seen along the light | accepted |
 | 0110 | Bulk draw hooks get the frame's camera (`BulkDrawContext`: alpha, eye, forward) | accepted |
 | 0140 | Game packages per target with one command (`marionette package`); Linux held to the glibc 2.31 Steam runtime floor; Steam Frame = Linux ARM64 | accepted |
+| 0141 | First public release 0.1.0: prebuilt `marionette` for Windows x64 and Linux x64 (glibc 2.31, `dist`, with `net`), licenses and THIRD-PARTY.txt in each archive, draft GitHub release from a `v*` tag, human guides | accepted |
+| 0142 | Every commit scanned for secrets in CI (pinned gitleaks, `.gitleaks.toml` with Anthropic, DashScope and Tripo key formats), part of the CI gate | accepted |
 | 0130 | Scene editor view: crate `marionette-editor` (feature `editor`), overlay as UI draws, CPU picking, edits as operation calls with undo, offscreen `editor_view` | accepted |
 | 0150 | Game starter: a brief (or a prompt) and genre templates with an autopilot make a playable, tested game (`game_brief`, `game_make`, `marionette make`) | accepted |
 | 0151 | Game interview before making from a prompt: fixed questions with guesses (`game_interview`), answers folded into the brief and kept in `interview.json`; a bare prompt is refused unless the person declined | accepted |
+| 0152 | Starter counts (`pickup_count`, `enemy_count`), README and STATE.md state the real game, refresh refuses to erase a hand-edited CONFIG block (`overwrite_config`) | accepted |
 | 0160 | Task skills in `.claude/skills` that agents load by themselves; compiled in, installed into games (`skills_install`), readable through operations, checked by a test | accepted |
 | 0161 | Handoff files in every game project (`docs/ai`, `docs/decisions`), one file per claim and session; `handoff_status`, `handoff_claim` (refuses overlaps, reserves decision blocks), `handoff_note` | accepted |
 | 0162 | Proofs in one file per area under `docs/ai/proofs/`; `PROOFS.md` is the index | accepted |
@@ -97,6 +102,7 @@ Files are in `docs/decisions/`. Add a line here with every new record.
 | 0173 | Every windowed run measures frame pacing and input latency (`FrameStats`, `--frame-stats`) | accepted |
 | 0174 | Games control the cursor lock and closing the window (`WindowControl`); focus changes are the input `window:Focus` | accepted |
 | 0175 | Screen UI clips to a rectangle (`UiClip`, cut on the CPU, clicks too); the mouse wheel is the input `axis:MouseWheel` | accepted |
+| 0176 | Games change the running scene: `SceneChange { path }`, honoured by `Sim::step` after the tick (headless and windowed alike), tick, RNG and event log kept | accepted |
 | 0190 | Headsets through OpenXR: poses enter as recorded input, gameplay in `marionette-xr`, the runtime in `marionette-openxr` (Vulkan through wgpu-hal, one swapchain per eye) | accepted |
 | 0191 | An XR rig rides a character body (`XrCharacter`): stick and room-scale steps become a `MoveIntent`, turns about the body's up, the rig follows the body after physics (`XrSystems` to order game systems); flat controllers read `MoveIntent` | accepted |
 | 0200 | World-space UI: one entity per panel, distance-field quads through a generic `QuadDrawHooks`, optional crate `marionette-ui3d` (feature `ui3d`), no shipped font | accepted |
@@ -109,6 +115,7 @@ Files are in `docs/decisions/`. Add a line here with every new record.
 | 0214 | Hosted sessions (host owns the world, guests connect), LAN discovery, received-message cap, `Transport::forget`, lobby invites | accepted |
 | 0215 | Leaderboards and rich presence behind interfaces, offline backend (`marionette-platform`) | accepted |
 | 0220 | Real-time synth crate (lock-free commands, sample-accurate notes, generators, disk streaming), offline render with numeric checks, `audio-check` device run | accepted |
+| 0221 | Game-made sounds (`SoundBank`, `bank:<name>`), synth commands from game systems (`SynthOutbox`), `SoundPitch` and event `pitch`, `Player::frame` | accepted |
 | 0230 | Round worlds: `GravityWell` (summed point gravity), `SphereFluid`, `PlanetCharacter` with up from gravity, `MoveIntent` in core | accepted |
 | 0231 | Navigation on round, changing worlds: cube-sphere cell grid per `NavSurface`, ground probing, `NavObstacle` stamps, crate `marionette-nav` | accepted |
 | 0232 | Many agents: capped search queue, shared goal searches, weighted A*, galloping smoothing, parallel steering, `Jobs::map_chunks_heavy` | accepted |
@@ -123,6 +130,8 @@ Files are in `docs/decisions/`. Add a line here with every new record.
 | 0283 | Opt-in BC7 model textures (`TextureCompression`): ISPC encoder, every mip level, bounded per-user disk cache; RGBA8 where BC is missing | accepted |
 | 0284 | Realistic render benchmark (`perf_realistic_scene`): 18M triangles, 257 materials, 99 2K textures, 3,200 movers; same scene buildable in Unity (`tools/unity-bench`) | accepted |
 | 0285 | Single-pass stereo: both eyes in one multiview pass, shader multiview forms made from the normal sources, a pass per eye where not covered | accepted |
+| 0286 | Camera shots during play: `Shots` requests (pose, size), read back without waiting or kept as `shot:<name>` screen images; drawn after the frame's views in one call, no screen UI; bounded at 8 | accepted |
+| 0287 | `ScreenUiCutoff`: screen UI under a layer is neither drawn nor clicked while on (photo modes, cutscenes) | accepted |
 | 0290 | Physics, audio, animation and XR are cargo features of `marionette-agent`; the factory module moves to `examples/factory` with its benchmark, budgets and stability modes | accepted |
 | 0300 | Mesh instances prepared on up to 8 scoped threads, chunk results merged in draw order; 0109 receiver test only for casters outside the views | accepted |
 | 0301 | Mesh triangles put in vertex cache order at load (meshoptimizer, `lod` feature): same triangles, 12 percent less main pass GPU time | accepted |
@@ -132,6 +141,7 @@ Files are in `docs/decisions/`. Add a line here with every new record.
 | 0310 | Full physics stays on Rapier behind our own components: `Joint` (fixed, ball, hinge, slider, rope, spring; limits, motors), `CollisionLayers`, `ContinuousCollision`, `ExternalForce`, `ExternalImpulse` | accepted |
 | 0311 | Game-owned physics bodies keyed by the game (`add_body`, `body_state`, ...) in the scene's Rapier world; `overlap`, `shape_cast`, `raycast_all` with layer masks, sorted results; `observe_overlap`, `observe_shape_cast` | accepted |
 | 0312 | `CharacterPlaced`: game code places a character body for a while (Unity's controller switched off); each step moves the body to its `Transform`, no walking or gravity | accepted |
+| 0320 | `Hidden` component: the renderer skips the entity's model, sprite, particles and lights until it is taken off; physics and scripts untouched | accepted |
 | 0271 | Scripts pass component values directly instead of JSON text (`convert`: read plans, `patch`, text path as fallback and reference); turns skip unused work; script budgets | accepted |
 | 0272 | Parent and child transforms: `ChildOf` (local placement, `Transform` stays world), placed at load and before and after physics, cycles refused, `entity_attach` | accepted |
 | 0273 | Tests that pin what a value means (job operators against the interpreter, normal and metallic-roughness textures on pixels, grab reach, physics behaviour); normal maps were inverted and are fixed | accepted |

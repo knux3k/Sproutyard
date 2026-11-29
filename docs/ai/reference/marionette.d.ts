@@ -609,6 +609,9 @@ type Held = {
   };
 };
 
+/** Put on an entity to stop drawing it without removing it: its model, sprite, particles and lights are skipped until the component is taken off again (decision 0320). Physics, scripts and children are untouched; a child is hidden only if it has its own `Hidden`. */
+type Hidden = Record<string, never>;
+
 /** Turns input on for a scene: the action map file, relative to the scene file. */
 type InputConfig = {
   action_map: string;
@@ -1056,6 +1059,17 @@ type SaveFormat = {
   version: number;
 };
 
+/** A game's request to replace the running scene with another scene file (decision 0176): a title screen's Continue, Load or New game. The simulation honours it after the tick that set it, in headless and windowed runs alike, keeping the tick count, RNG and event log. A relative path resolves against the current [`SceneDir`]. Not saved with the scene beyond the tick it is set in, since the change empties it. */
+type SceneChange = {
+  path: string;
+};
+
+/** Hides screen UI under a layer (decision 0287): with `on`, screen nodes whose `layer` is below `min_layer` are neither drawn nor clicked. A photo mode hides the game's interface while its own overlay (a higher layer) stays; nodes on world canvases are not affected. */
+type ScreenUiCutoff = {
+  min_layer: number;
+  on: boolean;
+};
+
 /** Runs a TypeScript file every tick. `path` is relative to the scene file. The module must export `function update(self: Entity): void` (see the generated `marionette.d.ts`). */
 type Script = {
   path: string;
@@ -1120,6 +1134,11 @@ type SkyLight = {
     g: number;
     r: number;
   };
+};
+
+/** Playback rate of the `AudioSource` on the same entity (1 = as recorded, 2 = an octave up), multiplied with any Doppler shift. Changed every tick, a looping sound follows it. */
+type SoundPitch = {
+  rate: number;
 };
 
 /** 3D settings for the `AudioSource` on the same entity. */
@@ -1475,6 +1494,7 @@ interface Components {
   GravityWell: GravityWell;
   GravityZone: GravityZone;
   Held: Held;
+  Hidden: Hidden;
   JobData: JobData;
   JobDraw: JobDraw;
   JobSchedule: JobSchedule;
@@ -1502,6 +1522,7 @@ interface Components {
   ScriptState: ScriptState;
   ScriptTimers: ScriptTimers;
   ShaderMaterial: ShaderMaterial;
+  SoundPitch: SoundPitch;
   SoundSpatial: SoundSpatial;
   SphereFluid: SphereFluid;
   SpotLight: SpotLight;
@@ -1543,6 +1564,8 @@ interface Resources {
   RayTracing: RayTracing;
   RenderScale: RenderScale;
   SaveFormat: SaveFormat;
+  SceneChange: SceneChange;
+  ScreenUiCutoff: ScreenUiCutoff;
   ShadowCascades: ShadowCascades;
   Shadows: Shadows;
   SkyLight: SkyLight;

@@ -103,11 +103,26 @@ Decision 0180. In a module (or any code with `&mut World`):
 4. Change it by calling `set` again with the same name (same sizes: written in place);
    `remove` frees it. Meshes are not saved: rebuild them from your own state on load.
 
+## Show an image made in code
+
+Decision 0184. Store RGBA8 pixels (sRGB, row 0 at the top, `nearest` for pixel art) with
+`GameImages::set_in(world, "screen", GameImage { .. })?`, then name it `game:screen` in a
+`Sprite`, `UiImage`, world quad or `ShaderMaterial::textures`. Each frame, rewrite the pixels
+with `update("screen", |px| ..)`: same size, same GPU texture, nothing allocated.
+
 ## Give a model a game shader
 
 Read [SHADERS.md](SHADERS.md) (decision 0181): write `fn surface` / `fn vertex` in WGSL (a
 `.wgsl` file next to the scene, or `GameShaders::set_in` from Rust) and add
 `ShaderMaterial { shader, params, textures }` to the entity.
+
+## Take a picture from a game camera (decision 0286)
+
+Insert `marionette_core::shots::Shots` and call `ask(ShotRequest { .. })` with a pose, field of
+view and size (0 by 0: the screen's). An empty `image` reads the picture back: drain `take_done()` on later ticks
+(RGBA8 sRGB rows; save it off the main thread). `image: "cam"` draws a live camera screen that a
+`UiImage` or `Sprite` shows as `shot:cam`; ask again each time it should change. Never let
+`done` change hashed state. Tests: `marionette_render::shots::take_now` on an offscreen renderer.
 
 ## Add a game mode, example or proof scene
 

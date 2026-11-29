@@ -33,9 +33,10 @@ Proof commands are in [PROOFS.md](PROOFS.md).
 | Opaque lit scenes: PBR, shadows, sky, HDR, bloom, fog (0063 to 0067, 0090 to 0092) | usable | Reference images, pixel tests of material textures (0273), one desktop GPU offscreen | AMD and Intel GPUs; a real game's content |
 | Mipmaps, anisotropy, cut-out and see-through materials, particles, BC7 textures, one-pass stereo (0280 to 0285) | slice | Tests on lavapipe only | A hardware GPU; a game's content; one-pass stereo in the OpenXR runtime |
 | Culling, level of detail, render scale, foveation (0080 to 0082) | usable | Budgets and stability on one desktop GPU | A headset |
+| Camera shots during play: read-back photos and live camera screens (0286) | slice | GPU tests on a software adapter (`tests/shots.rs`); the window and OpenXR loops call the same steps | A window or headset run taking photos; timing at 4K |
 | Ray tracing (0093) | slice | Lavapipe and one desktop GPU; skinned models not traced | A scene that needs it, on more than one GPU |
 | Skeletal animation (0028, 0074) | slice | Numeric pose tests on a generated puppet | A real rigged character on a hardware GPU |
-| Game meshes and shaders (0180, 0181) | slice | Lavapipe only | A hardware GPU and a game using them |
+| Game meshes (skinned too), images and shaders (0180, 0181, 0184, 0185) | slice | Lavapipe only | A hardware GPU and a game using them |
 | Sprites and screen UI | usable | 2D proof games | A game with a large interface; text input |
 | World-space UI (0200-0202) | slice | Offscreen only | A headset, a TrueType font, touch |
 
@@ -47,6 +48,7 @@ Proof commands are in [PROOFS.md](PROOFS.md).
 | Input, windowed play (0170 to 0173) | usable | Checked on a real screen | Gamepads on hardware, Linux and macOS screens |
 | Audio: files, 3D sound, music layers (0075) | slice | Numbers tested; never listened to | A person listening on speakers and a headset |
 | Synth and streamed audio (0220) | slice | Rendered to numbers; one device run | Listening; OGG |
+| Game-made sounds and synth from game systems (0221) | slice | Unit tests (bank, outbox, pitch in the log, conversion); used by a large factory game's port | A device run with a bank; listening |
 | Headsets through OpenXR, hands, grab, riding a character on round worlds (0190, 0191) | slice | Simulated headset and scripted poses only | A worn headset at 90 Hz |
 | Networking, Steam (0210 to 0215) | slice | Loopback and 127.0.0.1 UDP: lockstep and hosted sessions, LAN beacon; offline leaderboards and presence | Two machines; a Steam client |
 

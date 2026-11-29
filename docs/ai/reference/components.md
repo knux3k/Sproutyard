@@ -298,6 +298,15 @@ Rust type: `marionette_xr::Held`.
 | `offset_rotation` | object {w, x, y, z} | yes | Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). |
 | `offset_translation` | object {x, y, z} | yes | The object's pose relative to the grip. |
 
+### `Hidden`
+
+Put on an entity to stop drawing it without removing it: its model, sprite, particles and lights are skipped until the component is taken off again (decision 0320). Physics, scripts and children are untouched; a child is hidden only if it has its own `Hidden`.
+
+Rust type: `marionette_core::spatial::Hidden`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+
 ### `JobData`
 
 Named typed arrays that job functions read and write in place (decision 0070). Names are unique per entity. Saved with the scene and part of the state hash; keep arrays to what the game needs (every element is written in snapshots).
@@ -631,6 +640,16 @@ Rust type: `marionette_core::shader::ShaderMaterial`.
 | `params` | array of number | yes | Up to 16 numbers, read in the shader as `game.params[i / 4][i % 4]`; missing ones are zero. |
 | `shader` | string | yes | A name stored in `GameShaders`, or a `.wgsl` file relative to the scene file. |
 | `textures` | array of string | yes | Up to 4 images (PNG paths relative to the scene file, or `builtin:` images), bound as `tex0` to `tex3`; missing ones are white. |
+
+### `SoundPitch`
+
+Playback rate of the `AudioSource` on the same entity (1 = as recorded, 2 = an octave up), multiplied with any Doppler shift. Changed every tick, a looping sound follows it.
+
+Rust type: `marionette_audio::SoundPitch`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `rate` | number | yes |  |
 
 ### `SoundSpatial`
 
@@ -1076,6 +1095,27 @@ Rust type: `marionette_save::SaveFormat`.
 | `game` | string | yes | Game id written in every save; a save of another game is refused on load. |
 | `migrations` | string | yes | Data migrations file (JSON, relative to the scene folder); empty for none. |
 | `version` | integer | yes | Save version, starting at 1. Raise it when saved data changes shape and add a migration step from the old version. |
+
+### `SceneChange`
+
+A game's request to replace the running scene with another scene file (decision 0176): a title screen's Continue, Load or New game. The simulation honours it after the tick that set it, in headless and windowed runs alike, keeping the tick count, RNG and event log. A relative path resolves against the current [`SceneDir`]. Not saved with the scene beyond the tick it is set in, since the change empties it.
+
+Rust type: `marionette_core::module::SceneChange`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `path` | string | yes |  |
+
+### `ScreenUiCutoff`
+
+Hides screen UI under a layer (decision 0287): with `on`, screen nodes whose `layer` is below `min_layer` are neither drawn nor clicked. A photo mode hides the game's interface while its own overlay (a higher layer) stays; nodes on world canvases are not affected.
+
+Rust type: `marionette_core::ui::ScreenUiCutoff`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `min_layer` | integer | yes |  |
+| `on` | boolean | yes |  |
 
 ### `ShadowCascades`
 
