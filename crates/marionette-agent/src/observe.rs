@@ -30,6 +30,13 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op("observe_entity", "All components of one entity.", false, entity),
         op(
+            "observe_text",
+            "Lay out one screen `UiText` as the renderer does: lines (text and width), measured size, \
+             whether it overflows its node, characters no font has (decision 0521).",
+            false,
+            text,
+        ),
+        op(
             "observe_screenshot",
             "Render the world from a camera with no window and save a PNG; returns its path (not the pixels).",
             false,
@@ -375,6 +382,140 @@ fn entity(agent: &mut Agent, input: EntityInput) -> Result<EntityOutput, Errors>
             name: e.name.clone(),
             components: e.components.clone().into_iter().collect(),
         })
+    })
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct TextInput {
+    #[serde(flatten)]
+    pub target: WorldTarget,
+    /// Entity with `UiNode` and `UiText`.
+    pub id: u64,
+}
+
+/// Lines shown at most; `line_count` gives the full number.
+const TEXT_LINES_SHOWN: usize = 40;
+/// Characters shown per line at most.
+const TEXT_LINE_CHARS: usize = 120;
+
+#[derive(Serialize, JsonSchema)]
+pub struct TextLineOutput {
+    pub text: String,
+    /// Pixels.
+    pub width: f32,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct TextOutput {
+    pub tick: u64,
+    pub id: u64,
+    /// `bitmap` for the 5x7 font, else the font chain as written (decision 0521).
+    pub font: String,
+    pub line_count: usize,
+    /// The first lines (long lines shortened).
+    pub lines: Vec<TextLineOutput>,
+    /// Size the text needs, in pixels.
+    pub width: f32,
+    pub height: f32,
+    /// The node's size, in pixels.
+    pub node_width: f32,
+    pub node_height: f32,
+    /// The text needs more room than its node has: it is drawn past the node's edges.
+    pub overflow: bool,
+    /// Characters drawn as a box because no font in the chain has them.
+    pub missing: u32,
+    /// Fonts that could not be read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub font_errors: Vec<String>,
+}
+
+fn text(agent: &mut Agent, input: TextInput) -> Result<TextOutput, Errors> {
+    use marionette_render::assets::text::{Align, Fonts, TextParams};
+    use marionette_render::extract::UiLook;
+    with_world(agent, &input.target, |agent, sim, scene| {
+        let base = agent
+            .resolve(scene)?
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default();
+        let frame = extract(&sim.world);
+        let no_text = || {
+            Errors::from(
+                Diagnostic::error(codes::NO_ENTITY, format!("no screen text on entity {}", input.id))
+                    .entity(input.id)
+                    .fix("pass an entity with UiNode and UiText that is not on a world canvas"),
+            )
+        };
+        let draw = frame.ui.iter().find(|u| u.entity == input.id).ok_or_else(no_text)?;
+        let (node_width, node_height) = (draw.node.size.x, draw.node.size.y);
+        let mut out = TextOutput {
+            tick: sim.tick(),
+            id: input.id,
+            font: String::new(),
+            line_count: 0,
+            lines: Vec::new(),
+            width: 0.0,
+            height: 0.0,
+            node_width,
+            node_height,
+            overflow: false,
+            missing: 0,
+            font_errors: Vec::new(),
+        };
+        let shown = |t: &str| t.chars().take(TEXT_LINE_CHARS).collect::<String>();
+        match &draw.look {
+            UiLook::Text { text, size, .. } => {
+                use marionette_render::assets::font::{CELL_H, CELL_W};
+                let advance = size * CELL_W as f32 / CELL_H as f32;
+                out.font = "bitmap".into();
+                for line in text.split('\n') {
+                    let width = line.chars().count() as f32 * advance;
+                    out.width = out.width.max(width);
+                    out.line_count += 1;
+                    if out.lines.len() < TEXT_LINES_SHOWN {
+                        out.lines.push(TextLineOutput { text: shown(line), width });
+                    }
+                }
+                out.height = out.line_count as f32 * size;
+                out.overflow = out.width > node_width || out.height > node_height;
+            }
+            UiLook::FontText { text, size, style, .. } => {
+                let mut fonts = Fonts::new();
+                let chain = fonts.chain(&style.font, "", &base);
+                let params = TextParams {
+                    size: *size,
+                    width: node_width,
+                    wrap: style.wrap,
+                    align: match style.align {
+                        marionette_core::ui::TextAlign::Left => Align::Left,
+                        marionette_core::ui::TextAlign::Center => Align::Center,
+                        marionette_core::ui::TextAlign::Right => Align::Right,
+                    },
+                    line_height: style.line_height,
+                };
+                let layout = fonts.layout(text, &chain, &params);
+                let chars: Vec<char> = text.chars().collect();
+                out.font = style.font.clone();
+                out.line_count = layout.lines.len();
+                out.lines = layout
+                    .lines
+                    .iter()
+                    .take(TEXT_LINES_SHOWN)
+                    .map(|l| TextLineOutput {
+                        text: shown(&chars[l.start..l.end].iter().collect::<String>()),
+                        width: l.width,
+                    })
+                    .collect();
+                out.width = layout.width;
+                out.height = layout.height;
+                // Half a pixel of slack: widths are sums of fractional advances.
+                out.overflow = layout.width > node_width + 0.5 || layout.height > node_height + 0.5;
+                out.missing = layout.missing;
+                out.font_errors = fonts.errors;
+            }
+            _ => return Err(no_text()),
+        }
+        Ok(out)
     })
 }
 

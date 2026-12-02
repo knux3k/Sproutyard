@@ -518,3 +518,45 @@ fn ops_brief_is_small_and_filters_by_group() {
         "{names:?}"
     );
 }
+
+/// `observe_text` lays out screen text as the renderer does (decision 0521), without a GPU.
+#[test]
+fn observe_text_reports_lines_and_overflow() {
+    let root = init_project("observe-text");
+    let white = json!({ "r": 1, "g": 1, "b": 1, "a": 1 });
+    let clear = json!({ "r": 0, "g": 0, "b": 0, "a": 0 });
+    let node = |w: f64, h: f64| json!({ "anchor": "TopLeft", "offset": { "x": 0, "y": 0 }, "size": { "x": w, "y": h }, "layer": 0 });
+    let (ok, v) = cli(&root, &[], "scene_create", &json!({ "scene": SCENE }));
+    assert!(ok, "{v}");
+    let text = "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs.";
+    let style = json!({ "font": "builtin:sans", "align": "Left", "wrap": true, "line_height": 1.0,
+        "outline": { "width": 0, "color": clear }, "shadow": { "offset": { "x": 0, "y": 0 }, "color": clear } });
+    let mut ids = Vec::new();
+    for (h, styled) in [(200.0, true), (20.0, true), (20.0, false)] {
+        let mut components = json!({ "UiNode": node(120.0, h), "UiText": { "text": text, "size": 16, "color": white } });
+        if styled {
+            components["UiTextStyle"] = style.clone();
+        }
+        let (ok, v) = cli(&root, &[], "entity_create", &json!({ "scene": SCENE, "components": components }));
+        assert!(ok, "{v}");
+        ids.push(v["result"]["id"].as_u64().unwrap());
+    }
+    let observe = |id: u64| {
+        let (ok, v) = cli(&root, &[], "observe_text", &json!({ "scene": SCENE, "id": id }));
+        assert!(ok, "{v}");
+        v["result"].clone()
+    };
+    let fits = observe(ids[0]);
+    let lines: Vec<&str> = fits["lines"].as_array().unwrap().iter().map(|l| l["text"].as_str().unwrap()).collect();
+    assert_eq!(
+        lines,
+        ["The quick", "brown fox", "jumps over the", "lazy dog. Pack", "my box with", "five dozen", "liquor jugs."]
+    );
+    assert_eq!(fits["overflow"], false);
+    assert_eq!(fits["missing"], 0);
+    assert_eq!(observe(ids[1])["overflow"], true);
+    let bitmap = observe(ids[2]);
+    assert_eq!(bitmap["font"], "bitmap");
+    assert_eq!(bitmap["line_count"], 1);
+    assert_eq!(bitmap["overflow"], true);
+}

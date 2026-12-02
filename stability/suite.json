@@ -196,6 +196,15 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-ui-fonts",
+      "description": "Screen text in real fonts (decision 0521): sizes, wrapping, alignment, outline, shadow, fallback.",
+      "kind": "render",
+      "scene": "examples/ui-fonts.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "animation",
       "description": "Skeletal animation: glTF clips on the fixed tick, scripted clip blending, GPU skinning and blend shapes, rendered every tick.",
       "kind": "render",

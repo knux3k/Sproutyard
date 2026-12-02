@@ -5,7 +5,7 @@
 //! Two sources: a TrueType/OpenType file given by the game (`UiFontConfig`), or the small
 //! built-in 5x7 font the 2D UI already uses (capitals only), so the engine ships no extra font.
 
-use marionette_assets::Image;
+use crate::Image;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -59,7 +59,7 @@ impl FontData {
 
     /// The built-in font, drawn from the 2D UI's bitmap font.
     pub fn builtin() -> Self {
-        use marionette_assets::font::{CELL_H, CELL_W, atlas, cell};
+        use crate::font::{CELL_H, CELL_W, atlas, cell};
         const SCALE: u32 = 8;
         const SPREAD: u32 = 8;
         let src = atlas();
@@ -214,7 +214,7 @@ fn pack(bakes: Vec<Bake>, spread: u32, line_height: f32, ascent: f32) -> FontDat
         srgb: false,
     });
     let key = format!("sdf-{key}");
-    marionette_assets::generated::put(&key, Arc::clone(&atlas));
+    crate::generated::put(&key, Arc::clone(&atlas));
     FontData {
         glyphs,
         line_height,

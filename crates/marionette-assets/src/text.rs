@@ -1,0 +1,744 @@
+//! Text from TrueType and OpenType fonts (decision 0520): glyphs baked on demand into one
+//! distance-field atlas, kerning, fallback between fonts, wrapping and alignment.
+//!
+//! Ownership: [`Fonts`] owns everything on the heap: the font bytes (borrowed from the binary
+//! for the two embedded fonts), the parsed outlines, the glyph table and the atlas pixels. A
+//! layout call borrows `Fonts` mutably (it may bake new glyphs) and returns a plain
+//! [`TextLayout`] the caller owns; nothing in it points back into `Fonts`.
+//!
+//! The atlas is one channel, [`ATLAS_WIDTH`] wide, and grows in height by doubling up to
+//! [`ATLAS_MAX_HEIGHT`] (2 MB at most). Glyphs are baked a block of 128 code points at a time,
+//! the first time any character of the block is drawn in that font. A character no font in the
+//! chain has, or one that no longer fits in a full atlas, is drawn as a box.
+
+use crate::sdf::sdf_from_coverage;
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+/// Pixels per em glyphs are baked at. Text at any size samples the same bake.
+pub const BAKE_PX: f32 = 48.0;
+/// Baked pixels of distance on each side of an outline: the field reaches 0 or 1 this far
+/// out, which bounds outlines to `SPREAD / BAKE_PX` em.
+pub const SPREAD: u32 = 8;
+pub const ATLAS_WIDTH: u32 = 1024;
+pub const ATLAS_MAX_HEIGHT: u32 = 2048;
+const ATLAS_FIRST_HEIGHT: u32 = 256;
+/// Fonts one [`Fonts`] loads at most; later names fall back to the rest of their chain.
+pub const MAX_FACES: usize = 16;
+/// Kerning pairs remembered per font before the memory is cleared.
+const KERN_CACHE_LIMIT: usize = 16_384;
+/// Code points per baked block.
+const BLOCK_SHIFT: u32 = 7;
+/// Load errors kept for reporting.
+const ERROR_LIMIT: usize = 32;
+
+pub const BUILTIN_SANS: &str = "builtin:sans";
+pub const BUILTIN_MONO: &str = "builtin:mono";
+static SANS: &[u8] = include_bytes!("../fonts/sans.otf");
+static MONO: &[u8] = include_bytes!("../fonts/mono.ttf");
+/// Copyright and licence of the embedded fonts; packaged games carry it in their licences.
+pub const FONT_LICENSE: &str = include_str!("../fonts/LICENSE-fonts.txt");
+
+/// Horizontal placement of each line inside the node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Align {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
+/// How to lay out one text.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TextParams {
+    /// Pixels per em.
+    pub size: f32,
+    /// The node's width: lines align inside it, and wrap at it when `wrap` is set. Zero or
+    /// less aligns inside the widest line and never wraps.
+    pub width: f32,
+    pub wrap: bool,
+    pub align: Align,
+    /// Multiple of the first font's own line spacing; zero or less means 1.
+    pub line_height: f32,
+}
+
+/// One glyph quad of a layout, in pixels from the text's top-left corner (y down), and its
+/// rectangle in the atlas in texels (`[x0, y0, x1, y1]`, y down). Texels rather than 0..1
+/// because the atlas may grow taller after the layout was made.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlacedGlyph {
+    pub rect: [f32; 4],
+    pub texels: [f32; 4],
+}
+
+/// One line of a layout: characters `start..end` of the text (counted in chars, trailing
+/// spaces left out) and the line's width in pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Line {
+    pub start: usize,
+    pub end: usize,
+    pub width: f32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TextLayout {
+    pub glyphs: Vec<PlacedGlyph>,
+    pub lines: Vec<Line>,
+    /// Width of the widest line and height of all lines, in pixels: what the text needs.
+    pub width: f32,
+    pub height: f32,
+    /// Distance from the top of a line to its baseline, in pixels.
+    pub ascent: f32,
+    /// Characters drawn as a box because no font in the chain has them.
+    pub missing: u32,
+}
+
+/// Index of a loaded font in its [`Fonts`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FaceId(u8);
+
+/// Where a baked glyph sits: `rect` in em relative to the pen on the baseline (x right,
+/// y up: `[x0, y_bottom, x1, y_top]`), `texels` in the atlas (`[x, y, w, h]`, y down).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct GlyphQuad {
+    rect: [f32; 4],
+    texels: [u32; 4],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Glyph {
+    /// Advance in em.
+    advance: f32,
+    /// Glyph id in its font, for kerning.
+    index: u16,
+    /// None for glyphs with no ink (space).
+    quad: Option<GlyphQuad>,
+}
+
+struct Face {
+    /// The font file. Borrowed for the embedded fonts, owned for files.
+    bytes: Cow<'static, [u8]>,
+    raster: fontdue::Font,
+    /// Line metrics in em: ascent above the baseline, descent below it (negative), gap.
+    ascent: f32,
+    descent: f32,
+    line_gap: f32,
+    units_per_em: f32,
+    /// Whether the font has a `kern` table or GPOS `kern` feature at all.
+    kerned: bool,
+    /// Kerning in em per glyph pair already looked up (zero included), bounded.
+    kern: HashMap<(u16, u16), f32>,
+}
+
+impl Face {
+    fn new(bytes: Cow<'static, [u8]>) -> Result<Self, String> {
+        let raster = fontdue::Font::from_bytes(&*bytes, fontdue::FontSettings::default())
+            .map_err(|e| format!("cannot read font: {e}"))?;
+        let lm = raster
+            .horizontal_line_metrics(1.0)
+            .ok_or("font has no horizontal line metrics")?;
+        let face = ttf_parser::Face::parse(&bytes, 0).map_err(|e| format!("cannot read font: {e}"))?;
+        let units_per_em = f32::from(face.units_per_em().max(1));
+        let tables = face.tables();
+        let kerned = tables.kern.is_some()
+            || tables
+                .gpos
+                .is_some_and(|g| g.features.into_iter().any(|f| f.tag == ttf_parser::Tag::from_bytes(b"kern")));
+        Ok(Self {
+            ascent: lm.ascent,
+            descent: lm.descent,
+            line_gap: lm.line_gap,
+            units_per_em,
+            kerned,
+            kern: HashMap::new(),
+            raster,
+            bytes,
+        })
+    }
+
+    /// Kerning between two glyphs, in em.
+    fn kerning(&mut self, left: u16, right: u16) -> f32 {
+        if !self.kerned {
+            return 0.0;
+        }
+        if let Some(k) = self.kern.get(&(left, right)) {
+            return *k;
+        }
+        // Parsing the table directory again is a few microseconds and happens once per new
+        // pair; keeping a parsed face would tie its lifetime to `bytes`.
+        let units = ttf_parser::Face::parse(&self.bytes, 0)
+            .ok()
+            .and_then(|f| kern_units(&f, ttf_parser::GlyphId(left), ttf_parser::GlyphId(right)))
+            .unwrap_or(0);
+        let k = f32::from(units) / self.units_per_em;
+        if self.kern.len() >= KERN_CACHE_LIMIT {
+            self.kern.clear();
+        }
+        self.kern.insert((left, right), k);
+        k
+    }
+}
+
+/// Pair kerning in font units: the GPOS `kern` feature's pair adjustments (what modern fonts
+/// carry), else the old `kern` table.
+fn kern_units(face: &ttf_parser::Face, left: ttf_parser::GlyphId, right: ttf_parser::GlyphId) -> Option<i16> {
+    use ttf_parser::gpos::{PairAdjustment, PositioningSubtable};
+    let tables = face.tables();
+    if let Some(gpos) = tables.gpos {
+        let kern_tag = ttf_parser::Tag::from_bytes(b"kern");
+        // Each lookup adds its first subtable that holds the pair.
+        let mut total: Option<i16> = None;
+        for feature in gpos.features.into_iter().filter(|f| f.tag == kern_tag) {
+            for index in feature.lookup_indices {
+                let Some(lookup) = gpos.lookups.get(index) else {
+                    continue;
+                };
+                for sub in lookup.subtables.into_iter::<PositioningSubtable>() {
+                    let PositioningSubtable::Pair(pair) = sub else {
+                        continue;
+                    };
+                    // A subtable applies when it holds the pair; otherwise the next one is tried.
+                    let found = match pair {
+                        PairAdjustment::Format1 { coverage, sets } => {
+                            let Some(i) = coverage.get(left) else {
+                                continue;
+                            };
+                            sets.get(i).and_then(|set| set.get(right))
+                        }
+                        PairAdjustment::Format2 {
+                            coverage,
+                            classes,
+                            matrix,
+                        } => {
+                            if !coverage.contains(left) {
+                                continue;
+                            }
+                            matrix.get((classes.0.get(left), classes.1.get(right)))
+                        }
+                    };
+                    if let Some((first, _)) = found {
+                        total = Some(total.unwrap_or(0).saturating_add(first.x_advance));
+                        break;
+                    }
+                }
+            }
+        }
+        return total;
+    }
+    tables
+        .kern?
+        .subtables
+        .into_iter()
+        .filter(|s| s.horizontal && !s.variable)
+        .find_map(|s| s.glyphs_kerning(left, right))
+}
+
+/// The atlas image: one byte per texel (distance, 128 on the outline).
+#[derive(Debug, Clone)]
+pub struct GlyphAtlas {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+    /// Bumped on every change, so a GPU copy knows when to upload again.
+    pub version: u64,
+    /// Shelf packer: next free spot and the current row's height.
+    x: u32,
+    y: u32,
+    row: u32,
+    /// Set once a glyph did not fit even at the largest height.
+    pub full: bool,
+}
+
+impl GlyphAtlas {
+    fn new() -> Self {
+        Self {
+            width: ATLAS_WIDTH,
+            height: ATLAS_FIRST_HEIGHT,
+            pixels: vec![0; (ATLAS_WIDTH * ATLAS_FIRST_HEIGHT) as usize],
+            version: 1,
+            x: 1,
+            y: 1,
+            row: 0,
+            full: false,
+        }
+    }
+
+    /// Copies a `w` x `h` field in and returns where it went, growing the atlas when needed.
+    fn insert(&mut self, field: &[u8], w: u32, h: u32) -> Option<(u32, u32)> {
+        if w + 2 > self.width {
+            return None;
+        }
+        if self.x + w + 1 > self.width {
+            self.x = 1;
+            self.y += self.row + 1;
+            self.row = 0;
+        }
+        while self.y + h + 1 > self.height {
+            if self.height >= ATLAS_MAX_HEIGHT {
+                self.full = true;
+                return None;
+            }
+            // The width is fixed, so growing only appends rows: placed glyphs keep their texels.
+            self.height *= 2;
+            self.pixels.resize((self.width * self.height) as usize, 0);
+        }
+        let (px, py) = (self.x, self.y);
+        for row in 0..h {
+            let dst = ((py + row) * self.width + px) as usize;
+            let src = (row * w) as usize;
+            self.pixels[dst..dst + w as usize].copy_from_slice(&field[src..src + w as usize]);
+        }
+        self.x += w + 1;
+        self.row = self.row.max(h);
+        self.version += 1;
+        Some((px, py))
+    }
+}
+
+/// Loaded fonts and their shared glyph atlas.
+pub struct Fonts {
+    faces: Vec<Face>,
+    /// Font name as written in the scene to its face; None when it failed to load.
+    names: HashMap<String, Option<FaceId>>,
+    glyphs: HashMap<(FaceId, char), Glyph>,
+    blocks: HashSet<(FaceId, u32)>,
+    pub atlas: GlyphAtlas,
+    /// Drawn for characters no font in the chain has.
+    tofu: Glyph,
+    /// Why fonts failed to load (bounded); the renderer reports them once.
+    pub errors: Vec<String>,
+}
+
+impl Default for Fonts {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Fonts {
+    pub fn new() -> Self {
+        let mut atlas = GlyphAtlas::new();
+        let tofu = bake_tofu(&mut atlas);
+        Self {
+            faces: Vec::new(),
+            names: HashMap::new(),
+            glyphs: HashMap::new(),
+            blocks: HashSet::new(),
+            atlas,
+            tofu,
+            errors: Vec::new(),
+        }
+    }
+
+    /// The font named `name` (`builtin:sans`, `builtin:mono`, or a file relative to
+    /// `base_dir`), loaded on first use. None when it cannot be read; the reason goes to
+    /// [`Fonts::errors`] once.
+    pub fn face(&mut self, name: &str, base_dir: &Path) -> Option<FaceId> {
+        let name = name.trim();
+        if let Some(found) = self.names.get(name) {
+            return *found;
+        }
+        let loaded = if self.faces.len() >= MAX_FACES {
+            Err(format!("more than {MAX_FACES} fonts"))
+        } else {
+            let bytes = match name {
+                BUILTIN_SANS => Ok(Cow::Borrowed(SANS)),
+                BUILTIN_MONO => Ok(Cow::Borrowed(MONO)),
+                _ => std::fs::read(base_dir.join(name))
+                    .map(Cow::Owned)
+                    .map_err(|e| format!("cannot read {name}: {e}")),
+            };
+            bytes.and_then(Face::new)
+        };
+        let id = match loaded {
+            Ok(face) => {
+                let id = FaceId(self.faces.len() as u8);
+                self.faces.push(face);
+                Some(id)
+            }
+            Err(e) => {
+                if self.errors.len() < ERROR_LIMIT {
+                    self.errors.push(format!("font {name}: {e}"));
+                }
+                None
+            }
+        };
+        self.names.insert(name.to_string(), id);
+        id
+    }
+
+    /// The chain of fonts for a style: each comma-separated name of `font` that loads, then
+    /// `default` (the scene's `UiFontDefault`), then `builtin:sans`, without repeats.
+    pub fn chain(&mut self, font: &str, default: &str, base_dir: &Path) -> Vec<FaceId> {
+        let mut out = Vec::with_capacity(3);
+        for name in font.split(',').chain(default.split(',')).chain([BUILTIN_SANS]) {
+            if name.trim().is_empty() {
+                continue;
+            }
+            if let Some(id) = self.face(name, base_dir)
+                && !out.contains(&id)
+            {
+                out.push(id);
+            }
+        }
+        out
+    }
+
+    fn glyph(&mut self, face: FaceId, c: char) -> Option<Glyph> {
+        if let Some(g) = self.glyphs.get(&(face, c)) {
+            return Some(*g);
+        }
+        let block = (c as u32) >> BLOCK_SHIFT;
+        if self.blocks.insert((face, block)) {
+            self.bake_block(face, block);
+            return self.glyphs.get(&(face, c)).copied();
+        }
+        None
+    }
+
+    fn bake_block(&mut self, id: FaceId, block: u32) {
+        let Some(face) = self.faces.get(id.0 as usize) else {
+            return;
+        };
+        let first = block << BLOCK_SHIFT;
+        for code in first..first + (1 << BLOCK_SHIFT) {
+            let Some(c) = char::from_u32(code) else {
+                continue;
+            };
+            if c.is_control() {
+                continue;
+            }
+            let index = face.raster.lookup_glyph_index(c);
+            if index == 0 {
+                continue;
+            }
+            let (m, bitmap) = face.raster.rasterize_indexed(index, BAKE_PX);
+            let advance = m.advance_width / BAKE_PX;
+            let quad = if m.width == 0 || m.height == 0 {
+                None
+            } else {
+                let (w, h) = (m.width as u32 + 2 * SPREAD, m.height as u32 + 2 * SPREAD);
+                let mut cov = vec![0u8; (w * h) as usize];
+                for y in 0..m.height {
+                    let dst = (y + SPREAD as usize) * w as usize + SPREAD as usize;
+                    cov[dst..dst + m.width].copy_from_slice(&bitmap[y * m.width..(y + 1) * m.width]);
+                }
+                let field = sdf_from_coverage(&cov, w as usize, h as usize, SPREAD as f32);
+                let Some((x, y)) = self.atlas.insert(&field, w, h) else {
+                    // Full: leave the glyph out, so the next font or the box draws it.
+                    continue;
+                };
+                let (x0, y0) = (
+                    (m.xmin as f32 - SPREAD as f32) / BAKE_PX,
+                    (m.ymin as f32 - SPREAD as f32) / BAKE_PX,
+                );
+                Some(GlyphQuad {
+                    rect: [x0, y0, x0 + w as f32 / BAKE_PX, y0 + h as f32 / BAKE_PX],
+                    texels: [x, y, w, h],
+                })
+            };
+            self.glyphs.insert((id, c), Glyph { advance, index, quad });
+        }
+    }
+
+    /// Lays out `text` with the fonts of `chain` (first font sets the line spacing).
+    pub fn layout(&mut self, text: &str, chain: &[FaceId], p: &TextParams) -> TextLayout {
+        let mut out = TextLayout::default();
+        let Some(primary) = chain.first().and_then(|id| self.faces.get(id.0 as usize)) else {
+            return out;
+        };
+        let size = p.size.max(0.0);
+        let spacing = if p.line_height > 0.0 { p.line_height } else { 1.0 };
+        let line_advance = (primary.ascent - primary.descent + primary.line_gap) * size * spacing;
+        let ascent = primary.ascent * size;
+        let wrap_at = if p.wrap && p.width > 0.0 { p.width } else { f32::INFINITY };
+
+        // 1. Characters to glyphs, with kerning folded into the advance before each glyph.
+        let mut items: Vec<Item> = Vec::with_capacity(text.len());
+        let mut prev: Option<(FaceId, u16)> = None;
+        for c in text.chars() {
+            let (face, glyph) = match c {
+                '\n' => (None, NEWLINE),
+                '\t' => {
+                    let space = chain.iter().find_map(|f| self.glyph(*f, ' ').map(|g| (*f, g)));
+                    let advance = space.map_or(0.25, |(_, g)| g.advance) * 4.0;
+                    (space.map(|(f, _)| f), Glyph { advance, index: 0, quad: None })
+                }
+                c if c.is_control() => (None, Glyph { advance: 0.0, index: 0, quad: None }),
+                c => match chain.iter().find_map(|f| self.glyph(*f, c).map(|g| (*f, g))) {
+                    Some((f, g)) => (Some(f), g),
+                    None => {
+                        out.missing += 1;
+                        (None, self.tofu)
+                    }
+                },
+            };
+            let kern = match (prev, face) {
+                (Some((pf, pi)), Some(f)) if pf == f && glyph.index != 0 => {
+                    self.faces[f.0 as usize].kerning(pi, glyph.index) * size
+                }
+                _ => 0.0,
+            };
+            prev = face.filter(|_| glyph.index != 0).map(|f| (f, glyph.index));
+            items.push(Item {
+                c,
+                glyph,
+                kern,
+                advance: glyph.advance * size,
+            });
+        }
+
+        // 2. Lines: greedy, breaking after runs of spaces; a word wider than the line breaks
+        // between characters. Spaces at a wrap are dropped; kerning never spans a line start.
+        let mut i = 0;
+        let mut start = 0;
+        let mut width = 0.0f32;
+        // First character after the last run of spaces on this line: where it may break.
+        let mut last_break: Option<usize> = None;
+        while i < items.len() {
+            let it = &items[i];
+            if it.c == '\n' {
+                out.lines.push(line(&items, start, i));
+                i += 1;
+                start = i;
+                width = 0.0;
+                last_break = None;
+                continue;
+            }
+            let space = it.c == ' ' || it.c == '\t';
+            let step = if i == start { it.advance } else { it.kern + it.advance };
+            if !space && i > start && width + step > wrap_at {
+                let next = last_break.filter(|b| *b > start).unwrap_or(i);
+                out.lines.push(line(&items, start, next));
+                start = next;
+                i = next;
+                width = 0.0;
+                last_break = None;
+                continue;
+            }
+            if space {
+                last_break = Some(i + 1);
+            }
+            width += step;
+            i += 1;
+        }
+        out.lines.push(line(&items, start, items.len()));
+
+        // 3. Glyph quads, each line aligned inside the node (or the widest line).
+        out.width = out.lines.iter().fold(0.0f32, |m, l| m.max(l.width));
+        out.height = line_advance * out.lines.len() as f32;
+        out.ascent = ascent;
+        let frame = if p.width > 0.0 { p.width } else { out.width };
+        for (k, line) in out.lines.iter().enumerate() {
+            let shift = match p.align {
+                Align::Left => 0.0,
+                Align::Center => (frame - line.width) * 0.5,
+                Align::Right => frame - line.width,
+            };
+            // Whole pixels for the line start and baseline keep glyph edges steady.
+            let mut pen = shift.round();
+            let baseline = (ascent + line_advance * k as f32).round();
+            for (j, it) in items[line.start..line.end].iter().enumerate() {
+                if j > 0 {
+                    pen += it.kern;
+                }
+                if let Some(q) = it.glyph.quad {
+                    out.glyphs.push(PlacedGlyph {
+                        rect: [
+                            pen + q.rect[0] * size,
+                            baseline - q.rect[3] * size,
+                            pen + q.rect[2] * size,
+                            baseline - q.rect[1] * size,
+                        ],
+                        texels: [
+                            q.texels[0] as f32,
+                            q.texels[1] as f32,
+                            (q.texels[0] + q.texels[2]) as f32,
+                            (q.texels[1] + q.texels[3]) as f32,
+                        ],
+                    });
+                }
+                pen += it.advance;
+            }
+        }
+        out
+    }
+}
+
+struct Item {
+    c: char,
+    glyph: Glyph,
+    /// Kerning with the previous character, in pixels (applied only inside a line).
+    kern: f32,
+    advance: f32,
+}
+
+const NEWLINE: Glyph = Glyph {
+    advance: 0.0,
+    index: 0,
+    quad: None,
+};
+
+/// The line of characters `start..end`, trailing spaces left out.
+fn line(items: &[Item], start: usize, mut end: usize) -> Line {
+    while end > start && (items[end - 1].c == ' ' || items[end - 1].c == '\t') {
+        end -= 1;
+    }
+    let width = items[start..end]
+        .iter()
+        .enumerate()
+        .map(|(j, it)| if j == 0 { it.advance } else { it.kern + it.advance })
+        .sum();
+    Line { start, end, width }
+}
+
+/// The box drawn for missing characters: an outlined rectangle 0.5 em wide and 0.7 em tall.
+fn bake_tofu(atlas: &mut GlyphAtlas) -> Glyph {
+    let (bw, bh) = ((0.5 * BAKE_PX) as u32, (0.7 * BAKE_PX) as u32);
+    let stroke = (0.06 * BAKE_PX).round() as u32;
+    let (w, h) = (bw + 2 * SPREAD, bh + 2 * SPREAD);
+    let mut cov = vec![0u8; (w * h) as usize];
+    for y in 0..bh {
+        for x in 0..bw {
+            if x < stroke || y < stroke || x >= bw - stroke || y >= bh - stroke {
+                cov[((y + SPREAD) * w + x + SPREAD) as usize] = 255;
+            }
+        }
+    }
+    let field = sdf_from_coverage(&cov, w as usize, h as usize, SPREAD as f32);
+    let x0 = 0.05 - SPREAD as f32 / BAKE_PX;
+    let y0 = -(SPREAD as f32) / BAKE_PX;
+    let quad = atlas.insert(&field, w, h).map(|(x, y)| GlyphQuad {
+        rect: [x0, y0, x0 + w as f32 / BAKE_PX, y0 + h as f32 / BAKE_PX],
+        texels: [x, y, w, h],
+    });
+    Glyph {
+        advance: 0.6,
+        index: 0,
+        quad,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn params(size: f32, width: f32, wrap: bool, align: Align) -> TextParams {
+        TextParams {
+            size,
+            width,
+            wrap,
+            align,
+            line_height: 1.0,
+        }
+    }
+
+    fn texts(text: &str, l: &TextLayout) -> Vec<String> {
+        let chars: Vec<char> = text.chars().collect();
+        l.lines.iter().map(|ln| chars[ln.start..ln.end].iter().collect()).collect()
+    }
+
+    fn sans() -> (Fonts, Vec<FaceId>) {
+        let mut fonts = Fonts::new();
+        let chain = fonts.chain("", "", Path::new("."));
+        (fonts, chain)
+    }
+
+    #[test]
+    fn wrapped_paragraphs_break_at_pinned_words() {
+        let (mut fonts, chain) = sans();
+        let t = "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs.";
+        let l = fonts.layout(t, &chain, &params(16.0, 120.0, true, Align::Left));
+        assert_eq!(
+            texts(t, &l),
+            ["The quick", "brown fox", "jumps over the", "lazy dog. Pack", "my box with", "five dozen", "liquor jugs."]
+        );
+        assert!(l.lines.iter().all(|ln| ln.width <= 120.0));
+        let l = fonts.layout(t, &chain, &params(16.0, 200.0, true, Align::Left));
+        assert_eq!(
+            texts(t, &l),
+            ["The quick brown fox", "jumps over the lazy dog.", "Pack my box with five", "dozen liquor jugs."]
+        );
+        // Forced breaks stay; without wrap nothing else breaks; a long word breaks inside.
+        let l = fonts.layout("one\ntwo three", &chain, &params(16.0, 40.0, false, Align::Left));
+        assert_eq!(texts("one\ntwo three", &l), ["one", "two three"]);
+        let l = fonts.layout("abcdefghijkl", &chain, &params(16.0, 40.0, true, Align::Left));
+        assert!(l.lines.len() > 1 && l.lines.iter().all(|ln| ln.width <= 40.0));
+        assert_eq!(texts("abcdefghijkl", &l).concat(), "abcdefghijkl");
+    }
+
+    #[test]
+    fn lines_align_inside_the_node_and_the_size_is_measured() {
+        let (mut fonts, chain) = sans();
+        let t = "short\na longer line";
+        let left = fonts.layout(t, &chain, &params(20.0, 300.0, false, Align::Left));
+        let right = fonts.layout(t, &chain, &params(20.0, 300.0, false, Align::Right));
+        let center = fonts.layout(t, &chain, &params(20.0, 300.0, false, Align::Center));
+        assert_eq!(left.lines, right.lines);
+        assert_eq!(left.height, 2.0 * left.height / 2.0);
+        assert!(left.width > 100.0 && left.width < 300.0);
+        // The first glyph of the first line: shifted by the free space (rounded to a pixel).
+        let free = 300.0 - left.lines[0].width;
+        let dx = right.glyphs[0].rect[0] - left.glyphs[0].rect[0];
+        assert!((dx - free).abs() <= 1.0, "{dx} vs {free}");
+        let dc = center.glyphs[0].rect[0] - left.glyphs[0].rect[0];
+        assert!((dc - free / 2.0).abs() <= 1.0, "{dc} vs {free}");
+        // Line spacing scales the height.
+        let double = fonts.layout(t, &chain, &TextParams { line_height: 2.0, ..params(20.0, 300.0, false, Align::Left) });
+        assert!((double.height - 2.0 * left.height).abs() < 1e-3);
+    }
+
+    #[test]
+    fn lower_case_accents_greek_and_cyrillic_are_drawn() {
+        let (mut fonts, chain) = sans();
+        let t = "abc xyz ÀÉÎõüç ŁŻŠ αβγ ΔΩ Жизнь щёлк";
+        let l = fonts.layout(t, &chain, &params(24.0, 0.0, false, Align::Left));
+        assert_eq!(l.missing, 0);
+        assert_eq!(l.glyphs.len(), t.chars().filter(|c| *c != ' ').count());
+        let mut fonts = Fonts::new();
+        let mono = fonts.chain(BUILTIN_MONO, "", Path::new("."));
+        assert_eq!(fonts.layout(t, &mono, &params(24.0, 0.0, false, Align::Left)).missing, 0);
+    }
+
+    #[test]
+    fn a_missing_glyph_falls_back_to_the_next_font_then_a_box() {
+        let mut fonts = Fonts::new();
+        // U+037F is in the sans font only; U+6F22 in neither.
+        let only_mono = [fonts.face(BUILTIN_MONO, Path::new(".")).into_iter().collect::<Vec<_>>()].concat();
+        let p = params(24.0, 0.0, false, Align::Left);
+        assert_eq!(fonts.layout("a\u{37F}", &only_mono, &p).missing, 1);
+        let chain = fonts.chain(BUILTIN_MONO, "", Path::new("."));
+        assert_eq!(chain.len(), 2);
+        let l = fonts.layout("a\u{37F}\u{6F22}", &chain, &p);
+        assert_eq!(l.missing, 1);
+        // The box is drawn, so every character has a quad.
+        assert_eq!(l.glyphs.len(), 3);
+        // A font that cannot be read is reported once and skipped.
+        let chain = fonts.chain("no-such-font.ttf", "", Path::new("."));
+        assert_eq!(chain.len(), 1);
+        fonts.chain("no-such-font.ttf", "", Path::new("."));
+        assert_eq!(fonts.errors.len(), 1);
+    }
+
+    #[test]
+    fn kerning_tightens_pairs() {
+        let (mut fonts, chain) = sans();
+        let p = params(48.0, 0.0, false, Align::Left);
+        let pair = fonts.layout("AV", &chain, &p).width;
+        let apart = fonts.layout("A", &chain, &p).width + fonts.layout("V", &chain, &p).width;
+        assert!(pair < apart - 1.0, "{pair} vs {apart}");
+    }
+
+    #[test]
+    fn the_atlas_stays_bounded() {
+        let (mut fonts, chain) = sans();
+        let mut all = String::new();
+        for c in (0x20u32..0x2600).filter_map(char::from_u32) {
+            all.push(c);
+        }
+        fonts.layout(&all, &chain, &params(12.0, 0.0, false, Align::Left));
+        assert!(fonts.atlas.height <= ATLAS_MAX_HEIGHT);
+        assert_eq!(fonts.atlas.pixels.len(), (fonts.atlas.width * fonts.atlas.height) as usize);
+    }
+}
