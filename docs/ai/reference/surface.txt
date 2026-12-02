@@ -705,6 +705,18 @@ op achievements_check out.achievements: array of string
 op achievements_check out.stat_driven: integer
 op achievements_check out.stats: array of string
 op achievements_check: read-only
+op agent_bench in.command?: array of string
+op agent_bench in.marionette?: string | null
+op agent_bench in.only?: array of string
+op agent_bench in.report?: string | null
+op agent_bench in.standin?: string | null
+op agent_bench in.tasks?: string | null
+op agent_bench out.agent: string
+op agent_bench out.passed: integer
+op agent_bench out.report: string | null
+op agent_bench out.tasks: array of TaskLine
+op agent_bench out.total: integer
+op agent_bench: mutating
 op anim_blend in.clip: string
 op anim_blend in.fade?: number | null
 op anim_blend in.id: integer
