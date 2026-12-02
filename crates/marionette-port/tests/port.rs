@@ -109,7 +109,7 @@ fn unity_api_uses_actions_gaps_and_hazards() {
     assert_eq!(uses(&r, "transform.position").map(|u| u.1), Some(2));
     assert_eq!(uses(&r, "Mathf.Sin").map(|u| u.0), Some(Status::Hazard));
     assert_eq!(uses(&r, "DateTime.Now").map(|u| u.0), Some(Status::Hazard));
-    assert_eq!(uses(&r, "AddForce").map(|u| u.0), Some(Status::Gap));
+    assert_eq!(uses(&r, "AddForce").map(|u| u.0), Some(Status::Rewrite));
     assert_eq!(uses(&r, "Destroy").map(|u| u.0), Some(Status::Script));
     assert_eq!(uses(&r, "Invoke").map(|u| u.0), Some(Status::Script));
     assert_eq!(uses(&r, "StartCoroutine").map(|u| u.0), Some(Status::Rewrite));

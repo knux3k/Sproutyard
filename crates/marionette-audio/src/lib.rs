@@ -33,12 +33,17 @@ use serde_json::json;
 use std::path::Path;
 
 mod bank;
+mod fx;
+mod mixdown;
 pub mod music;
 mod player;
 mod synth_host;
 
 pub use bank::{BANK_SAMPLES, BankSound, OUTBOX, SoundBank, SynthOutbox};
 pub use marionette_synth as synth;
+pub use mixdown::{
+    Band, Channel, MAX_RENDER_SECONDS, MemoryBackend, MixReport, Mixdown, Onset, analyze_mix, render,
+};
 pub use music::{Music, MusicLayer};
 pub use player::{MAX_VOICES, Player};
 pub use synth_host::SynthHost;
@@ -378,19 +383,20 @@ fn play_sounds(world: &mut World) {
     }
 }
 
-/// Built-in sounds as mono samples at 44.1 kHz (generated, so no files are needed).
+/// Built-in sounds as mono samples at 44.1 kHz (generated, so no files are needed). `libm`
+/// math, so they are the same bits on every platform and a mixdown hash can be pinned.
 pub fn builtin_samples(name: &str) -> Option<Vec<f32>> {
     const RATE: f32 = 44_100.0;
     let n = |secs: f32| (secs * RATE) as usize;
     let tau = std::f32::consts::TAU;
     Some(match name {
         "beep" => (0..n(0.15))
-            .map(|i| (tau * 880.0 * i as f32 / RATE).sin() * 0.4 * (1.0 - i as f32 / n(0.15) as f32))
+            .map(|i| libm::sinf(tau * 880.0 * i as f32 / RATE) * 0.4 * (1.0 - i as f32 / n(0.15) as f32))
             .collect(),
         "jump" => (0..n(0.25))
             .map(|i| {
                 let t = i as f32 / RATE;
-                (tau * (300.0 * t + 1200.0 * t * t)).sin() * 0.35 * (1.0 - t / 0.25)
+                libm::sinf(tau * (300.0 * t + 1200.0 * t * t)) * 0.35 * (1.0 - t / 0.25)
             })
             .collect(),
         "thud" => {
@@ -400,7 +406,7 @@ pub fn builtin_samples(name: &str) -> Option<Vec<f32>> {
                     s = s.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                     let noise = (s >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0;
                     let t = i as f32 / RATE;
-                    (noise * 0.3 + (tau * 70.0 * t).sin() * 0.5) * (-t * 25.0).exp()
+                    (noise * 0.3 + libm::sinf(tau * 70.0 * t) * 0.5) * libm::expf(-t * 25.0)
                 })
                 .collect()
         }

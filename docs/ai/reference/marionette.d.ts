@@ -152,6 +152,13 @@ declare const engine: {
    *  DestroyAt), with `overrides` replacing whole components. The name defaults to the
    *  source's name. A copy's script starts fresh. */
   clone(source: Entity | number, overrides?: Partial<Components>, name?: string, state?: Record<string, any>): Entity;
+  /** Spawns a copy of a prefab file listed in the scene's `PrefabSet` resource (Unity
+   *  `Instantiate(prefab)`): one entity per file entity, each with a `PrefabLink`, ids never
+   *  reused. `at` places the root (default: the file root's `Transform`); `overrides` replaces
+   *  whole components of the root; `state` is what the root's first `start` sees. Returns the
+   *  root; the copy's other entities have the next ids, and their `PrefabLink.root` is the
+   *  root's id. Throws `prefab.not_in_set` for a file the set does not list. */
+  spawnPrefab(file: string, options?: { at?: Transform; overrides?: Partial<Components>; state?: Record<string, any> }, name?: string): Entity;
   /** Removes the entity at the end of this tick's script stage, after its `onDestroy`
    *  (Unity `Destroy(gameObject, seconds)`). With `seconds`, at the end of the script stage
    *  that many seconds later. Recorded as component `DestroyAt`, so it survives snapshots;
@@ -881,7 +888,7 @@ type Music = {
   volume: number;
 };
 
-/** An agent that walks to `goal` over a `NavSurface`. */
+/** An agent that walks to `goal` over a `NavSurface` or a `NavArea`. */
 type NavAgent = {
   /** m/s². */
   acceleration: number;
@@ -896,13 +903,13 @@ type NavAgent = {
     y: number;
     z: number;
   };
-  /** `Direct` only: height of the entity's origin above the ground. */
+  /** `Direct` only: height of the entity's origin above the ground (unused in 2D, where agents keep their z and rotation). */
   height: number;
   /** Body radius for avoidance, in metres. */
   radius: number;
   /** Top speed in m/s. */
   speed: number;
-  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  /** The entity with the `NavSurface` or `NavArea`. */
   surface: number;
 };
 
@@ -919,10 +926,28 @@ type NavAgentState = {
   };
 };
 
+/** A walkable flat area (decision 0485): a rectangle of square cells placed by the entity's `Transform`. In 3D it lies in the entity's XZ plane, centred on it, and each cell's ground comes from a downward box cast against colliders (no hit: ground at the entity's height); in 2D physics it lies in the XY plane and cells touched by a collider are blocked. One ground height per cell: no bridges or floors over walkable ground, and an overhang (a table top) counts as ground. Agents, obstacles, `rebake`, `nav_path` and `nav_agents` take this entity like a `NavSurface`. */
+type NavArea = {
+  /** Cell edge in metres (a 256 × 256 cell area is 65,536 cells). */
+  cell: number;
+  /** Metres kept free round walls, ledges, colliders (2D) and obstacles (agent body clearance). */
+  clearance: number;
+  /** Steepest walkable ground as rise over run (1 = 45°). 3D only. */
+  max_grade: number;
+  /** Metres, centred on the entity. 3D: width (x), height of the box searched for ground (y, half above and half below the entity), depth (z). 2D: width (x) and height (y). */
+  size: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Highest ground step between neighbouring cells that agents walk up or down. Cells next to a higher step (walls, ledges) are blocked. 3D only. */
+  step_height: number;
+};
+
 /** Blocks the surface cells within `radius` (plus the surface's clearance) of this entity's `Transform` translation, while the entity exists. */
 type NavObstacle = {
   radius: number;
-  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  /** The entity with the `NavSurface` or `NavArea`. */
   surface: number;
 };
 
@@ -1061,6 +1086,20 @@ type Position = {
   x: number;
   y: number;
   z: number;
+};
+
+/** Marks a scene entity as part of a prefab copy. `prefab` is the file (relative to the scene's folder, or to the folder of the prefab file that holds this marker), `key` the entity's id in that file, `root` the scene id of the copy's root, and `overrides` the components this copy owns: `prefab_sync` leaves those alone and edit operations add to the list. The root's `Transform`, `ChildOf` and name always belong to the copy. The marker changes nothing while the game runs. */
+type PrefabLink = {
+  key: number;
+  overrides: Array<string>;
+  prefab: string;
+  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  root: number;
+};
+
+/** The prefab files a scene may spawn while it runs (`engine.spawnPrefab`, [`spawn`]), relative to the scene's folder. They are read and checked when the scene loads; packaging ships them. */
+type PrefabSet = {
+  files: Array<string>;
 };
 
 /** Adds a seeded random velocity change of up to `strength` per axis each tick. */
@@ -1223,7 +1262,7 @@ type SoundSpatial = {
   rolloff: "Inverse" | "Linear" | "Constant";
 };
 
-/** The next scene id for entities that scripts spawn. Added the first time a script spawns or destroys an entity; ids are never reused, so an id kept in `self.state` can never point at a newer entity. */
+/** The next scene id for entities spawned while the game runs (by scripts or by Rust code). Added the first time something spawns or destroys an entity; ids are never reused, so an id kept in game state can never point at a newer entity. */
 type SpawnIds = {
   next: number;
 };
@@ -1577,6 +1616,7 @@ interface Components {
   Music: Music;
   NavAgent: NavAgent;
   NavAgentState: NavAgentState;
+  NavArea: NavArea;
   NavObstacle: NavObstacle;
   NavSurface: NavSurface;
   ParticleEmitter: ParticleEmitter;
@@ -1584,6 +1624,7 @@ interface Components {
   PlanetState: PlanetState;
   PointLight: PointLight;
   Position: Position;
+  PrefabLink: PrefabLink;
   RandomImpulse: RandomImpulse;
   ReflectionProbe: ReflectionProbe;
   RigidBody: RigidBody;
@@ -1632,6 +1673,7 @@ interface Resources {
   NavSettings: NavSettings;
   NetPlayers: NetPlayers;
   PhysicsSettings: PhysicsSettings;
+  PrefabSet: PrefabSet;
   RayTracing: RayTracing;
   RenderScale: RenderScale;
   SaveFormat: SaveFormat;

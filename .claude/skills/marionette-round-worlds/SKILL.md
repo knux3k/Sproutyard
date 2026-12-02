@@ -1,9 +1,9 @@
 ---
 name: marionette-round-worlds
-description: Movement and navigation on round planets - point gravity, characters whose up follows position (walk, jump, jetpack, swim), crowd pathfinding on changing terrain. Use when a game has round worlds or agents needing paths.
+description: Round worlds (point gravity, characters whose up follows position, walk, jump, jetpack, swim) and crowd pathfinding on planets, flat 3D levels and 2D maps. Use when a game has round worlds or agents needing paths.
 ---
 
-# Round worlds: movement and navigation
+# Round worlds, and navigation anywhere
 
 All opt-in components; set the scene's `PhysicsSettings` gravity to zero when wells are used.
 
@@ -29,25 +29,24 @@ All opt-in components; set the scene's `PhysicsSettings` gravity to zero when we
 6. Moves placed by game code (a climb, a grapple swing, a vault): insert `CharacterPlaced` and
    set the `Transform` each tick; remove it to hand the body back (works on flat worlds too).
 
-## Navigation
+## Navigation (round, flat 3D, 2D)
 
-1. `NavSurface` on the planet entity: `resolution` cells per cube face edge (cells are about
-   radius × 1.6 / resolution metres; 64 to 256 is typical), `max_grade` (1 = 45°), `probe`
-   metres above and below `radius` for the ground ray cast (needs colliders; 0 = smooth
-   sphere), `sea_level`, `clearance`.
-2. Things agents must walk round: `NavObstacle` (`surface`, `radius`). Moving, adding or
-   removing one updates only its cells; only agents whose route crosses them plan again.
-3. Agents: `NavAgent` (`goal` in world space, `speed`, `acceleration`, `radius`, `height`,
-   `arrive_distance`, `drive`). With drive Direct, navigation moves the agent along the ground
-   (use it for crowds: no physics body); with drive Intent it writes `MoveIntent` for a
-   `PlanetCharacter`. Change `goal` to send an agent elsewhere; `active` false stops it.
-4. Read progress from `NavAgentState` (`status`: Waiting, Moving, Partial, Arrived,
-   Unreachable).
-5. Tune with the `NavSettings` resource (searches per tick, neighbour distance) only when
-   measured.
+1. The walkable place, on one entity:
+   - planet: `NavSurface` (`resolution` cells per cube edge, about radius × 1.6 /
+     resolution m; `max_grade`, 1 = 45°; `probe` m round `radius` for the ground ray, 0 =
+     smooth; `sea_level`, `clearance`);
+   - flat level or 2D map (Unity's NavMesh): `NavArea` (`size`, `cell` m, `max_grade`,
+     `step_height`, `clearance`) on an entity whose `Transform` centres it. 3D: XZ plane,
+     ground from colliders; 2D physics: XY plane, colliders block. One height per cell.
+2. `NavObstacle` (`surface`, `radius`): walk round it; moving it re-plans only those crossing.
+3. `NavAgent` (`surface`, `goal`, `speed`, `acceleration`, `radius`, `height`,
+   `arrive_distance`, `drive`): Direct moves it on the ground (crowds; 2D keeps z), Intent
+   writes `MoveIntent` for a character. New `goal` re-plans; `active` false stops it.
+4. `NavAgentState.status`: Waiting, Moving, Partial, Arrived, Unreachable.
+5. `NavSettings` (searches per tick, neighbour distance): tune only when measured.
 
-Terrain made in Rust: call `marionette_nav::bake_with` with the height function, and
-`marionette_nav::rebake` after an edit.
+Rust: `marionette_nav::bake_with` for a height function; `rebake` after terrain or colliders
+change (a flat area re-probes only the tiles touched).
 
 ## Check it
 
