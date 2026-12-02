@@ -48,9 +48,11 @@ nothing new starts until one push is checked again.
 
 ## Where things stand
 
-- On main: Wave 0 except AUD-3, and of Wave 1 CORE-2, CORE-3, CORE-4, SCR-3, TLS-5, TLS-13,
-  UI-1, AST-1 and WLD-6. Twenty-one packages, all on 2026-12-02.
-- Open pull requests: TWO-1 (145), INP-1 (146), SHP-2 (148).
+At 19:45 UTC on 2026-12-02; the status board says how things stand now.
+
+- On main: Wave 0 except AUD-3, and of Wave 1 CORE-2, CORE-3, CORE-4, INP-1, SCR-3, TLS-5,
+  TLS-13, UI-1, AST-1 and WLD-6. Twenty-two packages, all landed that day.
+- Open pull requests: TWO-1 (145), SHP-2 (148).
 - Outside the roadmap: pull request 118, the chat-first window (decision 0131): a new crate,
   a new CLI command, one line each in the root `Cargo.toml`, DECISIONS.md, SESSION-LOG.md,
   STATUS.md and ARCHITECTURE.md, and the regenerated CLI reference. The editor workstream
@@ -70,6 +72,7 @@ Every package here has its needs on main. Start them as places come free, top fi
 | CORE-1 time control | Opus | [core.md](core.md) | pause; four packages wait for it | not beside FRM-1 (same function) |
 | TLS-15, then TLS-14, then AST-14 | Sonnet | [tools.md](tools.md), [assets.md](assets.md) | checks that stop faults seen on the first day | one thread, three pull requests in order: all three edit the skill `engine-finish-change`, which has about 350 bytes left |
 | AI-5 kits | Opus | [ai-first.md](ai-first.md) | every kit and UI-6 wait for it | kits use CORE-3's tags and children, which are on main |
+| SHP-1 player settings | Opus | [shipping.md](shipping.md) | six packages wait for it, the settings screens among them | none: INP-1, which shared its files, is on main |
 | NAV-3 round worlds see obstacles | Opus | [physics-nav.md](physics-nav.md) | a fault in a feature games already use | changes pinned planet hashes, as its text allows |
 | PHY-2 one-way platforms | Opus | [physics-nav.md](physics-nav.md) | small; tile maps use it | none |
 | ANI-1 a real rigged character | Sonnet | [animation.md](animation.md) | honest proof for all of animation | none |
@@ -93,7 +96,7 @@ is satisfied on main.
 | Renderer | REN-0 first. While it is open, no other package edits `crates/marionette-render/src/renderer.rs`. Then three chains side by side, one thread at a time in each: the lit shader (REN-1, REN-12, REN-3, REN-10), the post chain (REN-5, REN-2), the sky (REN-8) | Opus; REN-3 and REN-10 Sonnet |
 | Frame | FRM-1 (after CORE-1: both edit the window loop's `advance`), FRM-2, FRM-3; FRM-7 after REN-0 | Opus; FRM-7 Sonnet |
 | Screen UI | UI-2, UI-3, UI-4, UI-8 | Opus |
-| Input and settings | INP-1 (open), then SHP-1; INP-2 and INP-4 beside them | Opus; INP-2 and INP-4 Sonnet |
+| Input and settings | SHP-1; INP-2 and INP-4 beside it | Opus; INP-2 and INP-4 Sonnet |
 | Shipping | SHP-2 (open); SHP-5 and SHP-8 beside it | Opus; Sonnet |
 | Finding faults | TLS-12; TLS-4; TLS-3; TLS-2 (after FRM-7) | TLS-12 and TLS-4 Opus; rest Sonnet |
 | Safety nets | TLS-9, TLS-8, TLS-11 | Sonnet |
@@ -122,6 +125,7 @@ when what it waits for is on main.
 | AI-3: prefab copies (one line with a count in the orientation answers) | nothing | Sonnet |
 | NAV-1: TWO-1 tiles (solid tiles block cells) | TWO-1 | Opus |
 | AUD-2: pause (buses marked `pause_with_game` follow `TimeControl`) | CORE-1 | Opus |
+| INP-1: AST-10 pad glyphs (a `{bind:...}` prompt draws the pad button's picture) | AST-10 | Opus |
 | TLS-1 and TLS-13: first scheduled result | the nightly runs; the threads that built them look | Sonnet |
 
 ## After that
@@ -133,6 +137,7 @@ show.
 ## Owner asks to collect
 
 See [owner.md](owner.md). Ready now: OWN-2 (listening: AUD-1 and AUD-2 are on main) with
-OWN-4 (a real agent client, five minutes of play, and AST-1's `--watch` in a real window).
-OWN-1 (hardware GPU pass, which UI-1 and WLD-1 wait for) needs only machine time. OWN-5
-(benchmark runs) follows AI-1.
+OWN-4 (a real agent client, five minutes of play, AST-1's `--watch` in a real window, and
+INP-1's rebinding in a packaged game). The pad and key-capture part of OWN-8 can be asked
+with them (INP-1); its device report waits for PLT-4. OWN-1 (hardware GPU pass, which UI-1
+and WLD-1 wait for) needs only machine time. OWN-5 (benchmark runs) follows AI-1.
