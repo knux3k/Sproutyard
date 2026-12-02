@@ -19,7 +19,7 @@ pub mod score;
 pub mod stream;
 mod voice;
 
-pub use analyze::{Report, analyze, hash_frames, wav_stereo_bytes};
+pub use analyze::{Report, analyze, hash_frames, spectrum, wav_stereo_bytes};
 pub use engine::{Command, GENERATOR_SLOTS, Generator, Stats, StatsSnapshot, Synth, SynthHandle, create};
 pub use score::{PRESETS, Rendered, Score, render_score};
 pub use stream::{StreamHandle, StreamSettings, StreamSource, open_stream};

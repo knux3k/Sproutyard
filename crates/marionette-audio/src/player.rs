@@ -3,6 +3,7 @@
 //! current listener (or a tracked head pose) so sounds follow moving sources and turning
 //! heads between fixed ticks. Music stems start on one clock tick, so they stay in sync.
 
+use crate::fx::{FxBuilder, FxHandle};
 use crate::music::Music;
 use crate::synth_host::SynthHost;
 use crate::{
@@ -10,12 +11,12 @@ use crate::{
     load_sound, place,
 };
 use bevy_ecs::prelude::*;
+use kira::backend::{Backend, DefaultBackend};
 use kira::clock::{ClockHandle, ClockSpeed, ClockTime};
-use kira::effect::filter::{FilterBuilder, FilterHandle};
 use kira::sound::PlaybackState;
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
 use kira::track::{TrackBuilder, TrackHandle};
-use kira::{Decibels, Panning, PlaybackRate, StartTime, Tween};
+use kira::{AudioManager, AudioManagerSettings, Capacities, Panning, PlaybackRate, StartTime, Tween};
 use marionette_core::module::EventLog;
 use marionette_core::scene::SceneId;
 use std::collections::BTreeMap;
@@ -30,19 +31,37 @@ pub const MAX_VOICES: usize = 48;
 const MAX_MUSIC: usize = 4;
 /// Parameter changes glide over this long, so per-frame updates do not crackle.
 const GLIDE: Duration = Duration::from_millis(30);
-
-fn db(gain: f32) -> Decibels {
-    if gain > 1e-3 {
-        Decibels(20.0 * gain.log10())
-    } else {
-        Decibels::SILENCE
-    }
-}
+/// Tracks the player may hold: one per voice and per music stem (decision 0495).
+const TRACKS: usize = 256;
 
 fn glide() -> Tween {
     Tween {
         duration: GLIDE,
         ..Default::default()
+    }
+}
+
+/// Stops a sound once its track's gain has glided to zero: an instant stop after the glide,
+/// so kira never fades in decibels (see `fx.rs`) and nothing clicks.
+fn stop_after_fade(fx: &FxHandle, handle: &mut StaticSoundHandle) {
+    fx.set_gain(0.0);
+    handle.stop(Tween {
+        start_time: StartTime::Delayed(GLIDE + Duration::from_millis(5)),
+        duration: Duration::ZERO,
+        ..Default::default()
+    });
+}
+
+/// The manager settings both backends share: room for a track per voice and stem.
+pub(crate) fn settings<B: Backend>(backend_settings: B::Settings) -> AudioManagerSettings<B> {
+    AudioManagerSettings {
+        capacities: Capacities {
+            sub_track_capacity: TRACKS,
+            ..Capacities::default()
+        },
+        main_track_builder: Default::default(),
+        internal_buffer_size: 128,
+        backend_settings,
     }
 }
 
@@ -62,20 +81,30 @@ struct Voice {
     sound: String,
     looping: bool,
     handle: StaticSoundHandle,
-    /// Per-voice track with a low-pass, for sources with `rear_muffle`.
-    filter: Option<(TrackHandle, FilterHandle)>,
+    /// The voice's own track: gain, and a low-pass for sources with `SoundSpatial`.
+    fx: FxHandle,
+    _track: TrackHandle,
+    filtered: bool,
     last_position: Option<[f32; 3]>,
+}
+
+struct Stem {
+    handle: StaticSoundHandle,
+    fx: FxHandle,
+    _track: TrackHandle,
 }
 
 struct MusicVoice {
     sounds: Vec<String>,
-    stems: Vec<StaticSoundHandle>,
+    stems: Vec<Stem>,
     _clock: ClockHandle,
 }
 
-/// Plays `sound` events and `Music` through the default audio device (windowed mode).
-pub struct Player {
-    manager: kira::AudioManager<kira::DefaultBackend>,
+/// Plays `sound` events and `Music`: through the default audio device in windowed mode, or
+/// into memory for an offline mixdown (`B` = [`crate::MemoryBackend`], decision 0495). One
+/// type parameter rather than two players, so the mixdown runs exactly the device's code.
+pub struct Player<B: Backend = DefaultBackend> {
+    manager: AudioManager<B>,
     cache: BTreeMap<String, StaticSoundData>,
     base_dir: PathBuf,
     seen: u64,
@@ -90,11 +119,17 @@ pub struct Player {
     synth: Option<SynthHost>,
 }
 
-impl Player {
+impl Player<DefaultBackend> {
     pub fn new(base_dir: PathBuf) -> Result<Self, String> {
-        let manager = kira::AudioManager::<kira::DefaultBackend>::new(kira::AudioManagerSettings::default())
+        let manager = AudioManager::<DefaultBackend>::new(settings(Default::default()))
             .map_err(|e| format!("cannot open the audio device: {e}"))?;
-        Ok(Self {
+        Ok(Self::with_manager(manager, base_dir))
+    }
+}
+
+impl<B: Backend> Player<B> {
+    pub(crate) fn with_manager(manager: AudioManager<B>, base_dir: PathBuf) -> Self {
+        Self {
             manager,
             cache: BTreeMap::new(),
             base_dir,
@@ -106,7 +141,16 @@ impl Player {
             bank_seen: BTreeMap::new(),
             bank_version: None,
             synth: None,
-        })
+        }
+    }
+
+    pub(crate) fn backend_mut(&mut self) -> &mut B {
+        self.manager.backend_mut()
+    }
+
+    /// Hears only `sound` events logged from now on (an offline render of a running session).
+    pub(crate) fn skip_logged(&mut self, log: &EventLog) {
+        self.seen = log.end();
     }
 
     /// The tracked head pose in world space (position, rotation x y z w), set every frame by
@@ -116,7 +160,7 @@ impl Player {
         self.head = head;
     }
 
-    pub(crate) fn manager_mut(&mut self) -> &mut kira::AudioManager<kira::DefaultBackend> {
+    pub(crate) fn manager_mut(&mut self) -> &mut AudioManager<B> {
         &mut self.manager
     }
 
@@ -162,40 +206,37 @@ impl Player {
                 lowpass_hz: detail["lowpass_hz"].as_f64().unwrap_or(OPEN_HZ as f64) as f32,
                 pitch: detail["pitch"].as_f64().unwrap_or(1.0).clamp(0.05, 8.0) as f32,
             };
+            // Gain lives on the voice's track (fx.rs); the sound itself stays at 0 dB.
             let mut data = base
-                .volume(db(heard.gain))
                 .panning(Panning(heard.pan))
                 .playback_rate(PlaybackRate(heard.pitch as f64));
             if looping {
                 data = data.loop_region(..);
             }
             let follow = entity.is_some() && self.voices.len() < MAX_VOICES;
-            let filtered = follow && detail.get("lowpass_hz").is_some();
-            let result = if filtered {
-                let mut b = TrackBuilder::new().persist_until_sounds_finish(true);
-                let fh = b.add_effect(FilterBuilder::new().cutoff(heard.lowpass_hz as f64));
-                match self.manager.add_sub_track(b) {
-                    Ok(mut track) => track
-                        .play(data)
-                        .map(|h| (h, Some((track, fh))))
-                        .map_err(|e| e.to_string()),
-                    Err(e) => Err(e.to_string()),
-                }
-            } else {
-                self.manager
-                    .play(data)
-                    .map(|h| (h, None))
-                    .map_err(|e| e.to_string())
+            let filtered = detail.get("lowpass_hz").is_some();
+            let fx = FxBuilder {
+                gain: heard.gain,
+                cutoff: filtered.then_some(heard.lowpass_hz),
             };
+            let mut b = TrackBuilder::new().persist_until_sounds_finish(true);
+            let fx = b.add_effect(fx);
+            let result = self
+                .manager
+                .add_sub_track(b)
+                .map_err(|e| e.to_string())
+                .and_then(|mut track| track.play(data).map(|h| (h, track)).map_err(|e| e.to_string()));
             match result {
-                Ok((handle, filter)) => {
+                Ok((handle, track)) => {
                     if follow && let Some(id) = entity {
                         self.voices.push(Voice {
                             id,
                             sound: sound.to_string(),
                             looping,
                             handle,
-                            filter,
+                            fx,
+                            _track: track,
+                            filtered,
                             last_position: None,
                         });
                     }
@@ -255,7 +296,7 @@ impl Player {
                 sources.get(&v.id).filter(|(_, s, _, _)| s.sound == v.sound)
             else {
                 if v.looping {
-                    v.handle.stop(glide());
+                    stop_after_fade(&v.fx, &mut v.handle);
                 }
                 // One-shots finish where they were.
                 continue;
@@ -267,12 +308,12 @@ impl Player {
             };
             v.last_position = Some(pos);
             let h = hear(ear.as_ref(), pos, velocity, source.volume, spatial.as_ref());
-            v.handle.set_volume(db(h.gain), glide());
+            v.fx.set_gain(h.gain);
             v.handle.set_panning(Panning(h.pan), glide());
             v.handle
                 .set_playback_rate(PlaybackRate((h.pitch * rate).clamp(0.05, 8.0) as f64), glide());
-            if let Some((_, f)) = v.filter.as_mut() {
-                f.set_cutoff(h.lowpass_hz as f64, glide());
+            if v.filtered {
+                v.fx.set_cutoff(h.lowpass_hz);
             }
             keep.push(v);
         }
@@ -373,14 +414,14 @@ impl Player {
             };
             if stop && let Some(mut mv) = self.music.remove(&id) {
                 for s in &mut mv.stems {
-                    s.stop(glide());
+                    stop_after_fade(&s.fx, &mut s.handle);
                 }
             }
         }
         for (id, m) in &all {
             if let Some(mv) = self.music.get_mut(id) {
-                for (i, s) in mv.stems.iter_mut().enumerate() {
-                    s.set_volume(db(m.gain(i)), glide());
+                for (i, s) in mv.stems.iter().enumerate() {
+                    s.fx.set_gain(m.gain(i));
                 }
                 continue;
             }
@@ -412,16 +453,24 @@ impl Player {
         });
         let mut stems = Vec::new();
         for (i, l) in m.layers.iter().enumerate() {
-            let data = self
-                .data(&l.sound)?
-                .loop_region(..)
-                .volume(db(m.gain(i)))
-                .start_time(start);
-            stems.push(
-                self.manager
-                    .play(data)
-                    .map_err(|e| format!("cannot play {}: {e}", l.sound))?,
-            );
+            let data = self.data(&l.sound)?.loop_region(..).start_time(start);
+            let mut b = TrackBuilder::new().persist_until_sounds_finish(true);
+            let fx = b.add_effect(FxBuilder {
+                gain: m.gain(i),
+                cutoff: None,
+            });
+            let mut track = self
+                .manager
+                .add_sub_track(b)
+                .map_err(|e| format!("cannot start music: {e}"))?;
+            let handle = track
+                .play(data)
+                .map_err(|e| format!("cannot play {}: {e}", l.sound))?;
+            stems.push(Stem {
+                handle,
+                fx,
+                _track: track,
+            });
         }
         clock.start();
         Ok(MusicVoice {
