@@ -55,12 +55,16 @@ Option 2.
 - Tests: the doc budget and the path check cover `docs/ai/roadmap/`; a new test holds every
   package's status line well formed, a proof line on every finished package, record lines
   under their own package, and every decision number with one package.
+- Runners and main are shared as well. The package workflow ran twice per push and never
+  cancelled an older run; it now follows decision 0260 (see the update there). Step 8 of
+  "Take a package" says which run on main a thread reads after its merge and when a red
+  main is its to fix.
 
 ## Why
 
-- Focus 2: a thread loads the index's first five sections (8.1 KB), one area's rules (1.4 KB
-  on average) and one package (1 KB on average, 3.1 KB at most): about 10.5 KB, instead of
-  a plan of 247 KB.
+- Focus 2: a thread loads the index's first five sections (8.7 KB), one area's rules (1.4 KB
+  on average) and one package (1 KB on average, 3.1 KB at most): about 11 KB, instead of
+  a plan of 249 KB.
 - Parallel work is the point of the plan, so the plan removes the places where parallel
   work collides instead of asking threads to be careful.
 - A written tier per package follows the owner's rule to use the cheapest model a task
