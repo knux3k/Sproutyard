@@ -9,6 +9,7 @@
 pub use marionette_assets as assets;
 pub mod compare;
 pub mod cull;
+pub mod device_lost;
 mod environment;
 pub mod extract;
 pub mod frame_stats;
@@ -22,6 +23,7 @@ pub mod renderer;
 pub mod scale;
 pub mod shots;
 mod skinning;
+mod spritebatch;
 mod ui_text;
 pub mod window;
 mod worldquads;

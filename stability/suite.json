@@ -360,6 +360,26 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "tile-keeper",
+      "description": "Lantern Keeper with its maze in one TileMap (package TWO-1): random input, headless; script reads and sets cells.",
+      "kind": "sim",
+      "scene": "examples/tile-keeper.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "tile-keeper-render",
+      "description": "The tile map variant played with random input and rendered every tick (chunk batches through the sprite pass).",
+      "kind": "render",
+      "scene": "examples/tile-keeper.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "proof-cloudstep",
       "description": "Proof game cloudstep: played with random input, headless.",
       "kind": "sim",

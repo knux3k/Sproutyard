@@ -152,6 +152,8 @@ pub trait WindowHooks {
     /// The window gained or lost focus. Keys and mouse buttons the window saw held are
     /// already released through [`WindowHooks::device`]; release what else the hooks hold.
     fn focus(&mut self, _sim: &mut Sim, _focused: bool) {}
+    /// The window opened a GPU device (again after a lost one): its name and backend.
+    fn started(&mut self, _gpu: &str) {}
 }
 
 /// Hooks that do nothing (a plain viewer).
@@ -233,6 +235,8 @@ struct Running {
     refresh: Option<f64>,
     /// Camera shots the game asks for (decision 0286).
     shots: crate::shots::ShotDraws,
+    /// Tells when the device is lost (decision 0613).
+    watch: crate::device_lost::DeviceWatch,
 }
 
 struct App<'h> {
@@ -266,6 +270,8 @@ struct App<'h> {
     pending_input: Option<Instant>,
     /// Earliest start of the next frame under `fps_cap`.
     next_frame: Option<Instant>,
+    /// New GPU devices opened after a lost one.
+    rebuilds: u32,
     presented: u64,
     stats: FrameStats,
 }
@@ -301,6 +307,7 @@ pub fn run_windowed(sim: Sim, opts: WindowOptions, hooks: &mut dyn WindowHooks) 
         last_present: None,
         pending_input: None,
         next_frame: None,
+        rebuilds: 0,
         presented: 0,
         stats: FrameStats::default(),
     };
@@ -363,24 +370,36 @@ fn attachments(
 }
 
 impl App<'_> {
-    fn start(&mut self, event_loop: &ActiveEventLoop) -> Result<Running, Errors> {
+    /// Opens the window (or keeps `window`, after a lost device) and its GPU side.
+    fn start(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        window: Option<Arc<Window>>,
+    ) -> Result<Running, Errors> {
         let surface_err = |msg: String| Errors::from(Diagnostic::error(renderer::codes::SURFACE, msg));
-        let mut attrs = Window::default_attributes()
-            .with_title(self.opts.title.clone())
-            .with_inner_size(winit::dpi::PhysicalSize::new(self.opts.width, self.opts.height));
-        if self.opts.fullscreen {
-            attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(None)));
-        }
-        let window = Arc::new(
-            event_loop
-                .create_window(attrs)
-                .map_err(|e| surface_err(format!("cannot open window: {e}")))?,
-        );
+        let window = match window {
+            Some(w) => w,
+            None => {
+                let mut attrs = Window::default_attributes()
+                    .with_title(self.opts.title.clone())
+                    .with_inner_size(winit::dpi::PhysicalSize::new(self.opts.width, self.opts.height));
+                if self.opts.fullscreen {
+                    attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(None)));
+                }
+                Arc::new(
+                    event_loop
+                        .create_window(attrs)
+                        .map_err(|e| surface_err(format!("cannot open window: {e}")))?,
+                )
+            }
+        };
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
         let surface = instance
             .create_surface(Arc::clone(&window))
             .map_err(|e| surface_err(format!("cannot create surface: {e}")))?;
         let gpu = Gpu::new(instance, Some(&surface))?;
+        let watch = crate::device_lost::DeviceWatch::new(&gpu.device);
+        self.hooks.started(&gpu.describe());
         let size = window.inner_size();
         let mut config = surface
             .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
@@ -428,7 +447,26 @@ impl App<'_> {
             vsync,
             refresh,
             shots,
+            watch,
         })
+    }
+
+    /// The device was lost: keep the window, drop the rest and open a new device, or stop
+    /// with a clear message after [`crate::device_lost::MAX_REBUILDS`] (decision 0613).
+    fn rebuild(&mut self, event_loop: &ActiveEventLoop, reason: &str) {
+        // The window is shared with the old surface (an `Arc`); the surface and device go.
+        let window = self.running.take().map(|r| r.window);
+        self.rebuilds += 1;
+        if self.rebuilds > crate::device_lost::MAX_REBUILDS {
+            return self.fail(event_loop, crate::device_lost::gave_up(reason, None));
+        }
+        match self.start(event_loop, window) {
+            Ok(r) => {
+                self.running = Some(r);
+                self.sync_cursor();
+            }
+            Err(e) => self.fail(event_loop, crate::device_lost::gave_up(reason, Some(&e))),
+        }
     }
 
     fn fail(&mut self, event_loop: &ActiveEventLoop, e: Errors) {
@@ -503,6 +541,9 @@ impl App<'_> {
         let start = Instant::now();
         if self.timed_out() {
             return event_loop.exit();
+        }
+        if let Some(reason) = self.running.as_ref().and_then(|r| r.watch.lost()) {
+            return self.rebuild(event_loop, &reason);
         }
         if self.hooks.before_ticks(&mut self.sim) {
             self.pending_input.get_or_insert(start);
@@ -698,7 +739,7 @@ fn grab(window: &Window, on: bool) {
 impl ApplicationHandler for App<'_> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.running.is_none() {
-            match self.start(event_loop) {
+            match self.start(event_loop, None) {
                 Ok(r) => {
                     self.running = Some(r);
                     self.apply_control(event_loop);
