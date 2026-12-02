@@ -724,6 +724,16 @@ Rust type: `marionette_audio::mixer::SoundBus`.
 | --- | --- | --- | --- |
 | `bus` | string | yes |  |
 
+### `SoundCues`
+
+Sounds an entity makes when something happens, so most sounds need no script. Uses the entity's `SoundSpatial`, `SoundPitch`, `SoundBus` and `SoundVariants` when it has them.
+
+Rust type: `marionette_audio::oneshot::SoundCues`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cues` | array of object {sound, volume, when} | yes |  |
+
 ### `SoundPitch`
 
 Playback rate of the `AudioSource` on the same entity (1 = as recorded, 2 = an octave up), multiplied with any Doppler shift. Changed every tick, a looping sound follows it.
@@ -747,6 +757,18 @@ Rust type: `marionette_audio::SoundSpatial`.
 | `min_distance` | number | yes | Full gain inside this distance (meters); also where panning reaches full width. |
 | `rear_muffle` | number | yes | 0..1: low-pass when the sound is behind the listener (1 = down to 4 kHz straight behind). Stereo panning alone cannot tell front from back; this can. |
 | `rolloff` | "Inverse" \| "Linear" \| "Constant" | yes | How gain falls with distance (between `min_distance` and `max_distance`). |
+
+### `SoundVariants`
+
+Picks a sound and shifts pitch and volume each time a sound starts on this entity: from its `AudioSource` trigger, a [`SoundCues`] cue or an `engine.playSound` that follows it. The simulation's RNG draws (index, then pitch, then volume), so the same seed picks the same variants.
+
+Rust type: `marionette_audio::oneshot::SoundVariants`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `pitch_range` | array of number | yes | Playback rate drawn between these two (1 = as recorded). |
+| `sounds` | array of string | yes | Sounds to pick from (empty: keep the sound the trigger names). |
+| `volume_range` | array of number | yes | Linear gain multiplier drawn between these two. |
 
 ### `SphereFluid`
 
