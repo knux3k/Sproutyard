@@ -15,6 +15,8 @@ pub mod assets_reload;
 pub mod audio;
 pub mod batch;
 pub mod blockout;
+#[cfg(feature = "save")]
+pub mod crash;
 pub mod docs;
 pub mod edit;
 #[cfg(feature = "editor")]
@@ -62,6 +64,8 @@ pub mod starter;
 pub mod state;
 #[cfg(feature = "audio")]
 pub mod synth;
+#[cfg(feature = "tilemap")]
+pub mod tilemap;
 #[cfg(feature = "ui3d")]
 mod ui3d;
 pub mod ui_layout;
@@ -204,6 +208,8 @@ pub const FEATURES: &[&str] = &[
     "ui3d",
     #[cfg(feature = "nav")]
     "nav",
+    #[cfg(feature = "tilemap")]
+    "tilemap",
     #[cfg(feature = "net")]
     "net",
     #[cfg(feature = "editor")]
@@ -244,6 +250,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         audio::ops(),
         #[cfg(feature = "nav")]
         nav::ops(),
+        #[cfg(feature = "tilemap")]
+        tilemap::ops(),
         #[cfg(feature = "audio")]
         synth::ops(),
         #[cfg(feature = "generate")]
@@ -258,6 +266,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         port::ops(),
         #[cfg(feature = "save")]
         save::ops(),
+        #[cfg(feature = "save")]
+        crash::ops(),
         prefab::ops(),
         #[cfg(feature = "package")]
         package::ops(),

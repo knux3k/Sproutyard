@@ -46,7 +46,7 @@ use marionette_core::hierarchy::ChildOf;
 use marionette_core::jobdata::{JobArgMode, JobCall, JobCallArg, JobData, JobRunner, JobValues};
 use marionette_core::module::{
     EventLog, Module, OverlapQuery, Pose, QueryFilter, QueryShape, RayAllQuery, RayCaster, RayFilter,
-    SceneDir, ShapeCastQuery, Stage,
+    SceneDir, ShapeCastQuery, Stage, TileAccess,
 };
 use marionette_core::rng::SimRng;
 use marionette_core::scene::{SceneId, SceneName};
@@ -1383,6 +1383,56 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                         })
                         .to_string(),
                     )
+                })
+            },
+        )?,
+    )?;
+    // `engine.tile` and `engine.setTile` (decision 0440): offered by the tile map module
+    // through `TileAccess`, so scripts do not depend on it. An empty string: no such cell.
+    let b = Arc::clone(bridge);
+    h.set(
+        "tile",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, map: f64, x: f64, y: f64, layer: f64| -> rquickjs::Result<String> {
+                in_world(&ctx, &b, |world, br| {
+                    let access = world.get_resource::<TileAccess>().copied();
+                    let cell = match (access, br.ids.get(&(map as u64))) {
+                        (Some(a), Some(&e)) => {
+                            (a.get)(world, e, layer as usize, x.floor() as i64, y.floor() as i64)
+                        }
+                        _ => None,
+                    };
+                    cell.map(String::from).unwrap_or_default()
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "set_tile",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, map: f64, x: f64, y: f64, c: String, layer: f64| -> rquickjs::Result<()> {
+                try_world(&ctx, &b, |world, br| {
+                    let Some(access) = world.get_resource::<TileAccess>().copied() else {
+                        return Err(throw(
+                            &ctx,
+                            "script.no_module: tile maps need the tilemap module".into(),
+                        ));
+                    };
+                    let Some(&e) = br.ids.get(&(map as u64)) else {
+                        return Err(throw(&ctx, format!("script.no_entity: no entity {map}")));
+                    };
+                    let mut chars = c.chars();
+                    let (Some(ch), None) = (chars.next(), chars.next()) else {
+                        return Err(throw(
+                            &ctx,
+                            format!("script.bad_value: setTile takes one character, not {c:?}"),
+                        ));
+                    };
+                    (access.set)(world, e, layer as usize, x.floor() as i64, y.floor() as i64, ch)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: setTile: {m}")))
                 })
             },
         )?,

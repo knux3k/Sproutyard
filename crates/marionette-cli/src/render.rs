@@ -220,6 +220,8 @@ struct Live {
     pads: Option<marionette_gamepad::Gamepads>,
     #[cfg(feature = "save")]
     saves: Option<Saves>,
+    /// Packaged games: what a crash folder needs (decision 0612).
+    crash: Option<crate::packaged::Crash>,
 }
 
 /// Saving in the window (decision 0076): autosave, `save_request` events, F5 and F9.
@@ -313,11 +315,32 @@ impl WindowHooks for Live {
         let tick = sim.tick();
         let events = self.bindings.device(&mut sim.world, tick, input, value);
         let r = marionette_input::feed(&mut sim.world, &events);
+        if r.is_ok()
+            && let Some(c) = self.crash.as_mut()
+        {
+            for e in &events {
+                match (&e.input, &e.action) {
+                    (Some(name), _) => c.input(e.tick, name, false, e.value),
+                    (_, Some(name)) => c.input(e.tick, name, true, e.value),
+                    _ => {}
+                }
+            }
+        }
         self.note(r);
     }
     fn action(&mut self, sim: &mut Sim, tick: u64, action: &str, value: f32) {
         let r = engine::queue_live(sim, tick, action, true, value);
+        if r.is_ok()
+            && let Some(c) = self.crash.as_mut()
+        {
+            c.input(tick, action, true, value);
+        }
         self.note(r);
+    }
+    fn started(&mut self, gpu: &str) {
+        if let Some(c) = self.crash.as_mut() {
+            c.set_gpu(gpu);
+        }
     }
     fn before_ticks(&mut self, sim: &mut Sim) -> bool {
         if let Some(w) = self.watch.as_mut() {
@@ -378,6 +401,9 @@ impl WindowHooks for Live {
                     self.problems.push(m);
                 }
             }
+        }
+        if let Some(c) = self.crash.as_mut() {
+            c.after_ticks(sim, &self.problems);
         }
     }
 }
@@ -440,6 +466,8 @@ pub struct WindowedRun<'a> {
     pub title: Option<&'a str>,
     /// Save folder (autosave, F5 and F9); `None` saves nothing.
     pub saves: Option<&'a str>,
+    /// Crash folders (packaged games; decision 0612); `None` keeps nothing.
+    pub crash: Option<crate::packaged::Crash>,
     /// The player's bindings file (decision 0510); `None` keeps rebinds for this run only.
     pub bindings: Option<&'a str>,
     pub window: WindowFlags,
@@ -458,6 +486,7 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
         mute,
         title,
         saves,
+        crash,
         bindings,
         window: flags,
     } = run;
@@ -495,6 +524,7 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
             Some(dir) => Some(Saves::new(o_engine, &sim, dir)?),
             None => None,
         },
+        crash,
     };
     #[cfg(feature = "gamepad")]
     match marionette_gamepad::Gamepads::new() {

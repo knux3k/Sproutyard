@@ -1,7 +1,7 @@
 # Roadmap: assets, import and generation (AST)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0540 to 0564 (spare: 0562 to 0564).
+your package only. Decision numbers for this area: 0540 to 0564 (spare: 0563, 0564).
 
 ## Area rules
 
@@ -310,3 +310,36 @@ thinnest categories.
 
 **Done when.** The UNVERIFIED lines about live adapters are removed or narrowed; the
 coverage report is a pool operation; each category meets its target.
+
+## AST-14 Porting gaps close with their package
+
+- Status (AST-14): open
+- Tier: Sonnet. Size: S. Wave: 1.
+- Needs: none.
+- Decisions: 0562.
+- Touches: `crates/marionette-port/tests/table_names.rs`, the two tables under
+  `crates/marionette-port/data/`, the regenerated porting map, the skill
+  `engine-finish-change`.
+
+**Why.** AST-11 made every remaining gap in the porting tables name the package that closes
+it, and nothing turns a row over when that package lands: CORE-2 is done and the rows for
+`SetActive` and `OnDisable` still say gap. Two rows (`PlayerPrefs`, `SaveGameToSlot`) also
+say a script cannot ask for a save, while `engine.emit("save_request", ...)` has done that
+since the save module landed (`crates/marionette-save/src/autosave.rs`). Found by the first
+plan refresh (decision 0331).
+
+**Build.**
+1. Extend `every_gap_names_a_package_or_says_not_planned`: a gap whose named packages are
+   all `done` on the status board fails, naming the row and the packages. From then on the
+   pull request that marks a package done turns its rows over as well, because its own
+   check fails otherwise.
+2. Turn over the rows this finds today, each to names that exist in the reference docs, and
+   correct the two save rows. The row for loading a slot stays: a script cannot ask for a
+   load.
+3. Regenerate the porting map.
+4. The test now reads two areas' files (the tables and the roadmap pages), so add it to
+   "Right before merging" in the skill `engine-finish-change`.
+
+**Done when.** The test fails on a planted gap that names a done package and passes on the
+corrected tables; `port_map` shows the corrected rows; your proof line gives the count of
+gaps by package as AST-11's does.

@@ -2,6 +2,7 @@
 *.scene.json text eol=lf
 *.png binary
 *.glb binary
+*.msave binary
 # Append-only tables: a local merge keeps both sides' new rows (decision 0330). Do not count
 # on the hosting site's merge button doing the same: when a pull request shows a conflict in
 # one of these files, merge main into the branch locally.
