@@ -195,6 +195,15 @@ impl UiTextPass {
         layout.missing
     }
 
+    /// Turns every vertex pushed since `start` (a `scratch_v` length) on screen (decision
+    /// 0523): a turned node's text turns with it about the node's pivot.
+    pub(crate) fn turn_since(&mut self, start: usize, turn: &marionette_core::ui::Turn) {
+        for v in self.scratch_v.iter_mut().skip(start) {
+            let (x, y) = turn.apply(v.position[0], v.position[1]);
+            v.position = [x, y];
+        }
+    }
+
     fn quads(
         &mut self,
         glyphs: &[marionette_assets::text::PlacedGlyph],
