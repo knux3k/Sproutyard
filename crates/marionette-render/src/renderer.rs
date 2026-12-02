@@ -3024,50 +3024,49 @@ impl Renderer {
 
         // UI quads in screen pixels, on top of everything in the output target.
         // `output`: the single-sampled output pass of render scale and foveation.
-        let draw_ui = |pass: &mut wgpu::RenderPass,
-                       output: bool,
-                       i: usize,
-                       ui_offset: u32,
-                       stats: &mut RenderStats| {
-            if ui_batches[i].is_empty() || capture {
-                return;
-            }
-            // Bitmap and image quads share one pipeline and buffer; font text has its own
-            // (decision 0521), so switching between them sets both again.
-            let pipeline = if output {
-                &self.ui_output_pipeline
-            } else {
-                &self.ui_pipeline
-            };
-            let mut bound = false;
-            for batch in &ui_batches[i] {
-                match batch {
-                    UiBatch::Image(image, range) => {
-                        let (Some(vb), Some(ib), Some(Ok(tex))) =
-                            (&self.ui_vertices, &self.ui_indices, self.sprite_textures.get(*image))
-                        else {
-                            continue;
-                        };
-                        if !bound {
-                            pass.set_pipeline(pipeline);
-                            pass.set_bind_group(0, &self.view_group, &[ui_offset]);
-                            pass.set_vertex_buffer(0, vb.slice(..));
-                            pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
-                            bound = true;
+        let draw_ui =
+            |pass: &mut wgpu::RenderPass, output: bool, i: usize, ui_offset: u32, stats: &mut RenderStats| {
+                if ui_batches[i].is_empty() || capture {
+                    return;
+                }
+                // Bitmap and image quads share one pipeline and buffer; font text has its own
+                // (decision 0521), so switching between them sets both again.
+                let pipeline = if output {
+                    &self.ui_output_pipeline
+                } else {
+                    &self.ui_pipeline
+                };
+                let mut bound = false;
+                for batch in &ui_batches[i] {
+                    match batch {
+                        UiBatch::Image(image, range) => {
+                            let (Some(vb), Some(ib), Some(Ok(tex))) = (
+                                &self.ui_vertices,
+                                &self.ui_indices,
+                                self.sprite_textures.get(*image),
+                            ) else {
+                                continue;
+                            };
+                            if !bound {
+                                pass.set_pipeline(pipeline);
+                                pass.set_bind_group(0, &self.view_group, &[ui_offset]);
+                                pass.set_vertex_buffer(0, vb.slice(..));
+                                pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+                                bound = true;
+                            }
+                            pass.set_bind_group(1, &tex.bind_group, &[]);
+                            pass.draw_indexed(range.clone(), 0, 0..1);
+                            stats.draw_calls += 1;
                         }
-                        pass.set_bind_group(1, &tex.bind_group, &[]);
-                        pass.draw_indexed(range.clone(), 0, 0..1);
-                        stats.draw_calls += 1;
-                    }
-                    UiBatch::Text(range) => {
-                        stats.draw_calls +=
-                            self.ui_text
-                                .draw(pass, &self.view_group, ui_offset, range.clone(), output);
-                        bound = false;
+                        UiBatch::Text(range) => {
+                            stats.draw_calls +=
+                                self.ui_text
+                                    .draw(pass, &self.view_group, ui_offset, range.clone(), output);
+                            bound = false;
+                        }
                     }
                 }
-            }
-        };
+            };
         // Single-pass stereo (decision 0285) when the frame has nothing it does not cover.
         let single = both.filter(|_| {
             views.len() == 2

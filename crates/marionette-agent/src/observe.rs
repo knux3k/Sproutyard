@@ -446,7 +446,11 @@ fn text(agent: &mut Agent, input: TextInput) -> Result<TextOutput, Errors> {
                     .fix("pass an entity with UiNode and UiText that is not on a world canvas"),
             )
         };
-        let draw = frame.ui.iter().find(|u| u.entity == input.id).ok_or_else(no_text)?;
+        let draw = frame
+            .ui
+            .iter()
+            .find(|u| u.entity == input.id)
+            .ok_or_else(no_text)?;
         let (node_width, node_height) = (draw.node.size.x, draw.node.size.y);
         let mut out = TextOutput {
             tick: sim.tick(),
@@ -473,13 +477,18 @@ fn text(agent: &mut Agent, input: TextInput) -> Result<TextOutput, Errors> {
                     out.width = out.width.max(width);
                     out.line_count += 1;
                     if out.lines.len() < TEXT_LINES_SHOWN {
-                        out.lines.push(TextLineOutput { text: shown(line), width });
+                        out.lines.push(TextLineOutput {
+                            text: shown(line),
+                            width,
+                        });
                     }
                 }
                 out.height = out.line_count as f32 * size;
                 out.overflow = out.width > node_width || out.height > node_height;
             }
-            UiLook::FontText { text, size, style, .. } => {
+            UiLook::FontText {
+                text, size, style, ..
+            } => {
                 let mut fonts = Fonts::new();
                 let chain = fonts.chain(&style.font, "", &base);
                 let params = TextParams {
