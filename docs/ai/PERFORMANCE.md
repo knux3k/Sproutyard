@@ -57,7 +57,7 @@ is recorded (a game loop's frame queue); `--gpu-passes` gives GPU milliseconds p
 | Render CPU 32x stereo, p50 | 3.1 ms (extract about 1.2 ms) |
 | 10,000 cubes, mono, CPU frame, before / after instancing | 153 ms / 12 ms, 1 draw call |
 
-GPU time on a real desktop GPU and headset is UNVERIFIED (`docs/ai/STATE.md`).
+GPU time on a real desktop GPU and headset is UNVERIFIED (`docs/ai/UNVERIFIED.md`).
 
 ## The shared suite (decision 0100)
 

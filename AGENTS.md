@@ -18,7 +18,7 @@ engine is.
 - Follow the determinism rules in `docs/ai/ARCHITECTURE.md` and the memory and crash rules in
   `docs/ai/MEMORY-AND-CRASHES.md` (children via `marionette_host::spawn`, temp files via
   `marionette_host::temp_dir`, every log or cache bounded).
-- Record every real choice in `docs/decisions/` and index it in `docs/ai/DECISIONS.md`.
+- Record every real choice in `docs/decisions/`; `docs/ai/DECISIONS.md` says where it is indexed.
 - Regenerate `docs/ai/reference/` with `cargo run -q -p marionette-cli -- docs` when operations,
   components or CLI flags change.
 - No names, identifying details or machine details in any file or commit message
@@ -31,7 +31,9 @@ engine is.
   would use gets one (`engine-add-skill`).
 - Weigh every change against the four focuses in `docs/ai/FOCUSES.md`: modularity (including
   custom code), limited context and token use, performance, graphics.
-- End every session by updating `docs/ai/STATE.md` and adding a row to `docs/ai/SESSION-LOG.md`.
+- Planned work is in `docs/ai/ROADMAP.md`: take a package the way it says.
+- End every session by recording its work: a roadmap package in its roadmap page, other work
+  in `docs/ai/STATE.md` and a row in `docs/ai/SESSION-LOG.md`.
 
 ## Skills
 

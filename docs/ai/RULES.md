@@ -26,8 +26,8 @@
     state hash or reference image must say so in its commit and in PROOFS.md, with the reason.
 11. Errors are data: stable codes, never change what an existing code means.
 12. Reports to the owner are under 10 lines, in plain words.
-13. Every session ends by updating STATE.md and adding a SESSION-LOG.md row (START-HERE.md,
-    "Every session ends by").
+13. Every session ends by recording its work: a roadmap package in its roadmap page, other
+    work in STATE.md and a SESSION-LOG.md row (START-HERE.md, "Every session ends by").
 14. Every game mode, example scene and proof scene has a stability mode in
     `stability/suite.json` (STABILITY.md, decision 0031); add it in the same change.
 15. Weigh every change against the four focuses (FOCUSES.md): modularity, token use,
