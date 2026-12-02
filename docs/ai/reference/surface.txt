@@ -819,6 +819,25 @@ op batch_run in.ops?: array | null
 op batch_run out.ran: array of string
 op batch_run out.steps: integer
 op batch_run: mutating
+op blockout_add in.color?: array | null
+op blockout_add in.dry_run?: boolean
+op blockout_add in.kind: BlockKind
+op blockout_add in.name?: string | null
+op blockout_add in.position: array of number
+op blockout_add in.scene?: string | null
+op blockout_add in.session?: string | null
+op blockout_add in.size: array of number
+op blockout_add in.steps?: integer | null
+op blockout_add in.thickness?: number | null
+op blockout_add in.to?: array | null
+op blockout_add in.yaw_degrees?: number
+op blockout_add out.bounds: Bounds
+op blockout_add out.count: integer
+op blockout_add out.dry_run: boolean
+op blockout_add out.first_id: integer
+op blockout_add out.last_id: integer
+op blockout_add out.target: string
+op blockout_add: mutating
 op component_remove in.component: string
 op component_remove in.id: integer
 op component_remove in.scene?: string | null
@@ -861,6 +880,30 @@ op editor_view out.selected: Selected | null
 op editor_view out.tick: integer
 op editor_view out.width: integer
 op editor_view: read-only
+op entity_align in.dry_run?: boolean
+op entity_align in.ids: array of integer
+op entity_align in.mode: AlignMode
+op entity_align in.scene?: string | null
+op entity_align in.session?: string | null
+op entity_align out.dry_run: boolean
+op entity_align out.first: array of Moved
+op entity_align out.moved: integer
+op entity_align out.target: string
+op entity_align out.unplaced: array of integer
+op entity_align out.unplaced_total: integer
+op entity_align: mutating
+op entity_array in.dry_run?: boolean
+op entity_array in.id: integer
+op entity_array in.pattern: ArrayPattern
+op entity_array in.scene?: string | null
+op entity_array in.session?: string | null
+op entity_array out.bounds: Bounds
+op entity_array out.count: integer
+op entity_array out.dry_run: boolean
+op entity_array out.first_id: integer
+op entity_array out.last_id: integer
+op entity_array out.target: string
+op entity_array: mutating
 op entity_attach in.id: integer
 op entity_attach in.parent: integer
 op entity_attach in.scene?: string | null
@@ -1722,6 +1765,18 @@ op scene_format in.scene: string
 op scene_format out.changed: boolean
 op scene_format out.scene: string
 op scene_format: mutating
+op scene_measure in.measure: Measure
+op scene_measure in.scene?: string | null
+op scene_measure in.session?: string | null
+op scene_measure out.bounds: Bounds | null
+op scene_measure out.centre_distance: number | null
+op scene_measure out.gap: number | null
+op scene_measure out.has_size: boolean | null
+op scene_measure out.near: array of NearRow
+op scene_measure out.next_offset: integer | null
+op scene_measure out.sized: integer | null
+op scene_measure out.total: integer | null
+op scene_measure: read-only
 op scene_run in.events?: array of InputEvent
 op scene_run in.input?: string | null
 op scene_run in.record?: string | null
