@@ -28,7 +28,7 @@ window talks to the AI, how a change is shown and undone, and how it stays optio
   (their own renderer stacks to share the wgpu device with; heavier to embed a game texture).
 - **The look is data** (`theme.rs`): one token set per theme (tuned neutrals, no pure black or
   white), an 8 point spacing grid, five type sizes in Inter (SIL Open Font License, cut to
-  Latin, 56 KB per weight, license in `crates/marionette-studio/fonts/OFL.txt`), flat fills with
+  Latin, 56 KB per weight, license in `crates/marionette-studio/fonts/OFL.txt`; the only font, since egui's bundled fonts carry a licence 0648 refuses), flat fills with
   hairline borders as the only elevation, no gradients or glow, 150 ms state fades. Buttons,
   chips, tabs and icons are drawn by hand so hover, pressed, focus ring and disabled are the
   designed ones, not egui's defaults.

@@ -1,0 +1,375 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.09,
+            "g": 0.06,
+            "r": 0.05
+          },
+          "projection": {
+            "Orthographic": {
+              "far": 100.0,
+              "height": 10.0,
+              "near": 0.1
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 0,
+          "offset": {
+            "x": 16.0,
+            "y": 96.0
+          },
+          "size": {
+            "x": 296.0,
+            "y": 248.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 0.18,
+            "g": 0.13,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 2,
+      "name": "panel"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Top",
+          "layer": 1,
+          "offset": {
+            "x": 0.0,
+            "y": 12.0
+          },
+          "size": {
+            "x": 640.0,
+            "y": 64.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.35,
+            "g": 0.85,
+            "r": 1.0
+          },
+          "size": 48.0,
+          "text": "Marionette Åg"
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "builtin:sans",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 1.0,
+              "b": 0.05,
+              "g": 0.02,
+              "r": 0.02
+            },
+            "width": 2.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.6,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 3.0,
+              "y": 3.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 3,
+      "name": "title 48 px"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 328.0,
+            "y": 96.0
+          },
+          "size": {
+            "x": 296.0,
+            "y": 100.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.9
+          },
+          "size": 24.0,
+          "text": "Привет, κόσμε!\nÇa va? Żółć 漢"
+        },
+        "UiTextStyle": {
+          "align": "Left",
+          "font": "builtin:sans",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 4,
+      "name": "languages 24 px"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 24.0,
+            "y": 104.0
+          },
+          "size": {
+            "x": 280.0,
+            "y": 120.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.92,
+            "g": 0.92,
+            "r": 0.92
+          },
+          "size": 12.0,
+          "text": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs; sphinx of black quartz, judge my vow."
+        },
+        "UiTextStyle": {
+          "align": "Left",
+          "font": "builtin:sans",
+          "line_height": 1.2,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": true
+        }
+      },
+      "id": 5,
+      "name": "paragraph 12 px"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 24.0,
+            "y": 200.0
+          },
+          "size": {
+            "x": 280.0,
+            "y": 60.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.7,
+            "g": 0.9,
+            "r": 0.6
+          },
+          "size": 16.0,
+          "text": "Centered lines wrap at the width of their node."
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "builtin:sans",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": true
+        }
+      },
+      "id": 6,
+      "name": "centered 16 px"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 24.0,
+            "y": 280.0
+          },
+          "size": {
+            "x": 280.0,
+            "y": 40.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.8,
+            "r": 0.75
+          },
+          "size": 14.0,
+          "text": "fn main() { 0O1lI }\nscore: 001234"
+        },
+        "UiTextStyle": {
+          "align": "Right",
+          "font": "builtin:mono",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 7,
+      "name": "mono right 14 px"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "BottomLeft",
+          "layer": 1,
+          "offset": {
+            "x": 336.0,
+            "y": -20.0
+          },
+          "size": {
+            "x": 280.0,
+            "y": 16.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.7,
+            "g": 0.7,
+            "r": 0.7
+          },
+          "size": 8.0,
+          "text": "Bitmap font: unchanged"
+        }
+      },
+      "id": 8,
+      "name": "bitmap text"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {},
+  "version": 1
+}

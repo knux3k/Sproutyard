@@ -49,11 +49,13 @@ fn same_inputs_give_identical_images() {
         "showcase.scene.json",
         "sprites.scene.json",
         "ui.scene.json",
+        "ui-fonts.scene.json",
         "lighting.scene.json",
         "looks.scene.json",
         "raytracing.scene.json",
         "game-shader.scene.json",
         "materials.scene.json",
+        "primitives.scene.json",
         "particles.scene.json",
     ] {
         let a = render(&gpu, scene, (480, 270));
@@ -93,6 +95,7 @@ fn matches_reference_images() {
         ("raytracing", rt),
         ("game-shader", "game-shader"),
         ("materials", "materials"),
+        ("primitives", "primitives"),
         ("particles", "particles"),
     ] {
         let pixels = render(&gpu, &format!("{name}.scene.json"), REF_SIZE);
@@ -111,6 +114,31 @@ fn matches_reference_images() {
             gpu.describe()
         );
     }
+}
+
+/// Screen text in real fonts (decision 0521): sizes 12, 14, 16, 24 and 48 pixels per em,
+/// wrapped and aligned paragraphs, Cyrillic, Greek, accents, a box for a missing glyph, an
+/// outline and a shadow, beside unchanged bitmap text. Larger than the other references so
+/// the small sizes can be judged.
+#[test]
+fn font_text_matches_its_reference() {
+    let Some(gpu) = gpu() else { return };
+    let size = (640, 360);
+    let pixels = render(&gpu, "ui-fonts.scene.json", size);
+    let path = repo().join("examples/reference/ui-fonts.png");
+    if std::env::var("MARIONETTE_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&path, encode_png(size.0, size.1, &pixels)).unwrap();
+        return;
+    }
+    let reference = decode_png(&std::fs::read(&path).expect("reference image exists")).unwrap();
+    assert_eq!((reference.width, reference.height), size);
+    let d = diff(&pixels, &reference.rgba, REFERENCE_THRESHOLD);
+    eprintln!("ui-fonts on {}: {d:?}", gpu.describe());
+    assert!(
+        within_reference_tolerance(&d),
+        "ui-fonts: {d:?} on {}",
+        gpu.describe()
+    );
 }
 
 #[test]

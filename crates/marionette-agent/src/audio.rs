@@ -1,11 +1,14 @@
 //! Audio operations (decision 0075): steer layered music, and hear the mix as numbers. An
 //! agent cannot listen, so `audio_mix` reports what the listener hears from every source
-//! (gain, pan, low-pass, behind or not) and every music layer's level.
+//! (gain, pan, low-pass, behind or not) and every music layer's level, and `audio_render`
+//! (decision 0495) renders the whole mix offline through the player's own code.
 
 use crate::edit::{EditOutput, EditTarget, apply};
 use crate::observe::{WorldTarget, with_world};
-use crate::{Agent, Op, codes, op};
-use marionette_audio::{AudioSource, Music, SoundSpatial, hear, listener_ear};
+use crate::{Agent, Op, codes, op, write_atomic};
+use marionette_audio::{
+    AudioMix, AudioSource, BusLevel, MixReport, Music, SoundSpatial, analyze_mix, hear, listener_ear,
+};
 use marionette_core::scene::SceneId;
 use marionette_core::{Diagnostic, Errors};
 use schemars::JsonSchema;
@@ -24,9 +27,18 @@ pub(crate) fn ops() -> Vec<Op> {
             "audio_mix",
             "What the listener hears now (session) or after `ticks` (scene), as numbers: per \
              AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is \
-             behind; per Music layer its level and gain. Sorted loudest first, paged by `limit`.",
+             behind; per Music layer its level and gain; per AudioMix bus its gain through \
+             parents and duck rule. Sorted loudest first, paged by `limit`.",
             false,
             mix,
+        ),
+        op(
+            "audio_render",
+            "Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound \
+             player into memory; report peak and RMS per channel, band RMS, clipping, clicks, \
+             onsets (tick, level), mixer bus gains and ducking, and a hash; optionally a WAV.",
+            false,
+            render,
         ),
     ]
 }
@@ -122,6 +134,25 @@ pub struct MixOutput {
     /// Sources left out by `limit`.
     pub more: usize,
     pub music: Vec<HeardLayer>,
+    /// The `AudioMix` buses (empty without one): gain through parents and the duck rule.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub buses: Vec<MixBus>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct MixBus {
+    pub name: String,
+    pub parent: String,
+    /// Volume times mute, through the parents. Ducking and a player's own volume come on top
+    /// in the player (`audio_render` reports the duck).
+    pub gain: f32,
+    pub lowpass_hz: f32,
+    pub highpass_hz: f32,
+    /// The bus whose sounds duck this one, and by how many decibels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duck_when: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duck_db: Option<f32>,
 }
 
 fn mix(agent: &mut Agent, input: MixInput) -> Result<MixOutput, Errors> {
@@ -191,12 +222,112 @@ fn mix(agent: &mut Agent, input: MixInput) -> Result<MixOutput, Errors> {
             })
             .collect();
         music.sort_by_key(|l| (l.id, l.layer));
+        let buses = world.get_resource::<AudioMix>().map_or_else(Vec::new, |mix| {
+            mix.buses
+                .iter()
+                .map(|b| MixBus {
+                    name: b.name.clone(),
+                    parent: b.parent.clone(),
+                    gain: mix.chain_gain(&b.name),
+                    lowpass_hz: b.lowpass_hz,
+                    highpass_hz: b.highpass_hz,
+                    duck_when: b.duck.as_ref().map(|d| d.when.clone()),
+                    duck_db: b.duck.as_ref().map(|d| d.db),
+                })
+                .collect()
+        });
         Ok(MixOutput {
             tick: sim.tick(),
             listener: ear.is_some(),
             sources,
             more,
             music,
+            buses,
         })
+    })
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct RenderInput {
+    /// `scene` (with `seed`, `input`) or `session`; `ticks` is how long to render.
+    #[serde(flatten)]
+    pub target: WorldTarget,
+    /// Sample rate, 8000 to 96000 (default 48000).
+    pub rate: Option<u32>,
+    /// Write the render here as a 16-bit stereo WAV (relative to the project).
+    pub wav: Option<String>,
+    /// Most onsets to list (default 16, at most 64).
+    pub onsets: Option<usize>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct RenderOutput {
+    /// Tick the render started after (0 for a scene).
+    pub from_tick: u64,
+    pub ticks: u64,
+    #[schemars(with = "serde_json::Value")]
+    pub report: MixReport,
+    /// Hash of the rendered samples: the same scene, seed, ticks and input give the same
+    /// hash on every platform.
+    pub hash: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wav: Option<String>,
+    /// Problems the player met (a missing sound file, too many tracks), at most 20.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub problems: Vec<String>,
+    /// Mixer buses at the end: gain, duck now and the most it ducked (with an `AudioMix`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(with = "Vec<serde_json::Value>")]
+    pub buses: Vec<BusLevel>,
+}
+
+fn render(agent: &mut Agent, input: RenderInput) -> Result<RenderOutput, Errors> {
+    let rate = input.rate.unwrap_or(48_000);
+    if !(8_000..=96_000).contains(&rate) {
+        return Err(
+            Diagnostic::error(codes::BAD_INPUT, format!("rate {rate} is outside 8000 to 96000")).into(),
+        );
+    }
+    let ticks = input.target.ticks;
+    let limit = input.onsets.unwrap_or(16).min(64);
+    let is_session = input.target.session.is_some();
+    // The world is loaded at tick 0 (scene) or as it is (session); the render steps it.
+    let target = WorldTarget {
+        ticks: 0,
+        ..input.target
+    };
+    let (from_tick, mix) = with_world(agent, &target, |_, sim, _| {
+        let from_tick = sim.tick();
+        // A session is rendered ahead and put back as it was, log included.
+        let saved = is_session.then(|| {
+            (
+                sim.save_state(),
+                // Owned copy: the render appends to the live log.
+                sim.world.resource::<marionette_core::EventLog>().clone(),
+            )
+        });
+        let mix = marionette_audio::render(sim, ticks, rate);
+        if let Some((snap, log)) = saved {
+            sim.restore(&snap)?;
+            sim.world.insert_resource(log);
+        }
+        let mix = mix.map_err(|m| Errors::from(Diagnostic::error(codes::BAD_INPUT, m)))?;
+        Ok((from_tick, mix))
+    })?;
+    if let Some(w) = &input.wav {
+        write_atomic(
+            &agent.resolve(w)?,
+            w,
+            &marionette_synth::wav_stereo_bytes(&mix.frames, mix.rate),
+        )?;
+    }
+    Ok(RenderOutput {
+        from_tick,
+        ticks,
+        report: analyze_mix(&mix.frames, mix.rate, mix.dt, limit),
+        hash: marionette_synth::hash_frames(&mix.frames),
+        wav: input.wav,
+        problems: mix.problems,
+        buses: mix.buses,
     })
 }

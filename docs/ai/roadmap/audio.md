@@ -22,7 +22,12 @@ your package only. Decision numbers for this area: 0495 to 0509 (spare: 0505 to 
 
 ## AUD-1 Offline mixdown: hear a scene as numbers
 
-- Status (AUD-1): open
+- Status (AUD-1): done 2026-12-02, PR 124, level usable
+- Proof (AUD-1): `cargo test -p marionette-cli --test mixdown`: blend-and-sound renders to
+  hash `d885e8c7b233c2d2` (600 ticks, seed 1, 48 kHz), left/right energy, no click at the
+  loop point, session rendered ahead unchanged, scenario `audio` assertions. Linux x86_64.
+- Unchecked (AUD-1): the same hash on Windows is first checked by the main CI run after
+  merge. The device path (a track per voice, decision 0495) has not played on a device.
 - Tier: Opus. Size: M. Wave: 0.
 - Needs: none. Unlocks: every other audio package's proof, A11Y-1.
 - Decisions: 0495.
@@ -55,7 +60,14 @@ listened to" until the owner session.
 
 ## AUD-2 Mixer: buses, filters, ducking, pause
 
-- Status (AUD-2): open
+- Status (AUD-2): done 2026-12-02, PR 141, level usable, pause pending
+- Proof (AUD-2): `cargo test -p marionette-cli --test mixdown`: a muted bus is silent; a
+  1 kHz low-pass on master cuts the band above 6 kHz by over 20 dB; speech on `voice` lowers
+  `music` by 6 dB (ratio 0.501 within 0.02) after a 0.2 s attack; 64 loud sounds stay under
+  0.99 with no clipped sample; a reverb send adds energy; AUD-1's pinned hash unchanged.
+  Linux x86_64.
+- Unchecked (AUD-2): pause with the game waits for CORE-1 (`TimeControl`).
+  `Player::set_bus_volume` has no test through operations; nothing has played on a device.
 - Tier: Opus. Size: M. Wave: 0.
 - Needs: AUD-1 (for proof). Unlocks: SHP-1 volume settings, AUD-4, CORE-1 pause of sound.
 - Decisions: 0496, 0497.

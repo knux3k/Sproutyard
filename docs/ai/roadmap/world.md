@@ -22,7 +22,9 @@ your package only. Decision numbers: WLD 0425 to 0439 (spare 0438, 0439); TWO 04
 
 ## WLD-1 Capsule, cylinder and cone meshes; a warning for box characters
 
-- Status (WLD-1): open
+- Status (WLD-1): done 2026-12-02, PR 129, level slice
+- Proof (WLD-1): `cargo test -p marionette-assets -p marionette-agent --test lint_ops -p marionette-physics --test primitive_shapes`; reference `examples/reference/primitives.png` made on lavapipe (software Vulkan); suite mode `render-3d-primitives`.
+- Unchecked (WLD-1): render mode on a hardware GPU; stability soak not run in the cloud.
 - Tier: Sonnet. Size: S. Wave: 0.
 - Needs: none.
 - Decisions: 0425.
@@ -144,7 +146,9 @@ a floating-crate scene passes a scenario test; absent component changes nothing.
 
 ## WLD-6 Blockout and placement operations
 
-- Status (WLD-6): open
+- Status (WLD-6): done 2026-12-02, PR 142, level slice
+- Proof (WLD-6): `cargo test -p marionette-agent --test blockout --lib blockout` (file, live session, ramp surface by raycast, 200 entities in 15 calls, answers under 2 KB); cloud machine.
+- Unchecked (WLD-6): glTF models count as points in `scene_measure` and `Ground`; no render check of a blockout level.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: WLD-1.
 - Decisions: 0435.

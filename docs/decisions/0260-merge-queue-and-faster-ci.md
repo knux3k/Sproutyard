@@ -61,3 +61,25 @@ arrives, so one run can cover several merges. Step 8 of "Take a package" in ROAD
 how a thread reads that and who fixes a red main. It was needed: on 2026-11-14 and 15 main
 stayed red through 20 full-suite runs in a row, each failing in the Windows test job that
 pull requests do not run, while merges went on.
+
+## Update 2026-12-02: a red run names everything
+
+Seen on main the same day, with a dozen threads merging. A package added a test of the
+whole repository (the surface file, decision 0695). Seven pull requests had been checked
+before that test existed and merged after it, so main failed it. `cargo test` stops at the
+first test file that fails, and the steps after the test step do not run once it has
+failed. So for as long as main was red, no test file after that one ran there, on Linux or
+on Windows, for ten merged packages, and the Windows tests run nowhere else.
+
+- The test steps pass `--no-fail-fast` (the Linux and Windows tests, the tests under
+  valgrind, the ARM64 tests): every test file runs after one has failed.
+- The checks around the test step (lint, the network transport, the lean builds, the state
+  hash) run unless the run was cancelled.
+- A green run costs what it did. A red run costs at most a green one, and names all that
+  is broken: on main, each thread still finds its own failure in the first run after its
+  merge; on a pull request, one push shows every failure instead of one per push, and a
+  push costs four long jobs.
+
+Not changed: which jobs run where. Stale checks are the other half of the same event: a
+check is as old as the last push. ROADMAP.md, "Take a package", step 8 now has a thread try
+its branch with the newest main on its own machine right before it merges (decision 0330).

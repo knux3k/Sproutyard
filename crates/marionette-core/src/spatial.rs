@@ -117,7 +117,10 @@ pub struct Camera {
 /// A 3D model. `asset` is a glTF 2.0 file (`.gltf` or `.glb`) relative to the scene file,
 /// or a built-in shape: `primitive:cube` (1 m), `primitive:sphere` (1 m diameter),
 /// `primitive:plane` (1 m square, facing +Y), `primitive:grid` (the plane split into 64 x 64
-/// squares, for shaders that move vertices). Meshes built in game code are `mesh:<name>`
+/// squares, for shaders that move vertices), `primitive:cylinder` and `primitive:cone`
+/// (radius 0.5, height 1, along Y), `primitive:capsule` (radius 0.5, straight part 1, total
+/// height 2) and `primitive:capsule:<radius>:<half_height>`, the same two numbers as the
+/// `Capsule` collider (scale would bend the round ends). Meshes built in game code are `mesh:<name>`
 /// (decision 0180).
 #[derive(Component, Reflect, Debug, Clone, PartialEq)]
 pub struct Model {
@@ -391,6 +394,7 @@ pub struct Foveation {
 /// Put on an entity to stop drawing it without removing it: its model, sprite, particles and
 /// lights are skipped until the component is taken off again (decision 0320). Physics,
 /// scripts and children are untouched; a child is hidden only if it has its own `Hidden`.
+/// To switch an entity and its children off entirely, use `Inactive` (decision 0342).
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
 pub struct Hidden;
 

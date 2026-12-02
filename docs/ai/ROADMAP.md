@@ -22,7 +22,8 @@ five sections here, then one area page: its "Area rules" and its own package. No
    specification. Where it is wrong or cannot be met, see "Tiers and when to stop". Main
    moves while you work, and work outside the roadmap lands on it too: where main already
    has a part of your package, build on that, never a second copy, and correct your
-   package's text.
+   package's text. A rename, removal or changed shape of anything promised follows
+   [COMPATIBILITY.md](COMPATIBILITY.md); `marionette docs` refuses it otherwise.
 6. Decisions: one record per real choice, using the numbers on your "Decisions" line (a
    file `NNNN-short-title.md` in `docs/decisions/`, first line `# NNNN: Title`). Unused
    numbers stay unused. Add no row to DECISIONS.md. Out of numbers: add the lowest spare of
@@ -38,11 +39,15 @@ five sections here, then one area page: its "Area rules" and its own package. No
    - `- Unchecked (ID): ...`: what was not checked, when there is something.
    Keep them under 800 bytes together; detail belongs in the pull request. Add nothing to
    the shared lists ("Shared files" below).
-8. Merge when CI passes (RULES.md rule 3). The full suite and the package jobs then run on
-   main. One run can cover several merges, and a run shown as cancelled was replaced by a
-   later one: leave it. Read the first run that finishes with your merge in it. A failure
-   the run before did not have, in what you changed, is yours: fixing it comes before
-   anything else. Any other failure goes in your report with the name of the failing job.
+8. Merge when CI passes (RULES.md rule 3), after one last check. CI saw your branch with
+   main as it was at your last push, and a merge without conflicts can still break what is
+   checked over the whole repository (generated pages, promised names, size budgets). So
+   try the merge on your machine first: skill `engine-finish-change`, "Right before
+   merging". The full suite and the package jobs then run on main. One run can cover
+   several merges, and a run shown as cancelled was replaced by a later one: leave it.
+   Read the first run that finishes with your merge in it. A failure the run before did
+   not have, in what you changed, is yours: fixing it comes before anything else. Any
+   other failure goes in your report with the name of the failing job.
 9. Report in under ten plain lines: what a game can do now, and what is still unchecked.
 
 ## Rules every package follows
@@ -65,7 +70,8 @@ five sections here, then one area page: its "Area rules" and its own package. No
   timelines) are their own files that a component names, validated at load with stable
   error codes that name the file.
 - Prove a feature on a new variant scene. Never edit a proof game or a pinned example.
-- Adding is free; renaming or removing follows the compatibility promise (DOC-1).
+- Adding is free; renaming or removing follows the compatibility promise
+  ([COMPATIBILITY.md](COMPATIBILITY.md)).
 - CODE-RULES.md holds: no `unsafe` without the owner's review, no `unwrap` or `expect`
   outside tests, plain flat data. Say in the decision how the change does on the four
   focuses (FOCUSES.md).
@@ -95,7 +101,14 @@ pushed branch), run the docs command, rerun what failed, push.
 Runners are shared too. A push to a pull request starts four jobs of 11 to 15 minutes and
 cancels those of the push before it, so push when there is something to check, not after
 every edit. A failed `CI gate` on a commit that is no longer your newest is that cancelled
-run, not a fault.
+run, not a fault. The soak takes twelve runners for up to an hour: leave it to its nightly
+run, and start it by hand only when no pull request is waiting for a check.
+
+Main is shared as well. When your check fails in a test you did not touch, look at main
+before you look for a cause: the newest CI runs there and the open pull requests. If main
+fails the same test, the thread that step 8 names is fixing it. Do not fix it a second
+time in your pull request, and do not push until its fix has landed: every push takes four
+runners that the fix is waiting for. Say so in your report, then merge main.
 
 ## Tiers and when to stop
 

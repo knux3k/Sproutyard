@@ -62,14 +62,14 @@ pub(crate) struct GameShading {
     skinned_lit_layout: wgpu::PipelineLayout,
     /// The uniform buffer and images of each material group (key as in `groups`), to make the
     /// skinned groups of a frame.
-    materials: BTreeMap<String, (wgpu::Buffer, Vec<wgpu::TextureView>)>,
+    pub(super) materials: BTreeMap<String, (wgpu::Buffer, Vec<wgpu::TextureView>)>,
     shadow_layout: wgpu::PipelineLayout,
     /// Bound at groups 1 and 2 in depth passes of shaders with a `vertex` function.
     pub empty_group: wgpu::BindGroup,
     sampler: wgpu::Sampler,
     white: wgpu::TextureView,
     /// Per shader name: the source it was built from and the result.
-    shaders: BTreeMap<String, (Arc<str>, Result<GameShaderGpu, String>)>,
+    pub(super) shaders: BTreeMap<String, (Arc<str>, Result<GameShaderGpu, String>)>,
     /// Group 3 per distinct material (key: shader, params bits, textures).
     pub(super) groups: BTreeMap<String, wgpu::BindGroup>,
     pub(super) textures: BTreeMap<String, Result<wgpu::TextureView, String>>,
@@ -385,7 +385,7 @@ impl Renderer {
         }
     }
 
-    fn build_game_shader(&self, source: &str) -> Result<GameShaderGpu, String> {
+    pub(super) fn build_game_shader(&self, source: &str) -> Result<GameShaderGpu, String> {
         let options = ShaderOptions::parse(source)?;
         let (wgsl, line) = compose(source, &options)?;
         let game = self.game.as_ref().ok_or(NOT_SET_UP)?;

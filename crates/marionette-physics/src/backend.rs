@@ -5,9 +5,9 @@ macro_rules! backend {
     () => {
         use crate::BodyTracking;
         use crate::components::{
-            AngularVelocity, BodyKind, CharacterController, CharacterInput, CharacterPlaced, CharacterState,
-            Collider as ColliderComp, ColliderShape, CollisionLayers, ContinuousCollision, Joint,
-            RigidBody as BodyComp,
+            AngularVelocity, BodyKind, CharacterController, CharacterGround, CharacterInput,
+            CharacterOptions, CharacterPlaced, CharacterState, Collider as ColliderComp, ColliderShape,
+            CollisionLayers, ContinuousCollision, Joint, RigidBody as BodyComp,
         };
         use crate::game::{BodyState, Contact, GAME_BIT, GameBody, Hit, QueryOptions, Target};
         use crate::planet::PlanetCharacter;
@@ -18,7 +18,7 @@ macro_rules! backend {
         use marionette_core::builtin::{Position, Velocity};
         use marionette_core::mesh::GameMeshes;
         use marionette_core::module::EventLog;
-        use marionette_core::spatial::Transform;
+        use marionette_core::spatial::{Transform, Vec3};
         use marionette_core::{Diagnostic, Errors};
         use serde::{Deserialize, Serialize};
         use std::collections::BTreeMap;
@@ -75,6 +75,79 @@ macro_rules! backend {
                 Group::from_bits_truncate(l.collides_with),
                 InteractionTestMode::And,
             )
+        }
+
+        /// How far below a character's feet physics looks for the ground it stands on
+        /// (decision 0470): past Rapier's ground prediction (offset + 5 cm) so a character the
+        /// controller calls grounded always finds what it stands on.
+        const GROUND_PROBE: f32 = 0.1;
+
+        /// What a character stands on at the start of a step and how it moves during the step:
+        /// a point at `p` goes to `next * cur⁻¹ * p` (decision 0470).
+        struct Ground {
+            /// Scene id, 0 for a game body.
+            entity: u64,
+            body: RigidBodyHandle,
+            kinematic: bool,
+            cur: Pose,
+            next: Pose,
+        }
+
+        impl Ground {
+            fn carry(&self, p: Vector) -> Vector {
+                self.next
+                    .transform_point(self.cur.inverse_transform_point(p))
+            }
+        }
+
+        /// The body under a character, by a short shape cast down from its pose. Kinematic
+        /// ground moves to the next pose already set this step; dynamic ground is taken to
+        /// keep its velocity at the character for the step; fixed ground does not move.
+        fn find_ground(
+            pw: &PhysicsWorld,
+            me: RigidBodyHandle,
+            layers: Option<CollisionLayers>,
+            shape: &dyn Shape,
+            pose: &Pose,
+            up: Vector,
+            dt: f32,
+        ) -> Option<Ground> {
+            let mut filter = QueryFilter::default()
+                .exclude_rigid_body(me)
+                .exclude_sensors();
+            if let Some(l) = layers {
+                filter = filter.groups(groups(l));
+            }
+            let opts = conv::ShapeCastOptions {
+                max_time_of_impact: GROUND_PROBE,
+                target_distance: 0.0,
+                stop_at_penetration: true,
+                compute_impact_geometry_on_penetration: true,
+            };
+            let (handle, _) = pw.cast_shape(pose, -up, shape, opts, filter)?;
+            let c = pw.colliders.get(handle)?;
+            let entity = match crate::game::target(c.user_data) {
+                Target::Entity(id) => id,
+                Target::Body(_) => 0,
+            };
+            let body = c.parent()?;
+            let b = pw.bodies.get(body)?;
+            let cur = *b.position();
+            let next = if b.is_kinematic() {
+                *b.next_position()
+            } else if b.is_dynamic() {
+                let v = b.velocity_at_point(pose.translation);
+                Pose::from_parts(cur.translation + v * dt, cur.rotation)
+            } else {
+                cur
+            };
+            Some(Ground {
+                entity,
+                body,
+                kinematic: b.is_kinematic(),
+                cur,
+                next,
+            })
         }
 
         fn err(code: &'static str, id: u64, msg: String, fix: &str) -> Errors {
@@ -209,6 +282,55 @@ macro_rules! backend {
             if changed {
                 state.world.wake_up_all(true);
             }
+        }
+
+        /// Colliders built from a model file that `changed` touches get the file's new shape
+        /// (asset hot reload, decision 0540). A file that fails keeps the old shape; the
+        /// errors are returned. Bodies wake, as after a game mesh change.
+        pub fn reshape(
+            state: &mut State,
+            world: &World,
+            ids: &BTreeMap<u64, Entity>,
+            scene_dir: &Path,
+            changed: &marionette_core::reload::AssetChanges,
+        ) -> Vec<Diagnostic> {
+            let mut errors = Vec::new();
+            let mut done = false;
+            for (id, h) in &state.entities {
+                let Some(c) = ids.get(id).and_then(|e| world.get::<ColliderComp>(*e)) else {
+                    continue;
+                };
+                let model = match &c.shape {
+                    ColliderShape::ConvexHull { model } | ColliderShape::TriMesh { model } => model,
+                    _ => continue,
+                };
+                if c.shape.game_mesh().is_some() || !changed.reloads_model(model) {
+                    continue;
+                }
+                let t = ids
+                    .get(id)
+                    .and_then(|e| world.get::<Transform>(*e))
+                    .copied()
+                    .unwrap_or_default();
+                match conv::shape(&c.shape, [t.scale.x, t.scale.y, t.scale.z], scene_dir, None) {
+                    Ok(b) => {
+                        if let Some(col) = state.world.colliders.get_mut(h.collider) {
+                            col.set_shape(b.shape);
+                            done = true;
+                        }
+                    }
+                    Err(m) => errors.push(
+                        Diagnostic::error(crate::codes::SHAPE, m)
+                            .entity(*id)
+                            .component("Collider")
+                            .fix("fix the model file; the old shape stays in use"),
+                    ),
+                }
+            }
+            if done {
+                state.world.wake_up_all(true);
+            }
+            errors
         }
 
         /// Adds the body and collider of one entity, if it has a `Collider` (and, for a game
@@ -393,6 +515,23 @@ macro_rules! backend {
                 }
             }
 
+            // Kinematic bodies take their next pose from `Transform` before any character
+            // moves, so a character riding one (decision 0470) sees where it goes this step.
+            // Nothing a character does reads a next pose otherwise, so the order changes no
+            // other result.
+            for (&id, h) in &state.entities {
+                if h.kind != 2 {
+                    continue;
+                }
+                let Some(&e) = ids.get(&id) else { continue };
+                let t = world.get::<Transform>(e).copied().unwrap_or_default();
+                let p = conv::pose(
+                    [t.translation.x, t.translation.y, t.translation.z],
+                    [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w],
+                );
+                pw.bodies[h.body].set_next_kinematic_position(p);
+            }
+
             for (&id, h) in &state.entities {
                 let Some(&e) = ids.get(&id) else { continue };
                 // A script that moved a dynamic body or a character (its Transform no longer
@@ -410,14 +549,6 @@ macro_rules! backend {
                     }
                 }
                 match h.kind {
-                    2 => {
-                        let t = world.get::<Transform>(e).copied().unwrap_or_default();
-                        let p = conv::pose(
-                            [t.translation.x, t.translation.y, t.translation.z],
-                            [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w],
-                        );
-                        pw.bodies[h.body].set_next_kinematic_position(p);
-                    }
                     3 => {
                         let Some(cc) = world.get::<CharacterController>(e).cloned() else {
                             continue;
@@ -462,8 +593,32 @@ macro_rules! backend {
                         let t = world.get::<Transform>(e).copied().unwrap_or_default();
                         let q = [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w];
                         let mut controller = KinematicCharacterController::default();
+                        // Steps, slopes and snapping (decision 0471); absent, Rapier's defaults.
+                        let opts = world.get::<CharacterOptions>(e).copied();
+                        if let Some(o) = opts {
+                            controller.autostep = if o.step_height > 0.0 {
+                                Some(CharacterAutostep {
+                                    max_height: CharacterLength::Absolute(o.step_height),
+                                    min_width: CharacterLength::Absolute(o.step_min_width.max(0.0)),
+                                    include_dynamic_bodies: false,
+                                })
+                            } else {
+                                None
+                            };
+                            controller.max_slope_climb_angle = o.max_climb_slope.to_radians();
+                            controller.min_slope_slide_angle = o.min_slide_slope.to_radians();
+                            controller.snap_to_ground = if o.snap_distance > 0.0 {
+                                Some(CharacterLength::Absolute(o.snap_distance))
+                            } else {
+                                None
+                            };
+                        }
+                        let ride = opts.is_some_and(|o| o.ride_platforms);
+                        let keep = opts.is_some_and(|o| o.keep_platform_velocity);
+                        let was_grounded = cs.grounded;
+                        let prev_ground = world.get::<CharacterGround>(e).copied().unwrap_or_default();
                         let pose = *pw.bodies[h.body].position();
-                        let desired = if let Some(pc) = &planet {
+                        let mut desired = if let Some(pc) = &planet {
                             // Round worlds: up follows gravity (decision 0230).
                             let intent = world.get::<MoveIntent>(e).copied();
                             if intent.is_some_and(|i| i.jump)
@@ -547,6 +702,35 @@ macro_rules! backend {
                         let shape = pw.colliders[h.collider].shared_shape().clone();
                         // A character on layers moves through what its layers do not touch.
                         let layers = world.get::<CollisionLayers>(e).copied();
+                        // What it stands on (decision 0470): looked for only with options, and
+                        // only when it stood last step, so other characters cost nothing more.
+                        let ground = if opts.is_some() && was_grounded {
+                            find_ground(pw, h.body, layers, shape.as_ref(), &pose, controller.up, dt)
+                        } else {
+                            None
+                        };
+                        // In the air, the velocity kept from the platform it left.
+                        if keep && !was_grounded {
+                            let v = prev_ground.velocity;
+                            desired += conv::vector([v.x, v.y, v.z]) * dt;
+                        }
+                        // A rider moves in the ground's frame of this step: the controller sees
+                        // the ground where it is now, and the result is carried with it after.
+                        // Rapier's own nudge from a kinematic body's velocity would carry it a
+                        // second time, so the ground's velocity reads zero for this one move. A
+                        // position-based body ignores a set velocity, so it is velocity-based
+                        // for the move and turned back after with the same velocity (both are
+                        // kinematic: mass and contacts do not change).
+                        let stilled = match &ground {
+                            Some(g) if ride && g.kinematic => {
+                                let b = &mut pw.bodies[g.body];
+                                let (kind, v) = (b.body_type(), *b.vels());
+                                b.set_body_type(RigidBodyType::KinematicVelocityBased, false);
+                                b.set_vels(RigidBodyVelocity::zero(), false);
+                                Some((g.body, kind, v))
+                            }
+                            _ => None,
+                        };
                         let mut collisions = Vec::new();
                         let movement = {
                             let mut filter = QueryFilter::default()
@@ -565,13 +749,56 @@ macro_rules! backend {
                                 collisions.push(c)
                             })
                         };
+                        if let Some((b, kind, v)) = stilled {
+                            let b = &mut pw.bodies[b];
+                            b.set_vels(v, false);
+                            b.set_body_type(kind, false);
+                        }
                         cs.grounded = movement.grounded;
                         if movement.grounded && vy < 0.0 {
                             vy = 0.0;
                         }
                         cs.vertical_velocity = vy;
-                        let target = pose.translation + movement.translation;
+                        let mut target = pose.translation + movement.translation;
+                        if ride && let Some(g) = &ground {
+                            target = g.carry(target);
+                            conv::ride_turn(&mut pw.bodies[h.body], &g.cur, &g.next, controller.up);
+                        }
                         pw.bodies[h.body].set_next_kinematic_translation(target);
+                        if opts.is_some() {
+                            // The ground's velocity at the character, turning included.
+                            let gv = match &ground {
+                                Some(g) if dt > 0.0 => (g.carry(pose.translation) - pose.translation) / dt,
+                                _ => Vector::ZERO,
+                            };
+                            let gv = conv::to3(gv);
+                            let record = if movement.grounded {
+                                CharacterGround {
+                                    entity: ground.as_ref().map_or(0, |g| g.entity),
+                                    velocity: Vec3::new(gv[0], gv[1], gv[2]),
+                                }
+                            } else if keep && ground.is_some() {
+                                // Just left the ground: keep its velocity across `up`.
+                                let u = conv::to3(controller.up);
+                                let d = gv[0] * u[0] + gv[1] * u[1] + gv[2] * u[2];
+                                CharacterGround {
+                                    entity: 0,
+                                    velocity: Vec3::new(gv[0] - u[0] * d, gv[1] - u[1] * d, gv[2] - u[2] * d),
+                                }
+                            } else if keep && !was_grounded {
+                                CharacterGround {
+                                    entity: 0,
+                                    velocity: prev_ground.velocity,
+                                }
+                            } else {
+                                CharacterGround::default()
+                            };
+                            if let Some(mut g) = world.get_mut::<CharacterGround>(e) {
+                                *g = record;
+                            } else {
+                                world.entity_mut(e).insert(record);
+                            }
+                        }
                         {
                             let mut filter = QueryFilter::default()
                                 .exclude_rigid_body(h.body)

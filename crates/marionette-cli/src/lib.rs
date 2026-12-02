@@ -27,6 +27,7 @@ mod render;
 mod stability;
 #[cfg(feature = "studio")]
 mod studio;
+mod surface;
 #[cfg(feature = "xr")]
 mod xr;
 
@@ -103,6 +104,10 @@ enum Command {
         /// Close after this many frames (for scripted checks).
         #[arg(long)]
         frames: Option<u64>,
+        /// Reload changed asset files (images, models, sounds, fonts, action maps, shaders)
+        /// about once a second (decision 0540).
+        #[arg(long)]
+        watch: bool,
     },
     /// Open Marionette Studio (decision 0131): chat with a coding AI on the left, the scene
     /// running on the right. Each AI change shows what moved, the test result, Keep and Undo.
@@ -643,6 +648,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             size,
             mute,
             frames,
+            watch,
         } => render::parse_size(&size).and_then(|(width, height)| {
             edit::edit(
                 &mut agent,
@@ -653,6 +659,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                     height,
                     mute,
                     frames,
+                    watch,
                 },
             )
         }),
@@ -975,13 +982,60 @@ fn generated(agent: &Agent) -> Vec<(&'static str, String)> {
         ("marionette.d.ts", marionette_agent::docs::script_typings(agent)),
         #[cfg(feature = "jobs-ts")]
         ("jobs.d.ts", marionette_agent::docs::job_typings()),
+        // Error codes are read from the sources under the working directory (the
+        // repository root, where the docs command runs).
+        (
+            "surface.txt",
+            surface::surface(agent, &Cli::command(), std::path::Path::new(".")),
+        ),
     ]
+}
+
+/// Refuses a surface file that breaks the compatibility promise (decision 0695): an entry of
+/// the committed `surface.txt` that is gone or changed with no row in `../MIGRATIONS.md`.
+fn surface_check(dir: &std::path::Path, files: &[(&'static str, String)]) -> Result<(), Errors> {
+    let Some((_, new)) = files.iter().find(|(name, _)| *name == "surface.txt") else {
+        return Ok(());
+    };
+    let Ok(old) = std::fs::read_to_string(dir.join("surface.txt")) else {
+        return Ok(());
+    };
+    let table = dir
+        .parent()
+        .and_then(|p| std::fs::read_to_string(p.join("MIGRATIONS.md")).ok())
+        .unwrap_or_default();
+    let breaks = marionette_agent::docs::surface_breaks(&old.replace("\r\n", "\n"), new, &table);
+    if breaks.is_empty() {
+        return Ok(());
+    }
+    let shown: Vec<&str> = breaks.iter().take(20).map(String::as_str).collect();
+    let more = breaks.len().saturating_sub(shown.len());
+    Err(Diagnostic::error(
+        "docs.surface_break",
+        format!(
+            "{} promised entries break without a migration: {}{}",
+            breaks.len(),
+            shown.join("; "),
+            if more > 0 {
+                format!("; and {more} more")
+            } else {
+                String::new()
+            }
+        ),
+    )
+    .fix(
+        "keep the old name, or add a row per entry to docs/ai/MIGRATIONS.md plus a CHANGELOG.md line \
+         (docs/ai/COMPATIBILITY.md, \"Changing a stable name\")",
+    )
+    .into())
 }
 
 fn docs(agent: &Agent, out: &str, check: bool) -> Result<Value, Errors> {
     let dir = std::path::Path::new(out);
+    let files = generated(agent);
+    surface_check(dir, &files)?;
     let mut changed = Vec::new();
-    for (name, text) in generated(agent) {
+    for (name, text) in files {
         let path = dir.join(name);
         let current = std::fs::read_to_string(&path)
             .unwrap_or_default()

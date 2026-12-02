@@ -100,6 +100,13 @@ impl UiRuntime {
         }
     }
 
+    /// Uses `font` from now on (asset hot reload, decision 0540); cached layouts are dropped
+    /// so every panel is laid out again with it. Panel states, grabs and taps are kept.
+    pub fn set_font(&mut self, font: FontData) {
+        self.font = Arc::new(font);
+        self.cache.get_mut().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+
     fn entry<R>(
         &self,
         id: u64,

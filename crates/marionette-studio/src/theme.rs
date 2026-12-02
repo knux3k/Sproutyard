@@ -111,10 +111,11 @@ pub fn bold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(BOLD.into()))
 }
 
-/// Inter (SIL Open Font License, `fonts/OFL.txt`), cut to Latin; egui's own fonts stay as
-/// fallbacks for anything else.
+/// Inter (SIL Open Font License, `fonts/OFL.txt`), cut to Latin, is the only font: egui's
+/// bundled fonts are left out because one of them carries a licence the project does not ship
+/// (decision 0648). Monospace maps to Inter too, so no family is ever empty.
 pub fn fonts() -> FontDefinitions {
-    let mut f = FontDefinitions::default();
+    let mut f = FontDefinitions::empty();
     f.font_data.insert(
         "inter".into(),
         Arc::new(FontData::from_static(include_bytes!(
@@ -127,18 +128,14 @@ pub fn fonts() -> FontDefinitions {
             "../fonts/Inter-SemiBold.otf"
         ))),
     );
-    let fallbacks = f
-        .families
-        .get(&FontFamily::Proportional)
-        // Font names are copied into two family lists (startup only).
-        .cloned()
-        .unwrap_or_default(); // copied into two families
-    let mut regular = vec!["inter".to_string()];
-    regular.extend(fallbacks.iter().cloned());
-    let mut semibold = vec!["inter-semibold".to_string()];
-    semibold.extend(fallbacks);
-    f.families.insert(FontFamily::Proportional, regular);
-    f.families.insert(FontFamily::Name(BOLD.into()), semibold);
+    let regular = || vec!["inter".to_string()];
+    f.families.insert(FontFamily::Proportional, regular());
+    f.families.insert(FontFamily::Monospace, regular());
+    // Semibold falls back to regular for any glyph the semibold cut lacks.
+    f.families.insert(
+        FontFamily::Name(BOLD.into()),
+        vec!["inter-semibold".to_string(), "inter".to_string()],
+    );
     f
 }
 

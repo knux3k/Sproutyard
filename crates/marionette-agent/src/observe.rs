@@ -17,7 +17,8 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "observe_tree",
-            "List entities (id, name, component names), paged.",
+            "List entities (id, name, component names), paged. A prefab copy is one line (its root, \
+             with `prefab` and `copy_entities`) unless `expand` is set.",
             false,
             tree,
         ),
@@ -29,6 +30,13 @@ pub(crate) fn ops() -> Vec<Op> {
             query,
         ),
         op("observe_entity", "All components of one entity.", false, entity),
+        op(
+            "observe_text",
+            "Lay out one screen `UiText` as the renderer does: lines (text and width), measured size, \
+             whether it overflows its node, characters no font has (decision 0521).",
+            false,
+            text,
+        ),
         op(
             "observe_screenshot",
             "Render the world from a camera with no window and save a PNG; returns its path (not the pixels).",
@@ -43,7 +51,8 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "observe_stats",
-            "Tick, entity count and step / render timings of a session.",
+            "Tick, entity count and step / render timings of a session. With `scripts: true`, also \
+             time and turns per script file since the scripts loaded, slowest first, paged.",
             false,
             stats,
         ),
@@ -133,6 +142,9 @@ pub struct TreeInput {
     pub offset: usize,
     /// Page size (default 50, max 500).
     pub limit: Option<usize>,
+    /// List every entity of prefab copies too (default: one line per copy).
+    #[serde(default)]
+    pub expand: bool,
 }
 
 #[derive(Serialize, JsonSchema, Clone)]
@@ -141,6 +153,15 @@ pub struct TreeEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     pub components: Vec<String>,
+    /// True when the entity or a parent has `Inactive` (decision 0342); absent otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub inactive: bool,
+    /// On a collapsed prefab copy's root: the prefab file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prefab: Option<String>,
+    /// On a collapsed prefab copy's root: how many entities the copy has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copy_entities: Option<usize>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -153,16 +174,37 @@ pub struct TreeOutput {
     pub next_offset: Option<usize>,
 }
 
+/// Scene ids of the entities that are off (decision 0342).
+fn off_ids(world: &mut bevy_ecs::world::World) -> std::collections::BTreeSet<u64> {
+    marionette_core::active::off_states(world)
+        .into_iter()
+        .filter_map(|(id, off)| off.then_some(id))
+        .collect()
+}
+
 fn tree(agent: &mut Agent, input: TreeInput) -> Result<TreeOutput, Errors> {
     with_world(agent, &input.target, |_, sim, _| {
         let scene = sim.snapshot();
+        let off = off_ids(&mut sim.world);
+        let (hidden, roots) = if input.expand {
+            Default::default()
+        } else {
+            crate::prefab::collapsed(&scene)
+        };
         let all: Vec<TreeEntry> = scene
             .entities
             .iter()
-            .map(|e| TreeEntry {
-                id: e.id,
-                name: e.name.clone(),
-                components: e.components.keys().cloned().collect(),
+            .filter(|e| !hidden.contains(&e.id))
+            .map(|e| {
+                let copy = roots.get(&e.id);
+                TreeEntry {
+                    id: e.id,
+                    name: e.name.clone(),
+                    components: e.components.keys().cloned().collect(),
+                    inactive: off.contains(&e.id),
+                    prefab: copy.map(|c| c.0.clone()),
+                    copy_entities: copy.map(|c| c.1),
+                }
             })
             .collect();
         let (entities, next_offset) = page(&all, input.offset, input.limit);
@@ -292,6 +334,9 @@ pub struct QueryItem {
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Map::is_empty")]
     pub values: Map<String, Value>,
+    /// True when the entity or a parent has `Inactive` (decision 0342); absent otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub inactive: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -316,6 +361,7 @@ fn query(agent: &mut Agent, input: QueryInput) -> Result<QueryOutput, Errors> {
     }
     with_world(agent, &input.target, |_, sim, _| {
         let scene = sim.snapshot();
+        let off = off_ids(&mut sim.world);
         let all: Vec<QueryItem> = scene
             .entities
             .iter()
@@ -330,6 +376,7 @@ fn query(agent: &mut Agent, input: QueryInput) -> Result<QueryOutput, Errors> {
                     id: e.id,
                     name: e.name.clone(),
                     values,
+                    inactive: off.contains(&e.id),
                 }
             })
             .collect();
@@ -375,6 +422,149 @@ fn entity(agent: &mut Agent, input: EntityInput) -> Result<EntityOutput, Errors>
             name: e.name.clone(),
             components: e.components.clone().into_iter().collect(),
         })
+    })
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct TextInput {
+    #[serde(flatten)]
+    pub target: WorldTarget,
+    /// Entity with `UiNode` and `UiText`.
+    pub id: u64,
+}
+
+/// Lines shown at most; `line_count` gives the full number.
+const TEXT_LINES_SHOWN: usize = 40;
+/// Characters shown per line at most.
+const TEXT_LINE_CHARS: usize = 120;
+
+#[derive(Serialize, JsonSchema)]
+pub struct TextLineOutput {
+    pub text: String,
+    /// Pixels.
+    pub width: f32,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct TextOutput {
+    pub tick: u64,
+    pub id: u64,
+    /// `bitmap` for the 5x7 font, else the font chain as written (decision 0521).
+    pub font: String,
+    pub line_count: usize,
+    /// The first lines (long lines shortened).
+    pub lines: Vec<TextLineOutput>,
+    /// Size the text needs, in pixels.
+    pub width: f32,
+    pub height: f32,
+    /// The node's size, in pixels.
+    pub node_width: f32,
+    pub node_height: f32,
+    /// The text needs more room than its node has: it is drawn past the node's edges.
+    pub overflow: bool,
+    /// Characters drawn as a box because no font in the chain has them.
+    pub missing: u32,
+    /// Fonts that could not be read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub font_errors: Vec<String>,
+}
+
+fn text(agent: &mut Agent, input: TextInput) -> Result<TextOutput, Errors> {
+    use marionette_render::assets::text::{Align, Fonts, TextParams};
+    use marionette_render::extract::UiLook;
+    with_world(agent, &input.target, |agent, sim, scene| {
+        let base = agent
+            .resolve(scene)?
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default();
+        let frame = extract(&sim.world);
+        let no_text = || {
+            Errors::from(
+                Diagnostic::error(codes::NO_ENTITY, format!("no screen text on entity {}", input.id))
+                    .entity(input.id)
+                    .fix("pass an entity with UiNode and UiText that is not on a world canvas"),
+            )
+        };
+        let draw = frame
+            .ui
+            .iter()
+            .find(|u| u.entity == input.id)
+            .ok_or_else(no_text)?;
+        let (node_width, node_height) = (draw.node.size.x, draw.node.size.y);
+        let mut out = TextOutput {
+            tick: sim.tick(),
+            id: input.id,
+            font: String::new(),
+            line_count: 0,
+            lines: Vec::new(),
+            width: 0.0,
+            height: 0.0,
+            node_width,
+            node_height,
+            overflow: false,
+            missing: 0,
+            font_errors: Vec::new(),
+        };
+        let shown = |t: &str| t.chars().take(TEXT_LINE_CHARS).collect::<String>();
+        match &draw.look {
+            UiLook::Text { text, size, .. } => {
+                use marionette_render::assets::font::{CELL_H, CELL_W};
+                let advance = size * CELL_W as f32 / CELL_H as f32;
+                out.font = "bitmap".into();
+                for line in text.split('\n') {
+                    let width = line.chars().count() as f32 * advance;
+                    out.width = out.width.max(width);
+                    out.line_count += 1;
+                    if out.lines.len() < TEXT_LINES_SHOWN {
+                        out.lines.push(TextLineOutput {
+                            text: shown(line),
+                            width,
+                        });
+                    }
+                }
+                out.height = out.line_count as f32 * size;
+                out.overflow = out.width > node_width || out.height > node_height;
+            }
+            UiLook::FontText {
+                text, size, style, ..
+            } => {
+                let mut fonts = Fonts::new();
+                let chain = fonts.chain(&style.font, "", &base);
+                let params = TextParams {
+                    size: *size,
+                    width: node_width,
+                    wrap: style.wrap,
+                    align: match style.align {
+                        marionette_core::ui::TextAlign::Left => Align::Left,
+                        marionette_core::ui::TextAlign::Center => Align::Center,
+                        marionette_core::ui::TextAlign::Right => Align::Right,
+                    },
+                    line_height: style.line_height,
+                };
+                let layout = fonts.layout(text, &chain, &params);
+                let chars: Vec<char> = text.chars().collect();
+                out.font = style.font.clone();
+                out.line_count = layout.lines.len();
+                out.lines = layout
+                    .lines
+                    .iter()
+                    .take(TEXT_LINES_SHOWN)
+                    .map(|l| TextLineOutput {
+                        text: shown(&chars[l.start..l.end].iter().collect::<String>()),
+                        width: l.width,
+                    })
+                    .collect();
+                out.width = layout.width;
+                out.height = layout.height;
+                // Half a pixel of slack: widths are sums of fractional advances.
+                out.overflow = layout.width > node_width + 0.5 || layout.height > node_height + 0.5;
+                out.missing = layout.missing;
+                out.font_errors = fonts.errors;
+            }
+            _ => return Err(no_text()),
+        }
+        Ok(out)
     })
 }
 
@@ -426,6 +616,21 @@ pub(crate) fn render_pixels(
     (w, h): (u32, u32),
     msaa: u32,
 ) -> Result<(Vec<u8>, f64, String), Errors> {
+    render_kept(agent, sim, scene, camera, (w, h), msaa, &mut None)
+}
+
+/// [`render_pixels`] through `kept`, the renderer a live session keeps between screenshots
+/// (decision 0540): reused when the sample count matches (resized when the size differs),
+/// made otherwise, and left in `kept` afterwards.
+pub(crate) fn render_kept(
+    agent: &mut Agent,
+    sim: &Sim,
+    scene: &str,
+    camera: Option<u64>,
+    (w, h): (u32, u32),
+    msaa: u32,
+    kept: &mut Option<Offscreen>,
+) -> Result<(Vec<u8>, f64, String), Errors> {
     if !matches!(msaa, 1 | 4) {
         return Err(
             Diagnostic::error("cli.bad_msaa", format!("unsupported MSAA sample count {msaa}"))
@@ -440,11 +645,16 @@ pub(crate) fn render_pixels(
         .unwrap_or_default();
     let gpu = agent.gpu()?;
     let start = Instant::now();
-    let mut off = Offscreen::new(gpu, w, h, msaa, base);
-    off.render(gpu, &extract(&sim.world), camera)
-        .map_err(|e| e.with_file(scene))?;
-    let pixels = off.read_pixels(gpu)?;
-    Ok((pixels, start.elapsed().as_secs_f64() * 1000.0, gpu.describe()))
+    let mut off = match kept.take() {
+        Some(o) if o.sample_count() == msaa => o.resized(gpu, w, h),
+        _ => Offscreen::new(gpu, w, h, msaa, base),
+    };
+    let drawn = off
+        .render(gpu, &extract(&sim.world), camera)
+        .map_err(|e| e.with_file(scene));
+    let pixels = drawn.and_then(|_| off.read_pixels(gpu));
+    *kept = Some(off);
+    Ok((pixels?, start.elapsed().as_secs_f64() * 1000.0, gpu.describe()))
 }
 
 fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOutput, Errors> {
@@ -458,6 +668,11 @@ fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOut
         _ => String::new(),
     };
     let read_only = agent.read_only();
+    // A session keeps its renderer between screenshots (decision 0540).
+    let mut kept = match &input.target.session {
+        Some(id) => crate::session::get_mut(agent, id)?.view.take(),
+        None => None,
+    };
     let out = with_world(agent, &input.target, |agent, sim, scene| {
         let out = input
             .out
@@ -472,7 +687,7 @@ fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOut
             .fix("omit `out` to use the default location")
             .into());
         }
-        let (pixels, render_ms, gpu) = render_pixels(agent, sim, scene, input.camera, size, msaa)?;
+        let (pixels, render_ms, gpu) = render_kept(agent, sim, scene, input.camera, size, msaa, &mut kept)?;
         let png = encode_png(size.0, size.1, &pixels);
         let path = agent.resolve(&out)?;
         crate::write_atomic(&path, &out, &png)?;
@@ -486,7 +701,13 @@ fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOut
             gpu,
             render_ms: (render_ms * 1000.0).round() / 1000.0,
         })
-    })?;
+    });
+    if let Some(id) = &input.target.session
+        && let Ok(s) = crate::session::get_mut(agent, id)
+    {
+        s.view = kept.take();
+    }
+    let out = out?;
     if let Some(id) = &input.target.session
         && let Ok(s) = crate::session::get_mut(agent, id)
     {
@@ -542,9 +763,87 @@ pub struct StatsOutput {
     /// `marionette` CLI and MCP server do); absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub process_heap_bytes: Option<u64>,
+    /// Per script file, with `scripts: true`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scripts: Option<ScriptStatsPage>,
 }
 
-fn stats(agent: &mut Agent, input: crate::session::SessionInput) -> Result<StatsOutput, Errors> {
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsInput {
+    pub session: String,
+    /// Also report time and turns per script file (`scripts`), slowest first.
+    #[serde(default)]
+    pub scripts: bool,
+    /// First script file of the page (with `scripts`).
+    #[serde(default)]
+    pub offset: usize,
+    /// Script files per page (default 50, max 500).
+    pub limit: Option<usize>,
+}
+
+/// Cost of one script file since its world's scripts were loaded (decision 0364). Time is
+/// wall time of this machine; turns are one per entity per tick plus `onDestroy` calls.
+#[derive(Serialize, JsonSchema, Clone)]
+pub struct ScriptFileStats {
+    /// `Script.path` as the scene names it. Time in files it imports counts here.
+    pub file: String,
+    pub turns: u64,
+    pub ms_total: f64,
+    pub ms_per_turn: f64,
+    pub ms_max: f64,
+    /// Turns that threw (`script_error`).
+    pub errors: u64,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct ScriptStatsPage {
+    /// Script files loaded.
+    pub total: usize,
+    pub files: Vec<ScriptFileStats>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_offset: Option<usize>,
+}
+
+#[cfg(feature = "script")]
+fn script_stats(world: &bevy_ecs::world::World, offset: usize, limit: Option<usize>) -> ScriptStatsPage {
+    let ms = |nanos: u64| (nanos as f64 / 1e3).round() / 1e3;
+    let mut all: Vec<ScriptFileStats> = marionette_script::costs(world)
+        .into_iter()
+        .flatten()
+        .map(|(file, c)| ScriptFileStats {
+            file: file.clone(),
+            turns: c.turns,
+            ms_total: ms(c.nanos),
+            ms_per_turn: ms(c.nanos.checked_div(c.turns).unwrap_or(0)),
+            ms_max: ms(c.max_nanos),
+            errors: c.errors,
+        })
+        .collect();
+    // Slowest first; the file name keeps the order fixed between equal times.
+    all.sort_by(|a, b| {
+        b.ms_total
+            .total_cmp(&a.ms_total)
+            .then_with(|| a.file.cmp(&b.file))
+    });
+    let (files, next_offset) = crate::page(&all, offset, limit);
+    ScriptStatsPage {
+        total: all.len(),
+        files,
+        next_offset,
+    }
+}
+
+#[cfg(not(feature = "script"))]
+fn script_stats(_: &bevy_ecs::world::World, _: usize, _: Option<usize>) -> ScriptStatsPage {
+    ScriptStatsPage {
+        total: 0,
+        files: Vec::new(),
+        next_offset: None,
+    }
+}
+
+fn stats(agent: &mut Agent, input: StatsInput) -> Result<StatsOutput, Errors> {
     let s = crate::session::get_mut(agent, &input.session)?;
     let r = |x: f64| (x * 1000.0).round() / 1000.0;
     let st = s.stats;
@@ -567,6 +866,9 @@ fn stats(agent: &mut Agent, input: crate::session::SessionInput) -> Result<Stats
         script_heap_bytes: None,
         events_held: s.sim.events().events.len(),
         process_heap_bytes: Some(marionette_host::alloc::stats().live_bytes).filter(|b| *b > 0),
+        scripts: input
+            .scripts
+            .then(|| script_stats(&s.sim.world, input.offset, input.limit)),
     })
 }
 

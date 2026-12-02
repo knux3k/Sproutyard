@@ -71,7 +71,9 @@ mixer a pause rule.
 
 ## CORE-2 Inactive entities
 
-- Status (CORE-2): open
+- Status (CORE-2): done 2026-12-02, PR 133, level usable
+- Proof (CORE-2): tests `inactive` in core, physics, script, audio, anim, nav, render, cli; `an_off_panel_is_not_drawn_and_takes_no_clicks` (ui3d), `an_off_block_is_not_grabbed` (xr); stability mode `inactive-toggle` (fast length); fmt, clippy, full `cargo test`, drift hash unchanged; Linux cloud container, no GPU.
+- Unchecked (CORE-2): pixels in a real window and on a GPU (drawing checked through extract only); voices stopping on a sound device; the long `inactive-toggle` length; porting table rows for `SetActive` and `OnDisable` still say gap (AST-11 edits that table).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: UI-6, AI-5, CORE-4 (pooled spawns).
 - Decisions: 0342, 0343.
@@ -142,7 +144,9 @@ names the new calls; `scene_validate` refuses a `Tags` list with an empty string
 
 ## CORE-4 Prefabs
 
-- Status (CORE-4): open
+- Status (CORE-4): done 2026-12-02, PR 134, level usable
+- Proof (CORE-4): `cargo test -p marionette-agent --test prefabs` (100 copies synced, owned kept, apply, nesting, cycle, hash equal without markers); `script_e2e` prefab test (pinned hash twice); `save_ops` with `examples/prefab-spawner.scene.json`; stability `prefab-spawning` 216,000 ticks passed, heap +0.9 MiB once the event log reached its cap; full suite, drift hash unchanged; Linux cloud container.
+- Unchecked (CORE-4): Windows run (CI after merge); `tsc` check of `spawnPrefab` typing; long mode in release timing.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none (script call after SCR-1). Unlocks: CORE-5, AI-5, AI-6, AST-3, WLD-4.
 - Decisions: 0345, 0346, 0347.

@@ -27,7 +27,9 @@ your package only. Decision numbers for this area: 0540 to 0564 (spare: 0562 to 
 
 ## AST-1 Asset hot reload
 
-- Status (AST-1): open
+- Status (AST-1): done 2026-12-02, PR 139, level usable, OWN-4 pending
+- Proof (AST-1): `cargo test -p marionette-cli --test asset_reload` (texture and model swapped on disk: screenshot changes after `assets_reload`, `state_hash` same, `TriMesh` raycast 4.5 m to 5.0 m, broken files keep old picture and collider); stability mode `agent-asset-reload` (reload every step, ~130 reloads, heap growth 0.0 MiB); Linux cloud machine, software GPU.
+- Unchecked (AST-1): `--watch` in a real window (`run`, `edit`; OWN-4) and a reloaded sound by ear; reloads of fonts, action maps, rigs and `.wgsl` files have no test of their own.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: fast iteration in the editor application and for agents.
 - Decisions: 0540, 0541.
@@ -242,7 +244,9 @@ pool records.
 
 ## AST-11 Bring the porting tables up to date
 
-- Status (AST-11): open
+- Status (AST-11): done 2026-12-02, PR 131, level usable
+- Proof (AST-11): `cargo test -p marionette-port` and `cargo test -p marionette-cli --features port --test port_e2e`; `cargo test -p marionette-port --test table_names` is the new name check, run on a Linux cloud machine. Gaps went from 98 (Unity 54, Unreal 44) to 41 (Unity 31, Unreal 10); rewrites were checked too. Remaining gaps by package (a gap naming two counts for both): CORE-3 6, TLS-2 6, ANI-2 4, INP-2 3, CORE-1 2, CORE-2 2, CORE-5 2, CORE-7 2, FRM-4 2, AST-8 1, AUD-3 1, CORE-8 1, FRM-6 1, PHY-5 1, WLD-3 1, Not planned 6.
+- Unchecked (AST-11): no real Unity or Unreal project was ported with the new tables; saving from a script is still a `rewrite` (scripts cannot trigger a save).
 - Tier: Sonnet. Size: M. Wave: 0.
 - Needs: none.
 - Decisions: 0557.

@@ -96,13 +96,20 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: System libraries (ALSA, software Vulkan)
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libudev-dev pkg-config
+      # The licence test (decision 0648) reads `cargo metadata --offline` for every platform,
+      # so the crates of other platforms must be on disk before the tests run.
+      - name: Fetch every platform's crates
+        run: cargo fetch --locked
       - name: State hash of the example scene (must equal x86-64)
         run: |
           hash=$(cargo run --locked -q -p marionette-cli -- run examples/drift.scene.json --headless --ticks 1000 --seed 1)
           echo "$hash"
           test "$hash" = 7441258fdf64141911d44e0608c48498897564168684fdd86cd244e149926558
+      # Decision 0260, update "a red run names everything": every test file runs after one
+      # has failed, and the tests run when the state hash differs.
       - name: Test (GPU tests on lavapipe, one thread)
-        run: cargo test --locked -- --test-threads=1
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --no-fail-fast -- --test-threads=1
         env:
           MARIONETTE_REQUIRE_GPU: "1"
           WGPU_BACKEND: vulkan

@@ -25,6 +25,7 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use marionette_core::Registry;
 use marionette_core::actions::ActionState;
+use marionette_core::active::{Off, OffChanges};
 use marionette_core::builtin::{Position, SimClock};
 use marionette_core::module::{EventLog, Module, Stage};
 use marionette_core::scene::SceneId;
@@ -33,12 +34,19 @@ use serde_json::json;
 use std::path::Path;
 
 mod bank;
+mod fx;
+mod mixdown;
+pub mod mixer;
 pub mod music;
 mod player;
 mod synth_host;
 
 pub use bank::{BANK_SAMPLES, BankSound, OUTBOX, SoundBank, SynthOutbox};
 pub use marionette_synth as synth;
+pub use mixdown::{
+    Band, Channel, MAX_RENDER_SECONDS, MemoryBackend, MixReport, Mixdown, Onset, analyze_mix, render,
+};
+pub use mixer::{AudioMix, Bus, BusLevel, Duck, MAX_BUSES, SoundBus};
 pub use music::{Music, MusicLayer};
 pub use player::{MAX_VOICES, Player};
 pub use synth_host::SynthHost;
@@ -46,7 +54,8 @@ pub use synth_host::SynthHost;
 /// When an `AudioSource` plays.
 #[derive(Reflect, Debug, Clone, PartialEq)]
 pub enum SoundTrigger {
-    /// On the first tick (tick 0).
+    /// On the first tick (tick 0), and on the tick the entity comes back on after being
+    /// switched off (`Inactive`, decision 0342).
     OnStart,
     /// When this entity starts touching another (needs physics).
     OnCollision,
@@ -263,6 +272,8 @@ impl Module for AudioModule {
         r.register_component::<SoundSpatial>();
         r.register_component::<SoundPitch>();
         r.register_component::<Music>();
+        r.register_component::<SoundBus>();
+        r.register_resource::<AudioMix>();
     }
     fn add_systems(&self, schedule: &mut Schedule) {
         schedule.add_systems((play_sounds, music::advance_music).chain().in_set(Stage::Effects));
@@ -306,7 +317,7 @@ pub fn spatialize(listener: Option<Listener>, source: [f32; 3], volume: f32) -> 
 
 /// The listener of `world` (lowest scene id with an `AudioListener`), from its entity pose.
 pub fn listener_ear(world: &mut World) -> Option<Ear> {
-    let mut lq = world.query::<(Entity, &SceneId, &AudioListener)>();
+    let mut lq = world.query_filtered::<(Entity, &SceneId, &AudioListener), Without<Off>>();
     let (e, l) = lq
         .iter(world)
         .min_by_key(|(_, id, _)| id.0)
@@ -322,23 +333,41 @@ pub fn listener_ear(world: &mut World) -> Option<Ear> {
 
 fn play_sounds(world: &mut World) {
     let tick = world.resource::<SimClock>().tick;
-    let mut q = world.query::<(
+    // Off entities make no sound (decision 0342).
+    let mut q = world.query_filtered::<(
         Entity,
         &SceneId,
         &AudioSource,
         Option<&SoundSpatial>,
         Option<&SoundPitch>,
-    )>();
+        Option<&SoundBus>,
+    ), Without<Off>>();
     #[allow(clippy::type_complexity)]
-    let mut sources: Vec<(u64, Entity, AudioSource, Option<SoundSpatial>, Option<SoundPitch>)> = q
+    let mut sources: Vec<(
+        u64,
+        Entity,
+        AudioSource,
+        Option<SoundSpatial>,
+        Option<SoundPitch>,
+        Option<String>,
+    )> = q
         .iter(world)
         // Owned copies: the world is borrowed again below to read places and the log.
-        .map(|(e, id, s, sp, pi)| (id.0, e, s.clone(), sp.copied(), pi.copied()))
+        .map(|(e, id, s, sp, pi, b)| {
+            (
+                id.0,
+                e,
+                s.clone(),
+                sp.copied(),
+                pi.copied(),
+                b.map(|b| b.bus.clone()),
+            )
+        })
         .collect();
     if sources.is_empty() {
         return;
     }
-    sources.sort_by_key(|(id, _, _, _, _)| *id);
+    sources.sort_by_key(|(id, _, _, _, _, _)| *id);
     let ear = listener_ear(world);
     let this_tick: Vec<(String, u64, Option<u64>)> = world
         .resource::<EventLog>()
@@ -351,10 +380,12 @@ fn play_sounds(world: &mut World) {
             .any(|(k, a, b)| k == kind && (*a == id || *b == Some(id)))
     };
     let actions = world.get_resource::<ActionState>().cloned().unwrap_or_default();
+    // An entity switched back on this tick starts again (decision 0342).
+    let came_on = |id: u64| world.get_resource::<OffChanges>().is_some_and(|c| c.came_on(id));
     let mut played = Vec::new();
-    for (id, e, s, spatial, pitch) in &sources {
+    for (id, e, s, spatial, pitch, bus) in &sources {
         let fire = match &s.trigger {
-            SoundTrigger::OnStart => tick == 0,
+            SoundTrigger::OnStart => tick == 0 || came_on(*id),
             SoundTrigger::OnCollision => involved("collision_started", *id),
             SoundTrigger::OnJump => involved("jump", *id),
             SoundTrigger::OnAction { action } => actions.just_pressed(action),
@@ -369,6 +400,9 @@ fn play_sounds(world: &mut World) {
             if let Some(p) = pitch {
                 detail["pitch"] = json!(p.rate);
             }
+            if let Some(b) = bus {
+                detail["bus"] = json!(b);
+            }
             played.push((*id, detail));
         }
     }
@@ -378,19 +412,20 @@ fn play_sounds(world: &mut World) {
     }
 }
 
-/// Built-in sounds as mono samples at 44.1 kHz (generated, so no files are needed).
+/// Built-in sounds as mono samples at 44.1 kHz (generated, so no files are needed). `libm`
+/// math, so they are the same bits on every platform and a mixdown hash can be pinned.
 pub fn builtin_samples(name: &str) -> Option<Vec<f32>> {
     const RATE: f32 = 44_100.0;
     let n = |secs: f32| (secs * RATE) as usize;
     let tau = std::f32::consts::TAU;
     Some(match name {
         "beep" => (0..n(0.15))
-            .map(|i| (tau * 880.0 * i as f32 / RATE).sin() * 0.4 * (1.0 - i as f32 / n(0.15) as f32))
+            .map(|i| libm::sinf(tau * 880.0 * i as f32 / RATE) * 0.4 * (1.0 - i as f32 / n(0.15) as f32))
             .collect(),
         "jump" => (0..n(0.25))
             .map(|i| {
                 let t = i as f32 / RATE;
-                (tau * (300.0 * t + 1200.0 * t * t)).sin() * 0.35 * (1.0 - t / 0.25)
+                libm::sinf(tau * (300.0 * t + 1200.0 * t * t)) * 0.35 * (1.0 - t / 0.25)
             })
             .collect(),
         "thud" => {
@@ -400,7 +435,7 @@ pub fn builtin_samples(name: &str) -> Option<Vec<f32>> {
                     s = s.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                     let noise = (s >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0;
                     let t = i as f32 / RATE;
-                    (noise * 0.3 + (tau * 70.0 * t).sin() * 0.5) * (-t * 25.0).exp()
+                    (noise * 0.3 + libm::sinf(tau * 70.0 * t) * 0.5) * libm::expf(-t * 25.0)
                 })
                 .collect()
         }

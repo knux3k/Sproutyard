@@ -87,11 +87,17 @@ fn every_example_is_valid_and_canonical() {
         "showcase",
         "sprites",
         "scripted",
+        "moving-platforms",
         "lighting",
         "looks",
         "game-shader",
         "materials",
+        "nav-room",
+        "nav-topdown2d",
+        "nav-flat-crowd",
+        "primitives",
         "particles",
+        "ui-fonts",
     ] {
         let path = format!("{EXAMPLES}/{name}.scene.json");
         let (ok, v) = marionette(&["scene", "fmt", "--check", &path, "--json"]);

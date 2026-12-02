@@ -1,6 +1,6 @@
 ---
 name: marionette-animate-model
-description: Play, cross-fade and blend skeletal animation clips of a glTF model in a Marionette scene, from operations or from a script. Use when a character or prop should move (idle, walk, run), when blending two clips, or when checking where a bone is.
+description: Play, cross-fade and blend skeletal animation clips of a glTF model in a Marionette scene, from operations or from a script. Use when a character or prop should move (idle, walk, run), blend two clips, or when checking where a bone is.
 ---
 
 # Animate a model

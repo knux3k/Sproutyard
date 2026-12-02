@@ -1,6 +1,6 @@
 ---
 name: engine-finish-change
-description: Close out an engine change with format, lint, tests, drift hash, regenerated reference docs, decision record, state, session log and hygiene rules. Use when about to commit or open a pull request in the engine repository, or when a hygiene, doc budget or generated-docs test fails.
+description: Close out an engine change - format, lint, tests, drift hash, reference docs, decision record, state and session log. Use when about to commit or open a pull request in the engine, or when a hygiene, doc budget or generated-docs test fails.
 ---
 
 # Finish a change (engine work)
@@ -49,6 +49,20 @@ Either way: a skill that names what you changed is updated in the same change
 - Nothing measured on one machine is stated as general: say where a number came from, and
   list what was not checked (`docs/ai/UNVERIFIED.md`; a roadmap package: its own
   "Unchecked" line).
+
+## Right before merging
+
+CI saw the branch with main as it was at the last push. Try it with main as it is now,
+without pushing:
+
+```bash
+git fetch origin main && git merge --no-commit --no-ff "$(git ls-remote origin refs/heads/main | cut -f1)"
+cargo test -p marionette-cli --test compat --test doc_budget --test repo_hygiene --test skills
+```
+
+Already up to date, or all pass: `git merge --abort` if a merge is open, then merge the
+pull request. Otherwise finish the merge, fix it (often only the docs command), push, wait
+for CI and try again. A new test file that reads the whole repository joins this command.
 
 ## Needs the owner first
 

@@ -66,6 +66,13 @@ interface Entity {
   stopOverlay(name: string, options?: { fade?: number }): void;
   /** Same as `engine.destroy(this, seconds)`. */
   destroy(seconds?: number): void;
+  /** False while this entity or a parent (`ChildOf`) is switched off (Unity
+   *  `activeInHierarchy`). An off entity gets no turn, body, sound, drawing or UI. */
+  readonly active: boolean;
+  /** Switches the entity off (adds `Inactive`) or back on (Unity `SetActive`). Takes effect
+   *  after the script stage, when `onDisable` / `onEnable` run. A child with its own
+   *  `Inactive` stays off when its parent comes on. */
+  setActive(on: boolean): void;
 }
 
 /** A message from `engine.send`. `from` is the sender's id (it may be gone by now). */
@@ -97,6 +104,12 @@ interface ScriptHooks {
   /** Just before the entity is removed by `engine.destroy` (Unity `OnDestroy`, Unreal
    *  `EndPlay`). It may change, spawn or destroy other entities. */
   onDestroy?(self: Entity): void;
+  /** The entity came back on (Unity `OnEnable`): before the turns, or right after the
+   *  script stage when a script switched it. Only after `start` has run; its timers resume
+   *  with the time they had left. */
+  onEnable?(self: Entity): void;
+  /** The entity was switched off (Unity `OnDisable`); its timers wait until it is on. */
+  onDisable?(self: Entity): void;
 }
 
 /** A timer callback: an exported function of the same script. `arg` is the JSON value given
@@ -152,6 +165,13 @@ declare const engine: {
    *  DestroyAt), with `overrides` replacing whole components. The name defaults to the
    *  source's name. A copy's script starts fresh. */
   clone(source: Entity | number, overrides?: Partial<Components>, name?: string, state?: Record<string, any>): Entity;
+  /** Spawns a copy of a prefab file listed in the scene's `PrefabSet` resource (Unity
+   *  `Instantiate(prefab)`): one entity per file entity, each with a `PrefabLink`, ids never
+   *  reused. `at` places the root (default: the file root's `Transform`); `overrides` replaces
+   *  whole components of the root; `state` is what the root's first `start` sees. Returns the
+   *  root; the copy's other entities have the next ids, and their `PrefabLink.root` is the
+   *  root's id. Throws `prefab.not_in_set` for a file the set does not list. */
+  spawnPrefab(file: string, options?: { at?: Transform; overrides?: Partial<Components>; state?: Record<string, any> }, name?: string): Entity;
   /** Removes the entity at the end of this tick's script stage, after its `onDestroy`
    *  (Unity `Destroy(gameObject, seconds)`). With `seconds`, at the end of the script stage
    *  that many seconds later. Recorded as component `DestroyAt`, so it survives snapshots;
@@ -300,6 +320,36 @@ type AudioListener = {
   volume: number;
 };
 
+/** The mixer: buses by name. Without this resource every sound plays on one master, as before decision 0496. */
+type AudioMix = {
+  buses: Array<{
+    duck: {
+      /** Seconds to reach the full amount once a sound starts. */
+      attack: number;
+      /** How far to lower, in decibels (positive: 6 halves the level). */
+      db: number;
+      /** Seconds to come back once the last sound ends. */
+      release: number;
+      /** The bus whose sounds trigger it (for example `voice`). */
+      when: string;
+    } | null;
+    /** High-pass cutoff in hertz; 0 is open. */
+    highpass_hz: number;
+    /** Low-pass cutoff in hertz; 20000 or more is open. */
+    lowpass_hz: number;
+    mute: boolean;
+    name: string;
+    /** Parent bus name (empty or `master` for the root's children). */
+    parent: string;
+    /** Pause and resume this bus with the game's pause (CORE-1; no effect until it exists). */
+    pause_with_game: boolean;
+    /** Level sent to this bus's own reverb, 0..1. A send exists only when it is above 0 the first time the player sees the bus. */
+    reverb_send: number;
+    /** Linear gain (1 = unchanged). */
+    volume: number;
+  }>;
+};
+
 /** A sound attached to an entity. `sound` is a WAV/OGG file relative to the scene or a built-in sound (`builtin:beep`, `builtin:jump`, `builtin:thud`; music stems in `Music`). Add `SoundSpatial` for 3D distance, rear muffling and Doppler. */
 type AudioSource = {
   looping: boolean;
@@ -394,11 +444,39 @@ type CharacterController = {
   speed: number;
 };
 
+/** What a character with `CharacterOptions` stands on (decision 0470). Written by physics every step. `entity` is the scene id of the ground, 0 in the air or on a game body. `velocity` is the ground's velocity at the character (m/s, turning included); in the air it is the horizontal velocity kept from the platform it left (zero without `keep_platform_velocity`). */
+type CharacterGround = {
+  entity: number;
+  velocity: {
+    x: number;
+    y: number;
+    z: number;
+  };
+};
+
 /** Drives a `CharacterController` from a script instead of input actions (AI characters, vehicles): when present, its values replace the controller's actions. Values are like action values (-1..1). `jump` asks for one jump: physics starts it if the character stands on ground and sets `jump` back to false either way. */
 type CharacterInput = {
   jump: boolean;
   move_forward: number;
   move_x: number;
+};
+
+/** Optional settings for a `CharacterController` (decision 0470): riding moving platforms, climbing steps, slope limits and snapping to the ground (Unity's `stepOffset`, `slopeLimit` and moving-platform handling). Without it a character behaves as it always has (no steps, 45° slopes, snaps within a fifth of its height). Suggested values for a person 1.8 m tall: ride and keep on, steps 0.3 m and 0.2 m wide, climb 45°, slide 50°, snap 0.2 m. */
+type CharacterOptions = {
+  /** On leaving the ground (a jump, walking off), keep the ground's horizontal velocity in the air until landing. */
+  keep_platform_velocity: boolean;
+  /** Steepest slope it can walk up, in degrees from flat. */
+  max_climb_slope: number;
+  /** Slopes steeper than this slide it down, in degrees from flat. */
+  min_slide_slope: number;
+  /** Carried and turned by what it stands on (a lift, a ferry, a turntable, a dynamic box). */
+  ride_platforms: boolean;
+  /** Keeps it on the ground when walking down steps and slopes: the furthest it is pulled down, in metres (0 = no snapping). */
+  snap_distance: number;
+  /** Highest step it walks up, in metres (0 = no stepping). */
+  step_height: number;
+  /** Free floor a step needs on top, in metres. */
+  step_min_width: number;
 };
 
 /** Game code places this character itself while the component is there (Unity's `CharacterController.enabled = false` while a script moves the transform: a climb, a grapple swing, a cutscene). Each step physics moves the body to the entity's `Transform` (translation and rotation) and does not walk it, apply gravity or look for ground; `CharacterState` and `PlanetState` keep their last values. Remove the component to hand the body back to the controller (set `CharacterState.vertical_velocity` first if the character should keep falling or rising). */
@@ -644,8 +722,11 @@ type Held = {
   };
 };
 
-/** Put on an entity to stop drawing it without removing it: its model, sprite, particles and lights are skipped until the component is taken off again (decision 0320). Physics, scripts and children are untouched; a child is hidden only if it has its own `Hidden`. */
+/** Put on an entity to stop drawing it without removing it: its model, sprite, particles and lights are skipped until the component is taken off again (decision 0320). Physics, scripts and children are untouched; a child is hidden only if it has its own `Hidden`. To switch an entity and its children off entirely, use `Inactive` (decision 0342). */
 type Hidden = Record<string, never>;
+
+/** Put on an entity to switch it and every entity under it (through `ChildOf`) off without removing them: no drawing, no physics body or collider, no script turn, no sound, no navigation, no UI (decision 0342). Its components keep their values; taking `Inactive` off brings the entity back. A child that has its own `Inactive` stays off when its parent comes back on. Scripts use `entity.setActive(false)` and `entity.active`. */
+type Inactive = Record<string, never>;
 
 /** Turns input on for a scene: the action map file, relative to the scene file. */
 type InputConfig = {
@@ -796,7 +877,7 @@ type Material = {
   roughness: number;
 };
 
-/** A 3D model. `asset` is a glTF 2.0 file (`.gltf` or `.glb`) relative to the scene file, or a built-in shape: `primitive:cube` (1 m), `primitive:sphere` (1 m diameter), `primitive:plane` (1 m square, facing +Y), `primitive:grid` (the plane split into 64 x 64 squares, for shaders that move vertices). Meshes built in game code are `mesh:<name>` (decision 0180). */
+/** A 3D model. `asset` is a glTF 2.0 file (`.gltf` or `.glb`) relative to the scene file, or a built-in shape: `primitive:cube` (1 m), `primitive:sphere` (1 m diameter), `primitive:plane` (1 m square, facing +Y), `primitive:grid` (the plane split into 64 x 64 squares, for shaders that move vertices), `primitive:cylinder` and `primitive:cone` (radius 0.5, height 1, along Y), `primitive:capsule` (radius 0.5, straight part 1, total height 2) and `primitive:capsule:<radius>:<half_height>`, the same two numbers as the `Capsule` collider (scale would bend the round ends). Meshes built in game code are `mesh:<name>` (decision 0180). */
 type Model = {
   asset: string;
 };
@@ -853,7 +934,7 @@ type Music = {
   volume: number;
 };
 
-/** An agent that walks to `goal` over a `NavSurface`. */
+/** An agent that walks to `goal` over a `NavSurface` or a `NavArea`. */
 type NavAgent = {
   /** m/s². */
   acceleration: number;
@@ -868,13 +949,13 @@ type NavAgent = {
     y: number;
     z: number;
   };
-  /** `Direct` only: height of the entity's origin above the ground. */
+  /** `Direct` only: height of the entity's origin above the ground (unused in 2D, where agents keep their z and rotation). */
   height: number;
   /** Body radius for avoidance, in metres. */
   radius: number;
   /** Top speed in m/s. */
   speed: number;
-  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  /** The entity with the `NavSurface` or `NavArea`. */
   surface: number;
 };
 
@@ -891,10 +972,28 @@ type NavAgentState = {
   };
 };
 
+/** A walkable flat area (decision 0485): a rectangle of square cells placed by the entity's `Transform`. In 3D it lies in the entity's XZ plane, centred on it, and each cell's ground comes from a downward box cast against colliders (no hit: ground at the entity's height); in 2D physics it lies in the XY plane and cells touched by a collider are blocked. One ground height per cell: no bridges or floors over walkable ground, and an overhang (a table top) counts as ground. Agents, obstacles, `rebake`, `nav_path` and `nav_agents` take this entity like a `NavSurface`. */
+type NavArea = {
+  /** Cell edge in metres (a 256 × 256 cell area is 65,536 cells). */
+  cell: number;
+  /** Metres kept free round walls, ledges, colliders (2D) and obstacles (agent body clearance). */
+  clearance: number;
+  /** Steepest walkable ground as rise over run (1 = 45°). 3D only. */
+  max_grade: number;
+  /** Metres, centred on the entity. 3D: width (x), height of the box searched for ground (y, half above and half below the entity), depth (z). 2D: width (x) and height (y). */
+  size: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Highest ground step between neighbouring cells that agents walk up or down. Cells next to a higher step (walls, ledges) are blocked. 3D only. */
+  step_height: number;
+};
+
 /** Blocks the surface cells within `radius` (plus the surface's clearance) of this entity's `Transform` translation, while the entity exists. */
 type NavObstacle = {
   radius: number;
-  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  /** The entity with the `NavSurface` or `NavArea`. */
   surface: number;
 };
 
@@ -1035,6 +1134,20 @@ type Position = {
   z: number;
 };
 
+/** Marks a scene entity as part of a prefab copy. `prefab` is the file (relative to the scene's folder, or to the folder of the prefab file that holds this marker), `key` the entity's id in that file, `root` the scene id of the copy's root, and `overrides` the components this copy owns: `prefab_sync` leaves those alone and edit operations add to the list. The root's `Transform`, `ChildOf` and name always belong to the copy. The marker changes nothing while the game runs. */
+type PrefabLink = {
+  key: number;
+  overrides: Array<string>;
+  prefab: string;
+  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  root: number;
+};
+
+/** The prefab files a scene may spawn while it runs (`engine.spawnPrefab`, [`spawn`]), relative to the scene's folder. They are read and checked when the scene loads; packaging ships them. */
+type PrefabSet = {
+  files: Array<string>;
+};
+
 /** Adds a seeded random velocity change of up to `strength` per axis each tick. */
 type RandomImpulse = {
   strength: number;
@@ -1103,6 +1216,19 @@ type SceneChange = {
 type ScreenUiCutoff = {
   min_layer: number;
   on: boolean;
+};
+
+/** Scales screen UI with the window (decision 0322). Without it, a node's offset and size are window pixels. With it, they are pixels of a reference screen of size `reference`: every screen node, clip and text size is multiplied by [`ScreenUiScale::factor`], and anchors measure from the edges of the scaled screen, so a layout made for one window size keeps its proportions at any size. Mouse clicks are mapped the same way. Nodes on world canvases are not affected, and headless runs ignore it, so it never changes what a tick computes. */
+type ScreenUiScale = {
+  /** Used by `MatchWidthOrHeight`: 0 follows the width, 1 the height, in between blends. */
+  match_height: number;
+  /** How [`ScreenUiScale`] turns the window size into a scale factor (Unity's CanvasScaler "Scale With Screen Size" match modes). */
+  mode: "MatchWidthOrHeight" | "Expand" | "Shrink";
+  /** The screen size, in pixels, the layout was made for. */
+  reference: {
+    x: number;
+    y: number;
+  };
 };
 
 /** Runs a TypeScript file every tick. `path` is relative to the scene file. The module must export `function update(self: Entity): void` (see the generated `marionette.d.ts`). */
@@ -1176,6 +1302,11 @@ type SkyLight = {
   };
 };
 
+/** Puts the `AudioSource` or `Music` on this entity on a bus of the [`AudioMix`]. */
+type SoundBus = {
+  bus: string;
+};
+
 /** Playback rate of the `AudioSource` on the same entity (1 = as recorded, 2 = an octave up), multiplied with any Doppler shift. Changed every tick, a looping sound follows it. */
 type SoundPitch = {
   rate: number;
@@ -1195,7 +1326,7 @@ type SoundSpatial = {
   rolloff: "Inverse" | "Linear" | "Constant";
 };
 
-/** The next scene id for entities that scripts spawn. Added the first time a script spawns or destroys an entity; ids are never reused, so an id kept in `self.state` can never point at a newer entity. */
+/** The next scene id for entities spawned while the game runs (by scripts or by Rust code). Added the first time something spawns or destroys an entity; ids are never reused, so an id kept in game state can never point at a newer entity. */
 type SpawnIds = {
   next: number;
 };
@@ -1308,6 +1439,11 @@ type UiClip = {
   };
 };
 
+/** Every screen [`UiText`] without a [`UiTextStyle`] is drawn in `font` (same names as `UiTextStyle::font`) with [`UiTextStyle::plain`]. Without this resource such text keeps the bitmap font. */
+type UiFontDefault = {
+  font: string;
+};
+
 /** An image (PNG relative to the scene, or a `builtin:` image) stretched over the node. */
 type UiImage = {
   /** Linear RGBA color, each channel 0..1. */
@@ -1362,6 +1498,40 @@ type UiText = {
   };
   size: number;
   text: string;
+};
+
+/** Draws a [`UiText`] in a real font instead of the bitmap font (decision 0521). `font` is a TrueType or OpenType file relative to the scene, `builtin:sans` or `builtin:mono`; several names separated by commas are tried in order for each character, then the scene's [`UiFontDefault`], then `builtin:sans`, then a box. Text keeps its case. `size` becomes pixels per em; lines align inside the node's width and, with `wrap`, break at it. `line_height` multiplies the font's own line spacing (0 means 1). Presentation only: no system reads it, so it never changes what a tick computes. */
+type UiTextStyle = {
+  /** How lines of text sit inside their node. */
+  align: "Left" | "Center" | "Right";
+  font: string;
+  line_height: number;
+  /** An outline around each letter: `width` in pixels (0: none, at most an eighth of the text size), drawn in `color`. */
+  outline: {
+    /** Linear RGBA color, each channel 0..1. */
+    color: {
+      a: number;
+      b: number;
+      g: number;
+      r: number;
+    };
+    width: number;
+  };
+  /** A copy of the text drawn `offset` pixels away (+x right, +y down) in `color`, under it. A zero offset draws none. */
+  shadow: {
+    /** Linear RGBA color, each channel 0..1. */
+    color: {
+      a: number;
+      b: number;
+      g: number;
+      r: number;
+    };
+    offset: {
+      x: number;
+      y: number;
+    };
+  };
+  wrap: boolean;
 };
 
 /** Linear velocity in meters per second. */
@@ -1517,7 +1687,9 @@ interface Components {
   Camera: Camera;
   CastShadows: CastShadows;
   CharacterController: CharacterController;
+  CharacterGround: CharacterGround;
   CharacterInput: CharacterInput;
+  CharacterOptions: CharacterOptions;
   CharacterPlaced: CharacterPlaced;
   CharacterState: CharacterState;
   ChildOf: ChildOf;
@@ -1535,6 +1707,7 @@ interface Components {
   GravityZone: GravityZone;
   Held: Held;
   Hidden: Hidden;
+  Inactive: Inactive;
   JobData: JobData;
   JobDraw: JobDraw;
   JobSchedule: JobSchedule;
@@ -1547,6 +1720,7 @@ interface Components {
   Music: Music;
   NavAgent: NavAgent;
   NavAgentState: NavAgentState;
+  NavArea: NavArea;
   NavObstacle: NavObstacle;
   NavSurface: NavSurface;
   ParticleEmitter: ParticleEmitter;
@@ -1554,6 +1728,7 @@ interface Components {
   PlanetState: PlanetState;
   PointLight: PointLight;
   Position: Position;
+  PrefabLink: PrefabLink;
   RandomImpulse: RandomImpulse;
   ReflectionProbe: ReflectionProbe;
   RigidBody: RigidBody;
@@ -1563,6 +1738,7 @@ interface Components {
   ScriptState: ScriptState;
   ScriptTimers: ScriptTimers;
   ShaderMaterial: ShaderMaterial;
+  SoundBus: SoundBus;
   SoundPitch: SoundPitch;
   SoundSpatial: SoundSpatial;
   SphereFluid: SphereFluid;
@@ -1577,6 +1753,7 @@ interface Components {
   UiOnCanvas: UiOnCanvas;
   UiRect: UiRect;
   UiText: UiText;
+  UiTextStyle: UiTextStyle;
   Velocity: Velocity;
   XrCharacter: XrCharacter;
   XrCharacterState: XrCharacterState;
@@ -1592,6 +1769,7 @@ interface Components {
 interface Resources {
   ActionState: ActionState;
   AmbientLight: AmbientLight;
+  AudioMix: AudioMix;
   Bloom: Bloom;
   Environment: Environment;
   FixedStep: FixedStep;
@@ -1602,16 +1780,19 @@ interface Resources {
   NavSettings: NavSettings;
   NetPlayers: NetPlayers;
   PhysicsSettings: PhysicsSettings;
+  PrefabSet: PrefabSet;
   RayTracing: RayTracing;
   RenderScale: RenderScale;
   SaveFormat: SaveFormat;
   SceneChange: SceneChange;
   ScreenUiCutoff: ScreenUiCutoff;
+  ScreenUiScale: ScreenUiScale;
   ShadowCascades: ShadowCascades;
   Shadows: Shadows;
   SkyLight: SkyLight;
   SpawnIds: SpawnIds;
   TextureCompression: TextureCompression;
   ToneMapping: ToneMapping;
+  UiFontDefault: UiFontDefault;
   WindowControl: WindowControl;
 }

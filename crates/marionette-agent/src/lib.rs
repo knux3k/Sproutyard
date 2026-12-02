@@ -10,9 +10,11 @@
 
 #[cfg(feature = "anim")]
 pub mod anim;
+pub mod assets_reload;
 #[cfg(feature = "audio")]
 pub mod audio;
 pub mod batch;
+pub mod blockout;
 pub mod docs;
 pub mod edit;
 #[cfg(feature = "editor")]
@@ -25,12 +27,14 @@ pub mod handoff;
 pub mod jobs_ts;
 #[cfg(feature = "import")]
 pub mod library;
+pub mod lint;
 pub mod mcp;
 #[cfg(feature = "nav")]
 pub mod nav;
 #[cfg(feature = "netplay")]
 pub mod netplay;
 pub mod observe;
+pub mod orient;
 #[cfg(feature = "package")]
 pub mod package;
 pub mod perf;
@@ -40,7 +44,6 @@ pub mod perf_suite;
 pub mod pool;
 #[cfg(feature = "port")]
 pub mod port;
-#[cfg(feature = "import")]
 pub mod prefab;
 pub mod project;
 #[cfg(feature = "generate")]
@@ -55,6 +58,7 @@ pub mod skills;
 pub mod stability;
 #[cfg(feature = "starter")]
 pub mod starter;
+pub mod state;
 #[cfg(feature = "audio")]
 pub mod synth;
 #[cfg(feature = "ui3d")]
@@ -95,6 +99,9 @@ pub mod codes {
     /// Something the engine itself should never produce (an output that does not
     /// serialize); reported instead of crashing.
     pub const INTERNAL: &str = "agent.internal";
+    /// An asset file named by an asset reload cannot be read or decoded; its old version
+    /// stays in use (decision 0540).
+    pub const ASSET_RELOAD: &str = "agent.asset_reload";
 }
 
 type Handler = Box<dyn Fn(&mut Agent, Value) -> Result<Value, Errors> + Send + Sync>;
@@ -208,8 +215,11 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
     let groups: Vec<Vec<Op>> = vec![
         project::ops(),
         edit::ops(),
+        blockout::ops(),
         session::ops(),
         observe::ops(),
+        assets_reload::ops(),
+        orient::ops(),
         #[cfg(feature = "editor")]
         editor::ops(),
         scenario::ops(),
@@ -237,13 +247,13 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         #[cfg(feature = "script")]
         script::ops(),
         stability::ops(),
+        state::ops(),
         #[cfg(feature = "pool")]
         pool::ops(),
         #[cfg(feature = "port")]
         port::ops(),
         #[cfg(feature = "save")]
         save::ops(),
-        #[cfg(feature = "import")]
         prefab::ops(),
         #[cfg(feature = "package")]
         package::ops(),

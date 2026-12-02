@@ -67,7 +67,13 @@ replaces a whole component. Another entity's `state` reads as `{}`. Scripts have
 
 ## SCR-2 Imports between script files
 
-- Status (SCR-2): open
+- Status (SCR-2): done 2026-12-02, PR 126, level usable
+- Proof (SCR-2): `cargo test -p marionette-script --test imports` (shared helper, helper
+  chain, cycle, one instance per file, inlined = imported `state_hash`, five refusal codes,
+  helper error at its TypeScript line, reload `changed`/`reached`, spawned script, `tsc`);
+  `script_e2e` agent reload and packaged-game smoke. Cloud Linux container.
+- Unchecked (SCR-2): Windows paths (CI only); a full `package_build` release build of a game
+  with imports (the smoke test copies `read_game`'s files beside the test binary).
 - Tier: Opus. Size: M. Wave: 0.
 - Needs: none. Unlocks: AI-5 (kits), AI-6.
 - Decisions: 0361, 0362.
@@ -111,7 +117,9 @@ is a separate compiler; open a follow-up). JSON imports.
 
 ## SCR-3 Script cost and script errors
 
-- Status (SCR-3): open
+- Status (SCR-3): done 2026-12-02, PR 136, level usable
+- Proof (SCR-3): allocations per tick in the six proof games 383-646 to 101-285 (crystal-ward -46%, rest physics, decision 0363); 1,000 moving scripts 19,526 to 2,091; hashes unchanged; `script_budgets` allocation budget; two `script_e2e` tests (error file/line/column/entity and repeat count; `observe_stats` `scripts: true`); 4-core cloud VM.
+- Unchecked (SCR-3): Windows run (CI after merge); tick time change (container noise too high).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: SCR-1 and SCR-2 merged (same files).
 - Decisions: 0363, 0364.
