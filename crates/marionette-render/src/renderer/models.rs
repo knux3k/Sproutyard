@@ -1,0 +1,600 @@
+//! The model cache (decision 0405): mesh and material data on the GPU, loading models from
+//! files (in place or on a background thread while streaming, decision 0068) and uploading
+//! them.
+//!
+//! The `Renderer` owns every `GpuModel` in its `models` map (asset name to model or load
+//! error). Passes borrow parts and material groups from that map for one frame (`DrawCall`
+//! holds `&GpuPart` and `&wgpu::BindGroup`), so nothing here is reference counted.
+
+use super::images::{create_bc7_texture_view, create_texture_view_mips};
+use super::{Renderer, variants};
+use crate::assets::{self, MaterialData, ModelData};
+use bytemuck::{Pod, Zeroable};
+use glam::Mat4;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::sync::mpsc;
+use wgpu::util::DeviceExt;
+
+/// Models by asset name: uploaded, or the reason they failed to load.
+pub(crate) type ModelCache = BTreeMap<String, Result<GpuModel, String>>;
+
+/// Per-material uniform (group 2, binding 0).
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub(crate) struct MaterialUniform {
+    /// rgb = emissive factor, w = alpha cutoff of a cut-out material (0: none).
+    pub emissive: [f32; 4],
+}
+
+/// Per-instance vertex data: one per drawn copy of a mesh part.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub(crate) struct InstanceData {
+    /// World matrix; the shader derives the normal matrix from it.
+    pub model: [[f32; 4]; 4],
+    pub base_color: [f32; 4],
+    /// metallic, roughness, normal_scale, has_normal_map (0/1)
+    pub params: [f32; 4],
+    /// Light given off (rgb); zero for most instances.
+    pub emissive: [f32; 4],
+}
+
+/// Bytes per mesh vertex (position first, as ray tracing structures read it).
+pub(crate) const MESH_VERTEX_STRIDE: u64 = size_of::<MeshVertex>() as u64;
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub(crate) struct MeshVertex {
+    pub position: [f32; 3],
+    pub normal: [f32; 3],
+    pub uv: [f32; 2],
+    /// Vertex color (sRGB-free linear 0..1 in 8 bits); white when the mesh has none. Read
+    /// only when the instance's `params.w` has `PARAM_VERTEX_COLORS` (decision 0180).
+    pub color: [u8; 4],
+}
+
+/// Bit in `InstanceData::params[3]` (as an integer): the part has a normal map.
+pub(crate) const PARAM_NORMAL_MAP: f32 = 1.0;
+/// Bit in `InstanceData::params[3]`: multiply the base color by the vertex colors.
+pub(crate) const PARAM_VERTEX_COLORS: f32 = 2.0;
+
+/// Vertex buffer layout of [`MeshVertex`] (shared by every mesh pipeline).
+pub(crate) const MESH_ATTRS: [wgpu::VertexAttribute; 4] =
+    wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 13 => Unorm8x4];
+
+/// One vertex color as stored on the GPU.
+pub(crate) fn color8(c: [f32; 4]) -> [u8; 4] {
+    c.map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8)
+}
+
+/// Per-instance vertex attributes of [`InstanceData`] (matches `InstIn` in `pbr.wgsl`).
+pub(crate) const INSTANCE_ATTRS: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
+    3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Float32x4,
+    7 => Float32x4, 8 => Float32x4, 12 => Float32x4
+];
+
+pub(crate) struct GpuPart {
+    pub vertices: wgpu::Buffer,
+    pub indices: wgpu::Buffer,
+    pub index_count: u32,
+    pub material: usize,
+    pub transform: Mat4,
+    /// The glTF node the part hangs from; an animated pose moves it.
+    pub node: Option<usize>,
+    /// Skin and morph target data for parts the GPU deforms (drawn by `skinning.rs`, not
+    /// the static path).
+    pub deform: Option<crate::skinning::Deform>,
+    /// The mesh has vertex colors (decision 0180).
+    pub colors: bool,
+    /// Bounding sphere of the vertices (part space), for culling (decision 0080).
+    pub bounds: crate::cull::Sphere,
+    /// Reduced levels of detail (index buffer, index count); empty unless a scene asked
+    /// for `LevelOfDetail` when the model was uploaded.
+    pub lods: Vec<(wgpu::Buffer, u32)>,
+    /// Ray tracing data (decision 0093), on devices that can trace rays.
+    pub rt: Option<crate::raytrace::RtPart>,
+}
+
+pub(crate) struct GpuModel {
+    pub parts: Vec<GpuPart>,
+    /// Texture bind group and factors per material.
+    pub materials: Vec<(wgpu::BindGroup, MaterialData)>,
+    pub skins: Vec<crate::skinning::GpuSkin>,
+    /// Model-space rest matrix of every node (used when an entity has no pose).
+    pub rest: Vec<Mat4>,
+    /// Default morph target weights per node (used when an entity has no pose).
+    pub rest_morph: Vec<Vec<f32>>,
+    /// Model-space bounding box of the rest pose (min, max); `None` for an empty model.
+    pub bounds: Option<(glam::Vec3, glam::Vec3)>,
+    /// Bytes of its textures on the GPU, all mip levels.
+    pub texture_bytes: u64,
+}
+
+/// Pipeline variant and cut-out of `part` drawn with its material or an override
+/// (decision 0280).
+pub(crate) fn part_look(
+    model: &GpuModel,
+    part: &GpuPart,
+    over: Option<&marionette_core::spatial::Material>,
+) -> variants::Look {
+    let (_, md) = &model.materials[part.material.min(model.materials.len() - 1)];
+    variants::Look::of(md, over)
+}
+
+/// Base color and (metallic, roughness, normal scale, has normal map) of one instance.
+pub(crate) fn instance_material(
+    model: &GpuModel,
+    part: &GpuPart,
+    over: Option<marionette_core::spatial::Material>,
+) -> ([f32; 4], [f32; 4]) {
+    match over {
+        Some(m) => {
+            let c = m.base_color;
+            (
+                [c.r, c.g, c.b, c.a],
+                [m.metallic, m.roughness, 1.0, color_bit(part)],
+            )
+        }
+        None => {
+            let (_, md) = &model.materials[part.material.min(model.materials.len() - 1)];
+            let has_normal = if md.normal_texture.is_some() {
+                PARAM_NORMAL_MAP
+            } else {
+                0.0
+            };
+            (
+                md.base_color,
+                [
+                    md.metallic,
+                    md.roughness,
+                    md.normal_scale,
+                    has_normal + color_bit(part),
+                ],
+            )
+        }
+    }
+}
+
+fn color_bit(part: &GpuPart) -> f32 {
+    if part.colors { PARAM_VERTEX_COLORS } else { 0.0 }
+}
+
+/// One background thread decoding model files (decision 0068). It ends when the renderer
+/// drops its sender; at most one request per distinct asset is in flight, so the queues are
+/// bounded by the scene's asset count.
+pub(super) struct ModelLoader {
+    /// (asset, base folder, what to build beside the model)
+    ask: mpsc::Sender<(String, PathBuf, Want)>,
+    done: mpsc::Receiver<(String, Result<Decoded, String>)>,
+    pending: BTreeSet<String>,
+}
+
+impl ModelLoader {
+    pub(super) fn start() -> Self {
+        let (ask, requests) = mpsc::channel::<(String, PathBuf, Want)>();
+        let (reply, done) = mpsc::channel();
+        let spawned = std::thread::Builder::new()
+            .name("marionette-model-loader".into())
+            .spawn(move || {
+                for (asset, base, want) in requests {
+                    let loaded = decode_model(&asset, &base, want);
+                    if reply.send((asset, loaded)).is_err() {
+                        break;
+                    }
+                }
+            });
+        // Without a thread the request channel is closed, so `ensure_model` loads in place.
+        drop(spawned);
+        Self {
+            ask,
+            done,
+            pending: BTreeSet::new(),
+        }
+    }
+}
+
+/// A decoded model and, when asked for, the reduced levels of each part (decision 0080),
+/// both made off the render thread while streaming.
+pub(super) struct Decoded {
+    model: ModelData,
+    /// Per part, the index lists of its reduced levels (empty for parts that keep one).
+    lods: Vec<Vec<Vec<u32>>>,
+    /// Per image, its mipmap levels below the full size (decision 0280).
+    mips: Vec<Vec<Vec<u8>>>,
+    /// Per image, its BC7 blocks, level 0 first, when compressed (decision 0283).
+    packed: Vec<Option<Vec<Vec<u8>>>>,
+}
+
+/// What a model decode builds beside the model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Want {
+    /// Reduced levels of detail (decision 0080).
+    lod: bool,
+    /// BC7 textures, `Some(normal maps too)` (decision 0283).
+    compress: Option<bool>,
+}
+
+/// BC7 blocks of the images worth compressing (decision 0283): those with a size in whole
+/// blocks; normal maps only when `normal_maps`. Encoded once, then read from the disk cache.
+#[cfg(feature = "compress")]
+fn pack_images(model: &ModelData, mips: &[Vec<Vec<u8>>], normal_maps: bool) -> Vec<Option<Vec<Vec<u8>>>> {
+    use assets::compress::{CACHE_LIMIT, Codec, cache_dir, compress_cached};
+    let normals: BTreeSet<usize> = model.materials.iter().filter_map(|m| m.normal_texture).collect();
+    let dir = cache_dir();
+    model
+        .images
+        .iter()
+        .enumerate()
+        .map(|(i, img)| {
+            if !normal_maps && normals.contains(&i) {
+                return None;
+            }
+            let m = mips.get(i).map_or(&[][..], Vec::as_slice);
+            compress_cached(img, m, Codec::Bc7, dir.as_deref(), CACHE_LIMIT).map(|b| b.levels)
+        })
+        .collect()
+}
+
+#[cfg(not(feature = "compress"))]
+fn pack_images(_: &ModelData, _: &[Vec<Vec<u8>>], _: bool) -> Vec<Option<Vec<Vec<u8>>>> {
+    Vec::new()
+}
+
+/// Mipmap chains of a model's images, each averaged the way its materials use it: normal
+/// maps as vectors, data as numbers, colors in linear light keeping cut-out coverage.
+fn texture_mips(model: &ModelData) -> Vec<Vec<Vec<u8>>> {
+    use assets::mips::{MipKind, chain};
+    let mut kinds: Vec<Option<MipKind>> = vec![None; model.images.len()];
+    let mut set = |i: Option<usize>, kind: MipKind| {
+        if let Some(k) = i.and_then(|i| kinds.get_mut(i)) {
+            *k = Some(match (*k, kind) {
+                // A texture shared by a cut-out and another material keeps the coverage.
+                (Some(MipKind::Color { coverage: Some(c) }), MipKind::Color { .. }) => {
+                    MipKind::Color { coverage: Some(c) }
+                }
+                _ => kind,
+            });
+        }
+    };
+    for m in &model.materials {
+        let coverage = match m.alpha_mode {
+            assets::AlphaMode::Mask { cutoff } => Some(cutoff),
+            _ => None,
+        };
+        set(m.base_color_texture, MipKind::Color { coverage });
+        set(m.emissive_texture, MipKind::Color { coverage: None });
+        set(m.metallic_roughness_texture, MipKind::Linear);
+        set(m.normal_texture, MipKind::Normal);
+    }
+    model
+        .images
+        .iter()
+        .zip(kinds)
+        .map(|(img, kind)| {
+            let kind = kind.unwrap_or(if img.srgb {
+                MipKind::Color { coverage: None }
+            } else {
+                MipKind::Linear
+            });
+            chain(img, kind)
+        })
+        .collect()
+}
+
+pub(super) fn decode_model(asset: &str, base: &std::path::Path, want: Want) -> Result<Decoded, String> {
+    let mut model = assets::load_model(asset, base)?;
+    for p in &mut model.parts {
+        let count = p.mesh.positions.len();
+        crate::cull::cache_order(&mut p.mesh.indices, count);
+    }
+    let lods = if want.lod {
+        model
+            .parts
+            .iter()
+            .map(|p| {
+                if p.skin.is_none() && p.mesh.morph_targets.is_empty() {
+                    crate::cull::reduced_levels(&p.mesh.indices, &p.mesh.positions)
+                } else {
+                    Vec::new()
+                }
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mips = texture_mips(&model);
+    let packed = want
+        .compress
+        .map_or_else(Vec::new, |normals| pack_images(&model, &mips, normals));
+    Ok(Decoded {
+        model,
+        lods,
+        mips,
+        packed,
+    })
+}
+
+impl Renderer {
+    /// Streaming (decision 0068): after the first prepared frame, a model no earlier frame
+    /// needed is decoded on a background thread and drawn from the first frame after it
+    /// arrives, instead of stalling the frame that first needs it (a generated model takes
+    /// about 30 ms to decode). Off by default so offscreen pictures are exact; the window
+    /// loop and render stability modes turn it on.
+    pub fn set_streaming(&mut self, on: bool) {
+        self.streaming = on;
+    }
+
+    /// Models still decoding in the background.
+    pub fn models_loading(&self) -> usize {
+        self.loader.as_ref().map_or(0, |l| l.pending.len())
+    }
+
+    /// Blocks until every model being decoded in the background is uploaded.
+    pub fn finish_loading(&mut self) {
+        while self.models_loading() > 0 {
+            let Some(loader) = self.loader.as_mut() else {
+                return;
+            };
+            match loader.done.recv() {
+                Ok((asset, loaded)) => {
+                    loader.pending.remove(&asset);
+                    let gpu = loaded.map(|m| self.upload_model(&m));
+                    self.models.insert(asset, gpu);
+                }
+                Err(_) => {
+                    self.loader = None; // the thread is gone; later loads start a new one
+                    return;
+                }
+            }
+        }
+    }
+
+    pub(super) fn want(&self) -> Want {
+        Want {
+            lod: self.lod_wanted,
+            compress: self.compress_wanted,
+        }
+    }
+
+    /// Bytes of model textures on the GPU (all mip levels), for memory checks.
+    pub fn texture_bytes(&self) -> u64 {
+        self.models
+            .values()
+            .filter_map(|m| m.as_ref().ok())
+            .map(|m| m.texture_bytes)
+            .sum()
+    }
+
+    /// Loads a model now, or (streaming) asks the background thread for it.
+    pub(super) fn ensure_model(&mut self, asset: &str, stream: bool) {
+        // Game meshes are uploaded by `sync_game_meshes`, never loaded from files.
+        if self.models.contains_key(asset) || marionette_core::mesh::mesh_name(asset).is_some() {
+            return;
+        }
+        // Built-in shapes are cheap; only files go to the background.
+        if stream && !asset.starts_with("primitive:") {
+            let base = self.base_dir.clone();
+            let want = self.want();
+            let loader = self.loader.get_or_insert_with(ModelLoader::start);
+            if loader.pending.contains(asset) {
+                return;
+            }
+            if loader.ask.send((asset.to_string(), base, want)).is_ok() {
+                loader.pending.insert(asset.to_string());
+                return;
+            }
+            self.loader = None; // thread gone: load in place below
+        }
+        let loaded = decode_model(asset, &self.base_dir, self.want()).map(|m| self.upload_model(&m));
+        self.models.insert(asset.to_string(), loaded);
+    }
+
+    /// Uploads models the background thread finished, without waiting.
+    pub(super) fn receive_models(&mut self) {
+        let Some(loader) = self.loader.as_mut() else {
+            return;
+        };
+        let done: Vec<_> = loader.done.try_iter().collect();
+        for (asset, loaded) in done {
+            if let Some(l) = self.loader.as_mut() {
+                l.pending.remove(&asset);
+            }
+            let gpu = loaded.map(|m| self.upload_model(&m));
+            self.models.insert(asset, gpu);
+        }
+    }
+
+    pub(super) fn upload_model(&self, decoded: &Decoded) -> GpuModel {
+        let (model, lod_indices) = (&decoded.model, &decoded.lods);
+        let mut texture_bytes = 0u64;
+        let views: Vec<wgpu::TextureView> = model
+            .images
+            .iter()
+            .enumerate()
+            .map(|(i, img)| {
+                if let Some(Some(levels)) = decoded.packed.get(i) {
+                    texture_bytes += levels.iter().map(|l| l.len() as u64).sum::<u64>();
+                    return create_bc7_texture_view(&self.shared.device, &self.shared.queue, img, levels);
+                }
+                let mips = decoded.mips.get(i).map_or(&[][..], Vec::as_slice);
+                texture_bytes += img.rgba.len() as u64 + mips.iter().map(|m| m.len() as u64).sum::<u64>();
+                create_texture_view_mips(&self.shared.device, &self.shared.queue, img, mips)
+            })
+            .collect();
+        let materials = model
+            .materials
+            .iter()
+            .map(|m| {
+                let group = material_textures(
+                    &self.shared.device,
+                    &self.shared.material_layout,
+                    &self.material_sampler,
+                    &self.defaults,
+                    m,
+                    &views,
+                );
+                let mut m = m.clone();
+                // A normal texture index that points nowhere means "no normal map".
+                m.normal_texture = m.normal_texture.filter(|&i| i < views.len());
+                (group, m)
+            })
+            .collect();
+        let rt = self
+            .shared
+            .device
+            .features()
+            .contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
+        // Ray tracing structures read vertex and index buffers directly.
+        let blas_input = if rt {
+            wgpu::BufferUsages::BLAS_INPUT
+        } else {
+            wgpu::BufferUsages::empty()
+        };
+        let parts = model
+            .parts
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let vertices: Vec<MeshVertex> = (0..p.mesh.positions.len())
+                    .map(|i| MeshVertex {
+                        position: p.mesh.positions[i],
+                        normal: p.mesh.normals[i],
+                        uv: p.mesh.uvs[i],
+                        color: p.mesh.colors.get(i).map_or([255; 4], |&c| color8(c)),
+                    })
+                    .collect();
+                GpuPart {
+                    vertices: self
+                        .shared
+                        .device
+                        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                            label: Some("mesh vertices"),
+                            contents: bytemuck::cast_slice(&vertices),
+                            usage: wgpu::BufferUsages::VERTEX | blas_input,
+                        }),
+                    indices: self
+                        .shared
+                        .device
+                        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                            label: Some("mesh indices"),
+                            contents: bytemuck::cast_slice(&p.mesh.indices),
+                            usage: wgpu::BufferUsages::INDEX | blas_input,
+                        }),
+                    index_count: p.mesh.indices.len() as u32,
+                    material: p.material,
+                    transform: p.transform,
+                    node: p.node,
+                    deform: crate::skinning::Deform::upload(&self.shared.device, p, model.rig.skins.len()),
+                    colors: !p.mesh.colors.is_empty(),
+                    bounds: crate::cull::Sphere::around(&p.mesh.positions),
+                    lods: lod_indices
+                        .get(i)
+                        .into_iter()
+                        .flatten()
+                        .map(|idx| {
+                            let buffer =
+                                self.shared
+                                    .device
+                                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                                        label: Some("mesh lod indices"),
+                                        contents: bytemuck::cast_slice(idx),
+                                        usage: wgpu::BufferUsages::INDEX,
+                                    });
+                            (buffer, idx.len() as u32)
+                        })
+                        .collect(),
+                    rt: (rt && p.mesh.joints.is_empty()).then(|| {
+                        crate::raytrace::RtPart::new(&p.mesh, model.materials.get(p.material), &model.images)
+                    }),
+                }
+            })
+            .collect();
+        let skins = model
+            .rig
+            .skins
+            .iter()
+            .map(|s| crate::skinning::GpuSkin {
+                // Joints outside the node list (a broken file) fall back to the rest pose.
+                joints: s.joints.clone(),
+                inverse_bind: s.inverse_bind.iter().map(Mat4::from_cols_array).collect(),
+            })
+            .collect();
+        let rest = model.rig.rest_pose().iter().map(Mat4::from_cols_array).collect();
+        GpuModel {
+            parts,
+            materials,
+            skins,
+            rest,
+            rest_morph: model.rig.morph_weights.clone(),
+            bounds: model_bounds(model),
+            texture_bytes,
+        }
+    }
+
+    /// Model-space bounding box (min, max) of a model this renderer has loaded, for picking
+    /// and framing. `None` while the model is not loaded (or still streaming) or failed.
+    pub fn model_bounds(&self, asset: &str) -> Option<(glam::Vec3, glam::Vec3)> {
+        self.models.get(asset)?.as_ref().ok()?.bounds
+    }
+}
+
+/// Rest-pose bounding box of a model: every part's positions through its node transform.
+fn model_bounds(model: &ModelData) -> Option<(glam::Vec3, glam::Vec3)> {
+    let mut b: Option<(glam::Vec3, glam::Vec3)> = None;
+    for part in &model.parts {
+        for p in &part.mesh.positions {
+            let v = part.transform.transform_point3(glam::Vec3::from_array(*p));
+            b = Some(b.map_or((v, v), |(lo, hi)| (lo.min(v), hi.max(v))));
+        }
+    }
+    b
+}
+
+/// Bind group with a material's textures (defaults where it has none).
+pub(super) fn material_textures(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    sampler: &wgpu::Sampler,
+    defaults: &[wgpu::TextureView; 3],
+    m: &MaterialData,
+    views: &[wgpu::TextureView],
+) -> wgpu::BindGroup {
+    let pick =
+        |idx: Option<usize>, default: usize| idx.and_then(|i| views.get(i)).unwrap_or(&defaults[default]);
+    let tex = |binding, view| wgpu::BindGroupEntry {
+        binding,
+        resource: wgpu::BindingResource::TextureView(view),
+    };
+    let e = m.emissive;
+    // A cutoff of exactly zero would keep every fragment anyway.
+    let cutoff = match m.alpha_mode {
+        assets::AlphaMode::Mask { cutoff } => cutoff.clamp(1e-4, 1.0),
+        _ => 0.0,
+    };
+    let uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("material"),
+        contents: bytemuck::bytes_of(&MaterialUniform {
+            emissive: [e[0].max(0.0), e[1].max(0.0), e[2].max(0.0), cutoff],
+        }),
+        usage: wgpu::BufferUsages::UNIFORM,
+    });
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("material"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: uniform.as_entire_binding(),
+            },
+            tex(1, pick(m.base_color_texture, 0)),
+            tex(2, pick(m.metallic_roughness_texture, 1)),
+            tex(3, pick(m.normal_texture, 2)),
+            tex(5, pick(m.emissive_texture, 0)),
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            },
+        ],
+    })
+}

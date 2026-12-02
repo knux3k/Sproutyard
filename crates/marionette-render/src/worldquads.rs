@@ -146,12 +146,12 @@ impl WorldQuadPass {
 
     /// Draws the uploaded quads into `pass`; returns the draw calls made. `texture` finds the
     /// bind group of an image (nothing is drawn for an image that failed to load).
-    pub(crate) fn draw<'a>(
-        &'a self,
-        pass: &mut wgpu::RenderPass<'a>,
-        view_group: &'a wgpu::BindGroup,
+    pub(crate) fn draw<'t>(
+        &self,
+        pass: &mut wgpu::RenderPass,
+        view_group: &wgpu::BindGroup,
         view_offset: u32,
-        texture: impl Fn(&str) -> Option<&'a wgpu::BindGroup>,
+        texture: impl Fn(&str) -> Option<&'t wgpu::BindGroup>,
     ) -> u32 {
         let (Some(vb), Some(ib)) = (&self.vertices, &self.indices) else {
             return 0;
