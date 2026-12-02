@@ -8,7 +8,8 @@ your package only. Decision numbers: PLT 0585 to 0599 (spare 0596 to 0599); XR 0
 
 - A platform is supported when CI builds it, the test suite passes on it, the drift hash
   and the proof games' hashes are equal to the other platforms', and the stability suite
-  runs on it. "It compiled" is not support. Until then it is listed in UNVERIFIED.md.
+  runs on it. "It compiled" is not support. Until then the package's `Unchecked` line says
+  what is missing.
 - Platform code sits behind the existing seams: `crates/marionette-host/src/` (processes,
   files, machine), the window and GPU set-up in `crates/marionette-render/src/`, audio
   devices in the audio player, pads in the gamepad crate, packaging in
@@ -44,7 +45,7 @@ of START-HERE.md verified there. Signing and notarising are SHP-4.
 **Done when.** The CI job is green including GPU tests; the drift hash and proof hashes
 equal the other platforms'; a packaged proof game starts in the CI runner's smoke test;
 ENVIRONMENT.md and PACKAGING.md list the platform; what was never seen on a real screen is
-in UNVERIFIED.md.
+in the `Unchecked` line.
 
 ## PLT-2 The web
 

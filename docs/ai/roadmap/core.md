@@ -65,8 +65,8 @@ real time into ticks in `advance`. Nothing can stop the game while a menu stays 
 - A stability mode `time-control`; drift hash unchanged; `TimeControl` and `WhilePaused` in
   the reference docs; the skill `marionette-write-script` says how to pause.
 
-**Not in this package.** Animation and particles on `WhilePaused` entities stay frozen (list
-it in UNVERIFIED.md as not done). Sounds already playing keep playing until AUD-2 gives the
+**Not in this package.** Animation and particles on `WhilePaused` entities stay frozen (say
+so in your `Unchecked` line). Sounds already playing keep playing until AUD-2 gives the
 mixer a pause rule.
 
 ## CORE-2 Inactive entities

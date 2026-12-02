@@ -61,8 +61,8 @@ settings, no snap distance can be set from a scene.
   jump arc with and without kept velocity.
 - A stair scene: `step_height` 0.3 climbs 0.25 m steps and refuses 0.4 m ones.
 - Scenes without `CharacterOptions` keep their hashes (the proof games test passes).
-- Stability mode `moving-platforms`; rows G7 and G11 in PROOF-SCENES.md say fixed;
-  reference docs regenerated; `marionette-build-scene` names the component.
+- Stability mode `moving-platforms`; reference docs regenerated; `marionette-build-scene`
+  names the component.
 
 **Not in this package.** One-way platforms (PHY-2). Feel options such as late-jump grace
 (a kit, AI-5).

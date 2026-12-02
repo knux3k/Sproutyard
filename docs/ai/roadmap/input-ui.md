@@ -20,8 +20,9 @@ your package only. Decision numbers: INP 0510 to 0519 (spare 0517 to 0519); UI 0
 - Screen UI and world UI share one model after UI-3. Do not add a widget to only one of them.
 - Every UI feature has a check that needs no eyes: resolved rectangles from `ui_layout`
   (UI-2), a pixel test, or a reference image. Text that does not fit is a reported warning.
-- Hardware checks (real pads, rumble, touch screens) go to [owner.md](owner.md) and
-  UNVERIFIED.md.
+- Hardware checks (real pads, rumble, touch screens) are owner sessions
+  ([owner.md](owner.md)): name the check in your `Unchecked` line and the session in your
+  status line.
 
 ## INP-1 Rebinding and per-player bindings
 

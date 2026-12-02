@@ -20,8 +20,8 @@ flags changed: `cargo run -q -p marionette-cli -- docs`, and commit `docs/ai/ref
 ## Records
 
 A roadmap package (it has an ID in `docs/ai/ROADMAP.md`) records only what "Take a package"
-there lists: decisions under its own numbers, its status line, its area in
-`docs/ai/UNVERIFIED.md`, its proofs. It leaves the shared files below alone. Other work:
+there lists: decisions under its own numbers, and its status, proof and unchecked lines
+under its own package. It leaves the shared files below alone. Other work:
 
 1. A decision record for every choice between real alternatives: the number as
    `docs/ai/DECISIONS.md` says (check the default branch right before choosing), sections
@@ -47,7 +47,8 @@ Either way: a skill that names what you changed is updated in the same change
 - The always-read docs stay under their size budget
   (`crates/marionette-cli/tests/doc_budget.rs`): move detail out instead of raising a limit.
 - Nothing measured on one machine is stated as general: say where a number came from, and
-  list what was not checked in `docs/ai/UNVERIFIED.md`.
+  list what was not checked (`docs/ai/UNVERIFIED.md`; a roadmap package: its own
+  "Unchecked" line).
 
 ## Needs the owner first
 
@@ -61,5 +62,5 @@ a user's machine. Design choices do not: decide, record, continue.
 | `generated_reference_docs_are_current` | run the docs command above |
 | `every_scene_has_a_stability_mode` | skill `engine-add-scene-or-mode` |
 | `always_read_docs_fit_the_budget` | a doc grew; split it by task |
-| `roadmap_packages_are_well_formed` | a status line or decision number in a roadmap page is malformed or repeated |
+| `roadmap_packages_are_well_formed` | a roadmap status, proof or decision line is malformed, repeated or under the wrong package |
 | the skills tests | a skill names an operation, flag, type or path that no longer exists |

@@ -153,9 +153,11 @@ publishing are in [owner.md](owner.md), in order, with nothing left to work out.
    that turns each on (today a module that is off by default, such as world UI, is
    missing from it).
 3. Decide whether the decisions index is generated from the records instead of written by
-   hand (the roadmap's per-area tables are the stopgap).
+   hand (for roadmap records the title lines are the index today).
 4. Tests: every page under `docs/ai` is reachable from START-HERE in two links; links in
    the pages for people resolve; every gap in FOCUSES.md names the package that closes it.
+5. Bring the open-gap table in PROOF-SCENES.md up to date: mark a row fixed where a
+   decision or a finished package closed it, and keep the line that maps gaps to packages.
 
 **Done when.** Each test exists and passes; the always-read set is no larger than before.
 

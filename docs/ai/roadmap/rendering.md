@@ -9,10 +9,10 @@ numbers for this area: 0380 to 0409 (spare: 0406 to 0409).
 - Focus 4 (FOCUSES.md): the renderer must look good, at the budgets of focus 3. Every look is
   opt-in through scene data (decision 0063): a scene without the new component or resource
   draws the same pixels, and no existing reference image under `examples/reference/` changes.
-- A visual change adds or updates a reference image and says so in the proofs file for
-  rendering (`docs/ai/proofs/render.md`). State the cost of the feature in milliseconds at
-  1920 by 1080 and where it was measured. Software-renderer numbers are not hardware
-  numbers: add an UNVERIFIED line until an owner session (see [owner.md](owner.md)).
+- A visual change adds a reference image and names it in its `Proof` line, with the cost
+  of the feature in milliseconds at 1920 by 1080 and where that was measured.
+  Software-renderer numbers are not hardware numbers: say so in your `Unchecked` line and
+  end your status line with `OWN-1 pending` ([owner.md](owner.md)).
 - The renderer reads `FrameData` (`crates/marionette-render/src/extract.rs`) and nothing else
   from the world. A new look adds a field there in `extract`, then draws it. Keep new passes
   in their own file; `crates/marionette-render/src/renderer.rs` is already 4,267 lines.
@@ -280,7 +280,7 @@ shape cannot be textured at all.
 4. A per-copy value on bulk draws that game shaders can read.
 
 **Done when.** Pixel tests for tint over a textured model and a textured cube; a scaled wall
-keeps square bricks in a reference image; row G21 in PROOF-SCENES.md says fixed.
+keeps square bricks in a reference image.
 
 ## REN-13 Particle depth
 

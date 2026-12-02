@@ -20,8 +20,8 @@ your package only. Decision numbers for this area: 0610 to 0629 (spare: 0623 to 
 - Uploading to a store, signing with a certificate and anything with an account or a fee
   are person-only steps (RULES.md rule 3). Build the files and the exact commands, mark the
   step as the owner's, and stop.
-- Packaging proofs are in the packaging proof file under `docs/ai/proofs/`; device runs are
-  owner sessions ([owner.md](owner.md)).
+- Earlier packaging proofs are in the packaging proof file under `docs/ai/proofs/`; device
+  runs are owner sessions ([owner.md](owner.md)).
 
 ## SHP-1 Player settings and quality presets
 

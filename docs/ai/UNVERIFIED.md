@@ -4,8 +4,12 @@ Moved out of STATE.md and grouped by area (decision 0330). A line here says what
 been checked on real hardware, on real content or by a person, and what would check it.
 Read your area before building on it.
 
-- Add a line under your area's heading when you land something with a part you could not
-  check. Remove or narrow a line in the change that checks it.
+- Work outside the roadmap adds a line under its area's heading when it lands something
+  with a part it could not check. Remove or narrow a line in the change that checks it.
+- A roadmap package adds nothing here: its `Unchecked` line under its own package is its
+  record (ROADMAP.md, "Take a package"), so parallel packages do not meet in this file.
+  List those with `grep -rh -A2 "^- Unchecked" docs/ai/roadmap/`; a plan refresh folds
+  them in.
 - Checks that need a person, a device, money or an account are grouped into sessions in
   [roadmap/owner.md](roadmap/owner.md); name the session at the end of the line.
 - "One desktop GPU" below is the single hardware GPU the project has run on (an RTX 2080).

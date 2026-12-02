@@ -49,8 +49,7 @@ collider drags on flat ground and nothing says so (gap G14).
 **Done when.** Unit tests pin vertex counts and bounds; an example scene with the three
 shapes has a reference image and a stability mode; a `ConvexHull` collider built from each
 new primitive works; the warning has a test for both the bad and the good case; the six
-proof games validate without new errors; rows G10 and G14 in PROOF-SCENES.md say fixed;
-reference docs regenerated.
+proof games validate without new errors; reference docs regenerated.
 
 ## WLD-2 Paths and swept meshes
 
@@ -102,7 +101,7 @@ table lists `Terrain` as a gap.
    their collider rows.
 
 **Done when.** A 1 km terrain at 1 m cells holds the frame budget in PERFORMANCE.md on the
-software renderer's scale and on hardware (UNVERIFIED until an owner session); a body
+software renderer's scale and on hardware (unchecked until owner session OWN-1); a body
 dropped anywhere rests on the surface within 1 cm; sculpting twice with the same input
 gives the same bytes; reference image; stability mode with runtime sculpting; a skill.
 
@@ -216,7 +215,7 @@ gap G1): slow to draw, slow to edit and expensive to read.
 - A 256 by 256 map draws and collides within a stated budget; a budget test covers a cell
   edit.
 - Save and restore keep runtime edits; reference image; stability mode; a new skill or a
-  section in `marionette-build-scene`; row G1 in PROOF-SCENES.md says fixed.
+  section in `marionette-build-scene`.
 
 **Not in this package.** Automatic edge tiles, animated tiles, isometric and hex grids,
 importing outside map editors' files (TWO-4).

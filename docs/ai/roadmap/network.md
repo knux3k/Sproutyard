@@ -19,7 +19,7 @@ your package only. Decision numbers for this area: 0565 to 0584 (spare: 0578 to 
   `crates/marionette-platform/src/lib.rs` (the offline backend is the default and the test
   backend). C calls need the owner's review (the Steam crate was reviewed that way).
 - Real-network and store checks are owner sessions ([owner.md](owner.md)); state plainly in
-  UNVERIFIED.md what has only run in one process.
+  your `Unchecked` line what has only run in one process.
 
 ## NET-1 Two processes, real sockets, bad network
 
