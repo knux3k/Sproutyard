@@ -188,7 +188,9 @@ skill updated.
 
 ## UI-2 UI that fits any window
 
-- Status (UI-2): open
+- Status (UI-2): done 2026-12-02, PR 155, level usable, SHP-1 settings menu pending
+- Proof (UI-2): `examples/ui-scale.scene.json` (hash d46f015b, 60 ticks) matches six references `ui-scale-{320,640,960}[-player].png` (`scaled_ui_matches_its_references`); `cargo test -p marionette-agent --test ui_layout` (same relative layout at three sizes and player 1.25, planted overflow/overlap/cut-off reported, answer under 2.4 KB); `clicks_follow_the_player_scale_and_turned_buttons`; `ui.png`, drift hash unchanged; stability mode `render-ui-scale`. Cloud Linux, lavapipe.
+- Unchecked (UI-2): `--ui-scale` and clicks on turned buttons in a real window (OWN-4); world canvases ignore `UiRotate` and the player scale until UI-3.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: decision 0322 on main (pull request 120, outside the roadmap). Better after UI-1.
 - Decisions: 0522, 0523.

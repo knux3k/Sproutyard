@@ -2796,8 +2796,11 @@ impl Renderer {
         self.ui_text.scratch_i.clear();
         for (vi, (_, target)) in views.iter().enumerate() {
             let (sw, sh) = (target.width as f32, target.height as f32);
-            // Layout pixels to target pixels (decision 0322); 1 without `ScreenUiScale`.
-            let k = marionette_core::ui::ScreenUiScale::factor(frame.ui_scale.as_ref(), sw, sh);
+            // Layout pixels to target pixels (decisions 0322, 0522); 1 without `ScreenUiScale`
+            // and `UiPlayerScale`.
+            let k =
+                marionette_core::ui::screen_factor(frame.ui_scale.as_ref(), frame.ui_player.as_ref(), sw, sh);
+            let scaled = frame.ui_scale.is_some() || frame.ui_player.is_some();
             let mut view_batches: Vec<UiBatch> = Vec::new();
             // Shots (decision 0286) see the world, not the screen's UI.
             let screen_ui: &[_] = if vi < ui_views { &frame.ui } else { &[] };
@@ -2808,6 +2811,10 @@ impl Renderer {
                 };
                 let (x, y, w, h) = marionette_core::ui::layout_scaled(&u.node, sw, sh, k);
                 let clip = u.clip.map(|c| c.rect_scaled(sw, sh, k));
+                // A turned node (decision 0523) is built unturned, clipped in its own frame,
+                // then its vertices are turned about its pivot.
+                let turn = u.rotate.and_then(|r| r.turn((x, y, w, h)));
+                let first_vertex = uv.len();
                 let start = ui_idx.len() as u32;
                 let mut quad =
                     |x0: f32, y0: f32, x1: f32, y1: f32, uv0: [f32; 2], uv1: [f32; 2], color: [f32; 4]| {
@@ -2845,6 +2852,7 @@ impl Renderer {
                         style,
                     } => {
                         let start = self.ui_text.scratch_i.len() as u32;
+                        let first_text_vertex = self.ui_text.scratch_v.len();
                         let draw = crate::ui_text::TextDraw {
                             text,
                             size: *size * k,
@@ -2855,6 +2863,9 @@ impl Renderer {
                             clip,
                         };
                         self.ui_text.push(&draw, &self.base_dir);
+                        if let Some(t) = &turn {
+                            self.ui_text.turn_since(first_text_vertex, t);
+                        }
                         let end = self.ui_text.scratch_i.len() as u32;
                         match view_batches.last_mut() {
                             Some(UiBatch::Text(range)) => range.end = end,
@@ -2867,11 +2878,7 @@ impl Renderer {
                         let k = size * k / CELL_H as f32;
                         let (tw, th) = (tex.width as f32, tex.height as f32);
                         // Scaled text starts on a whole pixel so its letters keep one shape.
-                        let (x, y) = if frame.ui_scale.is_some() {
-                            (x.round(), y.round())
-                        } else {
-                            (x, y)
-                        };
+                        let (x, y) = if scaled { (x.round(), y.round()) } else { (x, y) };
                         let (mut cx, mut cy) = (x, y);
                         for ch in text.chars() {
                             if ch == '\n' {
@@ -2895,6 +2902,13 @@ impl Renderer {
                             }
                             cx += CELL_W as f32 * k;
                         }
+                    }
+                }
+                if let Some(t) = &turn {
+                    for v in &mut uv[first_vertex..] {
+                        let (px, py) = t.apply(v.position[0], v.position[1]);
+                        v.position[0] = px;
+                        v.position[1] = py;
                     }
                 }
                 let end = ui_idx.len() as u32;

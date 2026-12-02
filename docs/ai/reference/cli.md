@@ -190,6 +190,9 @@ Options:
       --title <TITLE>
           Windowed mode: the window's title (default `Marionette - <scene>`)
 
+      --ui-scale <UI_SCALE>
+          Windowed mode: the player's own UI scale (decision 0522), multiplying the scene's `ScreenUiScale`; kept between 0.75 and 2. Presentation only: never in the state hash
+
       --watch
           Windowed mode: reload changed asset files (images, models, sounds, fonts, action maps, shaders) while running, about once a second (decision 0540). Not in packaged games
 
@@ -287,6 +290,9 @@ Options:
           MSAA sample count (1 or 4)
           
           [default: 4]
+
+      --ui-scale <UI_SCALE>
+          A player's own UI scale (decision 0522), 0.75 to 2
 
   -h, --help
           Print help

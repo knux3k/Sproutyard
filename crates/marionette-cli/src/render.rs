@@ -211,6 +211,8 @@ struct Live {
     player: Option<engine::SoundPlayer>,
     /// The player's bindings and rebind captures (decision 0510).
     bindings: marionette_input::host::HostBindings,
+    /// `--ui-scale` (decision 0522), put back after a scene change drops it.
+    ui_scale: Option<marionette_core::ui::UiPlayerScale>,
     problems: Vec<String>,
     /// When the player last followed the world (real time, for Doppler velocities).
     last_audio: Option<std::time::Instant>,
@@ -345,6 +347,13 @@ impl WindowHooks for Live {
         }
     }
     fn after_ticks(&mut self, sim: &mut Sim) {
+        if let Some(scale) = self.ui_scale
+            && !sim
+                .world
+                .contains_resource::<marionette_core::ui::UiPlayerScale>()
+        {
+            sim.world.insert_resource(scale);
+        }
         let tick = sim.tick();
         let answers = self.bindings.poll(&mut sim.world, tick);
         if !answers.is_empty() {
@@ -406,6 +415,10 @@ pub struct WindowFlags {
     /// Windowed mode: the window's title (default `Marionette - <scene>`).
     #[arg(long)]
     pub title: Option<String>,
+    /// Windowed mode: the player's own UI scale (decision 0522), multiplying the scene's
+    /// `ScreenUiScale`; kept between 0.75 and 2. Presentation only: never in the state hash.
+    #[arg(long)]
+    pub ui_scale: Option<f32>,
     /// Windowed mode: reload changed asset files (images, models, sounds, fonts, action maps,
     /// shaders) while running, about once a second (decision 0540). Not in packaged games.
     #[arg(long)]
@@ -470,6 +483,9 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
             .watch
             .then(|| marionette_agent::assets_reload::LiveWatch::new(Path::new(path))),
         player: None,
+        ui_scale: flags
+            .ui_scale
+            .map(|scale| marionette_core::ui::UiPlayerScale { scale }),
         problems: Vec::new(),
         last_audio: None,
         #[cfg(feature = "gamepad")]

@@ -889,6 +889,17 @@ Rust type: `marionette_core::ui::UiRect`.
 | --- | --- | --- | --- |
 | `color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
 
+### `UiRotate`
+
+Turns a screen node by `degrees` (positive is clockwise on screen) about `pivot`, a point given as a fraction of the node's size: (0.5, 0.5) is its centre, (0, 0) its top-left corner (decision 0523). Drawing and clicks both turn; the node's [`UiClip`] turns with it, since the clip is applied in the node's own unturned frame. Layout (anchor, offset, size) is unchanged, so neighbours do not move.
+
+Rust type: `marionette_core::ui::UiRotate`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `degrees` | number | yes |  |
+| `pivot` | object {x, y} | yes |  |
+
 ### `UiText`
 
 Text in the built-in bitmap font, `size` pixels per character row (multiples of 8 are crisp), starting at the node's top-left corner. Letters are shown in upper case.

@@ -64,6 +64,7 @@ pub mod state;
 pub mod synth;
 #[cfg(feature = "ui3d")]
 mod ui3d;
+pub mod ui_layout;
 
 use marionette_core::{Diagnostic, Errors, Registry};
 use marionette_render::Gpu;
@@ -219,6 +220,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         blockout::ops(),
         session::ops(),
         observe::ops(),
+        ui_layout::ops(),
         assets_reload::ops(),
         orient::ops(),
         #[cfg(feature = "editor")]
