@@ -161,7 +161,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `CancelInvoke` | `engine.cancel(fn) or engine.cancel()` | script |  |
 | `CharacterController.Move` | `CharacterController driven by actions, or by a CharacterInput component a script sets` | rewrite | Set CharacterInput.move_x/move_forward/jump each tick; turn by setting Transform.rotation. |
 | `Color` | `{ r, g, b, a }` | script | Linear color. |
-| `CompareTag` | `other.has("<MarkerComponent>") or a name check` | rewrite | Tags: CORE-3 adds `entity.hasTag`. Until then a marker component or a name check. |
+| `CompareTag` | `other.hasTag("<tag>")` | script |  |
 | `Cursor.lockState` | `engine.setResource` | script | `engine.setResource("WindowControl", { close: false, lock_cursor: true })`. |
 | `DateTime.Now` | `engine.tick` | hazard | Wall clock breaks determinism and replays. |
 | `DateTime.UtcNow` | `engine.tick` | hazard | Wall clock breaks determinism and replays. |
@@ -178,10 +178,10 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `FindObjectsOfType` | `engine.query("<Component>")` | script |  |
 | `ForceMode.Impulse` | `ExternalImpulse` | rewrite | Set `ExternalImpulse.linear` (newton-seconds) for a one-off push. |
 | `GameObject.Find` | `engine.find(name)` | script |  |
-| `GameObject.FindGameObjectsWithTag` | `engine.query("<MarkerComponent>")` | rewrite | Tags: CORE-3 adds `engine.tagged`. |
-| `GameObject.FindWithTag` | `engine.query("<MarkerComponent>")` | rewrite | Tags: CORE-3 adds `engine.tagged`. Until then a marker component. |
+| `GameObject.FindGameObjectsWithTag` | `engine.tagged("<tag>")` | script | In id order. |
+| `GameObject.FindWithTag` | `engine.tagged("<tag>")[0]` | script | Lowest id first; undefined when none. |
 | `GetComponent` | `self.get("<Component>")` | script | Components are plain data: get returns a copy, change it, then self.set(name, value). Use self.has(name) to test. |
-| `GetComponentInChildren` |  | gap | Children are not listed yet: CORE-3 adds `entity.children`. Until then keep the child ids in self.state. |
+| `GetComponentInChildren` | `self.children (then e.get("<Component>") on each)` | rewrite | Direct children only, in id order; walk `children` again for deeper levels. |
 | `GetComponentInParent` | `engine.entity(self.get("ChildOf").parent)` | rewrite | A child names its parent in `ChildOf.parent`; read the component from that entity. Walk up the same way for further parents. |
 | `GetComponents` |  | rewrite | One component of each type per entity. |
 | `Graphics.DrawMeshInstanced` | `JobDraw (decision 0070), or a BulkDrawHooks render hook from a Rust module` | rewrite | Never one entity per drawn item. |
@@ -318,7 +318,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `float4x4.TRS` | `glam::Mat4::from_scale_rotation_translation` | script |  |
 | `gameObject.SetActive` |  | gap | Inactive entities: CORE-2. For drawing only, add the `Hidden` component; otherwise keep an `active` flag in self.state. |
 | `gameObject.name` | `the entity name in the scene file` | ready |  |
-| `gameObject.tag` |  | gap | Tags: CORE-3. Until then use names or a marker component. |
+| `gameObject.tag` | `Tags component` | ready | An entity may have several tags; `Tags.tags` is a sorted list. |
 | `int2` | `[i32; 2]` | script |  |
 | `int3` | `[i32; 3]` | script |  |
 | `isGrounded` | `self.get("CharacterState").grounded` | script |  |
@@ -370,18 +370,18 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `quaternion.identity` | `glam::Quat::IDENTITY` | script |  |
 | `sqrMagnitude` | `v.x*v.x + v.y*v.y + v.z*v.z` | script |  |
 | `transform.Find` | `engine.find(name)` | script |  |
-| `transform.GetChild` |  | gap | Children are not listed yet: CORE-3. |
+| `transform.GetChild` | `self.children[i]` | script | Children in id order (Unity orders by sibling index). |
 | `transform.LookAt` | `LookAt component` | ready | Set LookAt.target; it overrides Transform.rotation. |
 | `transform.Rotate` | `multiply Transform.rotation by a precomputed quaternion` | rewrite |  |
 | `transform.SetParent` | `self.set("ChildOf", { parent, translation, rotation, scale })` | script | In a scene use the operation entity_attach, which keeps the world placement. A script cannot detach yet (scripts cannot remove components); the operation component_remove can. |
 | `transform.Translate` | `add to Transform.translation` | script |  |
-| `transform.childCount` |  | gap | Children are not listed yet: CORE-3. |
+| `transform.childCount` | `self.children.length` | script |  |
 | `transform.eulerAngles` | `convert to a quaternion` | hazard | Euler conversion needs sin/cos; precompute constants or use quaternion math with sqrt only (ARCHITECTURE.md, determinism). |
 | `transform.forward` | `rotate (0, 0, -1) by Transform.rotation` | rewrite | Marionette forward is -Z (glTF); Unity forward is +Z. Flip z when porting positions and directions. |
 | `transform.localPosition` | `self.get("ChildOf").translation` | script | For a child (an entity with ChildOf); change it and set ChildOf to move the child. Without a parent, local equals world: use Transform. |
 | `transform.localRotation` | `self.get("ChildOf").rotation` | script | For a child; without a parent use Transform.rotation. |
 | `transform.localScale` | `self.get("ChildOf").scale` | script | For a child; without a parent use Transform.scale. |
-| `transform.parent` | `self.get("ChildOf").parent` | script | The parent's entity id; undefined when the entity has no ChildOf. |
+| `transform.parent` | `self.parent` | script | The parent entity (ChildOf.parent), or null. |
 | `transform.position` | `self.get("Transform").translation` | script | Write: const t = self.get("Transform"); t.translation = {...}; self.set("Transform", t). Kinematic bodies follow Transform; dynamic bodies are moved by physics. |
 | `transform.right` | `rotate (1, 0, 0) by Transform.rotation` | rewrite |  |
 | `transform.rotation` | `self.get("Transform").rotation` | script | Quaternion {x, y, z, w}. |
@@ -479,7 +479,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `ACharacter` | `entity id (number)` | ready |  |
 | `APawn` | `entity id (number)` | ready |  |
 | `FColor` | `{ r: number, g: number, b: number, a: number }` | ready | Divide by 255; FColor is sRGB, Marionette colors are linear. |
-| `FGameplayTag` |  | gap | Tags: CORE-3. Until then a marker component or a name. |
+| `FGameplayTag` | `a string in the Tags component` | rewrite | Flat tags: a hierarchy like `Enemy.Flying` is one string; test each level as its own tag if needed. |
 | `FLinearColor` | `{ r: number, g: number, b: number, a: number }` | ready |  |
 | `FName` | `string` | ready |  |
 | `FQuat` | `{ x: number, y: number, z: number, w: number }` | ready | Axis change: Marionette (x, y, z, w) = Unreal (-Y, -Z, X, W). |
@@ -510,7 +510,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 
 | C++ | Marionette | Status | Note |
 | --- | --- | --- | --- |
-| `ActorHasTag` | `other.has("<MarkerComponent>") or a name check` | rewrite | Tags: CORE-3 adds `entity.hasTag`. Until then a marker component or a name check. |
+| `ActorHasTag` | `other.hasTag("<tag>")` | script |  |
 | `AddActorLocalOffset` | `rotate the offset by Transform.rotation, then add` | rewrite |  |
 | `AddActorLocalRotation` | `multiply Transform.rotation by a precomputed quaternion` | rewrite |  |
 | `AddActorWorldOffset` | `add to Transform.translation` | script |  |
@@ -678,14 +678,14 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `TArray` | `array` | script |  |
 | `TMap` | `Map (iterate in insertion order) or a sorted array` | rewrite | TMap iteration order is not stable across runs; never let order affect game state. |
 | `TSet` | `Set (insertion order)` | rewrite | Iteration order is not stable in Unreal. |
-| `Tags.Add` |  | gap | Tags: CORE-3. |
+| `Tags.Add` | `self.set("Tags", { tags: [...self.get("Tags")?.tags ?? [], "<tag>"] })` | script | The engine sorts the list and drops repeats. |
 | `TakeDamage` | `a health value in self.state and an event` | rewrite |  |
 | `UAIBlueprintHelperLibrary.SimpleMoveToLocation` | `NavAgent` | rewrite | Set `NavAgent.goal`. Round worlds today; flat worlds: NAV-1. |
 | `UE_LOG` | `engine.log(message)` | script |  |
 | `UGameplayStatics.ApplyDamage` | `write the other entity's health in its data, or engine.emit("damage", ...)` | rewrite |  |
 | `UGameplayStatics.GetActorOfClass` | `engine.query("<Component>")[0]` | script |  |
 | `UGameplayStatics.GetAllActorsOfClass` | `engine.query("<Component>")` | script |  |
-| `UGameplayStatics.GetAllActorsWithTag` | `engine.query("<MarkerComponent>")` | rewrite | Tags: CORE-3 adds `engine.tagged`. Until then a marker component. |
+| `UGameplayStatics.GetAllActorsWithTag` | `engine.tagged("<tag>")` | script | In id order. |
 | `UGameplayStatics.GetPlayerCharacter` | `engine.find("player")` | script |  |
 | `UGameplayStatics.GetPlayerController` |  | rewrite | No controllers; input actions are global. |
 | `UGameplayStatics.GetPlayerPawn` | `engine.find("player")` | script |  |

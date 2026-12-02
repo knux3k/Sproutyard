@@ -15,7 +15,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `scene_run` | no | Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Nothing is written. |
 | `entity_create` | yes | Add an entity (id defaults to the next free id) with optional name and components. Target: `scene` (file) or `session` (live world). |
 | `entity_update` | yes | Rename an entity and/or set and remove several components in one validated edit. |
-| `entity_delete` | yes | Remove an entity. Fails if other entities still refer to it. |
+| `entity_delete` | yes | Remove an entity and its children (through `ChildOf`, all levels); `diff.removed` lists every id removed. `keep_children: true` removes only the entity and leaves its children where they are, detached. Fails if other entities still refer to a removed entity. |
 | `entity_attach` | yes | Make an entity a child of another without moving it: adds `ChildOf` with the local placement that keeps it where it is. It then follows the parent. To detach, remove `ChildOf` (`component_remove`); to move a child, set its `ChildOf`. |
 | `component_set` | yes | Add or replace one component on an entity. |
 | `component_remove` | yes | Remove one component from an entity. |
@@ -33,8 +33,8 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `session_restore` | yes | Return a live session to a snapshot taken with session_snapshot. |
 | `session_record_save` | yes | Write every input action change of a live session so far as a replayable *.inputs.json file. |
 | `session_save` | yes | Write a live session's current world to a scene file (default: the file it was loaded from). |
-| `observe_tree` | no | List entities (id, name, component names), paged. A prefab copy is one line (its root, with `prefab` and `copy_entities`) unless `expand` is set. |
-| `observe_query` | no | Find entities that have all `with` components and match every `where` predicate (path like `Position.x`, op eq\|ne\|lt\|le\|gt\|ge\|exists). `select` picks component values to return. |
+| `observe_tree` | no | List entities (id, name, component names), paged. A prefab copy is one line (its root, with `prefab` and `copy_entities`) unless `expand` is set. `nest` lists each child (`ChildOf`) right after its parent, with `parent` set. |
+| `observe_query` | no | Find entities that have all `with` components, the `tag` (in `Tags`) if given, and match every `where` predicate (path like `Position.x`, op eq\|ne\|lt\|le\|gt\|ge\|exists). `select` picks component values to return. |
 | `observe_entity` | no | All components of one entity. |
 | `observe_screenshot` | no | Render the world from a camera with no window and save a PNG; returns its path (not the pixels). |
 | `observe_logs` | no | Session log entries since `cursor`; returns `next_cursor`. |
@@ -329,7 +329,7 @@ Output:
 
 ## `entity_delete`
 
-Remove an entity. Fails if other entities still refer to it.
+Remove an entity and its children (through `ChildOf`, all levels); `diff.removed` lists every id removed. `keep_children: true` removes only the entity and leaves its children where they are, detached. Fails if other entities still refer to a removed entity.
 
 Mutating: yes.
 
@@ -338,6 +338,7 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `id` | integer | yes |  |
+| `keep_children` | boolean |  | Remove only this entity: its direct children lose `ChildOf` and keep their place in the world as their `Transform` (default false: they are removed with it). |
 | `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
 | `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
 
@@ -745,7 +746,7 @@ Output:
 
 ## `observe_tree`
 
-List entities (id, name, component names), paged. A prefab copy is one line (its root, with `prefab` and `copy_entities`) unless `expand` is set.
+List entities (id, name, component names), paged. A prefab copy is one line (its root, with `prefab` and `copy_entities`) unless `expand` is set. `nest` lists each child (`ChildOf`) right after its parent, with `parent` set.
 
 Mutating: no.
 
@@ -756,6 +757,7 @@ Input:
 | `expand` | boolean |  | List every entity of prefab copies too (default: one line per copy). |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
 | `limit` | integer \| null |  | Page size (default 50, max 500). |
+| `nest` | boolean |  | Order as a tree: each child (`ChildOf`) right after its parent, children in id order, with `parent` set on children (default: id order, no `parent`). |
 | `offset` | integer |  |  |
 | `scene` | string \| null |  |  |
 | `seed` | integer |  |  |
@@ -773,7 +775,7 @@ Output:
 
 ## `observe_query`
 
-Find entities that have all `with` components and match every `where` predicate (path like `Position.x`, op eq\|ne\|lt\|le\|gt\|ge\|exists). `select` picks component values to return.
+Find entities that have all `with` components, the `tag` (in `Tags`) if given, and match every `where` predicate (path like `Position.x`, op eq\|ne\|lt\|le\|gt\|ge\|exists). `select` picks component values to return.
 
 Mutating: no.
 
@@ -788,6 +790,7 @@ Input:
 | `seed` | integer |  |  |
 | `select` | array of string |  | Component names whose values to include in each result (default: none). |
 | `session` | string \| null |  |  |
+| `tag` | string \| null |  | Only entities whose `Tags` list has this tag. |
 | `ticks` | integer |  |  |
 | `where` | array of Predicate |  |  |
 | `with` | array of string |  | Component names every result must have. |

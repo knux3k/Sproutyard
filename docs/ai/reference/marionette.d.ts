@@ -64,8 +64,15 @@ interface Entity {
   playOverlay(name: string, clip: string, options?: { weight?: number; mask?: string[]; additive?: boolean; fade?: number; speed?: number; looping?: boolean }): void;
   /** Fades overlay `name` out. */
   stopOverlay(name: string, options?: { fade?: number }): void;
-  /** Same as `engine.destroy(this, seconds)`. */
+  /** Same as `engine.destroy(this, seconds)`: takes the entity's children with it. */
   destroy(seconds?: number): void;
+  /** True when the entity's `Tags` list has `tag` (Unity `CompareTag`, Unreal `ActorHasTag`). */
+  hasTag(tag: string): boolean;
+  /** The entity this one follows through `ChildOf`, or null (Unity `transform.parent`). */
+  readonly parent: Entity | null;
+  /** The entities whose `ChildOf.parent` is this one, in id order (Unity `GetChild`,
+   *  `childCount`). Direct children only; walk `children` again for grandchildren. */
+  readonly children: Entity[];
   /** False while this entity or a parent (`ChildOf`) is switched off (Unity
    *  `activeInHierarchy`). An off entity gets no turn, body, sound, drawing or UI. */
   readonly active: boolean;
@@ -85,8 +92,8 @@ interface Message {
  *  this order each tick: `start` (first tick only), `onCollisionEnter`, `onCollisionExit`,
  *  `onTriggerEnter`, `onTriggerExit`, `onMessage` (once per waiting message, in the order
  *  sent), due timers, `update`. Entities run in id order.
- *  After every entity's turn, entities marked by `engine.destroy` get `onDestroy` (id
- *  order) and are removed. */
+ *  After every entity's turn, entities marked by `engine.destroy` and their children get
+ *  `onDestroy` (id order) and are removed. */
 interface ScriptHooks {
   /** Once, on the first tick this entity runs (Unity `Start`, Unreal `BeginPlay`). */
   start?(self: Entity): void;
@@ -137,6 +144,9 @@ declare const engine: {
   find(name: string): Entity | null;
   /** Every entity with the component, in id order. */
   query(name: keyof Components): Entity[];
+  /** Every entity whose `Tags` list has `tag`, in id order (Unity
+   *  `FindGameObjectsWithTag`). */
+  tagged(tag: string): Entity[];
   resource<K extends keyof Resources>(name: K): Resources[K] | undefined;
   /** Adds or replaces a resource, checked like the `resource_set` operation (so a game can
    *  change scene with `SceneChange`, lock the cursor or quit with `WindowControl`, or change
@@ -175,7 +185,9 @@ declare const engine: {
   /** Removes the entity at the end of this tick's script stage, after its `onDestroy`
    *  (Unity `Destroy(gameObject, seconds)`). With `seconds`, at the end of the script stage
    *  that many seconds later. Recorded as component `DestroyAt`, so it survives snapshots;
-   *  the earliest removal wins. Emits a `destroyed` event. */
+   *  the earliest removal wins. Emits a `destroyed` event. Its children (through
+   *  `ChildOf`, all levels) are removed with it, each after its own `onDestroy`, all in id
+   *  order in the same tick. */
   destroy(entity: Entity | number, seconds?: number): void;
   /** Calls `fn(self, arg)` once, `seconds` from now, rounded to whole ticks (at least the
    *  next tick); Unity `Invoke`, a coroutine's `WaitForSeconds`, Unreal `SetTimer`. Timers
@@ -1375,6 +1387,11 @@ type SpriteRegion = {
   y: number;
 };
 
+/** Labels on an entity, e.g. `["enemy", "flying"]`. Kept sorted and without repeats (the engine sorts a list it is given); an empty string is refused. Scripts find tagged entities with `engine.tagged(tag)` and test one with `entity.hasTag(tag)`; operations filter with `observe_query`'s `tag`. Use a component instead when the label carries data. */
+type Tags = {
+  tags: Array<string>;
+};
+
 /** Stores model textures block-compressed on the GPU (BC7, decision 0283): a quarter of the memory and bandwidth of plain RGBA8, at a small loss of detail (mean error about one level in 255 on photos and normal maps). Each texture is encoded once on first load and kept in a bounded per-user disk cache. GPUs without BC formats, and textures whose size is not a multiple of 4, stay uncompressed. Sprites, UI and fonts are never compressed. */
 type TextureCompression = {
   /** Also compress normal maps (false keeps them exact, for smooth mirror-like surfaces). */
@@ -1693,6 +1710,7 @@ interface Components {
   SpotLight: SpotLight;
   Sprite: Sprite;
   SpriteRegion: SpriteRegion;
+  Tags: Tags;
   Transform: Transform;
   UiButton: UiButton;
   UiClip: UiClip;

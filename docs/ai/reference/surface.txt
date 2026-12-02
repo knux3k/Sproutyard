@@ -406,6 +406,8 @@ component SpriteRegion.width: integer
 component SpriteRegion.x: integer
 component SpriteRegion.y: integer
 component SpriteRegion: fields
+component Tags.tags: array of string
+component Tags: fields
 component Transform.rotation: object {w, x, y, z}
 component Transform.scale: object {x, y, z}
 component Transform.translation: object {x, y, z}
@@ -938,6 +940,7 @@ op entity_create out.id: integer
 op entity_create out.target: string
 op entity_create: mutating
 op entity_delete in.id: integer
+op entity_delete in.keep_children?: boolean
 op entity_delete in.scene?: string | null
 op entity_delete in.session?: string | null
 op entity_delete out.diff: Diff
@@ -1268,6 +1271,7 @@ op observe_query in.scene?: string | null
 op observe_query in.seed?: integer
 op observe_query in.select?: array of string
 op observe_query in.session?: string | null
+op observe_query in.tag?: string | null
 op observe_query in.ticks?: integer
 op observe_query in.where?: array of Predicate
 op observe_query in.with?: array of string
@@ -1339,6 +1343,7 @@ op observe_stats: read-only
 op observe_tree in.expand?: boolean
 op observe_tree in.input?: string | null
 op observe_tree in.limit?: integer | null
+op observe_tree in.nest?: boolean
 op observe_tree in.offset?: integer
 op observe_tree in.scene?: string | null
 op observe_tree in.seed?: integer
@@ -2058,11 +2063,14 @@ resource WindowControl: fields
 script DeepPartial: type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T
 script Entity.active: readonly active: boolean
 script Entity.blendClip: blendClip(clip: string, weight: number, options?: { fade?: number; speed?: number; looping?: boolean }): void
+script Entity.children: readonly children: Entity[]
 script Entity.destroy: destroy(seconds?: number): void
 script Entity.get: get<K extends keyof Components>(name: K): Components[K] | undefined
 script Entity.has: has(name: keyof Components): boolean
+script Entity.hasTag: hasTag(tag: string): boolean
 script Entity.id: readonly id: number
 script Entity.name: readonly name: string | null
+script Entity.parent: readonly parent: Entity | null
 script Entity.patch: patch<K extends keyof Components>(name: K, partial: DeepPartial<Components[K]>): void
 script Entity.playClip: playClip(clip: string, options?: { fade?: number; speed?: number; looping?: boolean }): void
 script Entity.playOverlay: playOverlay(name: string, clip: string, options?: { weight?: number; mask?: string[]; additive?: boolean; fade?: number; speed?: number; looping?: boolean }): void
@@ -2135,4 +2143,5 @@ script engine.setResource: setResource<K extends keyof Resources>(name: K, value
 script engine.shapeCast: shapeCast(shape: QueryShape, from: Vec3, direction: Vec3, max?: number, options?: QueryOptions): RayHit | null
 script engine.spawn: spawn(components: Partial<Components>, name?: string, state?: Record<string, any>): Entity
 script engine.spawnPrefab: spawnPrefab(file: string, options?: { at?: Transform; overrides?: Partial<Components>; state?: Record<string, any> }, name?: string): Entity
+script engine.tagged: tagged(tag: string): Entity[]
 script engine.tick: readonly tick: number
