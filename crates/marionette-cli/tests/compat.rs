@@ -39,7 +39,13 @@ fn a_planted_rename_is_refused_until_a_migration_row_is_added() {
     std::fs::create_dir_all(dir.join("reference")).unwrap();
     // The committed surface with `Transform` spelled the old way: to the docs command this
     // is exactly the code renaming `Transfrom` to `Transform`.
-    let surface = read("docs/ai/reference/surface.txt");
+    // Start from a freshly generated surface, so a merely stale committed file fails only
+    // `generated_reference_docs_are_current`, not this test.
+    let (ok, out) = docs(&dir);
+    assert!(ok, "{out}");
+    let surface = std::fs::read_to_string(dir.join("reference/surface.txt"))
+        .unwrap()
+        .replace("\r\n", "\n");
     assert!(surface.contains("\ncomponent Transform: fields\n"));
     let planted = surface.replace("component Transform", "component Transfrom");
     std::fs::write(dir.join("reference/surface.txt"), &planted).unwrap();
