@@ -22,6 +22,7 @@ pub mod renderer;
 pub mod scale;
 pub mod shots;
 mod skinning;
+mod spritebatch;
 pub mod window;
 mod worldquads;
 

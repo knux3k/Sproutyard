@@ -801,6 +801,22 @@ Rust type: `marionette_core::spatial::SpriteRegion`.
 | `x` | integer | yes |  |
 | `y` | integer | yes |  |
 
+### `TileMap`
+
+A grid level on one entity. Cell (column 0, row 0) is the top-left corner at the entity's position; columns go along local +X and rows along local -Y, each cell `cell_size` world units. The map lies in the entity's XY plane like a `Sprite` (turn the entity -90 degrees about X for a floor in a 3D world).
+
+Rust type: `marionette_tilemap::TileMap`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell_size` | object {x, y} | yes | One cell in world units. |
+| `color` | object {a, b, g, r} | yes | Multiplies every tile's color. |
+| `depth` | number | yes | Collider thickness along local +Z in 3D physics (0: `cell_size.x`). Unused in 2D. |
+| `layers` | array of object {layer, rows} | yes | Layers of cells, all the same size, drawn by their own `layer` value. |
+| `palette` | array of object {flip_x, flip_y, one_way, solid, symbol, tile} | yes | What each character means. Characters not listed are empty cells ('.' or ' ' by habit). |
+| `tile_size` | object {height, width} | yes | One tile in pixels. |
+| `tileset` | string | yes | The tileset: an image (as `Sprite.image`) cut into a grid of `tile_size` tiles, numbered left to right, then top to bottom, from 0. |
+
 ### `Transform`
 
 Placement of an entity: translation, rotation, scale. If the entity also has a `Position` (moved by the simulation), `Position` is used as the translation.
