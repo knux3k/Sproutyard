@@ -102,6 +102,10 @@ enum Command {
         /// Close after this many frames (for scripted checks).
         #[arg(long)]
         frames: Option<u64>,
+        /// Reload changed asset files (images, models, sounds, fonts, action maps, shaders)
+        /// about once a second (decision 0540).
+        #[arg(long)]
+        watch: bool,
     },
     /// Simulate N ticks, then render one image with no window and save it as PNG.
     Screenshot {
@@ -602,6 +606,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             size,
             mute,
             frames,
+            watch,
         } => render::parse_size(&size).and_then(|(width, height)| {
             edit::edit(
                 &mut agent,
@@ -612,6 +617,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                     height,
                     mute,
                     frames,
+                    watch,
                 },
             )
         }),
