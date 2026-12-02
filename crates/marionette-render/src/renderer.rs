@@ -46,8 +46,6 @@ mod shadows;
 mod sky;
 mod sprites;
 mod stereo;
-#[cfg(test)]
-mod test_pass;
 mod traced;
 mod ui;
 mod views;
@@ -769,3 +767,7 @@ fn draw_overlay(
     sprites::draw(r, plan, pass, at, stats);
     panels::draw(r, plan, pass, at, stats);
 }
+
+// Last in the file: tools that read sources stop at the first test module.
+#[cfg(test)]
+mod test_pass;
