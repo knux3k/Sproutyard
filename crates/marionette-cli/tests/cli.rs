@@ -97,6 +97,7 @@ fn every_example_is_valid_and_canonical() {
         "nav-flat-crowd",
         "primitives",
         "particles",
+        "ui-fonts",
         "rebind",
     ] {
         let path = format!("{EXAMPLES}/{name}.scene.json");

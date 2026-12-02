@@ -174,6 +174,83 @@ pub fn layout(node: &UiNode, w: f32, h: f32) -> (f32, f32, f32, f32) {
     (x, y, node.size.x, node.size.y)
 }
 
+/// How lines of text sit inside their node.
+#[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TextAlign {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
+/// An outline around each letter: `width` in pixels (0: none, at most an eighth of the text
+/// size), drawn in `color`.
+#[derive(Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct UiTextOutline {
+    pub width: f32,
+    pub color: Color,
+}
+
+/// A copy of the text drawn `offset` pixels away (+x right, +y down) in `color`, under it.
+/// A zero offset draws none.
+#[derive(Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct UiTextShadow {
+    pub offset: Vec2,
+    pub color: Color,
+}
+
+/// Draws a [`UiText`] in a real font instead of the bitmap font (decision 0521). `font` is a
+/// TrueType or OpenType file relative to the scene, `builtin:sans` or `builtin:mono`; several
+/// names separated by commas are tried in order for each character, then the scene's
+/// [`UiFontDefault`], then `builtin:sans`, then a box. Text keeps its case. `size` becomes
+/// pixels per em; lines align inside the node's width and, with `wrap`, break at it.
+/// `line_height` multiplies the font's own line spacing (0 means 1). Presentation only: no
+/// system reads it, so it never changes what a tick computes.
+#[derive(Component, Reflect, Debug, Clone, PartialEq)]
+pub struct UiTextStyle {
+    pub font: String,
+    pub align: TextAlign,
+    pub wrap: bool,
+    pub line_height: f32,
+    pub outline: UiTextOutline,
+    pub shadow: UiTextShadow,
+}
+
+impl UiTextStyle {
+    /// The style a [`UiFontDefault`] gives text without its own: that font, left aligned,
+    /// not wrapped (lines break only at `\n`, as with the bitmap font), no outline or shadow.
+    pub fn plain(font: &str) -> Self {
+        let clear = Color {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+            a: 0.0,
+        };
+        Self {
+            font: font.to_string(),
+            align: TextAlign::Left,
+            wrap: false,
+            line_height: 1.0,
+            outline: UiTextOutline {
+                width: 0.0,
+                color: clear,
+            },
+            shadow: UiTextShadow {
+                offset: Vec2 { x: 0.0, y: 0.0 },
+                color: clear,
+            },
+        }
+    }
+}
+
+/// Every screen [`UiText`] without a [`UiTextStyle`] is drawn in `font` (same names as
+/// `UiTextStyle::font`) with [`UiTextStyle::plain`]. Without this resource such text keeps
+/// the bitmap font.
+#[derive(Resource, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct UiFontDefault {
+    pub font: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -891,6 +891,21 @@ Rust type: `marionette_core::ui::UiText`.
 | `size` | number | yes |  |
 | `text` | string | yes |  |
 
+### `UiTextStyle`
+
+Draws a [`UiText`] in a real font instead of the bitmap font (decision 0521). `font` is a TrueType or OpenType file relative to the scene, `builtin:sans` or `builtin:mono`; several names separated by commas are tried in order for each character, then the scene's [`UiFontDefault`], then `builtin:sans`, then a box. Text keeps its case. `size` becomes pixels per em; lines align inside the node's width and, with `wrap`, break at it. `line_height` multiplies the font's own line spacing (0 means 1). Presentation only: no system reads it, so it never changes what a tick computes.
+
+Rust type: `marionette_core::ui::UiTextStyle`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `align` | "Left" \| "Center" \| "Right" | yes | How lines of text sit inside their node. |
+| `font` | string | yes |  |
+| `line_height` | number | yes |  |
+| `outline` | object {color, width} | yes | An outline around each letter: `width` in pixels (0: none, at most an eighth of the text size), drawn in `color`. |
+| `shadow` | object {color, offset} | yes | A copy of the text drawn `offset` pixels away (+x right, +y down) in `color`, under it. A zero offset draws none. |
+| `wrap` | boolean | yes |  |
+
 ### `Velocity`
 
 Linear velocity in meters per second.
@@ -1297,6 +1312,16 @@ Rust type: `marionette_core::spatial::ToneMapping`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `exposure` | number | yes |  |
+
+### `UiFontDefault`
+
+Every screen [`UiText`] without a [`UiTextStyle`] is drawn in `font` (same names as `UiTextStyle::font`) with [`UiTextStyle::plain`]. Without this resource such text keeps the bitmap font.
+
+Rust type: `marionette_core::ui::UiFontDefault`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `font` | string | yes |  |
 
 ### `WindowControl`
 
