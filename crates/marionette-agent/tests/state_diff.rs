@@ -24,7 +24,7 @@ fn bag_tick(mut bags: Query<&mut Bag>) {
         if bag.steps == FAULT_STEP {
             // The planted fault: a hash map's order differs from one map to the next.
             let map: HashMap<u64, u64> = (0..16).map(|k| (k, k * k)).collect();
-            for (k, _) in &map {
+            for k in map.keys() {
                 bag.acc = bag.acc.wrapping_mul(1_000_003).wrapping_add(*k);
             }
         }
