@@ -1,9 +1,12 @@
 //! Script operations: hot reload in a live session, and the generated `marionette.d.ts`.
 
 use crate::{Agent, Op, op, write_atomic};
-use marionette_core::Errors;
+use marionette_core::{Diagnostic, Errors, scene};
+use marionette_script::check::{self, Names, Target};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::time::Instant;
 
 pub(crate) fn ops() -> Vec<Op> {
@@ -13,6 +16,12 @@ pub(crate) fn ops() -> Vec<Op> {
             "Re-read every script file of a live session, and every file they import, and swap the running scripts (hot reload). Lists changed files and the scripts that reach them. Components, script state, tick and RNG are kept; on error the old scripts keep running.",
             true,
             reload,
+        ),
+        op(
+            "script_check",
+            "Check script files without running the game: syntax, a component or resource name that does not exist (with the nearest name), a member of `engine` that does not exist, an entry script without `update`, `script.module_state`. Whole project (scripts named by scenes, and their imports) or `files`; paged. `types: true` adds `tsc` errors when `tsc` is installed. Read-only.",
+            false,
+            check_op,
         ),
         op(
             "script_types",
@@ -96,4 +105,189 @@ fn types(agent: &mut Agent, input: TypesInput) -> Result<TypesOutput, Errors> {
         path: out,
         bytes: text.len(),
     })
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CheckInput {
+    /// Script files relative to the project (default: every script a scene names, and the
+    /// files they import).
+    #[serde(default)]
+    pub files: Vec<String>,
+    /// Also run `tsc --noEmit --strict` over the files when `tsc` is on the machine.
+    #[serde(default)]
+    pub types: bool,
+    /// Diagnostics to skip (paging).
+    #[serde(default)]
+    pub offset: usize,
+    /// Most diagnostics to return (default 20).
+    pub limit: Option<usize>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct CheckOutput {
+    /// No error among all diagnostics (warnings do not count).
+    pub ok: bool,
+    pub files_checked: usize,
+    /// All diagnostics found; `diagnostics` holds the page from `offset`.
+    pub total: usize,
+    #[schemars(with = "Vec<serde_json::Value>")]
+    pub diagnostics: Vec<Diagnostic>,
+    /// True when `tsc` ran. Otherwise `note` says why types were not checked.
+    pub types_checked: bool,
+    pub note: String,
+}
+
+/// Script files named by `Script` components of the scenes: (scene folder, path in the scene).
+fn scene_scripts(agent: &Agent) -> Vec<(PathBuf, String)> {
+    let mut out = Vec::new();
+    for p in crate::project::find_files(agent.root(), ".scene.json") {
+        let shown = crate::project::rel(agent, &p);
+        let Ok(scene) = crate::read_text(&p, &shown).and_then(|t| scene::parse(&t)) else {
+            continue;
+        };
+        let dir = p.parent().map(PathBuf::from).unwrap_or_default();
+        let paths: BTreeSet<&str> = scene
+            .entities
+            .iter()
+            .filter_map(|e| e.components.get("Script")?.get("path")?.as_str())
+            .collect();
+        out.extend(paths.into_iter().map(|s| (dir.clone(), s.to_string())));
+    }
+    out
+}
+
+/// The cheap checks over the whole project (no `tsc`): files checked and diagnostics, with
+/// `file` set to the project-relative path.
+pub(crate) fn check_project(agent: &Agent) -> check::Checked {
+    let names = Names::of(agent.registry());
+    let scripts = scene_scripts(agent);
+    let targets: Vec<Target> = scripts
+        .iter()
+        .map(|(dir, path)| Target {
+            scene_dir: dir,
+            path: path.clone(),
+            entry: true,
+        })
+        .collect();
+    check::check_files(&targets, &names, true, &mut BTreeSet::new())
+}
+
+fn check_op(agent: &mut Agent, input: CheckInput) -> Result<CheckOutput, Errors> {
+    let names = Names::of(agent.registry());
+    let scripts = scene_scripts(agent);
+    let root = agent.root().to_path_buf();
+    let mut checked = if input.files.is_empty() {
+        check_project(agent)
+    } else {
+        // A named file is an entry when a scene names it; otherwise it is checked as a helper.
+        let mut targets = Vec::new();
+        for f in &input.files {
+            let abs = agent.resolve(f)?;
+            let hit = scripts.iter().find(|(dir, path)| dir.join(path) == abs);
+            targets.push(match hit {
+                Some((dir, path)) => Target {
+                    scene_dir: dir,
+                    path: path.clone(),
+                    entry: true,
+                },
+                None => Target {
+                    scene_dir: &root,
+                    path: f.clone(),
+                    entry: false,
+                },
+            });
+        }
+        check::check_files(&targets, &names, false, &mut BTreeSet::new())
+    };
+    let (types_checked, note) = if input.types {
+        match run_tsc(agent, &checked.files) {
+            Ok(found) => {
+                checked.diagnostics.extend(found);
+                (true, "types checked with tsc".to_string())
+            }
+            Err(why) => (false, format!("types not checked: {why}")),
+        }
+    } else {
+        (
+            false,
+            "types not checked (pass `types: true` to run tsc)".to_string(),
+        )
+    };
+    let total = checked.diagnostics.len();
+    let ok = !checked
+        .diagnostics
+        .iter()
+        .any(|d| d.severity == marionette_core::Severity::Error);
+    let limit = input.limit.unwrap_or(20);
+    let diagnostics = checked
+        .diagnostics
+        .into_iter()
+        .skip(input.offset)
+        .take(limit)
+        .collect();
+    Ok(CheckOutput {
+        ok,
+        files_checked: checked.files.len(),
+        total,
+        diagnostics,
+        types_checked,
+        note,
+    })
+}
+
+/// Runs `tsc` over `files` (project-relative) with the generated declarations. `Err` says why
+/// it did not run. The child goes through `marionette_host::spawn` (it dies with the engine)
+/// and its declarations live in a temp folder that is removed with the process.
+fn run_tsc(agent: &Agent, files: &[String]) -> Result<Vec<Diagnostic>, String> {
+    use std::process::Command;
+    let temp = marionette_host::temp_dir("script-check").map_err(|e| format!("no temp folder: {e}"))?;
+    let decl = temp.path().join("marionette.d.ts");
+    std::fs::write(&decl, marionette_script::typings::typings(agent.registry()))
+        .map_err(|e| format!("cannot write declarations: {e}"))?;
+    let program = if cfg!(windows) { "tsc.cmd" } else { "tsc" };
+    let mut cmd = Command::new(program);
+    cmd.args([
+        "--noEmit",
+        "--strict",
+        "--pretty",
+        "false",
+        "--target",
+        "es2023",
+        "--lib",
+        "es2023",
+        "--module",
+        "esnext",
+        "--moduleResolution",
+        "bundler",
+        "--allowImportingTsExtensions",
+        "--skipLibCheck",
+    ])
+    .arg(&decl)
+    .args(files.iter().map(|f| agent.root().join(f)))
+    .current_dir(agent.root());
+    let out = marionette_host::output(cmd).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            "`tsc` is not on this machine".to_string()
+        } else {
+            format!("cannot start tsc: {e}")
+        }
+    })?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    // `path(line,col): error TS1234: message`; most 200 lines, so output stays bounded.
+    Ok(text.lines().filter_map(tsc_line).take(200).collect())
+}
+
+fn tsc_line(line: &str) -> Option<Diagnostic> {
+    let (place, rest) = line.split_once("): ")?;
+    let (file, pos) = place.rsplit_once('(')?;
+    let (l, c) = pos.split_once(',')?;
+    let (kind, message) = rest.split_once(": ")?;
+    let message = format!("{message} ({})", kind.split_once(' ')?.1);
+    let d = if kind.starts_with("error") {
+        Diagnostic::error(marionette_script::codes::TYPE, message)
+    } else {
+        Diagnostic::warning(marionette_script::codes::TYPE, message)
+    };
+    Some(d.file(file.replace('\\', "/")).at(l.parse().ok(), c.parse().ok()))
 }

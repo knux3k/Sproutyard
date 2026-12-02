@@ -7,7 +7,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | Operation | Mutating | Summary |
 | --- | --- | --- |
 | `project_init` | yes | Create a new project from the template: PROTOCOL.md (the owner's rules; read it first), AGENTS.md, marionette.json, scenes/main.scene.json, tests/main.test.json, the handoff files (docs/ai, docs/decisions) and the game skills (`.claude/skills`, `.agents/skills`). |
-| `project_validate` | no | Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies). Read-only. |
+| `project_validate` | no | Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only. |
 | `project_schema` | no | List component and resource types. Pass `types` for their JSON Schemas, or `full: true` for the whole scene-file schema. |
 | `scene_create` | yes | Create a new scene file (empty, or `basic` with camera, light and ground). |
 | `scene_validate` | no | Validate one scene file. Also reports whether it is in canonical form. |
@@ -91,6 +91,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `generate_run` | yes | Builds recipes into engine-ready assets (PNG images and textures, normalized GLB models) with a provenance record each. Cached provider outputs are reused, so the same request is never paid twice; `offline` refuses any call that is not cached. Paid calls need a spend cap set by the project owner, and a model made from an image needs that image approved by a person. |
 | `generate_list` | no | Lists generation recipes and the state of their outputs (built, stale, missing), provider, model, approval and pool status (always blocked). |
 | `script_reload` | yes | Re-read every script file of a live session, and every file they import, and swap the running scripts (hot reload). Lists changed files and the scripts that reach them. Components, script state, tick and RNG are kept; on error the old scripts keep running. |
+| `script_check` | no | Check script files without running the game: syntax, a component or resource name that does not exist (with the nearest name), a member of `engine` that does not exist, an entry script without `update`, `script.module_state`. Whole project (scripts named by scenes, and their imports) or `files`; paged. `types: true` adds `tsc` errors when `tsc` is installed. Read-only. |
 | `script_types` | yes | Write `marionette.d.ts` (TypeScript declarations for scripts, generated from the schema) into the project. |
 | `stability_run` | no | Run the stability suite (default `stability/suite.json`): every game mode for `fast` or `long` length with seeded random input. Checks no panic, no hang, same hash on replay and after a snapshot/restore, time budgets and memory growth. Failures come back as data with seed, tick, backtrace and a reproduce command. |
 | `state_hashes` | no | A hash per component and resource type of a state (live session, session snapshot, save slot or scene file), so a diff can start from the types that differ. |
@@ -158,7 +159,7 @@ Output:
 
 ## `project_validate`
 
-Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies). Read-only.
+Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.
 
 Mutating: no.
 
@@ -2313,6 +2314,32 @@ Output:
 | `state_hash` | string | yes |  |
 | `tick` | integer | yes |  |
 | `warnings` | array of any | yes | Warnings of the new code, e.g. `script.module_state` for a top-level `let`. |
+
+## `script_check`
+
+Check script files without running the game: syntax, a component or resource name that does not exist (with the nearest name), a member of `engine` that does not exist, an entry script without `update`, `script.module_state`. Whole project (scripts named by scenes, and their imports) or `files`; paged. `types: true` adds `tsc` errors when `tsc` is installed. Read-only.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `files` | array of string |  | Script files relative to the project (default: every script a scene names, and the files they import). |
+| `limit` | integer \| null |  | Most diagnostics to return (default 20). |
+| `offset` | integer |  | Diagnostics to skip (paging). |
+| `types` | boolean |  | Also run `tsc --noEmit --strict` over the files when `tsc` is on the machine. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `diagnostics` | array of any | yes |  |
+| `files_checked` | integer | yes |  |
+| `note` | string | yes |  |
+| `ok` | boolean | yes | No error among all diagnostics (warnings do not count). |
+| `total` | integer | yes | All diagnostics found; `diagnostics` holds the page from `offset`. |
+| `types_checked` | boolean | yes | True when `tsc` ran. Otherwise `note` says why types were not checked. |
 
 ## `script_types`
 

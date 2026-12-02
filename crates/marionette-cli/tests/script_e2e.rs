@@ -869,3 +869,196 @@ fn overlap_shape_cast_and_ray_all_see_the_physics_world() {
         assert_eq!(r[k], "script.bad_value", "{k}: {r}");
     }
 }
+
+/// `script_check` (decision 0368): a fixture folder with one file per problem gives exactly
+/// the expected codes, lines and files; `project_validate` reports the same problems.
+#[test]
+fn script_check_reports_one_code_per_broken_fixture_file() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/script_check");
+    let mut agent = Agent::new(&fixture, false);
+    let out = call(&mut agent, "script_check", json!({ "limit": 100 }));
+    let found: Vec<(String, String, u64)> = out["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| {
+            (
+                d["file"].as_str().unwrap().to_string(),
+                d["code"].as_str().unwrap().to_string(),
+                d["line"].as_u64().unwrap_or(0),
+            )
+        })
+        .collect();
+    let mut want: Vec<(&str, &str, u64)> = vec![
+        ("scripts/component.ts", "script.unknown_component", 2),
+        ("scripts/component.ts", "script.unknown_component", 3),
+        ("scripts/import.ts", "script.import_missing", 1),
+        ("scripts/member.ts", "script.unknown_engine_member", 2),
+        ("scripts/no_update.ts", "script.no_update", 0),
+        ("scripts/resource.ts", "script.unknown_resource", 2),
+        ("scripts/state.ts", "script.module_state", 1),
+        ("scripts/syntax.ts", "script.syntax", 2),
+    ];
+    let mut found_sorted = found.clone();
+    found_sorted.sort();
+    want.sort();
+    let want: Vec<(String, String, u64)> = want
+        .into_iter()
+        .map(|(f, c, l)| (f.into(), c.into(), l))
+        .collect();
+    assert_eq!(found_sorted, want, "{out}");
+    assert_eq!(out["ok"], false);
+    assert_eq!(
+        out["files_checked"], 9,
+        "eight scripts and the helper they import: {out}"
+    );
+    assert_eq!(out["types_checked"], false);
+    // The nearest name is the fix.
+    let first = &out["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["line"] == 2 && d["file"] == "scripts/component.ts")
+        .unwrap();
+    assert!(first["fix"].as_str().unwrap().contains("Transform"), "{first}");
+
+    // Paging: one at a time, same total.
+    let page = call(&mut agent, "script_check", json!({ "limit": 1, "offset": 3 }));
+    assert_eq!(page["total"], out["total"]);
+    assert_eq!(page["diagnostics"].as_array().unwrap().len(), 1);
+
+    // A named file: checked on its own (a helper is not an entry, an entry must export update).
+    let one = call(
+        &mut agent,
+        "script_check",
+        json!({ "files": ["scripts/no_update.ts"] }),
+    );
+    assert_eq!(one["files_checked"], 1);
+    assert_eq!(one["diagnostics"][0]["code"], "script.no_update");
+    let helper = call(
+        &mut agent,
+        "script_check",
+        json!({ "files": ["scripts/helper.ts"] }),
+    );
+    assert_eq!(helper["ok"], true, "{helper}");
+    assert_eq!(helper["total"], 0);
+
+    // The cheap checks are part of project_validate.
+    let all = call(&mut agent, "project_validate", json!({}));
+    assert_eq!(all["ok"], false);
+    let files = all["files"].as_array().unwrap();
+    let report = |p: &str| {
+        files
+            .iter()
+            .find(|f| f["path"] == p)
+            .unwrap_or_else(|| panic!("{p} in {all}"))
+    };
+    assert_eq!(
+        report("scripts/syntax.ts")["diagnostics"][0]["code"],
+        "script.syntax"
+    );
+    assert_eq!(report("scripts/state.ts")["ok"], true, "a warning does not fail");
+    assert!(
+        !files.iter().any(|f| f["path"] == "scripts/good.ts"),
+        "clean files add no report"
+    );
+}
+
+/// With `types: true` the result says whether `tsc` ran; when it did, a type error that only
+/// `tsc` sees is reported with the file and line.
+#[test]
+fn script_check_runs_tsc_when_asked_and_says_when_it_did_not() {
+    let d = std::env::temp_dir().join(format!("marionette-script-check-tsc-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(
+        d.join("marionette.json"),
+        r#"{"format":"marionette.project","name":"t","version":1}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("main.scene.json"),
+        r#"{"format":"marionette.scene","version":1,"entities":[{"id":1,"name":"a","components":{"Script":{"path":"a.ts"}}}]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("a.ts"),
+        "export function update(self: Entity): void {\n  const n: number = \"x\";\n}\n",
+    )
+    .unwrap();
+    let mut agent = Agent::new(&d, false);
+    let plain = call(&mut agent, "script_check", json!({}));
+    assert_eq!(
+        plain["total"], 0,
+        "the cheap checks do not type expressions: {plain}"
+    );
+    assert!(plain["note"].as_str().unwrap().contains("types: true"));
+    let typed = call(&mut agent, "script_check", json!({ "types": true }));
+    if typed["types_checked"] == true {
+        assert_eq!(typed["diagnostics"][0]["code"], "script.type", "{typed}");
+        assert_eq!(typed["diagnostics"][0]["file"], "a.ts");
+        assert_eq!(typed["diagnostics"][0]["line"], 2);
+        assert_eq!(typed["ok"], false);
+    } else {
+        assert!(typed["note"].as_str().unwrap().contains("tsc"), "{typed}");
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// The proof games, the scripted examples and the starter templates have nothing to report.
+#[test]
+fn script_check_is_quiet_on_the_proof_games_and_starter_templates() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for game in [
+        "lantern-keeper",
+        "ember-run",
+        "cloudstep",
+        "crystal-ward",
+        "dust-circuit",
+        "signal-yard",
+        "gearbug-garden",
+        "comet-hopper",
+    ] {
+        let mut agent = Agent::new(root.join("games").join(game), false);
+        let out = call(&mut agent, "script_check", json!({ "limit": 100 }));
+        assert!(out["files_checked"].as_u64().unwrap() > 0, "{game}: {out}");
+        assert_eq!(out["total"], 0, "{game}: {out}");
+    }
+    let mut examples = Agent::new(root.join("examples"), false);
+    let out = call(&mut examples, "script_check", json!({ "limit": 100 }));
+    assert!(out["files_checked"].as_u64().unwrap() > 0, "{out}");
+    assert_eq!(out["total"], 0, "examples: {out}");
+
+    let tmp = std::env::temp_dir().join(format!("marionette-script-check-make-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    std::fs::write(
+        tmp.join("marionette.json"),
+        r#"{"format":"marionette.project","name":"t","version":1}"#,
+    )
+    .unwrap();
+    let mut agent = Agent::new(&tmp, false);
+    for (name, prompt) in [
+        (
+            "maze",
+            "a cozy game where you play as a moth who collects paper lanterns and avoids bats",
+        ),
+        (
+            "platformer",
+            "a space platformer, jump over alien slime and collect star crystals",
+        ),
+    ] {
+        call(
+            &mut agent,
+            "game_make",
+            json!({ "path": name, "prompt": prompt, "skip_interview": true }),
+        );
+        let mut game = Agent::new(tmp.join(name), false);
+        let out = call(&mut game, "script_check", json!({}));
+        assert!(out["files_checked"].as_u64().unwrap() > 0, "{name}: {out}");
+        assert_eq!(out["total"], 0, "{name}: {out}");
+        let all = call(&mut game, "project_validate", json!({}));
+        assert_eq!(all["ok"], true, "{name}: {all}");
+    }
+    let _ = std::fs::remove_dir_all(&tmp);
+}
