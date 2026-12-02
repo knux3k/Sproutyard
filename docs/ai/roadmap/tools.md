@@ -376,7 +376,9 @@ typings are now checked.
 
 ## TLS-15 Commit messages are checked
 
-- Status (TLS-15): open
+- Status (TLS-15): done 2026-12-02, PR 0, level usable
+- Proof (TLS-15): `cargo test -p marionette-cli --test commit_messages`: planted commits (session link, address, longer credit) each fail naming the commit, a clean one passes, merges and commits before the cutoff are skipped; the hook refuses the same messages (run by hand). Job adds a full clone, a few seconds. Linux cloud machine.
+- Unchecked (TLS-15): the pull request job's fetch of full history (first seen on this pull request's own run).
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none.
 - Decisions: 0650.

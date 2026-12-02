@@ -25,8 +25,13 @@ jobs:
         exclude:
           - os: ${{ github.event_name == 'pull_request' && 'windows-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
+    env:
+      # Decision 0650: the commit message test needs origin/main and the branch's commits.
+      MARIONETTE_REQUIRE_COMMIT_HISTORY: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
