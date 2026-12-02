@@ -160,3 +160,4 @@ Numbers (decision 0330):
 | 0273 | Tests that pin what a value means (job operators against the interpreter, normal and metallic-roughness textures on pixels, grab reach, physics behaviour); normal maps were inverted and are fixed | accepted |
 | 0274 | Status by feature in three levels with evidence (slice, usable, proven) in `STATUS.md`; `STATE.md` says "Landed" and points to it | accepted |
 | 0330 | Roadmap to a full engine: packages with model tiers in `docs/ai/roadmap/`, numbers set aside per package, status lines instead of shared-file edits, UNVERIFIED.md by area | accepted |
+| 0331 | First plan refresh, after Wave 0: a package's record stays under its package (nothing is copied into the shared files), pending parts are claimed as `ID: <part>`, seven packages added from what the finished ones found, queue page rewritten | accepted |

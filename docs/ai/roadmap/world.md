@@ -1,7 +1,7 @@
 # Roadmap: world building in 3D and 2D (WLD, TWO)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers: WLD 0425 to 0439 (spare 0438, 0439); TWO 0440 to 0449
+your package only. Decision numbers: WLD 0425 to 0439 (spare 0439); TWO 0440 to 0449
 (spare 0447 to 0449).
 
 ## Area rules
@@ -187,6 +187,27 @@ worlds.
 **Done when.** A 64 by 64 by 4 map is one entity, draws within a stated budget, and collides
 exactly like the same level made of separate boxes (scenario test); runtime cell edits
 rebuild only the touched chunk.
+
+## WLD-8 Measure models by their bounds
+
+- Status (WLD-8): open
+- Tier: Sonnet. Size: S. Wave: 1.
+- Needs: WLD-6.
+- Decisions: 0438.
+- Touches: `crates/marionette-agent/src/blockout.rs`.
+
+**Why.** WLD-6 left it unchecked: `scene_measure` and the drop to the ground in
+`entity_align` treat an entity with a glTF model as a point. An agent that asks how large a
+model is, or sets one on the ground, gets a wrong answer for the entities it can see least
+(first plan refresh, decision 0331).
+
+**Build.** The bounds of a model entity are its meshes' bounds under its transform. Read
+them from what the importer already stores; load no pixels. `scene_measure` reports them,
+and the drop to the ground rests the bottom of the bounds on the surface. A skinned model
+uses its rest pose, and the answer says so.
+
+**Done when.** A model's measured box matches its known size within a millimetre; a model
+dropped on a ramp rests on it without sinking in; answers stay under 2 KB; no hash moves.
 
 ## TWO-1 Tile maps
 

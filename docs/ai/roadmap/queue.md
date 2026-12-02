@@ -1,8 +1,9 @@
-# Roadmap: what to start first
+# Roadmap: what to start next
 
-Part of [ROADMAP.md](../ROADMAP.md). Written 2026-12-02 for whoever hands out the work. It is
-the most short-lived page of the roadmap: the plan refresh rewrites it. The status board in
-ROADMAP.md, "Status board", always wins over this page.
+Part of [ROADMAP.md](../ROADMAP.md). Rewritten 2026-12-02 by the first plan refresh (decision
+0331), for whoever hands out the work. It is the most short-lived page of the roadmap: each
+refresh rewrites it. The status board in ROADMAP.md, "Status board", always wins over this
+page.
 
 ## How to start a thread
 
@@ -13,14 +14,22 @@ because the pages carry the rest:
 > package", then your package in the area page it names. Model tier: Sonnet or Opus as the
 > package says. Stop and report when the package says to escalate.
 
+For a part that a status line calls `pending`, name the part: "Finish the pending part
+`<part>` of package ID ...", with the tier the package has.
+
 Use the tier in the package. A package marked Sonnet that turns out to need design says so
 under "Open question" and stops; do not raise the tier in advance.
+
+A claim is an open pull request whose title starts with the ID. When its thread has ended
+and the pull request is still open, close it with one line before the package goes to
+another thread: otherwise the package looks taken for good.
 
 ## How many at once
 
 The hosting plan runs 20 jobs at a time. A push to a pull request starts four jobs of 11 to
-15 minutes, and a merge about a dozen on main. By estimate, checks start without a wait
-for up to about eight active threads; beyond that they wait in line and nothing breaks.
+15 minutes, and a merge about a dozen on main. Checks start without a wait for up to about
+eight active threads (measured on the first day: twelve threads and a hand-started soak
+made a check wait 28 minutes); beyond that they wait in line and nothing breaks.
 
 Main turning red is the other shared cost: the Windows tests, the stability suite and the
 budgets run only after a merge. The thread whose merge is in the first red run after a
@@ -33,86 +42,97 @@ green. When the failing test is one that pull requests run too, every pull reque
 it once it has merged main, and nothing merges until the fix lands. Answer a thread that
 asks about that test with the number of the pull request that fixes it.
 
-## In flight when this was written
+When pushes get no checks at all (no run appears for any new commit), the fault is the
+host's, not a branch's: nothing merges unchecked, threads do not push again to try, and
+nothing new starts until one push is checked again.
 
-- Pull request 118, the chat-first window (decision 0131): a new crate, a new CLI command,
-  one line each in the root `Cargo.toml`, DECISIONS.md, SESSION-LOG.md, STATUS.md and
-  ARCHITECTURE.md, and the regenerated CLI reference. Nothing in batch 1 depends on it.
-  Whichever of it and a batch 1 package merges second merges main first and regenerates the
-  reference pages.
-- Pull request 120, screen UI scaled from a reference size (decision 0322), from a game
-  project: `crates/marionette-core/src/ui.rs`, three renderer files (the window's click test
-  among them), one line each in DECISIONS.md, SESSION-LOG.md, STATE.md and STATUS.md, and
-  regenerated reference pages. It is the first part of UI-2, which starts after it. Batch 1
-  stays out of its files.
-- The editor workstream owns the window loop and `overlay.rs`. Batch 1 does not touch them.
+## Where things stand
 
-## Batch 1: can all run at the same time
+- On main: Wave 0 except AUD-3, and of Wave 1 CORE-2, CORE-3, CORE-4, SCR-3, TLS-5, TLS-13,
+  UI-1, AST-1 and WLD-6. Twenty-one packages, all on 2026-12-02.
+- Open pull requests: TWO-1 (145), INP-1 (146), SHP-2 (148).
+- Outside the roadmap: pull request 118, the chat-first window (decision 0131): a new crate,
+  a new CLI command, one line each in the root `Cargo.toml`, DECISIONS.md, SESSION-LOG.md,
+  STATUS.md and ARCHITECTURE.md, and the regenerated CLI reference. The editor workstream
+  owns the window loop and `overlay.rs`.
 
-These are Wave 0. Each stays inside the files named, and none needs another to merge first.
+## Start next, in this order
 
-| Package | Tier | Page | Stays inside | Watch for |
+Every package here has its needs on main. Start them as places come free, top first.
+
+| Package | Tier | Page | Why now | Watch for |
 | --- | --- | --- | --- | --- |
-| TLS-1 nightly soak that finishes | Sonnet | [tools.md](tools.md) | the soak workflow, the two stability files | CLI reference regenerated |
-| SCR-1 script API gaps | Sonnet | [scripting.md](scripting.md) | the script crate, physics queries | same crate as SCR-2 |
-| SCR-2 imports between scripts | Opus | [scripting.md](scripting.md) | the script crate (loading and stripping) | same crate as SCR-1: the second to merge merges main first |
-| PHY-1 characters on platforms, steps, slopes | Opus | [physics-nav.md](physics-nav.md) | the physics crate | new stability mode |
-| NAV-1 navigation on flat worlds and in 2D | Opus | [physics-nav.md](physics-nav.md) | the navigation crate | new stability mode |
-| AUD-1 then AUD-2: mixdown, then the mixer | Opus | [audio.md](audio.md) | the audio crate | one thread, two pull requests in order |
-| WLD-1 capsule, cylinder, cone; first lint | Sonnet | [world.md](world.md) | the assets crate, a new lint file | `project.rs` is shared with AI-3 |
-| AST-11 porting tables up to date | Sonnet | [assets.md](assets.md) | the port crate's data files | porting map regenerated |
-| AI-3 know a project in four calls | Sonnet | [ai-first.md](ai-first.md) | `project.rs`, `observe.rs` in the agent crate | `project.rs` is shared with WLD-1 |
-| AI-8 skills that scale | Sonnet | [ai-first.md](ai-first.md) | the skills registry and its test | skill bodies others edit: see the package |
-| DOC-1 the compatibility promise | Opus | [docs-releases.md](docs-releases.md) | a new page, the docs generator | a new generated file |
+| AI-1 agent benchmark | Opus | [ai-first.md](ai-first.md) | the number the next refresh is steered by | real runs are owner session OWN-5 |
+| REN-0 one file per pass | Opus | [rendering.md](rendering.md) | opens three renderer chains at once | it moves every pass out of `renderer.rs`: see "Renderer" below |
+| UI-2 UI that fits any window | Opus | [input-ui.md](input-ui.md) | head of the chain to menus | keeps out of `renderer.rs` until REN-0 has merged |
+| SCR-4 script check before running | Sonnet | [scripting.md](scripting.md) | first gap on the list in ROADMAP.md | none |
+| AUD-3 one-shot sounds | Sonnet | [audio.md](audio.md) | last of Wave 0: scripts play a sound | script files are shared |
+| CORE-1 time control | Opus | [core.md](core.md) | pause; four packages wait for it | not beside FRM-1 (same function) |
+| TLS-15, then TLS-14, then AST-14 | Sonnet | [tools.md](tools.md), [assets.md](assets.md) | checks that stop faults seen on the first day | one thread, three pull requests in order: all three edit the skill `engine-finish-change`, which has about 350 bytes left |
+| AI-5 kits | Opus | [ai-first.md](ai-first.md) | every kit and UI-6 wait for it | kits use CORE-3's tags and children, which are on main |
+| NAV-3 round worlds see obstacles | Opus | [physics-nav.md](physics-nav.md) | a fault in a feature games already use | changes pinned planet hashes, as its text allows |
+| PHY-2 one-way platforms | Opus | [physics-nav.md](physics-nav.md) | small; tile maps use it | none |
+| ANI-1 a real rigged character | Sonnet | [animation.md](animation.md) | honest proof for all of animation | none |
+| AI-2 output budgets | Sonnet | [ai-first.md](ai-first.md) | bounds every answer an agent reads | touches many operation files lightly |
+| TLS-9 old files keep loading | Sonnet | [tools.md](tools.md) | DOC-2 waits for it | none |
+| WLD-8 measure models | Sonnet | [world.md](world.md) | agents place models by these numbers | none |
 
-Then, as soon as its needs are merged: AUD-3 (Sonnet, after AUD-2 and SCR-1).
+## Lanes
 
-If fewer threads are wanted at first, start with TLS-1, SCR-1, SCR-2, PHY-1 and AI-3: a
-broken safety net, the two things most other packages wait for, the most visible gameplay
-gap, and the cheapest saving in tokens.
-
-## Batch 2: lanes
-
-Wave 1. Packages in one lane touch the same files, so a lane runs one thread at a time, in
-the order shown. Different lanes run side by side. Start a package only when its "Needs"
-line is satisfied on main.
+Packages in one lane touch the same files, so a lane runs one thread at a time, in the
+order shown. Different lanes run side by side. Start a package only when its "Needs" line
+is satisfied on main.
 
 | Lane | Order | Tier |
 | --- | --- | --- |
-| Tick | CORE-2, then CORE-1 | Opus |
-| Scenes | CORE-4, then CORE-6 | Opus |
-| Kits | AI-5 (after CORE-4, SCR-1, SCR-2; it also builds KIT-1 and KIT-2), then AI-6, then UI-6 | Opus, Opus, Sonnet |
-| Scripts | SCR-3, then SCR-4 | Opus, Sonnet |
-| Small core | CORE-3 (after SCR-1), CORE-9 | Sonnet |
-| Renderer | REN-0 first. Then three chains side by side, one thread at a time in each: the lit shader (REN-1, REN-12, REN-3, REN-10), the post chain (REN-5, REN-2), the sky (REN-8) | Opus; REN-3 and REN-10 Sonnet |
-| Frame | FRM-1, FRM-2, FRM-3; FRM-7 after REN-0 | Opus; FRM-7 Sonnet |
-| Screen UI | UI-1, UI-2 (after pull request 120), UI-3, UI-4, UI-8 | Opus |
-| Input and settings | INP-1, then SHP-1; INP-2 (after SCR-1) and INP-4 beside them | Opus; INP-2 and INP-4 Sonnet |
-| Shipping | SHP-2; SHP-5 and SHP-8 beside it | Opus; Sonnet |
-| Finding faults | TLS-5, then TLS-12; TLS-4 (after WLD-1); TLS-3; TLS-2 (after FRM-7 and AI-3) | TLS-12 and TLS-4 Opus; rest Sonnet |
-| Safety nets | TLS-13, TLS-9, TLS-8, TLS-11 | Sonnet |
-| Agents | AI-2; AI-1 (after AI-3) | Sonnet; Opus |
-| 2D | TWO-1; TWO-2 (after SCR-1) | Opus; Sonnet |
-| World | WLD-6 (after WLD-1) | Sonnet |
+| Tick | CORE-1 | Opus |
+| Scenes | CORE-6 | Opus |
+| Kits | AI-5 (it also builds KIT-1 and KIT-2), then AI-6, then UI-6 | Opus, Opus, Sonnet |
+| Scripts | SCR-4; SCR-6 later (Wave 2) | Sonnet; Opus |
+| Small core | CORE-9 | Sonnet |
+| Renderer | REN-0 first. While it is open, no other package edits `crates/marionette-render/src/renderer.rs`. Then three chains side by side, one thread at a time in each: the lit shader (REN-1, REN-12, REN-3, REN-10), the post chain (REN-5, REN-2), the sky (REN-8) | Opus; REN-3 and REN-10 Sonnet |
+| Frame | FRM-1 (after CORE-1: both edit the window loop's `advance`), FRM-2, FRM-3; FRM-7 after REN-0 | Opus; FRM-7 Sonnet |
+| Screen UI | UI-2, UI-3, UI-4, UI-8 | Opus |
+| Input and settings | INP-1 (open), then SHP-1; INP-2 and INP-4 beside them | Opus; INP-2 and INP-4 Sonnet |
+| Shipping | SHP-2 (open); SHP-5 and SHP-8 beside it | Opus; Sonnet |
+| Finding faults | TLS-12; TLS-4; TLS-3; TLS-2 (after FRM-7) | TLS-12 and TLS-4 Opus; rest Sonnet |
+| Safety nets | TLS-9, TLS-8, TLS-11 | Sonnet |
+| Gate | TLS-15, TLS-14, AST-14 (one thread) | Sonnet |
+| Agents | AI-1; AI-2 | Opus; Sonnet |
+| 2D | TWO-1 (open), then TWO-2 | Opus; Sonnet |
+| World | WLD-8 | Sonnet |
 | Animation | ANI-1, then ANI-2 | Sonnet, Opus |
-| Sound | AUD-5 | Sonnet |
-| Assets | AST-1, AST-9; AST-2, AST-7, AST-10; AST-6 (after TLS-13) | Opus; Sonnet |
-| Network | NET-1; NET-6 (after SHP-2); NET-8 (after TLS-5) | Sonnet |
-| Physics | PHY-2 (after PHY-1) | Opus |
-| Docs | DOC-2 (after DOC-1 and TLS-9); DOC-6 | Opus; Sonnet |
+| Sound | AUD-3, then AUD-5 | Sonnet |
+| Assets | AST-9; AST-2, AST-7, AST-10; AST-6 | Opus; Sonnet |
+| Network | NET-1; NET-8; NET-6 (after SHP-2) | Sonnet |
+| Physics and navigation | PHY-2; NAV-3 | Opus |
+| Docs | DOC-6; DOC-2 (after TLS-9) | Sonnet; Opus |
 | Devices | PLT-4 | Sonnet |
 
 Lanes that share a file with the editor workstream (Frame, Input and settings, and TLS-2)
 check its open pull requests before they start.
 
+## Pending parts
+
+Small leftovers of finished packages (ROADMAP.md, "Take a package", step 10). Hand one out
+when what it waits for is on main.
+
+| Part | Waits for | Tier |
+| --- | --- | --- |
+| AI-3: prefab copies (one line with a count in the orientation answers) | nothing | Sonnet |
+| NAV-1: TWO-1 tiles (solid tiles block cells) | TWO-1 | Opus |
+| AUD-2: pause (buses marked `pause_with_game` follow `TimeControl`) | CORE-1 | Opus |
+| TLS-1 and TLS-13: first scheduled result | the nightly runs; the threads that built them look | Sonnet |
+
 ## After that
 
 Waves 2 and 3 are listed in ROADMAP.md, "Waves". Do not queue them from this page: by then
-AI-1 will have results, and the plan refresh re-ranks what is left by what those results
+AI-1 will have results, and the next refresh ranks what is left by what those results
 show.
 
-## Owner asks to collect during batch 1 and 2
+## Owner asks to collect
 
-See [owner.md](owner.md). The first sitting is likely OWN-2 (listening, after AUD-2) with
-OWN-4 (a real agent client and five minutes of play). OWN-1 (hardware GPU pass) needs only
-machine time.
+See [owner.md](owner.md). Ready now: OWN-2 (listening: AUD-1 and AUD-2 are on main) with
+OWN-4 (a real agent client, five minutes of play, and AST-1's `--watch` in a real window).
+OWN-1 (hardware GPU pass, which UI-1 and WLD-1 wait for) needs only machine time. OWN-5
+(benchmark runs) follows AI-1.
