@@ -1,7 +1,7 @@
 # Roadmap: scripting (SCR)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0360 to 0374 (spare: 0369 to 0374).
+your package only. Decision numbers for this area: 0360 to 0374 (spare: 0370 to 0374).
 
 ## Area rules
 
@@ -218,3 +218,26 @@ reference updated.
 
 **Not in this package.** Systems written in TypeScript that run once per tick over a query
 without an entity (open question for the plan refresh after wave 1).
+
+## SCR-6 Imports in job TypeScript
+
+- Status (SCR-6): open
+- Tier: Opus. Size: S. Wave: 2.
+- Needs: SCR-2 (its rules for paths, cycles and error codes).
+- Decisions: 0369.
+- Touches: `crates/marionette-jobs-ts/src/compile.rs` and what it calls, the skill
+  `marionette-write-job`.
+
+**Why.** SCR-2 gave script files imports and left jobs out, because a job is compiled to
+WebAssembly by its own compiler. Two jobs that need the same helper (a hash, a noise
+function, a clamp) each carry a copy (first plan refresh, decision 0331).
+
+**Build.** A job file may import functions and constants from another job TypeScript file by
+a relative path, under SCR-2's rules. Imported code is compiled into the job's own module,
+with no linking at run time, so a job stays one module with the same exports. The compile
+cache key covers every imported file. An imported file must stay inside the job subset; the
+error names the file and the line.
+
+**Done when.** Two jobs share a helper file in a test and give the same results as with the
+helper pasted in; editing the helper recompiles both; a cycle and a missing file fail with
+SCR-2's codes; the job benchmarks do not move; the skill says how.

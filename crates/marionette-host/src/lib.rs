@@ -20,6 +20,9 @@
 //! Files a crash must never leave half-written (saves, settings) are replaced with
 //! [`write_replacing`]: temporary file beside the target, flush, optional backup, rename.
 //!
+//! A shipped game's log and crash folders stay bounded and hold no names or absolute paths:
+//! [`RollingLog`], [`keep_newest`], [`scrub`] (decision 0612).
+//!
 //! [`alloc::Counting`] is an opt-in global allocator that counts live bytes, used by the
 //! leak tests and by anything that wants a cheap heap probe.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -29,10 +32,12 @@ pub mod alloc;
 mod child;
 mod file;
 pub mod machine;
+mod report;
 mod run;
 
 pub use child::{contained, output, spawn};
 pub use file::{sync_dir, write_replacing};
+pub use report::{RollingLog, keep_newest, private_words, scrub, scrub_with};
 pub use run::{RUN_ROOT_ENV, TempDir, run_dir, runs_root, shutdown, sweep_stale, sweep_stale_in, temp_dir};
 
 use std::path::PathBuf;

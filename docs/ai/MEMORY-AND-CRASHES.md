@@ -63,6 +63,25 @@ the leak test.
   operation table stays intact, and a live session named in the input is closed because its
   state may be half-updated. The MCP server keeps serving.
 
+## A shipped game's crash (decision 0612)
+
+A packaged game keeps, under its data folder (`%APPDATA%\<game>` or `~/.local/share/<game>`):
+
+- `logs/marionette.log`: start, problems, error events, end or crash; renamed to
+  `marionette.1.log` at 1 MiB, so 2 MiB at most.
+- `crashes/rolling/snapshot.msave`: the state every 600 ticks, written off the tick by the
+  save writer. In memory: every input the window queued since it (at most 50,000) and the
+  last 200 log lines.
+- On a panic (caught after it unwinds out of the window run) or a fatal error:
+  `crashes/crash-<time>-<n>/` with `crash.json` (kind, error, place, last tick, engine and
+  game versions, content hash, platform, GPU, scene), `snapshot.msave`, `inputs.json` and
+  `log.txt`. The newest five folders stay. The error box names the folder.
+- Every line and field passes `marionette_host::scrub`: no user or machine name, no absolute
+  path. `marionette replay <folder>` (operation `crash_replay`) finds the tick and the error
+  again headless.
+- A lost GPU device is not a crash: the window opens a new device (three times at most per
+  run), then stops with `render.device_lost` (decision 0613).
+
 ## Proofs (rerun these)
 
 | What | Test |
