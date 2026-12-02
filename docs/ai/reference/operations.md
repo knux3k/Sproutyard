@@ -7,7 +7,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | Operation | Mutating | Summary |
 | --- | --- | --- |
 | `project_init` | yes | Create a new project from the template: PROTOCOL.md (the owner's rules; read it first), AGENTS.md, marionette.json, scenes/main.scene.json, tests/main.test.json, the handoff files (docs/ai, docs/decisions) and the game skills (`.claude/skills`, `.agents/skills`). |
-| `project_validate` | no | Validate every *.scene.json and *.test.json under the project. Read-only. |
+| `project_validate` | no | Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies). Read-only. |
 | `project_schema` | no | List component and resource types. Pass `types` for their JSON Schemas, or `full: true` for the whole scene-file schema. |
 | `scene_create` | yes | Create a new scene file (empty, or `basic` with camera, light and ground). |
 | `scene_validate` | no | Validate one scene file. Also reports whether it is in canonical form. |
@@ -29,7 +29,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `session_restore` | yes | Return a live session to a snapshot taken with session_snapshot. |
 | `session_record_save` | yes | Write every input action change of a live session so far as a replayable *.inputs.json file. |
 | `session_save` | yes | Write a live session's current world to a scene file (default: the file it was loaded from). |
-| `observe_tree` | no | List entities (id, name, component names), paged. |
+| `observe_tree` | no | List entities (id, name, component names), paged. A prefab copy is one line (its root, with `prefab` and `copy_entities`) unless `expand` is set. |
 | `observe_query` | no | Find entities that have all `with` components and match every `where` predicate (path like `Position.x`, op eq\|ne\|lt\|le\|gt\|ge\|exists). `select` picks component values to return. |
 | `observe_entity` | no | All components of one entity. |
 | `observe_screenshot` | no | Render the world from a camera with no window and save a PNG; returns its path (not the pixels). |
@@ -106,7 +106,11 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `save_list` | no | List save slots (headers only). |
 | `save_check` | no | Check that a slot would load into a session. |
 | `save_delete` | yes | Delete a slot and its backup. |
-| `prefab_instantiate` | yes | Places an imported prefab (an owned-library asset of kind prefab, from a Unity .prefab) into a scene file: one entity per prefab object at `at`, with fresh ids. Library models and materials it uses are copied beside the scene (default folder `library/`). Inactive objects are left out unless `include_inactive` is set. |
+| `prefab_create` | yes | Turns an entity and its `ChildOf` descendants in a scene file into a prefab file (`*.prefab.json`, path relative to the scene's folder) and links them to it as the first copy. References must stay inside the entities taken. |
+| `prefab_instantiate` | yes | Places a prefab into a scene file. `file`: a project prefab (`*.prefab.json`, relative to the scene's folder): linked copies with fresh ids, root at `at`. `prefab`: an imported owned-library prefab (from a Unity .prefab), placed as plain entities; its library files are copied beside the scene (default folder `library/`) and inactive objects are left out unless `include_inactive` is set. |
+| `prefab_status` | no | Prefab copies in a scene file, paged: file, root, entity count, owned components and state (current, stale, missing_file, bad_file). |
+| `prefab_sync` | yes | Brings copies in a scene file up to date with their prefab files: rewrites every component a copy does not own, adds entities the file gained and removes those it lost. All copies, or only `root`, or only copies of `file`. |
+| `prefab_apply` | yes | Writes one copy (by `root`) back to its prefab file, so the file matches the copy, and clears that copy's overrides. Other copies of the file become stale until prefab_sync. |
 | `package_targets` | no | List package targets (windows-x64, linux-x64, steamdeck, steam-frame) and whether this machine can build each; with `game`, also the files a package of it would hold. |
 | `package_build` | yes | Package a game: build its binary for each target (release, glibc 2.31 floor on Linux), copy its runtime files, licenses and a game.package.json, then write <out>/<game>-<target>/ and a zip. The binary plays the entry scene when started with no arguments. Takes minutes. |
 | `game_interview` | no | Step one of making a game from an idea: returns the questions to ask the person (genre, view, setting, player, pickups, enemy, goal, art style, difficulty, length, title, anything else), each with choices or examples and the guess used if unanswered. Ask the person the open ones, call again with `answers` to see the guesses follow, then pass the same `answers` to game_brief or game_make. Writes nothing. |
@@ -145,7 +149,7 @@ Output:
 
 ## `project_validate`
 
-Validate every *.scene.json and *.test.json under the project. Read-only.
+Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies). Read-only.
 
 Mutating: no.
 
@@ -621,7 +625,7 @@ Output:
 
 ## `observe_tree`
 
-List entities (id, name, component names), paged.
+List entities (id, name, component names), paged. A prefab copy is one line (its root, with `prefab` and `copy_entities`) unless `expand` is set.
 
 Mutating: no.
 
@@ -629,6 +633,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `expand` | boolean |  | List every entity of prefab copies too (default: one line per copy). |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
 | `limit` | integer \| null |  | Page size (default 50, max 500). |
 | `offset` | integer |  |  |
@@ -2663,9 +2668,33 @@ Output:
 | `deleted` | boolean | yes | False when the slot did not exist. |
 | `slot` | string | yes |  |
 
+## `prefab_create`
+
+Turns an entity and its `ChildOf` descendants in a scene file into a prefab file (`*.prefab.json`, path relative to the scene's folder) and links them to it as the first copy. References must stay inside the entities taken.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file` | string | yes | New prefab file, relative to the scene's folder, ending in `.prefab.json`. |
+| `root` | integer | yes | The entity that becomes the prefab root; its `ChildOf` descendants come with it. |
+| `scene` | string | yes | Scene file holding the entities. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `diff` | Diff | yes |  |
+| `entities` | integer | yes | Entities in the file (the root and its descendants). |
+| `file` | string | yes |  |
+| `root` | integer | yes |  |
+| `scene` | string | yes |  |
+
 ## `prefab_instantiate`
 
-Places an imported prefab (an owned-library asset of kind prefab, from a Unity .prefab) into a scene file: one entity per prefab object at `at`, with fresh ids. Library models and materials it uses are copied beside the scene (default folder `library/`). Inactive objects are left out unless `include_inactive` is set.
+Places a prefab into a scene file. `file`: a project prefab (`*.prefab.json`, relative to the scene's folder): linked copies with fresh ids, root at `at`. `prefab`: an imported owned-library prefab (from a Unity .prefab), placed as plain entities; its library files are copied beside the scene (default folder `library/`) and inactive objects are left out unless `include_inactive` is set.
 
 Mutating: yes.
 
@@ -2675,10 +2704,11 @@ Input:
 | --- | --- | --- | --- |
 | `assets_dir` | string \| null |  | Folder, relative to the scene file, that receives copied library files. Default `library`. |
 | `at` | any |  | Where the prefab root goes: a `Transform` value (translation, rotation, scale). Default: the origin. |
+| `file` | string \| null |  | A project prefab file, relative to the scene's folder (as in `PrefabLink.prefab`). |
 | `include_inactive` | boolean |  | Also place objects that were inactive in Unity. |
 | `library` | string \| null |  | Absolute path of the owned library; defaults to MARIONETTE_LIBRARY, then the user config file. |
-| `name` | string \| null |  | Name for the root entity; child names keep their paths under it. |
-| `prefab` | string | yes | Library id of the prefab (see `library_list` with kind `prefab`). |
+| `name` | string \| null |  | Name for the root entity; child names keep their paths under it (library prefabs). |
+| `prefab` | string |  | Library id of an imported prefab (see `library_list` with kind `prefab`). Exactly one of `prefab` and `file` (an empty `prefab` counts as not given; the field stays a string so older calls keep their shape). |
 | `scene` | string | yes | Scene file to add the entities to. |
 
 Output:
@@ -2690,6 +2720,78 @@ Output:
 | `entities` | array of PlacedEntity | yes |  |
 | `inactive_left_out` | integer | yes | Objects left out because they were inactive in Unity. |
 | `notes` | array of string | yes | The prefab's own notes (what did not map, and why). |
+| `scene` | string | yes |  |
+
+## `prefab_status`
+
+Prefab copies in a scene file, paged: file, root, entity count, owned components and state (current, stale, missing_file, bad_file).
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `limit` | integer \| null |  | Page size (default 20, max 500). |
+| `offset` | integer |  |  |
+| `scene` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `copies` | array of CopyStatus | yes |  |
+| `missing` | integer | yes |  |
+| `next_offset` | integer \| null |  |  |
+| `scene` | string | yes |  |
+| `stale` | integer | yes |  |
+| `total` | integer | yes |  |
+
+## `prefab_sync`
+
+Brings copies in a scene file up to date with their prefab files: rewrites every component a copy does not own, adds entities the file gained and removes those it lost. All copies, or only `root`, or only copies of `file`.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file` | string \| null |  | Only copies of this file (as the copies name it). |
+| `root` | integer \| null |  | Only the copy with this root. |
+| `scene` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `added` | integer | yes |  |
+| `changed` | integer | yes | Entities rewritten, added and removed. |
+| `copies` | integer | yes | Copies looked at. |
+| `removed` | integer | yes |  |
+| `scene` | string | yes |  |
+| `synced` | integer | yes | Copies that changed. |
+
+## `prefab_apply`
+
+Writes one copy (by `root`) back to its prefab file, so the file matches the copy, and clears that copy's overrides. Other copies of the file become stale until prefab_sync.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `root` | integer | yes | Root of the copy to write back. |
+| `scene` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entities` | integer | yes | Entities now in the file. |
+| `file` | string | yes |  |
+| `other_copies_stale` | integer | yes | Other copies of the file in this scene that now differ from it. |
 | `scene` | string | yes |  |
 
 ## `package_targets`

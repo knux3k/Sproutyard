@@ -252,6 +252,13 @@ declare const engine: {
    *  DestroyAt), with `overrides` replacing whole components. The name defaults to the
    *  source's name. A copy's script starts fresh. */
   clone(source: Entity | number, overrides?: Partial<Components>, name?: string, state?: Record<string, any>): Entity;
+  /** Spawns a copy of a prefab file listed in the scene's `PrefabSet` resource (Unity
+   *  `Instantiate(prefab)`): one entity per file entity, each with a `PrefabLink`, ids never
+   *  reused. `at` places the root (default: the file root's `Transform`); `overrides` replaces
+   *  whole components of the root; `state` is what the root's first `start` sees. Returns the
+   *  root; the copy's other entities have the next ids, and their `PrefabLink.root` is the
+   *  root's id. Throws `prefab.not_in_set` for a file the set does not list. */
+  spawnPrefab(file: string, options?: { at?: Transform; overrides?: Partial<Components>; state?: Record<string, any> }, name?: string): Entity;
   /** Removes the entity at the end of this tick's script stage, after its `onDestroy`
    *  (Unity `Destroy(gameObject, seconds)`). With `seconds`, at the end of the script stage
    *  that many seconds later. Recorded as component `DestroyAt`, so it survives snapshots;

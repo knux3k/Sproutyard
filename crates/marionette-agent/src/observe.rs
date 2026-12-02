@@ -17,7 +17,8 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "observe_tree",
-            "List entities (id, name, component names), paged.",
+            "List entities (id, name, component names), paged. A prefab copy is one line (its root, \
+             with `prefab` and `copy_entities`) unless `expand` is set.",
             false,
             tree,
         ),
@@ -134,6 +135,9 @@ pub struct TreeInput {
     pub offset: usize,
     /// Page size (default 50, max 500).
     pub limit: Option<usize>,
+    /// List every entity of prefab copies too (default: one line per copy).
+    #[serde(default)]
+    pub expand: bool,
 }
 
 #[derive(Serialize, JsonSchema, Clone)]
@@ -145,6 +149,12 @@ pub struct TreeEntry {
     /// True when the entity or a parent has `Inactive` (decision 0342); absent otherwise.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub inactive: bool,
+    /// On a collapsed prefab copy's root: the prefab file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prefab: Option<String>,
+    /// On a collapsed prefab copy's root: how many entities the copy has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copy_entities: Option<usize>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -169,14 +179,25 @@ fn tree(agent: &mut Agent, input: TreeInput) -> Result<TreeOutput, Errors> {
     with_world(agent, &input.target, |_, sim, _| {
         let scene = sim.snapshot();
         let off = off_ids(&mut sim.world);
+        let (hidden, roots) = if input.expand {
+            Default::default()
+        } else {
+            crate::prefab::collapsed(&scene)
+        };
         let all: Vec<TreeEntry> = scene
             .entities
             .iter()
-            .map(|e| TreeEntry {
-                id: e.id,
-                name: e.name.clone(),
-                components: e.components.keys().cloned().collect(),
-                inactive: off.contains(&e.id),
+            .filter(|e| !hidden.contains(&e.id))
+            .map(|e| {
+                let copy = roots.get(&e.id);
+                TreeEntry {
+                    id: e.id,
+                    name: e.name.clone(),
+                    components: e.components.keys().cloned().collect(),
+                    inactive: off.contains(&e.id),
+                    prefab: copy.map(|c| c.0.clone()),
+                    copy_entities: copy.map(|c| c.1),
+                }
             })
             .collect();
         let (entities, next_offset) = page(&all, input.offset, input.limit);
