@@ -75,7 +75,7 @@ Option 2.
 
 ## Why
 
-- Focus 2: a thread loads the index's first five sections (9.5 KB), one area's rules (1.4 KB
+- Focus 2: a thread loads the index's first five sections (9.8 KB), one area's rules (1.4 KB
   on average) and one package (1 KB on average, 3.1 KB at most): about 12 KB, instead of
   a plan of 250 KB.
 - Parallel work is the point of the plan, so the plan removes the places where parallel
