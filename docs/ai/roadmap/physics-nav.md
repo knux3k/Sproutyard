@@ -1,0 +1,222 @@
+# Roadmap: physics and navigation (PHY, NAV)
+
+Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
+your package only. Decision numbers: PHY 0470 to 0484 (spare 0479 to 0484); NAV 0485 to 0494
+(spare 0489 to 0494).
+
+## Area rules
+
+- Physics is Rapier with `enhanced-determinism` (decision 0310). Every new feature keeps
+  "same scene, seed, ticks and input give the same hash" on Windows and Linux; say in the
+  decision which Rapier feature it uses and why it is deterministic.
+- Do not add a field to `CharacterController`, `Collider`, `RigidBody` or another existing
+  component: it changes the pinned hash of every scene that uses the component. Add a new
+  optional component whose absence means today's behaviour.
+- Physics code lives in `crates/marionette-physics/src/backend.rs` (the Rapier world),
+  `crates/marionette-physics/src/components.rs` (scene types) and
+  `crates/marionette-physics/src/game.rs` (bodies and queries for game code). The same source
+  builds 2D and 3D through `crates/marionette-physics/src/dims.rs`; test both.
+- Results that scripts or operations see are ordered (by distance, then scene id).
+- The proof games' hashes are pinned: prove a feature on a variant scene.
+- Budgets: a new per-tick cost gets a line in `crates/marionette-cli/tests/engine_budgets.rs`
+  and a stability mode.
+
+## PHY-1 Characters: moving platforms, steps and slopes
+
+- Status (PHY-1): open
+- Tier: Opus. Size: M. Wave: 0.
+- Needs: none. Unlocks: AI-6 platformer templates, WLD-2 examples.
+- Decisions: 0470, 0471.
+- Touches: `crates/marionette-physics/src/backend.rs` (the character step),
+  `crates/marionette-physics/src/components.rs`.
+
+**Why.** A character standing on a moving platform is not carried; the platform slides out
+from under it (gap G7), and one that is pushed sideways keeps a drift (gap G11). Lifts,
+ferries and trains are in every platformer. Steps and slope limits are missing too.
+
+**Today.** The character step builds `KinematicCharacterController::default()` every tick
+and calls `move_shape`. It knows `grounded` but not what it stands on. No step-up, no slope
+settings, no snap distance can be set from a scene.
+
+**Build.**
+1. New optional component `CharacterOptions { ride_platforms, keep_platform_velocity,
+   step_height, step_min_width, max_climb_slope, min_slide_slope, snap_distance }`. Absent
+   means exactly today's behaviour.
+2. Ground tracking: from the collisions `move_shape` reports, find the collider under the
+   character, its body and that body's velocity at the contact point (linear plus turning).
+   Write it to a new state component `CharacterGround { entity, velocity }` (written by
+   physics, hashed).
+3. With `ride_platforms`, add the ground's velocity times `dt` to the wanted movement, and
+   turn the character with a turning platform. Order matters: kinematic platforms must have
+   their next pose set before characters move in the same tick.
+4. On leaving the ground (jump or walking off), `keep_platform_velocity` decides whether
+   the platform's horizontal velocity carries into the air.
+5. The other fields map to the Rapier controller's autostep, slope and snap settings.
+6. The same for 2D and for `PlanetCharacter` (up follows gravity).
+
+**Done when.**
+- Variant scenes: a lift, a ferry moving sideways, a turntable, a platform moved by a
+  script through `Transform`, and a platform that stops suddenly. Scenario tests assert the
+  character's position relative to the platform stays within 1 cm for 600 ticks, and the
+  jump arc with and without kept velocity.
+- A stair scene: `step_height` 0.3 climbs 0.25 m steps and refuses 0.4 m ones.
+- Scenes without `CharacterOptions` keep their hashes (the proof games test passes).
+- Stability mode `moving-platforms`; rows G7 and G11 in PROOF-SCENES.md say fixed;
+  reference docs regenerated; `marionette-build-scene` names the component.
+
+**Not in this package.** One-way platforms (PHY-2). Feel options such as late-jump grace
+(a kit, AI-5).
+
+## PHY-2 One-way platforms
+
+- Status (PHY-2): open
+- Tier: Opus. Size: S. Wave: 1.
+- Needs: PHY-1 merged (same function).
+- Decisions: 0472.
+- Touches: `crates/marionette-physics/src/backend.rs`, `crates/marionette-physics/src/components.rs`.
+
+**Build.** New optional component `OneWay { direction }` beside a `Collider`: characters and
+dynamic bodies pass through from behind and land on it from the front; a character can drop
+through on request (`CharacterInput`-like flag in a new small component). Tile maps (TWO-1)
+map their one-way palette flag to it.
+
+**Done when.** 2D and 3D scenario tests: jump up through, stand, drop through, and a
+dynamic box that rests on top; deterministic over 10,000 ticks with 100 bodies.
+
+## PHY-3 Vehicles
+
+- Status (PHY-3): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: none.
+- Decisions: 0473, 0474.
+- Touches: `crates/marionette-physics/src/backend.rs`, new components file.
+
+**Why.** The racing proof game drives a character controller shaped like a car. Real wheels,
+suspension and grip need a vehicle model.
+
+**Build.** Components `Vehicle { wheels, engine_force, brake_force, max_steer, actions }` on
+a dynamic body (ray-cast wheels with suspension, friction and steering from Rapier's vehicle
+controller) and `VehicleInput` for AI drivers, wheel poses written to child entities for
+drawing. 3D only.
+
+**Done when.** A variant of the racing game with a `Vehicle` car completes laps in a
+scenario test; suspension settles on a slope without drift; 50 vehicles meet a budget; the
+run is hash-stable across Windows and Linux in CI.
+
+## PHY-4 More collider shapes
+
+- Status (PHY-4): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: none. Unlocks: WLD-3, AST-5 (collider naming on import).
+- Decisions: 0475, 0476.
+- Touches: `crates/marionette-physics/src/components.rs`, `crates/marionette-physics/src/backend.rs`.
+
+**Today.** `ColliderShape` has `Cuboid`, `RoundCuboid`, `Ball`, `Capsule`, `Cylinder`,
+`ConvexHull` and `TriMesh`. One collider per body, centred on the entity.
+
+**Build.**
+1. Child colliders: a `Collider` on an entity whose `ChildOf` chain reaches a `RigidBody`
+   joins that body at its local placement (a compound body), instead of being a second
+   fixed body. Define what happens when the link changes at run time.
+2. `ColliderOffset { translation, rotation }` for a collider that is not centred.
+3. Shape `HeightField { heights, size }` (rows from an image or a game array) for terrain.
+4. Shape `ConvexParts { model, max_parts }`: split a concave model into convex pieces at
+   load, cached by content hash, for dynamic bodies. Check the split is the same on every
+   platform before relying on it; if not, do the split in an offline operation and store it.
+
+**Done when.** Each shape has drop, ray and overlap tests in 3D (and 2D where it exists);
+a table made of five child colliders behaves as one body; shapes appear in `observe_overlap`
+and `observe_shape_cast` inputs; old scenes keep their hashes.
+
+## PHY-5 Fluids, wind and blasts
+
+- Status (PHY-5): open
+- Tier: Sonnet. Size: M. Wave: 2. Escalate if a force must be applied inside the solver.
+- Needs: none. Unlocks: WLD-4, WLD-5.
+- Decisions: 0477.
+- Touches: `crates/marionette-physics/src/planet.rs` (pattern: `SphereFluid`), components,
+  script host.
+
+**Build.** `Fluid` box volume (buoyancy, drag, flow) for flat worlds following the
+`SphereFluid` code; `Wind` resource and `WindZone` volumes that push dynamic bodies by
+exposed area; `engine.blast(at, radius, impulse, options)` and the same as an operation
+input for tests, applying falloff impulses in id order.
+
+**Done when.** A crate floats at the depth its density predicts within 5%; a blast moves
+ten boxes identically in two runs; each has a variant scene and a stability mode.
+
+## PHY-6 Tuning and seeing physics
+
+- Status (PHY-6): open
+- Tier: Sonnet. Size: M. Wave: 2.
+- Needs: TLS-2 (debug draw) for the drawing part.
+- Decisions: 0478.
+- Touches: `crates/marionette-physics/src/components.rs` (a new optional resource),
+  `crates/marionette-agent/src/observe.rs`.
+
+**Build.** A new optional resource for solver iterations, substeps and sleep thresholds
+(not new fields on `PhysicsSettings`); `observe_physics` (bodies awake, islands, contacts,
+joints, step time, the ten most expensive bodies); debug shapes for colliders, contacts and
+joints through TLS-2; budget tests for 1,000 and 5,000 bodies with the numbers recorded.
+
+**Done when.** The operation's output stays under 2 KB by default; budgets are in
+`engine_budgets`; `marionette-find-slowdown` names the operation.
+
+**Later, not planned now.** Destruction, soft bodies and cloth.
+
+## NAV-1 Navigation on flat worlds and in 2D
+
+- Status (NAV-1): open
+- Tier: Opus. Size: M. Wave: 0.
+- Needs: none. Unlocks: AI-5 enemy kits, AI-6 templates, strategy and tower-defence games.
+- Decisions: 0485, 0486.
+- Touches: `crates/marionette-nav/src/grid.rs`, `crates/marionette-nav/src/lib.rs`,
+  `crates/marionette-agent/src/nav.rs`.
+
+**Why.** Path finding exists only for round worlds. Most games are flat, and none of them
+can use it; the porting table lists `NavMeshAgent` as a gap.
+
+**Today.** `NavSurface` is "a walkable round world": a cube-sphere cell grid
+(`crates/marionette-nav/src/grid.rs`) with search (`astar`, `shared`, `smooth`) and steering
+written against `Grid`'s functions (`can_step`, `step_cost`, `estimate`, `line_open`,
+`cells_within`, `ground`).
+
+**Build.**
+1. A second grid shape, a flat rectangle of cells, behind the same `Grid` functions: a
+   plain enum inside `Grid`, no trait object. Search and steering stay as they are.
+2. New component `NavArea { size, cell, max_grade, step_height, clearance }` on an entity
+   whose `Transform` places the rectangle. In 3D it is the XZ plane and ground height comes
+   from downward shape casts against colliders; in 2D physics mode it is the XY plane and
+   cells are blocked by colliders (and by solid tiles once TWO-1 lands).
+3. `NavAgent.surface` may name a `NavArea`; `NavObstacle`, re-baking a region, `nav_path`
+   and `nav_agents` work on both kinds. `Direct` drive follows the ground height.
+4. One height per cell (no bridges over walkable ground): say so in the component text.
+
+**Done when.**
+- A 3D room scene and a 2D top-down scene: agents reach goals around walls, wait in order
+  when searches are capped, and report `Unreachable` for a sealed room (scenario tests).
+- 1,000 agents on a 256 by 256 area meet the existing navigation budget style; numbers
+  recorded.
+- Re-baking after an obstacle moves changes only the touched tiles; runs are hash-stable.
+- The round-world tests and hashes are unchanged.
+- A new skill for flat navigation (or `marionette-round-worlds` gains a section and a new
+  description within the size limits); stability mode.
+
+## NAV-2 Links, costs, levels and script queries
+
+- Status (NAV-2): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: NAV-1.
+- Decisions: 0487, 0488.
+- Touches: the navigation crate, script host.
+
+**Build.** `NavLink` (jump, drop, ladder, door: a pair of points with a cost and a state the
+game can close); area costs painted by `NavCost` volumes (mud, road); more than one walkable
+height per cell for bridges and floors; agent size classes; scripts:
+`engine.navPath(surface, from, to)` and `engine.navReachable(...)`, both bounded per tick.
+
+**Done when.** A two-floor scene with a ladder and a closing door passes scenario tests;
+costs change the chosen route in a pinned example; script queries are deterministic and
+capped by `NavSettings`.
+
+**Later.** Flying and swimming agents in a volume.

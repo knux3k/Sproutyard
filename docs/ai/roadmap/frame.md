@@ -1,0 +1,203 @@
+# Roadmap: delivering frames and what they cost (FRM)
+
+Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
+your package only. How the picture looks is in [rendering.md](rendering.md). Decision
+numbers for this area: 0410 to 0424 (spare: 0423, 0424).
+
+## Area rules
+
+- Budgets and how to measure are in PERFORMANCE.md and RENDER-COST.md. A change on the frame
+  path runs the performance proofs and says where a number was measured. Numbers from the
+  software renderer in CI show a direction, not a hardware result; hardware runs are owner
+  sessions ([owner.md](owner.md)).
+- Nothing here may change what a tick computes. Frame pacing, interpolation, culling and
+  caches are presentation: `state_hash` is the same with a feature on and off, and a test
+  says so.
+- A headless screenshot (`observe_screenshot`) draws the exact tick, with no interpolation
+  and no history, so reference images stay reproducible.
+- Caches are bounded and rebuilt after a device loss or a crash (MEMORY-AND-CRASHES.md).
+- The window loop (`crates/marionette-render/src/window.rs`) is shared with the editor
+  workstream (decisions 0130 to 0139), CORE-1 and INP-1. Keep edits small and check open
+  pull requests first.
+
+## FRM-1 Smooth motion between ticks
+
+- Status (FRM-1): open
+- Tier: Opus. Size: M. Wave: 1.
+- Needs: none. Unlocks: smooth slow motion (CORE-1), high-refresh screens.
+- Decisions: 0410, 0411.
+- Touches: `crates/marionette-render/src/extract.rs` (`extract_at`),
+  `crates/marionette-render/src/window.rs` (`frame`), `crates/marionette-cli/src/xr.rs`.
+  Collides with: CORE-1, INP-1 (window loop).
+
+**Why.** The simulation ticks at a fixed rate; screens refresh at 60, 90, 120, 144 hertz or
+more. Today each frame shows the latest tick, so motion stutters whenever the two rates
+differ, and slow motion would show one step at a time.
+
+**Today.** `frame` calls `extract(&self.sim.world)`. `extract_at(world, alpha)` exists but
+only passes `alpha` to bulk-draw hooks and to shader time. The leftover time in the
+accumulator is not used for drawing.
+
+**Build.**
+1. A cache outside the simulation with each entity's previous-tick world placement, keyed
+   by scene id, updated after every tick.
+2. With the new optional resource `FrameInterpolation { on, snap_distance }`, the window and
+   headset loops draw at `alpha = accumulator / dt`, blending previous and current
+   placement (position and scale straight, rotation along the short arc). Cameras blend
+   too; `LookAt` is applied after blending.
+3. No blend for an entity that is new this tick, was `Inactive`, or moved more than
+   `snap_distance` in one tick (a teleport). Scripts can force a snap for one tick.
+4. Skinned poses and particles are sampled at the blended time (they are functions of
+   time). Bulk-draw hooks already receive `alpha`.
+5. This adds up to one tick of display delay; say so in the component text.
+
+**Done when.**
+- A window-loop test with a supplied clock (144 frames per second over 60 ticks per second):
+  a body at constant speed is drawn at evenly spaced positions within 1%, where today's
+  code gives repeated positions.
+- A teleport and a spawn do not smear; a test pins both.
+- `state_hash` is equal with the resource present or absent apart from the resource itself;
+  headless screenshots are byte-equal to today's.
+- Cost for 10,000 moving entities recorded and budgeted.
+
+## FRM-2 No hitches: warm-up and caches
+
+- Status (FRM-2): open
+- Tier: Opus. Size: M. Wave: 1.
+- Needs: none.
+- Decisions: 0412.
+- Touches: pipeline creation (`crates/marionette-render/src/renderer/variants.rs`,
+  `renderer.rs`), `crates/marionette-render/src/frame_stats.rs`.
+
+**Why.** The first time a material, light type or effect appears, its pipeline is built in
+the middle of play and a frame is late. Players see it as a stutter at the worst moments.
+
+**Build.** Find every pipeline variant a scene can need from its data and build them before
+the first frame and when a scene is added; a disk cache of compiled pipelines where the
+backend supports one, in the user cache folder, bounded and safe to delete; texture and
+mesh uploads spread over frames under a time cap (model streaming of decision 0068 is the
+pattern); a counter of pipelines created after warm-up in `observe_stats`.
+
+**Done when.** A run of the showcase scene creates zero pipelines after its first frame
+(test on the software renderer); the stability report shows the worst frame after warm-up;
+a second start is faster where a cache exists, with numbers recorded.
+
+## FRM-3 Cameras: viewports, layers and drawing to an image
+
+- Status (FRM-3): open
+- Tier: Opus. Size: M. Wave: 1.
+- Needs: none. Unlocks: local split-screen (with INP-4), mirrors, monitors, minimaps.
+- Decisions: 0413, 0414.
+- Touches: core (new components), extraction, the view loop in the renderer, the window's
+  camera choice (`pick_camera`).
+
+**Today.** `Camera` has a projection and a clear colour. The window draws one camera. Camera
+shots during play can save another camera to a file (decision 0286).
+
+**Build.** New optional components: `CameraView { rect, order }` draws a camera into part
+of the window (several cameras tile or overlap); `CameraTarget { image, size }` draws it
+into a game image usable as a texture or UI image (`game:<name>`); `RenderLayers { mask }`
+on cameras and entities chooses what each camera sees. Screen UI can be tied to one view
+(`UiView { camera }`). Each view states its cost in `observe_stats`.
+
+**Done when.** Reference images: two-player split screen, a minimap from a top camera, a
+monitor showing another room; a first-person weapon drawn on its own layer does not clip
+into walls; the single-camera path costs what it costs today.
+
+## FRM-4 Lines and trails
+
+- Status (FRM-4): open
+- Tier: Sonnet. Size: M. Wave: 2. Escalate if a new render pass is needed.
+- Needs: none.
+- Decisions: 0415.
+- Touches: a new small crate or module using `QuadDrawHooks`, core components.
+
+**Why.** Lasers, ropes, aim guides and motion trails are common; the porting table lists
+`LineRenderer` and `TrailRenderer` as gaps. A rope joint has nothing to draw it.
+
+**Build.** Component `Line { points, width, color, end_color, closed }` drawn as
+camera-facing ribbons; `LineBetween { a, b }` follows two entities; `Trail { seconds, width,
+color, end_color }` keeps recent positions in a bounded component written by a system
+(simulation state, so a screenshot at a tick is reproducible).
+
+**Done when.** Reference images for each; a trail's points are the same after save and
+restore; 1,000 lines meet a stated budget.
+
+## FRM-5 Less CPU time per frame
+
+- Status (FRM-5): open
+- Tier: Opus. Size: L. Wave: 2.
+- Needs: FRM-2 merged (same code paths).
+- Decisions: 0416, 0417.
+- Touches: the prepare and draw-recording code in the renderer, `crates/marionette-render/src/cull.rs`.
+
+**Why.** After the optimisation pass (decisions 0300 to 0304) the frame on a desktop GPU is
+limited by CPU-side recording of draws, not by the GPU (proofs in `docs/ai/proofs/performance.md`).
+
+**Build.** Measure first. Then, in order of gain: instance data that stays on the GPU for
+entities that did not move, updated by chunk; draws issued from GPU-side lists where the
+backend allows; recorded command lists reused for shadow passes whose contents did not
+change; far shadow cascades updated every few frames; recording spread over threads.
+Each step keeps images identical.
+
+**Done when.** The realistic benchmark scene's CPU frame time falls by at least 30% on the
+same machine, with before and after in the proofs file; all reference images pass; the
+change is listed for a hardware run.
+
+## FRM-6 Not drawing what is hidden
+
+- Status (FRM-6): open
+- Tier: Opus. Size: L. Wave: 2.
+- Needs: none.
+- Decisions: 0418, 0419.
+- Touches: `crates/marionette-render/src/cull.rs`, a new file.
+
+**Today.** Frustum culling and level of detail only (decision 0080). Everything inside the
+view is drawn, even behind walls.
+
+**Build.** Resource `OcclusionCulling`: large occluders drawn into a small depth image on
+the CPU, bounding boxes tested against it, conservative so nothing visible disappears.
+Works per view and for shadow passes where it is safe.
+
+**Done when.** A building interior draws under a third of its instances along a recorded
+camera path, with every frame pixel-equal to culling off; time spent culling is less than
+time saved, with numbers.
+
+## FRM-7 Seeing what the renderer does
+
+- Status (FRM-7): open
+- Tier: Sonnet. Size: M. Wave: 1. Escalate shader changes that touch more than debug output.
+- Needs: none. Unlocks: TLS-2, AI-10.
+- Decisions: 0420.
+- Touches: `crates/marionette-agent/src/observe.rs`, a debug variant of the lit shader.
+
+**Why.** An agent cannot look at a picture and say why it is dark or slow. It can read
+numbers and compare labelled images.
+
+**Build.** `observe_screenshot` gains `view`: base colour, normals, depth, roughness and
+metallic, light count, shadow cascade, level of detail, overdraw, wireframe.
+`observe_frame`: draw calls, triangles, instances drawn and culled, textures and their
+memory, time per pass (from `crates/marionette-render/src/pass_timer.rs`), paged and under
+2 KB by default.
+
+**Done when.** Each view has a reference image of the showcase scene; `observe_frame`
+numbers match a hand-counted scene; skills `marionette-find-slowdown` and
+`marionette-tune-render-cost` name them.
+
+## FRM-8 Frame pacing and automatic resolution
+
+- Status (FRM-8): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: FRM-1, SHP-1.
+- Decisions: 0421.
+- Touches: the window loop, `crates/marionette-render/src/scale.rs`.
+
+**Build.** A frame-rate cap and a choice of sync modes as player settings; automatic
+`RenderScale` between two bounds to hold a target frame time, changing in small steps; a
+late-frame counter. All presentation, none of it in the state hash.
+
+**Done when.** A supplied-clock test holds the target within one step under a changing
+load; the cap spaces frames within 0.5 ms; settings survive a restart.
+
+**Later, not planned now.** High dynamic range output, ray-traced skinned models, texture
+streaming by detail level, compressed texture formats for phones (with PLT-3).

@@ -213,10 +213,13 @@ Rules: `docs/ai/MEMORY-AND-CRASHES.md`.
 
 ## Add a decision record
 
-1. Next number in `docs/decisions/` (four digits), file `NNNN-short-title.md`.
+1. Number (four digits): a roadmap package uses the numbers on its "Decisions" line; other
+   work takes the next free number as DECISIONS.md says. File `NNNN-short-title.md` in
+   `docs/decisions/`.
 2. Sections: title line `# NNNN: Title`, `Date`, `Status`, `Decision`, `Why`, and optional
    `Consequences`, `Rejected`, `Not done yet`.
-3. Add one line to DECISIONS.md.
+3. Other work adds one line to DECISIONS.md. A roadmap package does not: its page lists its
+   numbers, and the title lines are the index.
 
 ## Add a test scenario (game project)
 

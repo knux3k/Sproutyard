@@ -19,19 +19,23 @@ flags changed: `cargo run -q -p marionette-cli -- docs`, and commit `docs/ai/ref
 
 ## Records
 
-1. A decision record for every choice between real alternatives: next free number in
-   `docs/decisions/` (check the default branch right before choosing; other work takes
-   numbers too), sections as in `docs/ai/HOWTO.md` "Add a decision record", one line in
-   `docs/ai/DECISIONS.md`.
-2. `docs/ai/STATE.md`: status per plan line and the UNVERIFIED list only. Proofs (hashes,
-   test names, measurements) go in the area file under `docs/ai/proofs/` (index and rules:
-   `docs/ai/PROOFS.md`).
+A roadmap package (it has an ID in `docs/ai/ROADMAP.md`) records only what "Take a package"
+there lists: decisions under its own numbers, its status line, its area in
+`docs/ai/UNVERIFIED.md`, its proofs. It leaves the shared files below alone. Other work:
+
+1. A decision record for every choice between real alternatives: the number as
+   `docs/ai/DECISIONS.md` says (check the default branch right before choosing), sections
+   as in `docs/ai/HOWTO.md` "Add a decision record", one line in `docs/ai/DECISIONS.md`.
+2. `docs/ai/STATE.md`: status per plan line only. What was not checked goes under its area
+   in `docs/ai/UNVERIFIED.md`. Proofs (hashes, test names, measurements) go in the area
+   file under `docs/ai/proofs/` (index and rules: `docs/ai/PROOFS.md`).
    A feature's level (slice, usable, proven) and its evidence go in `docs/ai/STATUS.md`:
    add or move its row when the change adds a feature or new evidence (decision 0274).
 3. One row in `docs/ai/SESSION-LOG.md`.
 4. Mark gaps you closed in `docs/ai/FOCUSES.md`.
-5. A skill that names what you changed is updated in the same change
-   (`crates/marionette-cli/tests/skills.rs` fails on stale names).
+
+Either way: a skill that names what you changed is updated in the same change
+(`crates/marionette-cli/tests/skills.rs` fails on stale names).
 
 ## Hygiene (tests enforce these)
 
@@ -43,7 +47,7 @@ flags changed: `cargo run -q -p marionette-cli -- docs`, and commit `docs/ai/ref
 - The always-read docs stay under their size budget
   (`crates/marionette-cli/tests/doc_budget.rs`): move detail out instead of raising a limit.
 - Nothing measured on one machine is stated as general: say where a number came from, and
-  list what was not checked as UNVERIFIED.
+  list what was not checked in `docs/ai/UNVERIFIED.md`.
 
 ## Needs the owner first
 
@@ -57,4 +61,5 @@ a user's machine. Design choices do not: decide, record, continue.
 | `generated_reference_docs_are_current` | run the docs command above |
 | `every_scene_has_a_stability_mode` | skill `engine-add-scene-or-mode` |
 | `always_read_docs_fit_the_budget` | a doc grew; split it by task |
+| `roadmap_packages_are_well_formed` | a status line or decision number in a roadmap page is malformed or repeated |
 | the skills tests | a skill names an operation, flag, type or path that no longer exists |

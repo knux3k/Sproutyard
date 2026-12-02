@@ -1,0 +1,184 @@
+# Roadmap: platforms and headsets (PLT, XR)
+
+Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
+your package only. Decision numbers: PLT 0585 to 0599 (spare 0596 to 0599); XR 0600 to 0609
+(spare 0605 to 0609).
+
+## Area rules
+
+- A platform is supported when CI builds it, the test suite passes on it, the drift hash
+  and the proof games' hashes are equal to the other platforms', and the stability suite
+  runs on it. "It compiled" is not support. Until then it is listed in UNVERIFIED.md.
+- Platform code sits behind the existing seams: `crates/marionette-host/src/` (processes,
+  files, machine), the window and GPU set-up in `crates/marionette-render/src/`, audio
+  devices in the audio player, pads in the gamepad crate, packaging in
+  `crates/marionette-package/src/`. Game code and scene data never branch on the platform.
+- Calling an operating system or a C library needs `unsafe`, and every new use needs the
+  owner's review first (CODE-RULES.md, `UNSAFE_ALLOWED` in
+  `crates/marionette-cli/tests/repo_hygiene.rs`). Packages below say where that is likely.
+  Prefer a safe crate that already wraps the call.
+- Signing, store accounts, paid CI minutes and devices are the owner's
+  ([owner.md](owner.md)). Prepare everything up to that line and stop.
+- VR is never required (RULES.md rule 6): the headset packages stay optional features.
+
+## PLT-1 macOS
+
+- Status (PLT-1): open
+- Tier: Opus. Size: M. Wave: 3.
+- Needs: owner's review for any new `unsafe`; an owner decision on CI cost if the
+  repository's plan charges for macOS runners.
+- Decisions: 0585, 0586.
+- Touches: `crates/marionette-host/src/child.rs`, `crates/marionette-host/src/machine.rs`,
+  `.github/workflows/ci.yml`, the package crate.
+
+**Today.** ENVIRONMENT.md says macOS "is not a target but may work". The host crate has
+Linux and Windows code for child processes and machine queries and a fallback for anything
+else, so the crash rules (no orphaned children) are not met there. No CI job, no package
+target, never run.
+
+**Build.** Child process groups and machine queries for macOS; a CI job that builds, tests
+and runs the fast stability suite on the Metal backend; a package target that produces an
+application bundle for Apple silicon (and Intel if cheap); the first-five-minutes commands
+of START-HERE.md verified there. Signing and notarising are SHP-4.
+
+**Done when.** The CI job is green including GPU tests; the drift hash and proof hashes
+equal the other platforms'; a packaged proof game starts in the CI runner's smoke test;
+ENVIRONMENT.md and PACKAGING.md list the platform; what was never seen on a real screen is
+in UNVERIFIED.md.
+
+## PLT-2 The web
+
+- Status (PLT-2): open
+- Tier: Opus. Size: L (three stages, each its own pull request). Wave: 3.
+- Needs: AST-12 (file layer and packs); TLS-12 (determinism matrix).
+- Decisions: 0587, 0588, 0589, 0590.
+- Touches: most runtime crates through cargo features; a new package target.
+
+**Why.** A game that runs from a link reaches people no installer does, and an agent can
+hand a person something to play at once.
+
+**Build.**
+1. Spike (decision 0587, small): how scripts run in a browser. Either the script engine
+   compiled to WebAssembly with the rest, or the browser's own engine under the same
+   sandbox with math from `libm`. The test that decides: the scripted example and two proof
+   games reach hashes equal to native.
+2. Stage one: the simulation headless in WebAssembly (core, physics, scripts, jobs through
+   the browser's WebAssembly), files from memory, proven by hash equality in a headless
+   browser in CI.
+3. Stage two: drawing through WebGPU, input, audio, saves in browser storage, a loading
+   page; no threads unless the page headers allow them, with a single-thread fallback.
+4. Stage three: `package_build` target `web` (a folder to upload) and a note on hosting.
+
+**Done when.** Each stage's hashes equal native in CI; a proof game is playable from a
+static folder; the download size and start time are recorded; limits (no ray tracing, no
+child processes, storage caps) are documented.
+
+## PLT-3 Android phones, tablets and standalone headsets
+
+- Status (PLT-3): open
+- Tier: Opus. Size: L. Wave: 3.
+- Needs: AST-12, INP-2 touch follow-up, owner's review (the platform glue is foreign
+  calls), an owner device session.
+- Decisions: 0591, 0592, 0593.
+- Touches: window and GPU set-up, audio device, packaging, a build recipe.
+
+**Build.** The activity lifecycle (pause, resume, surface loss without losing the
+session); touch as recorded inputs with tap, drag and pinch helpers; textures in the
+formats phones use; a package target producing an installable file from the pack format;
+quality presets for phone GPUs. Standalone headsets reuse this with the OpenXR path (XR-4).
+
+**Done when.** An emulator job in CI starts a proof game and matches hashes; a real device
+run is an owner session; frame budgets for one named device class are recorded.
+
+## PLT-4 Devices the engine already targets
+
+- Status (PLT-4): open
+- Tier: Sonnet. Size: S. Wave: 1.
+- Needs: owner sessions for the devices.
+- Decisions: 0594.
+- Touches: PACKAGING.md, `docs/ai/proofs/` (the packaging proof file), check scripts.
+
+**Today.** Packages for Windows, Linux, a handheld PC and an ARM64 headset computer are
+built in CI (decision 0140); none has run on the real device.
+
+**Build.** A check list and a single command per device that runs a packaged proof game,
+its scenario test and a short stability run and writes one report file a person can send
+back; fix what the reports show.
+
+**Done when.** The command exists and is tested on CI machines; reports from the owner's
+devices are recorded as proofs and the UNVERIFIED lines are narrowed.
+
+## PLT-5 Seams for closed platforms
+
+- Status (PLT-5): open
+- Tier: Sonnet. Size: S. Wave: 3.
+- Needs: none.
+- Decisions: 0595.
+- Touches: one new doc page in the AI docs folder.
+
+**Build.** Console development kits are under agreements that keep their code out of an
+open repository, so console ports are not planned here. Document what a port would replace
+(window, GPU set-up, audio device, pads, files, saves, platform services, packaging) and
+check that each is reachable without forking a crate.
+
+**Done when.** The page lists each seam with its file and trait or function, and a test
+build replaces one seam (the audio device) from outside the workspace.
+
+## XR-1 A worn headset
+
+Not a package: an owner session (see [owner.md](owner.md)). UNVERIFIED.md says headset
+support has only run against a simulated headset. Everything below stays "slice" in
+STATUS.md until that session.
+
+## XR-2 Headset frame cost
+
+- Status (XR-2): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: owner's review (changes inside the reviewed OpenXR files), XR-1 for the proof.
+- Decisions: 0600, 0601.
+- Touches: `crates/marionette-openxr/src/lib.rs`, `crates/marionette-openxr/src/gpu.rs`,
+  `crates/marionette-render/src/renderer/multiview.rs`.
+
+**Today.** The renderer can draw both eyes in one pass (decision 0285) and has fixed
+foveation (decision 0082); the headset path does not use the single pass yet, submits no
+depth, and cannot follow the eyes.
+
+**Build.** Both eyes in one pass into the runtime's image array; a depth layer for better
+reprojection; the runtime's foveation where offered and eye-tracked foveation where the
+device reports gaze; automatic resolution to hold the headset's rate (with FRM-8).
+
+**Done when.** The simulated headset job shows fewer passes and draw calls for the same
+images; a worn-headset run records frame times before and after; each feature falls back
+cleanly when the runtime lacks it.
+
+## XR-3 Hands, touch and mixed reality
+
+- Status (XR-3): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: UI-3 (touchable widgets), ANI-4 for arms; XR-1 for proof.
+- Decisions: 0602, 0603.
+- Touches: `crates/marionette-xr/src/systems.rs`, `crates/marionette-openxr/src/controls.rs`.
+
+**Build.** Tracked hand joints as poses; poking world UI with a finger; two-handed grab;
+climbing; richer haptic patterns; a passthrough background where the runtime offers one;
+recentring and seated or standing modes as player settings.
+
+**Done when.** Each interaction has a scripted-pose test in the simulated headset; the
+skill `marionette-make-vr` covers them; worn checks are listed for an owner session.
+
+## XR-4 Standalone headsets
+
+- Status (XR-4): open
+- Tier: Opus. Size: M. Wave: 3.
+- Needs: PLT-3, XR-2.
+- Decisions: 0604.
+- Touches: the Android package target, the OpenXR loader path.
+
+**Build.** The Android build with the mobile OpenXR loader, the store's required manifest
+entries, and a quality preset that holds the device's frame rate.
+
+**Done when.** The build installs and starts in an owner session; frame times recorded.
+
+**Later, not planned now.** Phones from the other major vendor (needs its computers and
+account), Windows on ARM (expected to work after PLT-1's host work; check when a machine
+exists).
