@@ -39,11 +39,15 @@ five sections here, then one area page: its "Area rules" and its own package. No
    - `- Unchecked (ID): ...`: what was not checked, when there is something.
    Keep them under 800 bytes together; detail belongs in the pull request. Add nothing to
    the shared lists ("Shared files" below).
-8. Merge when CI passes (RULES.md rule 3). The full suite and the package jobs then run on
-   main. One run can cover several merges, and a run shown as cancelled was replaced by a
-   later one: leave it. Read the first run that finishes with your merge in it. A failure
-   the run before did not have, in what you changed, is yours: fixing it comes before
-   anything else. Any other failure goes in your report with the name of the failing job.
+8. Merge when CI passes (RULES.md rule 3), after one last check. CI saw your branch with
+   main as it was at your last push, and a merge without conflicts can still break what is
+   checked over the whole repository (generated pages, promised names, size budgets). So
+   try the merge on your machine first: skill `engine-finish-change`, "Right before
+   merging". The full suite and the package jobs then run on main. One run can cover
+   several merges, and a run shown as cancelled was replaced by a later one: leave it.
+   Read the first run that finishes with your merge in it. A failure the run before did
+   not have, in what you changed, is yours: fixing it comes before anything else. Any
+   other failure goes in your report with the name of the failing job.
 9. Report in under ten plain lines: what a game can do now, and what is still unchecked.
 
 ## Rules every package follows
@@ -98,6 +102,11 @@ Runners are shared too. A push to a pull request starts four jobs of 11 to 15 mi
 cancels those of the push before it, so push when there is something to check, not after
 every edit. A failed `CI gate` on a commit that is no longer your newest is that cancelled
 run, not a fault.
+
+Main is shared as well. When your check fails in a test you did not touch, look at main
+before you look for a cause: the newest CI runs there and the open pull requests. If main
+fails the same test, the thread that step 8 names is fixing it. Do not fix it a second
+time in your pull request: say so in your report, and merge main once its fix has landed.
 
 ## Tiers and when to stop
 
