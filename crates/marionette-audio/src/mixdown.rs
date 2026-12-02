@@ -62,7 +62,7 @@ impl MemoryBackend {
         self.scratch.resize(frames * 2, 0.0);
         renderer.on_start_processing();
         renderer.process(&mut self.scratch, 2);
-        out.extend(self.scratch.chunks_exact(2).map(|c| [c[0], c[1]]));
+        out.extend_from_slice(self.scratch.as_chunks::<2>().0);
         Ok(())
     }
 }
