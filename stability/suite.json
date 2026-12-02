@@ -116,6 +116,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "prefab-spawning",
+      "description": "A script spawns prefab copies from the scene's PrefabSet and removes whole copies (decision 0346), for the long run.",
+      "kind": "sim",
+      "scene": "examples/prefab-spawner.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "render-3d",
       "description": "3D rendering: PBR models, lights, offscreen frame every tick.",
       "kind": "render",
