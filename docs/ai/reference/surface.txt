@@ -27,6 +27,7 @@ cli edit --frames?: value
 cli edit --mute?: switch
 cli edit --seed?: value
 cli edit --size?: value
+cli edit --watch?: switch
 cli edit <scene>: value
 cli edit: command
 cli generate approve --all?: switch
@@ -96,6 +97,7 @@ cli run --seed?: value
 cli run --size?: value
 cli run --ticks?: value
 cli run --title?: value
+cli run --watch?: switch
 cli run <scene>: value
 cli run: command
 cli scene fmt --check?: switch
@@ -466,6 +468,7 @@ component XrRig: fields
 component XrTracked.rig: integer
 component XrTracked.source: "Head" | "LeftGrip" | "RightGrip" | "LeftAim" | "RightAim"
 component XrTracked: fields
+error agent.asset_reload
 error agent.bad_input
 error agent.bad_name
 error agent.duplicate
@@ -759,6 +762,18 @@ op asset_search out.found_in: string | null
 op asset_search out.query: string
 op asset_search out.steps: array of Step
 op asset_search: read-only
+op assets_reload in.paths?: array of string
+op assets_reload in.session: string
+op assets_reload out.capped: boolean
+op assets_reload out.failed: array of any
+op assets_reload out.failed_count: integer
+op assets_reload out.ms: number
+op assets_reload out.reloaded: array of string
+op assets_reload out.reloaded_count: integer
+op assets_reload out.session: string
+op assets_reload out.state_hash: string
+op assets_reload out.tick: integer
+op assets_reload: mutating
 op audio_mix in.input?: string | null
 op audio_mix in.limit?: integer | null
 op audio_mix in.scene?: string | null
