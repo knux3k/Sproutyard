@@ -382,6 +382,19 @@
       "tick_budget_ms": 4.0
     },
     {
+      "name": "agent-asset-reload",
+      "description": "Editing assets while a game runs: a live session reloads its texture and model (with a triangle-mesh collider) after every step; memory must stay flat (decision 0540).",
+      "kind": "agent",
+      "scene": "examples/hot-reload.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 4.0,
+      "reload_assets": [
+        "assets/gem.glb",
+        "assets/panel.png"
+      ]
+    },
+    {
       "name": "proof-crystal-ward",
       "description": "Proof game 4 (top-down 3D: waves of spawned enemies, projectiles, messages): played with random input, headless.",
       "kind": "sim",

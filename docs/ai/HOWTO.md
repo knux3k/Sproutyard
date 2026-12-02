@@ -184,6 +184,7 @@ Rules: `docs/ai/MEMORY-AND-CRASHES.md`.
    `tsc --noEmit --strict --target es2023 --lib es2023 --module esnext marionette.d.ts <name>.ts`.
 5. In a live session, `script_reload` swaps in the edited file; load errors come back as
    `script.*` diagnostics with line and column, runtime throws as `script_error` events.
+   Changed images, models, sounds, fonts and shaders reload with `assets_reload`.
 6. Add a test that runs the scene twice with the same seed and compares the state hash.
 ## Add a job (hot loop in TypeScript)
 

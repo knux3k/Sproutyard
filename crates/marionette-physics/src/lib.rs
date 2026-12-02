@@ -206,6 +206,32 @@ impl Module for PhysicsModule {
         Ok(())
     }
 
+    /// Colliders built from changed model files take the new shape (decision 0540).
+    fn reload_assets(
+        &self,
+        world: &mut World,
+        changed: &marionette_core::reload::AssetChanges,
+    ) -> Result<()> {
+        let Some(mut physics) = world.remove_resource::<Physics>() else {
+            return Ok(());
+        };
+        let dir = world
+            .get_resource::<SceneDir>()
+            .map(|d| d.0.clone())
+            .unwrap_or_default();
+        let ids = scene_ids(world);
+        let errors = match &mut physics {
+            Physics::D3(s) => dims::d3::reshape(s, world, &ids, &dir, changed),
+            Physics::D2(s) => dims::d2::reshape(s, world, &ids, &dir, changed),
+        };
+        world.insert_resource(physics);
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(Errors(errors))
+        }
+    }
+
     fn save(&self, world: &World) -> Option<Vec<u8>> {
         let p = world.get_resource::<Physics>()?;
         // The world first, then joints and game bodies: a snapshot from before they existed

@@ -42,3 +42,11 @@ Run it with `"dry_run": true` first and read `refused` and `skipped`.
 Only CC0 assets with proof: made for the project (`pool_add` with origin `made`) or from a
 known CC0 library. Run `pool_add` with `"dry_run": true` first, then `pool_verify`.
 Generated assets are refused unless a person wrote a CC0 dedication; never write one.
+
+## Changing a file while the game runs
+
+In a live session, `assets_reload` with `session` re-reads every asset file under the scene
+folder that changed on disk (or the `paths` given) and replaces it everywhere: GPU copies,
+colliders built from a model, rigs, fonts, action maps, `.wgsl` shaders. World state is
+kept. A file that fails is listed in `failed` and its old version stays in use. In a window:
+`marionette run <scene> --watch` or `marionette edit <scene> --watch`.

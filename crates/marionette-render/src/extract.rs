@@ -71,6 +71,9 @@ pub struct FrameData {
     pub time_f64: f64,
     /// Particle emitters, sorted by entity id (decision 0282).
     pub particles: Vec<ParticleDraw>,
+    /// The world's last asset reload (decision 0540): the renderer replaces its copies of
+    /// these files the first frame it sees a new generation.
+    pub asset_reloads: Option<marionette_core::reload::AssetReloads>,
 }
 
 /// One particle emitter and where it is.
@@ -293,7 +296,13 @@ pub fn extract(world: &bevy_ecs::world::World) -> FrameData {
 /// depend on storage layout.
 pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
     use marionette_core::ui::{UiClip, UiImage, UiNode, UiOnCanvas, UiRect, UiText};
-    let mut frame = FrameData::default();
+    // The world's last asset reload batch (decision 0540), for the renderer to follow.
+    let mut frame = FrameData {
+        asset_reloads: world
+            .get_resource::<marionette_core::reload::AssetReloads>()
+            .cloned(),
+        ..FrameData::default()
+    };
     if let Some(a) = world.get_resource::<AmbientLight>() {
         frame.ambient = Vec3::new(a.color.r, a.color.g, a.color.b) * a.intensity;
     }
