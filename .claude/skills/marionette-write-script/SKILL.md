@@ -46,6 +46,9 @@ lists the `changed` files and the scripts they `reached`.
 - Resources: `engine.resource(n)` reads, `engine.setResource(n, v)` writes (change scene
   with `SceneChange`, quit with `WindowControl`). Another entity's `state` is read-only.
 - Time is `engine.dt` and `engine.tick`. No wall clock.
+- Pause: set `paused` of the scene's `TimeControl` resource (keep its other fields).
+  From the next tick only scripts on `WhilePaused` entities (the menu) run; `scale: 0.5` is
+  half speed. Example: `examples/scripts/time-menu.ts`.
 - Random numbers come from `engine.rand()`. `Math.random` does not exist.
 - Input is actions: `engine.action(name)`, `engine.pressed(name)`, `engine.justPressed(name)`.
 - Timers: `engine.after(seconds, fn, arg)`, `engine.every(...)`, `engine.cancel(...)`; `fn` is
@@ -57,8 +60,8 @@ lists the `changed` files and the scripts they `reached`.
 - Tags and children: `engine.tagged("enemy")` and `e.hasTag("enemy")` read the `Tags`
   component; `e.parent` and `e.children` follow `ChildOf`. `engine.destroy(e)` removes `e`'s
   children too, each after its own `onDestroy`.
-- `sin`, `cos`, `pow` are the same on every machine here; iteration order of plain objects
-  must still never decide game state.
+- `sin`, `cos`, `pow` are the same on every machine; object iteration order must never
+  decide game state.
 - A loop over thousands of items every tick belongs in a job (skill `marionette-write-job`).
 
 ## Loop

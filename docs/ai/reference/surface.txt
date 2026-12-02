@@ -446,6 +446,7 @@ component Velocity.x: number
 component Velocity.y: number
 component Velocity.z: number
 component Velocity: fields
+component WhilePaused: fields
 component XrCharacter.body: integer
 component XrCharacter.follow_head: boolean
 component XrCharacter: fields
@@ -2126,6 +2127,10 @@ resource SpawnIds.next: integer
 resource SpawnIds: fields
 resource TextureCompression.normal_maps: boolean
 resource TextureCompression: fields
+resource TimeControl.paused: boolean
+resource TimeControl.paused_ticks: integer
+resource TimeControl.scale: number
+resource TimeControl: fields
 resource ToneMapping.exposure: number
 resource ToneMapping: fields
 resource UiFontDefault.font: string

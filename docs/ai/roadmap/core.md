@@ -20,7 +20,9 @@ your package only. Decision numbers for this area: 0340 to 0359 (spare: 0355 to 
 
 ## CORE-1 Time control: pause, slow motion, fast forward
 
-- Status (CORE-1): open
+- Status (CORE-1): done 2026-12-02, PR 156, level usable, OWN-4 pending
+- Proof (CORE-1): `cargo test -p marionette-cli --test time_control` (100 paused ticks, timers, equal to an unpaused run, save while paused, `net_simulate`); `time::tests` (scale 0.5 runs half the ticks); stability mode `time-control`; fmt, clippy, full `cargo test`, drift hash unchanged; Linux cloud container, no GPU.
+- Unchecked (CORE-1): scale in a real window and headset (OWN-4); animation and particles on `WhilePaused` entities, world UI panels and XR hand tracking stay frozen while paused (0340); sounds wait for AUD-2's pause part.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: nothing for the engine part; the script example needs SCR-1 (`engine.setResource`).
   Unlocks: UI-6, SHP-1, A11Y-3, TLS-6.

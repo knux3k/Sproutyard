@@ -139,6 +139,7 @@ pub(crate) type TurnData = (
     Option<&'static crate::ScriptTimers>,
     Option<&'static crate::ScriptInit>,
     Has<marionette_core::active::Off>,
+    Has<marionette_core::time::WhilePaused>,
 );
 
 /// What an `onDestroy` round reads from each marked entity.

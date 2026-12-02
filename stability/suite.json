@@ -134,6 +134,16 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "time-control",
+      "description": "Pause, menu scripts that run while paused and resume, from seeded random presses of the pause key: a falling body, game and menu timers (decision 0340).",
+      "kind": "sim",
+      "scene": "examples/time-control.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "render-3d",
       "description": "3D rendering: PBR models, lights, offscreen frame every tick.",
       "kind": "render",

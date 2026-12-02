@@ -283,7 +283,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Time.frameCount` | `engine.tick` | script |  |
 | `Time.realtimeSinceStartup` | `engine.tick * engine.dt` | hazard | Wall-clock time breaks determinism; use simulated time. |
 | `Time.time` | `engine.tick * engine.dt` | script |  |
-| `Time.timeScale` |  | gap | No time scale yet: CORE-1. Until then keep a `paused` flag in self.state. |
+| `Time.timeScale` | `engine.setResource` | script | `TimeControl` resource: `paused` for timeScale 0 (scripts on `WhilePaused` entities keep running), `scale` 0.05 to 8 for slow motion; `dt` never changes. |
 | `Time.unscaledTime` | `engine.tick * engine.dt` | hazard | Wall clock; use simulated time. |
 | `Tooltip` |  | ready | Keep as a comment. |
 | `TryGetComponent` | `self.has("<Component>") then self.get` | script |  |
@@ -695,7 +695,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `UGameplayStatics.PlaySound2D` | `AudioSource trigger` | rewrite | Sounds are triggered by data; any sound from a script: AUD-3. |
 | `UGameplayStatics.PlaySoundAtLocation` | `AudioSource trigger` | rewrite | Sounds are triggered by data; any sound from a script: AUD-3. |
 | `UGameplayStatics.SaveGameToSlot` | `save_write, SaveFormat` | rewrite | The save operations write the whole world to a slot (crash-safe, with a backup); game values live in `self.state`. A script cannot trigger one yet. |
-| `UGameplayStatics.SetGlobalTimeDilation` |  | gap | No time scale yet: CORE-1. |
+| `UGameplayStatics.SetGlobalTimeDilation` | `engine.setResource` | script | `TimeControl.scale` (0.05 to 8) sets ticks per real second; `paused` stops play while `WhilePaused` scripts run; `dt` never changes. |
 | `UGameplayStatics.SpawnEmitterAtLocation` | `engine.spawn({ ParticleEmitter, Transform }), engine.destroy` | rewrite | Spawn an entity with a `ParticleEmitter` and remove it after the lifetime with `engine.destroy(e, seconds)`. |
 | `UInputAction` | `an action name` | ready |  |
 | `UInputMappingContext` | `the action map file` | ready |  |

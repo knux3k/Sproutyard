@@ -143,6 +143,10 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_resource::<ui::ScreenUiCutoff>();
     registry.register_resource::<ui::ScreenUiScale>();
     registry.register_resource::<crate::module::SceneChange>();
+    // Time control (decision 0340): pause, slow motion, fast forward.
+    registry.register_resource::<crate::time::TimeControl>();
+    registry.set_check("TimeControl", crate::time::check);
+    registry.register_component::<crate::time::WhilePaused>();
     // Prefabs (decisions 0345 to 0347) and the ids of entities spawned while a game runs.
     registry.register_component::<crate::prefab::PrefabLink>();
     registry.register_resource::<crate::prefab::PrefabSet>();
@@ -157,7 +161,9 @@ pub fn add_builtin_systems(schedule: &mut Schedule) {
     use crate::hierarchy::place;
     schedule.add_systems(place.after(Stage::Logic).before(Stage::Physics));
     schedule.add_systems(place.after(Stage::Physics).before(Stage::Effects));
-    schedule.add_systems(advance_clock.in_set(Stage::End));
+    // Time control (decision 0340): a paused tick is counted before the clock advances.
+    schedule.add_systems((crate::time::count, advance_clock).chain().in_set(Stage::End));
+    crate::time::add_systems(schedule);
     // Inactive entities (decision 0342): `Off` follows `Inactive` at the tick's start and
     // after scripts.
     crate::active::add_systems(schedule);

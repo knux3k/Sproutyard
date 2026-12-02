@@ -1173,8 +1173,9 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
     h.set(
         "tick",
         Function::new(ctx.clone(), move |ctx: Ctx<'_>| {
-            in_world(&ctx, &b, |w, _| {
-                w.get_resource::<SimClock>().map_or(0, |c| c.tick) as f64
+            // Game time, or the tick counter on a `WhilePaused` entity (decision 0340).
+            in_world(&ctx, &b, |w, br| {
+                marionette_core::time::script_tick(w, br.ids.get(&br.current).copied()) as f64
             })
         })?,
     )?;
@@ -1344,7 +1345,8 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                             format!("script.no_entity: entity {id} does not exist"),
                         ));
                     };
-                    let now = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+                    // `DestroyAt` counts game time (decision 0340).
+                    let now = marionette_core::time::game_tick(world);
                     let at = now + after_ticks.max(0.0) as u64;
                     // The earliest removal wins (Unity's Destroy behaves the same way).
                     let at = world.get::<DestroyAt>(e).map_or(at, |d| d.tick.min(at));
@@ -2055,11 +2057,18 @@ fn contacts(
     tick: u64,
 ) -> BTreeMap<u64, Contacts> {
     let mut out: BTreeMap<u64, Contacts> = BTreeMap::new();
-    if tick == 0 {
+    // The previous game tick: the one before, unless ticks were paused since (decision
+    // 0340). While paused nothing is delivered: no turn would take it.
+    let previous = match world.get_resource::<marionette_core::time::TickPause>() {
+        Some(p) if p.paused => return out,
+        Some(p) => p.last_run.or(tick.checked_sub(1)),
+        None => tick.checked_sub(1),
+    };
+    let Some(previous) = previous else {
         return out;
-    }
+    };
     let mut events = Vec::new();
-    for ev in world.resource::<EventLog>().of_tick(tick - 1) {
+    for ev in world.resource::<EventLog>().of_tick(previous) {
         let enter = match ev.kind.as_str() {
             "collision_started" => true,
             "collision_stopped" => false,
@@ -2190,7 +2199,12 @@ fn run_scripts(world: &mut World) {
         switch::hooks(world, host, tick);
         turns(world, host, tick);
     }
-    destroy_marked(world, host.as_mut(), tick);
+    destroy_marked(
+        world,
+        host.as_mut(),
+        tick,
+        marionette_core::time::game_tick(world),
+    );
     if let Some(mut host) = host.take() {
         host.load_new(world, tick);
         world.insert_resource(host);
@@ -2292,6 +2306,7 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
     // Physics runs after scripts, so contacts reported last tick are delivered now. A
     // contact involving a sensor collider goes to the trigger hooks instead (Unity's split).
     let mut contacts = contacts(world, &stage.index.ids, registry, tick);
+    let paused = marionette_core::time::paused_now(world);
     ctx.with(|ctx| {
         // Both exist from `build` on; scripts cannot run without them.
         let (Ok(run), Ok(modules), Ok(empty)) = (
@@ -2303,9 +2318,10 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
         };
         let q = stage.turns.get(world);
         let mut work: Vec<Turn<'_, '_>> = Vec::with_capacity(q.iter(world).count());
-        for (pos, (e, id, s, state, timers, init, off)) in q.iter(world).enumerate() {
+        for (pos, (e, id, s, state, timers, init, off, menu)) in q.iter(world).enumerate() {
             // Off entities get no turn (decision 0342); their timers wait (see `switch`).
-            if off {
+            // While paused only `WhilePaused` entities do (decision 0340).
+            if off || (paused && !menu) {
                 continue;
             }
             // Scripts that failed to load are skipped (reported once when they failed).
@@ -2382,7 +2398,7 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
 /// Removes entities whose [`DestroyAt`] tick has come, in id order, calling `onDestroy`
 /// first. An `onDestroy` may mark more entities; they go in the next round, up to
 /// [`MAX_DESTROY_ROUNDS`] rounds per tick.
-fn destroy_marked(world: &mut World, mut host: Option<&mut ScriptHost>, tick: u64) {
+fn destroy_marked(world: &mut World, mut host: Option<&mut ScriptHost>, tick: u64, game: u64) {
     // A world without scripts has no host to keep the query in; it makes one per tick.
     let mut own = cost::Kept::<cost::DestroyData>::default();
     for _ in 0..MAX_DESTROY_ROUNDS {
@@ -2393,7 +2409,7 @@ fn destroy_marked(world: &mut World, mut host: Option<&mut ScriptHost>, tick: u6
         let mut due: Vec<_> = q
             .iter(world)
             .enumerate()
-            .filter(|(_, (_, _, d, _, _))| d.tick <= tick)
+            .filter(|(_, (_, _, d, _, _))| d.tick <= game)
             .map(|(pos, (e, id, _, s, _))| (id.0, pos, e, s.map(|s| s.path.as_str())))
             .collect();
         if due.is_empty() {
