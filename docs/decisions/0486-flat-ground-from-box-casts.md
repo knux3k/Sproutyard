@@ -12,11 +12,12 @@ collider at all.
 
 ## Decision
 
-- **A `BoxCaster` resource in core** (beside `RayCaster`): a box sweep, or with distance 0 an
-  overlap test, against scene colliders (game bodies left out), plus whether physics runs in
-  2D. The physics module inserts it when the scene has physics. It uses Rapier's
-  `cast_shape` and `intersect_shape` under `enhanced-determinism`; results come back in cell
-  order from `Jobs::map_chunks_heavy`, so a bake is the same on every thread count.
+- **Probes go through core's shape queries** (`ShapeCastQuery`, `OverlapQuery`, which the
+  physics module offers for scripts; scene colliders only, game bodies left out), plus a small
+  core resource `PhysicsPlane { two_d }` that physics sets while the scene has physics. They
+  use Rapier's `cast_shape` and `intersect_shape` under `enhanced-determinism`; results come
+  back in cell order from `Jobs::map_chunks_heavy`, so a bake is the same on every thread
+  count.
 - **3D cells**: a thin box of the cell's footprint (0.98 of the cell) falls from the top of the
   area's box. The first collider it meets is the ground (no hit: ground at the entity's
   height, as round worlds do; starting inside something: blocked); the hit normal is checked

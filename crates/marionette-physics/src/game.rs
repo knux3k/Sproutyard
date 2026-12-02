@@ -264,3 +264,94 @@ pub fn raycast_first(
     dispatch!(world, ray_hits(origin, direction, max_distance, options, false))
         .and_then(|v| v.into_iter().next())
 }
+
+// Script query hooks (decision 0360): the same queries with core's plain types, so scripts
+// never depend on this crate. Game bodies belong to Rust game modules and are left out.
+
+fn script_shape(shape: marionette_core::module::QueryShape) -> ColliderShape {
+    use marionette_core::module::QueryShape as Q;
+    match shape {
+        Q::Ball { radius } => ColliderShape::Ball { radius },
+        Q::Cuboid { half_extents: h } => ColliderShape::Cuboid {
+            half_extents: marionette_core::spatial::Vec3::new(h[0], h[1], h[2]),
+        },
+        Q::Capsule { half_height, radius } => ColliderShape::Capsule { half_height, radius },
+        Q::Cylinder { half_height, radius } => ColliderShape::Cylinder { half_height, radius },
+    }
+}
+
+fn script_options(f: marionette_core::module::QueryFilter) -> QueryOptions {
+    QueryOptions {
+        exclude: f.exclude.map(Target::Entity),
+        skip_sensors: f.skip_sensors,
+        skip_bodies: true,
+        layers: f.layers,
+    }
+}
+
+fn entity_hit(h: Hit) -> Option<marionette_core::module::RayHit> {
+    let Target::Entity(entity) = h.target else {
+        return None;
+    };
+    Some(marionette_core::module::RayHit {
+        entity,
+        distance: h.distance,
+        point: h.point,
+        normal: h.normal,
+    })
+}
+
+pub(crate) fn script_overlap(
+    world: &World,
+    shape: marionette_core::module::QueryShape,
+    pose: marionette_core::module::Pose,
+    filter: marionette_core::module::QueryFilter,
+) -> Result<Vec<u64>, String> {
+    let found = overlap(
+        world,
+        &script_shape(shape),
+        pose.position,
+        pose.rotation,
+        script_options(filter),
+    )?;
+    Ok(found
+        .into_iter()
+        .filter_map(|t| match t {
+            Target::Entity(e) => Some(e),
+            Target::Body(_) => None,
+        })
+        .collect())
+}
+
+pub(crate) fn script_shape_cast(
+    world: &World,
+    shape: marionette_core::module::QueryShape,
+    pose: marionette_core::module::Pose,
+    direction: [f32; 3],
+    max_distance: f32,
+    filter: marionette_core::module::QueryFilter,
+) -> Result<Option<marionette_core::module::RayHit>, String> {
+    let hit = shape_cast(
+        world,
+        &script_shape(shape),
+        pose.position,
+        pose.rotation,
+        direction,
+        max_distance,
+        script_options(filter),
+    )?;
+    Ok(hit.and_then(entity_hit))
+}
+
+pub(crate) fn script_ray_all(
+    world: &World,
+    origin: [f32; 3],
+    direction: [f32; 3],
+    max_distance: f32,
+    filter: marionette_core::module::QueryFilter,
+) -> Vec<marionette_core::module::RayHit> {
+    raycast_all(world, origin, direction, max_distance, script_options(filter))
+        .into_iter()
+        .filter_map(entity_hit)
+        .collect()
+}

@@ -23,7 +23,9 @@ your package only. Decision numbers: PHY 0470 to 0484 (spare 0479 to 0484); NAV 
 
 ## PHY-1 Characters: moving platforms, steps and slopes
 
-- Status (PHY-1): open
+- Status (PHY-1): done 2026-12-02, PR 125, level usable
+- Proof (PHY-1): `cargo test -p marionette-physics --test moving_platforms` (lift, ferry, turntable, dead stop, 2D, round world: rider within 1 cm over 600 ticks; jump arc with and without kept velocity; 0.3 m step climbs 0.25, refuses 0.4); `--test moving_platforms` in marionette-cli runs `examples/moving-platforms.test.json` (script-moved platforms, no `slipped` event, hash pinned). Drift hash and proof games unchanged. Cloud Linux, 4 cores.
+- Unchecked (PHY-1): Windows hash of the new scene (CI); played by hand; dynamic ground turning a rider.
 - Tier: Opus. Size: M. Wave: 0.
 - Needs: none. Unlocks: AI-6 platformer templates, WLD-2 examples.
 - Decisions: 0470, 0471.

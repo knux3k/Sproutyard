@@ -1,7 +1,9 @@
 name: Stability soak
 
-# Long stability runs (decision 0031, docs/ai/STABILITY.md): every mode for its long_ticks,
-# several seeds. Nightly with a new first seed each run (the run number), or on demand.
+# Long stability runs (decisions 0031 and 0630, docs/ai/STABILITY.md): every mode for its
+# long_ticks, several seeds. The modes are cut into shards that run side by side, each sized
+# to end in under an hour; what a shard cannot start in time is rotated out and comes first
+# on a later night. Nightly with a new first seed each run (the run number), or on demand.
 
 on:
   schedule:
@@ -17,19 +19,31 @@ on:
       mode:
         description: Only this mode (empty = all)
         default: ""
+      plant_fault:
+        description: Dry run of the alarm. Plants a panic in one mode, so the run must turn red; the issue text is printed, no issue is made.
+        type: boolean
+        default: false
 
 env:
   CARGO_TERM_COLOR: always
+  # Shards per system and the minutes each may start new runs. The job limit leaves room for
+  # the run in progress when the limit is reached. Keep SHARDS equal to the matrix below.
+  SHARDS: 6
+  TIME_LIMIT_MIN: 50
+
+permissions:
+  contents: read
 
 jobs:
   soak:
-    name: soak ${{ matrix.os }}
+    name: soak ${{ matrix.os }} ${{ matrix.shard }}/6
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        shard: [1, 2, 3, 4, 5, 6]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -39,24 +53,91 @@ jobs:
       - name: System libraries on Linux
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev mesa-vulkan-drivers
-      - name: Stability suite (long)
+      - name: Stability suite (long, one shard)
         shell: bash
         run: |
-          args=(stability --long --out target/stability --seeds "${SEEDS:-3}" --seed "${SEED:-$GITHUB_RUN_NUMBER}")
+          args=(stability --long --out target/stability --seeds "${SEEDS:-3}" --seed "${SEED:-$GITHUB_RUN_NUMBER}"
+                --shard "${{ matrix.shard }}/$SHARDS" --time-limit-min "$TIME_LIMIT_MIN" --rotate "$GITHUB_RUN_NUMBER")
           if [ -n "$MODE" ]; then args+=(--mode "$MODE"); fi
+          if [ "$PLANT" = "true" ] && [ "${{ matrix.shard }}" = "1" ]; then
+            args+=(--inject '{"panic_at": 50}')
+          fi
           cargo run --release --locked -q -p marionette-cli -- "${args[@]}"
         env:
           SEEDS: ${{ github.event.inputs.seeds }}
           SEED: ${{ github.event.inputs.seed }}
           MODE: ${{ github.event.inputs.mode }}
+          PLANT: ${{ github.event.inputs.plant_fault }}
           MARIONETTE_BUDGET_SCALE: "2"
           MARIONETTE_REQUIRE_GPU: "1"
           WGPU_BACKEND: ${{ runner.os == 'Windows' && 'dx12' || 'vulkan' }}
           WGPU_ADAPTER_NAME: ${{ runner.os == 'Windows' && 'basic render' || '' }}
       - name: Keep the stability reports
+        # Also after a cancel: report.json is rewritten after every run.
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: stability-long-${{ matrix.os }}
+          name: stability-long-${{ matrix.os }}-${{ matrix.shard }}
           path: target/stability
           if-no-files-found: ignore
+
+  join:
+    name: join the soak shards
+    needs: soak
+    # Runs after a failed or cancelled shard too: that is what it is for.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: stability-long-*
+          path: reports
+      - name: Join the reports
+        id: join
+        shell: bash
+        run: |
+          set +e
+          cargo run --release --locked -q -p marionette-cli -- stability-join --in reports \
+            --expect $((SHARDS * 2)) --summary summary.md --issue issue.md \
+            --title "nightly soak (run $GITHUB_RUN_NUMBER)"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+      - name: Show the summary
+        shell: bash
+        run: |
+          if [ -f summary.md ]; then cat summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Update the nightly issue
+        # A dry run (plant_fault) prints the issue text and makes no issue.
+        if: steps.join.outputs.code != '0' && github.event.inputs.plant_fault != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create nightly --color B60205 --description "Nightly soak is red" 2>/dev/null || true
+          title="Nightly soak is red"
+          number=$(gh issue list --label nightly --state open --json number --jq '.[0].number')
+          body="$(cat issue.md)
+
+          Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body "$body"
+            gh issue comment "$number" --body "Still red on run $GITHUB_RUN_NUMBER: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          else
+            gh issue create --title "$title" --label nightly --body "$body"
+          fi
+      - name: Print the issue text of a dry run
+        if: steps.join.outputs.code != '0' && github.event.inputs.plant_fault == 'true'
+        run: cat issue.md
+      - name: Turn the run red
+        if: steps.join.outputs.code != '0' && github.event.inputs.plant_fault != 'true'
+        run: exit 1

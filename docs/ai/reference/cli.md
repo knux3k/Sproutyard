@@ -8,25 +8,26 @@ Marionette game engine CLI
 Usage: marionette [OPTIONS] <COMMAND>
 
 Commands:
-  schema       Print the JSON Schema of the scene format and every component and resource
-  validate     Check a scene file against the schema
-  run          Simulate a scene. With --headless, run N ticks and print a hash of the final state; otherwise open a window (closes after --ticks if given, or on Escape)
-  edit         Open the scene editor window: fly around (right mouse + WASD), click things to inspect them, play, pause and step, and move, copy or delete entities (written through the edit operations, with undo). Keys are listed in the window's bottom bar
-  screenshot   Simulate N ticks, then render one image with no window and save it as PNG
-  bench        Measure frame time offscreen: each frame runs one tick, renders and waits for the GPU
-  xr           Run a scene on a headset through OpenXR (SteamVR, Monado, ...): both eyes rendered, head, controllers and hands fed in as input (marionette-xr). With --probe, only report the runtime and headset. Ends when the runtime ends the session, or after --frames or --ticks
-  stability    Stability suite (operation `stability_run`): run every game mode with seeded random input and check no panic, no hang, replay and snapshot determinism, time budgets and memory growth. Writes `report.json` and, per failure, `<mode>-seed<N>.crash.json` and a replayable `<mode>-seed<N>.inputs.json` to --out. Exit code 1 if any mode failed
-  scene        Scene file tools
-  ops          List operations with their descriptions and JSON Schemas. `--brief` gives one line each
-  op           Run one operation: `marionette op entity_create '{"scene": "...", "components": {...}}'`
-  provider     AI providers: list them, show this project's choices and spending, switch one
-  generate     Generate assets from recipes (last step of the asset lookup order): plan, run, list, and approve an image for a paid 3D model (a person only)
-  make         Make a playable game from one idea (operations `game_interview`, `game_brief` and `game_make`): `marionette make "a 3d maze where a moth collects lanterns and avoids bats"`. On a terminal it first asks the game interview (genre, setting, player, art style, ...); elsewhere give `--answer id=value` or `--yes`. The level is proven winnable by the template's autopilot; art not found by the asset lookup order is drawn as placeholders until generated (`--generate`, or later `marionette generate run` in the game folder and `make --refresh`)
-  mcp          Serve operations as MCP tools over stdio (all of them unless `--tools` says otherwise)
-  package      Package a game for players (operation `package_build`, decision 0140): a folder and a zip per target with the game binary, its runtime files, licenses and a manifest. The binary plays the entry scene when started with no arguments
-  audio-check  Play a synth stress test through the real audio device and report glitch counters: callbacks that ran longer than the audio they made, stream underruns, dropped commands, stolen voices, clipping. Exit code 1 on any glitch, 2 if there is no audio device
-  docs         Write the generated reference docs (operations, components, CLI help)
-  help         Print this message or the help of the given subcommand(s)
+  schema          Print the JSON Schema of the scene format and every component and resource
+  validate        Check a scene file against the schema
+  run             Simulate a scene. With --headless, run N ticks and print a hash of the final state; otherwise open a window (closes after --ticks if given, or on Escape)
+  edit            Open the scene editor window: fly around (right mouse + WASD), click things to inspect them, play, pause and step, and move, copy or delete entities (written through the edit operations, with undo). Keys are listed in the window's bottom bar
+  screenshot      Simulate N ticks, then render one image with no window and save it as PNG
+  bench           Measure frame time offscreen: each frame runs one tick, renders and waits for the GPU
+  xr              Run a scene on a headset through OpenXR (SteamVR, Monado, ...): both eyes rendered, head, controllers and hands fed in as input (marionette-xr). With --probe, only report the runtime and headset. Ends when the runtime ends the session, or after --frames or --ticks
+  stability       Stability suite (operation `stability_run`): run every game mode with seeded random input and check no panic, no hang, replay and snapshot determinism, time budgets and memory growth. Writes `report.json` and, per failure, `<mode>-seed<N>.crash.json` and a replayable `<mode>-seed<N>.inputs.json` to --out. Exit code 1 if any mode failed
+  stability-join  Join the reports of stability shards (every `report.json` below --in) into a table for a job summary and, when something is red or missing, the text of the nightly issue. Exit code 1 if red
+  scene           Scene file tools
+  ops             List operations with their descriptions and JSON Schemas. `--brief` gives one line each
+  op              Run one operation: `marionette op entity_create '{"scene": "...", "components": {...}}'`
+  provider        AI providers: list them, show this project's choices and spending, switch one
+  generate        Generate assets from recipes (last step of the asset lookup order): plan, run, list, and approve an image for a paid 3D model (a person only)
+  make            Make a playable game from one idea (operations `game_interview`, `game_brief` and `game_make`): `marionette make "a 3d maze where a moth collects lanterns and avoids bats"`. On a terminal it first asks the game interview (genre, setting, player, art style, ...); elsewhere give `--answer id=value` or `--yes`. The level is proven winnable by the template's autopilot; art not found by the asset lookup order is drawn as placeholders until generated (`--generate`, or later `marionette generate run` in the game folder and `make --refresh`)
+  mcp             Serve operations as MCP tools over stdio (all of them unless `--tools` says otherwise)
+  package         Package a game for players (operation `package_build`, decision 0140): a folder and a zip per target with the game binary, its runtime files, licenses and a manifest. The binary plays the entry scene when started with no arguments
+  audio-check     Play a synth stress test through the real audio device and report glitch counters: callbacks that ran longer than the audio they made, stream underruns, dropped commands, stolen voices, clipping. Exit code 1 on any glitch, 2 if there is no audio device
+  docs            Write the generated reference docs (operations, components, CLI help)
+  help            Print this message or the help of the given subcommand(s)
 
 Options:
       --json
@@ -454,10 +455,60 @@ Options:
       --enforce-timing
           Check time budgets even in a debug build
 
+      --shard <SHARD>
+          Run one share of the modes, `k/n` (modes in suite order, every n-th from the k-th)
+
+      --time-limit-min <TIME_LIMIT_MIN>
+          Stop starting runs after this many minutes; the rest is listed as skipped and the report says `complete: false`
+
+      --rotate <ROTATE>
+          Start the mode list this many places further on (the nightly job passes its run number, so what does not fit one night comes first on another)
+
       --out <OUT>
           Report directory
           
           [default: target/stability]
+
+  -h, --help
+          Print help
+
+```
+
+## `marionette stability-join`
+
+```text
+Join the reports of stability shards (every `report.json` below --in) into a table for a job summary and, when something is red or missing, the text of the nightly issue. Exit code 1 if red
+
+Usage: stability-join [OPTIONS] --in <INPUT>
+
+Options:
+      --in <INPUT>
+          Folder holding the shard reports (searched recursively; the sub-folder names label them)
+
+      --json
+          Print a single JSON object on stdout instead of human-readable text
+
+      --project <PROJECT>
+          Project root; relative paths in operations resolve against it
+          
+          [default: .]
+
+      --summary <SUMMARY>
+          Markdown summary file
+
+      --issue <ISSUE>
+          Markdown issue text file, written only when the night is red
+
+      --read-only
+          Refuse every operation that changes files or sessions
+
+      --expect <EXPECT>
+          How many reports there must be (a shard that never uploaded makes the night red)
+
+      --title <TITLE>
+          Name of the run, for the issue title and text
+          
+          [default: "nightly soak"]
 
   -h, --help
           Print help

@@ -24,7 +24,7 @@ pub use game::{
 };
 use marionette_core::actions::ActionState;
 use marionette_core::builtin::{DEFAULT_DT, FixedStep, SimClock};
-use marionette_core::module::{BoxCaster, EventLog, Module, RayCaster, SceneDir, Stage};
+use marionette_core::module::{EventLog, Module, PhysicsPlane, RayCaster, SceneDir, Stage};
 pub use marionette_core::module::{RayFilter, RayHit};
 use marionette_core::scene::SceneId;
 use marionette_core::{Diagnostic, Errors, Registry, Result};
@@ -129,6 +129,8 @@ impl Module for PhysicsModule {
         r.register_component::<Collider>();
         r.register_component::<AngularVelocity>();
         r.register_component::<CharacterController>();
+        r.register_component::<CharacterOptions>();
+        r.register_component::<CharacterGround>();
         r.register_component::<CharacterState>();
         r.register_component::<CharacterInput>();
         r.register_component::<CharacterPlaced>();
@@ -151,13 +153,15 @@ impl Module for PhysicsModule {
     fn init(&self, world: &mut World) -> Result<()> {
         world.remove_resource::<BodyTracking>();
         world.insert_resource(RayCaster(raycast));
+        world.insert_resource(marionette_core::module::OverlapQuery(game::script_overlap));
+        world.insert_resource(marionette_core::module::ShapeCastQuery(game::script_shape_cast));
+        world.insert_resource(marionette_core::module::RayAllQuery(game::script_ray_all));
         let Some(settings) = world.get_resource::<PhysicsSettings>().copied() else {
             world.remove_resource::<Physics>();
-            world.remove_resource::<BoxCaster>();
+            world.remove_resource::<PhysicsPlane>();
             return Ok(());
         };
-        world.insert_resource(BoxCaster {
-            cast: box_cast,
+        world.insert_resource(PhysicsPlane {
             two_d: settings.mode == PhysicsMode::Dim2,
         });
         let dir = world
@@ -266,43 +270,6 @@ fn physics_tick(world: &mut World) {
         Physics::D2(s) => dims::d2::tick(s, world, &ids, &actions, dt, g, tick),
     }
     world.insert_resource(physics);
-}
-
-/// Sweeps a box through the world's scene colliders (game bodies left out), or with
-/// `max_distance` 0 or less tests overlap only. The [`BoxCaster`] navigation uses.
-fn box_cast(
-    world: &World,
-    centre: [f32; 3],
-    rotation: [f32; 4],
-    half: [f32; 3],
-    direction: [f32; 3],
-    max_distance: f32,
-    filter: RayFilter,
-) -> Option<RayHit> {
-    let shape = ColliderShape::Cuboid {
-        half_extents: marionette_core::spatial::Vec3::new(half[0], half[1], half[2]),
-    };
-    let options = QueryOptions {
-        exclude: filter.exclude.map(Target::Entity),
-        skip_sensors: filter.skip_sensors,
-        skip_bodies: true,
-        layers: 0,
-    };
-    let to_hit = |entity: u64, distance: f32, point: [f32; 3], normal: [f32; 3]| RayHit {
-        entity,
-        distance,
-        point,
-        normal,
-    };
-    let id = |t: Target| match t {
-        Target::Entity(e) | Target::Body(e) => e,
-    };
-    if max_distance <= 0.0 {
-        let first = *overlap(world, &shape, centre, rotation, options).ok()?.first()?;
-        return Some(to_hit(id(first), 0.0, centre, [0.0; 3]));
-    }
-    let hit = shape_cast(world, &shape, centre, rotation, direction, max_distance, options).ok()??;
-    Some(to_hit(id(hit.target), hit.distance, hit.point, hit.normal))
 }
 
 /// Casts a ray in the world's physics scene (2D ignores z). `None` if nothing is hit or the

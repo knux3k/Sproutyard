@@ -1,6 +1,6 @@
 ---
 name: marionette-write-script
-description: Write or fix gameplay logic as a deterministic TypeScript script on an entity (hooks, engine API, timers, spawning, input). Use when adding behaviour, handling collisions or triggers, reading input, or debugging a script error or a changing state hash.
+description: Write or fix gameplay logic as a deterministic TypeScript script on an entity (hooks, engine API, timers, spawning, input). Use when adding behaviour, handling collisions or triggers, reading input, or debugging a script error or state hash.
 ---
 
 # Write a game script
@@ -29,15 +29,19 @@ Optional hooks: `onCollisionEnter`, `onCollisionExit`, `onTriggerEnter`, `onTrig
 
 - State lives in `self.state` or components, never in module-level variables (those reset
   on reload and restore, and are not saved).
-- `self.get(...)` returns a copy: change it, then `self.set(...)`.
+- `self.get(...)` returns a copy: change it, then `self.set(...)`, or change a few fields
+  with `self.patch("Transform", { translation: { y: 2 } })`.
+- Resources: `engine.resource(n)` reads, `engine.setResource(n, v)` writes (change scene
+  with `SceneChange`, quit with `WindowControl`). Another entity's `state` is read-only.
 - Time is `engine.dt` and `engine.tick`. No wall clock.
 - Random numbers come from `engine.rand()`. `Math.random` does not exist.
 - Input is actions: `engine.action(name)`, `engine.pressed(name)`, `engine.justPressed(name)`.
 - Timers: `engine.after(seconds, fn, arg)`, `engine.every(...)`, `engine.cancel(...)`; `fn` is
   an exported function of the same script. No generators or async.
 - Other entities: `engine.find(name)`, `engine.entity(id)`, `engine.query("Collider")`,
-  `engine.spawn(components)`, `engine.clone(template)`, `engine.destroy(entity)`,
-  `engine.send(target, kind, detail)`.
+  `engine.spawn(components, name, state)`, `engine.clone(template)`, `engine.destroy(entity)`,
+  `engine.send(target, kind, detail)`. Queries: `engine.raycast`, `raycastAll`, `overlap`,
+  `shapeCast`.
 - `sin`, `cos`, `pow` are the same on every machine here; iteration order of plain objects
   must still never decide game state.
 - A loop over thousands of items every tick belongs in a job (skill `marionette-write-job`).

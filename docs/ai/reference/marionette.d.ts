@@ -4,6 +4,23 @@
 
 /** A point or direction in meters (2D uses x and y). */
 type Vec3 = { x: number; y: number; z: number };
+type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T;
+/** A shape for `engine.overlap` and `engine.shapeCast`, sizes in meters (capsules and
+ *  cylinders lie along Y). */
+type QueryShape =
+  | { Ball: { radius: number } }
+  | { Cuboid: { half_extents: [number, number, number] } }
+  | { Capsule: { half_height: number; radius: number } }
+  | { Cylinder: { half_height: number; radius: number } };
+/** Which colliders a query sees. `layers` is a `CollisionLayers.member` bit mask (0 or
+ *  omitted: every layer). */
+interface QueryOptions {
+  layers?: number;
+  exclude?: Entity | number;
+  skipSensors?: boolean;
+  /** Overlap and shape cast only: quaternion, default upright. */
+  rotation?: { x: number; y: number; z: number; w: number };
+}
 /** What `engine.raycast` hit. */
 interface RayHit {
   entity: Entity;
@@ -19,12 +36,17 @@ interface Entity {
   /** Scene name (`entity_create` name, or the name given to `engine.spawn`), or null. */
   readonly name: string | null;
   /** Per-entity script state. Saved after every turn (component `ScriptState`), so it survives
-   *  snapshots and is part of the state hash. Plain JSON values only. */
+   *  snapshots and is part of the state hash. Plain JSON values only. On `self` it is
+   *  writable; on any other entity it is a read-only copy as of that entity's last finished
+   *  turn, and writing throws `script.read_only_state`. */
   state: Record<string, any>;
   /** A copy of the component, or `undefined` if the entity does not have it. */
   get<K extends keyof Components>(name: K): Components[K] | undefined;
   /** Adds or replaces the component. Throws `script.bad_value` if the value does not fit. */
   set<K extends keyof Components>(name: K, value: Components[K]): void;
+  /** Changes some fields of a component: plain objects merge field by field, arrays and
+   *  other values replace. Checked like `set`; throws `script.no_component` without it. */
+  patch<K extends keyof Components>(name: K, partial: DeepPartial<Components[K]>): void;
   has(name: keyof Components): boolean;
   /** Plays a clip of this entity's animated `Model`, cross-fading other clips out over
    *  `fade` seconds (default 0.2). Changes the `Animator` component, like `anim_play`.
@@ -103,6 +125,19 @@ declare const engine: {
   /** Every entity with the component, in id order. */
   query(name: keyof Components): Entity[];
   resource<K extends keyof Resources>(name: K): Resources[K] | undefined;
+  /** Adds or replaces a resource, checked like the `resource_set` operation (so a game can
+   *  change scene with `SceneChange`, lock the cursor or quit with `WindowControl`, or change
+   *  lighting). Later reads in the same tick see it. Throws `script.unknown_resource` or
+   *  `script.bad_value`. */
+  setResource<K extends keyof Resources>(name: K, value: Resources[K]): void;
+  /** Every solid entity overlapping the shape at `at`, in id order. Sees the physics world as
+   *  the last step left it. Throws `script.no_physics` without physics. */
+  overlap(shape: QueryShape, at: Vec3, options?: QueryOptions): Entity[];
+  /** First entity hit by sweeping the shape from `from` along `direction` up to `max` meters
+   *  (default 1000), or null. */
+  shapeCast(shape: QueryShape, from: Vec3, direction: Vec3, max?: number, options?: QueryOptions): RayHit | null;
+  /** Every collider along a ray, nearest first (ties by id). */
+  raycastAll(origin: Vec3, direction: Vec3, max?: number, options?: QueryOptions): RayHit[];
   /** First solid collider hit by a ray from `origin` along `direction` (any length) within
  *  `maxDistance` meters (default 1000), skipping sensors and `exclude` (usually `self`).
  *  Sees the physics world as the last physics step left it. Null without a hit or without
@@ -111,12 +146,12 @@ declare const engine: {
   /** Adds an entity now, with a new id that is never reused (Unity `Instantiate`, Unreal
    *  `SpawnActor`). Throws `script.bad_value` and spawns nothing if a component does not
    *  fit. Its script's `start` and `update` first run on the next tick; physics gives it a
-   *  body in this tick's physics step. */
-  spawn(components: Partial<Components>, name?: string): Entity;
+   *  body in this tick's physics step. `state` is what its first `start` sees as `self.state`. */
+  spawn(components: Partial<Components>, name?: string, state?: Record<string, any>): Entity;
   /** Spawns a copy of `source` (every component except ScriptState, ScriptTimers and
    *  DestroyAt), with `overrides` replacing whole components. The name defaults to the
    *  source's name. A copy's script starts fresh. */
-  clone(source: Entity | number, overrides?: Partial<Components>, name?: string): Entity;
+  clone(source: Entity | number, overrides?: Partial<Components>, name?: string, state?: Record<string, any>): Entity;
   /** Removes the entity at the end of this tick's script stage, after its `onDestroy`
    *  (Unity `Destroy(gameObject, seconds)`). With `seconds`, at the end of the script stage
    *  that many seconds later. Recorded as component `DestroyAt`, so it survives snapshots;
@@ -359,11 +394,39 @@ type CharacterController = {
   speed: number;
 };
 
+/** What a character with `CharacterOptions` stands on (decision 0470). Written by physics every step. `entity` is the scene id of the ground, 0 in the air or on a game body. `velocity` is the ground's velocity at the character (m/s, turning included); in the air it is the horizontal velocity kept from the platform it left (zero without `keep_platform_velocity`). */
+type CharacterGround = {
+  entity: number;
+  velocity: {
+    x: number;
+    y: number;
+    z: number;
+  };
+};
+
 /** Drives a `CharacterController` from a script instead of input actions (AI characters, vehicles): when present, its values replace the controller's actions. Values are like action values (-1..1). `jump` asks for one jump: physics starts it if the character stands on ground and sets `jump` back to false either way. */
 type CharacterInput = {
   jump: boolean;
   move_forward: number;
   move_x: number;
+};
+
+/** Optional settings for a `CharacterController` (decision 0470): riding moving platforms, climbing steps, slope limits and snapping to the ground (Unity's `stepOffset`, `slopeLimit` and moving-platform handling). Without it a character behaves as it always has (no steps, 45° slopes, snaps within a fifth of its height). Suggested values for a person 1.8 m tall: ride and keep on, steps 0.3 m and 0.2 m wide, climb 45°, slide 50°, snap 0.2 m. */
+type CharacterOptions = {
+  /** On leaving the ground (a jump, walking off), keep the ground's horizontal velocity in the air until landing. */
+  keep_platform_velocity: boolean;
+  /** Steepest slope it can walk up, in degrees from flat. */
+  max_climb_slope: number;
+  /** Slopes steeper than this slide it down, in degrees from flat. */
+  min_slide_slope: number;
+  /** Carried and turned by what it stands on (a lift, a ferry, a turntable, a dynamic box). */
+  ride_platforms: boolean;
+  /** Keeps it on the ground when walking down steps and slopes: the furthest it is pulled down, in metres (0 = no snapping). */
+  snap_distance: number;
+  /** Highest step it walks up, in metres (0 = no stepping). */
+  step_height: number;
+  /** Free floor a step needs on top, in metres. */
+  step_min_width: number;
 };
 
 /** Game code places this character itself while the component is there (Unity's `CharacterController.enabled = false` while a script moves the transform: a climb, a grapple swing, a cutscene). Each step physics moves the body to the entity's `Transform` (translation and rotation) and does not walk it, apply gravity or look for ground; `CharacterState` and `PlanetState` keep their last values. Remove the component to hand the body back to the controller (set `CharacterState.vertical_velocity` first if the character should keep falling or rising). */
@@ -1098,6 +1161,11 @@ type ScriptInbox = {
   data: string;
 };
 
+/** Starting state given when a script spawned the entity (`engine.spawn(.., .., state)`), as JSON text. The entity's first turn reads it as `self.state` for `start`, then removes it. */
+type ScriptInit = {
+  data: string;
+};
+
 /** A script's per-entity state (`self.state`), as JSON text. Written by the engine after each `update`; part of the state hash and of snapshots. */
 type ScriptState = {
   data: string;
@@ -1495,7 +1563,9 @@ interface Components {
   Camera: Camera;
   CastShadows: CastShadows;
   CharacterController: CharacterController;
+  CharacterGround: CharacterGround;
   CharacterInput: CharacterInput;
+  CharacterOptions: CharacterOptions;
   CharacterPlaced: CharacterPlaced;
   CharacterState: CharacterState;
   ChildOf: ChildOf;
@@ -1538,6 +1608,7 @@ interface Components {
   RigidBody: RigidBody;
   Script: Script;
   ScriptInbox: ScriptInbox;
+  ScriptInit: ScriptInit;
   ScriptState: ScriptState;
   ScriptTimers: ScriptTimers;
   ShaderMaterial: ShaderMaterial;

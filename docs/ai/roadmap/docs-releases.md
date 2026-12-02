@@ -20,7 +20,12 @@ your package only. Decision numbers for this area: 0695 to 0704 (spare: 0702 to 
 
 ## DOC-1 The compatibility promise
 
-- Status (DOC-1): open
+- Status (DOC-1): done 2026-12-02, PR 127, level usable
+- Proof (DOC-1): `cargo test -p marionette-cli --test compat` (planted rename refused,
+  passes with a migration row; changelog rows; links; experimental marks),
+  `surface_tests` and `compat` unit tests, `docs --check`; Linux cloud container.
+- Unchecked (DOC-1): a hand edit of surface.txt is not caught; nested shapes behind a
+  `$ref` show only the type name; codes built at run time would be missed (none today).
 - Tier: Opus. Size: S. Wave: 0.
 - Needs: none. Unlocks: DOC-2, DOC-5, and a clear answer for every package that changes a
   format.
