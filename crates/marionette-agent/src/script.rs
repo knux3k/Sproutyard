@@ -19,7 +19,7 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "script_check",
-            "Check script files without running the game: syntax, a component or resource name that does not exist (with the nearest name), a member of `engine` that does not exist, an entry script without `update`, `script.module_state`. Whole project (scripts named by scenes, and their imports) or `files`; paged. `types: true` adds `tsc` errors when `tsc` is installed. Read-only.",
+            "Check scripts without running: syntax, unknown component, resource or `engine` names, missing `update`. `types: true` adds tsc. Paged.",
             false,
             check_op,
         ),
