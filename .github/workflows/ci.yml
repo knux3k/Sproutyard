@@ -36,6 +36,10 @@ jobs:
       - name: System libraries on Linux (ALSA for audio, software Vulkan for GPU tests)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libudev-dev pkg-config
+      # The licence test (decision 0648) reads `cargo metadata --offline` for every platform,
+      # so the crates of other platforms must be on disk before the tests run.
+      - name: Fetch every platform's crates
+        run: cargo fetch --locked
       - run: cargo fmt --all -- --check
       # Decision 0260, update "a red run names everything": every test file runs after one
       # has failed, and the checks below run after a failed step. One run then shows all
