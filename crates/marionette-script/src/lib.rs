@@ -33,7 +33,10 @@ use bevy_reflect::Reflect;
 use marionette_core::actions::ActionState;
 use marionette_core::builtin::{DEFAULT_DT, FixedStep, SimClock};
 use marionette_core::jobdata::{JobArgMode, JobCall, JobCallArg, JobData, JobRunner, JobValues};
-use marionette_core::module::{EventLog, Module, RayCaster, RayFilter, SceneDir, Stage};
+use marionette_core::module::{
+    EventLog, Module, OverlapQuery, Pose, QueryFilter, QueryShape, RayAllQuery, RayCaster, RayFilter,
+    SceneDir, ShapeCastQuery, Stage,
+};
 use marionette_core::rng::SimRng;
 use marionette_core::scene::{SceneId, SceneName};
 use marionette_core::{Diagnostic, Errors, Kind, Registry};
@@ -85,6 +88,13 @@ pub struct Script {
 /// each `update`; part of the state hash and of snapshots.
 #[derive(Component, Reflect, Debug, Clone, PartialEq)]
 pub struct ScriptState {
+    pub data: String,
+}
+
+/// Starting state given when a script spawned the entity (`engine.spawn(.., .., state)`), as
+/// JSON text. The entity's first turn reads it as `self.state` for `start`, then removes it.
+#[derive(Component, Reflect, Debug, Clone, PartialEq)]
+pub struct ScriptInit {
     pub data: String,
 }
 
@@ -151,6 +161,7 @@ impl Module for ScriptModule {
     fn register(&self, r: &mut Registry) {
         r.register_component::<Script>();
         r.register_component::<ScriptState>();
+        r.register_component::<ScriptInit>();
         r.register_component::<ScriptTimers>();
         r.register_component::<ScriptInbox>();
         r.register_component::<DestroyAt>();
@@ -998,7 +1009,11 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         "spawn",
         Function::new(
             ctx.clone(),
-            move |ctx: Ctx<'_>, json: String, name: Option<String>| -> rquickjs::Result<f64> {
+            move |ctx: Ctx<'_>,
+                  json: String,
+                  name: Option<String>,
+                  state: Option<String>|
+                  -> rquickjs::Result<f64> {
                 try_world(&ctx, &b, |world, br| {
                     let comps: serde_json::Value = serde_json::from_str(&json)
                         .map_err(|err| throw(&ctx, format!("script.bad_value: {err}")))?;
@@ -1008,7 +1023,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                             "script.bad_value: spawn takes an object of components".into(),
                         ));
                     };
-                    spawn(&ctx, world, br, comps, name).map(|id| id as f64)
+                    spawn(&ctx, world, br, comps, name, state).map(|id| id as f64)
                 })
             },
         )?,
@@ -1018,7 +1033,12 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         "clone",
         Function::new(
             ctx.clone(),
-            move |ctx: Ctx<'_>, source: f64, json: String, name: Option<String>| -> rquickjs::Result<f64> {
+            move |ctx: Ctx<'_>,
+                  source: f64,
+                  json: String,
+                  name: Option<String>,
+                  state: Option<String>|
+                  -> rquickjs::Result<f64> {
                 try_world(&ctx, &b, |world, br| {
                     let Some(&e) = br.ids.get(&(source as u64)) else {
                         return Err(throw(
@@ -1049,7 +1069,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                     }
                     comps.extend(overrides);
                     let name = name.or_else(|| world.get::<SceneName>(e).map(|n| n.0.clone()));
-                    spawn(&ctx, world, br, comps, name).map(|id| id as f64)
+                    spawn(&ctx, world, br, comps, name, state).map(|id| id as f64)
                 })
             },
         )?,
@@ -1110,9 +1130,241 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             },
         )?,
     )?;
+    // `engine.setResource`: the registry checks the value as the `resource_set` operation
+    // does; the new value is what later reads in this tick see.
+    let b = Arc::clone(bridge);
+    h.set(
+        "set_resource",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, name: String, json: String| -> rquickjs::Result<()> {
+                try_world(&ctx, &b, |world, br| {
+                    let entry = br
+                        .registry
+                        .get(&name)
+                        .filter(|e| e.kind == Kind::Resource)
+                        .ok_or_else(|| {
+                            throw(
+                                &ctx,
+                                format!("script.unknown_resource: `{name}` is not a resource"),
+                            )
+                        })?;
+                    let value: serde_json::Value = serde_json::from_str(&json)
+                        .map_err(|err| throw(&ctx, format!("script.bad_value: {err}")))?;
+                    let boxed = br.registry.from_json(entry, &value).map_err(|err| {
+                        throw(
+                            &ctx,
+                            format!("script.bad_value: `{name}` does not accept {value}: {err}"),
+                        )
+                    })?;
+                    entry
+                        .insert(world, None, boxed)
+                        .map_err(|err| throw(&ctx, format!("script.bad_value: {err}")))
+                })
+            },
+        )?,
+    )?;
+    // Shape and ray queries: text in, text out (a call is rare next to `get` and `set`).
+    let b = Arc::clone(bridge);
+    h.set(
+        "overlap",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, json: String| -> rquickjs::Result<String> {
+                try_world(&ctx, &b, |world, _| {
+                    let q = query_args(&ctx, &json)?;
+                    let hook = world
+                        .get_resource::<OverlapQuery>()
+                        .copied()
+                        .ok_or_else(|| throw(&ctx, NO_PHYSICS.into()))?;
+                    let shape = q.shape(&ctx)?;
+                    let ids = (hook.0)(world, shape, q.pose(), q.filter())
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))?;
+                    Ok(serde_json::json!(ids).to_string())
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "shape_cast",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, json: String| -> rquickjs::Result<String> {
+                try_world(&ctx, &b, |world, _| {
+                    let q = query_args(&ctx, &json)?;
+                    let hook = world
+                        .get_resource::<ShapeCastQuery>()
+                        .copied()
+                        .ok_or_else(|| throw(&ctx, NO_PHYSICS.into()))?;
+                    let shape = q.shape(&ctx)?;
+                    let hit = (hook.0)(world, shape, q.pose(), q.direction(), q.max, q.filter())
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))?;
+                    Ok(serde_json::json!(hit.map(hit_json)).to_string())
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "ray_all",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, json: String| -> rquickjs::Result<String> {
+                try_world(&ctx, &b, |world, _| {
+                    let q = query_args(&ctx, &json)?;
+                    let hook = world
+                        .get_resource::<RayAllQuery>()
+                        .copied()
+                        .ok_or_else(|| throw(&ctx, NO_PHYSICS.into()))?;
+                    let hits = (hook.0)(world, q.origin(), q.direction(), q.max, q.filter());
+                    let hits: Vec<_> = hits.into_iter().map(hit_json).collect();
+                    Ok(serde_json::json!(hits).to_string())
+                })
+            },
+        )?,
+    )?;
     install_jobs(ctx, &h, bridge)?;
     g.set("__host", h)?;
     Ok(())
+}
+
+const NO_PHYSICS: &str =
+    "script.no_physics: the scene has no physics to query (add the PhysicsSettings resource)";
+
+/// The arguments of a shape or ray query, as the prelude packs them.
+#[derive(serde::Deserialize)]
+struct QueryArgs {
+    #[serde(default)]
+    shape: serde_json::Value,
+    #[serde(default)]
+    at: [f32; 3],
+    #[serde(default = "upright")]
+    rotation: [f32; 4],
+    #[serde(default)]
+    dir: [f32; 3],
+    #[serde(default = "far")]
+    max: f32,
+    #[serde(default)]
+    layers: u32,
+    exclude: Option<u64>,
+    #[serde(default)]
+    skip_sensors: bool,
+}
+
+fn upright() -> [f32; 4] {
+    [0.0, 0.0, 0.0, 1.0]
+}
+
+fn far() -> f32 {
+    1000.0
+}
+
+fn query_args(ctx: &Ctx<'_>, json: &str) -> rquickjs::Result<QueryArgs> {
+    let q: QueryArgs = serde_json::from_str(json)
+        .map_err(|err| throw(ctx, format!("script.bad_value: query options: {err}")))?;
+    let finite =
+        q.at.iter()
+            .chain(&q.rotation)
+            .chain(&q.dir)
+            .all(|v| v.is_finite())
+            && q.max >= 0.0;
+    if !finite {
+        return Err(throw(
+            ctx,
+            "script.bad_value: query numbers must be finite and the distance >= 0".into(),
+        ));
+    }
+    Ok(q)
+}
+
+impl QueryArgs {
+    fn shape(&self, ctx: &Ctx<'_>) -> rquickjs::Result<QueryShape> {
+        let bad = || {
+            throw(
+                ctx,
+                format!(
+                    "script.bad_value: shape {} is not one of {{Ball: {{radius}}}}, {{Cuboid: {{half_extents}}}}, {{Capsule: {{half_height, radius}}}}, {{Cylinder: {{half_height, radius}}}}",
+                    self.shape
+                ),
+            )
+        };
+        let num = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_f64()).map(|x| x as f32);
+        let obj = self.shape.as_object().filter(|o| o.len() == 1).ok_or_else(bad)?;
+        let (kind, v) = obj.iter().next().ok_or_else(bad)?;
+        let shape = match kind.as_str() {
+            "Ball" => QueryShape::Ball {
+                radius: num(v, "radius").ok_or_else(bad)?,
+            },
+            "Cuboid" => {
+                let h = v.get("half_extents").and_then(|a| a.as_array()).ok_or_else(bad)?;
+                let c = |i: usize| h.get(i).and_then(|x| x.as_f64()).map(|x| x as f32);
+                QueryShape::Cuboid {
+                    half_extents: [
+                        c(0).ok_or_else(bad)?,
+                        c(1).ok_or_else(bad)?,
+                        c(2).ok_or_else(bad)?,
+                    ],
+                }
+            }
+            "Capsule" | "Cylinder" => {
+                let (half_height, radius) = (
+                    num(v, "half_height").ok_or_else(bad)?,
+                    num(v, "radius").ok_or_else(bad)?,
+                );
+                if kind == "Capsule" {
+                    QueryShape::Capsule { half_height, radius }
+                } else {
+                    QueryShape::Cylinder { half_height, radius }
+                }
+            }
+            _ => return Err(bad()),
+        };
+        let sizes_ok = match shape {
+            QueryShape::Ball { radius } => radius > 0.0,
+            QueryShape::Cuboid { half_extents: h } => h.iter().all(|v| *v > 0.0),
+            QueryShape::Capsule { half_height, radius } | QueryShape::Cylinder { half_height, radius } => {
+                half_height >= 0.0 && radius > 0.0
+            }
+        };
+        if sizes_ok {
+            Ok(shape)
+        } else {
+            Err(throw(
+                ctx,
+                "script.bad_value: shape sizes must be positive".into(),
+            ))
+        }
+    }
+    fn pose(&self) -> Pose {
+        Pose {
+            position: self.at,
+            rotation: self.rotation,
+        }
+    }
+    fn origin(&self) -> [f32; 3] {
+        self.at
+    }
+    fn direction(&self) -> [f32; 3] {
+        self.dir
+    }
+    fn filter(&self) -> QueryFilter {
+        QueryFilter {
+            exclude: self.exclude,
+            skip_sensors: self.skip_sensors,
+            layers: self.layers,
+        }
+    }
+}
+
+fn hit_json(h: marionette_core::module::RayHit) -> serde_json::Value {
+    let p = |a: [f32; 3]| serde_json::json!({ "x": a[0], "y": a[1], "z": a[2] });
+    serde_json::json!({
+        "entity": h.entity,
+        "distance": h.distance,
+        "point": p(h.point),
+        "normal": p(h.normal),
+    })
 }
 
 /// The entity a job function means: `-1` is the entity whose hook runs.
@@ -1357,7 +1609,13 @@ fn install_jobs<'js>(ctx: &Ctx<'js>, h: &Object<'js>, bridge: &Shared) -> rquick
 }
 
 /// Components a clone does not copy from its source.
-const NOT_CLONED: [&str; 4] = ["ScriptState", "ScriptTimers", "ScriptInbox", "DestroyAt"];
+const NOT_CLONED: [&str; 5] = [
+    "ScriptState",
+    "ScriptInit",
+    "ScriptTimers",
+    "ScriptInbox",
+    "DestroyAt",
+];
 
 /// The next unused scene id; ids are never reused (see [`SpawnIds`]).
 fn next_id(world: &mut World, ids: &BTreeMap<u64, Entity>) -> u64 {
@@ -1376,6 +1634,7 @@ fn spawn(
     br: &mut Bridge,
     comps: serde_json::Map<String, serde_json::Value>,
     name: Option<String>,
+    state: Option<String>,
 ) -> rquickjs::Result<u64> {
     let mut values = Vec::new();
     for (k, v) in &comps {
@@ -1392,6 +1651,9 @@ fn spawn(
         ent.insert(SceneName(n.clone()));
     }
     let e = ent.id();
+    if let Some(data) = state {
+        ent.insert(ScriptInit { data });
+    }
     for (entry, boxed) in values {
         entry
             .insert(world, Some(e), boxed)
@@ -1622,15 +1884,22 @@ fn take_back(host: &ScriptHost, world: &mut World) {
 
 fn turns(world: &mut World, host: &ScriptHost, tick: u64) {
     let (ids, names) = index(world);
-    let mut q = world.query::<(&SceneId, &Script, Option<&ScriptState>, Option<&ScriptTimers>)>();
+    let mut q = world.query::<(
+        &SceneId,
+        &Script,
+        Option<&ScriptState>,
+        Option<&ScriptTimers>,
+        Option<&ScriptInit>,
+    )>();
     let mut work: Vec<_> = q
         .iter(world)
-        .map(|(id, s, state, timers)| {
+        .map(|(id, s, state, timers, init)| {
             (
                 id.0,
                 s.path.clone(),
                 state.map(|s| s.data.clone()),
                 timers.map(|t| t.data.clone()),
+                init.map(|i| i.data.clone()),
             )
         })
         .collect();
@@ -1650,7 +1919,7 @@ fn turns(world: &mut World, host: &ScriptHost, tick: u64) {
         ) else {
             return;
         };
-        for (id, path, state, timers) in work {
+        for (id, path, state, timers, init) in work {
             if !host.scripts.contains(&path) {
                 continue;
             }
@@ -1664,7 +1933,8 @@ fn turns(world: &mut World, host: &ScriptHost, tick: u64) {
             }
             // No `ScriptState` yet means `start` has not run for this entity.
             let is_new = state.is_none();
-            let state_in = state.as_deref().unwrap_or("{}");
+            // Starting state from a spawn call, read by the first turn only.
+            let state_in = state.as_deref().or(init.as_deref()).unwrap_or("{}");
             host.fuel.store(0, Ordering::Relaxed);
             let out = outcome(guarded(&ctx, &host.fuel, || {
                 let a = run.call((module, id as f64, state_in, is_new, c, timers.as_deref()))?;
@@ -1688,6 +1958,7 @@ fn turns(world: &mut World, host: &ScriptHost, tick: u64) {
             if state_before.as_ref() != Some(&after) {
                 world.entity_mut(e).insert(ScriptState { data: after });
             }
+            world.entity_mut(e).remove::<ScriptInit>();
         }
         if let Some(message) = out.error {
             script_error(world, tick, Some(id), &path, message);

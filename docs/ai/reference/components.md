@@ -609,6 +609,16 @@ Rust type: `marionette_script::ScriptInbox`.
 | --- | --- | --- | --- |
 | `data` | string | yes |  |
 
+### `ScriptInit`
+
+Starting state given when a script spawned the entity (`engine.spawn(.., .., state)`), as JSON text. The entity's first turn reads it as `self.state` for `start`, then removes it.
+
+Rust type: `marionette_script::ScriptInit`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `data` | string | yes |  |
+
 ### `ScriptState`
 
 A script's per-entity state (`self.state`), as JSON text. Written by the engine after each `update`; part of the state hash and of snapshots.
