@@ -699,6 +699,10 @@ error script.module_state
 error script.no_update
 error script.read
 error script.syntax
+error script.type
+error script.unknown_component
+error script.unknown_engine_member
+error script.unknown_resource
 error starter.bad_answer
 error starter.bad_brief
 error starter.config_edited
@@ -1942,6 +1946,17 @@ op scene_validate out.entities: integer
 op scene_validate out.scene: string
 op scene_validate out.warnings: array of any
 op scene_validate: read-only
+op script_check in.files?: array of string
+op script_check in.limit?: integer | null
+op script_check in.offset?: integer
+op script_check in.types?: boolean
+op script_check out.diagnostics: array of any
+op script_check out.files_checked: integer
+op script_check out.note: string
+op script_check out.ok: boolean
+op script_check out.total: integer
+op script_check out.types_checked: boolean
+op script_check: read-only
 op script_reload in.session: string
 op script_reload out.changed: array of string
 op script_reload out.ms: number
