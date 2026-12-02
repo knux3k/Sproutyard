@@ -10,8 +10,8 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 
 | C# | Marionette | Status | Note |
 | --- | --- | --- | --- |
-| `Editor` | Editor code is not ported: Marionette is edited through operations (`marionette ops`). | gap |  |
-| `EditorWindow` | Editor code is not ported: Marionette is edited through operations (`marionette ops`). | gap |  |
+| `Editor` | Editor code is not ported: Marionette is edited through operations (`marionette ops`). | gap | Not planned: editor code is not ported. |
+| `EditorWindow` | Editor code is not ported: Marionette is edited through operations (`marionette ops`). | gap | Not planned: editor code is not ported. |
 | `IJob` | A system of the game's own Rust module (decision 0062; HOWTO.md "Add a game's own Rust module"): native-array fields become `Vec` fields of a resource, `Execute` becomes the system body. Per-entity number loops can instead be job TypeScript steps (decision 0070). | rewrite | See PORTING.md "Burst jobs". `port_scaffold` writes a Rust skeleton (`jobs.rs`) for every job and the structs its fields use. |
 | `IJobChunk` | A system of the game's own Rust module (decision 0062; HOWTO.md "Add a game's own Rust module"): native-array fields become `Vec` fields of a resource, `Execute` becomes the system body. Per-entity number loops can instead be job TypeScript steps (decision 0070). | rewrite | See PORTING.md "Burst jobs". `port_scaffold` writes a Rust skeleton (`jobs.rs`) for every job and the structs its fields use. |
 | `IJobEntity` | A system of the game's own Rust module (decision 0062; HOWTO.md "Add a game's own Rust module"): native-array fields become `Vec` fields of a resource, `Execute` becomes the system body. Per-entity number loops can instead be job TypeScript steps (decision 0070). | rewrite | See PORTING.md "Burst jobs". `port_scaffold` writes a Rust skeleton (`jobs.rs`) for every job and the structs its fields use. |
@@ -20,9 +20,9 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `IJobParallelForBatch` | A system of the game's own Rust module (decision 0062; HOWTO.md "Add a game's own Rust module"): native-array fields become `Vec` fields of a resource, `Execute` becomes the system body. Per-entity number loops can instead be job TypeScript steps (decision 0070). | rewrite | See PORTING.md "Burst jobs". `port_scaffold` writes a Rust skeleton (`jobs.rs`) for every job and the structs its fields use. |
 | `IJobParallelForTransform` | A system of the game's own Rust module (decision 0062; HOWTO.md "Add a game's own Rust module"): native-array fields become `Vec` fields of a resource, `Execute` becomes the system body. Per-entity number loops can instead be job TypeScript steps (decision 0070). | rewrite | See PORTING.md "Burst jobs". `port_scaffold` writes a Rust skeleton (`jobs.rs`) for every job and the structs its fields use. |
 | `MonoBehaviour` | A TypeScript script on the entity (`Script { path }` component). | script |  |
-| `NetworkBehaviour` | A TypeScript script; networking has no equivalent. | gap |  |
+| `NetworkBehaviour` | `A TypeScript script; NetPlayers resource` | rewrite | Co-op play is lockstep: every player runs the same simulation, so there are no RPCs or owner objects. Server-authoritative play: NET-3. |
 | `ScriptableObject` | A JSON data file loaded by the scene, or constants in the script. | rewrite | Marionette has no asset-object type yet; keep the values as script constants or entity components. |
-| `StateMachineBehaviour` | No animator state machines. | gap |  |
+| `StateMachineBehaviour` | No animator state machines. | gap | Animation graphs: ANI-2. Until then the script is the state machine and calls `entity.playClip`. |
 
 ### Lifecycle hooks and events
 
@@ -31,8 +31,8 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Awake` | `start` | script | Marionette has one start hook, called on the first tick the entity runs. Put Awake code first, then Start code. |
 | `FixedUpdate` | `update` | script | Put FixedUpdate code before Update code in update (Unity's order within a frame). |
 | `LateUpdate` | `update` | rewrite | No hook after physics. Put the code at the end of update; cameras usually work better with the LookAt or Follow component. |
-| `OnApplicationQuit` |  | gap |  |
-| `OnBecameVisible` |  | gap |  |
+| `OnApplicationQuit` |  | gap | Not planned: there is no quit hook. Save with the save operations or autosave (`SaveFormat`); a game closes its window with `WindowControl`. |
+| `OnBecameVisible` |  | gap | Not planned: no visibility hook. Draw culling is automatic (FRM-6 makes it better). |
 | `OnCollisionEnter` | `onCollisionEnter` | script | Receives the other Entity, not a Collision. Contact points and impulse are not available. |
 | `OnCollisionEnter2D` | `onCollisionEnter` | script | Same hook in 2D. |
 | `OnCollisionExit` | `onCollisionExit` | script |  |
@@ -40,19 +40,19 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `OnCollisionStay` | `update` | rewrite | Set a flag in self.state on enter, clear it on exit, act on it in update. |
 | `OnCollisionStay2D` | `update` | rewrite | Flag in self.state between enter and exit. |
 | `OnDestroy` | `onDestroy` | script | Runs when engine.destroy removes the entity (end of the script stage), not when the run ends. |
-| `OnDisable` |  | gap | No enable/disable. |
-| `OnDrawGizmos` |  | gap | Editor-only drawing; drop it. |
+| `OnDisable` |  | gap | No enable or disable yet: CORE-2 adds `onDisable`. Until then keep an `active` flag in self.state. |
+| `OnDrawGizmos` |  | gap | Not planned: editor-only drawing, drop it. Debug shapes in a running game: TLS-2. |
 | `OnEnable` | `start` | script | No enable/disable; runs once with start. |
 | `OnGUI` | `UiNode + UiText / UiRect / UiButton components` | rewrite | Immediate-mode GUI becomes UI entities; update their UiText from the script. |
-| `OnMouseDown` | `UiButton (screen UI) or engine.justPressed + observe raycast` | rewrite |  |
+| `OnMouseDown` | `UiButton (screen UI) or engine.justPressed + observe raycast` | rewrite | Pointer position in the world: INP-2. Until then a screen `UiButton` takes clicks. |
 | `OnTriggerEnter` | `onTriggerEnter` | script | Fires for contacts where either collider is a sensor (Collider.sensor: true). |
 | `OnTriggerEnter2D` | `onTriggerEnter` | script | Collider.sensor: true. |
 | `OnTriggerExit` | `onTriggerExit` | script | Collider.sensor: true. |
 | `OnTriggerExit2D` | `onTriggerExit` | script | Collider.sensor: true. |
 | `OnTriggerStay` | `update` | rewrite | Flag in self.state between enter and exit. |
 | `OnTriggerStay2D` | `update` | rewrite | Flag in self.state between enter and exit. |
-| `OnValidate` |  | gap | Editor-only; scene validation is `marionette op scene_validate`. |
-| `Reset` |  | gap | Editor-only; drop it. |
+| `OnValidate` |  | gap | Not planned: editor-only. Scene validation is `marionette op scene_validate`. |
+| `Reset` |  | gap | Not planned: editor-only, drop it. |
 | `Start` | `start` | script |  |
 | `Update` | `update` | script | Marionette only has fixed ticks (default 60 per second). Update and FixedUpdate both become update; Time.deltaTime is engine.dt. |
 
@@ -60,10 +60,10 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 
 | C# | Marionette | Status | Note |
 | --- | --- | --- | --- |
-| `Animation` |  | gap |  |
-| `Animator` |  | gap | No animation system yet. |
+| `Animation` | `Animator` | rewrite | Legacy clip playback: `entity.playClip(name)`. |
+| `Animator` | `Animator (clips cross-faded by weight), BlendSpaces, AnimOverlays` | rewrite | Clips, blending, blend spaces and masked overlays are there: `entity.playClip`, `blendClip`, `setBlend`, `playOverlay`. A controller graph (states, transitions, parameters) is rewritten as script state until ANI-2. |
 | `AudioListener` | `AudioListener` | ready |  |
-| `AudioSource` | `AudioSource` | ready | playOnAwake -> trigger OnStart; loop -> looping. Play() from code: use trigger OnAction or OnCollision, or engine.emit; arbitrary Play() is a gap. |
+| `AudioSource` | `AudioSource` | ready | playOnAwake -> trigger OnStart; loop -> looping. Play() from code: use trigger OnAction or OnCollision, or engine.emit. Playing any sound from a script: AUD-3. |
 | `BoxCollider` | `Collider { shape: Cuboid }` | ready | half_extents = size / 2. isTrigger -> sensor: true. PhysicMaterial -> friction / restitution. |
 | `BoxCollider2D` | `Collider { shape: Cuboid }` | ready | half_extents = size / 2 (z ignored). |
 | `Button` | `UiNode + UiButton` | ready | A click sets an input action for one tick; read it with engine.justPressed(action) instead of onClick listeners. |
@@ -71,43 +71,43 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Canvas` |  | ready | Not needed: UiNode entities are always screen space. |
 | `CapsuleCollider` | `Collider { shape: Capsule }` | ready | half_height = height / 2 - radius (Unity height includes the caps). |
 | `CapsuleCollider2D` | `Collider { shape: Capsule }` | ready |  |
-| `CharacterController` | `CharacterController + CharacterState` | ready | Driven by input actions (move_x, move_forward, jump) instead of Move(); a fully script-driven Move() is a gap. |
+| `CharacterController` | `CharacterController + CharacterState` | ready | Driven by input actions (move_x, move_forward, jump) instead of Move(). A script drives it with `CharacterInput`, and `CharacterPlaced` hands the body to the script for a while. |
 | `CircleCollider2D` | `Collider { shape: Ball }` | ready |  |
-| `HingeJoint` |  | gap |  |
+| `HingeJoint` | `Joint` | ready | `kind: { Hinge: { axis, min, max, motor_speed, motor_force } }`. |
 | `Image` | `UiNode + UiImage (or UiRect for a plain color)` | ready |  |
-| `Joint` |  | gap |  |
-| `Light` | `DirectionalLight` | ready | Directional lights only; point and spot lights are a gap. |
-| `LineRenderer` |  | gap |  |
+| `Joint` | `Joint` | ready | `kind` Fixed, Ball, Hinge, Slider, Rope or Spring; `anchor` and `other` name the second body. |
+| `Light` | `DirectionalLight, PointLight, SpotLight (shadows: CastShadows)` | ready | Type Directional -> DirectionalLight, Point -> PointLight, Spot -> SpotLight (inner and outer angle). More than 16 lights: REN-1. |
+| `LineRenderer` |  | gap | Lines and trails: FRM-4. Until then draw thin stretched boxes. |
 | `MeshCollider` | `Collider { shape: TriMesh } (or ConvexHull when convex)` | ready |  |
 | `MeshFilter` | `Model` | ready |  |
 | `MeshRenderer` | `Model + Material` | ready | Model.asset is a glTF file (import FBX models through library_import first). |
 | `NavMeshAgent` | `NavAgent` | ready | surface = the entity with a NavArea (flat level or 2D map; the baked NavMesh becomes ground probed from colliders) or NavSurface (planet); destination -> goal, stoppingDistance -> arrive_distance, isStopped -> active false; read NavAgentState. |
-| `ParticleSystem` |  | gap |  |
+| `ParticleSystem` | `ParticleEmitter` | rewrite | GPU particles drawn from game time alone: no collision, no per-particle script access. Rate, lifetime, size, color and gravity are fields of the component. |
 | `PlayerInput` | `an action map file (*.actions.json)` | ready |  |
 | `RectTransform` | `UiNode` | ready | anchor + offset (pixels, +y down) + size. |
 | `Rigidbody` | `RigidBody` | ready | kind Dynamic (isKinematic=false) or Kinematic; drag -> linear_damping, angularDrag -> angular_damping, freezeRotation -> lock_rotations, useGravity=false -> gravity_scale 0. Needs a Collider. |
 | `Rigidbody2D` | `RigidBody` | ready | 2D is chosen per scene; same component. |
-| `SkinnedMeshRenderer` | `Model` | gap | Skinning and skeletal animation are not supported yet. |
+| `SkinnedMeshRenderer` | `Model` | ready | A glTF model with a skin and clips plays through `Animator`. Check clips and bones with `anim_clips` and `anim_pose`. |
 | `SphereCollider` | `Collider { shape: Ball }` | ready |  |
 | `SpriteRenderer` | `Sprite (+ SpriteRegion for atlas cells)` | ready | sortingOrder -> layer; color -> color. |
 | `TMP_Text` | `UiNode + UiText` | ready |  |
-| `Terrain` |  | gap | Use a glTF model with a TriMesh collider. |
+| `Terrain` |  | gap | Terrain: WLD-3. Until then use a glTF model with a TriMesh collider. |
 | `Text` | `UiNode + UiText` | ready | Built-in bitmap font only, upper case. |
 | `TextMeshProUGUI` | `UiNode + UiText` | ready | Built-in bitmap font only, upper case. |
-| `TrailRenderer` |  | gap |  |
-| `Transform` | `Transform` | ready | translation / rotation (quaternion x,y,z,w) / scale. No parent-child hierarchy: world space only. |
+| `TrailRenderer` |  | gap | Lines and trails: FRM-4. |
+| `Transform` | `Transform` | ready | translation / rotation (quaternion x,y,z,w) / scale. A child holds a `ChildOf` component (parent id plus local placement); `entity_attach` keeps the world placement. |
 
 ### Field and value types
 
 | C# | Marionette | Status | Note |
 | --- | --- | --- | --- |
-| `AnimationCurve` |  | gap | Sample it into an array of numbers. |
+| `AnimationCurve` |  | gap | Curves and tweens: CORE-7. Until then sample it into an array of numbers. |
 | `AudioClip` | `string (sound path or builtin:)` | ready |  |
 | `Color` | `{ r: number, g: number, b: number, a: number }` | ready | Marionette colors are linear; convert sRGB inspector colors. |
 | `Color32` | `{ r: number, g: number, b: number, a: number }` | ready | Divide by 255; linear. |
 | `GameObject` | `entity id (number)` | ready | Store the scene id; look it up with engine.entity(id) or engine.find(name). |
 | `KeyCode` | `an input action name` | rewrite | Bind keys in the action map file; scripts read actions, not keys. |
-| `LayerMask` |  | gap | No collision layers yet. |
+| `LayerMask` | `CollisionLayers (bits in member and collides_with)` | ready | 32 layers like Unity; queries take a layer mask too. Layer 0 (bit 1) is Default. |
 | `Material` | `Material component values` | ready |  |
 | `Mesh` | `string (glTF path)` | ready |  |
 | `Quaternion` | `{ x: number, y: number, z: number, w: number }` | ready |  |
@@ -141,48 +141,48 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | C# | Marionette | Status | Note |
 | --- | --- | --- | --- |
 | `AddComponent` | `self.set("<Component>", value)` | script |  |
-| `AddExplosionForce` |  | gap |  |
-| `AddForce` |  | gap | Scripts cannot push dynamic bodies yet. Use a kinematic body or CharacterController. |
-| `AddTorque` |  | gap |  |
-| `Addressables` |  | gap |  |
+| `AddExplosionForce` |  | gap | Blasts: PHY-5. Until then query the bodies in range and set `ExternalImpulse` on each. |
+| `AddForce` | `ExternalForce, ExternalImpulse` | rewrite | Set `ExternalForce` (held) or `ExternalImpulse` (one push) with `self.set(...)`. Dynamic bodies only. |
+| `AddTorque` | `ExternalForce, ExternalImpulse` | rewrite | `ExternalForce.torque`, or `ExternalImpulse.angular` for one push. |
+| `Addressables` |  | gap | Loading without freezing: AST-8. Assets are named by path in scene data. |
 | `Allocator.Persistent` |  | ready | Not needed: Rust frees memory when the owner is dropped. |
 | `Allocator.Temp` |  | ready | Not needed: Rust frees memory when the owner is dropped. |
 | `Allocator.TempJob` |  | ready | Not needed: Rust frees memory when the owner is dropped. |
-| `Animator.Play` |  | gap |  |
-| `Animator.SetBool` |  | gap |  |
-| `Animator.SetFloat` |  | gap |  |
-| `Animator.SetTrigger` |  | gap |  |
-| `Application.Quit` |  | gap |  |
+| `Animator.Play` | `self.playClip` | rewrite | `entity.playClip(clip, { fade, speed, looping })`. |
+| `Animator.SetBool` |  | gap | Parameters and transitions (an animation graph): ANI-2. Until then call `entity.playClip` from the script state machine. |
+| `Animator.SetFloat` | `self.setBlend` | rewrite | Steer a blend space with `entity.setBlend(space, x, y)`; define it with `anim_space`. A plain float parameter: ANI-2. |
+| `Animator.SetTrigger` |  | gap | Parameters and transitions (an animation graph): ANI-2. Until then call `entity.playClip` from the script state machine. |
+| `Application.Quit` | `engine.setResource` | script | `engine.setResource("WindowControl", { close: true, lock_cursor: false })`. |
 | `AudioSource.Play` | `AudioSource with trigger OnAction / OnCollision / OnJump` | rewrite | Sounds are triggered by data; playing any sound from script is a gap. |
-| `AudioSource.PlayClipAtPoint` |  | gap |  |
+| `AudioSource.PlayClipAtPoint` |  | gap | One-shot sounds from scripts: AUD-3. |
 | `BroadcastMessage` | `engine.emit(kind, detail)` | rewrite |  |
 | `BurstCompile` |  | ready | Not needed: Rust release builds are optimized ahead of time; read-only is `&[T]`, written is `&mut [T]`. |
 | `Camera.main` | `engine.query("Camera")[0]` | script |  |
 | `CancelInvoke` | `engine.cancel(fn) or engine.cancel()` | script |  |
 | `CharacterController.Move` | `CharacterController driven by actions, or by a CharacterInput component a script sets` | rewrite | Set CharacterInput.move_x/move_forward/jump each tick; turn by setting Transform.rotation. |
 | `Color` | `{ r, g, b, a }` | script | Linear color. |
-| `CompareTag` | `other.has("<MarkerComponent>") or a name check` | rewrite |  |
-| `Cursor.lockState` |  | gap |  |
+| `CompareTag` | `other.has("<MarkerComponent>") or a name check` | rewrite | Tags: CORE-3 adds `entity.hasTag`. Until then a marker component or a name check. |
+| `Cursor.lockState` | `engine.setResource` | script | `engine.setResource("WindowControl", { close: false, lock_cursor: true })`. |
 | `DateTime.Now` | `engine.tick` | hazard | Wall clock breaks determinism and replays. |
 | `DateTime.UtcNow` | `engine.tick` | hazard | Wall clock breaks determinism and replays. |
-| `Debug.DrawLine` |  | gap |  |
-| `Debug.DrawRay` |  | gap |  |
+| `Debug.DrawLine` |  | gap | Debug shapes in a running game: TLS-2. |
+| `Debug.DrawRay` |  | gap | Debug shapes in a running game: TLS-2. |
 | `Debug.Log` | `engine.log(message)` | script |  |
 | `Debug.LogError` | `engine.log(message)` | script |  |
 | `Debug.LogWarning` | `engine.log(message)` | script |  |
 | `Destroy` | `engine.destroy(entity, seconds?)` | script | Removed at the end of the script stage (after onDestroy), like Unity's end-of-frame Destroy; Destroy(obj, t) is engine.destroy(e, t). Destroy(component) has no equivalent yet. |
 | `DestroyImmediate` | `engine.destroy(entity)` | script | Removal still waits for the end of the script stage. |
-| `DontDestroyOnLoad` |  | gap | One scene per run. |
+| `DontDestroyOnLoad` |  | gap | Carried state across scene changes: CORE-5. One scene runs at a time. |
 | `FindFirstObjectByType` | `engine.query("<Component>")[0]` | script |  |
 | `FindObjectOfType` | `engine.query("<Component>")[0]` | script |  |
 | `FindObjectsOfType` | `engine.query("<Component>")` | script |  |
-| `ForceMode.Impulse` |  | gap | Forces from scripts are a gap. |
+| `ForceMode.Impulse` | `ExternalImpulse` | rewrite | Set `ExternalImpulse.linear` (newton-seconds) for a one-off push. |
 | `GameObject.Find` | `engine.find(name)` | script |  |
-| `GameObject.FindGameObjectsWithTag` | `engine.query("<MarkerComponent>")` | rewrite |  |
-| `GameObject.FindWithTag` | `engine.query("<MarkerComponent>")` | rewrite | No tags. |
+| `GameObject.FindGameObjectsWithTag` | `engine.query("<MarkerComponent>")` | rewrite | Tags: CORE-3 adds `engine.tagged`. |
+| `GameObject.FindWithTag` | `engine.query("<MarkerComponent>")` | rewrite | Tags: CORE-3 adds `engine.tagged`. Until then a marker component. |
 | `GetComponent` | `self.get("<Component>")` | script | Components are plain data: get returns a copy, change it, then self.set(name, value). Use self.has(name) to test. |
-| `GetComponentInChildren` |  | gap | Children are not listed; reference the other entity by id or name. |
-| `GetComponentInParent` |  | gap | A child names its parent in ChildOf.parent; read the component from that entity. |
+| `GetComponentInChildren` |  | gap | Children are not listed yet: CORE-3 adds `entity.children`. Until then keep the child ids in self.state. |
+| `GetComponentInParent` | `engine.entity(self.get("ChildOf").parent)` | rewrite | A child names its parent in `ChildOf.parent`; read the component from that entity. Walk up the same way for further parents. |
 | `GetComponents` |  | rewrite | One component of each type per entity. |
 | `Graphics.DrawMeshInstanced` | `JobDraw (decision 0070), or a BulkDrawHooks render hook from a Rust module` | rewrite | Never one entity per drawn item. |
 | `Graphics.RenderMeshInstanced` | `JobDraw (instanced draw from job arrays, decision 0070), or a BulkDrawHooks render hook from a Rust module` | rewrite | Never one entity per drawn item. |
@@ -199,7 +199,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Input.GetKeyUp` | `pressed-last-tick flag in self.state` | rewrite |  |
 | `Input.GetMouseButton` | `engine.pressed("<action>")` | script | Bind the mouse button to an action. |
 | `Input.GetMouseButtonDown` | `engine.justPressed("<action>")` | script |  |
-| `Input.mousePosition` |  | gap | Pointer position is not exposed to scripts yet. |
+| `Input.mousePosition` |  | gap | Pointer position is not exposed to scripts yet: INP-2. |
 | `InputAction.ReadValue` | `engine.action("<action>")` | script | Input System actions map one to one onto Marionette actions. |
 | `Instantiate` | `engine.clone(prefabEntity, { Transform: t }) or engine.spawn({ ...components })` | script | No prefab assets: clone a template entity in the scene, or keep the prefab as a components object in the script. The copy gets a new id and its script starts next tick; physics bodies are added in the same tick. |
 | `Invoke` | `engine.after(seconds, fn)` | script | fn is an exported function of the same script, called as fn(self, arg). |
@@ -222,7 +222,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Mathf.Max` | `Math.max` | script |  |
 | `Mathf.Min` | `Math.min` | script |  |
 | `Mathf.MoveTowards` | `inline: step toward target by at most maxDelta` | script |  |
-| `Mathf.PerlinNoise` |  | gap |  |
+| `Mathf.PerlinNoise` |  | gap | Noise helpers: CORE-8. Until then copy a small noise function into the script. |
 | `Mathf.Pow` | `x * x ... for small integer powers` | hazard | See Mathf.Sin. |
 | `Mathf.Round` | `Math.round` | script | Unity rounds .5 to even; Math.round rounds up. |
 | `Mathf.RoundToInt` | `Math.round` | script | Unity rounds .5 to the nearest even number; Math.round rounds .5 up. Use a helper where halves occur. |
@@ -243,13 +243,13 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `NativeSlice` | `&[T] / &mut [T]` | rewrite |  |
 | `NavMeshAgent.SetDestination` | `const a = self.get("NavAgent"); a.goal = {...}; self.set("NavAgent", a)` | script | A new goal plans a new route; NavAgentState.status says Arrived or Unreachable. |
 | `NoAlias` |  | ready | Not needed: Rust release builds are optimized ahead of time; read-only is `&[T]`, written is `&mut [T]`. |
-| `Physics.OverlapSphere` |  | gap | Use a sensor Collider and onTriggerEnter/Exit. |
+| `Physics.OverlapSphere` | `engine.overlap` | script | `engine.overlap(shape, at, options)`: solid entities in id order. A sensor Collider with onTriggerEnter/Exit also works. |
 | `Physics.Raycast` | `engine.raycast(origin, direction, maxDistance, exclude)` | script | Returns the first hit or null; sensors are skipped. |
-| `Physics.SphereCast` |  | gap |  |
+| `Physics.SphereCast` | `engine.shapeCast` | script | `engine.shapeCast(shape, from, direction, max, options)`. |
 | `Physics.gravity` | `RigidBody.gravity_scale / CharacterController.gravity` | ready |  |
 | `Physics2D.Raycast` | `engine.raycast(origin, direction, maxDistance, exclude)` | script | In 2D the z of origin and direction is ignored. |
 | `PlayOneShot` | `AudioSource trigger` | rewrite |  |
-| `PlayerPrefs` |  | gap | No save data yet; reading files during a tick is forbidden. |
+| `PlayerPrefs` | `SaveFormat resource, save_write, save_load, ScriptState` | rewrite | Game values kept in `self.state` are saved and loaded with the world by the save operations (slots, autosave, migrations). A script cannot trigger a save itself yet. |
 | `Quaternion` | `{ x, y, z, w }` | script | Convert with port_convert (x, y flip sign). |
 | `Quaternion.Euler` | `a precomputed quaternion constant` | hazard | Needs sin/cos at run time; precompute. |
 | `Quaternion.LookRotation` | `LookAt component` | rewrite |  |
@@ -264,10 +264,10 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `ReadValue` | `engine.action("<action>")` | script |  |
 | `RequireComponent` | `add the component to the entity in the scene` | ready |  |
 | `Resources.Load` | `reference the asset path in a component` | rewrite | Assets are named by path in scene data and loaded at scene load. |
-| `Rigidbody.AddForce` |  | gap | Scripts cannot push dynamic bodies yet (physics reads Velocity only at load). Use a kinematic body moved through Transform, or CharacterController. |
-| `SceneManager.LoadScene` |  | gap | One scene per run; scene switching is not available yet. |
-| `Screen.height` |  | gap |  |
-| `Screen.width` |  | gap | Screen size is not exposed to scripts; UiNode anchors place UI without it. |
+| `Rigidbody.AddForce` | `ExternalForce, ExternalImpulse` | rewrite | Set `ExternalForce` (a force held while the component is there) or `ExternalImpulse` (one push, Unity `ForceMode.Impulse`) with `self.set(...)`. Dynamic bodies only. |
+| `SceneManager.LoadScene` | `engine.setResource` | script | `engine.setResource("SceneChange", { path })`; the scene is replaced after the tick. |
+| `Screen.height` |  | gap | Screen size is not exposed to scripts yet: INP-2. `UiNode` anchors place UI without it. |
+| `Screen.width` |  | gap | Screen size is not exposed to scripts yet: INP-2. `UiNode` anchors place UI without it. |
 | `SendMessage` | `engine.send(entity, kind, detail) and an onMessage hook` | rewrite | Delivered on the receiver's next turn, not synchronously. |
 | `SerializeField` | `a field in self.state (default set in start) or a component value in the scene` | script |  |
 | `StartCoroutine` | `exported step functions chained with engine.after` | rewrite | Split the coroutine at each `yield return`: the code before the first yield runs now and ends with `engine.after(seconds, step2)`; step2 does the next part and schedules step3, and so on. Locals the steps share go in self.state or the timer argument. Generators are not used because their position cannot be saved in snapshots (decision 0021). |
@@ -283,7 +283,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Time.frameCount` | `engine.tick` | script |  |
 | `Time.realtimeSinceStartup` | `engine.tick * engine.dt` | hazard | Wall-clock time breaks determinism; use simulated time. |
 | `Time.time` | `engine.tick * engine.dt` | script |  |
-| `Time.timeScale` |  | gap | No time scale; pause by skipping logic on a state flag. |
+| `Time.timeScale` |  | gap | No time scale yet: CORE-1. Until then keep a `paused` flag in self.state. |
 | `Time.unscaledTime` | `engine.tick * engine.dt` | hazard | Wall clock; use simulated time. |
 | `Tooltip` |  | ready | Keep as a comment. |
 | `TryGetComponent` | `self.has("<Component>") then self.get` | script |  |
@@ -316,9 +316,9 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `float3` | `glam::Vec3 or [f32; 3]` | script |  |
 | `float4` | `glam::Vec4 or [f32; 4]` | script |  |
 | `float4x4.TRS` | `glam::Mat4::from_scale_rotation_translation` | script |  |
-| `gameObject.SetActive` |  | gap | No enable/disable; move it away or keep an `active` flag in self.state. |
+| `gameObject.SetActive` |  | gap | Inactive entities: CORE-2. For drawing only, add the `Hidden` component; otherwise keep an `active` flag in self.state. |
 | `gameObject.name` | `the entity name in the scene file` | ready |  |
-| `gameObject.tag` |  | gap | No tags; use names or a marker component. |
+| `gameObject.tag` |  | gap | Tags: CORE-3. Until then use names or a marker component. |
 | `int2` | `[i32; 2]` | script |  |
 | `int3` | `[i32; 3]` | script |  |
 | `isGrounded` | `self.get("CharacterState").grounded` | script |  |
@@ -370,12 +370,12 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `quaternion.identity` | `glam::Quat::IDENTITY` | script |  |
 | `sqrMagnitude` | `v.x*v.x + v.y*v.y + v.z*v.z` | script |  |
 | `transform.Find` | `engine.find(name)` | script |  |
-| `transform.GetChild` |  | gap |  |
+| `transform.GetChild` |  | gap | Children are not listed yet: CORE-3. |
 | `transform.LookAt` | `LookAt component` | ready | Set LookAt.target; it overrides Transform.rotation. |
 | `transform.Rotate` | `multiply Transform.rotation by a precomputed quaternion` | rewrite |  |
 | `transform.SetParent` | `self.set("ChildOf", { parent, translation, rotation, scale })` | script | In a scene use the operation entity_attach, which keeps the world placement. A script cannot detach yet (scripts cannot remove components); the operation component_remove can. |
 | `transform.Translate` | `add to Transform.translation` | script |  |
-| `transform.childCount` |  | gap | Children are not listed: a child names its parent in ChildOf. |
+| `transform.childCount` |  | gap | Children are not listed yet: CORE-3. |
 | `transform.eulerAngles` | `convert to a quaternion` | hazard | Euler conversion needs sin/cos; precompute constants or use quaternion math with sqrt only (ARCHITECTURE.md, determinism). |
 | `transform.forward` | `rotate (0, 0, -1) by Transform.rotation` | rewrite | Marionette forward is -Z (glTF); Unity forward is +Z. Flip z when porting positions and directions. |
 | `transform.localPosition` | `self.get("ChildOf").translation` | script | For a child (an entity with ChildOf); change it and set ChildOf to move the child. Without a parent, local equals world: use Transform. |
@@ -404,12 +404,12 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `APawn` | An entity with a script; possession is not a concept, input actions are global. | script |  |
 | `APlayerController` | The action map file plus a script on the player entity. | rewrite |  |
 | `UActorComponent` | A TypeScript script on the owning entity (one script per entity today; merge several components into one script). | script |  |
-| `UAnimInstance` |  | gap |  |
+| `UAnimInstance` |  | gap | Animation graphs: ANI-2. Until then the script calls `entity.playClip`. |
 | `UDataAsset` | Constants in the script or a JSON data file. | rewrite |  |
-| `UGameInstance` |  | gap | One scene per run. |
+| `UGameInstance` |  | gap | Carried state across scene changes: CORE-5. One scene runs at a time. |
 | `UObject` | Plain TypeScript data or self.state. | rewrite |  |
 | `UPrimaryDataAsset` | Constants in the script. | rewrite |  |
-| `USceneComponent` | A script; no attachment hierarchy. | script | Attachment is a gap. |
+| `USceneComponent` | A script; attachment is a `ChildOf` component. | script |  |
 | `UUserWidget` | UiNode + UiText / UiImage / UiButton entities. | rewrite |  |
 
 ### Lifecycle hooks and events
@@ -428,7 +428,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `NotifyHit` | `onCollisionEnter` | script | Receives the other Entity; no hit result. |
 | `OnConstruction` | `the entity's components in the scene file` | rewrite | Construction scripts become data written through operations. |
 | `OnJumped` | `AudioSource trigger OnJump, or justPressed(jump) && grounded in update` | rewrite |  |
-| `PossessedBy` |  | gap |  |
+| `PossessedBy` |  | gap | Not planned: there are no controllers; input actions are global. |
 | `PostInitializeComponents` | `start` | script |  |
 | `ReceiveActorBeginOverlap` | `onTriggerEnter` | script | Blueprint overlap event; Collider.sensor: true. |
 | `ReceiveActorEndOverlap` | `onTriggerExit` | script | Collider.sensor: true. |
@@ -445,7 +445,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 
 | C++ | Marionette | Status | Note |
 | --- | --- | --- | --- |
-| `UAudioComponent` | `AudioSource` | ready | bAutoActivate -> trigger OnStart; arbitrary Play() from code is a gap. |
+| `UAudioComponent` | `AudioSource` | ready | bAutoActivate -> trigger OnStart; Play() from code: trigger OnAction, or AUD-3 for any sound from a script. |
 | `UBoxComponent` | `Collider { shape: Cuboid }` | ready | half_extents = BoxExtent / 100 (BoxExtent is already a half size, in cm). Overlap-only (no blocking) -> sensor: true. |
 | `UCameraComponent` | `Camera` | ready | FieldOfView is horizontal in Unreal; fov_y = 2 * atan(tan(fov_x / 2) / aspect) (compute once while porting). |
 | `UCapsuleComponent` | `Collider { shape: Capsule }` | ready | radius = CapsuleRadius / 100; half_height = (CapsuleHalfHeight - CapsuleRadius) / 100 (Unreal's half height includes the cap). |
@@ -454,22 +454,22 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `UEnhancedInputComponent` | `action map file` | ready |  |
 | `UFloatingPawnMovement` | `Kinematic RigidBody moved by script` | rewrite |  |
 | `UInputComponent` | `action map file` | ready |  |
-| `UNiagaraComponent` |  | gap |  |
+| `UNiagaraComponent` | `ParticleEmitter` | rewrite | GPU particles drawn from game time alone: no collision, no per-particle script access. |
 | `UPaperFlipbookComponent` | `Sprite + SpriteRegion stepped by script` | rewrite |  |
 | `UPaperSpriteComponent` | `Sprite` | ready |  |
-| `UParticleSystemComponent` |  | gap |  |
-| `UPhysicsConstraintComponent` |  | gap |  |
-| `UPointLightComponent` |  | gap |  |
+| `UParticleSystemComponent` | `ParticleEmitter` | rewrite | GPU particles drawn from game time alone: no collision, no per-particle script access. |
+| `UPhysicsConstraintComponent` | `Joint` | ready | `kind` Fixed, Ball, Hinge, Slider, Rope or Spring. |
+| `UPointLightComponent` | `PointLight` | ready | Shadows: add CastShadows. |
 | `UProjectileMovementComponent` | `RigidBody { kind: Dynamic } with an initial Velocity, or Velocity + integrate` | rewrite |  |
 | `URotatingMovementComponent` | `AngularVelocity on a kinematic or dynamic body` | rewrite |  |
-| `USceneComponent` | `Transform` | ready | No attachment hierarchy. |
-| `USkeletalMeshComponent` | `Model` | gap | No skinning or skeletal animation yet. |
+| `USceneComponent` | `Transform` | ready | A `ChildOf` component places it relative to a parent; `entity_attach` keeps the world placement. |
+| `USkeletalMeshComponent` | `Model` | ready | A glTF model with a skin and clips plays through `Animator`. |
 | `USphereComponent` | `Collider { shape: Ball }` | ready | radius = SphereRadius / 100. |
-| `USpotLightComponent` |  | gap |  |
+| `USpotLightComponent` | `SpotLight` | ready | Shadows: add CastShadows. |
 | `USpringArmComponent` | `Follow or LookAt on the camera entity` | rewrite |  |
 | `UStaticMeshComponent` | `Model + Material` | ready | Export the mesh as glTF (File > Export) and import it; SetSimulatePhysics(true) adds RigidBody { kind: Dynamic } + Collider. |
-| `UTextRenderComponent` |  | gap | World-space text is not supported; use UiText. |
-| `UWidgetComponent` |  | gap |  |
+| `UTextRenderComponent` | `UiText + UiOnCanvas` | rewrite | Text in the world is `UiText` on a world canvas (`UiOnCanvas`, decision 0202). Screen text: `UiText` with `UiNode`. |
+| `UWidgetComponent` | `UiNode + UiOnCanvas` | rewrite | A widget in the world is a `UiNode` tree drawn on a world canvas with `UiOnCanvas`. |
 
 ### Field and value types
 
@@ -479,7 +479,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `ACharacter` | `entity id (number)` | ready |  |
 | `APawn` | `entity id (number)` | ready |  |
 | `FColor` | `{ r: number, g: number, b: number, a: number }` | ready | Divide by 255; FColor is sRGB, Marionette colors are linear. |
-| `FGameplayTag` |  | gap | No tags; use a marker component or a name. |
+| `FGameplayTag` |  | gap | Tags: CORE-3. Until then a marker component or a name. |
 | `FLinearColor` | `{ r: number, g: number, b: number, a: number }` | ready |  |
 | `FName` | `string` | ready |  |
 | `FQuat` | `{ x: number, y: number, z: number, w: number }` | ready | Axis change: Marionette (x, y, z, w) = Unreal (-Y, -Z, X, W). |
@@ -491,7 +491,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `FVector` | `{ x: number, y: number, z: number }` | ready | Convert axes and units: Marionette (x, y, z) = Unreal (Y, Z, -X) / 100. |
 | `FVector2D` | `{ x: number, y: number }` | ready |  |
 | `TSubclassOf` | `a template entity name for engine.clone, or a components object for engine.spawn` | rewrite | Entities have no classes: pick the template by name (engine.find) and clone it. |
-| `UCurveFloat` |  | gap | Sample into an array. |
+| `UCurveFloat` |  | gap | Curves and tweens: CORE-7. Until then sample into an array. |
 | `UMaterialInterface` | `Material component values` | ready |  |
 | `USoundBase` | `string (sound path or builtin:)` | ready |  |
 | `USoundCue` | `string (sound path)` | rewrite | Cues become single sounds. |
@@ -510,21 +510,21 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 
 | C++ | Marionette | Status | Note |
 | --- | --- | --- | --- |
-| `ActorHasTag` | `other.has("<MarkerComponent>") or a name check` | rewrite |  |
+| `ActorHasTag` | `other.has("<MarkerComponent>") or a name check` | rewrite | Tags: CORE-3 adds `entity.hasTag`. Until then a marker component or a name check. |
 | `AddActorLocalOffset` | `rotate the offset by Transform.rotation, then add` | rewrite |  |
 | `AddActorLocalRotation` | `multiply Transform.rotation by a precomputed quaternion` | rewrite |  |
 | `AddActorWorldOffset` | `add to Transform.translation` | script |  |
 | `AddActorWorldRotation` | `multiply Transform.rotation by a precomputed quaternion` | rewrite |  |
-| `AddControllerPitchInput` |  | gap |  |
-| `AddControllerYawInput` |  | gap | Mouse look is not available to scripts yet. |
-| `AddForce` |  | gap | Scripts cannot push dynamic bodies yet. |
-| `AddImpulse` |  | gap | Scripts cannot push dynamic bodies yet; use kinematic bodies or CharacterController. |
+| `AddControllerPitchInput` | `an axis action in the action map; Transform.rotation` | rewrite | Same as yaw: an axis action on `axis:MouseY`, applied to the camera rotation. |
+| `AddControllerYawInput` | `an axis action in the action map; Transform.rotation` | rewrite | Mouse look: bind an axis action to `axis:MouseX` / `axis:MouseY`, read it with `engine.action(name)` and turn `Transform.rotation`. Lock the cursor with `WindowControl.lock_cursor` from a game module. |
+| `AddForce` | `ExternalForce` | rewrite | Set `ExternalForce.force` with `self.set(...)`; it acts every tick until removed. |
+| `AddImpulse` | `ExternalImpulse` | rewrite | Set `ExternalImpulse.linear` with `self.set(...)`. |
 | `AddMovementInput` | `CharacterController reads move_x / move_forward actions directly` | rewrite | Drop the call and bind the axes to the CharacterController's actions. |
 | `AddToViewport` |  | ready | UI entities are always shown. |
-| `AddTorqueInRadians` |  | gap |  |
+| `AddTorqueInRadians` | `ExternalForce` | rewrite | `ExternalForce.torque`, or `ExternalImpulse.angular` for one push. |
 | `AsyncTask` |  | hazard | Background work breaks determinism. |
-| `AttachToActor` |  | gap |  |
-| `AttachToComponent` |  | gap |  |
+| `AttachToActor` | `ChildOf` | rewrite | Give the child a `ChildOf` component. |
+| `AttachToComponent` | `ChildOf` | rewrite | Give the child a `ChildOf` component. |
 | `BeginDeferredActorSpawnFromClass` | `engine.spawn(components) then set more components` | script | Spawning is already deferred: the script starts next tick. |
 | `BindAction` | `action in the action map` | rewrite |  |
 | `BindAxis` | `axis action in the action map` | rewrite |  |
@@ -536,9 +536,9 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `DECLARE_DYNAMIC_MULTICAST_DELEGATE` | `engine.emit(kind, detail)` | rewrite |  |
 | `Delay` | `engine.after(seconds, nextStep)` | rewrite | Blueprint Delay node: the nodes after it move into an exported nextStep(self, arg). |
 | `Destroy` | `engine.destroy(entity)` | script | Removed at the end of the script stage, after onDestroy. |
-| `DrawDebugBox` |  | gap |  |
-| `DrawDebugLine` |  | gap |  |
-| `DrawDebugSphere` |  | gap |  |
+| `DrawDebugBox` |  | gap | Debug shapes in a running game: TLS-2. |
+| `DrawDebugLine` |  | gap | Debug shapes in a running game: TLS-2. |
+| `DrawDebugSphere` |  | gap | Debug shapes in a running game: TLS-2. |
 | `EnhancedInputComponent.BindAction` | `action in the action map` | rewrite | ETriggerEvent::Triggered -> engine.pressed / engine.action; Started -> engine.justPressed. |
 | `FDateTime.Now` |  | hazard | Wall clock. |
 | `FDateTime.UtcNow` |  | hazard | Wall clock. |
@@ -593,7 +593,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `GetActorUpVector` | `rotate (0, 1, 0) by Transform.rotation` | rewrite |  |
 | `GetCapsuleComponent` | `self.get("Collider")` | script |  |
 | `GetCharacterMovement` | `self.get("CharacterController")` | script | MaxWalkSpeed -> speed (cm/s / 100), JumpZVelocity -> jump_speed (/ 100). |
-| `GetClass` |  | gap | Entities have no classes; spawn by cloning a template entity instead. |
+| `GetClass` | `engine.clone` | rewrite | Entities have no classes: spawn a copy of a template entity with `engine.clone(source, overrides)`. |
 | `GetComponentByClass` | `self.get("<Component>")` | script |  |
 | `GetDeltaSeconds` | `engine.dt` | script |  |
 | `GetGameTimeInSeconds` | `engine.tick * engine.dt` | script |  |
@@ -624,12 +624,12 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `K2_SetActorRotation` | `set Transform.rotation` | script |  |
 | `K2_SetTimer` | `engine.after(seconds, "FunctionName") or engine.every when looping` | script | Blueprint Set Timer by Function Name; the name is an exported function of the script. |
 | `K2_SetTimerDelegate` | `engine.after(seconds, fn) or engine.every(seconds, fn)` | script |  |
-| `LaunchCharacter` |  | gap |  |
-| `LineTraceMultiByChannel` |  | gap |  |
-| `LineTraceSingleByChannel` |  | gap | Raycasts exist as the observe_raycast operation but not inside scripts yet. |
+| `LaunchCharacter` | `CharacterState` | rewrite | Set `CharacterState.vertical_velocity` for a launch up; horizontal launches: PHY-1. |
+| `LineTraceMultiByChannel` | `engine.raycastAll` | script | `engine.raycastAll(origin, direction, max, options)`, nearest first. |
+| `LineTraceSingleByChannel` | `engine.raycast` | script | `engine.raycast(origin, direction, maxDistance, exclude)` returns the first solid hit or null. |
 | `LoadObject` | `reference the asset path in a component` | rewrite |  |
-| `MoveToActor` | `Follow component` | rewrite |  |
-| `MoveToLocation` |  | gap |  |
+| `MoveToActor` | `NavAgent` | rewrite | Set `NavAgent.goal` to the target position, or use `Follow`. Flat worlds: NAV-1. |
+| `MoveToLocation` | `NavAgent` | rewrite | Set `NavAgent.goal`. Round worlds today; flat worlds: NAV-1. |
 | `NewObject` | `a plain TypeScript object` | rewrite |  |
 | `OnActorBeginOverlap.AddDynamic` | `export function onTriggerEnter(self, other)` | script | Delegates become exported hooks; the overlapping collider needs sensor: true. |
 | `OnActorEndOverlap.AddDynamic` | `export function onTriggerExit(self, other)` | script |  |
@@ -638,10 +638,10 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `OnComponentBeginOverlap.AddDynamic` | `export function onTriggerEnter(self, other)` | script | Delegates become exported hooks; the overlapping collider needs sensor: true. |
 | `OnComponentEndOverlap.AddDynamic` | `export function onTriggerExit(self, other)` | script |  |
 | `OnComponentHit.AddDynamic` | `export function onCollisionEnter(self, other)` | script |  |
-| `OverlapMultiByChannel` |  | gap | Use a sensor Collider and onTriggerEnter/Exit. |
+| `OverlapMultiByChannel` | `engine.overlap` | script | `engine.overlap(shape, at, options)`. |
 | `ParallelFor` |  | hazard | Simulation is single-threaded; run the loop in order. |
-| `PlayAnimMontage` |  | gap |  |
-| `PlayAnimation` |  | gap |  |
+| `PlayAnimMontage` | `self.playClip, self.playOverlay` | rewrite | A montage is `entity.playClip`, or `entity.playOverlay` limited to some bones. |
+| `PlayAnimation` | `self.playClip` | rewrite | `entity.playClip(clip, { fade, speed, looping })`. |
 | `PlayerInputComponent.BindAction` | `a button action in the action map; engine.justPressed(name) in update` | rewrite |  |
 | `PlayerInputComponent.BindAxis` | `an axis action in the action map; engine.action(name) in update` | rewrite |  |
 | `PrimaryActorTick.bCanEverTick` |  | ready | Not needed; export update only if the script ticks. |
@@ -650,18 +650,18 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `RandomIntegerInRange` | `Math.floor(min + engine.rand() * (max - min + 1))` | script |  |
 | `RootComponent` | `the entity's Transform` | ready |  |
 | `Rotation.Quaternion` | `precomputed quaternion` | hazard | Converting an FRotator at run time needs sin/cos; precompute the quaternion with port_convert. |
-| `SetActorEnableCollision` |  | gap |  |
-| `SetActorHiddenInGame` |  | gap |  |
+| `SetActorEnableCollision` | `CollisionLayers` | rewrite | Set `collides_with` to 0 to touch nothing, or back to the old bits. |
+| `SetActorHiddenInGame` | `Hidden` | rewrite | Add the `Hidden` component to hide, take it off to show. |
 | `SetActorLocation` | `const t = self.get("Transform"); t.translation = p; self.set("Transform", t)` | script | Sweep (bSweep) is not available; kinematic bodies follow Transform. |
 | `SetActorRotation` | `set Transform.rotation` | script |  |
 | `SetActorScale3D` | `set Transform.scale` | script |  |
-| `SetActorTickEnabled` | `an 'active' flag in self.state` | rewrite |  |
+| `SetActorTickEnabled` | `an 'active' flag in self.state` | rewrite | Inactive entities: CORE-2. Until then an `active` flag in self.state. |
 | `SetActorTransform` | `self.set("Transform", t)` | script |  |
-| `SetCollisionEnabled` |  | gap |  |
-| `SetCollisionProfileName` |  | gap | No collision channels or profiles yet. |
+| `SetCollisionEnabled` | `CollisionLayers` | rewrite | Set `collides_with` to 0 to touch nothing, or back to the old bits. |
+| `SetCollisionProfileName` | `CollisionLayers` | rewrite | A profile becomes `member` and `collides_with` layer bits (32 layers); queries take a layer mask too. |
 | `SetGenerateOverlapEvents` | `Collider.sensor: true` | ready |  |
 | `SetLifeSpan` | `engine.destroy(self, seconds)` | script |  |
-| `SetPhysicsLinearVelocity` |  | gap | Velocity is read by physics only at load. |
+| `SetPhysicsLinearVelocity` | `ExternalImpulse` | rewrite | Push by the wanted velocity change times the body mass with `ExternalImpulse.linear`; writing `Velocity` on a dynamic body has no effect. |
 | `SetRootComponent` |  | ready | Not needed. |
 | `SetSimulatePhysics` | `RigidBody { kind: Dynamic } in the scene` | ready |  |
 | `SetText` | `set UiText.text on the UI entity` | script |  |
@@ -673,30 +673,30 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Super.EndPlay` |  | ready | Not needed. |
 | `Super.SetupPlayerInputComponent` |  | ready | Not needed. |
 | `Super.Tick` |  | ready | Not needed: drop Super calls. |
-| `SweepSingleByChannel` |  | gap |  |
+| `SweepSingleByChannel` | `engine.shapeCast` | script | `engine.shapeCast(shape, from, direction, max, options)`. |
 | `TActorIterator` | `engine.query("<Component>")` | script |  |
 | `TArray` | `array` | script |  |
 | `TMap` | `Map (iterate in insertion order) or a sorted array` | rewrite | TMap iteration order is not stable across runs; never let order affect game state. |
 | `TSet` | `Set (insertion order)` | rewrite | Iteration order is not stable in Unreal. |
-| `Tags.Add` |  | gap |  |
+| `Tags.Add` |  | gap | Tags: CORE-3. |
 | `TakeDamage` | `a health value in self.state and an event` | rewrite |  |
-| `UAIBlueprintHelperLibrary.SimpleMoveToLocation` |  | gap |  |
+| `UAIBlueprintHelperLibrary.SimpleMoveToLocation` | `NavAgent` | rewrite | Set `NavAgent.goal`. Round worlds today; flat worlds: NAV-1. |
 | `UE_LOG` | `engine.log(message)` | script |  |
 | `UGameplayStatics.ApplyDamage` | `write the other entity's health in its data, or engine.emit("damage", ...)` | rewrite |  |
 | `UGameplayStatics.GetActorOfClass` | `engine.query("<Component>")[0]` | script |  |
 | `UGameplayStatics.GetAllActorsOfClass` | `engine.query("<Component>")` | script |  |
-| `UGameplayStatics.GetAllActorsWithTag` | `engine.query("<MarkerComponent>")` | rewrite |  |
+| `UGameplayStatics.GetAllActorsWithTag` | `engine.query("<MarkerComponent>")` | rewrite | Tags: CORE-3 adds `engine.tagged`. Until then a marker component. |
 | `UGameplayStatics.GetPlayerCharacter` | `engine.find("player")` | script |  |
 | `UGameplayStatics.GetPlayerController` |  | rewrite | No controllers; input actions are global. |
 | `UGameplayStatics.GetPlayerPawn` | `engine.find("player")` | script |  |
 | `UGameplayStatics.GetTimeSeconds` | `engine.tick * engine.dt` | script |  |
-| `UGameplayStatics.LoadGameFromSlot` |  | gap |  |
-| `UGameplayStatics.OpenLevel` |  | gap | One scene per run. |
-| `UGameplayStatics.PlaySound2D` | `AudioSource trigger` | rewrite | Sounds are triggered by data; playing any sound from script is a gap. |
-| `UGameplayStatics.PlaySoundAtLocation` | `AudioSource trigger` | rewrite |  |
-| `UGameplayStatics.SaveGameToSlot` |  | gap |  |
-| `UGameplayStatics.SetGlobalTimeDilation` |  | gap |  |
-| `UGameplayStatics.SpawnEmitterAtLocation` |  | gap |  |
+| `UGameplayStatics.LoadGameFromSlot` | `save_load, SaveFormat` | rewrite | The save operations load a slot and migrate old saves. A script cannot trigger one yet. |
+| `UGameplayStatics.OpenLevel` | `engine.setResource` | script | `engine.setResource("SceneChange", { path })`; the scene is replaced after the tick. |
+| `UGameplayStatics.PlaySound2D` | `AudioSource trigger` | rewrite | Sounds are triggered by data; any sound from a script: AUD-3. |
+| `UGameplayStatics.PlaySoundAtLocation` | `AudioSource trigger` | rewrite | Sounds are triggered by data; any sound from a script: AUD-3. |
+| `UGameplayStatics.SaveGameToSlot` | `save_write, SaveFormat` | rewrite | The save operations write the whole world to a slot (crash-safe, with a backup); game values live in `self.state`. A script cannot trigger one yet. |
+| `UGameplayStatics.SetGlobalTimeDilation` |  | gap | No time scale yet: CORE-1. |
+| `UGameplayStatics.SpawnEmitterAtLocation` | `engine.spawn({ ParticleEmitter, Transform }), engine.destroy` | rewrite | Spawn an entity with a `ParticleEmitter` and remove it after the lifetime with `engine.destroy(e, seconds)`. |
 | `UInputAction` | `an action name` | ready |  |
 | `UInputMappingContext` | `the action map file` | ready |  |
 | `UKismetSystemLibrary.Delay` | `engine.after(seconds, nextStep)` | rewrite | Split the function at the Delay: the rest moves into an exported nextStep(self, arg). |
