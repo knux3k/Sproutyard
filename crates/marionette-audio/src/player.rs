@@ -155,6 +155,9 @@ pub struct Player<B: Backend = DefaultBackend> {
     /// Steal and drop counts per sound (the first [`MAX_COUNTED_SOUNDS`] sounds).
     per_sound: BTreeMap<String, (u64, u64)>,
     born: u64,
+    /// The player's `master` volume on the main track while there are no buses (a scene
+    /// without `AudioMix`; decision 0611). With buses the master bus carries it instead.
+    main_volume: f32,
 }
 
 /// How many voices may sound at once (decision 0498).
@@ -228,6 +231,7 @@ impl<B: Backend> Player<B> {
             stats: VoiceStats::default(),
             per_sound: BTreeMap::new(),
             born: 0,
+            main_volume: 1.0,
         }
     }
 
@@ -319,6 +323,25 @@ impl<B: Backend> Player<B> {
     /// player only and never reaches the simulation or its hash.
     pub fn set_bus_volume(&mut self, bus: &str, volume: f32) {
         self.mixer.set_user_volume(bus, volume);
+    }
+
+    /// Puts the player's `master` volume on the main track when there are no buses, and takes
+    /// it off once there are (the master bus then applies it), so it never counts twice.
+    fn follow_main_volume(&mut self) {
+        let want = if self.mixer.active() {
+            1.0
+        } else {
+            self.mixer.user_volume("master")
+        };
+        if want != self.main_volume {
+            self.main_volume = want;
+            let db = if want <= 0.0 {
+                kira::Decibels::SILENCE
+            } else {
+                kira::Decibels(20.0 * want.log10())
+            };
+            self.manager.main_track().set_volume(db, kira::Tween::default());
+        }
     }
 
     /// Every bus as last applied: gain, and how far its duck rule lowers it.
@@ -604,6 +627,7 @@ impl<B: Backend> Player<B> {
         let mut problems = self.follow_reloads(world);
         self.mixer
             .sync(&mut self.manager, world.get_resource::<AudioMix>(), &mut problems);
+        self.follow_main_volume();
         if let Some(log) = world.get_resource::<EventLog>() {
             problems.extend(self.play_new(log));
         }

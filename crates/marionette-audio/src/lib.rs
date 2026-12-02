@@ -47,6 +47,7 @@ pub use bank::{BANK_SAMPLES, BankSound, OUTBOX, SoundBank, SynthOutbox};
 pub use marionette_synth as synth;
 pub use mixdown::{
     Band, Channel, MAX_RENDER_SECONDS, MemoryBackend, MixReport, Mixdown, Onset, analyze_mix, render,
+    render_with,
 };
 pub use mixer::{AudioMix, Bus, BusLevel, Duck, MAX_BUSES, SoundBus};
 pub use music::{Music, MusicLayer};

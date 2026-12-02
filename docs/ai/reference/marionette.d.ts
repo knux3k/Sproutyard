@@ -1297,6 +1297,20 @@ type ScriptTimers = {
   data: string;
 };
 
+/** Makes this entity's `UiButton` ask for `key` = `value` when its action is pressed. */
+type SettingButton = {
+  key: string;
+  value: string;
+};
+
+/** A game asks the host to change one setting for the local player (decision 0611). The host applies it, writes the player's file and answers with [`ANSWER_ACTION`]; the input stage then empties `key`. Headless runs without a host never answer. */
+type SettingsRequest = {
+  /** The key (`quality`, `volume.music`, `game.fov`); empty means no request. */
+  key: string;
+  /** The new value as text: `low`, `0.5`, `true`. */
+  value: string;
+};
+
 /** Draws the entity's `Model` with a game shader. `Material` (if present) still sets the base color, metallic and roughness the shader starts from. */
 type ShaderMaterial = {
   /** Up to 16 numbers, read in the shader as `game.params[i / 4][i % 4]`; missing ones are zero. */
@@ -1862,6 +1876,7 @@ interface Components {
   ScriptInit: ScriptInit;
   ScriptState: ScriptState;
   ScriptTimers: ScriptTimers;
+  SettingButton: SettingButton;
   ShaderMaterial: ShaderMaterial;
   SoundBus: SoundBus;
   SoundCues: SoundCues;
@@ -1918,6 +1933,7 @@ interface Resources {
   SceneChange: SceneChange;
   ScreenUiCutoff: ScreenUiCutoff;
   ScreenUiScale: ScreenUiScale;
+  SettingsRequest: SettingsRequest;
   ShadowCascades: ShadowCascades;
   Shadows: Shadows;
   SkyLight: SkyLight;

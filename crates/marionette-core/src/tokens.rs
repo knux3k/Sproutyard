@@ -1,7 +1,8 @@
 //! Text tokens resolved at draw time (decision 0510): `{bind:<action>}` in any `UiText` is
-//! drawn as the action's current binding. The labels come from the host (the player's
-//! bindings and the device used last), so they differ per machine: [`BindingLabels`] is never
-//! registered, saved or hashed, and no system reads it.
+//! drawn as the action's current binding, and `{setting:<key>}` as a player setting's value
+//! (decision 0611). The labels come from the host (the player's bindings, the device used last,
+//! the player's settings file), so they differ per machine: [`BindingLabels`] and
+//! [`SettingLabels`] are never registered, saved or hashed, and no system reads them.
 
 use bevy_ecs::prelude::*;
 use std::borrow::Cow;
@@ -13,31 +14,52 @@ pub struct BindingLabels {
     pub labels: BTreeMap<String, String>,
 }
 
+/// Each player setting's value as text, filled by the settings host (decision 0611).
+#[derive(Resource, Debug, Clone, Default, PartialEq)]
+pub struct SettingLabels {
+    pub labels: BTreeMap<String, String>,
+}
+
 /// `text` with every `{bind:<action>}` replaced by that action's label. A token without a
 /// label, and any other `{...}`, is drawn as written. Borrows when there is nothing to do.
 pub fn resolve<'a>(text: &'a str, labels: Option<&BindingLabels>) -> Cow<'a, str> {
-    const OPEN: &str = "{bind:";
+    replace(text, "{bind:", labels.map(|l| &l.labels))
+}
+
+/// [`resolve`], then every `{setting:<key>}` replaced by the setting's value.
+pub fn resolve_all<'a>(
+    text: &'a str,
+    bind: Option<&BindingLabels>,
+    settings: Option<&SettingLabels>,
+) -> Cow<'a, str> {
+    match resolve(text, bind) {
+        Cow::Borrowed(t) => replace(t, "{setting:", settings.map(|l| &l.labels)),
+        Cow::Owned(t) => Cow::Owned(replace(&t, "{setting:", settings.map(|l| &l.labels)).into_owned()),
+    }
+}
+
+fn replace<'a>(text: &'a str, open: &str, labels: Option<&BTreeMap<String, String>>) -> Cow<'a, str> {
     let Some(labels) = labels else {
         return Cow::Borrowed(text);
     };
-    if !text.contains(OPEN) {
+    if !text.contains(open) {
         return Cow::Borrowed(text);
     }
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
-    while let Some(start) = rest.find(OPEN) {
+    while let Some(start) = rest.find(open) {
         out.push_str(&rest[..start]);
-        let after = &rest[start + OPEN.len()..];
+        let after = &rest[start + open.len()..];
         match after
             .find('}')
-            .and_then(|end| Some((labels.labels.get(&after[..end])?, end)))
+            .and_then(|end| Some((labels.get(&after[..end])?, end)))
         {
             Some((label, end)) => {
                 out.push_str(label);
                 rest = &after[end + 1..];
             }
             None => {
-                out.push_str(OPEN);
+                out.push_str(open);
                 rest = after;
             }
         }
@@ -65,5 +87,22 @@ mod tests {
         );
         assert!(matches!(resolve("plain", Some(&l)), Cow::Borrowed(_)));
         assert_eq!(resolve("{bind:jump}", None), "{bind:jump}");
+    }
+
+    #[test]
+    fn setting_tokens_follow_binding_tokens() {
+        let mut b = BindingLabels::default();
+        b.labels.insert("jump".into(), "SPACE".into());
+        let mut s = SettingLabels::default();
+        s.labels.insert("quality".into(), "low".into());
+        assert_eq!(
+            resolve_all("{bind:jump} {setting:quality} {setting:x}", Some(&b), Some(&s)),
+            "SPACE low {setting:x}"
+        );
+        assert_eq!(resolve_all("{setting:quality}", None, Some(&s)), "low");
+        assert!(matches!(
+            resolve_all("plain", Some(&b), Some(&s)),
+            Cow::Borrowed(_)
+        ));
     }
 }

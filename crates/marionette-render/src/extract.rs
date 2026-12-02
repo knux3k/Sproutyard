@@ -410,6 +410,10 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
         .filter(|c| c.count >= 2 && c.far > 0.0)
         .map(|c| (c.count.min(4), c.far));
     frame.ray_tracing = world.get_resource::<RayTracing>().copied();
+    // A player's quality preset (decision 0610): presentation, so applied here and not in the world.
+    if let Some(q) = world.get_resource::<marionette_core::quality::QualityOverrides>() {
+        crate::quality::apply(&mut frame, q);
+    }
     type Place<'a> = (Option<&'a Transform>, Option<&'a Position>, Option<&'a LookAt>);
     let offs = world.components().component_id::<Off>().is_some();
     let off = |e: bevy_ecs::entity::Entity| offs && world.get::<Off>(e).is_some();
@@ -570,6 +574,7 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
     )>() {
         let cutoff = world.get_resource::<marionette_core::ui::ScreenUiCutoff>();
         let labels = world.get_resource::<marionette_core::tokens::BindingLabels>();
+        let settings = world.get_resource::<marionette_core::tokens::SettingLabels>();
         frame.ui_scale = world
             .get_resource::<marionette_core::ui::ScreenUiScale>()
             .copied();
@@ -584,7 +589,7 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
                 Some(UiLook::Rect { color: rgba(r.color) })
             } else if let Some(t) = t {
                 Some(UiLook::Text {
-                    text: marionette_core::tokens::resolve(&t.text, labels).into_owned(),
+                    text: marionette_core::tokens::resolve_all(&t.text, labels, settings).into_owned(),
                     size: t.size,
                     color: rgba(t.color),
                 })

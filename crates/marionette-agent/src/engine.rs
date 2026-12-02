@@ -52,6 +52,7 @@ impl EngineBuilder {
         Self {
             parts: vec![
                 Part::Module(Box::new(InputModule)),
+                Part::Module(Box::new(marionette_settings::SettingsModule)),
                 #[cfg(feature = "physics")]
                 Part::Module(Box::new(marionette_physics::PhysicsModule)),
                 #[cfg(feature = "audio")]
@@ -297,6 +298,9 @@ impl SoundPlayer {
         match self.0 {}
     }
     pub fn frame(&mut self, _world: &mut bevy_ecs::world::World, _dt: f32) -> Vec<String> {
+        match self.0 {}
+    }
+    pub fn set_bus_volume(&mut self, _bus: &str, _volume: f32) {
         match self.0 {}
     }
 }
