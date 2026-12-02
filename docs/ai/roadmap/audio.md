@@ -101,7 +101,9 @@ before. Reference docs regenerated; skill text.
 
 ## AUD-3 One-shot sounds, variations and voice limits
 
-- Status (AUD-3): open
+- Status (AUD-3): done 2026-12-02, PR 154, level usable, OWN-2 pending
+- Proof (AUD-3): `cargo test -p marionette-cli --test oneshot` (script calls and refusals, cues, same-seed variants, 100 one-shots under the cap with 0 clipped samples, same hash twice); `cargo test -p marionette-audio` (steal order, loops kept, stop). Linux cloud container.
+- Unchecked (AUD-3): nobody has listened on a device; Windows run (CI after merge); stolen counts are in `audio_render` `voices`, not `audio_mix` (no player there, decision 0498).
 - Tier: Sonnet. Size: M. Wave: 0.
 - Needs: AUD-2 merged (same files), SCR-1 merged (script files).
 - Decisions: 0498.

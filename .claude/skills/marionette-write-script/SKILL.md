@@ -39,16 +39,14 @@ lists the `changed` files and the scripts they `reached`.
 
 ## Rules
 
-- State lives in `self.state` or components, never in module-level variables (those reset
-  on reload and restore, and are not saved).
+- State lives in `self.state` or components, never in module-level variables (not saved).
 - `self.get(...)` returns a copy: change it, then `self.set(...)`, or change a few fields
   with `self.patch("Transform", { translation: { y: 2 } })`.
 - Resources: `engine.resource(n)` reads, `engine.setResource(n, v)` writes (change scene
   with `SceneChange`, quit with `WindowControl`). Another entity's `state` is read-only.
 - Time is `engine.dt` and `engine.tick`. No wall clock.
-- Pause: set `paused` of the scene's `TimeControl` resource (keep its other fields).
-  From the next tick only scripts on `WhilePaused` entities (the menu) run; `scale: 0.5` is
-  half speed. Read `paused` back with `engine.resource("TimeControl")`.
+- Pause: set `paused` in the scene's `TimeControl` (keep the other fields); from the next
+  tick only `WhilePaused` entities' scripts run. `scale: 0.5` is half speed.
 - Random numbers come from `engine.rand()`. `Math.random` does not exist.
 - Input is actions: `engine.action(name)`, `engine.pressed(name)`, `engine.justPressed(name)`.
 - Timers: `engine.after(seconds, fn, arg)`, `engine.every(...)`, `engine.cancel(...)`; `fn` is
@@ -60,8 +58,9 @@ lists the `changed` files and the scripts they `reached`.
 - Tags and children: `engine.tagged("enemy")` and `e.hasTag("enemy")` read the `Tags`
   component; `e.parent` and `e.children` follow `ChildOf`. `engine.destroy(e)` removes `e`'s
   children too, each after its own `onDestroy`.
-- `sin`, `cos`, `pow` are the same on every machine; object iteration order must never
-  decide game state.
+- Sound: `engine.playSound(sound, {at, follow, volume, pitch, bus})` once, `engine.stopSound(e, fade)`
+  (skill `marionette-synth-audio`).
+- `sin`, `cos`, `pow` are the same on every machine; plain-object iteration order must never decide state.
 - A loop over thousands of items every tick belongs in a job (skill `marionette-write-job`).
 
 ## Loop

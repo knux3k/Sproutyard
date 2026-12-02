@@ -382,6 +382,8 @@ component ShaderMaterial.textures: array of string
 component ShaderMaterial: fields
 component SoundBus.bus: string
 component SoundBus: fields
+component SoundCues.cues: array of object {sound, volume, when}
+component SoundCues: fields
 component SoundPitch.rate: number
 component SoundPitch: fields
 component SoundSpatial.doppler: number
@@ -390,6 +392,10 @@ component SoundSpatial.min_distance: number
 component SoundSpatial.rear_muffle: number
 component SoundSpatial.rolloff: "Inverse" | "Linear" | "Constant"
 component SoundSpatial: fields
+component SoundVariants.pitch_range: array of number
+component SoundVariants.sounds: array of string
+component SoundVariants.volume_range: array of number
+component SoundVariants: fields
 component SphereFluid.buoyancy: number
 component SphereFluid.drag: number
 component SphereFluid.radius: number
@@ -858,6 +864,7 @@ op audio_render out.hash: string
 op audio_render out.problems: array of string
 op audio_render out.report: any
 op audio_render out.ticks: integer
+op audio_render out.voices: any
 op audio_render out.wav: string | null
 op audio_render: read-only
 op batch_run in.file?: string | null
@@ -2286,6 +2293,7 @@ script engine.justPressed: justPressed(name: string): boolean
 script engine.log: log(...parts: unknown[]): void
 script engine.overlap: overlap(shape: QueryShape, at: Vec3, options?: QueryOptions): Entity[]
 script engine.pending: pending(which?: number | TimerCallback): number
+script engine.playSound: playSound(sound: string, options?: { at?: Vec3; follow?: Entity | number; volume?: number; pitch?: number; bus?: string }): void
 script engine.pressed: pressed(name: string): boolean
 script engine.query: query(name: keyof Components): Entity[]
 script engine.rand: rand(): number
@@ -2298,6 +2306,7 @@ script engine.setTile: setTile(map: Entity | number, x: number, y: number, symbo
 script engine.shapeCast: shapeCast(shape: QueryShape, from: Vec3, direction: Vec3, max?: number, options?: QueryOptions): RayHit | null
 script engine.spawn: spawn(components: Partial<Components>, name?: string, state?: Record<string, any>): Entity
 script engine.spawnPrefab: spawnPrefab(file: string, options?: { at?: Transform; overrides?: Partial<Components>; state?: Record<string, any> }, name?: string): Entity
+script engine.stopSound: stopSound(entity: Entity | number, fade?: number): void
 script engine.tagged: tagged(tag: string): Entity[]
 script engine.tick: readonly tick: number
 script engine.tile: tile(map: Entity | number, x: number, y: number, layer?: number): string
