@@ -455,7 +455,7 @@ Rust type: `marionette_audio::music::Music`.
 
 ### `NavAgent`
 
-An agent that walks to `goal` over a `NavSurface`.
+An agent that walks to `goal` over a `NavSurface` or a `NavArea`.
 
 Rust type: `marionette_nav::NavAgent`.
 
@@ -466,10 +466,10 @@ Rust type: `marionette_nav::NavAgent`.
 | `arrive_distance` | number | yes | Counts as arrived within this many metres of the goal. |
 | `drive` | "Direct" \| "Intent" | yes |  |
 | `goal` | object {x, y, z} | yes | Destination in world space. Changing it plans a new route. |
-| `height` | number | yes | `Direct` only: height of the entity's origin above the ground. |
+| `height` | number | yes | `Direct` only: height of the entity's origin above the ground (unused in 2D, where agents keep their z and rotation). |
 | `radius` | number | yes | Body radius for avoidance, in metres. |
 | `speed` | number | yes | Top speed in m/s. |
-| `surface` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `surface` | integer | yes | The entity with the `NavSurface` or `NavArea`. |
 
 ### `NavAgentState`
 
@@ -483,6 +483,20 @@ Rust type: `marionette_nav::NavAgentState`.
 | `status` | "Idle" \| "Waiting" \| "Moving" \| "Partial" \| "Arrived" \| "Unreachable" | yes |  |
 | `velocity` | object {x, y, z} | yes | World-space velocity in m/s. |
 
+### `NavArea`
+
+A walkable flat area (decision 0485): a rectangle of square cells placed by the entity's `Transform`. In 3D it lies in the entity's XZ plane, centred on it, and each cell's ground comes from a downward box cast against colliders (no hit: ground at the entity's height); in 2D physics it lies in the XY plane and cells touched by a collider are blocked. One ground height per cell: no bridges or floors over walkable ground, and an overhang (a table top) counts as ground. Agents, obstacles, `rebake`, `nav_path` and `nav_agents` take this entity like a `NavSurface`.
+
+Rust type: `marionette_nav::NavArea`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell` | number | yes | Cell edge in metres (a 256 × 256 cell area is 65,536 cells). |
+| `clearance` | number | yes | Metres kept free round walls, ledges, colliders (2D) and obstacles (agent body clearance). |
+| `max_grade` | number | yes | Steepest walkable ground as rise over run (1 = 45°). 3D only. |
+| `size` | object {x, y, z} | yes | Metres, centred on the entity. 3D: width (x), height of the box searched for ground (y, half above and half below the entity), depth (z). 2D: width (x) and height (y). |
+| `step_height` | number | yes | Highest ground step between neighbouring cells that agents walk up or down. Cells next to a higher step (walls, ledges) are blocked. 3D only. |
+
 ### `NavObstacle`
 
 Blocks the surface cells within `radius` (plus the surface's clearance) of this entity's `Transform` translation, while the entity exists.
@@ -492,7 +506,7 @@ Rust type: `marionette_nav::NavObstacle`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `radius` | number | yes |  |
-| `surface` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `surface` | integer | yes | The entity with the `NavSurface` or `NavArea`. |
 
 ### `NavSurface`
 
@@ -580,6 +594,19 @@ Rust type: `marionette_core::builtin::Position`.
 | `x` | number | yes |  |
 | `y` | number | yes |  |
 | `z` | number | yes |  |
+
+### `PrefabLink`
+
+Marks a scene entity as part of a prefab copy. `prefab` is the file (relative to the scene's folder, or to the folder of the prefab file that holds this marker), `key` the entity's id in that file, `root` the scene id of the copy's root, and `overrides` the components this copy owns: `prefab_sync` leaves those alone and edit operations add to the list. The root's `Transform`, `ChildOf` and name always belong to the copy. The marker changes nothing while the game runs.
+
+Rust type: `marionette_core::prefab::PrefabLink`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `key` | integer | yes |  |
+| `overrides` | array of string | yes |  |
+| `prefab` | string | yes |  |
+| `root` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
 
 ### `RandomImpulse`
 
@@ -1095,6 +1122,16 @@ Rust type: `marionette_physics::components::PhysicsSettings`.
 | `gravity` | object {x, y, z} | yes | Acceleration in m/s² (2D uses x and y). |
 | `mode` | "Dim3" \| "Dim2" | yes |  |
 
+### `PrefabSet`
+
+The prefab files a scene may spawn while it runs (`engine.spawnPrefab`, [`spawn`]), relative to the scene's folder. They are read and checked when the scene loads; packaging ships them.
+
+Rust type: `marionette_core::prefab::PrefabSet`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `files` | array of string | yes |  |
+
 ### `RayTracing`
 
 Turns on ray-traced lighting on GPUs that support ray queries (decision 0093): exact shadows from every light, and reflections of other objects on smooth surfaces. Elsewhere the scene keeps its other looks (`Shadows`, `CastShadows`, `ReflectionProbe`, `Environment`), so add those as the fallback. Skinned models are not in the ray-traced scene yet.
@@ -1191,9 +1228,9 @@ Rust type: `marionette_core::spatial::SkyLight`.
 
 ### `SpawnIds`
 
-The next scene id for entities that scripts spawn. Added the first time a script spawns or destroys an entity; ids are never reused, so an id kept in `self.state` can never point at a newer entity.
+The next scene id for entities spawned while the game runs (by scripts or by Rust code). Added the first time something spawns or destroys an entity; ids are never reused, so an id kept in game state can never point at a newer entity.
 
-Rust type: `marionette_script::SpawnIds`.
+Rust type: `marionette_core::copy::SpawnIds`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

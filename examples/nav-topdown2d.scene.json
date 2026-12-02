@@ -1,0 +1,948 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.1,
+            "g": 0.09,
+            "r": 0.08
+          },
+          "projection": {
+            "Orthographic": {
+              "far": 100.0,
+              "height": 18.0,
+              "near": 0.1
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "NavArea": {
+          "cell": 0.25,
+          "clearance": 0.3,
+          "max_grade": 1.0,
+          "size": {
+            "x": 24.0,
+            "y": 16.0,
+            "z": 0.0
+          },
+          "step_height": 0.3
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "nav-area"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.62,
+            "g": 0.57,
+            "r": 0.55
+          },
+          "image": "builtin:white",
+          "layer": 0,
+          "size": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 24.0,
+            "y": 0.3,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 7.85,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 20,
+      "name": "wall-top"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.62,
+            "g": 0.57,
+            "r": 0.55
+          },
+          "image": "builtin:white",
+          "layer": 0,
+          "size": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 24.0,
+            "y": 0.3,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": -7.85,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 21,
+      "name": "wall-bottom"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.62,
+            "g": 0.57,
+            "r": 0.55
+          },
+          "image": "builtin:white",
+          "layer": 0,
+          "size": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.3,
+            "y": 16.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -11.85,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 22,
+      "name": "wall-left"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.62,
+            "g": 0.57,
+            "r": 0.55
+          },
+          "image": "builtin:white",
+          "layer": 0,
+          "size": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.3,
+            "y": 16.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 11.85,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 23,
+      "name": "wall-right"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 0.0,
+          "kind": "Kinematic",
+          "linear_damping": 0.0,
+          "lock_rotations": true
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.62,
+            "g": 0.57,
+            "r": 0.55
+          },
+          "image": "builtin:white",
+          "layer": 0,
+          "size": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.3,
+            "y": 12.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": -2.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 24,
+      "name": "sliding-wall"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.45,
+            "r": 0.7
+          },
+          "image": "builtin:white",
+          "layer": 0,
+          "size": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.3,
+            "y": 4.3,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 6.0,
+            "y": -5.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 25,
+      "name": "sealed-left"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.45,
+            "r": 0.7
+          },
+          "image": "builtin:white",
+          "layer": 0,
+          "size": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.3,
+            "y": 4.3,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 10.0,
+            "y": -5.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 26,
+      "name": "sealed-right"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.45,
+            "r": 0.7
+          },
+          "image": "builtin:white",
+          "layer": 0,
+          "size": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 4.3,
+            "y": 0.3,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 8.0,
+            "y": -3.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 27,
+      "name": "sealed-top"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.45,
+            "r": 0.7
+          },
+          "image": "builtin:white",
+          "layer": 0,
+          "size": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 4.3,
+            "y": 0.3,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 8.0,
+            "y": -7.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 28,
+      "name": "sealed-bottom"
+    },
+    {
+      "components": {
+        "NavAgent": {
+          "acceleration": 6.0,
+          "active": true,
+          "arrive_distance": 0.4,
+          "drive": "Direct",
+          "goal": {
+            "x": 9.0,
+            "y": -1.0,
+            "z": 0.1
+          },
+          "height": 0.25,
+          "radius": 0.3,
+          "speed": 2.5,
+          "surface": 10
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.65,
+            "r": 0.95
+          },
+          "image": "builtin:white",
+          "layer": 1,
+          "size": {
+            "x": 0.5,
+            "y": 0.5
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": -6.0,
+            "z": 0.1
+          }
+        }
+      },
+      "id": 100,
+      "name": "walker-0"
+    },
+    {
+      "components": {
+        "NavAgent": {
+          "acceleration": 6.0,
+          "active": true,
+          "arrive_distance": 0.4,
+          "drive": "Direct",
+          "goal": {
+            "x": 9.0,
+            "y": 0.6,
+            "z": 0.1
+          },
+          "height": 0.25,
+          "radius": 0.3,
+          "speed": 2.5,
+          "surface": 10
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.65,
+            "r": 0.95
+          },
+          "image": "builtin:white",
+          "layer": 1,
+          "size": {
+            "x": 0.5,
+            "y": 0.5
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": -4.0,
+            "z": 0.1
+          }
+        }
+      },
+      "id": 101,
+      "name": "walker-1"
+    },
+    {
+      "components": {
+        "NavAgent": {
+          "acceleration": 6.0,
+          "active": true,
+          "arrive_distance": 0.4,
+          "drive": "Direct",
+          "goal": {
+            "x": 9.0,
+            "y": 2.2,
+            "z": 0.1
+          },
+          "height": 0.25,
+          "radius": 0.3,
+          "speed": 2.5,
+          "surface": 10
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.65,
+            "r": 0.95
+          },
+          "image": "builtin:white",
+          "layer": 1,
+          "size": {
+            "x": 0.5,
+            "y": 0.5
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": -2.0,
+            "z": 0.1
+          }
+        }
+      },
+      "id": 102,
+      "name": "walker-2"
+    },
+    {
+      "components": {
+        "NavAgent": {
+          "acceleration": 6.0,
+          "active": true,
+          "arrive_distance": 0.4,
+          "drive": "Direct",
+          "goal": {
+            "x": 9.0,
+            "y": 3.8,
+            "z": 0.1
+          },
+          "height": 0.25,
+          "radius": 0.3,
+          "speed": 2.5,
+          "surface": 10
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.65,
+            "r": 0.95
+          },
+          "image": "builtin:white",
+          "layer": 1,
+          "size": {
+            "x": 0.5,
+            "y": 0.5
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 0.0,
+            "z": 0.1
+          }
+        }
+      },
+      "id": 103,
+      "name": "walker-3"
+    },
+    {
+      "components": {
+        "NavAgent": {
+          "acceleration": 6.0,
+          "active": true,
+          "arrive_distance": 0.4,
+          "drive": "Direct",
+          "goal": {
+            "x": 9.0,
+            "y": 5.4,
+            "z": 0.1
+          },
+          "height": 0.25,
+          "radius": 0.3,
+          "speed": 2.5,
+          "surface": 10
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.65,
+            "r": 0.95
+          },
+          "image": "builtin:white",
+          "layer": 1,
+          "size": {
+            "x": 0.5,
+            "y": 0.5
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 2.0,
+            "z": 0.1
+          }
+        }
+      },
+      "id": 104,
+      "name": "walker-4"
+    },
+    {
+      "components": {
+        "NavAgent": {
+          "acceleration": 6.0,
+          "active": true,
+          "arrive_distance": 0.4,
+          "drive": "Direct",
+          "goal": {
+            "x": 9.0,
+            "y": 7.0,
+            "z": 0.1
+          },
+          "height": 0.25,
+          "radius": 0.3,
+          "speed": 2.5,
+          "surface": 10
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.65,
+            "r": 0.95
+          },
+          "image": "builtin:white",
+          "layer": 1,
+          "size": {
+            "x": 0.5,
+            "y": 0.5
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 4.0,
+            "z": 0.1
+          }
+        }
+      },
+      "id": 105,
+      "name": "walker-5"
+    },
+    {
+      "components": {
+        "NavAgent": {
+          "acceleration": 6.0,
+          "active": true,
+          "arrive_distance": 0.4,
+          "drive": "Direct",
+          "goal": {
+            "x": 8.0,
+            "y": -5.0,
+            "z": 0.1
+          },
+          "height": 0.25,
+          "radius": 0.3,
+          "speed": 2.5,
+          "surface": 10
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.2,
+            "r": 0.9
+          },
+          "image": "builtin:white",
+          "layer": 1,
+          "size": {
+            "x": 0.5,
+            "y": 0.5
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -4.0,
+            "y": 6.0,
+            "z": 0.1
+          }
+        }
+      },
+      "id": 106,
+      "name": "locked-out"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "mode": "Dim2"
+    }
+  },
+  "version": 1
+}

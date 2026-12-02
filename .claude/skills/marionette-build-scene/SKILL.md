@@ -5,11 +5,11 @@ description: Create or change a Marionette scene (entities, components, resource
 
 # Build or change a scene
 
-Never hand-edit `*.scene.json`. Every edit goes through an operation, which checks it against
-the schema, writes canonical JSON and returns a diff. A refused edit changes nothing and
-returns diagnostics (code, JSON pointer, entity, suggested fix): apply the fix and retry.
+Never hand-edit `*.scene.json`: operations check every edit against the schema, write
+canonical JSON and return a diff. A refused edit changes nothing and returns diagnostics
+(code, JSON pointer, entity, fix): apply the fix and retry.
 
-Run operations as `marionette op <name> '<json>' --json` or as MCP tools.
+Run operations as `marionette op <name> '<json>' --json`, or as MCP tools of the same name.
 
 ## Loop
 
@@ -24,17 +24,19 @@ Run operations as `marionette op <name> '<json>' --json` or as MCP tools.
      adds `ChildOf` (parent id and local placement). Move a child by setting `ChildOf`; its
      `Transform` is written by the engine. Detach with `component_remove`.
    - `resource_set` for scene-wide settings (`FixedStep`, `PhysicsSettings`, `AmbientLight`).
-4. Run: `scene_run` gives a state hash for scene, seed and ticks. For repeated looks keep a
-   world loaded: `session_start`, then `session_step`; edits with `session` instead of `scene`
-   change only the live world, and `session_save` writes it back.
+   - Repeated things are prefabs: `prefab_create`, then `prefab_instantiate` with `file`
+     (page `prefabs.md`).
+   - Levels: `blockout_add`, `entity_array`, `entity_align`, `scene_measure` (page `levels.md`).
+4. Run: `scene_run` gives a state hash for scene, seed and ticks. To look again and again,
+   `session_start`, then `session_step`; edits with `session` change only the live world,
+   and `session_save` writes it back.
 5. Observe: `observe_tree`, `observe_query`, `observe_entity`, `observe_events`,
-   `observe_raycast`, and `observe_screenshot` (returns a PNG path; open the file only when
-   the picture is the question). Lists are paged: pass `offset` for more.
+   `observe_raycast`, and `observe_screenshot` (a PNG path; open it only when the picture
+   is the question). Lists are paged: pass `offset` for more.
 
-Many edits at once: write them as a `*.ops.json` file and run `batch_run`. The file is also
-the recipe that rebuilds the scene, so keep it beside the scene. A batch writes a scene file
-once and builds a live session's world once; a single
-edit of a live session builds its world again each time, so batch those too.
+Many edits at once: write a `*.ops.json` file and run `batch_run`; keep it beside the scene
+as the recipe that rebuilds it. A batch writes the file and
+builds a live world once (10,000 creates take about a second), so batch session edits too.
 
 ## Common pieces
 
@@ -63,4 +65,3 @@ Paths inside components are relative to the scene file.
 - `project_validate` is clean.
 - The same scene, seed and ticks give the same `scene_run` hash twice.
 - A scenario covers what you built (skill `marionette-test-game`).
-- `levels.md`: blockout, arrays, ground drop, measuring.

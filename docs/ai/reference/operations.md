@@ -7,7 +7,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | Operation | Mutating | Summary |
 | --- | --- | --- |
 | `project_init` | yes | Create a new project from the template: PROTOCOL.md (the owner's rules; read it first), AGENTS.md, marionette.json, scenes/main.scene.json, tests/main.test.json, the handoff files (docs/ai, docs/decisions) and the game skills (`.claude/skills`, `.agents/skills`). |
-| `project_validate` | no | Validate every *.scene.json and *.test.json under the project. Read-only. |
+| `project_validate` | no | Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies). Read-only. |
 | `project_schema` | no | List component and resource types. Pass `types` for their JSON Schemas, or `full: true` for the whole scene-file schema. |
 | `scene_create` | yes | Create a new scene file (empty, or `basic` with camera, light and ground). |
 | `scene_validate` | no | Validate one scene file. Also reports whether it is in canonical form. |
@@ -21,6 +21,10 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `component_remove` | yes | Remove one component from an entity. |
 | `resource_set` | yes | Add or replace one scene resource (e.g. `PhysicsSettings`, `InputConfig`, `AmbientLight`, `FixedStep`). |
 | `resource_remove` | yes | Remove one scene resource. |
+| `blockout_add` | yes | Add a box, ramp, stairs, cylinder or wall to a scene in one call, with Transform, Model, Material and a fixed Collider, sized in metres. `position` is the middle of the bottom face, `size` is [width x, height y, depth z]. A ramp rises toward +Z (turn it with `yaw_degrees`); stairs are solid steps; a wall may run to a point `to` [x, z]. `dry_run` checks and reports without changing anything. |
+| `entity_array` | yes | Copy an entity along a line (`Line`: offset, count), over a grid (`Grid`: counts, spacing; the source is cell 0,0,0) or around a circle in the XZ plane (`Circle`: centre, radius, count). Copies get the next free ids and the name `<name>_<n>`. `dry_run` reports only. |
+| `entity_align` | yes | Place entities: `Ground` drops each straight down onto the nearest fixed collider below its bottom, `Grid` snaps positions to a cell size (0 leaves an axis alone), `Spread` puts them evenly on the line from one point to another, in the order given. `dry_run` reports only. |
+| `scene_measure` | no | Measure scene data without running it: `Entity` bounds, `Scene` bounds, `Distance` between two entities (centres and the gap between their boxes), or `Near` a point (entities whose box is within a radius, nearest first, paged). Boxes are axis-aligned and come from the Collider or the built-in Model; other entities count as points. |
 | `session_start` | yes | Load a scene into a live headless world (optionally pre-stepped). Returns the session id. |
 | `session_step` | yes | Advance a live session by `ticks` fixed ticks. Returns the state hash. |
 | `session_stop` | yes | Discard a live session. |
@@ -29,12 +33,12 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `session_restore` | yes | Return a live session to a snapshot taken with session_snapshot. |
 | `session_record_save` | yes | Write every input action change of a live session so far as a replayable *.inputs.json file. |
 | `session_save` | yes | Write a live session's current world to a scene file (default: the file it was loaded from). |
-| `observe_tree` | no | List entities (id, name, component names), paged. |
+| `observe_tree` | no | List entities (id, name, component names), paged. A prefab copy is one line (its root, with `prefab` and `copy_entities`) unless `expand` is set. |
 | `observe_query` | no | Find entities that have all `with` components and match every `where` predicate (path like `Position.x`, op eq\|ne\|lt\|le\|gt\|ge\|exists). `select` picks component values to return. |
 | `observe_entity` | no | All components of one entity. |
 | `observe_screenshot` | no | Render the world from a camera with no window and save a PNG; returns its path (not the pixels). |
 | `observe_logs` | no | Session log entries since `cursor`; returns `next_cursor`. |
-| `observe_stats` | no | Tick, entity count and step / render timings of a session. |
+| `observe_stats` | no | Tick, entity count and step / render timings of a session. With `scripts: true`, also time and turns per script file since the scripts loaded, slowest first, paged. |
 | `observe_raycast` | no | Cast a ray through the physics scene; returns the first entity hit, distance, point and normal. |
 | `observe_overlap` | no | Every entity and game body overlapping a shape (Ball, Cuboid, Capsule, Cylinder) at a pose, sorted; optional layer mask. |
 | `observe_shape_cast` | no | Sweep a shape along a direction; returns the first entity or game body hit, distance, point and normal. |
@@ -51,7 +55,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `library_get` | no | Reads one owned asset's full record (license, source, files, notes). |
 | `license_check_text` | no | Checks license text a person pasted in for phrases that limit use to one engine. Finding none never grants permission; a declaration is still required. |
 | `pool_admission_check` | no | The owned-asset gate the CC0 pool must pass: refuses anything inside the owned library, carrying an owned record or declaration, or with the same content as an owned file. |
-| `perf_sim` | no | Time the simulation tick of a scene: run `warmup` ticks, then `ticks` timed ticks; returns per-tick milliseconds (avg, p50, p99, max), the worker thread count and the state hash. |
+| `perf_sim` | no | Time the simulation tick of a scene: run `warmup` ticks, then `ticks` timed ticks; returns per-tick milliseconds (avg, p50, p99, max), the worker thread count, the state hash and, when the binary counts them, heap allocations per timed tick. |
 | `perf_realistic_scene` | yes | (experimental) Write the realistic render benchmark: 32 models with 8 materials each and their own 2K texture set, a textured ground, about 380 large static models and 3,200 moving ones (about 18 million triangles at scale 1), sun with cascaded shadows, BC7 textures. Also writes a manifest and plain mesh files so another engine can build the same scene. |
 | `perf_suite` | yes | Run the shared performance suite (decision 0100): fixed sim, render and startup cases; per case load time, tick and frame percentiles (CPU phases and GPU wait), heap, allocations per tick, state hash and image hash. Writes the full report as JSON (default .marionette/perf/<label>.json) and returns a one-line summary per case. Compare two reports with `perf_compare`. |
 | `perf_compare` | no | (experimental) Compare two `perf_suite` reports: first whether outputs are identical (state hashes; image hashes when the GPU is the same), then the timing and memory changes beyond `threshold_pct`, largest first. |
@@ -72,7 +76,8 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `anim_pose` | no | World position and rotation of an animated entity's nodes (bones) after `ticks` (scene) or now (session). `nodes` limits the list. |
 | `audio_music` | yes | Steer an entity's layered Music: set `intensity` (layers whose `at` is at most it fade in), `playing`, `volume` or `fade` seconds. Target: `scene` or `session`. |
 | `audio_mix` | no | What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is behind; per Music layer its level and gain. Sorted loudest first, paged by `limit`. |
-| `nav_path` | no | Route over a NavSurface between two world points: ground corners, length, and whether it reaches `to`. |
+| `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level) and a hash; optionally write a WAV. |
+| `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners, length, and whether it reaches `to`. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
 | `synth_patches` | no | Synth presets and every Patch field with its default. |
@@ -83,6 +88,9 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `script_reload` | yes | Re-read every script file of a live session, and every file they import, and swap the running scripts (hot reload). Lists changed files and the scripts that reach them. Components, script state, tick and RNG are kept; on error the old scripts keep running. |
 | `script_types` | yes | Write `marionette.d.ts` (TypeScript declarations for scripts, generated from the schema) into the project. |
 | `stability_run` | no | Run the stability suite (default `stability/suite.json`): every game mode for `fast` or `long` length with seeded random input. Checks no panic, no hang, same hash on replay and after a snapshot/restore, time budgets and memory growth. Failures come back as data with seed, tick, backtrace and a reproduce command. |
+| `state_hashes` | no | A hash per component and resource type of a state (live session, session snapshot, save slot or scene file), so a diff can start from the types that differ. |
+| `state_diff` | no | The first differences between two states (entity, component, field, both values, in a stable order, with counts per type) and the module that owns each differing type. |
+| `state_bisect` | no | Run two runs that should agree and find the first tick where their states differ; returns the diff at that tick and the owning module. Starts from a scene or from a live session's current state. |
 | `asset_search` | no | Finds an asset in the required order: (1) project files, (2) the owned library, (3) the CC0 pool, (4) online CC0 libraries (Poly Haven, ambientCG; only with `online: true`), (5) generation (a pointer to generate_plan). Stops at the first step with results unless `all_steps` is set. Read-only. |
 | `pool_info` | no | Where the CC0 pool is (operation input, MARIONETTE_POOL, or cc0_pool in the user config file), how many assets it holds, and the CC0 libraries it knows with their license pages. |
 | `pool_list` | no | Lists pooled CC0 assets (id, kind, name, tags, origin), sorted by id, paged. |
@@ -102,7 +110,11 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `save_list` | no | List save slots (headers only). |
 | `save_check` | no | Check that a slot would load into a session. |
 | `save_delete` | yes | Delete a slot and its backup. |
-| `prefab_instantiate` | yes | Places an imported prefab (an owned-library asset of kind prefab, from a Unity .prefab) into a scene file: one entity per prefab object at `at`, with fresh ids. Library models and materials it uses are copied beside the scene (default folder `library/`). Inactive objects are left out unless `include_inactive` is set. |
+| `prefab_create` | yes | Turns an entity and its `ChildOf` descendants in a scene file into a prefab file (`*.prefab.json`, path relative to the scene's folder) and links them to it as the first copy. References must stay inside the entities taken. |
+| `prefab_instantiate` | yes | Places a prefab into a scene file. `file`: a project prefab (`*.prefab.json`, relative to the scene's folder): linked copies with fresh ids, root at `at`. `prefab`: an imported owned-library prefab (from a Unity .prefab), placed as plain entities; its library files are copied beside the scene (default folder `library/`) and inactive objects are left out unless `include_inactive` is set. |
+| `prefab_status` | no | Prefab copies in a scene file, paged: file, root, entity count, owned components and state (current, stale, missing_file, bad_file). |
+| `prefab_sync` | yes | Brings copies in a scene file up to date with their prefab files: rewrites every component a copy does not own, adds entities the file gained and removes those it lost. All copies, or only `root`, or only copies of `file`. |
+| `prefab_apply` | yes | Writes one copy (by `root`) back to its prefab file, so the file matches the copy, and clears that copy's overrides. Other copies of the file become stale until prefab_sync. |
 | `package_targets` | no | List package targets (windows-x64, linux-x64, steamdeck, steam-frame) and whether this machine can build each; with `game`, also the files a package of it would hold. |
 | `package_build` | yes | Package a game: build its binary for each target (release, glibc 2.31 floor on Linux), copy its runtime files, licenses and a game.package.json, then write <out>/<game>-<target>/ and a zip. The binary plays the entry scene when started with no arguments. Takes minutes. |
 | `game_interview` | no | Step one of making a game from an idea: returns the questions to ask the person (genre, view, setting, player, pickups, enemy, goal, art style, difficulty, length, title, anything else), each with choices or examples and the guess used if unanswered. Ask the person the open ones, call again with `answers` to see the guesses follow, then pass the same `answers` to game_brief or game_make. Writes nothing. |
@@ -141,7 +153,7 @@ Output:
 
 ## `project_validate`
 
-Validate every *.scene.json and *.test.json under the project. Read-only.
+Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies). Read-only.
 
 Mutating: no.
 
@@ -451,6 +463,121 @@ Output:
 | `resource` | string | yes |  |
 | `target` | string | yes | The scene file or session that was changed. |
 
+## `blockout_add`
+
+Add a box, ramp, stairs, cylinder or wall to a scene in one call, with Transform, Model, Material and a fixed Collider, sized in metres. `position` is the middle of the bottom face, `size` is [width x, height y, depth z]. A ramp rises toward +Z (turn it with `yaw_degrees`); stairs are solid steps; a wall may run to a point `to` [x, z]. `dry_run` checks and reports without changing anything.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `color` | array \| null |  | Linear red, green, blue 0..1; default a mid grey. |
+| `dry_run` | boolean |  | Check and report without changing anything. |
+| `kind` | BlockKind | yes |  |
+| `name` | string \| null |  | Name; the default is the kind. Stairs add `_<n>` to each step. |
+| `position` | array of number | yes | Middle of the bottom face, metres. |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+| `size` | array of number | yes | Width (x), height (y) and depth (z) in metres. Ramp: depth is the run, height the rise. Cylinder: x is the diameter and z is ignored. Wall: x is the length (ignored with `to`), z the thickness. |
+| `steps` | integer \| null |  | Stairs: number of steps (1 to 64); default one per 0.2 m of height. |
+| `thickness` | number \| null |  | Ramp: thickness of the slab in metres; default 0.2. |
+| `to` | array \| null |  | Wall: end point [x, z]; the wall runs from `position` to there. |
+| `yaw_degrees` | number |  | Turn about +Y in degrees (counter-clockwise seen from above). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bounds` | Bounds | yes | The box around what was created. |
+| `count` | integer | yes | Entities created. |
+| `dry_run` | boolean | yes | True when nothing was changed. |
+| `first_id` | integer | yes |  |
+| `last_id` | integer | yes |  |
+| `target` | string | yes | The scene file or session, as in every edit. |
+
+## `entity_array`
+
+Copy an entity along a line (`Line`: offset, count), over a grid (`Grid`: counts, spacing; the source is cell 0,0,0) or around a circle in the XZ plane (`Circle`: centre, radius, count). Copies get the next free ids and the name `<name>_<n>`. `dry_run` reports only.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `dry_run` | boolean |  |  |
+| `id` | integer | yes | The entity to copy. It stays where it is. |
+| `pattern` | ArrayPattern | yes |  |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bounds` | Bounds | yes | The box around what was created. |
+| `count` | integer | yes | Entities created. |
+| `dry_run` | boolean | yes | True when nothing was changed. |
+| `first_id` | integer | yes |  |
+| `last_id` | integer | yes |  |
+| `target` | string | yes | The scene file or session, as in every edit. |
+
+## `entity_align`
+
+Place entities: `Ground` drops each straight down onto the nearest fixed collider below its bottom, `Grid` snaps positions to a cell size (0 leaves an axis alone), `Spread` puts them evenly on the line from one point to another, in the order given. `dry_run` reports only.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `dry_run` | boolean |  |  |
+| `ids` | array of integer | yes |  |
+| `mode` | AlignMode | yes |  |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `dry_run` | boolean | yes |  |
+| `first` | array of Moved | yes | The first few moves. |
+| `moved` | integer | yes | Entities moved (or, in a dry run, that would move). |
+| `target` | string | yes |  |
+| `unplaced` | array of integer | yes | Entities `Ground` found nothing under (first 20); they did not move. |
+| `unplaced_total` | integer | yes |  |
+
+## `scene_measure`
+
+Measure scene data without running it: `Entity` bounds, `Scene` bounds, `Distance` between two entities (centres and the gap between their boxes), or `Near` a point (entities whose box is within a radius, nearest first, paged). Boxes are axis-aligned and come from the Collider or the built-in Model; other entities count as points.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `measure` | Measure | yes |  |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bounds` | Bounds \| null |  |  |
+| `centre_distance` | number \| null |  | `Distance`: between the two centres. |
+| `gap` | number \| null |  | `Distance`: shortest distance between the two boxes (0 when they touch or overlap). |
+| `has_size` | boolean \| null |  | `Entity`: false when the entity has no size the engine knows (the box is a point). |
+| `near` | array of NearRow | yes | `Near`. |
+| `next_offset` | integer \| null |  | `Near`: the `offset` for the next page, when there is one. |
+| `sized` | integer \| null |  | `Scene`: entities with a known size. |
+| `total` | integer \| null |  | `Near`: matches in all. |
+
 ## `session_start`
 
 Load a scene into a live headless world (optionally pre-stepped). Returns the session id.
@@ -617,7 +744,7 @@ Output:
 
 ## `observe_tree`
 
-List entities (id, name, component names), paged.
+List entities (id, name, component names), paged. A prefab copy is one line (its root, with `prefab` and `copy_entities`) unless `expand` is set.
 
 Mutating: no.
 
@@ -625,6 +752,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `expand` | boolean |  | List every entity of prefab copies too (default: one line per copy). |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
 | `limit` | integer \| null |  | Page size (default 50, max 500). |
 | `offset` | integer |  |  |
@@ -754,7 +882,7 @@ Output:
 
 ## `observe_stats`
 
-Tick, entity count and step / render timings of a session.
+Tick, entity count and step / render timings of a session. With `scripts: true`, also time and turns per script file since the scripts loaded, slowest first, paged.
 
 Mutating: no.
 
@@ -762,6 +890,9 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `limit` | integer \| null |  | Script files per page (default 50, max 500). |
+| `offset` | integer |  | First script file of the page (with `scripts`). |
+| `scripts` | boolean |  | Also report time and turns per script file (`scripts`), slowest first. |
 | `session` | string | yes |  |
 
 Output:
@@ -773,6 +904,7 @@ Output:
 | `process_heap_bytes` | integer \| null |  | Live Rust heap bytes of the whole process, when the binary counts allocations (the `marionette` CLI and MCP server do); absent otherwise. |
 | `render_ms_last` | number \| null |  |  |
 | `script_heap_bytes` | integer \| null |  | Bytes the session's script heap uses (QuickJS's count); absent without scripts. |
+| `scripts` | ScriptStatsPage \| null |  | Per script file, with `scripts: true`. |
 | `session` | string | yes |  |
 | `step_ms_avg` | number | yes |  |
 | `step_ms_last` | number | yes |  |
@@ -1229,7 +1361,7 @@ Output:
 
 ## `perf_sim`
 
-Time the simulation tick of a scene: run `warmup` ticks, then `ticks` timed ticks; returns per-tick milliseconds (avg, p50, p99, max), the worker thread count and the state hash.
+Time the simulation tick of a scene: run `warmup` ticks, then `ticks` timed ticks; returns per-tick milliseconds (avg, p50, p99, max), the worker thread count, the state hash and, when the binary counts them, heap allocations per timed tick.
 
 Mutating: no.
 
@@ -1247,6 +1379,7 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `allocs_per_tick` | number \| null |  | Rust heap allocations per timed tick (memory the script engine and C libraries take with their own `malloc` is not seen); absent when the binary does not count them (the `marionette` CLI and MCP server do). |
 | `avg_ms` | number | yes |  |
 | `load_ms` | number | yes | Load time of the scene (parse, validate, build module state), milliseconds. |
 | `max_ms` | number | yes |  |
@@ -1781,9 +1914,39 @@ Output:
 | `sources` | array of HeardSource | yes |  |
 | `tick` | integer | yes |  |
 
+## `audio_render`
+
+Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level) and a hash; optionally write a WAV.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `onsets` | integer \| null |  | Most onsets to list (default 16, at most 64). |
+| `rate` | integer \| null |  | Sample rate, 8000 to 96000 (default 48000). |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+| `wav` | string \| null |  | Write the render here as a 16-bit stereo WAV (relative to the project). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `from_tick` | integer | yes | Tick the render started after (0 for a scene). |
+| `hash` | string | yes | Hash of the rendered samples: the same scene, seed, ticks and input give the same hash on every platform. |
+| `problems` | array of string | yes | Problems the player met (a missing sound file, too many tracks), at most 20. |
+| `report` | any | yes |  |
+| `ticks` | integer | yes |  |
+| `wav` | string \| null |  |  |
+
 ## `nav_path`
 
-Route over a NavSurface between two world points: ground corners, length, and whether it reaches `to`.
+Route over a NavSurface or NavArea between two world points: ground corners, length, and whether it reaches `to`.
 
 Mutating: no.
 
@@ -1796,7 +1959,7 @@ Input:
 | `scene` | string \| null |  |  |
 | `seed` | integer |  |  |
 | `session` | string \| null |  |  |
-| `surface` | integer | yes | The entity with the NavSurface. |
+| `surface` | integer | yes | The entity with the NavSurface or NavArea. |
 | `ticks` | integer |  |  |
 | `to` | array of number | yes |  |
 
@@ -2062,6 +2225,75 @@ Output:
 | `skipped` | array of Skipped | yes | Runs not started because of the time limit. |
 | `suite` | string | yes |  |
 | `timing_enforced` | boolean | yes |  |
+
+## `state_hashes`
+
+A hash per component and resource type of a state (live session, session snapshot, save slot or scene file), so a diff can start from the types that differ.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `dir` | string \| null |  | With `save`: the saves folder (default `saves`). |
+| `save` | string \| null |  | A save slot name (needs the `save` feature), read from `dir`. |
+| `scene` | string \| null |  | A scene file, compared as it is written (tick 0, no module state). |
+| `session` | string \| null |  | A live session. Its current state, or the snapshot named by `snapshot`. |
+| `snapshot` | string \| null |  | With `session`: a name given to `session_snapshot`. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `tick` | integer | yes |  |
+| `types` | any | yes | One entry per type: `name`, `kind`, `count`, `hash`. |
+
+## `state_diff`
+
+The first differences between two states (entity, component, field, both values, in a stable order, with counts per type) and the module that owns each differing type.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `a` | Source | yes |  |
+| `b` | Source | yes |  |
+| `limit` | integer |  | Differences to list (default 8). Counts cover all of them. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `diff` | any | yes | `equal`, `tick_a`, `tick_b`, `total`, `differences` (entity, name, component, field, a, b), `per_type` (instances and fields per type) and `modules` (module state that differs). |
+| `owners` | object | yes | Module that registers each differing type (`core` for built-in types). |
+
+## `state_bisect`
+
+Run two runs that should agree and find the first tick where their states differ; returns the diff at that tick and the owning module. Starts from a scene or from a live session's current state.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `a` | Run | yes |  |
+| `b` | Run | yes |  |
+| `limit` | integer |  | Differences to list at the first different tick (default 8). |
+| `ticks` | integer | yes | Ticks to run past the start. The runs are compared at the end and at the start. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `diff` | DiffOutput \| null |  | The differences at `first_tick`, with the owning module of each type. |
+| `differ` | boolean | yes | False when the runs agree after `ticks`. |
+| `first_tick` | integer \| null |  | The tick count after the first step whose result differs (the start tick when the runs already differ there). |
+| `last_equal_tick` | integer \| null |  | The last tick count at which they agreed. |
+| `ticks_run` | integer | yes | Ticks simulated in all, per run (the search cost). |
 
 ## `asset_search`
 
@@ -2555,9 +2787,33 @@ Output:
 | `deleted` | boolean | yes | False when the slot did not exist. |
 | `slot` | string | yes |  |
 
+## `prefab_create`
+
+Turns an entity and its `ChildOf` descendants in a scene file into a prefab file (`*.prefab.json`, path relative to the scene's folder) and links them to it as the first copy. References must stay inside the entities taken.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file` | string | yes | New prefab file, relative to the scene's folder, ending in `.prefab.json`. |
+| `root` | integer | yes | The entity that becomes the prefab root; its `ChildOf` descendants come with it. |
+| `scene` | string | yes | Scene file holding the entities. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `diff` | Diff | yes |  |
+| `entities` | integer | yes | Entities in the file (the root and its descendants). |
+| `file` | string | yes |  |
+| `root` | integer | yes |  |
+| `scene` | string | yes |  |
+
 ## `prefab_instantiate`
 
-Places an imported prefab (an owned-library asset of kind prefab, from a Unity .prefab) into a scene file: one entity per prefab object at `at`, with fresh ids. Library models and materials it uses are copied beside the scene (default folder `library/`). Inactive objects are left out unless `include_inactive` is set.
+Places a prefab into a scene file. `file`: a project prefab (`*.prefab.json`, relative to the scene's folder): linked copies with fresh ids, root at `at`. `prefab`: an imported owned-library prefab (from a Unity .prefab), placed as plain entities; its library files are copied beside the scene (default folder `library/`) and inactive objects are left out unless `include_inactive` is set.
 
 Mutating: yes.
 
@@ -2567,10 +2823,11 @@ Input:
 | --- | --- | --- | --- |
 | `assets_dir` | string \| null |  | Folder, relative to the scene file, that receives copied library files. Default `library`. |
 | `at` | any |  | Where the prefab root goes: a `Transform` value (translation, rotation, scale). Default: the origin. |
+| `file` | string \| null |  | A project prefab file, relative to the scene's folder (as in `PrefabLink.prefab`). |
 | `include_inactive` | boolean |  | Also place objects that were inactive in Unity. |
 | `library` | string \| null |  | Absolute path of the owned library; defaults to MARIONETTE_LIBRARY, then the user config file. |
-| `name` | string \| null |  | Name for the root entity; child names keep their paths under it. |
-| `prefab` | string | yes | Library id of the prefab (see `library_list` with kind `prefab`). |
+| `name` | string \| null |  | Name for the root entity; child names keep their paths under it (library prefabs). |
+| `prefab` | string |  | Library id of an imported prefab (see `library_list` with kind `prefab`). Exactly one of `prefab` and `file` (an empty `prefab` counts as not given; the field stays a string so older calls keep their shape). |
 | `scene` | string | yes | Scene file to add the entities to. |
 
 Output:
@@ -2582,6 +2839,78 @@ Output:
 | `entities` | array of PlacedEntity | yes |  |
 | `inactive_left_out` | integer | yes | Objects left out because they were inactive in Unity. |
 | `notes` | array of string | yes | The prefab's own notes (what did not map, and why). |
+| `scene` | string | yes |  |
+
+## `prefab_status`
+
+Prefab copies in a scene file, paged: file, root, entity count, owned components and state (current, stale, missing_file, bad_file).
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `limit` | integer \| null |  | Page size (default 20, max 500). |
+| `offset` | integer |  |  |
+| `scene` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `copies` | array of CopyStatus | yes |  |
+| `missing` | integer | yes |  |
+| `next_offset` | integer \| null |  |  |
+| `scene` | string | yes |  |
+| `stale` | integer | yes |  |
+| `total` | integer | yes |  |
+
+## `prefab_sync`
+
+Brings copies in a scene file up to date with their prefab files: rewrites every component a copy does not own, adds entities the file gained and removes those it lost. All copies, or only `root`, or only copies of `file`.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file` | string \| null |  | Only copies of this file (as the copies name it). |
+| `root` | integer \| null |  | Only the copy with this root. |
+| `scene` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `added` | integer | yes |  |
+| `changed` | integer | yes | Entities rewritten, added and removed. |
+| `copies` | integer | yes | Copies looked at. |
+| `removed` | integer | yes |  |
+| `scene` | string | yes |  |
+| `synced` | integer | yes | Copies that changed. |
+
+## `prefab_apply`
+
+Writes one copy (by `root`) back to its prefab file, so the file matches the copy, and clears that copy's overrides. Other copies of the file become stale until prefab_sync.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `root` | integer | yes | Root of the copy to write back. |
+| `scene` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entities` | integer | yes | Entities now in the file. |
+| `file` | string | yes |  |
+| `other_copies_stale` | integer | yes | Other copies of the file in this scene that now differ from it. |
 | `scene` | string | yes |  |
 
 ## `package_targets`

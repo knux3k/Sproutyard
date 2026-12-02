@@ -379,7 +379,18 @@ fn updated(
     for k in remove {
         e.components.remove(k)?;
     }
+    owned(&mut e, set, remove);
     Some(e)
+}
+
+/// On a prefab copy, components an edit sets or removes become the copy's own (decision 0345).
+fn owned(e: &mut SceneEntity, set: &Map<String, Value>, remove: &[String]) {
+    marionette_core::prefab::mark_owned(
+        e,
+        set.keys()
+            .map(String::as_str)
+            .chain(remove.iter().map(String::as_str)),
+    );
 }
 
 /// Where an edit goes. Exactly one of `scene` and `session` must be set.
@@ -626,6 +637,7 @@ fn entity_update(agent: &mut Agent, input: EntityUpdateInput) -> Result<EditOutp
                 );
             }
         }
+        owned(e, &input.set, &input.remove);
         Ok(())
     })?;
     Ok(EditOutput { target, id, diff })
@@ -769,9 +781,9 @@ fn component_set(agent: &mut Agent, input: ComponentSetInput) -> Result<EditOutp
         index.replace(&updated(index, id, None, &set, &[])?, registry)
     };
     let (target, diff, _) = entity_edit(agent, &input.target, fast, |s, t| {
-        entity_mut(s, id, t)?
-            .components
-            .insert(input.component.clone(), input.value.clone());
+        let e = entity_mut(s, id, t)?;
+        e.components.insert(input.component.clone(), input.value.clone());
+        marionette_core::prefab::mark_owned(e, [input.component.as_str()]);
         Ok(())
     })?;
     Ok(EditOutput { target, id, diff })
@@ -802,6 +814,7 @@ fn component_remove(agent: &mut Agent, input: ComponentRemoveInput) -> Result<Ed
             .component(input.component.clone())
             .into());
         }
+        marionette_core::prefab::mark_owned(e, [input.component.as_str()]);
         Ok(())
     })?;
     Ok(EditOutput { target, id, diff })
