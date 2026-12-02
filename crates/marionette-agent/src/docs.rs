@@ -3,6 +3,7 @@
 //! (run by a test) fails when the committed files are stale.
 
 use crate::Agent;
+use marionette_core::compat;
 use marionette_core::schema;
 use serde_json::Value;
 use std::fmt::Write;
@@ -82,6 +83,14 @@ fn fields_table(out: &mut String, schema: &Value) {
     out.push('\n');
 }
 
+/// The line reference pages print under an experimental item (decision 0695).
+const EXPERIMENTAL_LINE: &str =
+    "Experimental: may change in any release without a migration (COMPATIBILITY.md).\n\n";
+
+fn op_experimental(name: &str) -> bool {
+    compat::is_experimental(&format!("op {name}"))
+}
+
 /// `docs/ai/reference/operations.md`.
 pub fn operations(agent: &Agent) -> String {
     let mut out = String::from(
@@ -94,9 +103,14 @@ pub fn operations(agent: &Agent) -> String {
     for o in agent.operations() {
         let _ = writeln!(
             out,
-            "| `{}` | {} | {} |",
+            "| `{}` | {} | {}{} |",
             o.name,
             if o.mutating { "yes" } else { "no" },
+            if op_experimental(o.name) {
+                "(experimental) "
+            } else {
+                ""
+            },
             one_line(o.description)
         );
     }
@@ -104,9 +118,14 @@ pub fn operations(agent: &Agent) -> String {
     for o in agent.operations() {
         let _ = writeln!(
             out,
-            "## `{}`\n\n{}\n\nMutating: {}.\n\nInput:\n",
+            "## `{}`\n\n{}\n\n{}Mutating: {}.\n\nInput:\n",
             o.name,
             one_line(o.description),
+            if op_experimental(o.name) {
+                EXPERIMENTAL_LINE
+            } else {
+                ""
+            },
             if o.mutating { "yes" } else { "no" }
         );
         fields_table(&mut out, &o.input_schema);
@@ -146,6 +165,9 @@ pub fn components(agent: &Agent) -> String {
                 .unwrap_or_default();
             let rust = s.get("x-rust-type").and_then(Value::as_str).unwrap_or("");
             let _ = writeln!(out, "### `{name}`\n\n{desc}\n\nRust type: `{rust}`.\n");
+            if s.get("x-marionette-experimental").and_then(Value::as_bool) == Some(true) {
+                out.push_str(EXPERIMENTAL_LINE);
+            }
             if let Some(variants) = s.get("oneOf").and_then(Value::as_array) {
                 let _ = writeln!(
                     out,
@@ -176,4 +198,338 @@ pub fn porting_map() -> String {
 /// `docs/ai/reference/jobs.d.ts`: the job TypeScript prelude (same text as `jobs_types`).
 pub fn job_typings() -> String {
     marionette_jobs_ts::PRELUDE_DTS.to_string()
+}
+
+// ---------------------------------------------------------------------------------------
+// The surface file (decision 0695): every promised name with its shape, one line each.
+// Line format: `<key>[?][: <shape>][ [experimental]]`. Keys are `<kind> <name>[...]`.
+// ---------------------------------------------------------------------------------------
+
+/// Suffix of a line whose item is experimental (skipped by [`surface_breaks`]).
+const EXPERIMENTAL_MARK: &str = " [experimental]";
+
+/// Appends one surface line, marking it when an experimental row covers its key.
+pub fn surface_line(out: &mut Vec<String>, key: &str, optional: bool, shape: &str) {
+    let mut line = String::from(key);
+    if optional {
+        line.push('?');
+    }
+    if !shape.is_empty() {
+        line.push_str(": ");
+        line.push_str(&one_line(shape).replace("\\|", "|"));
+    }
+    if compat::is_experimental(key) {
+        line.push_str(EXPERIMENTAL_MARK);
+    }
+    out.push(line);
+}
+
+/// Top-level fields of an object schema as `(name, required, shape)`.
+fn schema_fields(schema: &Value) -> Vec<(&str, bool, String)> {
+    let Some(props) = schema.get("properties").and_then(Value::as_object) else {
+        return Vec::new();
+    };
+    let required: Vec<&str> = schema
+        .get("required")
+        .and_then(Value::as_array)
+        .map(|r| r.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    props
+        .iter()
+        .map(|(name, s)| (name.as_str(), required.contains(&name.as_str()), ty(s)))
+        .collect()
+}
+
+/// Surface lines the agent knows: formats, components, resources, operations and the
+/// script and job declarations. The CLI adds its flags and the error codes.
+pub fn surface_entries(agent: &Agent) -> Vec<String> {
+    let mut out = Vec::new();
+    surface_line(
+        &mut out,
+        "format scene",
+        false,
+        &marionette_core::scene::VERSION.to_string(),
+    );
+    #[cfg(feature = "save")]
+    {
+        surface_line(
+            &mut out,
+            "format save",
+            false,
+            &marionette_save::format::FORMAT.to_string(),
+        );
+        surface_line(
+            &mut out,
+            "format save.magic",
+            false,
+            marionette_save::format::MAGIC,
+        );
+    }
+    let doc = schema::schema(agent.registry());
+    let mut type_names = Vec::new();
+    if let Some(defs) = doc["$defs"].as_object() {
+        for (name, s) in defs {
+            let Some(kind) = s.get("x-marionette-kind").and_then(Value::as_str) else {
+                continue;
+            };
+            type_names.push(name.as_str());
+            let key = format!("{kind} {name}");
+            if let Some(variants) = s.get("oneOf").and_then(Value::as_array) {
+                let shape = variants.iter().map(ty).collect::<Vec<_>>().join(" | ");
+                surface_line(&mut out, &key, false, &format!("one of {shape}"));
+                continue;
+            }
+            surface_line(&mut out, &key, false, "fields");
+            for (field, required, shape) in schema_fields(s) {
+                surface_line(&mut out, &format!("{key}.{field}"), !required, &shape);
+            }
+        }
+    }
+    for o in agent.operations() {
+        let key = format!("op {}", o.name);
+        surface_line(
+            &mut out,
+            &key,
+            false,
+            if o.mutating { "mutating" } else { "read-only" },
+        );
+        for (field, required, shape) in schema_fields(&o.input_schema) {
+            surface_line(&mut out, &format!("{key} in.{field}"), !required, &shape);
+        }
+        // Outputs carry no `?`: a caller only reads them, so a new one is an addition.
+        for (field, _, shape) in schema_fields(&o.output_schema) {
+            surface_line(&mut out, &format!("{key} out.{field}"), false, &shape);
+        }
+    }
+    #[cfg(feature = "script")]
+    declarations(&mut out, "script", &script_typings(agent), &type_names);
+    #[cfg(feature = "jobs-ts")]
+    declarations(&mut out, "jobs", &job_typings(), &type_names);
+    let _ = &type_names;
+    out
+}
+
+/// Surface lines of a TypeScript declaration file: top-level `type` aliases and the
+/// members of `interface` and `declare const` blocks. Component and resource types
+/// (`skip`) are already listed by the schema.
+pub fn declarations(out: &mut Vec<String>, kind: &str, dts: &str, skip: &[&str]) {
+    // The block being read: `Some(owner)`; an empty owner is a skipped block.
+    let mut block: Option<String> = None;
+    for line in dts.lines() {
+        let trimmed = line.trim();
+        if let Some(owner) = &block {
+            if line.starts_with('}') {
+                block = None;
+            } else if owner.is_empty() {
+                continue;
+            } else if let Some(member) = line.strip_prefix("  ").filter(|m| !m.starts_with(' ')) {
+                let member = member.trim_end_matches(';');
+                if member.starts_with("/*") || member.starts_with('*') {
+                    continue;
+                }
+                let bare = member.strip_prefix("readonly ").unwrap_or(member);
+                let end = bare.find(['(', '?', ':', '<']).unwrap_or(bare.len());
+                let name = bare[..end].trim();
+                if !name.is_empty() {
+                    surface_line(out, &format!("{kind} {owner}.{name}"), false, member);
+                }
+            }
+            continue;
+        }
+        let head = trimmed
+            .strip_prefix("interface ")
+            .or_else(|| trimmed.strip_prefix("declare const "))
+            .or_else(|| trimmed.strip_prefix("type "));
+        let Some(head) = head else { continue };
+        let end = head.find([' ', ':', '<', '=', '{']).unwrap_or(head.len());
+        let name = &head[..end];
+        if name.is_empty() || skip.contains(&name) || name == "Components" || name == "Resources" {
+            // A multi-line block of a skipped name: skip to its closing line.
+            if trimmed.ends_with('{') {
+                block = Some(String::new());
+            }
+            continue;
+        }
+        if trimmed.ends_with('{') {
+            block = Some(name.to_string());
+        } else {
+            surface_line(
+                out,
+                &format!("{kind} {name}"),
+                false,
+                trimmed.trim_end_matches(';'),
+            );
+        }
+    }
+}
+
+/// One parsed surface line.
+struct Entry<'a> {
+    key: &'a str,
+    optional: bool,
+    shape: &'a str,
+    experimental: bool,
+}
+
+fn parse(line: &str) -> Entry<'_> {
+    let (line, experimental) = match line.strip_suffix(EXPERIMENTAL_MARK) {
+        Some(l) => (l, true),
+        None => (line, false),
+    };
+    let (head, shape) = line.split_once(": ").unwrap_or((line, ""));
+    let (key, optional) = match head.strip_suffix('?') {
+        Some(k) => (k, true),
+        None => (head, false),
+    };
+    Entry {
+        key,
+        optional,
+        shape,
+        experimental,
+    }
+}
+
+/// An entry a caller fills in: a component or resource field, an operation input or a CLI
+/// flag or argument. Adding one that is required breaks old callers.
+fn is_input(key: &str) -> bool {
+    match key.split_once(' ') {
+        Some(("component" | "resource", rest)) => rest.contains('.'),
+        Some(("op", rest)) => rest.contains(" in."),
+        Some(("cli", rest)) => rest.contains(" --") || rest.contains(" <") || rest.starts_with("--"),
+        _ => false,
+    }
+}
+
+/// The key one level up (`op foo in.x` to `op foo`), or `None` at the top.
+fn parent(key: &str) -> Option<&str> {
+    let (kind, rest) = key.split_once(' ')?;
+    // `op foo in.x` and `cli run --x` go up at the last space, `component Foo.x` at the dot.
+    let cut = rest.rfind(' ').or_else(|| rest.rfind('.'))?;
+    Some(&key[..kind.len() + 1 + cut])
+}
+
+/// Entries of the `Entry` column of `docs/ai/MIGRATIONS.md` (first cell of each table row,
+/// without backticks).
+pub fn migration_rows(markdown: &str) -> Vec<&str> {
+    markdown
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix('|'))
+        .filter_map(|l| l.split('|').next())
+        .map(|cell| cell.trim().trim_matches('`'))
+        .filter(|cell| !cell.is_empty() && *cell != "Entry" && !cell.starts_with("---"))
+        .collect()
+}
+
+/// What breaks the promise between the committed surface `old` and the generated `new`,
+/// one message per entry, unless a row of `migrations` (MIGRATIONS.md) covers it: an entry
+/// that disappears, changes shape or becomes required, and a new required input on an item
+/// that existed. Experimental entries are skipped.
+pub fn surface_breaks(old: &str, new: &str, migrations: &str) -> Vec<String> {
+    use std::collections::BTreeMap;
+    let rows = migration_rows(migrations);
+    let index = |text: &str| -> BTreeMap<String, (bool, String, bool)> {
+        text.lines()
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .map(|l| {
+                let e = parse(l);
+                (
+                    e.key.to_string(),
+                    (e.optional, e.shape.to_string(), e.experimental),
+                )
+            })
+            .collect()
+    };
+    let (old, new) = (index(old), index(new));
+    let mut breaks = Vec::new();
+    for (key, (optional, shape, experimental)) in &old {
+        if *experimental || compat::listed(&rows, key) {
+            continue;
+        }
+        match new.get(key) {
+            None => breaks.push(format!("`{key}` is gone")),
+            Some((_, _, true)) => breaks.push(format!("`{key}` became experimental")),
+            Some((_, new_shape, _)) if new_shape != shape => {
+                breaks.push(format!("`{key}` changed from `{shape}` to `{new_shape}`"))
+            }
+            Some((false, _, _)) if *optional && is_input(key) => {
+                breaks.push(format!("`{key}` became required"))
+            }
+            Some(_) => {}
+        }
+    }
+    for (key, (optional, _, experimental)) in &new {
+        if old.contains_key(key) || *optional || *experimental || !is_input(key) {
+            continue;
+        }
+        let existed = parent(key).is_some_and(|p| old.contains_key(p));
+        if existed && !compat::listed(&rows, key) {
+            breaks.push(format!("`{key}` is a new required input"));
+        }
+    }
+    breaks
+}
+
+#[cfg(test)]
+mod surface_tests {
+    use super::*;
+
+    const OLD: &str = "component Foo: fields\ncomponent Foo.a: number\ncomponent Foo.b?: string\n\
+                       op run: read-only\nop run in.scene: string\nop run out.hash: string\n\
+                       op try: read-only [experimental]\nerror scene.version\n";
+
+    #[test]
+    fn the_same_surface_and_additions_pass() {
+        assert!(surface_breaks(OLD, OLD, "").is_empty());
+        let more =
+            format!("{OLD}component Bar: fields\nop run in.seed?: integer\nop run out.ticks: integer\n");
+        assert_eq!(surface_breaks(OLD, &more, ""), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_planted_rename_fails_until_a_migration_row_covers_it() {
+        let renamed = OLD.replace("component Foo", "component Fob");
+        let breaks = surface_breaks(OLD, &renamed, "");
+        assert_eq!(breaks.len(), 3, "{breaks:?}");
+        let table = "| Entry | Version |\n| --- | --- |\n| `component Foo` | 0.2.0 |\n";
+        assert!(surface_breaks(OLD, &renamed, table).is_empty());
+    }
+
+    #[test]
+    fn shape_changes_and_new_required_inputs_fail() {
+        let changed = OLD.replace("component Foo.a: number", "component Foo.a: string");
+        assert_eq!(surface_breaks(OLD, &changed, "").len(), 1);
+        let required = OLD.replace("component Foo.b?: string", "component Foo.b: string");
+        assert_eq!(surface_breaks(OLD, &required, "").len(), 1);
+        let new_input = format!("{OLD}op run in.seed: integer\n");
+        assert_eq!(surface_breaks(OLD, &new_input, "").len(), 1);
+        let gone = OLD.replace("error scene.version\n", "");
+        assert_eq!(
+            surface_breaks(OLD, &gone, ""),
+            vec!["`error scene.version` is gone"]
+        );
+    }
+
+    #[test]
+    fn experimental_entries_may_change() {
+        let gone = OLD.replace("op try: read-only [experimental]\n", "");
+        assert!(surface_breaks(OLD, &gone, "").is_empty());
+        let demoted = OLD.replace("op run: read-only", "op run: read-only [experimental]");
+        assert_eq!(surface_breaks(OLD, &demoted, "").len(), 1);
+    }
+
+    #[test]
+    fn declarations_list_members_and_skip_component_types() {
+        let dts = "type Vec3 = { x: number };\ninterface Entity {\n  /** Id. */\n  readonly id: number;\n  \
+                   get(name: string): any;\n}\ntype Camera = {\n  fov: number;\n};\n";
+        let mut out = Vec::new();
+        declarations(&mut out, "script", dts, &["Camera"]);
+        assert_eq!(
+            out,
+            [
+                "script Vec3: type Vec3 = { x: number }",
+                "script Entity.id: readonly id: number",
+                "script Entity.get: get(name: string): any",
+            ]
+        );
+    }
 }
