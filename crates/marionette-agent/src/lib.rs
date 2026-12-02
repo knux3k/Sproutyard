@@ -25,6 +25,7 @@ pub mod handoff;
 pub mod jobs_ts;
 #[cfg(feature = "import")]
 pub mod library;
+pub mod lint;
 pub mod mcp;
 #[cfg(feature = "nav")]
 pub mod nav;
