@@ -18,6 +18,10 @@
 //! `self.state` (saved as the [`ScriptState`] component, part of the state hash) or in
 //! components.
 //!
+//! Imports: a script may import another `.ts` file of the project with a relative path
+//! (`import { f } from "./lib/f"`); see [`imports`] (decision 0361). Each file is one module
+//! per world, and errors name the TypeScript file and line.
+//!
 //! Errors are data: a script that fails to load fails the scene load with a `script.*`
 //! diagnostic (file, line, column); an exception during a tick becomes a `script_error`
 //! event and the tick goes on.
@@ -25,6 +29,7 @@
 #![deny(clippy::clone_on_ref_ptr)]
 
 pub mod convert;
+mod imports;
 pub mod strip;
 pub mod typings;
 
@@ -39,10 +44,10 @@ use marionette_core::module::{
 };
 use marionette_core::rng::SimRng;
 use marionette_core::scene::{SceneId, SceneName};
-use marionette_core::{Diagnostic, Errors, Kind, Registry};
+use marionette_core::{Diagnostic, Errors, Kind, Registry, Severity};
 use rquickjs::function::Opt;
 use rquickjs::{Context, Ctx, Exception, Function, Module as JsModule, Object, Runtime, TypedArray, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -62,6 +67,18 @@ pub mod codes {
     /// One script call ran longer than [`STEP_BUDGET`](super::STEP_BUDGET) allows (an
     /// endless loop, usually). The call is stopped; the tick goes on.
     pub const BUDGET: &str = "script.budget";
+    /// An imported file does not exist or cannot be read. The diagnostic names the importing
+    /// file and line.
+    pub const IMPORT_MISSING: &str = "script.import_missing";
+    /// An import leaves the project folder (the folder with `marionette.json`, or the
+    /// scene's folder when there is none).
+    pub const IMPORT_OUTSIDE: &str = "script.import_outside";
+    /// An import names a package or an absolute path; only `./` and `../` paths work.
+    pub const IMPORT_BARE: &str = "script.import_bare";
+    /// A script calls `import()`; only static imports work.
+    pub const IMPORT_DYNAMIC: &str = "script.import_dynamic";
+    /// Warning: a top-level `let` or `var` is module state, which a save does not keep.
+    pub const MODULE_STATE: &str = "script.module_state";
 }
 
 /// Most memory the script heap of one world may use. Past it, allocations throw inside the
@@ -177,28 +194,81 @@ impl Module for ScriptModule {
     }
 }
 
-/// Re-reads every script file of `world` and replaces the running scripts (hot reload).
-/// Components, `ScriptState`, the tick and the RNG are untouched. On error the old scripts
-/// keep running. Returns the script paths now loaded.
-pub fn reload(world: &mut World) -> marionette_core::Result<Vec<String>> {
-    let Some(registry) = world
-        .get_resource::<ScriptHost>()
-        .map(|h| Arc::clone(&h.registry))
-    else {
+/// What a hot reload did.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Reloaded {
+    /// Script paths now loaded (`Script.path` values).
+    pub scripts: Vec<String>,
+    /// Module files whose code changed, appeared or went away (module names: paths from the
+    /// scene's folder).
+    pub changed: Vec<String>,
+    /// Scripts that reach a changed file, themselves included, through their imports.
+    pub reached: Vec<String>,
+    /// `script.module_state` warnings of the new code.
+    pub warnings: Vec<Diagnostic>,
+}
+
+/// Re-reads every script file of `world`, and every file they import, and replaces the
+/// running scripts (hot reload). Components, `ScriptState`, the tick and the RNG are
+/// untouched. On error the old scripts keep running.
+pub fn reload(world: &mut World) -> marionette_core::Result<Reloaded> {
+    let Some((registry, before)) = world.get_resource::<ScriptHost>().map(|h| {
+        let store = imports::lock(&h.store);
+        // Copied because the old host (and its store) is replaced by the new one below.
+        let code: BTreeMap<String, String> = store
+            .units
+            .iter()
+            .map(|(n, u)| (n.clone(), u.js.clone()))
+            .collect();
+        (Arc::clone(&h.registry), code)
+    }) else {
         // No scripts were loaded before; nothing in this world can have changed meaning.
-        return Ok(Vec::new());
+        return Ok(Reloaded::default());
     };
     match ScriptHost::build(world, registry)? {
         Some(h) => {
-            let paths = h.scripts.iter().cloned().collect();
+            let mut out = Reloaded {
+                scripts: h.scripts.iter().cloned().collect(),
+                warnings: h.warnings.clone(),
+                ..Reloaded::default()
+            };
+            {
+                let store = imports::lock(&h.store);
+                let now: BTreeSet<&String> = store.units.keys().collect();
+                let mut changed: BTreeSet<String> = before
+                    .iter()
+                    .filter(|(n, js)| store.units.get(*n).is_none_or(|u| &u.js != *js))
+                    .map(|(n, _)| n.clone())
+                    .collect();
+                changed.extend(now.into_iter().filter(|n| !before.contains_key(*n)).cloned());
+                out.reached = h
+                    .scripts
+                    .iter()
+                    .filter(|p| {
+                        let name = h.project.entry_name(p);
+                        store.reach(&name).iter().any(|m| changed.contains(m))
+                    })
+                    .cloned()
+                    .collect();
+                out.changed = changed.into_iter().collect();
+            }
             world.insert_resource(h);
-            Ok(paths)
+            Ok(out)
         }
         None => {
             world.remove_resource::<ScriptHost>();
-            Ok(Vec::new())
+            Ok(Reloaded::default())
         }
     }
+}
+
+/// The `script.module_state` warnings of the scripts loaded in `world` (also logged as
+/// `script_warning` events when the scripts load).
+pub fn warnings(world: &World) -> Vec<Diagnostic> {
+    world
+        .get_resource::<ScriptHost>()
+        .map(|h| h.warnings.clone())
+        .unwrap_or_default()
 }
 
 /// What a script call may touch, set only while `run_scripts` calls into JavaScript. The
@@ -241,6 +311,12 @@ pub struct ScriptHost {
     registry: Arc<Registry>,
     /// Interrupt checks used by the current call; reset before each call.
     fuel: Arc<AtomicU64>,
+    /// Every prepared module (entry scripts and what they import), shared with the module
+    /// loader on `rt`.
+    store: imports::SharedStore,
+    project: imports::Project,
+    /// `script.module_state` warnings from loading.
+    warnings: Vec<Diagnostic>,
     ctx: Context,
     rt: Runtime,
 }
@@ -271,43 +347,25 @@ fn exception_text(ctx: &Ctx<'_>, e: rquickjs::Error) -> String {
         .unwrap_or_else(|| "unknown exception".into())
 }
 
-/// Reads a script file and removes its types.
-fn source(dir: &std::path::Path, p: &str) -> marionette_core::Result<String> {
-    let text = std::fs::read_to_string(dir.join(p)).map_err(|e| {
-        Errors::from(
-            Diagnostic::error(codes::READ, format!("cannot read script `{p}`: {e}"))
-                .component("Script")
-                .fix("check `Script.path`; it is relative to the scene file"),
-        )
-    })?;
-    strip::strip(&text, p).map_err(|e| {
-        Errors::from(
-            Diagnostic::error(codes::SYNTAX, e.message)
-                .file(p.to_string())
-                .at(e.line, e.column),
-        )
-    })
-}
-
-/// Evaluates one script module and returns its namespace.
-fn declare<'js>(
+/// Loads one entry script (and everything it imports, through the module loader) and
+/// returns its namespace. Helpers' top levels run inside the same work budget.
+fn import_entry<'js>(
     ctx: &Ctx<'js>,
     fuel: &AtomicU64,
+    store: &imports::SharedStore,
     path: &str,
-    js: String,
+    name: &str,
 ) -> marionette_core::Result<Object<'js>> {
-    let load_err =
-        |msg: String| -> Errors { Diagnostic::error(codes::LOAD, msg).file(path.to_string()).into() };
-    let declared =
-        JsModule::declare(ctx.clone(), path.to_string(), js).map_err(|e| load_err(exception_text(ctx, e)))?;
+    let load_err = |msg: String| -> Errors {
+        let msg = imports::lock(store).remap(&msg);
+        Diagnostic::error(codes::LOAD, msg).file(path.to_string()).into()
+    };
     fuel.store(0, Ordering::Relaxed);
-    let module = guarded(ctx, fuel, || {
-        let (module, promise) = declared.eval()?;
-        promise.finish::<()>()?;
-        Ok(module)
+    let ns = guarded(ctx, fuel, || {
+        let promise = JsModule::import(ctx, name)?;
+        promise.finish::<Object>()
     })
     .map_err(load_err)?;
-    let ns: Object = module.namespace().map_err(|e| load_err(exception_text(ctx, e)))?;
     let update: Option<Function> = ns.get("update").ok();
     if update.is_none() {
         return Err(
@@ -318,6 +376,22 @@ fn declare<'js>(
         );
     }
     Ok(ns)
+}
+
+/// Logs load warnings as `script_warning` events, so a session shows them.
+fn log_warnings(world: &mut World, warnings: &[Diagnostic]) {
+    let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+    if let Some(mut log) = world.get_resource_mut::<EventLog>() {
+        for w in warnings.iter().filter(|w| w.severity == Severity::Warning) {
+            log.push(
+                tick,
+                "script_warning",
+                None,
+                None,
+                serde_json::json!({ "code": w.code, "file": w.file, "line": w.line, "message": w.message }),
+            );
+        }
+    }
 }
 
 fn scene_dir(world: &World) -> std::path::PathBuf {
@@ -331,21 +405,29 @@ impl ScriptHost {
     /// Builds a host for every distinct `Script.path` in `world`; `None` if there are none.
     fn build(world: &mut World, registry: Arc<Registry>) -> marionette_core::Result<Option<Self>> {
         let mut q = world.query::<&Script>();
-        let paths: std::collections::BTreeSet<String> = q.iter(world).map(|s| s.path.clone()).collect();
+        let paths: BTreeSet<String> = q.iter(world).map(|s| s.path.clone()).collect();
         if paths.is_empty() {
             return Ok(None);
         }
         let dir = scene_dir(world);
-        let mut sources = Vec::new();
-        for p in &paths {
-            sources.push((p.clone(), source(&dir, p)?));
-        }
+        let project = imports::Project::find(&dir);
+        let entries: Vec<(String, String)> =
+            paths.iter().map(|p| (p.clone(), project.entry_name(p))).collect();
+        // Every file is read, stripped and resolved before any JavaScript runs, so a bad
+        // import fails here with its own code.
+        let mut prepared = imports::Store::default();
+        let loaded = imports::load(&project, &dir, &entries, &mut prepared)?;
+        let store: imports::SharedStore = Arc::new(Mutex::new(prepared));
 
         let rt = Runtime::new().map_err(engine_error)?;
         // Runaway scripts fail as data instead of taking the engine down (decision 0032):
         // bounded heap, bounded stack, bounded work per call.
         rt.set_memory_limit(MEMORY_LIMIT);
         rt.set_max_stack_size(STACK_LIMIT);
+        rt.set_loader(
+            imports::StoreResolver(Arc::clone(&store)),
+            imports::StoreLoader(Arc::clone(&store)),
+        );
         let fuel = Arc::new(AtomicU64::new(0));
         let f = Arc::clone(&fuel);
         rt.set_interrupt_handler(Some(Box::new(move || {
@@ -364,14 +446,15 @@ impl ScriptHost {
             ctx.globals()
                 .set(MODULES, modules.clone())
                 .map_err(engine_error)?;
-            let mut scripts = std::collections::BTreeSet::new();
-            for (path, js) in sources {
-                let ns = declare(&ctx, &fuel, &path, js)?;
+            let mut scripts = BTreeSet::new();
+            for (path, name) in entries {
+                let ns = import_entry(&ctx, &fuel, &store, &path, &name)?;
                 modules.set(path.as_str(), ns).map_err(engine_error)?;
                 scripts.insert(path);
             }
             Ok(scripts)
         })?;
+        log_warnings(world, &loaded.warnings);
         Ok(Some(Self {
             scripts,
             failed: Default::default(),
@@ -379,6 +462,9 @@ impl ScriptHost {
             spare: Mutex::new(None),
             registry,
             fuel,
+            store,
+            project,
+            warnings: loaded.warnings,
             ctx,
             rt,
         }))
@@ -389,7 +475,7 @@ impl ScriptHost {
     /// next reload.
     fn load_new(&mut self, world: &mut World, tick: u64) {
         let mut q = world.query::<&Script>();
-        let missing: std::collections::BTreeSet<String> = q
+        let missing: BTreeSet<String> = q
             .iter(world)
             .filter(|s| !self.scripts.contains(&s.path) && !self.failed.contains(&s.path))
             .map(|s| s.path.clone())
@@ -399,15 +485,21 @@ impl ScriptHost {
         }
         let dir = scene_dir(world);
         for path in missing {
-            let loaded = source(&dir, &path).and_then(|js| {
+            let name = self.project.entry_name(&path);
+            let entry = [(path.clone(), name.clone())];
+            let prepared = imports::load(&self.project, &dir, &entry, &mut imports::lock(&self.store));
+            let loaded = prepared.and_then(|loaded| {
                 self.ctx.with(|ctx| {
-                    let ns = declare(&ctx, &self.fuel, &path, js)?;
+                    let ns = import_entry(&ctx, &self.fuel, &self.store, &path, &name)?;
                     let modules: Object = ctx.globals().get(MODULES).map_err(engine_error)?;
                     modules.set(path.as_str(), ns).map_err(engine_error)
-                })
+                })?;
+                Ok(loaded)
             });
             match loaded {
-                Ok(()) => {
+                Ok(loaded) => {
+                    log_warnings(world, &loaded.warnings);
+                    self.warnings.extend(loaded.warnings);
                     self.scripts.insert(path);
                 }
                 Err(errs) => {
@@ -2033,6 +2125,7 @@ fn turns(world: &mut World, host: &ScriptHost, tick: u64) {
             world.entity_mut(e).remove::<ScriptInit>();
         }
         if let Some(message) = out.error {
+            let message = imports::lock(&host.store).remap(&message);
             script_error(world, tick, Some(id), &path, message);
         }
     }
@@ -2096,6 +2189,7 @@ fn destroy_marked(world: &mut World, host: Option<&ScriptHost>, tick: u64) {
             });
             take_back(host, world);
             for (id, path, message) in errors {
+                let message = imports::lock(&host.store).remap(&message);
                 script_error(world, tick, Some(id), &path, message);
             }
         }

@@ -1,6 +1,6 @@
 ---
 name: marionette-light-scene
-description: Light a Marionette 3D scene with opt-in looks (shadows, lights, sky, HDR environment, probes, ray tracing, bloom, fog) and check a screenshot. Use when a scene looks flat, dark or washed out, or for lamps, reflections or atmosphere.
+description: Light a Marionette 3D scene with opt-in looks (shadows, lights, sky, HDR environment, probes, ray tracing, bloom, fog) and check a screenshot. Use when a scene looks flat, dark or washed out, or needs lamps, reflections or atmosphere.
 ---
 
 # Light a scene

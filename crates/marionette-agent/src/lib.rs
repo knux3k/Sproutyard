@@ -25,12 +25,14 @@ pub mod handoff;
 pub mod jobs_ts;
 #[cfg(feature = "import")]
 pub mod library;
+pub mod lint;
 pub mod mcp;
 #[cfg(feature = "nav")]
 pub mod nav;
 #[cfg(feature = "netplay")]
 pub mod netplay;
 pub mod observe;
+pub mod orient;
 #[cfg(feature = "package")]
 pub mod package;
 pub mod perf;
@@ -210,6 +212,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         edit::ops(),
         session::ops(),
         observe::ops(),
+        orient::ops(),
         #[cfg(feature = "editor")]
         editor::ops(),
         scenario::ops(),

@@ -9,6 +9,7 @@
 
 pub mod actions;
 pub mod builtin;
+pub mod compat;
 pub mod copy;
 pub mod error;
 pub mod hierarchy;

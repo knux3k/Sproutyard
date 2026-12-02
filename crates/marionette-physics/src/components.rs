@@ -157,6 +157,43 @@ pub struct CharacterInput {
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CharacterPlaced {}
 
+/// Optional settings for a `CharacterController` (decision 0470): riding moving platforms,
+/// climbing steps, slope limits and snapping to the ground (Unity's `stepOffset`,
+/// `slopeLimit` and moving-platform handling). Without it a character behaves as it always
+/// has (no steps, 45° slopes, snaps within a fifth of its height). Suggested values for a
+/// person 1.8 m tall: ride and keep on, steps 0.3 m and 0.2 m wide, climb 45°, slide 50°,
+/// snap 0.2 m.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct CharacterOptions {
+    /// Carried and turned by what it stands on (a lift, a ferry, a turntable, a dynamic box).
+    pub ride_platforms: bool,
+    /// On leaving the ground (a jump, walking off), keep the ground's horizontal velocity
+    /// in the air until landing.
+    pub keep_platform_velocity: bool,
+    /// Highest step it walks up, in metres (0 = no stepping).
+    pub step_height: f32,
+    /// Free floor a step needs on top, in metres.
+    pub step_min_width: f32,
+    /// Steepest slope it can walk up, in degrees from flat.
+    pub max_climb_slope: f32,
+    /// Slopes steeper than this slide it down, in degrees from flat.
+    pub min_slide_slope: f32,
+    /// Keeps it on the ground when walking down steps and slopes: the furthest it is pulled
+    /// down, in metres (0 = no snapping).
+    pub snap_distance: f32,
+}
+
+/// What a character with `CharacterOptions` stands on (decision 0470). Written by physics
+/// every step. `entity` is the scene id of the ground, 0 in the air or on a game body.
+/// `velocity` is the ground's velocity at the character (m/s, turning included); in the
+/// air it is the horizontal velocity kept from the platform it left (zero without
+/// `keep_platform_velocity`).
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct CharacterGround {
+    pub entity: u64,
+    pub velocity: Vec3,
+}
+
 /// Runtime state of a character controller. Written by physics.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
 pub struct CharacterState {

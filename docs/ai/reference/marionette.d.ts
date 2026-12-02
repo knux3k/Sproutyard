@@ -152,13 +152,6 @@ declare const engine: {
    *  DestroyAt), with `overrides` replacing whole components. The name defaults to the
    *  source's name. A copy's script starts fresh. */
   clone(source: Entity | number, overrides?: Partial<Components>, name?: string, state?: Record<string, any>): Entity;
-  /** Spawns a copy of a prefab file listed in the scene's `PrefabSet` resource (Unity
-   *  `Instantiate(prefab)`): one entity per file entity, each with a `PrefabLink`, ids never
-   *  reused. `at` places the root (default: the file root's `Transform`); `overrides` replaces
-   *  whole components of the root; `state` is what the root's first `start` sees. Returns the
-   *  root; the copy's other entities have the next ids, and their `PrefabLink.root` is the
-   *  root's id. Throws `prefab.not_in_set` for a file the set does not list. */
-  spawnPrefab(file: string, options?: { at?: Transform; overrides?: Partial<Components>; state?: Record<string, any> }, name?: string): Entity;
   /** Removes the entity at the end of this tick's script stage, after its `onDestroy`
    *  (Unity `Destroy(gameObject, seconds)`). With `seconds`, at the end of the script stage
    *  that many seconds later. Recorded as component `DestroyAt`, so it survives snapshots;
@@ -401,11 +394,39 @@ type CharacterController = {
   speed: number;
 };
 
+/** What a character with `CharacterOptions` stands on (decision 0470). Written by physics every step. `entity` is the scene id of the ground, 0 in the air or on a game body. `velocity` is the ground's velocity at the character (m/s, turning included); in the air it is the horizontal velocity kept from the platform it left (zero without `keep_platform_velocity`). */
+type CharacterGround = {
+  entity: number;
+  velocity: {
+    x: number;
+    y: number;
+    z: number;
+  };
+};
+
 /** Drives a `CharacterController` from a script instead of input actions (AI characters, vehicles): when present, its values replace the controller's actions. Values are like action values (-1..1). `jump` asks for one jump: physics starts it if the character stands on ground and sets `jump` back to false either way. */
 type CharacterInput = {
   jump: boolean;
   move_forward: number;
   move_x: number;
+};
+
+/** Optional settings for a `CharacterController` (decision 0470): riding moving platforms, climbing steps, slope limits and snapping to the ground (Unity's `stepOffset`, `slopeLimit` and moving-platform handling). Without it a character behaves as it always has (no steps, 45° slopes, snaps within a fifth of its height). Suggested values for a person 1.8 m tall: ride and keep on, steps 0.3 m and 0.2 m wide, climb 45°, slide 50°, snap 0.2 m. */
+type CharacterOptions = {
+  /** On leaving the ground (a jump, walking off), keep the ground's horizontal velocity in the air until landing. */
+  keep_platform_velocity: boolean;
+  /** Steepest slope it can walk up, in degrees from flat. */
+  max_climb_slope: number;
+  /** Slopes steeper than this slide it down, in degrees from flat. */
+  min_slide_slope: number;
+  /** Carried and turned by what it stands on (a lift, a ferry, a turntable, a dynamic box). */
+  ride_platforms: boolean;
+  /** Keeps it on the ground when walking down steps and slopes: the furthest it is pulled down, in metres (0 = no snapping). */
+  snap_distance: number;
+  /** Highest step it walks up, in metres (0 = no stepping). */
+  step_height: number;
+  /** Free floor a step needs on top, in metres. */
+  step_min_width: number;
 };
 
 /** Game code places this character itself while the component is there (Unity's `CharacterController.enabled = false` while a script moves the transform: a climb, a grapple swing, a cutscene). Each step physics moves the body to the entity's `Transform` (translation and rotation) and does not walk it, apply gravity or look for ground; `CharacterState` and `PlanetState` keep their last values. Remove the component to hand the body back to the controller (set `CharacterState.vertical_velocity` first if the character should keep falling or rising). */
@@ -803,7 +824,7 @@ type Material = {
   roughness: number;
 };
 
-/** A 3D model. `asset` is a glTF 2.0 file (`.gltf` or `.glb`) relative to the scene file, or a built-in shape: `primitive:cube` (1 m), `primitive:sphere` (1 m diameter), `primitive:plane` (1 m square, facing +Y), `primitive:grid` (the plane split into 64 x 64 squares, for shaders that move vertices). Meshes built in game code are `mesh:<name>` (decision 0180). */
+/** A 3D model. `asset` is a glTF 2.0 file (`.gltf` or `.glb`) relative to the scene file, or a built-in shape: `primitive:cube` (1 m), `primitive:sphere` (1 m diameter), `primitive:plane` (1 m square, facing +Y), `primitive:grid` (the plane split into 64 x 64 squares, for shaders that move vertices), `primitive:cylinder` and `primitive:cone` (radius 0.5, height 1, along Y), `primitive:capsule` (radius 0.5, straight part 1, total height 2) and `primitive:capsule:<radius>:<half_height>`, the same two numbers as the `Capsule` collider (scale would bend the round ends). Meshes built in game code are `mesh:<name>` (decision 0180). */
 type Model = {
   asset: string;
 };
@@ -1042,20 +1063,6 @@ type Position = {
   z: number;
 };
 
-/** Marks a scene entity as part of a prefab copy. `prefab` is the file (relative to the scene's folder, or to the folder of the prefab file that holds this marker), `key` the entity's id in that file, `root` the scene id of the copy's root, and `overrides` the components this copy owns: `prefab_sync` leaves those alone and edit operations add to the list. The root's `Transform`, `ChildOf` and name always belong to the copy. The marker changes nothing while the game runs. */
-type PrefabLink = {
-  key: number;
-  overrides: Array<string>;
-  prefab: string;
-  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
-  root: number;
-};
-
-/** The prefab files a scene may spawn while it runs (`engine.spawnPrefab`, [`spawn`]), relative to the scene's folder. They are read and checked when the scene loads; packaging ships them. */
-type PrefabSet = {
-  files: Array<string>;
-};
-
 /** Adds a seeded random velocity change of up to `strength` per axis each tick. */
 type RandomImpulse = {
   strength: number;
@@ -1216,7 +1223,7 @@ type SoundSpatial = {
   rolloff: "Inverse" | "Linear" | "Constant";
 };
 
-/** The next scene id for entities spawned while the game runs (by scripts or by Rust code). Added the first time something spawns or destroys an entity; ids are never reused, so an id kept in game state can never point at a newer entity. */
+/** The next scene id for entities that scripts spawn. Added the first time a script spawns or destroys an entity; ids are never reused, so an id kept in `self.state` can never point at a newer entity. */
 type SpawnIds = {
   next: number;
 };
@@ -1538,7 +1545,9 @@ interface Components {
   Camera: Camera;
   CastShadows: CastShadows;
   CharacterController: CharacterController;
+  CharacterGround: CharacterGround;
   CharacterInput: CharacterInput;
+  CharacterOptions: CharacterOptions;
   CharacterPlaced: CharacterPlaced;
   CharacterState: CharacterState;
   ChildOf: ChildOf;
@@ -1575,7 +1584,6 @@ interface Components {
   PlanetState: PlanetState;
   PointLight: PointLight;
   Position: Position;
-  PrefabLink: PrefabLink;
   RandomImpulse: RandomImpulse;
   ReflectionProbe: ReflectionProbe;
   RigidBody: RigidBody;
@@ -1624,7 +1632,6 @@ interface Resources {
   NavSettings: NavSettings;
   NetPlayers: NetPlayers;
   PhysicsSettings: PhysicsSettings;
-  PrefabSet: PrefabSet;
   RayTracing: RayTracing;
   RenderScale: RenderScale;
   SaveFormat: SaveFormat;

@@ -107,6 +107,17 @@ Rust type: `marionette_physics::components::CharacterController`.
 | `move_x` | string | yes | Action for left (-1) / right (+1). |
 | `speed` | number | yes | Horizontal speed in m/s at full input. |
 
+### `CharacterGround`
+
+What a character with `CharacterOptions` stands on (decision 0470). Written by physics every step. `entity` is the scene id of the ground, 0 in the air or on a game body. `velocity` is the ground's velocity at the character (m/s, turning included); in the air it is the horizontal velocity kept from the platform it left (zero without `keep_platform_velocity`).
+
+Rust type: `marionette_physics::components::CharacterGround`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer | yes |  |
+| `velocity` | object {x, y, z} | yes |  |
+
 ### `CharacterInput`
 
 Drives a `CharacterController` from a script instead of input actions (AI characters, vehicles): when present, its values replace the controller's actions. Values are like action values (-1..1). `jump` asks for one jump: physics starts it if the character stands on ground and sets `jump` back to false either way.
@@ -118,6 +129,22 @@ Rust type: `marionette_physics::components::CharacterInput`.
 | `jump` | boolean | yes |  |
 | `move_forward` | number | yes |  |
 | `move_x` | number | yes |  |
+
+### `CharacterOptions`
+
+Optional settings for a `CharacterController` (decision 0470): riding moving platforms, climbing steps, slope limits and snapping to the ground (Unity's `stepOffset`, `slopeLimit` and moving-platform handling). Without it a character behaves as it always has (no steps, 45° slopes, snaps within a fifth of its height). Suggested values for a person 1.8 m tall: ride and keep on, steps 0.3 m and 0.2 m wide, climb 45°, slide 50°, snap 0.2 m.
+
+Rust type: `marionette_physics::components::CharacterOptions`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `keep_platform_velocity` | boolean | yes | On leaving the ground (a jump, walking off), keep the ground's horizontal velocity in the air until landing. |
+| `max_climb_slope` | number | yes | Steepest slope it can walk up, in degrees from flat. |
+| `min_slide_slope` | number | yes | Slopes steeper than this slide it down, in degrees from flat. |
+| `ride_platforms` | boolean | yes | Carried and turned by what it stands on (a lift, a ferry, a turntable, a dynamic box). |
+| `snap_distance` | number | yes | Keeps it on the ground when walking down steps and slopes: the furthest it is pulled down, in metres (0 = no snapping). |
+| `step_height` | number | yes | Highest step it walks up, in metres (0 = no stepping). |
+| `step_min_width` | number | yes | Free floor a step needs on top, in metres. |
 
 ### `CharacterPlaced`
 
@@ -381,7 +408,7 @@ Rust type: `marionette_core::spatial::Material`.
 
 ### `Model`
 
-A 3D model. `asset` is a glTF 2.0 file (`.gltf` or `.glb`) relative to the scene file, or a built-in shape: `primitive:cube` (1 m), `primitive:sphere` (1 m diameter), `primitive:plane` (1 m square, facing +Y), `primitive:grid` (the plane split into 64 x 64 squares, for shaders that move vertices). Meshes built in game code are `mesh:<name>` (decision 0180).
+A 3D model. `asset` is a glTF 2.0 file (`.gltf` or `.glb`) relative to the scene file, or a built-in shape: `primitive:cube` (1 m), `primitive:sphere` (1 m diameter), `primitive:plane` (1 m square, facing +Y), `primitive:grid` (the plane split into 64 x 64 squares, for shaders that move vertices), `primitive:cylinder` and `primitive:cone` (radius 0.5, height 1, along Y), `primitive:capsule` (radius 0.5, straight part 1, total height 2) and `primitive:capsule:<radius>:<half_height>`, the same two numbers as the `Capsule` collider (scale would bend the round ends). Meshes built in game code are `mesh:<name>` (decision 0180).
 
 Rust type: `marionette_core::spatial::Model`.
 
@@ -553,19 +580,6 @@ Rust type: `marionette_core::builtin::Position`.
 | `x` | number | yes |  |
 | `y` | number | yes |  |
 | `z` | number | yes |  |
-
-### `PrefabLink`
-
-Marks a scene entity as part of a prefab copy. `prefab` is the file (relative to the scene's folder, or to the folder of the prefab file that holds this marker), `key` the entity's id in that file, `root` the scene id of the copy's root, and `overrides` the components this copy owns: `prefab_sync` leaves those alone and edit operations add to the list. The root's `Transform`, `ChildOf` and name always belong to the copy. The marker changes nothing while the game runs.
-
-Rust type: `marionette_core::prefab::PrefabLink`.
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `key` | integer | yes |  |
-| `overrides` | array of string | yes |  |
-| `prefab` | string | yes |  |
-| `root` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
 
 ### `RandomImpulse`
 
@@ -1081,16 +1095,6 @@ Rust type: `marionette_physics::components::PhysicsSettings`.
 | `gravity` | object {x, y, z} | yes | Acceleration in m/s² (2D uses x and y). |
 | `mode` | "Dim3" \| "Dim2" | yes |  |
 
-### `PrefabSet`
-
-The prefab files a scene may spawn while it runs (`engine.spawnPrefab`, [`spawn`]), relative to the scene's folder. They are read and checked when the scene loads; packaging ships them.
-
-Rust type: `marionette_core::prefab::PrefabSet`.
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `files` | array of string | yes |  |
-
 ### `RayTracing`
 
 Turns on ray-traced lighting on GPUs that support ray queries (decision 0093): exact shadows from every light, and reflections of other objects on smooth surfaces. Elsewhere the scene keeps its other looks (`Shadows`, `CastShadows`, `ReflectionProbe`, `Environment`), so add those as the fallback. Skinned models are not in the ray-traced scene yet.
@@ -1187,9 +1191,9 @@ Rust type: `marionette_core::spatial::SkyLight`.
 
 ### `SpawnIds`
 
-The next scene id for entities spawned while the game runs (by scripts or by Rust code). Added the first time something spawns or destroys an entity; ids are never reused, so an id kept in game state can never point at a newer entity.
+The next scene id for entities that scripts spawn. Added the first time a script spawns or destroys an entity; ids are never reused, so an id kept in `self.state` can never point at a newer entity.
 
-Rust type: `marionette_core::copy::SpawnIds`.
+Rust type: `marionette_script::SpawnIds`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

@@ -238,13 +238,13 @@ pub(crate) fn rel(agent: &Agent, p: &Path) -> String {
         .replace('\\', "/")
 }
 
-fn validate_all(agent: &mut Agent, _: Empty) -> Result<ValidateAllOutput, Errors> {
+pub(crate) fn validate_all(agent: &mut Agent, _: Empty) -> Result<ValidateAllOutput, Errors> {
     let root = agent.root().to_path_buf();
     let mut files = Vec::new();
     for p in find_files(&root, ".scene.json") {
         let shown = rel(agent, &p);
         let mut diagnostics = match check_scene(agent, &p, &shown) {
-            Ok(_) => Errors::default(),
+            Ok((_, _, warnings)) => Errors(warnings),
             Err(e) => e,
         };
         // Prefab copies and the prefab set (decision 0345): missing files, stale copies.
@@ -287,11 +287,16 @@ fn validate_all(agent: &mut Agent, _: Empty) -> Result<ValidateAllOutput, Errors
 }
 
 /// Validates a scene file; returns (entity count, canonical?).
-fn check_scene(agent: &Agent, path: &Path, shown: &str) -> Result<(usize, bool), Errors> {
+/// Warnings (`lint.rs`) come back beside the result; they never make it an error.
+fn check_scene(agent: &Agent, path: &Path, shown: &str) -> Result<(usize, bool, Vec<Diagnostic>), Errors> {
     let text = read_text(path, shown)?;
     let formatted = scene::format_text(&text, agent.registry()).map_err(|e| e.with_file(shown))?;
-    let entities = scene::parse(&formatted).map(|s| s.entities.len()).unwrap_or(0);
-    Ok((entities, formatted == text))
+    let parsed = scene::parse(&formatted).ok();
+    let entities = parsed.as_ref().map_or(0, |s| s.entities.len());
+    let warnings = parsed
+        .map(|s| crate::lint::lint(&s).into_iter().map(|d| d.file(shown)).collect())
+        .unwrap_or_default();
+    Ok((entities, formatted == text, warnings))
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -411,15 +416,20 @@ pub struct ValidateOneOutput {
     pub entities: usize,
     /// True when the file is byte-identical to its canonical form.
     pub canonical: bool,
+    /// Things that are valid but probably not what was meant (`lint.rs`). Absent when none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(with = "Vec<Value>")]
+    pub warnings: Vec<Diagnostic>,
 }
 
 fn validate_one(agent: &mut Agent, input: SceneInput) -> Result<ValidateOneOutput, Errors> {
     let path = agent.resolve(&input.scene)?;
-    let (entities, canonical) = check_scene(agent, &path, &input.scene)?;
+    let (entities, canonical, warnings) = check_scene(agent, &path, &input.scene)?;
     Ok(ValidateOneOutput {
         scene: input.scene,
         entities,
         canonical,
+        warnings,
     })
 }
 
