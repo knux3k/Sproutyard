@@ -549,6 +549,7 @@ error package.smoke
 error package.toolchain
 error package.unknown_target
 error perf.machine_busy
+error physics.character_cuboid
 error physics.child_body
 error physics.missing_collider
 error physics.position_conflict
@@ -775,6 +776,21 @@ op audio_music out.diff: Diff
 op audio_music out.id: integer
 op audio_music out.target: string
 op audio_music: mutating
+op audio_render in.input?: string | null
+op audio_render in.onsets?: integer | null
+op audio_render in.rate?: integer | null
+op audio_render in.scene?: string | null
+op audio_render in.seed?: integer
+op audio_render in.session?: string | null
+op audio_render in.ticks?: integer
+op audio_render in.wav?: string | null
+op audio_render out.from_tick: integer
+op audio_render out.hash: string
+op audio_render out.problems: array of string
+op audio_render out.report: any
+op audio_render out.ticks: integer
+op audio_render out.wav: string | null
+op audio_render: read-only
 op batch_run in.file?: string | null
 op batch_run in.ops?: array | null
 op batch_run out.ran: array of string
@@ -1676,6 +1692,7 @@ op scene_validate in.scene: string
 op scene_validate out.canonical: boolean
 op scene_validate out.entities: integer
 op scene_validate out.scene: string
+op scene_validate out.warnings: array of any
 op scene_validate: read-only
 op script_reload in.session: string
 op script_reload out.changed: array of string
