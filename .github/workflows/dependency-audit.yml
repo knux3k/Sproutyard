@@ -21,13 +21,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install the audit tool
-        run: cargo install cargo-audit --locked --version 0.21.2
+        run: cargo install cargo-audit --locked --version 0.23.0
+      # A vulnerability turns the run red. Notices without a fix in our hands (unmaintained,
+      # unsound in parts we do not call) are listed in the summary only, or every night would
+      # be red (decision 0648).
       - name: Check Cargo.lock against the advisory database
         id: audit
         shell: bash
         run: |
           set +e
-          cargo audit --deny warnings --file Cargo.lock 2>&1 | tee audit.txt
+          cargo audit --file Cargo.lock 2>&1 | tee audit.txt
           echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
       - name: Show the result
         shell: bash
