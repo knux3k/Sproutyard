@@ -68,7 +68,11 @@ fn the_stand_in_solves_every_task_and_nothing_fails_every_task() {
     }
     let idle = bench(json!({}));
     assert_eq!(idle["agent"], json!("none"));
-    assert_eq!(idle["passed"], json!(0), "every check bites on the starting project: {idle}");
+    assert_eq!(
+        idle["passed"],
+        json!(0),
+        "every check bites on the starting project: {idle}"
+    );
     for t in idle["tasks"].as_array().unwrap() {
         assert_eq!(t["calls"], json!(0));
         assert!(!t["failed"].as_array().unwrap().is_empty(), "{t}");
@@ -135,7 +139,10 @@ fn an_agent_over_its_time_is_stopped_and_fails() {
     assert!(began.elapsed().as_secs() < 20, "the agent was stopped");
     let t = task(&v, "invisible");
     assert_eq!(t["passed"], json!(false));
-    assert!(t["failed"][0].as_str().unwrap().starts_with("limit:seconds"), "{t}");
+    assert!(
+        t["failed"][0].as_str().unwrap().starts_with("limit:seconds"),
+        "{t}"
+    );
 }
 
 #[test]
@@ -146,5 +153,8 @@ fn a_held_back_seed_in_the_starting_tests_is_refused() {
         .call("agent_bench", json!({ "tasks": file.to_string_lossy() }))
         .unwrap_err();
     let text = serde_json::to_string(&err).unwrap();
-    assert!(text.contains("bench.bad_task") && text.contains("held-back seed 1"), "{text}");
+    assert!(
+        text.contains("bench.bad_task") && text.contains("held-back seed 1"),
+        "{text}"
+    );
 }

@@ -246,7 +246,9 @@ START-HERE.md says, so that a package and a fix do not build the same thing twic
   lines and the open questions; corrects packages that finished ones have overtaken; adds
   packages for what they found; rewrites the queue page; and records what changed in one
   decision (0331 to 0339). It copies no result into another file: a package's record stays
-  under its package (decision 0331).
+  under its package (decision 0331). Its first input is the list of benchmark tasks that
+  failed in the newest real run (`agent_bench`, `bench/README.md`; runs in
+  `docs/ai/proofs/agent.md`).
 - Anyone may correct a fact in a package (a path that moved) in their own pull request.
   Changing what a package builds is an open question or a refresh.
 - WORKSTREAMS.md is the earlier plan. Its open follow-ups are covered here; DOC-6 retires

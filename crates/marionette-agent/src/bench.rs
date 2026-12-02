@@ -101,7 +101,11 @@ impl CallLog {
         }
         // What the agent reads: the result, or the diagnostics, as JSON text.
         let (ok, bytes, codes) = match result {
-            Ok(v) => (true, serde_json::to_string(v).map(|s| s.len()).unwrap_or(0), Vec::new()),
+            Ok(v) => (
+                true,
+                serde_json::to_string(v).map(|s| s.len()).unwrap_or(0),
+                Vec::new(),
+            ),
             Err(e) => (
                 false,
                 serde_json::to_string(e).map(|s| s.len()).unwrap_or(0),
@@ -151,7 +155,12 @@ pub fn summarize_calls(path: &Path) -> CallSummary {
     for v in text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
         s.calls += 1;
         s.bytes += v["bytes"].as_u64().unwrap_or(0) as usize;
-        for c in v["codes"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        for c in v["codes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
             *s.errors.entry(c.to_string()).or_default() += 1;
         }
     }
@@ -398,7 +407,10 @@ pub fn load_task(path: &Path, shown: &str) -> Result<Task, Errors> {
                 .unwrap_or(0);
             if task.held_back_seeds.contains(&seed) {
                 return Err(bad_task(
-                    format!("held-back seed {seed} is used by the starting project's test {}", t.display()),
+                    format!(
+                        "held-back seed {seed} is used by the starting project's test {}",
+                        t.display()
+                    ),
                     shown,
                 ));
             }
@@ -502,7 +514,11 @@ enum Runner<'a> {
 fn bench_op(agent: &mut Agent, input: BenchInput) -> Result<BenchOutput, Errors> {
     let given = input.tasks.as_deref().unwrap_or("bench");
     let p = agent.resolve(given)?;
-    let files = if p.is_dir() { find_files(&p, ".task.json") } else { vec![p] };
+    let files = if p.is_dir() {
+        find_files(&p, ".task.json")
+    } else {
+        vec![p]
+    };
     let mut tasks = Vec::new();
     for f in files {
         let shown = crate::project::rel(agent, &f);
@@ -513,9 +529,11 @@ fn bench_op(agent: &mut Agent, input: BenchInput) -> Result<BenchOutput, Errors>
         }
     }
     if tasks.is_empty() {
-        return Err(Diagnostic::error(codes::NOT_FOUND, format!("no *.task.json under `{given}`"))
-            .fix("pass `tasks` (a folder or a file) and check `only`")
-            .into());
+        return Err(
+            Diagnostic::error(codes::NOT_FOUND, format!("no *.task.json under `{given}`"))
+                .fix("pass `tasks` (a folder or a file) and check `only`")
+                .into(),
+        );
     }
     let marionette = match &input.marionette {
         Some(m) => PathBuf::from(m),
@@ -583,7 +601,8 @@ fn io_err(what: &str, e: std::io::Error) -> Errors {
 /// Copies a folder tree (files only, hidden entries and `target` skipped).
 fn copy_tree(from: &Path, to: &Path) -> Result<(), Errors> {
     std::fs::create_dir_all(to).map_err(|e| io_err("cannot make a folder", e))?;
-    let entries = std::fs::read_dir(from).map_err(|e| io_err(&format!("cannot read {}", from.display()), e))?;
+    let entries =
+        std::fs::read_dir(from).map_err(|e| io_err(&format!("cannot read {}", from.display()), e))?;
     for e in entries.flatten() {
         let name = e.file_name();
         let n = name.to_string_lossy();
@@ -594,7 +613,8 @@ fn copy_tree(from: &Path, to: &Path) -> Result<(), Errors> {
         if p.is_dir() {
             copy_tree(&p, &to.join(&name))?;
         } else {
-            std::fs::copy(&p, to.join(&name)).map_err(|e| io_err(&format!("cannot copy {}", p.display()), e))?;
+            std::fs::copy(&p, to.join(&name))
+                .map_err(|e| io_err(&format!("cannot copy {}", p.display()), e))?;
         }
     }
     Ok(())
@@ -617,7 +637,11 @@ fn file_hashes(dir: &Path) -> BTreeMap<String, String> {
             if p.is_dir() {
                 stack.push(p);
             } else if let Ok(bytes) = std::fs::read(&p) {
-                let rel = p.strip_prefix(dir).unwrap_or(&p).to_string_lossy().replace('\\', "/");
+                let rel = p
+                    .strip_prefix(dir)
+                    .unwrap_or(&p)
+                    .to_string_lossy()
+                    .replace('\\', "/");
                 out.insert(rel, crate::sha256_hex(&bytes));
             }
         }
@@ -634,7 +658,12 @@ fn changed_files(before: &BTreeMap<String, String>, after: &BTreeMap<String, Str
             _ => {}
         }
     }
-    out.extend(before.keys().filter(|k| !after.contains_key(*k)).map(|k| format!("-{k}")));
+    out.extend(
+        before
+            .keys()
+            .filter(|k| !after.contains_key(*k))
+            .map(|k| format!("-{k}")),
+    );
     out
 }
 
@@ -643,7 +672,8 @@ fn changed_files(before: &BTreeMap<String, String>, after: &BTreeMap<String, Str
 /// log, usage, agent output).
 fn run_task(agent: &mut Agent, task_path: &Path, task: &Task, runner: &Runner) -> Result<TaskReport, Errors> {
     let task_dir = task_path.parent().unwrap_or(Path::new("."));
-    let tmp = marionette_host::temp_dir(&format!("bench-{}", task.id)).map_err(|e| io_err("cannot make a temporary folder", e))?;
+    let tmp = marionette_host::temp_dir(&format!("bench-{}", task.id))
+        .map_err(|e| io_err("cannot make a temporary folder", e))?;
     let start = tmp.path().join("start");
     let work = tmp.path().join("work");
     let side = tmp.path().join("bench");
@@ -683,7 +713,8 @@ fn run_task(agent: &mut Agent, task_path: &Path, task: &Task, runner: &Runner) -
         }
         Runner::Command { args, marionette } => {
             let request_file = side.join("request.md");
-            std::fs::write(&request_file, format!("{}\n", task.request)).map_err(|e| io_err("cannot write the request", e))?;
+            std::fs::write(&request_file, format!("{}\n", task.request))
+                .map_err(|e| io_err("cannot write the request", e))?;
             let mcp_config = side.join("mcp.json");
             let mut env = json!({ CALL_LOG_ENV: log_path.to_string_lossy() });
             if let Some(p) = &pool {
@@ -694,7 +725,8 @@ fn run_task(agent: &mut Agent, task_path: &Path, task: &Task, runner: &Runner) -
                 "args": ["--project", work.to_string_lossy(), "mcp"],
                 "env": env,
             } } });
-            std::fs::write(&mcp_config, crate::json_text(&config)?).map_err(|e| io_err("cannot write the MCP configuration", e))?;
+            std::fs::write(&mcp_config, crate::json_text(&config)?)
+                .map_err(|e| io_err("cannot write the MCP configuration", e))?;
             let fill = |a: &str| {
                 a.replace("{request_file}", &request_file.to_string_lossy())
                     .replace("{request}", &task.request)
@@ -714,8 +746,11 @@ fn run_task(agent: &mut Agent, task_path: &Path, task: &Task, runner: &Runner) -
             if let Some(p) = &pool {
                 cmd.env("MARIONETTE_POOL", p);
             }
-            let out = std::fs::File::create(side.join("agent.out")).map_err(|e| io_err("cannot open the agent output", e))?;
-            let err = out.try_clone().map_err(|e| io_err("cannot open the agent output", e))?;
+            let out = std::fs::File::create(side.join("agent.out"))
+                .map_err(|e| io_err("cannot open the agent output", e))?;
+            let err = out
+                .try_clone()
+                .map_err(|e| io_err("cannot open the agent output", e))?;
             cmd.stdout(out).stderr(err);
             match marionette_host::spawn(cmd) {
                 Ok(mut child) => loop {
@@ -787,7 +822,10 @@ fn run_task(agent: &mut Agent, task_path: &Path, task: &Task, runner: &Runner) -
             message: if touched.is_empty() {
                 "unchanged".into()
             } else {
-                format!("changed: {}", touched.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "))
+                format!(
+                    "changed: {}",
+                    touched.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")
+                )
             },
         });
     }
@@ -863,12 +901,16 @@ fn run_standin(agent: &mut Agent, file: &Path, pool: Option<&Path>) -> Result<()
     if s.format != STANDIN_FORMAT {
         return Err(bad_task(format!("format must be `{STANDIN_FORMAT}`"), &shown));
     }
-    let pool_text = pool.map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+    let pool_text = pool
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_default();
     let dir = file.parent().unwrap_or(Path::new("."));
     for step in s.steps {
         match step {
             Step::Op { op, input } => {
-                let text = serde_json::to_string(&input).unwrap_or_default().replace("{pool}", &pool_text);
+                let text = serde_json::to_string(&input)
+                    .unwrap_or_default()
+                    .replace("{pool}", &pool_text);
                 let input: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
                 // A failed call is an agent's mistake, not the harness's: it is in the log.
                 let _ = agent.call(&op, input);
@@ -884,7 +926,10 @@ fn run_standin(agent: &mut Agent, file: &Path, pool: Option<&Path>) -> Result<()
             Step::Edit { edit, old, new } => {
                 let text = read_text(&agent.resolve(&edit)?, &edit)?;
                 if text.matches(old.as_str()).count() != 1 {
-                    return Err(bad_task(format!("`old` is not found exactly once in {edit}"), &shown));
+                    return Err(bad_task(
+                        format!("`old` is not found exactly once in {edit}"),
+                        &shown,
+                    ));
                 }
                 agent.write_file(&edit, text.replacen(old.as_str(), &new, 1).as_bytes())?;
             }
@@ -911,7 +956,8 @@ fn run_check(
                 .resolve(&shown)
                 .and_then(|p| read_text(&p, &shown))
                 .and_then(|t| {
-                    serde_json::from_str::<Value>(&t).map_err(|e| bad_task(format!("invalid scenario: {e}"), &shown))
+                    serde_json::from_str::<Value>(&t)
+                        .map_err(|e| bad_task(format!("invalid scenario: {e}"), &shown))
                 });
             let scenario = match scenario {
                 Ok(s) => s,
@@ -945,12 +991,22 @@ fn run_check(
                         let errors = r.get("errors").map(|e| e.to_string());
                         (
                             r["passed"] == json!(true),
-                            errors.unwrap_or_else(|| if failed.is_empty() { "passed".into() } else { failed.join("; ") }),
+                            errors.unwrap_or_else(|| {
+                                if failed.is_empty() {
+                                    "passed".into()
+                                } else {
+                                    failed.join("; ")
+                                }
+                            }),
                         )
                     }
                     Err(e) => (false, e.to_string()),
                 };
-                out.push(CheckResult { label, passed, message });
+                out.push(CheckResult {
+                    label,
+                    passed,
+                    message,
+                });
             }
         }
         Check::Validate {} => {
@@ -963,7 +1019,14 @@ fn run_check(
                         .filter(|f| f["ok"] == json!(false))
                         .filter_map(|f| f["path"].as_str())
                         .collect();
-                    (v["ok"] == json!(true), if bad.is_empty() { "valid".into() } else { format!("invalid: {}", bad.join(", ")) })
+                    (
+                        v["ok"] == json!(true),
+                        if bad.is_empty() {
+                            "valid".into()
+                        } else {
+                            format!("invalid: {}", bad.join(", "))
+                        },
+                    )
                 }
                 Err(e) => (false, e.to_string()),
             };
@@ -982,7 +1045,11 @@ fn run_check(
                     out.push(CheckResult {
                         label,
                         passed: misses.is_empty(),
-                        message: if misses.is_empty() { "as expected".into() } else { misses.join("; ") },
+                        message: if misses.is_empty() {
+                            "as expected".into()
+                        } else {
+                            misses.join("; ")
+                        },
                     });
                 }
                 Err(e) => out.push(CheckResult {
@@ -1006,7 +1073,9 @@ fn run_check(
                     if let Some(share) = at_most_share {
                         match baseline {
                             Some(b) if now <= b * share => {}
-                            Some(b) => problems.push(format!("{now:.3} ms is over {share} of the start's {b:.3} ms")),
+                            Some(b) => {
+                                problems.push(format!("{now:.3} ms is over {share} of the start's {b:.3} ms"))
+                            }
                             None => problems.push("the starting project could not be measured".into()),
                         }
                     }
@@ -1043,8 +1112,9 @@ fn run_check(
             let mut seeds = vec![0];
             seeds.extend(task.held_back_seeds.iter().copied());
             for seed in seeds {
-                let (passed, message) = near_check(work, scene, seed, *ticks, from, names, *at_least, *at_most)
-                    .unwrap_or_else(|e| (false, e.to_string()));
+                let (passed, message) =
+                    near_check(work, scene, seed, *ticks, from, names, *at_least, *at_most)
+                        .unwrap_or_else(|e| (false, e.to_string()));
                 out.push(CheckResult {
                     label: format!("near:{names}@{seed}"),
                     passed,
@@ -1065,24 +1135,31 @@ fn run_check(
         } => {
             let input = input.as_ref().map(|i| format!("{CHECKS_DIR}/{i}"));
             let label = format!("hold:{name}.{path}@{from_tick}-{to_tick}");
-            let (passed, message) = match hold_check(work, scene, input.as_deref(), name, path, *from_tick, *to_tick) {
-                Ok((a, b)) if a.is_empty() || a.len() != b.len() => (false, format!("`{name}` has no numbers at `{path}`")),
-                Ok((a, b)) => {
-                    let d = a.iter().zip(&b).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt();
-                    let still = d <= *tolerance;
-                    let within = at_most.is_none_or(|m| d <= m);
-                    (
-                        still != *moved && within,
-                        format!(
-                            "changed by {d:.4} (expected {}{})",
-                            if *moved { "a change" } else { "none" },
-                            at_most.map(|m| format!(", at most {m}")).unwrap_or_default()
-                        ),
-                    )
-                }
-                Err(e) => (false, e.to_string()),
-            };
-            out.push(CheckResult { label, passed, message });
+            let (passed, message) =
+                match hold_check(work, scene, input.as_deref(), name, path, *from_tick, *to_tick) {
+                    Ok((a, b)) if a.is_empty() || a.len() != b.len() => {
+                        (false, format!("`{name}` has no numbers at `{path}`"))
+                    }
+                    Ok((a, b)) => {
+                        let d = a.iter().zip(&b).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt();
+                        let still = d <= *tolerance;
+                        let within = at_most.is_none_or(|m| d <= m);
+                        (
+                            still != *moved && within,
+                            format!(
+                                "changed by {d:.4} (expected {}{})",
+                                if *moved { "a change" } else { "none" },
+                                at_most.map(|m| format!(", at most {m}")).unwrap_or_default()
+                            ),
+                        )
+                    }
+                    Err(e) => (false, e.to_string()),
+                };
+            out.push(CheckResult {
+                label,
+                passed,
+                message,
+            });
         }
         Check::RestsOn {
             scene,
@@ -1117,7 +1194,11 @@ fn run_check(
                     Ok((want, got)) => compare_numbers(&want, &got, *tolerance),
                     Err(e) => (false, e.to_string()),
                 };
-                out.push(CheckResult { label, passed, message });
+                out.push(CheckResult {
+                    label,
+                    passed,
+                    message,
+                });
             }
         }
     }
@@ -1131,7 +1212,16 @@ fn position_of(components: &BTreeMap<String, Value>) -> Option<[f64; 3]> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn near_check(agent: &Agent, scene: &str, seed: u64, ticks: u64, from: &str, names: &str, lo: Option<f64>, hi: Option<f64>) -> Result<(bool, String), Errors> {
+fn near_check(
+    agent: &Agent,
+    scene: &str,
+    seed: u64,
+    ticks: u64,
+    from: &str,
+    names: &str,
+    lo: Option<f64>,
+    hi: Option<f64>,
+) -> Result<(bool, String), Errors> {
     let mut sim = agent.load_sim(scene, seed)?;
     sim.run(ticks);
     let snap = sim.snapshot();
@@ -1146,7 +1236,11 @@ fn near_check(agent: &Agent, scene: &str, seed: u64, ticks: u64, from: &str, nam
     let mut worst: Option<(f64, f64)> = None; // (nearest, farthest)
     let mut count = 0;
     for e in &snap.entities {
-        if !e.name.as_deref().is_some_and(|n| n != from && crate::orient::glob(names, n)) {
+        if !e
+            .name
+            .as_deref()
+            .is_some_and(|n| n != from && crate::orient::glob(names, n))
+        {
             continue;
         }
         let Some(p) = position_of(&e.components) else {
@@ -1160,10 +1254,21 @@ fn near_check(agent: &Agent, scene: &str, seed: u64, ticks: u64, from: &str, nam
         return Ok((false, format!("no entity matches `{names}`")));
     };
     let passed = hi.is_none_or(|h| farthest <= h) && lo.is_none_or(|l| nearest >= l);
-    Ok((passed, format!("{count} entities, {nearest:.3} to {farthest:.3} m from `{from}`")))
+    Ok((
+        passed,
+        format!("{count} entities, {nearest:.3} to {farthest:.3} m from `{from}`"),
+    ))
 }
 
-fn hold_check(agent: &Agent, scene: &str, input: Option<&str>, name: &str, path: &str, from_tick: u64, to_tick: u64) -> Result<(Vec<f64>, Vec<f64>), Errors> {
+fn hold_check(
+    agent: &Agent,
+    scene: &str,
+    input: Option<&str>,
+    name: &str,
+    path: &str,
+    from_tick: u64,
+    to_tick: u64,
+) -> Result<(Vec<f64>, Vec<f64>), Errors> {
     let mut sim = agent.load_sim(scene, 0)?;
     crate::engine::feed(agent, &mut sim, input, &[])?;
     let read = |sim: &mut marionette_core::Sim| {
@@ -1195,13 +1300,30 @@ fn model_world_box(e: &Value, base: &Path) -> Option<([f64; 3], [f64; 3])> {
     let t = &e["components"]["Transform"];
     let num = |v: &Value, k: &str, d: f64| v[k].as_f64().unwrap_or(d);
     let (tr, ro, sc) = (&t["translation"], &t["rotation"], &t["scale"]);
-    let q = [num(ro, "x", 0.0), num(ro, "y", 0.0), num(ro, "z", 0.0), num(ro, "w", 1.0)];
+    let q = [
+        num(ro, "x", 0.0),
+        num(ro, "y", 0.0),
+        num(ro, "z", 0.0),
+        num(ro, "w", 1.0),
+    ];
     for part in &model.parts {
         for p in &part.mesh.positions {
-            let v = part.transform.transform_point3(marionette_assets::glam::Vec3::from_array(*p));
-            let s = [f64::from(v.x) * num(sc, "x", 1.0), f64::from(v.y) * num(sc, "y", 1.0), f64::from(v.z) * num(sc, "z", 1.0)];
+            let v = part
+                .transform
+                .transform_point3(marionette_assets::glam::Vec3::from_array(*p));
+            let s = [
+                f64::from(v.x) * num(sc, "x", 1.0),
+                f64::from(v.y) * num(sc, "y", 1.0),
+                f64::from(v.z) * num(sc, "z", 1.0),
+            ];
             // q * s * q^-1, written out: t = 2 (q.xyz x s); s' = s + w t + q.xyz x t.
-            let c = |a: [f64; 3], b: [f64; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+            let c = |a: [f64; 3], b: [f64; 3]| {
+                [
+                    a[1] * b[2] - a[2] * b[1],
+                    a[2] * b[0] - a[0] * b[2],
+                    a[0] * b[1] - a[1] * b[0],
+                ]
+            };
             let u = [q[0], q[1], q[2]];
             let t2 = c(u, s).map(|x| 2.0 * x);
             let ut = c(u, t2);
@@ -1215,7 +1337,14 @@ fn model_world_box(e: &Value, base: &Path) -> Option<([f64; 3], [f64; 3])> {
     (lo[0] <= hi[0]).then_some((lo, hi))
 }
 
-fn rests_on_check(agent: &Agent, scene: &str, on: &str, pool_dir: Option<&Path>, asset: &str, gap: f64) -> Result<(bool, String), Errors> {
+fn rests_on_check(
+    agent: &Agent,
+    scene: &str,
+    on: &str,
+    pool_dir: Option<&Path>,
+    asset: &str,
+    gap: f64,
+) -> Result<(bool, String), Errors> {
     let Some(pool_dir) = pool_dir else {
         return Ok((false, "the task names no pool".into()));
     };
@@ -1304,7 +1433,11 @@ fn flatten_numbers(v: &Value, out: &mut Vec<f64>) {
     }
 }
 
-fn compare_numbers(want: &BTreeMap<String, Vec<f64>>, got: &BTreeMap<String, Vec<f64>>, tolerance: f64) -> (bool, String) {
+fn compare_numbers(
+    want: &BTreeMap<String, Vec<f64>>,
+    got: &BTreeMap<String, Vec<f64>>,
+    tolerance: f64,
+) -> (bool, String) {
     if want.is_empty() {
         return (false, "no entity of the starting project matches".into());
     }
@@ -1314,7 +1447,10 @@ fn compare_numbers(want: &BTreeMap<String, Vec<f64>>, got: &BTreeMap<String, Vec
             return (false, format!("`{name}` is gone"));
         };
         if g.len() != w.len() {
-            return (false, format!("`{name}` has {} numbers, the start {}", g.len(), w.len()));
+            return (
+                false,
+                format!("`{name}` has {} numbers, the start {}", g.len(), w.len()),
+            );
         }
         for (a, b) in w.iter().zip(g) {
             worst = worst.max((a - b).abs());
@@ -1322,7 +1458,10 @@ fn compare_numbers(want: &BTreeMap<String, Vec<f64>>, got: &BTreeMap<String, Vec
     }
     (
         worst <= tolerance,
-        format!("{} entities, largest difference {worst:.6} (tolerance {tolerance})", want.len()),
+        format!(
+            "{} entities, largest difference {worst:.6} (tolerance {tolerance})",
+            want.len()
+        ),
     )
 }
 
@@ -1397,7 +1536,7 @@ pub(crate) fn select(v: &Value, path: &str) -> Option<Value> {
                     Value::String(s) if contains => s.to_lowercase().contains(&want.to_lowercase()),
                     Value::String(s) => s == want,
                     Value::Null => false,
-                    other => other.to_string() == want,
+                    other => serde_json::from_str::<Value>(want).is_ok_and(|w| &w == other),
                 })?
                 .clone();
         }
@@ -1455,8 +1594,10 @@ mod tests {
 
     #[test]
     fn changed_files_signs_added_changed_and_removed() {
-        let a: BTreeMap<String, String> = [("a".to_string(), "1".to_string()), ("b".into(), "2".into())].into();
-        let b: BTreeMap<String, String> = [("a".to_string(), "9".to_string()), ("c".into(), "3".into())].into();
+        let a: BTreeMap<String, String> =
+            [("a".to_string(), "1".to_string()), ("b".into(), "2".into())].into();
+        let b: BTreeMap<String, String> =
+            [("a".to_string(), "9".to_string()), ("c".into(), "3".into())].into();
         assert_eq!(changed_files(&a, &b), ["~a", "+c", "-b"]);
     }
 }

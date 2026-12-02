@@ -51,6 +51,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `observe_describe` | no | What a camera shows now: visible entities with screen rectangle, distance and how much is hidden behind others, screen texts, and what lies just outside. Numbers, no picture. |
 | `editor_view` | no | The scene editor's view without a window: render it (panels, selection box, grid) to a PNG, list the entities under given pixels nearest first, and return the inspector's components for `select`. Camera: `eye` and `look_at`, else the scene's first camera; `frame` fits the selection (or the scene). |
 | `test_run` | no | Run scenario tests: every *.test.json under `path` (default `tests`), or one inline `scenario`. Returns pass/fail per assertion as data. |
+| `agent_bench` | yes | Run the agent benchmark: each *.task.json under `tasks` (default `bench`) is prepared in a temporary folder, the agent runs there (`command` with {request}, {request_file}, {workspace}, {mcp_config}, {marionette} filled in; or `standin`, a scripted list of operations; or nothing), then the task's behaviour checks run. Reports per task pass or fail, calls, errors by code, bytes returned, seconds, files changed and tokens when reported. `report` writes the full detail to a file. |
 | `input_bindings` | no | A scene's action bindings with a player's bindings file laid over them, and the `{bind:<action>}` prompt label of each action. |
 | `input_rebind` | yes | Bind an input to slot `slot` of an action in a player's bindings file, with the conflict rules of a rebind (refused, or `swap`). |
 | `input_bindings_reset` | yes | Put an action (`*`: every action) back to the shipped bindings in a player's bindings file. |
@@ -1286,6 +1287,33 @@ Output:
 | `failed` | integer | yes |  |
 | `passed` | integer | yes |  |
 | `results` | array of ScenarioResult | yes |  |
+
+## `agent_bench`
+
+Run the agent benchmark: each *.task.json under `tasks` (default `bench`) is prepared in a temporary folder, the agent runs there (`command` with {request}, {request_file}, {workspace}, {mcp_config}, {marionette} filled in; or `standin`, a scripted list of operations; or nothing), then the task's behaviour checks run. Reports per task pass or fail, calls, errors by code, bytes returned, seconds, files changed and tokens when reported. `report` writes the full detail to a file.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `command` | array of string |  | The agent command and its arguments, started in the task's project folder. Placeholders: {request}, {request_file}, {workspace}, {mcp_config}, {marionette}. |
+| `marionette` | string \| null |  | The `marionette` program the MCP configuration starts (default: this program). |
+| `only` | array of string |  | Only these task ids. |
+| `report` | string \| null |  | Write the full report (every check's message, changed files) to this file. |
+| `standin` | string \| null |  | Run the scripted stand-in instead: this file name in each task's folder. |
+| `tasks` | string \| null |  | A folder of tasks (searched for *.task.json) or one task file (default `bench`). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `agent` | string | yes | `none`, `standin:<file>` or `command`. |
+| `passed` | integer | yes |  |
+| `report` | string \| null |  |  |
+| `tasks` | array of TaskLine | yes |  |
+| `total` | integer | yes |  |
 
 ## `input_bindings`
 
