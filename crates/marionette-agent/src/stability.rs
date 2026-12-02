@@ -162,6 +162,10 @@ pub struct Mode {
     /// Operations to run first (with the caller's read-only setting, so read-only refuses them).
     #[serde(default)]
     pub setup: Vec<SetupOp>,
+    /// `agent` kind: files (relative to the scene) reloaded with `assets_reload` after every
+    /// step, to check that repeated reloads keep memory flat (decision 0540).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reload_assets: Vec<String>,
 }
 
 /// Reads and checks a suite file.
@@ -1278,6 +1282,7 @@ fn agent_pass(
     let mut meter = meter;
     let mut created: Vec<u64> = Vec::new();
     let mut snapshotted = false;
+    let mut no_gpu = false;
     let mut tick = 0;
     let sample_every = (job.ticks / 50).max(1);
     while tick < job.ticks {
@@ -1301,6 +1306,30 @@ fn agent_pass(
             progress.ticks.store(offset + t + 1, Ordering::Relaxed);
         }
         tick += n;
+        if !job.mode.reload_assets.is_empty() {
+            let r = agent.call(
+                "assets_reload",
+                json!({ "session": session, "paths": job.mode.reload_assets }),
+            )?;
+            if r["failed_count"] != 0 {
+                return Err(Diagnostic::error(errors::SUITE, format!("assets_reload failed: {r}")).into());
+            }
+            // The session's kept renderer replaces its GPU copies too, where there is a GPU.
+            if !no_gpu {
+                let shot = agent.call(
+                    "observe_screenshot",
+                    json!({ "session": session, "size": "64x36", "msaa": 1,
+                            "out": "target/stability/asset-reload.png" }),
+                );
+                match shot {
+                    Ok(_) => {}
+                    Err(e) if e.0.iter().any(|d| d.code == "render.no_adapter") && !require_gpu() => {
+                        no_gpu = true;
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
+        }
         match rng.next_u64() % 8 {
             0 => {
                 agent.call(

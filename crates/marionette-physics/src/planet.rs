@@ -107,13 +107,14 @@ pub(crate) fn wells(world: &mut World) -> Vec<Well> {
         Option<&GravityWell>,
         Option<&SphereFluid>,
         Option<&GravityZone>,
+        Has<marionette_core::active::Off>,
     )>() else {
         return Vec::new();
     };
     let mut out: Vec<(u64, Well)> = q
         .iter(world)
-        .filter(|(_, _, g, f, z)| g.is_some() || f.is_some() || z.is_some())
-        .map(|(id, t, g, f, z)| {
+        .filter(|(_, _, g, f, z, off)| !off && (g.is_some() || f.is_some() || z.is_some()))
+        .map(|(id, t, g, f, z, _)| {
             let t = t.translation;
             let g = g.copied().unwrap_or(GravityWell {
                 surface_gravity: 0.0,

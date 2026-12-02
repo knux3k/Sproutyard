@@ -30,6 +30,8 @@ fn saved_sessions_with_physics_input_and_scripts_continue_exactly_after_loading(
         ("playground3d.scene.json", Some("playground3d.inputs.json")),
         ("playground2d.scene.json", Some("playground2d.inputs.json")),
         ("scripted.scene.json", None),
+        // Prefab copies spawned by a script (decision 0346): mid-churn save, then load.
+        ("prefab-spawner.scene.json", None),
     ] {
         let start = json!({ "scene": scene, "seed": 3, "input": input, "ticks": 60 });
         let a = call(&mut agent, "session_start", start)["session"]

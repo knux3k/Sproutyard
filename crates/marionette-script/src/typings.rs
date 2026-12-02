@@ -153,6 +153,13 @@ interface Entity {
   stopOverlay(name: string, options?: { fade?: number }): void;
   /** Same as `engine.destroy(this, seconds)`. */
   destroy(seconds?: number): void;
+  /** False while this entity or a parent (`ChildOf`) is switched off (Unity
+   *  `activeInHierarchy`). An off entity gets no turn, body, sound, drawing or UI. */
+  readonly active: boolean;
+  /** Switches the entity off (adds `Inactive`) or back on (Unity `SetActive`). Takes effect
+   *  after the script stage, when `onDisable` / `onEnable` run. A child with its own
+   *  `Inactive` stays off when its parent comes on. */
+  setActive(on: boolean): void;
 }
 
 /** A message from `engine.send`. `from` is the sender's id (it may be gone by now). */
@@ -184,6 +191,12 @@ interface ScriptHooks {
   /** Just before the entity is removed by `engine.destroy` (Unity `OnDestroy`, Unreal
    *  `EndPlay`). It may change, spawn or destroy other entities. */
   onDestroy?(self: Entity): void;
+  /** The entity came back on (Unity `OnEnable`): before the turns, or right after the
+   *  script stage when a script switched it. Only after `start` has run; its timers resume
+   *  with the time they had left. */
+  onEnable?(self: Entity): void;
+  /** The entity was switched off (Unity `OnDisable`); its timers wait until it is on. */
+  onDisable?(self: Entity): void;
 }
 
 /** A timer callback: an exported function of the same script. `arg` is the JSON value given
@@ -239,6 +252,13 @@ declare const engine: {
    *  DestroyAt), with `overrides` replacing whole components. The name defaults to the
    *  source's name. A copy's script starts fresh. */
   clone(source: Entity | number, overrides?: Partial<Components>, name?: string, state?: Record<string, any>): Entity;
+  /** Spawns a copy of a prefab file listed in the scene's `PrefabSet` resource (Unity
+   *  `Instantiate(prefab)`): one entity per file entity, each with a `PrefabLink`, ids never
+   *  reused. `at` places the root (default: the file root's `Transform`); `overrides` replaces
+   *  whole components of the root; `state` is what the root's first `start` sees. Returns the
+   *  root; the copy's other entities have the next ids, and their `PrefabLink.root` is the
+   *  root's id. Throws `prefab.not_in_set` for a file the set does not list. */
+  spawnPrefab(file: string, options?: { at?: Transform; overrides?: Partial<Components>; state?: Record<string, any> }, name?: string): Entity;
   /** Removes the entity at the end of this tick's script stage, after its `onDestroy`
    *  (Unity `Destroy(gameObject, seconds)`). With `seconds`, at the end of the script stage
    *  that many seconds later. Recorded as component `DestroyAt`, so it survives snapshots;

@@ -27,7 +27,9 @@ your package only. Decision numbers for this area: 0540 to 0564 (spare: 0562 to 
 
 ## AST-1 Asset hot reload
 
-- Status (AST-1): open
+- Status (AST-1): done 2026-12-02, PR 139, level usable, OWN-4 pending
+- Proof (AST-1): `cargo test -p marionette-cli --test asset_reload` (texture and model swapped on disk: screenshot changes after `assets_reload`, `state_hash` same, `TriMesh` raycast 4.5 m to 5.0 m, broken files keep old picture and collider); stability mode `agent-asset-reload` (reload every step, ~130 reloads, heap growth 0.0 MiB); Linux cloud machine, software GPU.
+- Unchecked (AST-1): `--watch` in a real window (`run`, `edit`; OWN-4) and a reloaded sound by ear; reloads of fonts, action maps, rigs and `.wgsl` files have no test of their own.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: fast iteration in the editor application and for agents.
 - Decisions: 0540, 0541.

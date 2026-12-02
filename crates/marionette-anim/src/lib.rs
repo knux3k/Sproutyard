@@ -291,6 +291,42 @@ impl Module for AnimModule {
         write_poses(world, None);
         Ok(())
     }
+
+    /// Rigs (skeleton and clips) of changed model files are read again (decision 0540). A
+    /// file that fails keeps its old rig. Poses follow at the next tick.
+    fn reload_assets(
+        &self,
+        world: &mut World,
+        changed: &marionette_core::reload::AssetChanges,
+    ) -> Result<()> {
+        let dir = world
+            .get_resource::<SceneDir>()
+            .map(|d| d.0.clone())
+            .unwrap_or_default();
+        let Some(mut rigs) = world.remove_resource::<Rigs>() else {
+            return Ok(());
+        };
+        let mut errors = Vec::new();
+        for (asset, rig) in rigs.0.iter_mut() {
+            if !changed.reloads_model(asset) {
+                continue;
+            }
+            match load_rig(asset, &dir) {
+                Ok(new) => *rig = Arc::new(new),
+                Err(msg) => errors.push(
+                    Diagnostic::error(codes::ASSET, msg)
+                        .file(asset)
+                        .fix("fix the file; the old skeleton and clips stay in use"),
+                ),
+            }
+        }
+        world.insert_resource(rigs);
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(Errors(errors))
+        }
+    }
 }
 
 /// The fix text listing a model's clips.
@@ -397,6 +433,10 @@ fn write_poses(world: &mut World, dt: Option<f32>) {
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
     let mut finished: Vec<(u64, String)> = Vec::new();
     for (id, entity) in animated(world) {
+        // An off entity's clips hold where they are (decision 0342); load still poses it.
+        if dt.is_some() && marionette_core::active::is_off(world, entity) {
+            continue;
+        }
         let Some(rig) = world
             .get::<Model>(entity)
             .and_then(|m| rigs.get(&m.asset))

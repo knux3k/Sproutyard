@@ -168,7 +168,9 @@ joints through TLS-2; budget tests for 1,000 and 5,000 bodies with the numbers r
 
 ## NAV-1 Navigation on flat worlds and in 2D
 
-- Status (NAV-1): open
+- Status (NAV-1): done 2026-12-02, PR 132, level usable, TWO-1 tiles pending
+- Proof (NAV-1): `cargo test -p marionette-nav --test flat` (3D room, 2D map: agents arrive round a wall, capped searches wait in id order, sealed room `Unreachable`, rebake after a wall moves changes only nearby tiles, same hash on 1 and 4 threads and after a snapshot); planet and planet-crowd hashes equal main's; `engine_budgets` `navigation_budgets`: 1,000 agents on 256 x 256 cells 1.0 ms a tick, bake 15 to 36 ms (4 cloud cores); modes nav-room, nav-topdown2d, nav-flat-crowd pass short and long.
+- Unchecked (NAV-1): desktop timing; in the 1,000-agent crossing 95% arrive in 200 s, the rest jam in counterflow round pillars (shared steering); a `NavSurface` load probe sees no colliders (decision 0486).
 - Tier: Opus. Size: M. Wave: 0.
 - Needs: none. Unlocks: AI-5 enemy kits, AI-6 templates, strategy and tower-defence games.
 - Decisions: 0485, 0486.

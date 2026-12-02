@@ -13,6 +13,11 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::time::Instant;
 
+// Counted, so the script budgets can check allocations per tick (decision 0363). A few
+// relaxed atomic adds per allocation; the timing budgets were set without it.
+#[global_allocator]
+static ALLOC: marionette_host::alloc::Counting = marionette_host::alloc::Counting;
+
 fn dir() -> PathBuf {
     let d = std::env::temp_dir().join(format!("marionette-engine-budget-{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
@@ -139,7 +144,7 @@ const SCRIPT_MOVER_1K_MS: f64 = 18.0;
 
 /// A scene of `n` cubes that each run `script` (written beside the scene), and its tick cost.
 #[cfg(feature = "script")]
-fn scripted(agent: &mut Agent, d: &std::path::Path, tag: &str, n: u32, script: &str) -> f64 {
+fn scripted(agent: &mut Agent, d: &std::path::Path, tag: &str, n: u32, script: &str) -> Value {
     let scene = format!("scenes/{tag}.scene.json");
     std::fs::create_dir_all(d.join("scenes")).unwrap();
     std::fs::write(d.join(format!("scenes/{tag}.ts")), script).unwrap();
@@ -151,12 +156,30 @@ fn scripted(agent: &mut Agent, d: &std::path::Path, tag: &str, n: u32, script: &
             "Script": { "path": format!("{tag}.ts") } } } })
     }));
     call(agent, "batch_run", json!({ "ops": ops }));
-    let r = call(
+    call(
         agent,
         "perf_sim",
         json!({ "scene": scene, "ticks": 300, "warmup": 60 }),
+    )
+}
+
+/// Decision 0363: heap allocations per tick, counted (not timed, so not scaled for slower
+/// runners). Each of the six proof games idle, as `perf_suite` runs them: 383 to 646 before
+/// decision 0363, 101 to 294 after (one job thread; most of the rest is physics and other
+/// stages). And 1,000 moving scripts: 19,526 per tick before, 2,091 after (one for the call
+/// into the script engine, one for the component written back).
+#[cfg(feature = "script")]
+const PROOF_GAME_ALLOCS: f64 = 350.0;
+#[cfg(feature = "script")]
+const SCRIPT_MOVER_1K_ALLOCS: f64 = 2500.0;
+
+#[cfg(feature = "script")]
+fn check_allocs(name: &str, measured: f64, budget: f64) {
+    println!("budget {name}: {measured:.1} allocations per tick (budget {budget})");
+    assert!(
+        measured <= budget,
+        "{name}: {measured:.1} allocations per tick is over its budget of {budget}"
     );
-    r["avg_ms"].as_f64().unwrap()
 }
 
 /// The script skill's own example: read a component, change it, write it back.
@@ -186,10 +209,41 @@ fn script_budgets() {
         1000,
         "export function update(self: Entity): void {}\n",
     );
-    check("1,000 scripts with an empty update", empty, SCRIPT_EMPTY_1K_MS);
+    let ms = |r: &Value| r["avg_ms"].as_f64().unwrap();
+    check(
+        "1,000 scripts with an empty update",
+        ms(&empty),
+        SCRIPT_EMPTY_1K_MS,
+    );
     let mover = scripted(&mut agent, &d, "mover", 1000, MOVER);
-    check("1,000 scripts that move their entity", mover, SCRIPT_MOVER_1K_MS);
+    check(
+        "1,000 scripts that move their entity",
+        ms(&mover),
+        SCRIPT_MOVER_1K_MS,
+    );
+    check_allocs(
+        "1,000 scripts that move their entity",
+        mover["allocs_per_tick"].as_f64().unwrap(),
+        SCRIPT_MOVER_1K_ALLOCS,
+    );
     let _ = std::fs::remove_dir_all(&d);
+    let games = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../games");
+    for game in [
+        "lantern-keeper",
+        "ember-run",
+        "cloudstep",
+        "crystal-ward",
+        "dust-circuit",
+        "signal-yard",
+    ] {
+        let mut agent = Agent::new(games.join(game), true);
+        let r = call(
+            &mut agent,
+            "perf_sim",
+            json!({ "scene": "scenes/main.scene.json", "ticks": 600, "warmup": 60, "threads": 1 }),
+        );
+        check_allocs(game, r["allocs_per_tick"].as_f64().unwrap(), PROOF_GAME_ALLOCS);
+    }
 }
 
 /// Decision 0470: a tick of 200 characters standing on 200 kinematic platforms
@@ -239,6 +293,46 @@ fn platform_rider_budgets() {
         "200 characters riding platforms",
         r["avg_ms"].as_f64().unwrap(),
         RIDERS_200_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Package NAV-1 (decision 0486): a tick of 1,000 navigation agents crossing a flat area of
+/// 256 × 256 cells round walls and pillars (measured 1.0 ms on 4 cloud cores), and the tick
+/// that bakes the area's 65,536 cells with box casts (measured 15 to 36 ms).
+const NAV_FLAT_CROWD_MS: f64 = 3.0;
+const NAV_FLAT_BAKE_MS: f64 = 120.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn navigation_budgets() {
+    let d = dir().join("nav");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let scene = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/nav-flat-crowd.scene.json"
+    ));
+    let scene = scene.to_string_lossy();
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": scene, "ticks": 600, "warmup": 60 }),
+    );
+    check(
+        "1,000 agents on a 256 by 256 cell flat area",
+        r["avg_ms"].as_f64().unwrap(),
+        NAV_FLAT_CROWD_MS,
+    );
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": scene, "ticks": 1, "warmup": 0 }),
+    );
+    check(
+        "baking a 256 by 256 cell flat area",
+        r["max_ms"].as_f64().unwrap(),
+        NAV_FLAT_BAKE_MS,
     );
     let _ = std::fs::remove_dir_all(&d);
 }

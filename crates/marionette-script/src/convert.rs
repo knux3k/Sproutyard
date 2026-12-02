@@ -448,15 +448,24 @@ fn patch_at<'js>(
     if o.get_prototype().as_ref() != Some(plain) || has_to_json(o) {
         return None;
     }
-    let mut given = 0;
-    for key in o.keys::<String>() {
-        let key = key.ok()?;
-        let v = o.get::<_, Value>(key.as_str()).ok()?;
-        // A member JSON leaves out is a missing field there: declined.
-        patch_at(s.field_mut(&key)?, &v, plain, types, depth + 1)?;
-        given += 1;
+    // Exactly the struct's fields, no more: the object's own keys are counted, then each
+    // field is looked up by its name. Field names are read from the type, so no key is
+    // copied out of the script engine (decision 0363). A member JSON leaves out is a missing
+    // field there: declined, as is any key that is not a field.
+    if o.keys::<rquickjs::Atom>().count() != s.field_len() {
+        return None;
     }
-    (given == s.field_len()).then_some(())
+    for i in 0..s.field_len() {
+        let v = {
+            let name = s.name_at(i)?;
+            if !o.contains_key(name).ok()? {
+                return None;
+            }
+            o.get::<_, Value>(name).ok()?
+        };
+        patch_at(s.field_at_mut(i)?, &v, plain, types, depth + 1)?;
+    }
+    Some(())
 }
 
 /// Sets a number leaf from a script number, read as [`number`] reads it. `Some(false)`:

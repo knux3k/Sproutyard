@@ -3,39 +3,100 @@
 //! scene stays self-contained and portable.
 
 use crate::edit::{Diff, EditTarget, apply};
+#[cfg(feature = "import")]
 use crate::library::library;
-use crate::{Agent, Op, codes, op, write_atomic};
+use crate::{Agent, Op, codes, op, page, write_atomic};
+use marionette_core::Registry;
+use marionette_core::builtin::SceneRef;
+use marionette_core::copy;
+use marionette_core::error::codes as core_codes;
+use marionette_core::prefab::{self as pf, PrefabFile, PrefabLink, Resolved};
 use marionette_core::scene::SceneEntity;
+use marionette_core::scene::{self as core_scene, Scene};
 use marionette_core::{Diagnostic, Errors};
+#[cfg(feature = "import")]
 use marionette_import::library::AssetKind;
+#[cfg(feature = "import")]
 use marionette_import::prefab::{PREFAB_FORMAT, Trs};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::Value;
+#[cfg(feature = "import")]
+use serde_json::{Map, json};
+use std::collections::BTreeMap;
+#[cfg(feature = "import")]
 use std::collections::BTreeSet;
-use std::path::{Component, Path};
+#[cfg(feature = "import")]
+use std::path::Component;
+use std::path::Path;
+use std::path::PathBuf;
 
 pub(crate) fn ops() -> Vec<Op> {
-    vec![op(
-        "prefab_instantiate",
-        "Places an imported prefab (an owned-library asset of kind prefab, from a Unity .prefab) into a scene file: one entity per prefab object at `at`, with fresh ids. Library models and materials it uses are copied beside the scene (default folder `library/`). Inactive objects are left out unless `include_inactive` is set.",
-        true,
-        instantiate,
-    )]
+    vec![
+        op(
+            "prefab_create",
+            "Turns an entity and its `ChildOf` descendants in a scene file into a prefab file \
+             (`*.prefab.json`, path relative to the scene's folder) and links them to it as the \
+             first copy. References must stay inside the entities taken.",
+            true,
+            create,
+        ),
+        op(
+            "prefab_instantiate",
+            "Places a prefab into a scene file. `file`: a project prefab (`*.prefab.json`, relative \
+             to the scene's folder): linked copies with fresh ids, root at `at`. `prefab`: an \
+             imported owned-library prefab (from a Unity .prefab), placed as plain entities; its \
+             library files are copied beside the scene (default folder `library/`) and inactive \
+             objects are left out unless `include_inactive` is set.",
+            true,
+            instantiate,
+        ),
+        op(
+            "prefab_status",
+            "Prefab copies in a scene file, paged: file, root, entity count, owned components and \
+             state (current, stale, missing_file, bad_file).",
+            false,
+            status,
+        ),
+        op(
+            "prefab_sync",
+            "Brings copies in a scene file up to date with their prefab files: rewrites every \
+             component a copy does not own, adds entities the file gained and removes those it lost. \
+             All copies, or only `root`, or only copies of `file`.",
+            true,
+            sync,
+        ),
+        op(
+            "prefab_apply",
+            "Writes one copy (by `root`) back to its prefab file, so the file matches the copy, and \
+             clears that copy's overrides. Other copies of the file become stale until prefab_sync.",
+            true,
+            apply_copy,
+        ),
+    ]
 }
 
+// The library fields stay in the schema without the `import` feature, so the operation has
+// one shape in every build; they are read only by the library path.
+#[cfg_attr(not(feature = "import"), allow(dead_code))]
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct InstantiateInput {
-    /// Library id of the prefab (see `library_list` with kind `prefab`).
+    /// Library id of an imported prefab (see `library_list` with kind `prefab`). Exactly one of
+    /// `prefab` and `file` (an empty `prefab` counts as not given; the field stays a string so
+    /// older calls keep their shape).
+    #[serde(default)]
     prefab: String,
+    /// A project prefab file, relative to the scene's folder (as in `PrefabLink.prefab`).
+    #[serde(default)]
+    file: Option<String>,
     /// Scene file to add the entities to.
     scene: String,
     /// Where the prefab root goes: a `Transform` value (translation, rotation, scale). Default:
     /// the origin.
     #[serde(default)]
     at: Option<Value>,
-    /// Name for the root entity; child names keep their paths under it.
+    /// Name for the root entity; child names keep their paths under it (library prefabs).
     #[serde(default)]
     name: Option<String>,
     /// Also place objects that were inactive in Unity.
@@ -75,12 +136,14 @@ fn bad(msg: String, fix: &str) -> Errors {
     Diagnostic::error(codes::BAD_INPUT, msg).fix(fix).into()
 }
 
+#[cfg(feature = "import")]
 fn safe_dir(dir: &str) -> bool {
     let p = Path::new(dir);
     !dir.is_empty() && p.components().all(|c| matches!(c, Component::Normal(_)))
 }
 
 /// Rewrites every `library:<id>/<file>` string to `<dir>/<id>/<file>` and collects the ids.
+#[cfg(feature = "import")]
 fn rewrite(v: &mut Value, dir: &str, ids: &mut BTreeSet<String>) -> Result<(), Errors> {
     match v {
         Value::String(s) => {
@@ -112,8 +175,40 @@ fn rewrite(v: &mut Value, dir: &str, ids: &mut BTreeSet<String>) -> Result<(), E
 }
 
 fn instantiate(agent: &mut Agent, input: InstantiateInput) -> Result<InstantiateOutput, Errors> {
+    let prefab = match (input.prefab.is_empty(), &input.file) {
+        (false, None) => input.prefab.clone(),
+        (true, Some(_)) => return instantiate_file(agent, input),
+        _ => {
+            return Err(bad(
+                "prefab_instantiate needs exactly one of `prefab` and `file`".into(),
+                "`file` for a project *.prefab.json, `prefab` for an imported library prefab",
+            ));
+        }
+    };
+    instantiate_library(agent, input, prefab)
+}
+
+/// Without the `import` feature there is no owned library to place from.
+#[cfg(not(feature = "import"))]
+fn instantiate_library(
+    _: &mut Agent,
+    _: InstantiateInput,
+    prefab: String,
+) -> Result<InstantiateOutput, Errors> {
+    Err(bad(
+        format!("library prefab `{prefab}` needs the engine's `import` feature"),
+        "use `file` with a project *.prefab.json, or build with the `import` feature",
+    ))
+}
+
+#[cfg(feature = "import")]
+fn instantiate_library(
+    agent: &mut Agent,
+    input: InstantiateInput,
+    prefab: String,
+) -> Result<InstantiateOutput, Errors> {
     let lib = library(agent, input.library.as_deref())?;
-    let rec = lib.get(&input.prefab)?;
+    let rec = lib.get(&prefab)?;
     if rec.kind != AssetKind::Prefab {
         return Err(bad(
             format!("`{}` is a {:?}, not a prefab", rec.id, rec.kind),
@@ -235,4 +330,773 @@ fn instantiate(agent: &mut Agent, input: InstantiateInput) -> Result<Instantiate
         diff,
         notes,
     })
+}
+
+// Project prefab files and linked copies (decisions 0345 to 0347). Prefab paths are relative to
+// the scene's folder, as `PrefabLink.prefab` and `PrefabSet.files` hold them.
+
+/// The folder of a scene file.
+fn scene_dir(agent: &Agent, scene: &str) -> Result<PathBuf, Errors> {
+    let p = agent.resolve(scene)?;
+    Ok(p.parent().map(Path::to_path_buf).unwrap_or_default())
+}
+
+/// A prefab path relative to `base`, checked to be a prefab file inside the project.
+fn prefab_path(agent: &Agent, base: &Path, rel: &str) -> Result<PathBuf, Errors> {
+    if !rel.ends_with(pf::EXT) {
+        return Err(bad(
+            format!("`{rel}` is not a prefab file"),
+            "prefab files end in .prefab.json",
+        ));
+    }
+    let p = pf::join(base, rel);
+    let root = pf::join(agent.root(), ".");
+    if !p.starts_with(&root) {
+        return Err(
+            Diagnostic::error(codes::PATH, format!("prefab `{rel}` is outside the project"))
+                .fix("keep prefab files inside the project folder")
+                .into(),
+        );
+    }
+    Ok(p)
+}
+
+/// `to` relative to the folder `from`, with `/` separators. Both are normalized paths.
+fn relative(from: &Path, to: &Path) -> String {
+    let a: Vec<_> = from.components().collect();
+    let b: Vec<_> = to.components().collect();
+    let same = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let mut parts: Vec<String> = vec!["..".into(); a.len() - same];
+    parts.extend(
+        b[same..]
+            .iter()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned()),
+    );
+    parts.join("/")
+}
+
+fn load_scene(agent: &Agent, scene: &str) -> Result<Scene, Errors> {
+    let path = agent.resolve(scene)?;
+    let text = crate::read_text(&path, scene)?;
+    core_scene::parse(&text).map_err(|e| e.with_file(scene))
+}
+
+/// One placed copy: its root's scene id, its file and its entities' ids.
+struct CopyRef {
+    root: u64,
+    file: String,
+    members: Vec<u64>,
+}
+
+/// Every copy in `scene`, by root id.
+fn copies(scene: &Scene) -> Vec<CopyRef> {
+    let mut by_root: BTreeMap<u64, CopyRef> = BTreeMap::new();
+    for e in &scene.entities {
+        let Some(l) = pf::link_of(e) else { continue };
+        let c = by_root.entry(l.root.0).or_insert_with(|| CopyRef {
+            root: l.root.0,
+            file: l.prefab.clone(),
+            members: Vec::new(),
+        });
+        if e.id == l.root.0 {
+            c.file = l.prefab;
+        }
+        c.members.push(e.id);
+    }
+    by_root.into_values().collect()
+}
+
+/// Prefab files read once per operation, by their path as the scene writes it.
+struct Files<'a> {
+    agent: &'a Agent,
+    dir: PathBuf,
+    cache: BTreeMap<String, Result<Resolved, Errors>>,
+}
+
+impl<'a> Files<'a> {
+    fn new(agent: &'a Agent, dir: PathBuf) -> Self {
+        Self {
+            agent,
+            dir,
+            cache: BTreeMap::new(),
+        }
+    }
+    fn get(&mut self, rel: &str) -> &Result<Resolved, Errors> {
+        let (agent, dir) = (self.agent, &self.dir);
+        self.cache.entry(rel.to_string()).or_insert_with(|| {
+            let p = prefab_path(agent, dir, rel)?;
+            pf::resolve(&p, rel, agent.registry())
+        })
+    }
+}
+
+/// What one copy should be: its entities as the file makes them (owned components kept),
+/// entities to add, and members the file no longer has.
+struct Plan {
+    entities: Vec<SceneEntity>,
+    added: usize,
+    removed: Vec<u64>,
+}
+
+fn plan(
+    by_id: &BTreeMap<u64, &SceneEntity>,
+    c: &CopyRef,
+    r: &Resolved,
+    registry: &Registry,
+    next_id: &mut u64,
+) -> Result<Plan, Errors> {
+    let mut map = BTreeMap::new();
+    let mut removed = Vec::new();
+    for m in &c.members {
+        let Some(l) = by_id.get(m).and_then(|e| pf::link_of(e)) else {
+            continue;
+        };
+        if r.get(l.key).is_some() {
+            map.insert(l.key, *m);
+        } else {
+            removed.push(*m);
+        }
+    }
+    let mut added = 0;
+    for e in &r.entities {
+        map.entry(e.id).or_insert_with(|| {
+            added += 1;
+            *next_id += 1;
+            *next_id - 1
+        });
+    }
+    let mut entities = Vec::with_capacity(r.entities.len());
+    for re in &r.entities {
+        let Some(&id) = map.get(&re.id) else { continue };
+        let cur = by_id.get(&id).copied();
+        let link = cur.and_then(pf::link_of).unwrap_or_else(|| PrefabLink {
+            prefab: c.file.clone(),
+            key: re.id,
+            root: SceneRef(c.root),
+            overrides: Vec::new(),
+        });
+        let mut components = BTreeMap::new();
+        for (n, v) in &re.components {
+            if !link.owns(n, id) {
+                components.insert(n.clone(), copy::remap_value(registry, n, v, &map, re.id)?);
+            }
+        }
+        if let Some(cur) = cur {
+            for (n, v) in &cur.components {
+                if n != "PrefabLink" && link.owns(n, id) {
+                    components.insert(n.clone(), v.clone());
+                }
+            }
+        }
+        components.insert("PrefabLink".into(), pf::link_value(&link));
+        let name = if id == c.root {
+            cur.and_then(|e| e.name.clone()).or_else(|| re.name.clone())
+        } else {
+            re.name.clone()
+        };
+        entities.push(SceneEntity { id, name, components });
+    }
+    Ok(Plan {
+        entities,
+        added,
+        removed,
+    })
+}
+
+impl Plan {
+    /// Entities whose value would change.
+    fn changed(&self, by_id: &BTreeMap<u64, &SceneEntity>) -> usize {
+        self.entities
+            .iter()
+            .filter(|e| by_id.get(&e.id).is_some_and(|cur| *cur != *e))
+            .count()
+    }
+    fn stale(&self, by_id: &BTreeMap<u64, &SceneEntity>) -> bool {
+        self.added > 0 || !self.removed.is_empty() || self.changed(by_id) > 0
+    }
+}
+
+fn index(scene: &Scene) -> BTreeMap<u64, &SceneEntity> {
+    scene.entities.iter().map(|e| (e.id, e)).collect()
+}
+
+fn next_free(scene: &Scene) -> u64 {
+    scene.entities.iter().map(|e| e.id).max().unwrap_or(0) + 1
+}
+
+/// Problems with the prefabs a scene uses, for `project_validate`: unreadable or invalid files
+/// (errors), stale copies (warnings) and the files of its `PrefabSet`.
+pub(crate) fn scene_problems(agent: &Agent, scene_file: &str, scene: &Scene) -> Vec<Diagnostic> {
+    let Ok(dir) = scene_dir(agent, scene_file) else {
+        return Vec::new();
+    };
+    let mut files = Files::new(agent, dir);
+    let by_id = index(scene);
+    let mut next = next_free(scene);
+    let mut out = Vec::new();
+    for c in copies(scene) {
+        match files.get(&c.file) {
+            Err(e) => out.extend(e.0.iter().cloned().map(|d| d.entity(c.root).file(scene_file))),
+            Ok(r) => match plan(&by_id, &c, r, agent.registry(), &mut next) {
+                Ok(p) if p.stale(&by_id) => out.push(
+                    Diagnostic::warning(
+                        core_codes::PREFAB_STALE,
+                        format!(
+                            "the copy of `{}` rooted at {} differs from its file",
+                            c.file, c.root
+                        ),
+                    )
+                    .file(scene_file)
+                    .entity(c.root)
+                    .fix("prefab_sync to follow the file, or prefab_apply to write the copy into it"),
+                ),
+                Ok(_) => {}
+                Err(e) => out.extend(e.0.into_iter().map(|d| d.file(scene_file))),
+            },
+        }
+    }
+    let set: Vec<String> = scene
+        .resources
+        .get("PrefabSet")
+        .and_then(|v| v.get("files"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|f| f.as_str().map(str::to_string))
+        .collect();
+    for f in set {
+        if let Err(e) = files.get(&f) {
+            out.extend(
+                e.0.iter()
+                    .cloned()
+                    .map(|d| d.component("PrefabSet").file(scene_file)),
+            );
+        }
+    }
+    out
+}
+
+/// Every `*.prefab.json` under the project, checked and resolved (nesting included).
+pub(crate) fn file_problems(agent: &Agent, path: &Path, shown: &str) -> Errors {
+    match pf::resolve(path, shown, agent.registry()) {
+        Ok(_) => Errors::default(),
+        Err(e) => e,
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct CreateInput {
+    /// Scene file holding the entities.
+    scene: String,
+    /// The entity that becomes the prefab root; its `ChildOf` descendants come with it.
+    root: u64,
+    /// New prefab file, relative to the scene's folder, ending in `.prefab.json`.
+    file: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct CreateOutput {
+    scene: String,
+    file: String,
+    root: u64,
+    /// Entities in the file (the root and its descendants).
+    entities: usize,
+    diff: Diff,
+}
+
+/// `root` and every entity below it through `ChildOf`: root first, then by id.
+fn subtree(scene: &Scene, root: u64) -> Vec<u64> {
+    let mut children: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+    for e in &scene.entities {
+        if let Some(p) = e
+            .components
+            .get("ChildOf")
+            .and_then(|c| c.get("parent"))
+            .and_then(Value::as_u64)
+        {
+            children.entry(p).or_default().push(e.id);
+        }
+    }
+    let mut out = vec![root];
+    let mut at = 0;
+    while at < out.len() {
+        if let Some(kids) = children.get(&out[at]) {
+            for k in kids {
+                // A cycle cannot pass validation; the check keeps this loop finite anyway.
+                if !out.contains(k) {
+                    out.push(*k);
+                }
+            }
+        }
+        at += 1;
+    }
+    out[1..].sort_unstable();
+    out
+}
+
+fn create(agent: &mut Agent, input: CreateInput) -> Result<CreateOutput, Errors> {
+    let scene = load_scene(agent, &input.scene)?;
+    let dir = scene_dir(agent, &input.scene)?;
+    let path = prefab_path(agent, &dir, &input.file)?;
+    if path.exists() {
+        return Err(
+            Diagnostic::error(codes::EXISTS, format!("`{}` already exists", input.file))
+                .fix("prefab_apply writes a copy into an existing file; or choose another name")
+                .into(),
+        );
+    }
+    let by_id = index(&scene);
+    if !by_id.contains_key(&input.root) {
+        return Err(Diagnostic::error(
+            codes::NO_ENTITY,
+            format!("{} has no entity {}", input.scene, input.root),
+        )
+        .entity(input.root)
+        .into());
+    }
+    let ids = subtree(&scene, input.root);
+    let file_dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    let mut taken = Vec::with_capacity(ids.len());
+    for id in &ids {
+        let Some(e) = by_id.get(id) else { continue };
+        // Kept as data for the file: owned by this function, moved into `taken`.
+        let mut e = (*e).clone();
+        if *id == input.root {
+            e.components.remove("ChildOf");
+        }
+        // A nested copy stays nested when its whole root is taken; its path is made relative
+        // to the new file's folder.
+        if let Some(mut l) = pf::link_of(&e) {
+            e.components.remove("PrefabLink");
+            if ids.contains(&l.root.0) {
+                l.prefab = relative(&file_dir, &pf::join(&dir, &l.prefab));
+                l.overrides.retain(|o| o != "PrefabLink");
+                e.components.insert("PrefabLink".into(), pf::link_value(&l));
+            }
+        }
+        taken.push(e);
+    }
+    let entities = copy::copy_entities(&taken, 1, agent.registry()).map_err(|e| e.with_file(&input.scene))?;
+    let file = PrefabFile { entities };
+    pf::check(&file, agent.registry(), None).map_err(|e| e.with_file(&input.file))?;
+    write_atomic(&path, &input.file, pf::to_text(&file).as_bytes())?;
+    if let Err(e) = pf::resolve(&path, &input.file, agent.registry()) {
+        // The file was written by this call a moment ago; take it back.
+        let _ = std::fs::remove_file(&path);
+        return Err(e);
+    }
+    let keys: BTreeMap<u64, u64> = ids.iter().zip(1u64..).map(|(id, k)| (*id, k)).collect();
+    let target = EditTarget {
+        scene: Some(input.scene.clone()),
+        session: None,
+    };
+    let (shown, diff) = apply(agent, &target, |s, _| {
+        for e in &mut s.entities {
+            if let Some(k) = keys.get(&e.id) {
+                let link = PrefabLink {
+                    prefab: input.file.clone(),
+                    key: *k,
+                    root: SceneRef(input.root),
+                    overrides: Vec::new(),
+                };
+                e.components.insert("PrefabLink".into(), pf::link_value(&link));
+            }
+        }
+        Ok(())
+    })?;
+    Ok(CreateOutput {
+        scene: shown,
+        file: input.file,
+        root: input.root,
+        entities: ids.len(),
+        diff,
+    })
+}
+
+fn instantiate_file(agent: &mut Agent, input: InstantiateInput) -> Result<InstantiateOutput, Errors> {
+    let rel = input.file.clone().unwrap_or_default();
+    let dir = scene_dir(agent, &input.scene)?;
+    let path = prefab_path(agent, &dir, &rel)?;
+    let r = pf::resolve(&path, &rel, agent.registry())?;
+    let scene = load_scene(agent, &input.scene)?;
+    let first = next_free(&scene);
+    let mut placed =
+        copy::copy_entities(&r.entities, first, agent.registry()).map_err(|e| e.with_file(&rel))?;
+    for (e, src) in placed.iter_mut().zip(&r.entities) {
+        if e.id == first {
+            if let Some(at) = &input.at {
+                e.components.insert("Transform".into(), at.clone());
+            }
+            if let Some(n) = &input.name {
+                e.name = Some(n.clone());
+            }
+        }
+        let link = PrefabLink {
+            prefab: rel.clone(),
+            key: src.id,
+            root: SceneRef(first),
+            overrides: Vec::new(),
+        };
+        e.components.insert("PrefabLink".into(), pf::link_value(&link));
+    }
+    let out_entities = placed
+        .iter()
+        .zip(&r.entities)
+        .map(|(e, src)| PlacedEntity {
+            id: e.id,
+            name: e.name.clone().unwrap_or_default(),
+            key: src.id,
+        })
+        .collect();
+    let target = EditTarget {
+        scene: Some(input.scene),
+        session: None,
+    };
+    let (scene, diff) = apply(agent, &target, |s, _| {
+        s.entities.extend(placed);
+        Ok(())
+    })?;
+    Ok(InstantiateOutput {
+        scene,
+        entities: out_entities,
+        copied: Vec::new(),
+        inactive_left_out: 0,
+        diff,
+        notes: Vec::new(),
+    })
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct StatusInput {
+    scene: String,
+    #[serde(default)]
+    offset: usize,
+    /// Page size (default 20, max 500).
+    limit: Option<usize>,
+}
+
+#[derive(Serialize, JsonSchema, Clone)]
+struct CopyStatus {
+    root: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    file: String,
+    entities: usize,
+    /// Components this copy owns, over all its entities.
+    owned: usize,
+    /// `current`, `stale` (differs from the file), `missing_file` or `bad_file`.
+    state: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct StatusOutput {
+    scene: String,
+    total: usize,
+    stale: usize,
+    missing: usize,
+    copies: Vec<CopyStatus>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_offset: Option<usize>,
+}
+
+fn status(agent: &mut Agent, input: StatusInput) -> Result<StatusOutput, Errors> {
+    let scene = load_scene(agent, &input.scene)?;
+    let mut files = Files::new(agent, scene_dir(agent, &input.scene)?);
+    let by_id = index(&scene);
+    let mut next = next_free(&scene);
+    let mut all = Vec::new();
+    for c in copies(&scene) {
+        let owned = c
+            .members
+            .iter()
+            .filter_map(|m| by_id.get(m).and_then(|e| pf::link_of(e)))
+            .map(|l| l.overrides.len())
+            .sum();
+        let state = match files.get(&c.file) {
+            Err(e) if e.0.iter().any(|d| d.code == core_codes::PREFAB_MISSING_FILE) => "missing_file",
+            Err(_) => "bad_file",
+            Ok(r) => match plan(&by_id, &c, r, agent.registry(), &mut next) {
+                Ok(p) if p.stale(&by_id) => "stale",
+                Ok(_) => "current",
+                Err(_) => "bad_file",
+            },
+        };
+        all.push(CopyStatus {
+            root: c.root,
+            name: by_id.get(&c.root).and_then(|e| e.name.clone()),
+            file: c.file,
+            entities: c.members.len(),
+            owned,
+            state: state.into(),
+        });
+    }
+    let stale = all.iter().filter(|c| c.state == "stale").count();
+    let missing = all.iter().filter(|c| c.state == "missing_file").count();
+    let (copies, next_offset) = page(&all, input.offset, Some(input.limit.unwrap_or(20)));
+    Ok(StatusOutput {
+        scene: input.scene,
+        total: all.len(),
+        stale,
+        missing,
+        copies,
+        next_offset,
+    })
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct SyncInput {
+    scene: String,
+    /// Only the copy with this root.
+    #[serde(default)]
+    root: Option<u64>,
+    /// Only copies of this file (as the copies name it).
+    #[serde(default)]
+    file: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct SyncOutput {
+    scene: String,
+    /// Copies looked at.
+    copies: usize,
+    /// Copies that changed.
+    synced: usize,
+    /// Entities rewritten, added and removed.
+    changed: usize,
+    added: usize,
+    removed: usize,
+}
+
+fn sync(agent: &mut Agent, input: SyncInput) -> Result<SyncOutput, Errors> {
+    let scene = load_scene(agent, &input.scene)?;
+    let mut files = Files::new(agent, scene_dir(agent, &input.scene)?);
+    let by_id = index(&scene);
+    let mut next = next_free(&scene);
+    let mut replace: BTreeMap<u64, SceneEntity> = BTreeMap::new();
+    let mut new = Vec::new();
+    let mut gone = Vec::new();
+    let (mut looked, mut synced, mut changed) = (0, 0, 0);
+    for c in copies(&scene) {
+        if input.root.is_some_and(|r| r != c.root) || input.file.as_ref().is_some_and(|f| *f != c.file) {
+            continue;
+        }
+        looked += 1;
+        let r = match files.get(&c.file) {
+            Ok(r) => r,
+            Err(e) => return Err(e.clone().with_file(&input.scene)),
+        };
+        let p = plan(&by_id, &c, r, agent.registry(), &mut next)?;
+        if !p.stale(&by_id) {
+            continue;
+        }
+        synced += 1;
+        changed += p.changed(&by_id);
+        gone.extend(p.removed);
+        for e in p.entities {
+            if by_id.contains_key(&e.id) {
+                replace.insert(e.id, e);
+            } else {
+                new.push(e);
+            }
+        }
+    }
+    if input.root.is_some() && looked == 0 {
+        return Err(Diagnostic::error(
+            codes::NOT_FOUND,
+            format!("{} has no prefab copy rooted at {:?}", input.scene, input.root),
+        )
+        .fix("prefab_status lists the copies and their roots")
+        .into());
+    }
+    let (added, removed) = (new.len(), gone.len());
+    if synced > 0 {
+        let target = EditTarget {
+            scene: Some(input.scene.clone()),
+            session: None,
+        };
+        apply(agent, &target, |s, _| {
+            s.entities.retain(|e| !gone.contains(&e.id));
+            for e in &mut s.entities {
+                if let Some(n) = replace.remove(&e.id) {
+                    *e = n;
+                }
+            }
+            s.entities.extend(new);
+            Ok(())
+        })?;
+    }
+    Ok(SyncOutput {
+        scene: input.scene,
+        copies: looked,
+        synced,
+        changed,
+        added,
+        removed,
+    })
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ApplyInput {
+    scene: String,
+    /// Root of the copy to write back.
+    root: u64,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct ApplyOutput {
+    scene: String,
+    file: String,
+    /// Entities now in the file.
+    entities: usize,
+    /// Other copies of the file in this scene that now differ from it.
+    other_copies_stale: usize,
+}
+
+fn apply_copy(agent: &mut Agent, input: ApplyInput) -> Result<ApplyOutput, Errors> {
+    let scene = load_scene(agent, &input.scene)?;
+    let dir = scene_dir(agent, &input.scene)?;
+    let by_id = index(&scene);
+    let Some(c) = copies(&scene).into_iter().find(|c| c.root == input.root) else {
+        return Err(Diagnostic::error(
+            codes::NOT_FOUND,
+            format!("entity {} is not the root of a prefab copy", input.root),
+        )
+        .entity(input.root)
+        .fix("prefab_status lists the copies and their roots")
+        .into());
+    };
+    let path = prefab_path(agent, &dir, &c.file)?;
+    let text = crate::read_text(&path, &c.file)?;
+    let old = pf::parse(&text).map_err(|e| e.with_file(&c.file))?;
+    let old_resolved = pf::resolve(&path, &c.file, agent.registry())?;
+    // Members by key, the root first.
+    let mut members: Vec<(u64, u64)> = c
+        .members
+        .iter()
+        .filter_map(|m| by_id.get(m).and_then(|e| pf::link_of(e)).map(|l| (l.key, *m)))
+        .collect();
+    members.sort_unstable_by_key(|(k, m)| (*m != c.root, *k));
+    let map: BTreeMap<u64, u64> = members.iter().map(|(k, m)| (*m, *k)).collect();
+    let mut entities = Vec::with_capacity(members.len());
+    for (key, id) in &members {
+        let Some(cur) = by_id.get(id) else { continue };
+        let before = old.entities.iter().find(|e| e.id == *key);
+        let mut components = BTreeMap::new();
+        for (n, v) in &cur.components {
+            if n == "PrefabLink" || (*id == c.root && pf::ROOT_OWNED.contains(&n.as_str())) {
+                continue;
+            }
+            components.insert(n.clone(), copy::remap_value(agent.registry(), n, v, &map, *id)?);
+        }
+        // The root's place belongs to each copy: the file keeps its own.
+        if *id == c.root
+            && let Some(t) = before.and_then(|b| b.components.get("Transform"))
+        {
+            components.insert("Transform".into(), t.clone());
+        }
+        // A nested copy inside the file stays nested; what now differs from its own file
+        // becomes owned by it.
+        if let Some(mut l) = before.and_then(pf::link_of) {
+            let was = old_resolved.get(*key);
+            let differs = |n: &String| was.and_then(|w| w.components.get(n)) != components.get(n);
+            let mut names: Vec<String> = components.keys().filter(|n| differs(n)).cloned().collect();
+            if let Some(w) = was {
+                names.extend(
+                    w.components
+                        .keys()
+                        .filter(|n| !components.contains_key(*n))
+                        .cloned(),
+                );
+            }
+            for n in names {
+                if !l.owns(&n, *key) {
+                    l.overrides.push(n);
+                }
+            }
+            l.overrides.sort();
+            components.insert("PrefabLink".into(), pf::link_value(&l));
+        }
+        entities.push(SceneEntity {
+            id: *key,
+            name: cur.name.clone(),
+            components,
+        });
+    }
+    let file = PrefabFile { entities };
+    pf::check(&file, agent.registry(), None).map_err(|e| e.with_file(&c.file))?;
+    write_atomic(&path, &c.file, pf::to_text(&file).as_bytes())?;
+    let count = file.entities.len();
+    let ids: Vec<u64> = c.members.clone();
+    let target = EditTarget {
+        scene: Some(input.scene.clone()),
+        session: None,
+    };
+    apply(agent, &target, |s, _| {
+        for e in &mut s.entities {
+            if ids.contains(&e.id)
+                && let Some(mut l) = pf::link_of(e)
+            {
+                l.overrides.clear();
+                e.components.insert("PrefabLink".into(), pf::link_value(&l));
+            }
+        }
+        Ok(())
+    })?;
+    // Count the other copies the new file leaves behind.
+    let scene = load_scene(agent, &input.scene)?;
+    let by_id = index(&scene);
+    let r = pf::resolve(&path, &c.file, agent.registry())?;
+    let mut next = next_free(&scene);
+    let mut other_copies_stale = 0;
+    for o in copies(&scene) {
+        if o.root != c.root
+            && o.file == c.file
+            && plan(&by_id, &o, &r, agent.registry(), &mut next).is_ok_and(|p| p.stale(&by_id))
+        {
+            other_copies_stale += 1;
+        }
+    }
+    Ok(ApplyOutput {
+        scene: input.scene,
+        file: c.file,
+        entities: count,
+        other_copies_stale,
+    })
+}
+
+/// For `observe_tree`: the scene ids hidden behind a copy's root line, and per root its file
+/// and entity count.
+pub(crate) fn collapsed(scene: &Scene) -> (std::collections::BTreeSet<u64>, BTreeMap<u64, (String, usize)>) {
+    let ids: std::collections::BTreeSet<u64> = scene.entities.iter().map(|e| e.id).collect();
+    let mut hidden = std::collections::BTreeSet::new();
+    let mut roots = BTreeMap::new();
+    for c in copies(scene) {
+        if !ids.contains(&c.root) {
+            continue;
+        }
+        hidden.extend(c.members.iter().copied().filter(|m| *m != c.root));
+        roots.insert(c.root, (c.file, c.members.len()));
+    }
+    (hidden, roots)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relative_paths_climb_and_descend() {
+        assert_eq!(
+            relative(Path::new("/p/a"), Path::new("/p/a/x.prefab.json")),
+            "x.prefab.json"
+        );
+        assert_eq!(
+            relative(Path::new("/p/a/b"), Path::new("/p/c/x.prefab.json")),
+            "../../c/x.prefab.json"
+        );
+    }
 }

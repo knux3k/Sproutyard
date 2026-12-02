@@ -284,6 +284,55 @@ macro_rules! backend {
             }
         }
 
+        /// Colliders built from a model file that `changed` touches get the file's new shape
+        /// (asset hot reload, decision 0540). A file that fails keeps the old shape; the
+        /// errors are returned. Bodies wake, as after a game mesh change.
+        pub fn reshape(
+            state: &mut State,
+            world: &World,
+            ids: &BTreeMap<u64, Entity>,
+            scene_dir: &Path,
+            changed: &marionette_core::reload::AssetChanges,
+        ) -> Vec<Diagnostic> {
+            let mut errors = Vec::new();
+            let mut done = false;
+            for (id, h) in &state.entities {
+                let Some(c) = ids.get(id).and_then(|e| world.get::<ColliderComp>(*e)) else {
+                    continue;
+                };
+                let model = match &c.shape {
+                    ColliderShape::ConvexHull { model } | ColliderShape::TriMesh { model } => model,
+                    _ => continue,
+                };
+                if c.shape.game_mesh().is_some() || !changed.reloads_model(model) {
+                    continue;
+                }
+                let t = ids
+                    .get(id)
+                    .and_then(|e| world.get::<Transform>(*e))
+                    .copied()
+                    .unwrap_or_default();
+                match conv::shape(&c.shape, [t.scale.x, t.scale.y, t.scale.z], scene_dir, None) {
+                    Ok(b) => {
+                        if let Some(col) = state.world.colliders.get_mut(h.collider) {
+                            col.set_shape(b.shape);
+                            done = true;
+                        }
+                    }
+                    Err(m) => errors.push(
+                        Diagnostic::error(crate::codes::SHAPE, m)
+                            .entity(*id)
+                            .component("Collider")
+                            .fix("fix the model file; the old shape stays in use"),
+                    ),
+                }
+            }
+            if done {
+                state.world.wake_up_all(true);
+            }
+            errors
+        }
+
         /// Adds the body and collider of one entity, if it has a `Collider` (and, for a game
         /// mesh shape, once the mesh exists).
         fn add(
