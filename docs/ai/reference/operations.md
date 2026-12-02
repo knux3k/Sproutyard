@@ -39,6 +39,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `observe_overlap` | no | Every entity and game body overlapping a shape (Ball, Cuboid, Capsule, Cylinder) at a pose, sorted; optional layer mask. |
 | `observe_shape_cast` | no | Sweep a shape along a direction; returns the first entity or game body hit, distance, point and normal. |
 | `observe_events` | no | Engine events so far (sound, jump, collision_started, collision_stopped), filtered and paged. Sounds carry gain and pan: this is the headless audio log. |
+| `assets_reload` | yes | Re-read changed asset files of a live session (images, models with skins and clips, sounds, fonts, action maps, .wgsl shaders) and replace every copy in use: GPU textures and meshes, colliders built from a model, animation rigs. `paths` (relative to the scene) or, when omitted, every file under the scene folder that changed on disk. World state is kept; a file that fails keeps its old version and is listed in `failed`. |
 | `project_overview` | no | The project in one answer: scenes with entity counts, scripts, assets by kind and size, input actions, tests, settings and open problems. Read-only; call it first. |
 | `scene_summary` | no | One scene in counts: entities by set of components, named entities, cameras, lights, position bounds, scripts in use and resources. Bounded; use scene_find for details. |
 | `scene_find` | no | Find entities by `name` pattern (`*` matches any text, case ignored), `component`, `script` path or `region` box; one line each, paged. Needs at least one filter. |
@@ -897,6 +898,33 @@ Output:
 | `next_offset` | integer \| null |  |  |
 | `tick` | integer | yes |  |
 | `total` | integer | yes |  |
+
+## `assets_reload`
+
+Re-read changed asset files of a live session (images, models with skins and clips, sounds, fonts, action maps, .wgsl shaders) and replace every copy in use: GPU textures and meshes, colliders built from a model, animation rigs. `paths` (relative to the scene) or, when omitted, every file under the scene folder that changed on disk. World state is kept; a file that fails keeps its old version and is listed in `failed`.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `paths` | array of string |  | Files relative to the scene file, reloaded even when unchanged. Omitted or empty: every file under the scene's folder that changed on disk since the session started or the last reload without paths. |
+| `session` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `capped` | boolean | yes | The scan of the scene folder stopped at 20,000 files. |
+| `failed` | array of any | yes | Files that failed, the old version kept (the first 20; `failed_count` has them all). |
+| `failed_count` | integer | yes |  |
+| `ms` | number | yes | Wall-clock time of the reload in milliseconds (scan, decode checks, module reloads). |
+| `reloaded` | array of string | yes | Files reloaded (the first 20; `reloaded_count` has them all). |
+| `reloaded_count` | integer | yes |  |
+| `session` | string | yes |  |
+| `state_hash` | string | yes |  |
+| `tick` | integer | yes |  |
 
 ## `project_overview`
 
