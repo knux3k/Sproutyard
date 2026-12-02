@@ -15,6 +15,10 @@
 //!     "jump":   { "bindings": [ { "input": "key:Space", "scale": 1 }, { "input": "pad:South", "scale": 1 } ] } } }
 //! ```
 //! An action's value is the sum of `device value * scale` over its bindings, clamped to -1..1.
+//! A binding may also need `modifiers` held, `hold_ticks` of holding or a double tap within
+//! `double_tap_ticks` (decision 0511). An action's optional `set` scopes rebind conflicts.
+//! A player's own bindings, rebinding and `{bind:<action>}` prompts: [`bindings`] and
+//! [`host`] (decision 0510).
 //! Input names: `key:<KeyCode>` (winit names such as `KeyW`, `Space`, `ArrowLeft`),
 //! `mouse:Left|Right|Middle`, `pad:<Button>`, `axis:<Axis>`. The window feeds mouse movement as
 //! `axis:MouseX` (right +) and `axis:MouseY` (down +): pixels moved / 100, clamped to -1..1,
@@ -32,7 +36,7 @@
 
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
-use marionette_core::actions::ActionState;
+use marionette_core::actions::{ActionState, PRESSED};
 use marionette_core::builtin::SimClock;
 use marionette_core::module::{Module, SceneDir, Stage};
 use marionette_core::{Diagnostic, Errors, Registry, Result};
@@ -40,9 +44,18 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
 
+pub mod bindings;
+pub mod host;
+
 pub mod codes {
     pub const MAP: &str = "input.map";
     pub const EVENTS: &str = "input.events";
+    /// A player's bindings file cannot be read, parsed or written (decision 0510).
+    pub const BINDINGS: &str = "input.bindings";
+    /// A rebind was refused: the input is bound to another action in the same set.
+    pub const BIND_CONFLICT: &str = "input.bind_conflict";
+    /// A rebind or reset named an action the action map does not have.
+    pub const BIND_UNKNOWN_ACTION: &str = "input.bind_unknown_action";
 }
 
 /// The controller inputs every headset feeds, per hand (`xr:left/trigger`, ...). A runtime
@@ -74,16 +87,51 @@ pub struct Binding {
     pub input: String,
     #[serde(default = "one")]
     pub scale: f32,
+    /// Inputs that must be held for this binding to count (`key:ControlLeft` for Ctrl+S).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modifiers: Vec<String>,
+    /// Counts only after the input was held this many ticks (0: at once).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub hold_ticks: u32,
+    /// Counts only while the second press of a double tap is held: the press started at most
+    /// this many ticks after the previous press started (0: any press).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub double_tap_ticks: u32,
+}
+
+impl Binding {
+    /// A plain binding: the input alone, scale 1.
+    pub fn new(input: &str) -> Self {
+        Self {
+            input: input.to_string(),
+            scale: 1.0,
+            modifiers: Vec::new(),
+            hold_ticks: 0,
+            double_tap_ticks: 0,
+        }
+    }
+    /// Needs the press times of its input (hold or double tap).
+    pub fn timed(&self) -> bool {
+        self.hold_ticks > 0 || self.double_tap_ticks > 0
+    }
 }
 
 fn one() -> f32 {
     1.0
 }
 
+fn is_zero(v: &u32) -> bool {
+    *v == 0
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 #[serde(deny_unknown_fields)]
 pub struct ActionDef {
     pub bindings: Vec<Binding>,
+    /// Action set for rebinding conflicts (decision 0510): two actions conflict only when
+    /// their sets are equal. Empty: the one default set.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub set: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Resource)]
@@ -153,6 +201,45 @@ pub struct InputQueue {
 pub struct DeviceState {
     pub devices: BTreeMap<String, f32>,
     pub direct: BTreeMap<String, f32>,
+    /// Tick the current press of an input started, kept only for inputs a hold or double-tap
+    /// binding reads (decision 0511), so other games' saved input state stays the same.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pressed_at: BTreeMap<String, u64>,
+    /// Tick the press before the current one started (double taps).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub previous_press: BTreeMap<String, u64>,
+}
+
+/// The direct action that answers a [`RebindRequest`] for one tick (decision 0510).
+pub const REBIND_ACTION: &str = "input.rebind";
+
+/// Values of [`REBIND_ACTION`]: stable, never reused for another meaning.
+pub mod rebind_result {
+    pub const BOUND: f32 = 1.0;
+    pub const SWAPPED: f32 = 2.0;
+    pub const RESET: f32 = 3.0;
+    pub const CONFLICT: f32 = -1.0;
+    pub const CANCELLED: f32 = -2.0;
+    pub const UNKNOWN_ACTION: f32 = -3.0;
+    pub const NOT_SAVED: f32 = -4.0;
+}
+
+/// A game asks the host to rebind an action (decision 0510). The host takes the next key,
+/// button or axis, writes the player's bindings file and answers with the direct action
+/// `input.rebind`; the input stage then empties `action`. With `reset`, the action's
+/// bindings (all actions when `action` is `*`) go back to the shipped map without waiting for
+/// a device. Headless runs without a host never answer.
+#[derive(Resource, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct RebindRequest {
+    /// The action to rebind; empty means no request.
+    pub action: String,
+    /// Which binding of the action: an index into its list; past the end adds one.
+    pub slot: u32,
+    /// On a conflict inside the action set, give the other action this slot's old binding
+    /// instead of refusing.
+    pub swap: bool,
+    /// Reset to the shipped bindings instead of taking a device input.
+    pub reset: bool,
 }
 
 /// Every action change so far; written out as a replayable events file.
@@ -187,36 +274,53 @@ pub fn parse_map(text: &str, file: &str) -> Result<ActionMap> {
     }
     for (name, def) in &map.actions {
         for b in &def.bindings {
-            if !["key:", "mouse:", "pad:", "axis:", "xr:", "window:"]
-                .iter()
-                .any(|p| b.input.starts_with(p))
-            {
+            check_input(name, &b.input).map_err(|e| e.with_file(file))?;
+            for m in &b.modifiers {
+                check_input(name, m).map_err(|e| e.with_file(file))?;
+            }
+            if b.hold_ticks > 0 && b.double_tap_ticks > 0 {
                 return Err(bad(
                     codes::MAP,
                     file,
-                    format!("action `{name}`: unknown input `{}`", b.input),
-                    "inputs start with key:, mouse:, pad:, axis:, xr: or window:",
+                    format!(
+                        "action `{name}`: `{}` has both hold_ticks and double_tap_ticks",
+                        b.input
+                    ),
+                    "use one of the two per binding; add a second binding for the other",
                 ));
-            }
-            if let Some(rest) = b.input.strip_prefix("xr:") {
-                let ok = rest.split_once('/').is_some_and(|(hand, input)| {
-                    (hand == "left" || hand == "right") && XR_INPUTS.contains(&input)
-                });
-                if !ok {
-                    return Err(bad(
-                        codes::MAP,
-                        file,
-                        format!("action `{name}`: unknown headset input `{}`", b.input),
-                        &format!(
-                            "use xr:left/<input> or xr:right/<input> with <input> one of {}",
-                            XR_INPUTS.join(", ")
-                        ),
-                    ));
-                }
             }
         }
     }
     Ok(map)
+}
+
+/// Checks one input name of a binding (`key:`, `mouse:`, `pad:`, `axis:`, `xr:`, `window:`).
+pub fn check_input(action: &str, input: &str) -> Result<()> {
+    let refuse = |msg: String, fix: String| -> Errors { Diagnostic::error(codes::MAP, msg).fix(fix).into() };
+    if !["key:", "mouse:", "pad:", "axis:", "xr:", "window:"]
+        .iter()
+        .any(|p| input.starts_with(p))
+    {
+        return Err(refuse(
+            format!("action `{action}`: unknown input `{input}`"),
+            "inputs start with key:, mouse:, pad:, axis:, xr: or window:".into(),
+        ));
+    }
+    if let Some(rest) = input.strip_prefix("xr:") {
+        let ok = rest
+            .split_once('/')
+            .is_some_and(|(hand, name)| (hand == "left" || hand == "right") && XR_INPUTS.contains(&name));
+        if !ok {
+            return Err(refuse(
+                format!("action `{action}`: unknown headset input `{input}`"),
+                format!(
+                    "use xr:left/<input> or xr:right/<input> with <input> one of {}",
+                    XR_INPUTS.join(", ")
+                ),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Reads and checks an events file (script or recording).
@@ -311,6 +415,7 @@ impl Module for InputModule {
     fn register(&self, r: &mut Registry) {
         r.register_resource::<InputConfig>();
         r.register_resource::<ActionState>();
+        r.register_resource::<RebindRequest>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -414,27 +519,37 @@ fn apply_input(world: &mut World) {
         .and_then(|mut q| q.events.remove(&tick))
         .unwrap_or_default();
     let mut dev = world.remove_resource::<DeviceState>().unwrap_or_default();
+    let map = world.get_resource::<ActionMap>();
+    let mut answered = false;
     for e in &due {
         match (&e.input, &e.action) {
             (Some(i), _) => {
+                let was = dev.devices.get(i).copied().unwrap_or(0.0);
+                if was <= PRESSED
+                    && e.value > PRESSED
+                    && map.is_some_and(|m| timed_input(m, i))
+                    && let Some(start) = dev.pressed_at.insert(i.clone(), tick)
+                {
+                    dev.previous_press.insert(i.clone(), start);
+                }
                 dev.devices.insert(i.clone(), e.value);
             }
             (_, Some(a)) => {
+                answered |= a == REBIND_ACTION && e.value != 0.0;
                 dev.direct.insert(a.clone(), e.value);
             }
             _ => {}
         }
     }
     let mut values = BTreeMap::new();
-    if let Some(map) = world.get_resource::<ActionMap>() {
+    if let Some(map) = map {
         for (name, def) in &map.actions {
-            let sum: f32 = def
-                .bindings
-                .iter()
-                .map(|b| dev.devices.get(&b.input).copied().unwrap_or(0.0) * b.scale)
-                .sum();
+            let sum: f32 = def.bindings.iter().map(|b| binding_value(b, &dev, tick)).sum();
             values.insert(name.clone(), sum.clamp(-1.0, 1.0));
         }
+    }
+    if answered && let Some(mut request) = world.get_resource_mut::<RebindRequest>() {
+        request.action.clear();
     }
     for (a, v) in &dev.direct {
         values.insert(a.clone(), *v);
@@ -461,6 +576,45 @@ fn apply_input(world: &mut World) {
             .events
             .extend(changes);
     }
+}
+
+/// Whether a hold or double-tap binding reads `input`'s press times.
+fn timed_input(map: &ActionMap, input: &str) -> bool {
+    map.actions
+        .values()
+        .flat_map(|d| &d.bindings)
+        .any(|b| b.timed() && b.input == input)
+}
+
+/// One binding's contribution this tick: the device value times the scale, when its
+/// modifiers are held and its hold or double tap is met (decision 0511).
+fn binding_value(b: &Binding, dev: &DeviceState, tick: u64) -> f32 {
+    let value = dev.devices.get(&b.input).copied().unwrap_or(0.0);
+    if value == 0.0 {
+        return 0.0;
+    }
+    let held = |i: &String| dev.devices.get(i).copied().unwrap_or(0.0) > PRESSED;
+    if !b.modifiers.iter().all(held) {
+        return 0.0;
+    }
+    if b.timed() {
+        let Some(start) = dev.pressed_at.get(&b.input).copied().filter(|_| value > PRESSED) else {
+            return 0.0;
+        };
+        if b.hold_ticks > 0 && tick.saturating_sub(start) < u64::from(b.hold_ticks) {
+            return 0.0;
+        }
+        if b.double_tap_ticks > 0 {
+            let tapped = dev
+                .previous_press
+                .get(&b.input)
+                .is_some_and(|p| start.saturating_sub(*p) <= u64::from(b.double_tap_ticks));
+            if !tapped {
+                return 0.0;
+            }
+        }
+    }
+    value * b.scale
 }
 
 /// Reads an events file from disk.
@@ -535,6 +689,95 @@ mod tests {
             "t",
         );
         assert!(map.is_ok());
+    }
+
+    /// Runs the input stage over `presses` (tick, input, value) and returns `action`'s value
+    /// on each tick up to `ticks`.
+    fn values(map: &str, presses: &[(u64, &str, f32)], action: &str, ticks: u64) -> Vec<f32> {
+        let mut w = World::new();
+        w.insert_resource(parse_map(map, "t").unwrap());
+        w.insert_resource(ActionState::default());
+        w.insert_resource(SimClock { tick: 0 });
+        let events: Vec<InputEvent> = presses
+            .iter()
+            .map(|(tick, i, v)| InputEvent {
+                tick: *tick,
+                input: Some((*i).into()),
+                action: None,
+                value: *v,
+            })
+            .collect();
+        feed(&mut w, &events).unwrap();
+        (0..ticks)
+            .map(|t| {
+                w.resource_mut::<SimClock>().tick = t;
+                apply_input(&mut w);
+                w.resource::<ActionState>().value(action)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn modifiers_hold_and_double_tap_gate_a_binding() {
+        let ctrl_s = r#"{"format":"marionette.input-map","version":1,"actions":{"save":{"bindings":[
+            {"input":"key:KeyS","modifiers":["key:ControlLeft"]}]}}}"#;
+        let v = values(
+            ctrl_s,
+            &[
+                (1, "key:KeyS", 1.0),
+                (2, "key:ControlLeft", 1.0),
+                (3, "key:KeyS", 0.0),
+            ],
+            "save",
+            4,
+        );
+        assert_eq!(v, [0.0, 0.0, 1.0, 0.0]);
+        let hold = r#"{"format":"marionette.input-map","version":1,"actions":{"use":{"bindings":[
+            {"input":"key:KeyE","hold_ticks":3}]}}}"#;
+        let v = values(hold, &[(1, "key:KeyE", 1.0), (6, "key:KeyE", 0.0)], "use", 7);
+        assert_eq!(v, [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0]);
+        let tap = r#"{"format":"marionette.input-map","version":1,"actions":{"dash":{"bindings":[
+            {"input":"key:KeyW","double_tap_ticks":4}]}}}"#;
+        let quick = [
+            (1, "key:KeyW", 1.0),
+            (2, "key:KeyW", 0.0),
+            (4, "key:KeyW", 1.0),
+            (6, "key:KeyW", 0.0),
+        ];
+        assert_eq!(
+            values(tap, &quick, "dash", 7),
+            [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0]
+        );
+        let slow = [(1, "key:KeyW", 1.0), (2, "key:KeyW", 0.0), (8, "key:KeyW", 1.0)];
+        assert_eq!(values(tap, &slow, "dash", 9)[8], 0.0);
+        let both = r#"{"format":"marionette.input-map","version":1,"actions":{"x":{"bindings":[
+            {"input":"key:KeyW","double_tap_ticks":4,"hold_ticks":2}]}}}"#;
+        assert!(
+            map_error(both)
+                .message
+                .contains("both hold_ticks and double_tap_ticks")
+        );
+    }
+
+    #[test]
+    fn a_nonzero_rebind_answer_empties_the_request() {
+        let mut w = World::new();
+        w.insert_resource(ActionState::default());
+        w.insert_resource(SimClock { tick: 2 });
+        w.insert_resource(RebindRequest {
+            action: "jump".into(),
+            ..Default::default()
+        });
+        let answer = |tick, value| InputEvent {
+            tick,
+            input: None,
+            action: Some(REBIND_ACTION.into()),
+            value,
+        };
+        feed(&mut w, &[answer(2, rebind_result::BOUND), answer(3, 0.0)]).unwrap();
+        apply_input(&mut w);
+        assert!(w.resource::<RebindRequest>().action.is_empty());
+        assert_eq!(w.resource::<ActionState>().value(REBIND_ACTION), 1.0);
     }
 
     #[test]

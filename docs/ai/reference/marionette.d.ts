@@ -64,8 +64,15 @@ interface Entity {
   playOverlay(name: string, clip: string, options?: { weight?: number; mask?: string[]; additive?: boolean; fade?: number; speed?: number; looping?: boolean }): void;
   /** Fades overlay `name` out. */
   stopOverlay(name: string, options?: { fade?: number }): void;
-  /** Same as `engine.destroy(this, seconds)`. */
+  /** Same as `engine.destroy(this, seconds)`: takes the entity's children with it. */
   destroy(seconds?: number): void;
+  /** True when the entity's `Tags` list has `tag` (Unity `CompareTag`, Unreal `ActorHasTag`). */
+  hasTag(tag: string): boolean;
+  /** The entity this one follows through `ChildOf`, or null (Unity `transform.parent`). */
+  readonly parent: Entity | null;
+  /** The entities whose `ChildOf.parent` is this one, in id order (Unity `GetChild`,
+   *  `childCount`). Direct children only; walk `children` again for grandchildren. */
+  readonly children: Entity[];
   /** False while this entity or a parent (`ChildOf`) is switched off (Unity
    *  `activeInHierarchy`). An off entity gets no turn, body, sound, drawing or UI. */
   readonly active: boolean;
@@ -85,8 +92,8 @@ interface Message {
  *  this order each tick: `start` (first tick only), `onCollisionEnter`, `onCollisionExit`,
  *  `onTriggerEnter`, `onTriggerExit`, `onMessage` (once per waiting message, in the order
  *  sent), due timers, `update`. Entities run in id order.
- *  After every entity's turn, entities marked by `engine.destroy` get `onDestroy` (id
- *  order) and are removed. */
+ *  After every entity's turn, entities marked by `engine.destroy` and their children get
+ *  `onDestroy` (id order) and are removed. */
 interface ScriptHooks {
   /** Once, on the first tick this entity runs (Unity `Start`, Unreal `BeginPlay`). */
   start?(self: Entity): void;
@@ -137,6 +144,9 @@ declare const engine: {
   find(name: string): Entity | null;
   /** Every entity with the component, in id order. */
   query(name: keyof Components): Entity[];
+  /** Every entity whose `Tags` list has `tag`, in id order (Unity
+   *  `FindGameObjectsWithTag`). */
+  tagged(tag: string): Entity[];
   resource<K extends keyof Resources>(name: K): Resources[K] | undefined;
   /** Adds or replaces a resource, checked like the `resource_set` operation (so a game can
    *  change scene with `SceneChange`, lock the cursor or quit with `WindowControl`, or change
@@ -175,7 +185,9 @@ declare const engine: {
   /** Removes the entity at the end of this tick's script stage, after its `onDestroy`
    *  (Unity `Destroy(gameObject, seconds)`). With `seconds`, at the end of the script stage
    *  that many seconds later. Recorded as component `DestroyAt`, so it survives snapshots;
-   *  the earliest removal wins. Emits a `destroyed` event. */
+   *  the earliest removal wins. Emits a `destroyed` event. Its children (through
+   *  `ChildOf`, all levels) are removed with it, each after its own `onDestroy`, all in id
+   *  order in the same tick. */
   destroy(entity: Entity | number, seconds?: number): void;
   /** Calls `fn(self, arg)` once, `seconds` from now, rounded to whole ticks (at least the
    *  next tick); Unity `Invoke`, a coroutine's `WaitForSeconds`, Unreal `SetTimer`. Timers
@@ -1165,6 +1177,18 @@ type RayTracing = {
   sun_size_degrees: number;
 };
 
+/** A game asks the host to rebind an action (decision 0510). The host takes the next key, button or axis, writes the player's bindings file and answers with the direct action `input.rebind`; the input stage then empties `action`. With `reset`, the action's bindings (all actions when `action` is `*`) go back to the shipped map without waiting for a device. Headless runs without a host never answer. */
+type RebindRequest = {
+  /** The action to rebind; empty means no request. */
+  action: string;
+  /** Reset to the shipped bindings instead of taking a device input. */
+  reset: boolean;
+  /** Which binding of the action: an index into its list; past the end adds one. */
+  slot: number;
+  /** On a conflict inside the action set, give the other action this slot's old binding instead of refusing. */
+  swap: boolean;
+};
+
 /** A box where shiny surfaces reflect a picture of the scene taken from the entity's position instead of the environment alone: rooms, halls, a car park (decision 0092). The picture is taken when the probe first appears and again when it moves or changes; objects that move later are not in it (`RayTracing` reflections show those). Up to four probes; a point inside several uses the one with the lowest entity id. */
 type ReflectionProbe = {
   /** Half size of the box in meters along x, y and z, centered on the entity. Reflections are corrected for the box's walls, so match it to the room. */
@@ -1386,6 +1410,11 @@ type SpriteRegion = {
   width: number;
   x: number;
   y: number;
+};
+
+/** Labels on an entity, e.g. `["enemy", "flying"]`. Kept sorted and without repeats (the engine sorts a list it is given); an empty string is refused. Scripts find tagged entities with `engine.tagged(tag)` and test one with `entity.hasTag(tag)`; operations filter with `observe_query`'s `tag`. Use a component instead when the label carries data. */
+type Tags = {
+  tags: Array<string>;
 };
 
 /** Stores model textures block-compressed on the GPU (BC7, decision 0283): a quarter of the memory and bandwidth of plain RGBA8, at a small loss of detail (mean error about one level in 255 on photos and normal maps). Each texture is encoded once on first load and kept in a bounded per-user disk cache. GPUs without BC formats, and textures whose size is not a multiple of 4, stay uncompressed. Sprites, UI and fonts are never compressed. */
@@ -1745,6 +1774,7 @@ interface Components {
   SpotLight: SpotLight;
   Sprite: Sprite;
   SpriteRegion: SpriteRegion;
+  Tags: Tags;
   Transform: Transform;
   UiButton: UiButton;
   UiClip: UiClip;
@@ -1782,6 +1812,7 @@ interface Resources {
   PhysicsSettings: PhysicsSettings;
   PrefabSet: PrefabSet;
   RayTracing: RayTracing;
+  RebindRequest: RebindRequest;
   RenderScale: RenderScale;
   SaveFormat: SaveFormat;
   SceneChange: SceneChange;

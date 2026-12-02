@@ -64,6 +64,11 @@ pub(crate) fn play(engine: &Engine, game: &Packaged) -> ExitCode {
     }
     let data = data_dir(&game.name);
     let saves = data.as_ref().map(|d| d.join("saves").display().to_string());
+    let bindings = data.as_ref().map(|d| {
+        d.join(marionette_input::bindings::FILE_NAME)
+            .display()
+            .to_string()
+    });
     let crash = data.as_deref().and_then(|d| keeper(engine, game, d));
     let reporter = crash.as_ref().map(Crash::reporter);
     catch_panics();
@@ -82,6 +87,7 @@ pub(crate) fn play(engine: &Engine, game: &Packaged) -> ExitCode {
             mute: false,
             title: Some(&game.title),
             saves: saves.as_deref(),
+            bindings: bindings.as_deref(),
             crash,
             window: crate::render::WindowFlags {
                 present: "vsync".into(),
@@ -130,10 +136,11 @@ fn with_folder(message: &str, folder: Option<&Path>) -> String {
     }
 }
 
-/// The player's data folder for a game (decision 0076): `%APPDATA%\<game>` on Windows,
-/// `$XDG_DATA_HOME/<game>` (default `~/.local/share`) elsewhere. The game folder may be
-/// read-only (a Steam install), so nothing is written there.
-fn data_dir(name: &str) -> Option<PathBuf> {
+/// Where a packaged game keeps the player's files: `%APPDATA%\<game>` on Windows,
+/// `$XDG_DATA_HOME/<game>` (default `~/.local/share`) elsewhere. Saves go in `saves` below it
+/// (decision 0076), the player's bindings in `input-bindings.json` (decision 0510). The game
+/// folder may be read-only (a Steam install), so neither goes there.
+pub(crate) fn data_dir(name: &str) -> Option<PathBuf> {
     let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     let base = if cfg!(windows) {
         var("APPDATA")?

@@ -801,6 +801,16 @@ Rust type: `marionette_core::spatial::SpriteRegion`.
 | `x` | integer | yes |  |
 | `y` | integer | yes |  |
 
+### `Tags`
+
+Labels on an entity, e.g. `["enemy", "flying"]`. Kept sorted and without repeats (the engine sorts a list it is given); an empty string is refused. Scripts find tagged entities with `engine.tagged(tag)` and test one with `entity.hasTag(tag)`; operations filter with `observe_query`'s `tag`. Use a component instead when the label carries data.
+
+Rust type: `marionette_core::tags::Tags`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `tags` | array of string | yes |  |
+
 ### `Transform`
 
 Placement of an entity: translation, rotation, scale. If the entity also has a `Position` (moved by the simulation), `Position` is used as the translation.
@@ -1188,6 +1198,19 @@ Rust type: `marionette_core::spatial::RayTracing`.
 | `reflections` | boolean | yes | Ray-traced reflections of other objects on surfaces smoother than `max_roughness`. |
 | `shadows` | boolean | yes | Ray-traced shadows for every directional, point and spot light, replacing shadow maps. |
 | `sun_size_degrees` | number | yes | Size of the sun's disc in degrees for soft sun shadows (0 = hard; the real sun is 0.5). |
+
+### `RebindRequest`
+
+A game asks the host to rebind an action (decision 0510). The host takes the next key, button or axis, writes the player's bindings file and answers with the direct action `input.rebind`; the input stage then empties `action`. With `reset`, the action's bindings (all actions when `action` is `*`) go back to the shipped map without waiting for a device. Headless runs without a host never answer.
+
+Rust type: `marionette_input::RebindRequest`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes | The action to rebind; empty means no request. |
+| `reset` | boolean | yes | Reset to the shipped bindings instead of taking a device input. |
+| `slot` | integer | yes | Which binding of the action: an index into its list; past the end adds one. |
+| `swap` | boolean | yes | On a conflict inside the action set, give the other action this slot's old binding instead of refusing. |
 
 ### `RenderScale`
 

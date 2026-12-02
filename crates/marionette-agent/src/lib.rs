@@ -25,6 +25,7 @@ pub mod engine;
 #[cfg(feature = "generate")]
 pub mod generate;
 pub mod handoff;
+pub mod input_bind;
 #[cfg(feature = "jobs-ts")]
 pub mod jobs_ts;
 #[cfg(feature = "import")]
@@ -225,6 +226,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         #[cfg(feature = "editor")]
         editor::ops(),
         scenario::ops(),
+        input_bind::ops(),
         #[cfg(feature = "import")]
         library::ops(),
         perf::ops(),
