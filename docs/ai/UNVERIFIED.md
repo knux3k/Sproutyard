@@ -153,8 +153,8 @@ Read your area before building on it.
   (AI-4)
 - Starter (0150): made games have not been played by a person. (OWN-4)
 - The roadmap (decisions 0330, 0331): sizes and tiers are estimates. Fresh threads took
-  twenty-one packages on 2026-12-02 and none stopped on an open question. Which model tier
-  each thread ran on was not recorded, so the tiers are still unchecked.
+  more than twenty packages on 2026-12-02 and none stopped on an open question. Which model
+  tier each thread ran on was not recorded, so the tiers are still unchecked.
 
 ## Shipping, languages, docs (SHP, L10N, A11Y, DOC)
 

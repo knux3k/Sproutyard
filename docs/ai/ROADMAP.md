@@ -192,12 +192,13 @@ The owner's goal is to be the better choice for making games with AI. Measured b
 The gaps that stop a real game soonest, in order, after Wave 0: scripts cannot be checked
 before they run or play a sound (SCR-4, AUD-3); no pause or scene composition (CORE-1,
 CORE-5); screen text has real fonts but no layout, widgets or focus (UI-2 to UI-4); a
-shipped game has no settings, rebinding or crash report (SHP, INP); motion is not smoothed
+shipped game has no settings or crash report (SHP-1, SHP-2); motion is not smoothed
 between ticks, and lights, post effects and sky are thin (FRM, REN); animation has no
 graphs and was never tried on a real character (ANI); no tile maps, terrain or water
-(TWO, WLD); and on the agent side, no benchmark (AI-1). Wave 0 closed the others that stood
-here: resources and shared code in scripts, prefab files, inactive entities, platforms,
-steps and slopes, navigation on flat worlds, the mixer, quick orientation, room for skills.
+(TWO, WLD); and on the agent side, no benchmark (AI-1). Finished packages closed the others
+that stood here: resources and shared code in scripts, prefab files, inactive entities,
+platforms, steps and slopes, navigation on flat worlds, the mixer, rebinding, quick
+orientation, room for skills.
 
 ## Waves
 

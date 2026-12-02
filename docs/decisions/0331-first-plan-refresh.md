@@ -5,14 +5,15 @@ Date: 2026-12-02. Status: accepted. Focuses 1 (modularity), 2 (limited context).
 ## Context
 
 The roadmap (decision 0330) says to refresh the plan when most of a wave is done. Wave 0
-landed on the day the plan was written: twelve of its thirteen packages, and nine packages
-of Wave 1 with them, each built by a fresh thread from the one-sentence brief. No package
-stopped on an open question and none is blocked or dropped. What the day showed:
+landed on the day the plan was written: by 19:45 UTC twelve of its thirteen packages were
+on main, and ten packages of Wave 1 with them, each built by a fresh thread from the
+one-sentence brief. No package stopped on an open question and none is blocked or dropped.
+What the day showed:
 
 - Results were found through the status board alone. Nobody needed a copy in STATUS.md,
   STATE.md, the proofs files or UNVERIFIED.md, and the copy the plan asked the refresh to
   make would have been out of date within hours.
-- Six status lines carry a `pending` part, and the plan did not say who finishes one.
+- Seven status lines carry a `pending` part, and the plan did not say who finishes one.
 - The rule for splitting a package (`ID.2`) names a heading that the roadmap test does not
   read as a package, so its status line would fail the test.
 - Finished packages left the same things unchecked more than once, and found faults that
@@ -33,8 +34,8 @@ stopped on an open question and none is blocked or dropped. What the day showed:
 - **Pending parts** are finished like a package ("Take a package", step 10): a pull request
   titled `ID: <part>` once what the part waited for is on main, and then the part comes off
   the status line. Open today: AUD-2 pause (after CORE-1), NAV-1 solid tiles (after TWO-1),
-  AI-3 prefab copies (CORE-4 has landed; the status line now names the part), and the first
-  scheduled results of TLS-1 and TLS-13.
+  INP-1 pad glyphs (after AST-10), AI-3 prefab copies (CORE-4 has landed; the status line
+  now names the part), and the first scheduled results of TLS-1 and TLS-13.
 - **Splitting** a package gives the rest the next free ID of its area, not `ID.2`.
 - **Seven packages added**, each from a finished package's unchecked line or from a fault
   of the day: TLS-14 (the script typings are type-checked in the pull request gate), TLS-15
