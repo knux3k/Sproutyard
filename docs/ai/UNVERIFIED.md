@@ -8,8 +8,8 @@ Read your area before building on it.
   with a part it could not check. Remove or narrow a line in the change that checks it.
 - A roadmap package adds nothing here: its `Unchecked` line under its own package is its
   record (ROADMAP.md, "Take a package"), so parallel packages do not meet in this file.
-  List those with `grep -rh -A2 "^- Unchecked" docs/ai/roadmap/`; a plan refresh folds
-  them in.
+  List those with `grep -rh -A2 "^- Unchecked" docs/ai/roadmap/`; they stay there
+  (decision 0331).
 - Checks that need a person, a device, money or an account are grouped into sessions in
   [roadmap/owner.md](roadmap/owner.md); name the session at the end of the line.
 - "One desktop GPU" below is the single hardware GPU the project has run on (an RTX 2080).
@@ -152,8 +152,9 @@ Read your area before building on it.
   been worked on by several real agents, and claims are not checked against a remote.
   (AI-4)
 - Starter (0150): made games have not been played by a person. (OWN-4)
-- The roadmap (decision 0330): sizes and tiers are estimates. No fresh thread has taken a
-  package yet, so "Take a package" in ROADMAP.md is untested.
+- The roadmap (decisions 0330, 0331): sizes and tiers are estimates. Fresh threads took
+  more than twenty packages on 2026-12-02 and none stopped on an open question. Which model
+  tier each thread ran on was not recorded, so the tiers are still unchecked.
 
 ## Shipping, languages, docs (SHP, L10N, A11Y, DOC)
 

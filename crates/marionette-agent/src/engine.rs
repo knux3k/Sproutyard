@@ -1,6 +1,6 @@
 //! The engine as the agent runs it: core, the built-in modules (input, and those of the
 //! cargo features compiled in: physics, audio, script, animation, XR gameplay, job
-//! TypeScript, save, navigation, netplay) and the operation table, plus whatever a game adds.
+//! TypeScript, save, navigation, tile maps, netplay) and the operation table, plus whatever a game adds.
 //!
 //! A game adds its own Rust modules and operations without editing the engine (decision
 //! 0062):
@@ -70,6 +70,8 @@ impl EngineBuilder {
                 Part::Module(Box::new(marionette_save::SaveModule::default())),
                 #[cfg(feature = "nav")]
                 Part::Module(Box::new(marionette_nav::NavModule)),
+                #[cfg(feature = "tilemap")]
+                Part::Module(Box::new(marionette_tilemap::TileMapModule)),
                 #[cfg(feature = "netplay")]
                 Part::Module(Box::new(marionette_net::NetModule)),
             ],

@@ -1,7 +1,7 @@
 # Roadmap: world building in 3D and 2D (WLD, TWO)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers: WLD 0425 to 0439 (spare 0438, 0439); TWO 0440 to 0449
+your package only. Decision numbers: WLD 0425 to 0439 (spare 0439); TWO 0440 to 0449
 (spare 0447 to 0449).
 
 ## Area rules
@@ -188,9 +188,32 @@ worlds.
 exactly like the same level made of separate boxes (scenario test); runtime cell edits
 rebuild only the touched chunk.
 
+## WLD-8 Measure models by their bounds
+
+- Status (WLD-8): open
+- Tier: Sonnet. Size: S. Wave: 1.
+- Needs: WLD-6.
+- Decisions: 0438.
+- Touches: `crates/marionette-agent/src/blockout.rs`.
+
+**Why.** WLD-6 left it unchecked: `scene_measure` and the drop to the ground in
+`entity_align` treat an entity with a glTF model as a point. An agent that asks how large a
+model is, or sets one on the ground, gets a wrong answer for the entities it can see least
+(first plan refresh, decision 0331).
+
+**Build.** The bounds of a model entity are its meshes' bounds under its transform. Read
+them from what the importer already stores; load no pixels. `scene_measure` reports them,
+and the drop to the ground rests the bottom of the bounds on the surface. A skinned model
+uses its rest pose, and the answer says so.
+
+**Done when.** A model's measured box matches its known size within a millimetre; a model
+dropped on a ramp rests on it without sinking in; answers stay under 2 KB; no hash moves.
+
 ## TWO-1 Tile maps
 
-- Status (TWO-1): open
+- Status (TWO-1): done 2026-12-02, PR 145, level usable, one-way collision pending
+- Proof (TWO-1): `cargo test -p marionette-tilemap` (merging, 2D and 3D collision, an edit rebuilds one chunk, snapshot after edits); `--test tilemaps` in marionette-cli runs `examples/tile-keeper.test.json` (proof game 1 with one TileMap: same scripted win, 99 fewer sprites, hash and image pinned) and the operations; `engine_budgets` `tilemap_budgets` (256 x 256: load 17 ms, tick 0.24 ms, edit tick 1.1 ms); modes tile-keeper and tile-keeper-render. Cloud Linux, 4 cores, lavapipe.
+- Unchecked (TWO-1): GPU frame time on hardware; 2D navigation and script shape queries do not see tile boxes (core queries return entities only).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: WLD-7, NAV-1 (2D grid), AI-6 templates.
 - Decisions: 0440, 0441.

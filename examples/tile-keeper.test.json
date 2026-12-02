@@ -1,0 +1,20 @@
+{
+  "scene": "examples/tile-keeper.scene.json",
+  "seed": 1,
+  "ticks": 420,
+  "input": "examples/tile-keeper.inputs.json",
+  "assertions": [
+    { "event": { "kind": "lantern_lit", "at_least": 5, "at_most": 5 } },
+    { "event": { "kind": "gate_open" } },
+    { "event": { "kind": "won" } },
+    { "event": { "kind": "caught", "at_most": 0 } },
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "event": { "kind": "tilemap_error", "at_most": 0 } },
+    { "field": { "entity": 3, "path": "ScriptState.data.result", "op": "eq", "value": "won" } },
+    { "field": { "entity": 3, "path": "ScriptState.data.lives", "op": "eq", "value": 3 } },
+    { "count": { "with": ["Sprite"], "equals": 15 } },
+    { "count": { "with": ["TileMap"], "equals": 1 } },
+    { "state_hash": "5611fb5030bb5b8c8cc640c8f86a29cdbf8a6cc53dd22813555a7fdb1fbe03e8" }
+  ],
+  "image": { "reference": "examples/reference/tile-keeper.png", "camera": 1, "size": "480x270" }
+}

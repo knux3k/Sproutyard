@@ -561,6 +561,43 @@ impl QuadDrawHooks {
     }
 }
 
+/// Sprites a module draws from its own data instead of one entity each (tile maps, decision
+/// 0441): quads in world space that share one image, drawn in the sprite pass with the same
+/// blending and depth rules as [`Sprite`]. Batches and sprites draw in order of `layer`, then
+/// `order` (a scene id), sprites before batches on a tie; a batch whose `bounds` are outside
+/// every view is skipped. Built by a [`SpriteDrawHook`] at render time: not simulation state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpriteBatch {
+    /// Image name as for [`Sprite::image`].
+    pub image: String,
+    pub layer: i32,
+    /// Draw order inside a layer; normally the scene id of the entity that owns the batch.
+    pub order: u64,
+    /// World-space box around every vertex (minimum, maximum), for culling.
+    pub bounds: [[f32; 3]; 2],
+    /// Four corners per quad, counter-clockwise seen from the front, `uv` in 0..1 of the
+    /// image. Shared (`Arc`) so a module can keep built batches and hand them to every
+    /// frame without copying the vertices.
+    pub vertices: std::sync::Arc<[QuadVertex]>,
+}
+
+/// A function that adds sprite batches for the current world (decision 0441).
+pub type SpriteDrawHook = fn(&bevy_ecs::world::World, &QuadContext, &mut Vec<SpriteBatch>);
+
+/// Sprite batch hooks registered by modules in `Module::init`. Not simulation state.
+#[derive(bevy_ecs::prelude::Resource, Default, Clone)]
+pub struct SpriteDrawHooks(pub Vec<SpriteDrawHook>);
+
+impl SpriteDrawHooks {
+    /// Adds `hook` to the world's hooks (once).
+    pub fn add(world: &mut bevy_ecs::world::World, hook: SpriteDrawHook) {
+        let mut hooks = world.get_resource_or_insert_with(SpriteDrawHooks::default);
+        if !hooks.0.iter().any(|h| std::ptr::fn_addr_eq(*h, hook)) {
+            hooks.0.push(hook);
+        }
+    }
+}
+
 /// Animated node matrices of a `Model`: one model-space, column-major matrix per glTF node,
 /// plus morph target weights per node. Written by the animation module every tick and read
 /// by the renderer. Derived data: not saved in scenes and not part of the state hash (it
