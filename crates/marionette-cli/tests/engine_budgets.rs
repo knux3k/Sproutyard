@@ -192,6 +192,57 @@ fn script_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Decision 0470: a tick of 200 characters standing on 200 kinematic platforms
+/// (`CharacterOptions` with riding, steps and snapping on: one ground probe and one
+/// controller move each). Measured 1.31 ms on a 4-core cloud runner, 1.29 ms without options.
+const RIDERS_200_MS: f64 = 4.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn platform_rider_budgets() {
+    let d = dir().join("riders");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let scene = "scenes/riders.scene.json";
+    let place = |x: f32, y: f32, z: f32| {
+        json!({ "translation": { "x": x, "y": y, "z": z },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } })
+    };
+    let body = |lock: bool| json!({ "kind": "Kinematic", "linear_damping": 0, "angular_damping": 0, "gravity_scale": 1, "lock_rotations": lock });
+    let collider = |shape: Value| json!({ "shape": shape, "friction": 0.7, "restitution": 0, "density": 1, "sensor": false });
+    let mut ops = vec![
+        json!({ "op": "scene_create", "input": { "scene": scene, "template": "basic" } }),
+        json!({ "op": "resource_set", "input": { "scene": scene, "resource": "PhysicsSettings",
+            "value": { "mode": "Dim3", "gravity": { "x": 0, "y": -9.81, "z": 0 } } } }),
+    ];
+    for i in 0..200u32 {
+        let (x, z) = ((i % 20) as f32 * 5.0, (i / 20) as f32 * 5.0);
+        ops.push(json!({ "op": "entity_create", "input": { "scene": scene, "components": {
+            "Transform": place(x, 0.0, z), "RigidBody": body(false),
+            "Collider": collider(json!({ "Cuboid": { "half_extents": { "x": 2, "y": 0.25, "z": 2 } } })) } } }));
+        ops.push(json!({ "op": "entity_create", "input": { "scene": scene, "components": {
+            "Transform": place(x, 1.07, z), "RigidBody": body(true),
+            "Collider": collider(json!({ "Capsule": { "half_height": 0.5, "radius": 0.3 } })),
+            "CharacterController": { "speed": 4.0, "jump_speed": 5.0, "gravity": 9.81, "mass": 70.0,
+                "move_x": "", "move_forward": "", "jump": "" },
+            "CharacterInput": { "move_x": 0.0, "move_forward": 0.0, "jump": false },
+            "CharacterOptions": { "ride_platforms": true, "keep_platform_velocity": true, "step_height": 0.3,
+                "step_min_width": 0.2, "max_climb_slope": 45.0, "min_slide_slope": 50.0, "snap_distance": 0.2 } } } }));
+    }
+    call(&mut agent, "batch_run", json!({ "ops": ops }));
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": scene, "ticks": 300, "warmup": 60 }),
+    );
+    check(
+        "200 characters riding platforms",
+        r["avg_ms"].as_f64().unwrap(),
+        RIDERS_200_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Package NAV-1 (decision 0486): a tick of 1,000 navigation agents crossing a flat area of
 /// 256 × 256 cells round walls and pillars (measured 1.0 ms on 4 cloud cores), and the tick
 /// that bakes the area's 65,536 cells with box casts (measured 15 to 36 ms).

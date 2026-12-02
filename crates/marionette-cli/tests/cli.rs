@@ -87,6 +87,7 @@ fn every_example_is_valid_and_canonical() {
         "showcase",
         "sprites",
         "scripted",
+        "moving-platforms",
         "lighting",
         "looks",
         "game-shader",

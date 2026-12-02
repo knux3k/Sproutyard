@@ -1,6 +1,6 @@
 ---
 name: marionette-round-worlds
-description: Round planets (point gravity, characters whose up follows position, walking, jumping, jetpacks, swimming) and crowd pathfinding on planets, flat 3D levels and 2D maps. Use when a game has spherical worlds or agents that need paths.
+description: Round worlds (point gravity, characters whose up follows position, walk, jump, jetpack, swim) and crowd pathfinding on planets, flat 3D levels and 2D maps. Use when a game has round worlds or agents needing paths.
 ---
 
 # Round worlds, and navigation anywhere

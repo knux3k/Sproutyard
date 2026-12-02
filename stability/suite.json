@@ -23,6 +23,16 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "moving-platforms",
+      "description": "Characters riding a lift, a ferry, a turntable, a carousel and a platform that stops dead (all moved by a script), plus stairs and a ledge, random player input.",
+      "kind": "sim",
+      "scene": "examples/moving-platforms.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "planet-3d",
       "description": "Round world: point gravity, planet character with jetpack, falling crates, navigation agents and physics walkers, random player input.",
       "kind": "sim",

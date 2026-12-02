@@ -30,7 +30,9 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use grid::Grid;
 use marionette_core::builtin::{DEFAULT_DT, FixedStep, MoveIntent, SceneRef};
-use marionette_core::module::{BoxCaster, RayCaster, RayFilter, Stage};
+use marionette_core::module::{
+    OverlapQuery, PhysicsPlane, Pose, QueryFilter, QueryShape, RayCaster, RayFilter, ShapeCastQuery, Stage,
+};
 use marionette_core::scene::SceneId;
 use marionette_core::spatial::{Transform, Vec3};
 use marionette_core::vmath::*;
@@ -412,7 +414,7 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
         .iter(world)
         .map(|(id, s, t)| (id.0, Kind::Round(*s), t.copied().unwrap_or_default()))
         .collect();
-    let two_d = world.get_resource::<BoxCaster>().is_some_and(|b| b.two_d);
+    let two_d = world.get_resource::<PhysicsPlane>().is_some_and(|p| p.two_d);
     let mut areas: Vec<(u64, Kind, Transform)> = world
         .query::<(&SceneId, &NavArea, Option<&Transform>)>()
         .iter(world)
@@ -477,7 +479,7 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
             }
             Kind::Round(spec) if spec.sea_level > spec.radius => s.grid.base.fill(0),
             Kind::Round(_) => {}
-            Kind::Flat { .. } if world.contains_resource::<BoxCaster>() => s.pending = true,
+            Kind::Flat { .. } if world.contains_resource::<PhysicsPlane>() => s.pending = true,
             Kind::Flat { .. } => {
                 let all: Vec<u32> = (0..s.grid.cells() as u32).collect();
                 probe_flat(world, &mut s, &all);
@@ -567,7 +569,12 @@ fn probe_flat(world: &World, s: &mut Surface, cells: &[u32]) {
         return;
     };
     s.dirty = true;
-    let Some(caster) = world.get_resource::<BoxCaster>().copied() else {
+    let queries = (
+        world.get_resource::<PhysicsPlane>(),
+        world.get_resource::<ShapeCastQuery>().map(|q| q.0),
+        world.get_resource::<OverlapQuery>().map(|q| q.0),
+    );
+    let (Some(_), Some(cast), Some(overlap)) = queries else {
         for &c in cells {
             s.grid.height[c as usize] = 0.0;
             s.grid.base[c as usize] = 1;
@@ -578,9 +585,10 @@ fn probe_flat(world: &World, s: &mut Surface, cells: &[u32]) {
     let grid = &s.grid;
     let cell = grid.min_step;
     let (pos, rot, own_rot) = (s.pos, s.rot, s.own_rot);
-    let filter = RayFilter {
+    let filter = QueryFilter {
         exclude: None,
         skip_sensors: true,
+        layers: 0,
     };
     let top = area.size.y * 0.5;
     let hy = (cell * 0.05).min(0.05);
@@ -592,14 +600,28 @@ fn probe_flat(world: &World, s: &mut Surface, cells: &[u32]) {
                 let p = grid.centre[c as usize];
                 if two_d {
                     let half = cell * 0.49 + area.clearance;
-                    let at = add(pos, qrot(rot, p));
-                    let hit = (caster.cast)(world, at, own_rot, [half, half, 1.0], [0.0; 3], 0.0, filter);
-                    return (0.0, if hit.is_some() { 0 } else { 1 });
+                    let shape = QueryShape::Cuboid {
+                        half_extents: [half, half, 1.0],
+                    };
+                    let at = Pose {
+                        position: add(pos, qrot(rot, p)),
+                        rotation: own_rot,
+                    };
+                    let hit = overlap(world, shape, at, filter).is_ok_and(|v| !v.is_empty());
+                    return (0.0, if hit { 0 } else { 1 });
                 }
-                let start = add(pos, qrot(rot, [p[0], top - hy, p[2]]));
-                let half = [cell * 0.49, hy, cell * 0.49];
+                let start = Pose {
+                    position: add(pos, qrot(rot, [p[0], top - hy, p[2]])),
+                    rotation: rot,
+                };
+                let shape = QueryShape::Cuboid {
+                    half_extents: [cell * 0.49, hy, cell * 0.49],
+                };
                 let reach = (area.size.y - 2.0 * hy).max(0.0);
-                match (caster.cast)(world, start, rot, half, scale(up, -1.0), reach, filter) {
+                match cast(world, shape, start, scale(up, -1.0), reach, filter)
+                    .ok()
+                    .flatten()
+                {
                     None => (0.0, 1),
                     Some(h) if h.distance <= 0.0 => (top, 0),
                     Some(h) => (

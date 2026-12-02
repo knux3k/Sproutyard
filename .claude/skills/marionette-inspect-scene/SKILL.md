@@ -12,6 +12,10 @@ Both need the `editor` cargo feature (on by default).
 
 ## Steps
 
+0. Numbers first, each under 2 KB: `project_overview` (the folder), `scene_summary`
+   (counts, cameras, lights, scripts), `scene_find` (by `name` pattern, `component`, `script`
+   or `region`) and `observe_describe` (what the camera shows: rectangles, distance, share
+   hidden, screen texts, what lies just outside). Take a picture only for what they cannot say.
 1. Picture from the scene's camera, with an entity selected:
    `marionette op editor_view '{"scene": "scenes/main.scene.json", "select": 3}'`.
    The PNG goes to `.marionette/screenshots/<name>-editor.png` (the only place allowed in

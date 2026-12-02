@@ -97,21 +97,57 @@ pub struct RayCaster(pub RayFn);
 /// The signature of a [`RayCaster`]: world, origin, direction, maximum distance, filter.
 pub type RayFn = fn(&World, [f32; 3], [f32; 3], f32, RayFilter) -> Option<RayHit>;
 
-/// A box sweep offered by physics to modules that must not depend on it (navigation probes
-/// the ground of flat areas with it, decision 0485). The physics module inserts it in its
-/// `init` when the scene has physics; it is not simulation state. Only scene colliders count
-/// (game bodies are left out).
+/// A shape for a script's overlap or sweep query, in metres. The names are those of the
+/// `observe_overlap` and `observe_shape_cast` operations; capsules and cylinders lie along Y.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum QueryShape {
+    Ball { radius: f32 },
+    Cuboid { half_extents: [f32; 3] },
+    Capsule { half_height: f32, radius: f32 },
+    Cylinder { half_height: f32, radius: f32 },
+}
+
+/// Which colliders a shape query or a ray-all query sees (scene entities only).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct QueryFilter {
+    /// Skip this entity's collider (the asker itself).
+    pub exclude: Option<u64>,
+    pub skip_sensors: bool,
+    /// Only colliders on one of these layers (`CollisionLayers.member` bits); 0 = every layer.
+    pub layers: u32,
+}
+
+/// Where a shape sits: position and quaternion x, y, z, w.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Pose {
+    pub position: [f32; 3],
+    pub rotation: [f32; 4],
+}
+
+/// Entities overlapping a shape, ordered by id. Offered by physics, like [`RayCaster`].
 #[derive(Resource, Clone, Copy)]
-pub struct BoxCaster {
-    pub cast: BoxFn,
-    /// Physics runs in 2D (the XY plane).
+pub struct OverlapQuery(pub OverlapFn);
+pub type OverlapFn = fn(&World, QueryShape, Pose, QueryFilter) -> std::result::Result<Vec<u64>, String>;
+
+/// The first hit of a shape swept from a pose along a direction up to a distance.
+#[derive(Resource, Clone, Copy)]
+pub struct ShapeCastQuery(pub ShapeCastFn);
+pub type ShapeCastFn =
+    fn(&World, QueryShape, Pose, [f32; 3], f32, QueryFilter) -> std::result::Result<Option<RayHit>, String>;
+
+/// Present while the scene has physics, saying whether it runs in 2D (the XY plane). Set by
+/// the physics module in its `init`, for modules that must not depend on it: navigation lays a
+/// flat area in XY in 2D and probes it with [`ShapeCastQuery`] and [`OverlapQuery`] (decision
+/// 0486). Not simulation state.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PhysicsPlane {
     pub two_d: bool,
 }
 
-/// The signature of a [`BoxCaster`]: world, box centre, box rotation (quaternion x, y, z, w),
-/// half sizes, direction, maximum distance, filter. A maximum distance of 0 or less tests
-/// overlap only: any collider touching the box is a hit at distance 0.
-pub type BoxFn = fn(&World, [f32; 3], [f32; 4], [f32; 3], [f32; 3], f32, RayFilter) -> Option<RayHit>;
+/// Every collider along a ray, nearest first (ties by id).
+#[derive(Resource, Clone, Copy)]
+pub struct RayAllQuery(pub RayAllFn);
+pub type RayAllFn = fn(&World, [f32; 3], [f32; 3], f32, QueryFilter) -> Vec<RayHit>;
 
 /// Something that happened during a tick (a collision, a jump, a sound). Not simulation
 /// state: it is a record for observation and tests, and is not part of the state hash.

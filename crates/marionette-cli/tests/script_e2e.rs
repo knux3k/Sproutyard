@@ -278,3 +278,260 @@ fn spawned_crates_get_bodies_land_and_leave_physics_when_destroyed() {
     assert!(straight.is_string());
     assert_eq!(straight, again);
 }
+
+// Script API gaps (SCR-1): one test per call, each with a refused value.
+
+fn entity(id: u64, name: &str, comps: Value) -> Value {
+    json!({ "id": id, "name": name, "components": comps })
+}
+
+fn xform(x: f64, y: f64, z: f64) -> Value {
+    json!({ "translation": { "x": x, "y": y, "z": z }, "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+            "scale": { "x": 1, "y": 1, "z": 1 } })
+}
+
+fn block(half: f64) -> Value {
+    json!({ "shape": { "Cuboid": { "half_extents": { "x": half, "y": half, "z": half } } },
+            "friction": 0.5, "restitution": 0.0, "density": 1.0, "sensor": false })
+}
+
+/// A project with a floor, three static boxes (one on layer 2) and a probe entity running
+/// `script`, plus `extra` script files.
+fn probe_project(tag: &str, script: &str, extra: &[(&str, &str)]) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("marionette-script-api-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("probe.ts"), script).unwrap();
+    for (name, text) in extra {
+        std::fs::write(d.join(name), text).unwrap();
+    }
+    let mut scene = json!({
+        "format": "marionette.scene", "version": 1,
+        "resources": {
+            "FixedStep": { "dt": 0.016666668 },
+            "PhysicsSettings": { "gravity": { "x": 0.0, "y": 0.0, "z": 0.0 }, "mode": "Dim3" }
+        },
+        "entities": [
+            entity(3, "floor", json!({ "Transform": xform(0.0, 0.0, 0.0), "Collider": block(0.5) })),
+            entity(4, "box", json!({ "Transform": xform(0.0, 3.0, 0.0), "Collider": block(0.5),
+                                      "CollisionLayers": { "member": 2, "collides_with": 4294967295u32 } })),
+            entity(5, "far", json!({ "Transform": xform(0.0, 6.0, 0.0), "Collider": block(0.5) })),
+            entity(10, "probe", json!({ "Transform": xform(5.0, 0.0, 0.0), "Script": { "path": "probe.ts" } })),
+        ]
+    });
+    if extra.iter().any(|(n, _)| *n == "other.ts") {
+        let other = entity(11, "other", json!({ "Script": { "path": "other.ts" } }));
+        scene["entities"].as_array_mut().unwrap().push(other);
+    }
+    std::fs::write(
+        d.join("probe.scene.json"),
+        serde_json::to_string_pretty(&scene).unwrap(),
+    )
+    .unwrap();
+    d
+}
+
+/// Runs the probe's scene for `ticks`; returns the session and the `detail` of its `probe`
+/// events. Fails on any script error.
+fn probe_session(d: &Path, ticks: u64) -> (Agent, String, Vec<Value>) {
+    let mut a = Agent::new(d, false);
+    let s = call(
+        &mut a,
+        "session_start",
+        json!({ "scene": "probe.scene.json", "seed": 1, "ticks": ticks }),
+    );
+    let id = s["session"].as_str().unwrap().to_string();
+    let errors = call(
+        &mut a,
+        "observe_events",
+        json!({ "session": id, "kind": "script_error" }),
+    )["events"]
+        .clone();
+    assert_eq!(errors, json!([]), "script errors");
+    let out = call(
+        &mut a,
+        "observe_events",
+        json!({ "session": id, "kind": "probe", "limit": 1000 }),
+    )["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["detail"].clone())
+        .collect();
+    (a, id, out)
+}
+
+fn probe(tag: &str, script: &str, extra: &[(&str, &str)], ticks: u64) -> Vec<Value> {
+    probe_session(&probe_project(tag, script, extra), ticks).2
+}
+
+/// A script that runs `body` once, in its second tick (physics has stepped by then), and
+/// emits `out`. `refuse(k, f)` records the error code `f` throws under `out[k]`.
+fn once(body: &str) -> String {
+    format!(
+        "export function update(self: Entity): void {{\n  if (engine.tick !== 2) return;\n  const out: Record<string, any> = {{}};\n  const refuse = (k: string, f: () => void) => {{\n    try {{ f(); out[k] = \"allowed\"; }} catch (e) {{ out[k] = String((e as Error).message).split(\":\")[0]; }}\n  }};\n  {body}\n  engine.emit(\"probe\", out);\n}}\n"
+    )
+}
+
+#[test]
+fn set_resource_writes_validates_and_shows_in_the_same_tick() {
+    let r = probe(
+        "setres",
+        &once(
+            r#"engine.setResource("WindowControl", { lock_cursor: true, close: false });
+  out.after = engine.resource("WindowControl");
+  refuse("not_a_resource", () => engine.setResource("Transform" as any, {} as any));
+  refuse("wrong_field", () => engine.setResource("WindowControl", { lock_cursor: "yes" } as any));
+  refuse("unknown", () => engine.setResource("NoSuchThing" as any, {} as any));"#,
+        ),
+        &[],
+        4,
+    );
+    assert_eq!(
+        r[0],
+        json!({ "after": { "lock_cursor": true, "close": false },
+                "not_a_resource": "script.unknown_resource", "wrong_field": "script.bad_value",
+                "unknown": "script.unknown_resource" })
+    );
+}
+
+#[test]
+fn a_script_changes_scene_and_asks_the_window_to_close() {
+    let d = probe_project(
+        "scenechange",
+        &once(
+            r#"engine.setResource("WindowControl", { lock_cursor: false, close: true });
+  engine.setResource("SceneChange", { path: "next.scene.json" });"#,
+        ),
+        &[],
+    );
+    let next = json!({ "format": "marionette.scene", "version": 1, "resources": {},
+                       "entities": [entity(77, "arrived", json!({}))] });
+    std::fs::write(d.join("next.scene.json"), next.to_string()).unwrap();
+    let mut a = Agent::new(&d, false);
+    let s = call(
+        &mut a,
+        "session_start",
+        json!({ "scene": "probe.scene.json", "seed": 1, "ticks": 4 }),
+    );
+    let id = s["session"].as_str().unwrap();
+    let tree = call(&mut a, "observe_tree", json!({ "session": id, "limit": 50 }));
+    assert_eq!(tree["total"], 1, "the new scene replaced the old one: {tree}");
+    assert_eq!(tree["entities"][0]["id"], 77, "{tree}");
+}
+
+#[test]
+fn spawn_and_clone_hand_starting_state_to_start() {
+    let child = "export function start(self: Entity): void {\n  engine.emit(\"probe\", { name: self.name, hp: self.state.hp, tags: self.state.tags ?? null });\n}\nexport function update(self: Entity): void {}\n";
+    let r = probe(
+        "spawnstate",
+        &once(
+            r#"const e = engine.spawn({ Script: { path: "child.ts" } }, "kid", { hp: 7, tags: ["a"] });
+  engine.clone(e, {}, "kid2", { hp: 9 });
+  refuse("bad_component", () => engine.spawn({ Nope: {} } as any, "x", { a: 1 }));"#,
+        ),
+        &[("child.ts", child)],
+        5,
+    );
+    let kids: Vec<&Value> = r.iter().filter(|v| v.get("hp").is_some()).collect();
+    assert_eq!(kids.len(), 2, "{r:?}");
+    assert!(
+        kids.contains(&&json!({ "name": "kid", "hp": 7, "tags": ["a"] })),
+        "{r:?}"
+    );
+    assert!(
+        kids.contains(&&json!({ "name": "kid2", "hp": 9, "tags": null })),
+        "{r:?}"
+    );
+    assert!(
+        r.iter().any(|v| v["bad_component"] == "script.unknown_component"),
+        "{r:?}"
+    );
+}
+
+#[test]
+fn patch_merges_objects_and_replaces_everything_else() {
+    let r = probe(
+        "patch",
+        &once(
+            r#"self.patch("Transform", { translation: { y: 9 } });
+  out.t = self.get("Transform");
+  refuse("bad_field", () => self.patch("Transform", { translation: { y: "up" } } as any));
+  refuse("no_component", () => self.patch("Camera", {} as any));
+  out.after_refusal = self.get("Transform")!.translation.y;"#,
+        ),
+        &[],
+        4,
+    );
+    assert_eq!(r[0]["t"]["translation"], json!({ "x": 5, "y": 9, "z": 0 }));
+    assert_eq!(r[0]["t"]["scale"], json!({ "x": 1, "y": 1, "z": 1 }));
+    assert_eq!(r[0]["bad_field"], "script.bad_value");
+    assert_eq!(r[0]["no_component"], "script.no_component");
+    assert_eq!(r[0]["after_refusal"], 9);
+}
+
+#[test]
+fn another_entitys_state_reads_and_refuses_writes() {
+    let other = "export function start(self: Entity): void {\n  self.state.score = 3;\n  self.state.nested = { n: [1, 2] };\n}\nexport function update(self: Entity): void {}\n";
+    let r = probe(
+        "readstate",
+        &once(
+            r#"const o = engine.find("other")!;
+  out.score = o.state.score;
+  out.nested = o.state.nested;
+  refuse("write", () => { o.state.score = 4; });
+  refuse("write_nested", () => { o.state.nested.n.push(3); });
+  refuse("delete", () => { delete o.state.score; });
+  out.after = o.state.score;
+  self.state.mine = 1;
+  out.mine = self.state.mine;"#,
+        ),
+        &[("other.ts", other)],
+        4,
+    );
+    assert_eq!(r[0]["score"], 3);
+    assert_eq!(r[0]["nested"], json!({ "n": [1, 2] }));
+    for k in ["write", "write_nested", "delete"] {
+        assert_eq!(r[0][k], "script.read_only_state", "{k}: {:?}", r[0]);
+    }
+    assert_eq!(r[0]["after"], 3);
+    assert_eq!(r[0]["mine"], 1, "self.state stays writable");
+}
+
+#[test]
+fn overlap_shape_cast_and_ray_all_see_the_physics_world() {
+    let r = probe(
+        "queries",
+        &once(
+            r#"const ids = (l: { entity: Entity }[]) => l.map((h) => h.entity.id);
+  out.overlap = engine.overlap({ Ball: { radius: 0.6 } }, { x: 0, y: 3, z: 0 }).map((e) => e.id);
+  out.overlap_layer = engine.overlap({ Cuboid: { half_extents: [10, 10, 10] } }, { x: 0, y: 3, z: 0 }, { layers: 2 }).map((e) => e.id);
+  out.overlap_excl = engine.overlap({ Ball: { radius: 0.6 } }, { x: 0, y: 3, z: 0 }, { exclude: 4 }).map((e) => e.id);
+  out.cast = engine.shapeCast({ Ball: { radius: 0.2 } }, { x: 0, y: 10, z: 0 }, { x: 0, y: -1, z: 0 }, 20);
+  out.cast_id = out.cast.entity.id;
+  out.cast_none = engine.shapeCast({ Ball: { radius: 0.2 } }, { x: 50, y: 10, z: 0 }, { x: 0, y: -1, z: 0 }, 20);
+  const all = engine.raycastAll({ x: 0, y: 10, z: 0 }, { x: 0, y: -1, z: 0 }, 100);
+  out.all = ids(all);
+  out.all_sorted = all.every((h, i) => i === 0 || all[i - 1].distance <= h.distance);
+  out.all_short = ids(engine.raycastAll({ x: 0, y: 10, z: 0 }, { x: 0, y: -1, z: 0 }, 5));
+  refuse("shape", () => engine.overlap({ Blob: { radius: 1 } } as any, { x: 0, y: 0, z: 0 }));
+  refuse("size", () => engine.overlap({ Ball: { radius: -1 } }, { x: 0, y: 0, z: 0 }));
+  refuse("cast_nan", () => engine.shapeCast({ Ball: { radius: 1 } }, { x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, -1));
+  refuse("ray_nan", () => engine.raycastAll({ x: 0, y: NaN, z: 0 }, { x: 0, y: 1, z: 0 }, 5));"#,
+        ),
+        &[],
+        4,
+    );
+    let r = &r[0];
+    assert_eq!(r["overlap"], json!([4]));
+    assert_eq!(r["overlap_layer"], json!([4]), "only the box on layer 2");
+    assert_eq!(r["overlap_excl"], json!([]));
+    assert_eq!(r["cast_id"], 5, "the highest box is hit first from above");
+    assert_eq!(r["cast_none"], Value::Null);
+    assert_eq!(r["all"], json!([5, 4, 3]));
+    assert_eq!(r["all_sorted"], true);
+    assert_eq!(r["all_short"], json!([5]));
+    for k in ["shape", "size", "cast_nan", "ray_nan"] {
+        assert_eq!(r[k], "script.bad_value", "{k}: {r}");
+    }
+}
