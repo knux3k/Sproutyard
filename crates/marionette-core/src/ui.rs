@@ -219,6 +219,134 @@ impl ScreenUiScale {
     }
 }
 
+/// A player's own size for screen UI (decision 0522), on top of [`ScreenUiScale`]: every
+/// screen node, clip and text size is multiplied by `scale` as well, kept between
+/// [`UiPlayerScale::MIN`] and [`UiPlayerScale::MAX`] so text stays readable. Presentation only:
+/// the host fills it (a window's `--ui-scale`, later the game's settings), and it is never
+/// registered, saved or hashed, and no system reads it, so it never changes what a tick
+/// computes. Without it the scale is 1.
+#[derive(Resource, Debug, Clone, Copy, PartialEq)]
+pub struct UiPlayerScale {
+    pub scale: f32,
+}
+
+impl UiPlayerScale {
+    /// Smallest player scale: 16 px text stays 12 px.
+    pub const MIN: f32 = 0.75;
+    /// Largest player scale: twice the size (the usual 200 % of text-size settings).
+    pub const MAX: f32 = 2.0;
+
+    /// The scale in effect: 1 without the resource or for a value that is not a number,
+    /// otherwise the value kept between the limits.
+    pub fn effective(player: Option<&Self>) -> f32 {
+        match player {
+            Some(p) if p.scale.is_finite() => p.scale.clamp(Self::MIN, Self::MAX),
+            _ => 1.0,
+        }
+    }
+}
+
+/// Window pixels per layout pixel for screen UI on a `w` x `h` target: the factor of
+/// [`ScreenUiScale`] times the player's [`UiPlayerScale`]. Exactly 1 with neither resource, so
+/// such scenes draw and click as before. The renderer, the window's clicks and the
+/// `ui_layout` operation all use this one function.
+pub fn screen_factor(scale: Option<&ScreenUiScale>, player: Option<&UiPlayerScale>, w: f32, h: f32) -> f32 {
+    let k = ScreenUiScale::factor(scale, w, h);
+    match player {
+        Some(_) => k * UiPlayerScale::effective(player),
+        None => k,
+    }
+}
+
+/// Turns a screen node by `degrees` (positive is clockwise on screen) about `pivot`, a point
+/// given as a fraction of the node's size: (0.5, 0.5) is its centre, (0, 0) its top-left
+/// corner (decision 0523). Drawing and clicks both turn; the node's [`UiClip`] turns with it,
+/// since the clip is applied in the node's own unturned frame. Layout (anchor, offset, size)
+/// is unchanged, so neighbours do not move.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct UiRotate {
+    pub degrees: f32,
+    pub pivot: Vec2,
+}
+
+/// A turn about a point on the screen, worked out once per node from a [`UiRotate`] and the
+/// node's laid-out rectangle. Plain numbers so the renderer can apply it to every vertex.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Turn {
+    pub cx: f32,
+    pub cy: f32,
+    pub cos: f32,
+    pub sin: f32,
+}
+
+impl UiRotate {
+    /// The turn for a node laid out at `rect` (x, y, width, height); None when it does not turn
+    /// (zero or not a number), so unturned nodes take the exact old path.
+    pub fn turn(&self, rect: (f32, f32, f32, f32)) -> Option<Turn> {
+        let r = (self.degrees % 360.0).to_radians();
+        if !r.is_finite() || r == 0.0 {
+            return None;
+        }
+        let (x, y, w, h) = rect;
+        Some(Turn {
+            cx: x + self.pivot.x * w,
+            cy: y + self.pivot.y * h,
+            cos: r.cos(),
+            sin: r.sin(),
+        })
+    }
+}
+
+impl Turn {
+    /// Where point (`x`, `y`) of the unturned node lands on screen. Screen y points down, so
+    /// a positive angle turns clockwise as seen.
+    pub fn apply(&self, x: f32, y: f32) -> (f32, f32) {
+        let (dx, dy) = (x - self.cx, y - self.cy);
+        (
+            self.cx + dx * self.cos - dy * self.sin,
+            self.cy + dx * self.sin + dy * self.cos,
+        )
+    }
+
+    /// The point of the unturned node that lands on screen point (`x`, `y`).
+    pub fn undo(&self, x: f32, y: f32) -> (f32, f32) {
+        let (dx, dy) = (x - self.cx, y - self.cy);
+        (
+            self.cx + dx * self.cos + dy * self.sin,
+            self.cy - dx * self.sin + dy * self.cos,
+        )
+    }
+
+    /// The four corners of `rect` turned, clockwise from the top-left one.
+    pub fn corners(&self, rect: (f32, f32, f32, f32)) -> [(f32, f32); 4] {
+        let (x, y, w, h) = rect;
+        [
+            self.apply(x, y),
+            self.apply(x + w, y),
+            self.apply(x + w, y + h),
+            self.apply(x, y + h),
+        ]
+    }
+}
+
+/// [`hit`] for a node that may be turned: the point is turned back into the node's own frame
+/// first, where its rectangle and clip are tested.
+pub fn hit_turned(
+    node: &UiNode,
+    clip: Option<&UiClip>,
+    rotate: Option<&UiRotate>,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+) -> bool {
+    let (x, y) = match rotate.and_then(|r| r.turn(layout(node, w, h))) {
+        Some(t) => t.undo(x, y),
+        None => (x, y),
+    };
+    hit(node, clip, x, y, w, h)
+}
+
 /// Screen rectangle of `node` on a `w` x `h` window when the UI is drawn `k` window pixels per
 /// layout pixel ([`ScreenUiScale::factor`]): laid out on the `w / k` x `h / k` screen, then
 /// scaled up.
@@ -390,6 +518,59 @@ mod tests {
         );
         let c = clip(10.0, 20.0, 30.0, 40.0);
         assert_eq!(c.rect_scaled(1600.0, 1200.0, 2.0), (20.0, 40.0, 60.0, 80.0));
+    }
+
+    #[test]
+    fn the_player_scale_multiplies_and_stays_within_its_limits() {
+        let s = ScreenUiScale {
+            reference: Vec2 { x: 800.0, y: 600.0 },
+            mode: UiScaleMode::Expand,
+            match_height: 0.0,
+        };
+        let p = |scale| UiPlayerScale { scale };
+        // Neither resource: exactly 1; no player: exactly the scene's factor.
+        assert_eq!(screen_factor(None, None, 1600.0, 1200.0), 1.0);
+        assert_eq!(screen_factor(Some(&s), None, 1600.0, 1200.0), 2.0);
+        assert_eq!(screen_factor(Some(&s), Some(&p(1.5)), 1600.0, 1200.0), 3.0);
+        assert_eq!(screen_factor(None, Some(&p(1.25)), 1600.0, 1200.0), 1.25);
+        assert_eq!(
+            screen_factor(None, Some(&p(0.1)), 800.0, 600.0),
+            UiPlayerScale::MIN
+        );
+        assert_eq!(
+            screen_factor(None, Some(&p(9.0)), 800.0, 600.0),
+            UiPlayerScale::MAX
+        );
+        assert_eq!(screen_factor(None, Some(&p(f32::NAN)), 800.0, 600.0), 1.0);
+    }
+
+    #[test]
+    fn a_turned_node_is_hit_where_it_is_drawn() {
+        // A 100 x 20 bar turned a quarter about its centre (50, 10) stands 20 x 100.
+        let node = UiNode {
+            anchor: Anchor::TopLeft,
+            offset: Vec2 { x: 0.0, y: 0.0 },
+            size: Vec2 { x: 100.0, y: 20.0 },
+            layer: 0,
+        };
+        let r = UiRotate {
+            degrees: 90.0,
+            pivot: Vec2 { x: 0.5, y: 0.5 },
+        };
+        assert!(hit(&node, None, 90.0, 10.0, 800.0, 600.0));
+        assert!(!hit_turned(&node, None, Some(&r), 90.0, 10.0, 800.0, 600.0));
+        assert!(hit_turned(&node, None, Some(&r), 50.0, 50.0, 800.0, 600.0));
+        assert!(hit_turned(&node, None, Some(&r), 50.0, -30.0, 800.0, 600.0));
+        // Clockwise: the bar's right end goes down.
+        let t = r.turn(layout(&node, 800.0, 600.0)).unwrap();
+        let (x, y) = t.apply(100.0, 10.0);
+        assert!((x - 50.0).abs() < 1e-4 && (y - 60.0).abs() < 1e-4, "{x} {y}");
+        let (ux, uy) = t.undo(x, y);
+        assert!((ux - 100.0).abs() < 1e-4 && (uy - 10.0).abs() < 1e-4);
+        // No turn: the old path.
+        let none = UiRotate { degrees: 0.0, ..r };
+        assert!(none.turn((0.0, 0.0, 1.0, 1.0)).is_none());
+        assert!(hit_turned(&node, None, Some(&none), 90.0, 10.0, 800.0, 600.0));
     }
 
     #[test]
