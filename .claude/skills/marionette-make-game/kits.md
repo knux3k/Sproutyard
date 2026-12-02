@@ -1,0 +1,47 @@
+# Kits: gameplay parts that are ready to use
+
+A kit is tested gameplay (health and damage, pickups and keys, ...) that a game adds with one
+call instead of writing it. The files become the game's own; change them freely.
+
+1. See what exists: `kit_list` (name, version, purpose, the version this project added).
+2. Read one: `kit_info` with `name`, or after adding, `scenes/kits/<name>/kit.json`: purpose,
+   parameters with defaults, messages in and out, events, what it needs, one example, cost.
+3. Add it: `kit_add` with `name`. It writes scripts and prefabs to `scenes/kits/<name>/`, a
+   test scene `scenes/kit-<name>.scene.json` and scenario tests `tests/kit-<name>*.test.json`,
+   and records file hashes in `marionette.json`. Run `test_run`: the kit's tests must pass.
+4. Use it in a scene under `scenes/`:
+   - Ready parts: `prefab_instantiate` with `file` `kits/<name>/<part>.prefab.json` and `at`.
+   - Parameters: the starting state in the copy's `ScriptInit`, as JSON text, e.g.
+     `component_set` `ScriptInit` `{"data": "{\"health\":{\"max\":5}}"}`. Fields left out keep
+     their defaults. Do not put them in `ScriptState`: that marks the script as started and
+     `start` never runs.
+   - Your own script (an entity has one `Script`): import the kit's library and pass messages
+     to it first:
+
+     ```ts
+     import * as health from "../kits/health/health";
+     export function start(self: Entity) { health.init(self); }
+     export function onMessage(self: Entity, m: Message) {
+       if (health.onMessage(self, m)) return;
+       if (m.kind === "died") engine.emit("game_over");
+     }
+     ```
+   - Who a part acts on is a tag (`player` by default): give the player `Tags`
+     `{"tags": ["player"]}`.
+5. Kits talk through messages (`damage`, `pickup`, `take`, `died`) and record events
+   (`health.died`, `pickup.taken`, `lock.opened`): assert them in tests with `event`.
+
+## Updating and checking
+
+- `kit_status`: each file `untouched`, `edited` or `missing`.
+- `kit_add` again updates: untouched files are replaced, a missing file comes back, an
+  edited file is kept and the kit's newer version written beside it as `<file>.kit-new`.
+  Merge it by hand, then delete it.
+
+## Traps
+
+- A scene outside `scenes/` cannot use the prefab copies as they are: their script paths
+  start at `scenes/`.
+- `kit.no_project`: the folder has no `marionette.json`; make the project first.
+- The kit's events and messages are listed in its `kit.json`; do not read its scripts to
+  find them.

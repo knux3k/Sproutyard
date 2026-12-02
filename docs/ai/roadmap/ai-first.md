@@ -144,7 +144,15 @@ describes the flow.
 
 ## AI-5 Kits: gameplay parts that are ready to use
 
-- Status (AI-5): open
+- Status (AI-5): done 2026-12-02, PR 159, level usable
+- Proof (AI-5): `cargo test -p marionette-cli --test kits` (compiled-in lists match `kits/`,
+  `kit.json` under 1.5 KB, `kit_list` under 2 KB, a new project adds both kits by operation
+  and passes their three scenario tests with images, an edit survives `kit_add` again, a
+  deleted file comes back, the pickups count survives save and load);
+  `cargo test -p marionette-agent --lib kits` (a newer file goes beside an edit). Cloud Linux
+  container, lavapipe.
+- Unchecked (AI-5): Windows (CI only); the maze and platformer templates do not use kits
+  yet (AI-6); 2D sprite versions of the prefabs.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: CORE-4, SCR-1, SCR-2. Unlocks: UI-6 and every kit in [kits.md](kits.md).
 - Decisions: 0661, 0662.

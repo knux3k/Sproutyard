@@ -1,0 +1,16 @@
+{
+  "scene": "scenes/kit-pickups.scene.json",
+  "seed": 1,
+  "ticks": 120,
+  "assertions": [
+    { "event": { "kind": "pickup.taken", "at_least": 3, "at_most": 3 } },
+    { "event": { "kind": "lock.opened", "entity": 10, "tick": 63 } },
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "field": { "entity": 20, "path": "ScriptState.data.inventory.items.coin", "op": "eq", "value": 2 } },
+    { "field": { "entity": 20, "path": "Transform.translation.y", "op": "lt", "value": -1.5 } },
+    { "field": { "entity": 10, "path": "Inactive", "op": "exists" } },
+    { "field": { "entity": 14, "path": "UiText.text", "op": "eq", "value": "Coins 2" } },
+    { "state_hash": "3a75caac9d120c9e1e467649f44bda97d2db22ace86cffcf0773b7bd9fd69154" }
+  ],
+  "image": { "reference": "tests/kit-pickups.png", "camera": 1, "size": "320x180" }
+}

@@ -579,6 +579,8 @@ error jobts.trap
 error jobts.type
 error jobts.unknown_name
 error jobts.unsupported
+error kit.no_project
+error kit.unknown
 error library.bad_record
 error library.inside_engine
 error library.inside_project
@@ -1191,6 +1193,28 @@ op jobs_types in.out?: string | null
 op jobs_types out.bytes: integer
 op jobs_types out.path: string
 op jobs_types: mutating
+op kit_add in.name: string
+op kit_add in.path?: string | null
+op kit_add out.kept: array of Kept
+op kit_add out.name: string
+op kit_add out.next: string
+op kit_add out.unchanged: array of string
+op kit_add out.version: integer
+op kit_add out.written: array of string
+op kit_add: mutating
+op kit_info in.name: string
+op kit_info in.path?: string | null
+op kit_info out.files: array of string
+op kit_info out.kit: any
+op kit_info out.name: string
+op kit_info: read-only
+op kit_list in.path?: string | null
+op kit_list out.kits: array of KitRow
+op kit_list: read-only
+op kit_status in.name?: string | null
+op kit_status in.path?: string | null
+op kit_status out.kits: array of KitStatus
+op kit_status: read-only
 op library_get in.id: string
 op library_get in.library?: string | null
 op library_get out.engine_ready: boolean

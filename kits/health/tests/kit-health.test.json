@@ -1,0 +1,14 @@
+{
+  "scene": "scenes/kit-health.scene.json",
+  "seed": 1,
+  "ticks": 100,
+  "assertions": [
+    { "event": { "kind": "health.hurt", "entity": 20, "at_least": 3, "at_most": 3 } },
+    { "event": { "kind": "health.hurt", "tick": 65 } },
+    { "event": { "kind": "health.died", "entity": 20, "tick": 95 } },
+    { "event": { "kind": "destroyed", "entity": 21, "tick": 96 } },
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "count": { "with": ["RigidBody"], "equals": 0 } },
+    { "state_hash": "34904d1064c989508e7f81adc39cb60a7c29ffee58d2cb1836a2053f0a6490eb" }
+  ]
+}

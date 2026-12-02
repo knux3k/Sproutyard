@@ -34,13 +34,19 @@ shape. Two kits come from other pages: menus (UI-6) and the locomotion graph (AN
 ## Kits
 
 ### KIT-1 Health, damage and death
-- Status (KIT-1): open
+- Status (KIT-1): done 2026-12-02, PR 159, level usable
+- Proof (KIT-1): `kits/health/tests/kit-health.test.json`: a box on a hazard is hit at ticks
+  35, 65 and 95 and dies at tick 95, hash pinned; `kit-health-bar.test.json`: bar at a third,
+  reference image; stability mode `kit-health`; 100 users 1.4 ms p50 a tick (`kit.json`).
 - Size: S. Wave: 1. Built by the AI-5 thread as part of AI-5; not taken alone.
 Hit points, damage with a short safe time after a hit, healing, a death event and an
 optional health bar. Done when: a hazard kills a test character at a pinned tick.
 
 ### KIT-2 Pickups, inventory and keys
-- Status (KIT-2): open
+- Status (KIT-2): done 2026-12-02, PR 159, level usable
+- Proof (KIT-2): `kits/pickups/tests/kit-pickups.test.json`: two coins and a key taken, the
+  key opens a locked door at tick 63, HUD `Coins 2`, reference image, hash pinned; save at tick
+  70 and load keep the count and the hash (`--test kits`); stability mode `kit-pickups`.
 - Size: S. Wave: 1. Built by the AI-5 thread as part of AI-5; not taken alone.
 Things to collect, a counted inventory in script state, items that unlock something, a HUD
 count. Done when: collect, save, load and the count is the same.

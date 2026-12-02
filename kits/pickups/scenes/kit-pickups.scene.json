@@ -1,0 +1,514 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.75,
+            "g": 0.5,
+            "r": 0.35
+          },
+          "projection": {
+            "Perspective": {
+              "far": 200.0,
+              "fov_y_degrees": 50.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.8,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.5,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.95,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.4,
+            "y": -1.0,
+            "z": -0.5
+          },
+          "illuminance": 1.1
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.45,
+            "g": 0.42,
+            "r": 0.4
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 4.0,
+            "y": 1.0,
+            "z": 4.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": -2.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "floor"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.15,
+            "g": 0.32,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/pickups/locked_door.prefab.json",
+          "root": 10
+        },
+        "Script": {
+          "path": "kits/pickups/lock.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"lock\":{\"item\":\"key\",\"count\":1,\"consume\":true,\"tag\":\"player\"}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 0.5,
+            "z": 3.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.25,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "door"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": true,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.78,
+            "r": 1.0
+          },
+          "metallic": 0.9,
+          "roughness": 0.3
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/pickups/coin.prefab.json",
+          "root": 11
+        },
+        "Script": {
+          "path": "kits/pickups/pickup.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"pickup\":{\"item\":\"coin\",\"count\":1,\"tag\":\"player\"}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.45,
+            "y": 0.45,
+            "z": 0.45
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 4.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 11,
+      "name": "coin"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": true,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.9,
+            "r": 0.3
+          },
+          "metallic": 0.6,
+          "roughness": 0.3
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/pickups/key.prefab.json",
+          "root": 13
+        },
+        "Script": {
+          "path": "kits/pickups/pickup.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"pickup\":{\"item\":\"key\",\"count\":1,\"tag\":\"player\"}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.3,
+            "y": 0.5,
+            "z": 0.15
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 2.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 13,
+      "name": "key"
+    },
+    {
+      "components": {
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/pickups/hud.prefab.json",
+          "root": 14
+        },
+        "Script": {
+          "path": "kits/pickups/hud.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"hud\":{\"item\":\"coin\",\"tag\":\"player\",\"label\":\"Coins\"}}"
+        },
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 12.0,
+            "y": 10.0
+          },
+          "size": {
+            "x": 240.0,
+            "y": 16.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.9,
+            "r": 1.0
+          },
+          "size": 16.0,
+          "text": "Coins 0"
+        }
+      },
+      "id": 14,
+      "name": "hud"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.95,
+            "g": 0.6,
+            "r": 0.3
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.0,
+          "lock_rotations": true
+        },
+        "Script": {
+          "path": "kits/pickups/collector.ts"
+        },
+        "Tags": {
+          "tags": [
+            "player"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.6,
+            "y": 0.6,
+            "z": 0.6
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 6.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 20,
+      "name": "player"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": true,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.78,
+            "r": 1.0
+          },
+          "metallic": 0.9,
+          "roughness": 0.3
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/pickups/coin.prefab.json",
+          "root": 21
+        },
+        "Script": {
+          "path": "kits/pickups/pickup.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"pickup\":{\"item\":\"coin\",\"count\":1,\"tag\":\"player\"}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.45,
+            "y": 0.45,
+            "z": 0.45
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 3.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 21,
+      "name": "coin-2"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 1.0,
+        "g": 0.7,
+        "r": 0.6
+      },
+      "intensity": 0.35
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    }
+  },
+  "version": 1
+}

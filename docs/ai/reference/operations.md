@@ -125,6 +125,10 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `prefab_status` | no | Prefab copies in a scene file, paged: file, root, entity count, owned components and state (current, stale, missing_file, bad_file). |
 | `prefab_sync` | yes | Brings copies in a scene file up to date with their prefab files: rewrites every component a copy does not own, adds entities the file gained and removes those it lost. All copies, or only `root`, or only copies of `file`. |
 | `prefab_apply` | yes | Writes one copy (by `root`) back to its prefab file, so the file matches the copy, and clears that copy's overrides. Other copies of the file become stale until prefab_sync. |
+| `kit_list` | no | Kits (tested gameplay parts: health, pickups, ...): name, version, purpose, version added here. |
+| `kit_info` | no | One kit's kit.json and the files kit_add writes. |
+| `kit_add` | yes | Copy a kit into the project (`scenes/kits/<name>/`, a test scene, tests) and record file hashes in marionette.json. Again: updates untouched files; an edit stays and the new file goes beside it (`.kit-new`). |
+| `kit_status` | no | Added kits: versions, each file untouched, edited or missing. |
 | `package_targets` | no | List package targets (windows-x64, linux-x64, steamdeck, steam-frame) and whether this machine can build each; with `game`, also the files a package of it would hold. |
 | `package_build` | yes | Package a game: build its binary for each target (release, glibc 2.31 floor on Linux), copy its runtime files, licenses and a game.package.json, then write <out>/<game>-<target>/ and a zip. The binary plays the entry scene when started with no arguments. Takes minutes. |
 | `game_interview` | no | Step one of making a game from an idea: returns the questions to ask the person (genre, view, setting, player, pickups, enemy, goal, art style, difficulty, length, title, anything else), each with choices or examples and the guess used if unanswered. Ask the person the open ones, call again with `answers` to see the guesses follow, then pass the same `answers` to game_brief or game_make. Writes nothing. |
@@ -3220,6 +3224,88 @@ Output:
 | `file` | string | yes |  |
 | `other_copies_stale` | integer | yes | Other copies of the file in this scene that now differ from it. |
 | `scene` | string | yes |  |
+
+## `kit_list`
+
+Kits (tested gameplay parts: health, pickups, ...): name, version, purpose, version added here.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `path` | string \| null |  | Project folder relative to the root (default: the root). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `kits` | array of KitRow | yes |  |
+
+## `kit_info`
+
+One kit's kit.json and the files kit_add writes.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `name` | string | yes |  |
+| `path` | string \| null |  | Project folder relative to the root (default: the root). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `files` | array of string | yes | Paths kit_add writes, relative to the project folder. |
+| `kit` | any | yes |  |
+| `name` | string | yes |  |
+
+## `kit_add`
+
+Copy a kit into the project (`scenes/kits/<name>/`, a test scene, tests) and record file hashes in marionette.json. Again: updates untouched files; an edit stays and the new file goes beside it (`.kit-new`).
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `name` | string | yes |  |
+| `path` | string \| null |  | Project folder relative to the root (default: the root). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `kept` | array of Kept | yes | Edited files left alone, with the kit's version written beside them. |
+| `name` | string | yes |  |
+| `next` | string | yes | Next step for the agent. |
+| `unchanged` | array of string | yes | Files already the same as the kit's. |
+| `version` | integer | yes |  |
+| `written` | array of string | yes | Files written (new, or untouched since the last add). |
+
+## `kit_status`
+
+Added kits: versions, each file untouched, edited or missing.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `name` | string \| null |  | One kit (default: every kit added). |
+| `path` | string \| null |  | Project folder relative to the root (default: the root). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `kits` | array of KitStatus | yes |  |
 
 ## `package_targets`
 

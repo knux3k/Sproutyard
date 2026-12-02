@@ -1,0 +1,11 @@
+{
+  "scene": "scenes/kit-health.scene.json",
+  "seed": 1,
+  "ticks": 70,
+  "assertions": [
+    { "field": { "entity": 20, "path": "ScriptState.data.health.hp", "op": "eq", "value": 1 } },
+    { "field": { "entity": 21, "path": "ChildOf.scale.x", "op": "lt", "value": 0.34 } },
+    { "field": { "entity": 21, "path": "ChildOf.scale.x", "op": "gt", "value": 0.33 } }
+  ],
+  "image": { "reference": "tests/kit-health-bar.png", "camera": 1, "size": "320x180" }
+}
