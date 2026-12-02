@@ -16,6 +16,7 @@ cargo run -q -p marionette-cli -- run examples/drift.scene.json --headless --tic
 
 The last line must print the drift hash in `CLAUDE.md`. If operations, components or CLI
 flags changed: `cargo run -q -p marionette-cli -- docs`, and commit `docs/ai/reference/`.
+Once per clone, check messages as you commit: `git config core.hooksPath scripts/git-hooks`.
 
 ## Records
 
