@@ -81,7 +81,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `MeshCollider` | `Collider { shape: TriMesh } (or ConvexHull when convex)` | ready |  |
 | `MeshFilter` | `Model` | ready |  |
 | `MeshRenderer` | `Model + Material` | ready | Model.asset is a glTF file (import FBX models through library_import first). |
-| `NavMeshAgent` |  | gap | No navigation mesh; move with Follow or script steering. |
+| `NavMeshAgent` | `NavAgent` | ready | surface = the entity with a NavArea (flat level or 2D map; the baked NavMesh becomes ground probed from colliders) or NavSurface (planet); destination -> goal, stoppingDistance -> arrive_distance, isStopped -> active false; read NavAgentState. |
 | `ParticleSystem` |  | gap |  |
 | `PlayerInput` | `an action map file (*.actions.json)` | ready |  |
 | `RectTransform` | `UiNode` | ready | anchor + offset (pixels, +y down) + size. |
@@ -241,7 +241,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `NativeQueue` | `VecDeque<T>` | rewrite |  |
 | `NativeReference` | `a plain field of the resource` | rewrite |  |
 | `NativeSlice` | `&[T] / &mut [T]` | rewrite |  |
-| `NavMeshAgent.SetDestination` |  | gap |  |
+| `NavMeshAgent.SetDestination` | `const a = self.get("NavAgent"); a.goal = {...}; self.set("NavAgent", a)` | script | A new goal plans a new route; NavAgentState.status says Arrived or Unreachable. |
 | `NoAlias` |  | ready | Not needed: Rust release builds are optimized ahead of time; read-only is `&[T]`, written is `&mut [T]`. |
 | `Physics.OverlapSphere` |  | gap | Use a sensor Collider and onTriggerEnter/Exit. |
 | `Physics.Raycast` | `engine.raycast(origin, direction, maxDistance, exclude)` | script | Returns the first hit or null; sensors are skipped. |

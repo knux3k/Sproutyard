@@ -97,6 +97,22 @@ pub struct RayCaster(pub RayFn);
 /// The signature of a [`RayCaster`]: world, origin, direction, maximum distance, filter.
 pub type RayFn = fn(&World, [f32; 3], [f32; 3], f32, RayFilter) -> Option<RayHit>;
 
+/// A box sweep offered by physics to modules that must not depend on it (navigation probes
+/// the ground of flat areas with it, decision 0485). The physics module inserts it in its
+/// `init` when the scene has physics; it is not simulation state. Only scene colliders count
+/// (game bodies are left out).
+#[derive(Resource, Clone, Copy)]
+pub struct BoxCaster {
+    pub cast: BoxFn,
+    /// Physics runs in 2D (the XY plane).
+    pub two_d: bool,
+}
+
+/// The signature of a [`BoxCaster`]: world, box centre, box rotation (quaternion x, y, z, w),
+/// half sizes, direction, maximum distance, filter. A maximum distance of 0 or less tests
+/// overlap only: any collider touching the box is a hit at distance 0.
+pub type BoxFn = fn(&World, [f32; 3], [f32; 4], [f32; 3], [f32; 3], f32, RayFilter) -> Option<RayHit>;
+
 /// Something that happened during a tick (a collision, a jump, a sound). Not simulation
 /// state: it is a record for observation and tests, and is not part of the state hash.
 #[derive(Debug, Clone, PartialEq, Serialize)]

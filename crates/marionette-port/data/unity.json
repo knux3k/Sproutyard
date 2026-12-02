@@ -414,9 +414,9 @@
     },
     {
       "name": "NavMeshAgent",
-      "marionette": "",
-      "status": "gap",
-      "note": "No navigation mesh; move with Follow or script steering."
+      "marionette": "NavAgent",
+      "status": "ready",
+      "note": "surface = the entity with a NavArea (flat level or 2D map; the baked NavMesh becomes ground probed from colliders) or NavSurface (planet); destination -> goal, stoppingDistance -> arrive_distance, isStopped -> active false; read NavAgentState."
     },
     {
       "name": "LineRenderer",
@@ -1447,8 +1447,9 @@
     },
     {
       "pattern": "NavMeshAgent.SetDestination",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "const a = self.get(\"NavAgent\"); a.goal = {...}; self.set(\"NavAgent\", a)",
+      "status": "script",
+      "note": "A new goal plans a new route; NavAgentState.status says Arrived or Unreachable."
     },
     {
       "pattern": "Vector3",

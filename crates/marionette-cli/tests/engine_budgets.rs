@@ -192,6 +192,46 @@ fn script_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package NAV-1 (decision 0486): a tick of 1,000 navigation agents crossing a flat area of
+/// 256 × 256 cells round walls and pillars (measured 1.0 ms on 4 cloud cores), and the tick
+/// that bakes the area's 65,536 cells with box casts (measured 15 to 36 ms).
+const NAV_FLAT_CROWD_MS: f64 = 3.0;
+const NAV_FLAT_BAKE_MS: f64 = 120.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn navigation_budgets() {
+    let d = dir().join("nav");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let scene = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/nav-flat-crowd.scene.json"
+    ));
+    let scene = scene.to_string_lossy();
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": scene, "ticks": 600, "warmup": 60 }),
+    );
+    check(
+        "1,000 agents on a 256 by 256 cell flat area",
+        r["avg_ms"].as_f64().unwrap(),
+        NAV_FLAT_CROWD_MS,
+    );
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": scene, "ticks": 1, "warmup": 0 }),
+    );
+    check(
+        "baking a 256 by 256 cell flat area",
+        r["max_ms"].as_f64().unwrap(),
+        NAV_FLAT_BAKE_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Decision 0272: a tick of 10,000 children in chains of four under moving parents (measured
 /// 1.3 ms).
 const CHILDREN_10K_MS: f64 = 3.0;

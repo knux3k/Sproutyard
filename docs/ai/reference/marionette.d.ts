@@ -818,7 +818,7 @@ type Music = {
   volume: number;
 };
 
-/** An agent that walks to `goal` over a `NavSurface`. */
+/** An agent that walks to `goal` over a `NavSurface` or a `NavArea`. */
 type NavAgent = {
   /** m/s². */
   acceleration: number;
@@ -833,13 +833,13 @@ type NavAgent = {
     y: number;
     z: number;
   };
-  /** `Direct` only: height of the entity's origin above the ground. */
+  /** `Direct` only: height of the entity's origin above the ground (unused in 2D, where agents keep their z and rotation). */
   height: number;
   /** Body radius for avoidance, in metres. */
   radius: number;
   /** Top speed in m/s. */
   speed: number;
-  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  /** The entity with the `NavSurface` or `NavArea`. */
   surface: number;
 };
 
@@ -856,10 +856,28 @@ type NavAgentState = {
   };
 };
 
+/** A walkable flat area (decision 0485): a rectangle of square cells placed by the entity's `Transform`. In 3D it lies in the entity's XZ plane, centred on it, and each cell's ground comes from a downward box cast against colliders (no hit: ground at the entity's height); in 2D physics it lies in the XY plane and cells touched by a collider are blocked. One ground height per cell: no bridges or floors over walkable ground, and an overhang (a table top) counts as ground. Agents, obstacles, `rebake`, `nav_path` and `nav_agents` take this entity like a `NavSurface`. */
+type NavArea = {
+  /** Cell edge in metres (a 256 × 256 cell area is 65,536 cells). */
+  cell: number;
+  /** Metres kept free round walls, ledges, colliders (2D) and obstacles (agent body clearance). */
+  clearance: number;
+  /** Steepest walkable ground as rise over run (1 = 45°). 3D only. */
+  max_grade: number;
+  /** Metres, centred on the entity. 3D: width (x), height of the box searched for ground (y, half above and half below the entity), depth (z). 2D: width (x) and height (y). */
+  size: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Highest ground step between neighbouring cells that agents walk up or down. Cells next to a higher step (walls, ledges) are blocked. 3D only. */
+  step_height: number;
+};
+
 /** Blocks the surface cells within `radius` (plus the surface's clearance) of this entity's `Transform` translation, while the entity exists. */
 type NavObstacle = {
   radius: number;
-  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  /** The entity with the `NavSurface` or `NavArea`. */
   surface: number;
 };
 
@@ -1507,6 +1525,7 @@ interface Components {
   Music: Music;
   NavAgent: NavAgent;
   NavAgentState: NavAgentState;
+  NavArea: NavArea;
   NavObstacle: NavObstacle;
   NavSurface: NavSurface;
   ParticleEmitter: ParticleEmitter;
