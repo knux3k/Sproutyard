@@ -801,6 +801,16 @@ Rust type: `marionette_core::spatial::SpriteRegion`.
 | `x` | integer | yes |  |
 | `y` | integer | yes |  |
 
+### `Tags`
+
+Labels on an entity, e.g. `["enemy", "flying"]`. Kept sorted and without repeats (the engine sorts a list it is given); an empty string is refused. Scripts find tagged entities with `engine.tagged(tag)` and test one with `entity.hasTag(tag)`; operations filter with `observe_query`'s `tag`. Use a component instead when the label carries data.
+
+Rust type: `marionette_core::tags::Tags`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `tags` | array of string | yes |  |
+
 ### `Transform`
 
 Placement of an entity: translation, rotation, scale. If the entity also has a `Position` (moved by the simulation), `Position` is used as the translation.

@@ -32,6 +32,7 @@ pub mod shots;
 pub mod sim;
 pub mod spatial;
 pub mod state_diff;
+pub mod tags;
 pub mod tokens;
 pub mod ui;
 pub mod vmath;
