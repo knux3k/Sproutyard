@@ -21,7 +21,7 @@ proof games, examples, tests) is updated in the same pull request and gets no pr
 | Operation names, inputs, outputs, read-only or mutating | [operations](reference/operations.md), `marionette ops` | stable | Add an optional input field or an output field freely; anything else is a new operation. |
 | Error codes (`pub mod codes`, `Diagnostic::error`) | the crates' `codes` modules | stable | A new code for a new meaning; an existing code never changes meaning (RULES.md rule 11). |
 | CLI subcommands and flags | [CLI](reference/cli.md) | stable | Add a subcommand or an optional flag freely. |
-| Script API (`engine`, `Entity`, hooks) and the job prelude | [marionette.d.ts](reference/marionette.d.ts), [jobs.d.ts](reference/jobs.d.ts) | stable | Add a member freely; a changed signature needs a migration line. |
+| Script API (`engine`, `Entity`, hooks) and the job prelude | [marionette.d.ts](reference/marionette.d.ts), [jobs.d.ts](reference/jobs.d.ts) | stable | Add a member or an optional trailing parameter freely; any other signature change needs a migration line. |
 | Save files (header, format number) | `crates/marionette-save/src/format.rs` | stable | A save written by an older engine loads; a game's own save versions migrate (SaveFormat). |
 | Package settings (`marionette.json` `package`) | `crates/marionette-package/src/lib.rs` | stable | Add a key freely; a renamed key is read under both names for one release. |
 | Rust API of the crates (`EngineBuilder`, `op`, types) | the crate roots | experimental | Not in the surface file until DOC-3 names what is public. |
