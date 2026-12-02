@@ -185,26 +185,32 @@ skill updated.
 
 - Status (UI-2): open
 - Tier: Opus. Size: M. Wave: 1.
-- Needs: none (better after UI-1).
+- Needs: decision 0322 on main (pull request 120, outside the roadmap). Better after UI-1.
 - Decisions: 0522, 0523.
 - Touches: `crates/marionette-core/src/ui.rs` (`layout`, `hit`), UI extraction, the window's
   click test, a new agent operation.
 
 **Why.** `UiNode` is placed in screen pixels. A layout made at one window size is tiny on a
-large screen and cut off on a small one.
+large screen and cut off on a small one. Scaling from a reference size was being added
+outside the roadmap when this was written: resource `ScreenUiScale { reference, mode,
+match_height }`, decision 0322, pull request 120. This package builds on it and adds no
+second scale resource. If that pull request is dropped, building the resource is this
+package's first step again.
 
 **Build.**
-1. Resource `UiScale { reference, fit, min, max }`: node offsets, sizes and text sizes are in
-   reference pixels, scaled at draw and at hit test (fit by height, width, the smaller or
-   the larger). A player's own UI scale multiplies it (presentation only).
+1. A player's own UI scale that multiplies the factor of `ScreenUiScale`, with a lower and
+   an upper limit so text stays readable. It is presentation: never in the state hash,
+   filled by the host (SHP-1 stores it).
 2. New optional component `UiRotate { degrees, pivot }`.
 3. Operation `ui_layout`: for a scene or session and a list of window sizes, the resolved
    rectangle of every node (paged), plus warnings: text that overflows its node, a node
-   outside the window, two buttons that overlap.
+   outside the window, two buttons that overlap. It lays out with the public helpers of
+   decision 0322, so it reports what the renderer draws.
 
 **Done when.** One example UI gives the same relative layout in reference images at three
-window sizes; clicks hit the scaled rectangles; `ui_layout` reports a planted overflow and
-overlap; scenes without `UiScale` are unchanged.
+window sizes, with and without a player's scale; clicks hit the scaled and rotated
+rectangles; `ui_layout` reports a planted overflow and overlap; scenes without
+`ScreenUiScale` are unchanged.
 
 ## UI-3 Panels and widgets on the screen
 
