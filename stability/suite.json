@@ -23,6 +23,16 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "moving-platforms",
+      "description": "Characters riding a lift, a ferry, a turntable, a carousel and a platform that stops dead (all moved by a script), plus stairs and a ledge, random player input.",
+      "kind": "sim",
+      "scene": "examples/moving-platforms.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "planet-3d",
       "description": "Round world: point gravity, planet character with jetpack, falling crates, navigation agents and physics walkers, random player input.",
       "kind": "sim",
@@ -143,6 +153,15 @@
       "description": "Textured glTF materials (decision 0280): mipmapped normal and metal-rough textures, a cut-out fence with cut-out shadows, a see-through glass pane.",
       "kind": "render",
       "scene": "examples/materials.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-3d-primitives",
+      "description": "Built-in cylinder, cone and capsule meshes (decision 0425) sized by scale and by capsule radius and half height.",
+      "kind": "render",
+      "scene": "examples/primitives.scene.json",
       "fast_ticks": 120,
       "long_ticks": 54000,
       "frame_budget_ms": 11.1

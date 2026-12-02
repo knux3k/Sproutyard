@@ -1,6 +1,6 @@
 ---
 name: marionette-synth-audio
-description: Make sound in code and check it without speakers, with synth voices, filters, envelopes, streamed music and offline render to numbers or WAV. Use when a game needs synthesised or streamed audio, or audio must be verified.
+description: Make sound in code and check it without speakers - synth voices, filters, envelopes, streamed music, offline render to numbers or WAV. Use when a game needs synthesised or streamed audio, or audio must be verified.
 ---
 
 # Procedural and streamed audio

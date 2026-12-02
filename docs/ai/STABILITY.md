@@ -78,9 +78,32 @@ then gives the first run's state hash (test
 | --- | --- | --- |
 | `cargo test` (`crates/marionette-cli/tests/stability.rs`) | fast, every mode | not checked (debug) |
 | CI job `stability` in `.github/workflows/ci.yml`, Linux and Windows | fast | checked, `MARIONETTE_BUDGET_SCALE=2` |
-| `.github/workflows/stability-soak.yml`, nightly and on demand | long, 3 seeds, first seed = run number | checked, scale 2 |
+| `.github/workflows/stability-soak.yml`, nightly and on demand | long, 3 seeds, first seed = run number, 6 shards per system, 50 minutes to start runs | checked, scale 2 |
 
-Reports are kept as workflow artifacts (`stability-fast-*`, `stability-long-*`).
+Reports are kept as workflow artifacts (`stability-fast-*`, `stability-long-<system>-<shard>`).
+
+## Shards, time limit and rotation (decision 0630)
+
+The nightly soak is too long for one job, so it is cut up:
+
+```bash
+# Shard 2 of 6, no new run after 50 minutes, start the list 17 modes further on
+cargo run --release -q -p marionette-cli -- stability --long --shard 2/6 --time-limit-min 50 --rotate 17
+# Join the shard reports found below a folder: summary table, issue text, exit 1 if red
+cargo run --release -q -p marionette-cli -- stability-join --in reports --expect 12 --summary s.md --issue i.md
+```
+
+- `--shard k/n`: modes in suite order, every n-th from the k-th. All n shards cover each mode once.
+- `--time-limit-min`: no run starts after it. What did not start is `skipped` (each with its
+  reproduce command) and the report says `complete: false`. That is not a failure.
+- `--rotate N`: the shard's list starts N modes further on (wrapping). The nightly job passes
+  its run number, so with m modes in a shard every mode runs long at least once in m nights.
+- `report.json` is rewritten after every run, `finished: false` until the last. A cancelled job's
+  upload still holds every finished run; the join job reads `finished: false` as a red night.
+- The join job is red for a failed run, a shard that did not finish, an unreadable or missing
+  report. It opens or updates one issue labelled `nightly` with the failing modes and their
+  reproduce commands. Dispatch the workflow with `plant_fault` to test the alarm: shard 1 gets a
+  panic, the run turns red, the issue text is printed and no issue is made.
 
 ## Fixing a failure (for an agent)
 

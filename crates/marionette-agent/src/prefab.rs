@@ -72,9 +72,10 @@ pub(crate) fn ops() -> Vec<Op> {
 #[serde(deny_unknown_fields)]
 struct InstantiateInput {
     /// Library id of an imported prefab (see `library_list` with kind `prefab`). Exactly one of
-    /// `prefab` and `file`.
+    /// `prefab` and `file` (an empty `prefab` counts as not given; the field stays a string so
+    /// older calls keep their shape).
     #[serde(default)]
-    prefab: Option<String>,
+    prefab: String,
     /// A project prefab file, relative to the scene's folder (as in `PrefabLink.prefab`).
     #[serde(default)]
     file: Option<String>,
@@ -161,9 +162,9 @@ fn rewrite(v: &mut Value, dir: &str, ids: &mut BTreeSet<String>) -> Result<(), E
 }
 
 fn instantiate(agent: &mut Agent, input: InstantiateInput) -> Result<InstantiateOutput, Errors> {
-    let prefab = match (&input.prefab, &input.file) {
-        (Some(p), None) => p.clone(),
-        (None, Some(_)) => return instantiate_file(agent, input),
+    let prefab = match (input.prefab.is_empty(), &input.file) {
+        (false, None) => input.prefab.clone(),
+        (true, Some(_)) => return instantiate_file(agent, input),
         _ => {
             return Err(bad(
                 "prefab_instantiate needs exactly one of `prefab` and `file`".into(),

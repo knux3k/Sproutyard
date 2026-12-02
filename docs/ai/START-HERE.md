@@ -32,6 +32,7 @@ table below is for everything else.
 | Task | Read |
 | --- | --- |
 | Pick or do planned work | [ROADMAP.md](ROADMAP.md), "Take a package", then one page under `docs/ai/roadmap/` |
+| Rename, remove or reshape a scene field, component, operation, flag, script call or error code | [COMPATIBILITY.md](COMPATIBILITY.md) and [MIGRATIONS.md](MIGRATIONS.md) |
 | What is unchecked in an area | your area in [UNVERIFIED.md](UNVERIFIED.md), and the `Unchecked` lines in its roadmap page |
 | The first plan's workstreams (history) | [WORKSTREAMS.md](WORKSTREAMS.md) |
 | Change engine code | [CODE-RULES.md](CODE-RULES.md), the crate map and the relevant section of [ARCHITECTURE.md](ARCHITECTURE.md) |
@@ -57,7 +58,8 @@ table below is for everything else.
 Generated reference in `docs/ai/reference/` (large; search it, do not read it whole):
 [operations](reference/operations.md), [components](reference/components.md),
 [CLI](reference/cli.md), [porting map](reference/porting-map.md), [jobs.d.ts](reference/jobs.d.ts),
-[marionette.d.ts](reference/marionette.d.ts). To use one operation, pick it from the summary
+[marionette.d.ts](reference/marionette.d.ts), [surface](reference/surface.txt) (every promised
+name, decision 0695). To use one operation, pick it from the summary
 table at the top of operations.md (or `marionette ops`), then search for `` ## `<name>` ``.
 
 `docs/DESIGN.md` is the product definition (brief, plan lines 1 to 10, principles).
