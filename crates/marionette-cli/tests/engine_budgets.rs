@@ -337,6 +337,141 @@ fn navigation_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package TWO-1 (decision 0440): one 256 by 256 cell tile map (a border, pillars and
+/// seeded walls; 64 chunks) with 300 balls bouncing in 2D physics against its merged boxes.
+/// Budgets: loading and building the map's batches and boxes, a tick, a tick that also sets
+/// one cell (one chunk's quads and boxes rebuilt), and extracting a frame (the map's batches
+/// handed to the renderer). Measured on 4 cloud cores: load 17 ms, tick 0.24 ms, edit tick
+/// 1.1 ms, extraction 0.03 ms.
+const TILEMAP_LOAD_MS: f64 = 50.0;
+const TILEMAP_TICK_MS: f64 = 1.0;
+const TILEMAP_EDIT_TICK_MS: f64 = 2.5;
+const TILEMAP_EXTRACT_MS: f64 = 0.2;
+
+fn tilemap_scene(edit: bool) -> String {
+    const N: usize = 256;
+    let mut seed: u32 = 12345;
+    let mut rand = move || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        seed >> 8
+    };
+    let rows: Vec<String> = (0..N)
+        .map(|y| {
+            (0..N)
+                .map(|x| {
+                    let edge = x == 0 || y == 0 || x == N - 1 || y == N - 1;
+                    let pillar = x % 8 == 0 && y % 8 == 0;
+                    if edge || pillar || rand() % 100 < 12 {
+                        '#'
+                    } else {
+                        '.'
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    let place = |x: f32, y: f32| {
+        json!({ "translation": { "x": x, "y": y, "z": 0 },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } })
+    };
+    let mut entities = vec![json!({ "id": 1, "name": "map", "components": {
+        "Transform": place(0.0, 0.0),
+        "TileMap": { "tileset": "builtin:atlas", "tile_size": { "width": 32, "height": 32 },
+            "cell_size": { "x": 1, "y": 1 }, "depth": 0, "color": { "r": 1, "g": 1, "b": 1, "a": 1 },
+            "palette": [{ "symbol": "#", "tile": 4, "solid": true, "one_way": false, "flip_x": false, "flip_y": false }],
+            "layers": [{ "rows": rows, "layer": 0 }] } } })];
+    let mut placed = 0;
+    let mut id = 10;
+    for y in (4..N - 4).step_by(11) {
+        for x in (3..N - 3).step_by(9) {
+            if placed == 300 || rows[y].as_bytes()[x] == b'#' {
+                continue;
+            }
+            let (vx, vy) = ((rand() % 9) as f32 - 4.0, (rand() % 9) as f32 - 4.0);
+            entities.push(json!({ "id": id, "components": {
+                "Transform": place(x as f32 + 0.5, -(y as f32) - 0.5),
+                "RigidBody": { "kind": "Dynamic", "linear_damping": 0, "angular_damping": 0, "gravity_scale": 0, "lock_rotations": true },
+                "Collider": { "shape": { "Ball": { "radius": 0.3 } }, "friction": 0, "restitution": 1, "density": 1, "sensor": false },
+                "Velocity": { "x": vx, "y": vy, "z": 0 } } }));
+            placed += 1;
+            id += 1;
+        }
+    }
+    assert_eq!(placed, 300);
+    if edit {
+        entities
+            .push(json!({ "id": 2, "name": "editor", "components": { "Script": { "path": "editor.ts" } } }));
+    }
+    json!({ "format": "marionette.scene", "version": 1,
+        "resources": { "FixedStep": { "dt": 1.0 / 60.0 },
+            "PhysicsSettings": { "mode": "Dim2", "gravity": { "x": 0, "y": 0, "z": 0 } } },
+        "entities": entities })
+    .to_string()
+}
+
+/// Toggles one interior cell per tick, walking over the whole map.
+const TILE_EDITOR: &str = r##"export function update(self: Entity): void {
+  const t = engine.tick;
+  const x = 1 + ((t * 7) % 254);
+  const y = 1 + ((t * 13) % 254);
+  engine.setTile(1, x, y, engine.tile(1, x, y) === "#" ? "." : "#");
+}
+"##;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn tilemap_budgets() {
+    let d = dir().join("tilemap");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("map.scene.json"), tilemap_scene(false)).unwrap();
+    std::fs::write(d.join("edit.scene.json"), tilemap_scene(true)).unwrap();
+    std::fs::write(d.join("editor.ts"), TILE_EDITOR).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": "map.scene.json", "ticks": 300, "warmup": 60 }),
+    );
+    check(
+        "loading a 256 by 256 tile map (batches and boxes)",
+        r["load_ms"].as_f64().unwrap(),
+        TILEMAP_LOAD_MS,
+    );
+    check(
+        "a tick of 300 balls in a 256 by 256 tile map",
+        r["avg_ms"].as_f64().unwrap(),
+        TILEMAP_TICK_MS,
+    );
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": "edit.scene.json", "ticks": 300, "warmup": 60 }),
+    );
+    check(
+        "the same tick with one cell set by a script",
+        r["avg_ms"].as_f64().unwrap(),
+        TILEMAP_EDIT_TICK_MS,
+    );
+    let engine = marionette_agent::engine::Engine::standard();
+    let sim = engine
+        .load_text(&tilemap_scene(false), None, 1, &d)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let started = Instant::now();
+    let mut batches = 0;
+    for _ in 0..100 {
+        batches = marionette_render::extract::extract(&sim.world)
+            .sprite_batches
+            .len();
+    }
+    assert_eq!(batches, 64);
+    check(
+        "extracting a frame of a 256 by 256 tile map",
+        started.elapsed().as_secs_f64() * 1000.0 / 100.0,
+        TILEMAP_EXTRACT_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Decision 0272: a tick of 10,000 children in chains of four under moving parents (measured
 /// 1.3 ms).
 const CHILDREN_10K_MS: f64 = 3.0;
