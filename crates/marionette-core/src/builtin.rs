@@ -129,6 +129,9 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<ui::UiNode>();
     registry.register_component::<ui::UiRect>();
     registry.register_component::<ui::UiText>();
+    // Real fonts for screen text (decision 0521).
+    registry.register_component::<ui::UiTextStyle>();
+    registry.register_resource::<ui::UiFontDefault>();
     registry.register_component::<ui::UiImage>();
     registry.register_component::<ui::UiButton>();
     registry.register_component::<ui::UiClip>();
