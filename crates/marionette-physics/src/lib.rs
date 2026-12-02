@@ -129,6 +129,8 @@ impl Module for PhysicsModule {
         r.register_component::<Collider>();
         r.register_component::<AngularVelocity>();
         r.register_component::<CharacterController>();
+        r.register_component::<CharacterOptions>();
+        r.register_component::<CharacterGround>();
         r.register_component::<CharacterState>();
         r.register_component::<CharacterInput>();
         r.register_component::<CharacterPlaced>();
