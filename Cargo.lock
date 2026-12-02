@@ -2577,6 +2577,7 @@ dependencies = [
  "bevy_ecs",
  "bevy_reflect",
  "marionette-core",
+ "marionette-host",
  "schemars",
  "serde",
  "serde_json",

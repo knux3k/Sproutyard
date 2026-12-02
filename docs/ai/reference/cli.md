@@ -153,6 +153,9 @@ Options:
       --saves <SAVES>
           Windowed mode: save folder. Turns on autosave (scene `SaveFormat`), `save_request` events, F5 quick save and F9 quick load (slot `quick`)
 
+      --bindings <BINDINGS>
+          The player's bindings file (`marionette.input-bindings`, decision 0510): laid over the action map, and written when the game asks for a rebind. Headless runs pass device events of --input through it, so a script can rebind
+
       --present <PRESENT>
           Windowed mode: vsync (default), mailbox or immediate; falls back when unsupported
           

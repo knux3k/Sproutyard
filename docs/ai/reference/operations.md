@@ -12,7 +12,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `scene_create` | yes | Create a new scene file (empty, or `basic` with camera, light and ground). |
 | `scene_validate` | no | Validate one scene file. Also reports whether it is in canonical form. |
 | `scene_format` | yes | Rewrite one scene file in canonical form. |
-| `scene_run` | no | Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Nothing is written. |
+| `scene_run` | no | Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Writes only `record`, and with `bindings` the player's bindings file when the scene asks for a rebind. |
 | `entity_create` | yes | Add an entity (id defaults to the next free id) with optional name and components. Target: `scene` (file) or `session` (live world). |
 | `entity_update` | yes | Rename an entity and/or set and remove several components in one validated edit. |
 | `entity_delete` | yes | Remove an entity and its children (through `ChildOf`, all levels); `diff.removed` lists every id removed. `keep_children: true` removes only the entity and leaves its children where they are, detached. Fails if other entities still refer to a removed entity. |
@@ -51,6 +51,9 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `observe_describe` | no | What a camera shows now: visible entities with screen rectangle, distance and how much is hidden behind others, screen texts, and what lies just outside. Numbers, no picture. |
 | `editor_view` | no | The scene editor's view without a window: render it (panels, selection box, grid) to a PNG, list the entities under given pixels nearest first, and return the inspector's components for `select`. Camera: `eye` and `look_at`, else the scene's first camera; `frame` fits the selection (or the scene). |
 | `test_run` | no | Run scenario tests: every *.test.json under `path` (default `tests`), or one inline `scenario`. Returns pass/fail per assertion as data. |
+| `input_bindings` | no | A scene's action bindings with a player's bindings file laid over them, and the `{bind:<action>}` prompt label of each action. |
+| `input_rebind` | yes | Bind an input to slot `slot` of an action in a player's bindings file, with the conflict rules of a rebind (refused, or `swap`). |
+| `input_bindings_reset` | yes | Put an action (`*`: every action) back to the shipped bindings in a player's bindings file. |
 | `library_info` | no | Where the user's owned library is (operation input, MARIONETTE_LIBRARY, or the user config file) and how many assets it holds. |
 | `library_import` | yes | Imports owned assets from a .unitypackage, a Unity project folder, an Unreal project/plugin/content folder (exported FBX, glTF, images and T3D materials; .uasset packages are diagnosed, not read) or a plain file/folder into the owned library. Every asset needs a person-written declaration (*.license.json); engine content and undeclared or engine-locked licenses are refused, each listed in the report with its reason. |
 | `library_list` | no | Lists owned library assets (id, kind, name, license, engine readiness), sorted by id, paged. |
@@ -257,7 +260,7 @@ Output:
 
 ## `scene_run`
 
-Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Nothing is written.
+Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Writes only `record`, and with `bindings` the player's bindings file when the scene asks for a rebind.
 
 Mutating: no.
 
@@ -265,6 +268,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `bindings` | string \| null |  | A player's bindings file (`marionette.input-bindings`, decision 0510), laid over the action map. Device events then pass through the host's rebind capture, as in a window, so a script can rebind; the file is written when a rebind or reset happens. |
 | `events` | array of InputEvent |  | Extra input events (absolute ticks). |
 | `input` | string \| null |  | Scripted input or a recording to replay (`*.inputs.json`, relative to the project root). |
 | `record` | string \| null |  | Write the recording of every action change to this file. |
@@ -276,6 +280,8 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `problems` | array of string | yes | Problems with the bindings file (only with `bindings`). |
+| `rebind` | RebindOutput \| null |  | The last rebind or reset (only with `bindings`). |
 | `recorded_events` | integer \| null |  | Number of action changes recorded (only with `record`). |
 | `scene` | string | yes |  |
 | `seed` | integer | yes |  |
@@ -1282,6 +1288,80 @@ Output:
 | `failed` | integer | yes |  |
 | `passed` | integer | yes |  |
 | `results` | array of ScenarioResult | yes |  |
+
+## `input_bindings`
+
+A scene's action bindings with a player's bindings file laid over them, and the `{bind:<action>}` prompt label of each action.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `actions` | array of string |  | Only these actions (default: all, at most 24). |
+| `bindings` | string \| null |  | A player's bindings file, relative to the project root (missing file: no changes). |
+| `device` | string \| null |  | Labels for `keyboard` (default) or `pad`. |
+| `scene` | string | yes | Scene whose `InputConfig` names the action map. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `actions` | array of ActionOut | yes |  |
+| `more` | integer | yes | Actions not listed (over the limit). |
+| `unknown_in_file` | array of string | yes | Names in the player's file that the action map does not have. |
+
+## `input_rebind`
+
+Bind an input to slot `slot` of an action in a player's bindings file, with the conflict rules of a rebind (refused, or `swap`).
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes |  |
+| `bindings` | string | yes | The player's bindings file to change, relative to the project root. |
+| `input` | string | yes | The input, as in an action map (`key:KeyK`, `pad:South`, `axis:LeftStickX`). |
+| `modifiers` | array of string |  | Inputs held with it (`key:ControlLeft`). |
+| `scale` | number |  | -1 for the negative direction of an axis. |
+| `scene` | string | yes |  |
+| `slot` | integer |  | Index of the binding to replace; past the end adds one. |
+| `swap` | boolean |  | On a conflict, give the other action this slot's old binding instead of refusing. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes |  |
+| `answer` | number | yes | The `input.rebind` answer: 1 bound, 2 swapped, 3 reset, -1 conflict, -2 cancelled, -3 unknown action, -4 not saved. |
+| `input` | string | yes |  |
+| `other` | string \| null |  | The other action of a swap or conflict. |
+
+## `input_bindings_reset`
+
+Put an action (`*`: every action) back to the shipped bindings in a player's bindings file.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes | The action, or `*` for all. |
+| `bindings` | string | yes |  |
+| `scene` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes |  |
+| `answer` | number | yes | The `input.rebind` answer: 1 bound, 2 swapped, 3 reset, -1 conflict, -2 cancelled, -3 unknown action, -4 not saved. |
+| `input` | string | yes |  |
+| `other` | string \| null |  | The other action of a swap or conflict. |
 
 ## `library_info`
 

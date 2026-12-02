@@ -82,6 +82,11 @@ enum Command {
         /// events, F5 quick save and F9 quick load (slot `quick`).
         #[arg(long)]
         saves: Option<String>,
+        /// The player's bindings file (`marionette.input-bindings`, decision 0510): laid over
+        /// the action map, and written when the game asks for a rebind. Headless runs pass
+        /// device events of --input through it, so a script can rebind.
+        #[arg(long)]
+        bindings: Option<String>,
         #[command(flatten)]
         window: render::WindowFlags,
     },
@@ -565,12 +570,13 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             seed,
             input,
             record,
+            bindings,
             ..
         } => agent
             .call(
                 "scene_run",
                 json!({ "scene": scene, "seed": seed, "ticks": ticks.unwrap_or(1000),
-                        "input": input, "record": record }),
+                        "input": input, "record": record, "bindings": bindings }),
             )
             .map(|v| merge("run", v)),
         Command::Run {
@@ -584,6 +590,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             record,
             mute,
             saves,
+            bindings,
             window,
         } => render::windowed(render::WindowedRun {
             engine: &engine,
@@ -597,6 +604,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             mute,
             title: None,
             saves: saves.as_deref(),
+            bindings: bindings.as_deref(),
             window,
         }),
         #[cfg(feature = "editor")]
