@@ -18,6 +18,7 @@ pub mod particles;
 mod pass_timer;
 mod post;
 mod probes;
+mod quality;
 mod raytrace;
 pub mod renderer;
 pub mod scale;

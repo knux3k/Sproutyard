@@ -87,6 +87,10 @@ enum Command {
         /// device events of --input through it, so a script can rebind.
         #[arg(long)]
         bindings: Option<String>,
+        /// The player's settings file (`marionette.settings`, decision 0611): window, quality,
+        /// volumes and UI scale come from it, and it is written when the game asks for a change.
+        #[arg(long)]
+        settings: Option<String>,
         #[command(flatten)]
         window: render::WindowFlags,
     },
@@ -625,12 +629,14 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             input,
             record,
             bindings,
+            settings,
             ..
         } => agent
             .call(
                 "scene_run",
                 json!({ "scene": scene, "seed": seed, "ticks": ticks.unwrap_or(1000),
-                        "input": input, "record": record, "bindings": bindings }),
+                        "input": input, "record": record, "bindings": bindings,
+                        "settings": settings }),
             )
             .map(|v| merge("run", v)),
         Command::Run {
@@ -645,6 +651,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             mute,
             saves,
             bindings,
+            settings,
             window,
         } => render::windowed(render::WindowedRun {
             engine: &engine,
@@ -660,6 +667,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             saves: saves.as_deref(),
             crash: None,
             bindings: bindings.as_deref(),
+            settings: settings.as_deref(),
             window,
         }),
         #[cfg(feature = "editor")]

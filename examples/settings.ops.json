@@ -1,0 +1,903 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/settings.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "resource": "Bloom",
+    "value": {
+     "intensity": 1.0,
+     "threshold": 1.0
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "resource": "Environment",
+    "value": {
+     "background": true,
+     "image": "",
+     "intensity": 0.5
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "resource": "Fog",
+    "value": {
+     "color": {
+      "a": 1.0,
+      "b": 0.24,
+      "g": 0.13,
+      "r": 0.1
+     },
+     "density": 0.03
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "resource": "Shadows",
+    "value": {
+     "distance": 10.0,
+     "resolution": 2048,
+     "softness": 1.5
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "resource": "SkyLight",
+    "value": {
+     "ground": {
+      "a": 1.0,
+      "b": 0.07,
+      "g": 0.07,
+      "r": 0.08
+     },
+     "intensity": 0.3,
+     "sky": {
+      "a": 1.0,
+      "b": 0.42,
+      "g": 0.22,
+      "r": 0.16
+     }
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "resource": "ToneMapping",
+    "value": {
+     "exposure": 1.0
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "a": 1.0,
+       "b": 0.24,
+       "g": 0.13,
+       "r": 0.1
+      },
+      "projection": {
+       "Perspective": {
+        "far": 150.0,
+        "fov_y_degrees": 50.0,
+        "near": 0.1
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0.0,
+       "y": 0.9,
+       "z": 0.0
+      },
+      "up": {
+       "x": 0.0,
+       "y": 1.0,
+       "z": 0.0
+      }
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      },
+      "translation": {
+       "x": 3.0,
+       "y": 2.6,
+       "z": 7.8
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "a": 1.0,
+       "b": 1.0,
+       "g": 0.7,
+       "r": 0.6
+      },
+      "direction": {
+       "x": -0.5,
+       "y": -0.6,
+       "z": -0.6
+      },
+      "illuminance": 0.25
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "ground",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.3,
+       "g": 0.31,
+       "r": 0.3
+      },
+      "metallic": 0.0,
+      "roughness": 0.55
+     },
+     "Model": {
+      "asset": "primitive:plane"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 300.0,
+       "y": 1.0,
+       "z": 300.0
+      },
+      "translation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "mirror ball",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.95,
+       "g": 0.95,
+       "r": 0.95
+      },
+      "metallic": 1.0,
+      "roughness": 0.05
+     },
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 1.2,
+       "y": 1.2,
+       "z": 1.2
+      },
+      "translation": {
+       "x": -2.2,
+       "y": 0.6,
+       "z": -0.6
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "brushed ball",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.45,
+       "g": 0.75,
+       "r": 0.95
+      },
+      "metallic": 1.0,
+      "roughness": 0.45
+     },
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 1.2,
+       "y": 1.2,
+       "z": 1.2
+      },
+      "translation": {
+       "x": 0.0,
+       "y": 0.6,
+       "z": -1.6
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "glossy ball",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.1,
+       "g": 0.12,
+       "r": 0.75
+      },
+      "metallic": 0.0,
+      "roughness": 0.15
+     },
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 1.2,
+       "y": 1.2,
+       "z": 1.2
+      },
+      "translation": {
+       "x": 2.3,
+       "y": 0.6,
+       "z": -0.4
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "crate",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.38,
+       "g": 0.5,
+       "r": 0.6
+      },
+      "metallic": 0.0,
+      "roughness": 0.8
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 0.9239,
+       "x": 0.0,
+       "y": 0.3827,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 0.8,
+       "y": 0.8,
+       "z": 0.8
+      },
+      "translation": {
+       "x": 2.6,
+       "y": 0.4,
+       "z": 2.2
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "spot",
+    "components": {
+     "CastShadows": {
+      "resolution": 1024,
+      "softness": 1.5
+     },
+     "SpotLight": {
+      "color": {
+       "a": 1.0,
+       "b": 1.0,
+       "g": 0.92,
+       "r": 0.85
+      },
+      "direction": {
+       "x": -0.25,
+       "y": -1.0,
+       "z": -0.1
+      },
+      "inner_angle_degrees": 18.0,
+      "intensity": 8.0,
+      "outer_angle_degrees": 30.0,
+      "range": 9.0
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      },
+      "translation": {
+       "x": 3.2,
+       "y": 3.4,
+       "z": 2.6
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "lamp",
+    "components": {
+     "CastShadows": {
+      "resolution": 512,
+      "softness": 1.0
+     },
+     "Model": {
+      "asset": "assets/lamp.glb"
+     },
+     "ModelPlacement": {
+      "offset": {
+       "x": 0.0,
+       "y": -2.45,
+       "z": 0.0
+      },
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "PointLight": {
+      "color": {
+       "a": 1.0,
+       "b": 0.38,
+       "g": 0.7,
+       "r": 1.0
+      },
+      "intensity": 4.0,
+      "range": 7.0
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      },
+      "translation": {
+       "x": -0.6,
+       "y": 2.45,
+       "z": 1.6
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "post",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.5,
+       "g": 0.53,
+       "r": 0.55
+      },
+      "metallic": 0.0,
+      "roughness": 0.85
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 0.25,
+       "y": 1.2,
+       "z": 0.25
+      },
+      "translation": {
+       "x": -1.6,
+       "y": 0.6,
+       "z": 0.9
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "post",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.5,
+       "g": 0.53,
+       "r": 0.55
+      },
+      "metallic": 0.0,
+      "roughness": 0.85
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 0.25,
+       "y": 1.2,
+       "z": 0.25
+      },
+      "translation": {
+       "x": 0.4,
+       "y": 0.6,
+       "z": 0.9
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "crystal",
+    "components": {
+     "Emissive": {
+      "color": {
+       "a": 1.0,
+       "b": 1.0,
+       "g": 0.8,
+       "r": 0.2
+      },
+      "intensity": 2.5
+     },
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 1.0,
+       "g": 0.9,
+       "r": 0.3
+      },
+      "metallic": 0.2,
+      "roughness": 0.2
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 0.9239,
+       "x": 0.0,
+       "y": 0.3827,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 0.4,
+       "y": 1.0,
+       "z": 0.4
+      },
+      "translation": {
+       "x": -3.4,
+       "y": 0.5,
+       "z": 1.4
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "options panel",
+    "components": {
+     "UiNode": {
+      "anchor": "TopLeft",
+      "offset": {
+       "x": 8,
+       "y": 8
+      },
+      "size": {
+       "x": 232,
+       "y": 112
+      },
+      "layer": 10
+     },
+     "UiRect": {
+      "color": {
+       "r": 0.05,
+       "g": 0.06,
+       "b": 0.1,
+       "a": 0.85
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "value 0",
+    "components": {
+     "UiNode": {
+      "anchor": "TopLeft",
+      "offset": {
+       "x": 16,
+       "y": 16
+      },
+      "size": {
+       "x": 216,
+       "y": 16
+      },
+      "layer": 11
+     },
+     "UiText": {
+      "text": "QUALITY {setting:quality}",
+      "size": 16.0,
+      "color": {
+       "r": 1,
+       "g": 0.95,
+       "b": 0.8,
+       "a": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "value 1",
+    "components": {
+     "UiNode": {
+      "anchor": "TopLeft",
+      "offset": {
+       "x": 16,
+       "y": 36
+      },
+      "size": {
+       "x": 216,
+       "y": 16
+      },
+      "layer": 11
+     },
+     "UiText": {
+      "text": "MUSIC {setting:volume.music}",
+      "size": 16.0,
+      "color": {
+       "r": 1,
+       "g": 0.95,
+       "b": 0.8,
+       "a": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "button low",
+    "components": {
+     "UiNode": {
+      "anchor": "TopLeft",
+      "offset": {
+       "x": 16,
+       "y": 64
+      },
+      "size": {
+       "x": 64,
+       "y": 28
+      },
+      "layer": 11
+     },
+     "UiRect": {
+      "color": {
+       "r": 0.22,
+       "g": 0.3,
+       "b": 0.5,
+       "a": 1.0
+      }
+     },
+     "UiButton": {
+      "action": "options_low"
+     },
+     "SettingButton": {
+      "key": "quality",
+      "value": "low"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "label low",
+    "components": {
+     "UiNode": {
+      "anchor": "TopLeft",
+      "offset": {
+       "x": 24,
+       "y": 70
+      },
+      "size": {
+       "x": 48,
+       "y": 16
+      },
+      "layer": 12
+     },
+     "UiText": {
+      "text": "LOW",
+      "size": 16.0,
+      "color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "button high",
+    "components": {
+     "UiNode": {
+      "anchor": "TopLeft",
+      "offset": {
+       "x": 88,
+       "y": 64
+      },
+      "size": {
+       "x": 64,
+       "y": 28
+      },
+      "layer": 11
+     },
+     "UiRect": {
+      "color": {
+       "r": 0.22,
+       "g": 0.3,
+       "b": 0.5,
+       "a": 1.0
+      }
+     },
+     "UiButton": {
+      "action": "options_high"
+     },
+     "SettingButton": {
+      "key": "quality",
+      "value": "high"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "label high",
+    "components": {
+     "UiNode": {
+      "anchor": "TopLeft",
+      "offset": {
+       "x": 96,
+       "y": 70
+      },
+      "size": {
+       "x": 48,
+       "y": 16
+      },
+      "layer": 12
+     },
+     "UiText": {
+      "text": "HIGH",
+      "size": 16.0,
+      "color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "button half",
+    "components": {
+     "UiNode": {
+      "anchor": "TopLeft",
+      "offset": {
+       "x": 160,
+       "y": 64
+      },
+      "size": {
+       "x": 64,
+       "y": 28
+      },
+      "layer": 11
+     },
+     "UiRect": {
+      "color": {
+       "r": 0.22,
+       "g": 0.3,
+       "b": 0.5,
+       "a": 1.0
+      }
+     },
+     "UiButton": {
+      "action": "options_music_half"
+     },
+     "SettingButton": {
+      "key": "volume.music",
+      "value": "0.5"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/settings.scene.json",
+    "name": "label half",
+    "components": {
+     "UiNode": {
+      "anchor": "TopLeft",
+      "offset": {
+       "x": 168,
+       "y": 70
+      },
+      "size": {
+       "x": 48,
+       "y": 16
+      },
+      "layer": 12
+     },
+     "UiText": {
+      "text": "HALF",
+      "size": 16.0,
+      "color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1.0
+      }
+     }
+    }
+   }
+  }
+ ]
+}

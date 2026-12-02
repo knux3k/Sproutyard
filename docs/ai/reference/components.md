@@ -702,6 +702,17 @@ Rust type: `marionette_script::ScriptTimers`.
 | --- | --- | --- | --- |
 | `data` | string | yes |  |
 
+### `SettingButton`
+
+Makes this entity's `UiButton` ask for `key` = `value` when its action is pressed.
+
+Rust type: `marionette_settings::SettingButton`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `key` | string | yes |  |
+| `value` | string | yes |  |
+
 ### `ShaderMaterial`
 
 Draws the entity's `Model` with a game shader. `Material` (if present) still sets the base color, metallic and roughness the shader starts from.
@@ -1318,6 +1329,17 @@ Rust type: `marionette_core::ui::ScreenUiScale`.
 | `match_height` | number | yes | Used by `MatchWidthOrHeight`: 0 follows the width, 1 the height, in between blends. |
 | `mode` | "MatchWidthOrHeight" \| "Expand" \| "Shrink" | yes | How [`ScreenUiScale`] turns the window size into a scale factor (Unity's CanvasScaler "Scale With Screen Size" match modes). |
 | `reference` | object {x, y} | yes | The screen size, in pixels, the layout was made for. |
+
+### `SettingsRequest`
+
+A game asks the host to change one setting for the local player (decision 0611). The host applies it, writes the player's file and answers with [`ANSWER_ACTION`]; the input stage then empties `key`. Headless runs without a host never answer.
+
+Rust type: `marionette_settings::SettingsRequest`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `key` | string | yes | The key (`quality`, `volume.music`, `game.fov`); empty means no request. |
+| `value` | string | yes | The new value as text: `low`, `0.5`, `true`. |
 
 ### `ShadowCascades`
 
