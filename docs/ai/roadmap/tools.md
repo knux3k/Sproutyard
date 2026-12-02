@@ -24,7 +24,9 @@ your package only. Decision numbers for this area: 0630 to 0654 (spare: 0649 to 
 
 ## TLS-1 A nightly soak that finishes
 
-- Status (TLS-1): open
+- Status (TLS-1): done 2026-12-02, PR 123, level usable, first scheduled result pending
+- Proof (TLS-1): `cargo test -p marionette-cli --test stability` (15 pass, cloud Linux, debug): shards cover each mode once, rotation, time limit lists `skipped`, report on disk after every run, join green and red with issue text for a planted `inject` panic, a missing shard and a `finished: false` report; workflow shard count equals its matrix. Decision 0630.
+- Unchecked (TLS-1): the 50-minute shard size on real runners (never run); a dispatched full matrix; the issue creation by `gh` (dry run prints text only); first scheduled result: next session.
 - Tier: Sonnet. Size: S. Wave: 0.
 - Needs: none.
 - Decisions: 0630.
