@@ -16,6 +16,8 @@ pub mod audio;
 pub mod batch;
 pub mod bench;
 pub mod blockout;
+#[cfg(feature = "save")]
+pub mod crash;
 pub mod docs;
 pub mod edit;
 #[cfg(feature = "editor")]
@@ -258,6 +260,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         port::ops(),
         #[cfg(feature = "save")]
         save::ops(),
+        #[cfg(feature = "save")]
+        crash::ops(),
         prefab::ops(),
         #[cfg(feature = "package")]
         package::ops(),
