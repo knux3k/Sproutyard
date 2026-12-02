@@ -33,6 +33,7 @@ default = [
     "script",
     "starter",
     "studio",
+    "tilemap",
     "xr",
 ]
 # Physics, sound and the synth, skeletal animation (decision 0290).
@@ -62,6 +63,8 @@ editor = ["marionette-agent/editor", "dep:marionette-editor"]
 # link it: game binaries depend on the CLI with default features off.
 studio = ["editor", "dep:marionette-studio"]
 nav = ["marionette-agent/nav"]
+# Tile maps (decision 0440).
+tilemap = ["marionette-agent/tilemap"]
 # Network transport for paid providers (off by default; decision 0045).
 net = ["generate", "marionette-agent/net"]
 
@@ -69,6 +72,7 @@ net = ["generate", "marionette-agent/net"]
 glam = "0.34"
 marionette-core.workspace = true
 marionette-host.workspace = true
+marionette-input = { path = "../marionette-input" }
 marionette-render = { path = "../marionette-render" }
 marionette-agent = { path = "../marionette-agent", default-features = false }
 marionette-generate = { path = "../marionette-generate", optional = true }
@@ -87,7 +91,6 @@ windows-sys = { version = "0.61", features = ["Win32_System_Console", "Win32_UI_
 
 [dev-dependencies]
 marionette-xr = { path = "../marionette-xr" }
-marionette-input = { path = "../marionette-input" }
 marionette-jobs.workspace = true
 marionette-net = { path = "../marionette-net" }
 

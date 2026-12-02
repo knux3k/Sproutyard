@@ -148,3 +148,170 @@ fn a_child_follows_a_parent_that_a_script_moves() {
     near(&see(&mut agent, 10), [1.0, 5.0, 0.0]);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// Decision 0344: `entity_delete` takes the children along (all levels) and reports them;
+/// `keep_children` leaves them, detached, where they were.
+#[test]
+fn delete_takes_the_children_unless_kept() {
+    let d = dir("delete");
+    let mut agent = Agent::new(&d, false);
+    build(&mut agent);
+    call(
+        &mut agent,
+        "entity_attach",
+        json!({ "scene": SCENE, "id": 11, "parent": 10 }),
+    );
+    call(
+        &mut agent,
+        "entity_attach",
+        json!({ "scene": SCENE, "id": 12, "parent": 11 }),
+    );
+    let before: Vec<u64> = ids(&mut agent);
+    let out = call(&mut agent, "entity_delete", json!({ "scene": SCENE, "id": 10 }));
+    assert_eq!(out["diff"]["removed"], json!([10, 11, 12]));
+    let after = ids(&mut agent);
+    assert_eq!(before.len(), after.len() + 3);
+
+    // Kept: 11 loses `ChildOf` and stays at (3, 1, 0); 12 still follows 11.
+    build_again(&mut agent);
+    call(
+        &mut agent,
+        "entity_attach",
+        json!({ "scene": SCENE, "id": 11, "parent": 10 }),
+    );
+    call(
+        &mut agent,
+        "entity_attach",
+        json!({ "scene": SCENE, "id": 12, "parent": 11 }),
+    );
+    let out = call(
+        &mut agent,
+        "entity_delete",
+        json!({ "scene": SCENE, "id": 10, "keep_children": true }),
+    );
+    assert_eq!(out["diff"]["removed"], json!([10]));
+    let c = call(&mut agent, "observe_entity", json!({ "scene": SCENE, "id": 11 }))["components"].clone();
+    assert!(c.get("ChildOf").is_none());
+    near(&c["Transform"]["translation"], [3.0, 1.0, 0.0]);
+    let c = call(&mut agent, "observe_entity", json!({ "scene": SCENE, "id": 12 }))["components"].clone();
+    assert_eq!(c["ChildOf"]["parent"], json!(11));
+
+    // In a live session the same.
+    let s = call(&mut agent, "session_start", json!({ "scene": SCENE }))["session"].clone();
+    let out = call(&mut agent, "entity_delete", json!({ "session": s, "id": 11 }));
+    assert_eq!(out["diff"]["removed"], json!([11, 12]));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+fn ids(agent: &mut Agent) -> Vec<u64> {
+    call(agent, "observe_tree", json!({ "scene": SCENE, "limit": 500 }))["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].as_u64().unwrap())
+        .collect()
+}
+
+fn build_again(agent: &mut Agent) {
+    for (id, t) in [
+        (10, turned(1.0, 2.0)),
+        (11, plain(3.0, 1.0, 0.0)),
+        (12, plain(0.0, 4.0, 0.0)),
+    ] {
+        call(
+            agent,
+            "entity_create",
+            json!({ "scene": SCENE, "id": id, "components": { "Transform": t } }),
+        );
+    }
+}
+
+/// Decision 0344: `observe_query` filters by tag, `observe_tree` nests children, and a
+/// `Tags` list is sorted and refuses an empty string.
+#[test]
+fn tags_and_nested_tree() {
+    let d = dir("tags");
+    let mut agent = Agent::new(&d, false);
+    build(&mut agent);
+    call(
+        &mut agent,
+        "entity_attach",
+        json!({ "scene": SCENE, "id": 12, "parent": 10 }),
+    );
+    call(
+        &mut agent,
+        "entity_attach",
+        json!({ "scene": SCENE, "id": 11, "parent": 12 }),
+    );
+    for (id, tags) in [(10, json!(["enemy", "boss"])), (11, json!(["enemy", "enemy"]))] {
+        call(
+            &mut agent,
+            "component_set",
+            json!({ "scene": SCENE, "id": id, "component": "Tags", "value": { "tags": tags } }),
+        );
+    }
+    let q = call(
+        &mut agent,
+        "observe_query",
+        json!({ "scene": SCENE, "tag": "enemy", "select": ["Tags"] }),
+    );
+    let items = q["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0]["values"]["Tags"]["tags"], json!(["boss", "enemy"]));
+    assert_eq!(items[1]["values"]["Tags"]["tags"], json!(["enemy"]));
+    let boss = call(
+        &mut agent,
+        "observe_query",
+        json!({ "scene": SCENE, "tag": "boss" }),
+    );
+    assert_eq!(boss["total"], json!(1));
+
+    let tree = call(
+        &mut agent,
+        "observe_tree",
+        json!({ "scene": SCENE, "nest": true, "limit": 500 }),
+    );
+    let rows: Vec<(u64, Option<u64>)> = tree["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| (e["id"].as_u64().unwrap(), e["parent"].as_u64()))
+        .collect();
+    let at = |id: u64| rows.iter().position(|r| r.0 == id).unwrap();
+    assert_eq!(rows[at(10)].1, None);
+    assert_eq!((at(12), rows[at(12)].1), (at(10) + 1, Some(10)));
+    assert_eq!((at(11), rows[at(11)].1), (at(10) + 2, Some(12)));
+    // Without `nest`, no `parent`.
+    let flat = call(
+        &mut agent,
+        "observe_tree",
+        json!({ "scene": SCENE, "limit": 500 }),
+    );
+    assert!(
+        flat["entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e.get("parent").is_none())
+    );
+
+    let refused = agent
+        .call(
+            "component_set",
+            json!({ "scene": SCENE, "id": 10, "component": "Tags", "value": { "tags": ["a", ""] } }),
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("empty string"), "{refused}");
+    std::fs::write(
+        d.join("bad.scene.json"),
+        r#"{"format":"marionette.scene","version":1,"resources":{},"entities":[{"id":1,"components":{"Tags":{"tags":[""]}}}]}"#,
+    )
+    .unwrap();
+    let refused = agent
+        .call("scene_validate", json!({ "scene": "bad.scene.json" }))
+        .map(|v| v.to_string())
+        .unwrap_or_else(|e| e.to_string());
+    assert!(refused.contains("empty string"), "{refused}");
+    let _ = std::fs::remove_dir_all(&d);
+}

@@ -26,7 +26,7 @@ Run operations as `marionette op <name> '<json>' --json`, or as MCP tools of the
    - `resource_set` for scene-wide settings (`FixedStep`, `PhysicsSettings`, `AmbientLight`).
    - Repeated things are prefabs: `prefab_create`, then `prefab_instantiate` with `file`
      (page `prefabs.md`).
-   - Levels: `blockout_add`, `entity_array`, `entity_align`, `scene_measure` (page `levels.md`).
+   - Levels: blockouts (page `levels.md`); grid maps as one `TileMap` (page `tilemaps.md`).
 4. Run: `scene_run` gives a state hash for scene, seed and ticks. To look again and again,
    `session_start`, then `session_step`; edits with `session` change only the live world,
    and `session_save` writes it back.
@@ -52,7 +52,7 @@ builds a live world once (10,000 creates take about a second), so batch session 
 | Overlap and sweep checks | `observe_overlap`, `observe_shape_cast` (decision 0311) |
 | A player | `CharacterController` plus the actions it names |
 | Ride platforms, climb steps | `CharacterOptions` (reports `CharacterGround`) |
-| Controls | resource `InputConfig` naming an action map file (`*.actions.json`); scripts read actions, never keys; gamepads bind as `pad:South`, `axis:LeftStickX` (up and right +) |
+| Controls | resource `InputConfig` naming an action map (`*.actions.json`); scripts read actions, never keys; pads, rebinding, prompts: page `controls.md` |
 | Sound | `AudioSource` (heard through an `AudioListener`) |
 | Screen UI | `UiNode` with `UiRect`, `UiText`, `UiImage`, `UiButton`; `UiClip` clips; fonts: page `fonts.md` |
 | Mouse look, pause menu, Quit | resource `WindowControl` (`lock_cursor` frees or locks the mouse, `close` quits); bind `window:Focus` to pause on focus loss |

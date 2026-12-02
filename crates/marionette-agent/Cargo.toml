@@ -26,6 +26,7 @@ marionette-jobs.workspace = true
 marionette-jobs-ts = { path = "../marionette-jobs-ts", optional = true }
 marionette-save = { workspace = true, optional = true }
 marionette-nav = { path = "../marionette-nav", optional = true }
+marionette-tilemap = { path = "../marionette-tilemap", optional = true }
 marionette-providers = { path = "../marionette-providers", optional = true }
 marionette-generate = { path = "../marionette-generate", optional = true }
 marionette-script = { path = "../marionette-script", optional = true }
@@ -63,6 +64,7 @@ default = [
     "save",
     "script",
     "starter",
+    "tilemap",
     "xr",
 ]
 # Rigid bodies, colliders, character controllers and raycasts (Rapier; decision 0290).
@@ -102,6 +104,9 @@ ui3d = ["dep:marionette-ui3d"]
 editor = ["dep:marionette-editor", "dep:glam"]
 # Navigation on round, changing worlds (NavSurface, NavAgent; decision 0231).
 nav = ["physics", "dep:marionette-nav"]
+# Tile maps: a grid level as one entity, drawn per chunk, solid cells as merged boxes
+# (TileMap; tilemap_* operations; decision 0440).
+tilemap = ["physics", "dep:marionette-tilemap"]
 # Network transport for paid providers (off by default; decision 0045).
 net = ["generate", "marionette-providers/net"]
 

@@ -12,7 +12,8 @@ on next. Update a row when work moves it; every level needs the evidence named i
 
 What is still unchecked on hardware or real content is in [UNVERIFIED.md](UNVERIFIED.md).
 Features built from [ROADMAP.md](ROADMAP.md) state their level in their package's status line
-until the plan refresh folds them into the tables below.
+and are not copied into the tables below (decision 0331): the grep under "Status board"
+there lists them.
 Proof commands are in [PROOFS.md](PROOFS.md).
 
 ## Simulation and scenes

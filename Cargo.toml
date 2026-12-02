@@ -32,6 +32,7 @@ members = [
     "crates/marionette-steam",
     "crates/marionette-studio",
     "crates/marionette-synth",
+    "crates/marionette-tilemap",
     "crates/marionette-ui3d",
     "crates/marionette-xr",
     "examples/factory",

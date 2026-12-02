@@ -66,8 +66,9 @@ real time into ticks in `advance`. Nothing can stop the game while a menu stays 
   the reference docs; the skill `marionette-write-script` says how to pause.
 
 **Not in this package.** Animation and particles on `WhilePaused` entities stay frozen (say
-so in your `Unchecked` line). Sounds already playing keep playing until AUD-2 gives the
-mixer a pause rule.
+so in your `Unchecked` line). Sound: AUD-2 has landed, and its `pause_with_game` buses wait
+for `TimeControl.paused`. Joining the two is AUD-2's pending part, taken after this package
+(ROADMAP.md, "Take a package", step 10).
 
 ## CORE-2 Inactive entities
 
@@ -115,7 +116,9 @@ the entity's script still runs, its collider still collides, its sound still pla
 
 ## CORE-3 Tags, children and recursive delete
 
-- Status (CORE-3): open
+- Status (CORE-3): done 2026-12-02, PR 147, level usable
+- Proof (CORE-3): `cargo test -p marionette-script --test tags` (tagged, hasTag, parent, children; destroyed parent's parts get `onDestroy` in id order the same tick; same hash twice); `cargo test -p marionette-agent --test hierarchy` (`entity_delete` with and without `keep_children`, file and session, `observe_query` `tag`, `observe_tree` `nest`, empty tag refused by `scene_validate`); full suite, drift hash unchanged; Linux cloud container.
+- Unchecked (CORE-3): Windows run (CI after merge); `tsc` check of the new typings.
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: SCR-1 merged (same script files). Unlocks: AI-5, AST-3.
 - Decisions: 0344.

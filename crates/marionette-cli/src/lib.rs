@@ -84,6 +84,11 @@ enum Command {
         /// events, F5 quick save and F9 quick load (slot `quick`).
         #[arg(long)]
         saves: Option<String>,
+        /// The player's bindings file (`marionette.input-bindings`, decision 0510): laid over
+        /// the action map, and written when the game asks for a rebind. Headless runs pass
+        /// device events of --input through it, so a script can rebind.
+        #[arg(long)]
+        bindings: Option<String>,
         #[command(flatten)]
         window: render::WindowFlags,
     },
@@ -428,6 +433,20 @@ enum Command {
         #[arg(long)]
         stream: Option<String>,
     },
+    #[cfg(feature = "save")]
+    /// Replay a crash folder a packaged game wrote (operation `crash_replay`): load its
+    /// snapshot, feed its inputs headless and say whether the same error came back, and at
+    /// which tick. Run it from the game folder, or name the scene with --scene.
+    Replay {
+        /// The crash folder (with `crash.json`).
+        folder: String,
+        /// Entry scene, relative to --project (default: the one the folder names).
+        #[arg(long)]
+        scene: Option<String>,
+        /// Most ticks to run from the snapshot (default: up to 64 past the last tick reached).
+        #[arg(long)]
+        ticks: Option<u64>,
+    },
     /// Write the generated reference docs (operations, components, CLI help).
     Docs {
         /// Output directory.
@@ -569,6 +588,13 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             return audio_check::run(seconds, voices, stream.as_deref(), cli.json);
         }
         Command::Docs { out, check } => docs(&agent, &out, check),
+        #[cfg(feature = "save")]
+        Command::Replay { folder, scene, ticks } => agent
+            .call(
+                "crash_replay",
+                json!({ "folder": folder, "scene": scene, "ticks": ticks }),
+            )
+            .map(|v| merge("replay", v)),
         #[cfg(feature = "package")]
         Command::Package {
             game,
@@ -607,12 +633,13 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             seed,
             input,
             record,
+            bindings,
             ..
         } => agent
             .call(
                 "scene_run",
                 json!({ "scene": scene, "seed": seed, "ticks": ticks.unwrap_or(1000),
-                        "input": input, "record": record }),
+                        "input": input, "record": record, "bindings": bindings }),
             )
             .map(|v| merge("run", v)),
         Command::Run {
@@ -626,6 +653,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             record,
             mute,
             saves,
+            bindings,
             window,
         } => render::windowed(render::WindowedRun {
             engine: &engine,
@@ -639,6 +667,8 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             mute,
             title: None,
             saves: saves.as_deref(),
+            crash: None,
+            bindings: bindings.as_deref(),
             window,
         }),
         #[cfg(feature = "editor")]

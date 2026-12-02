@@ -18,14 +18,16 @@ pub(crate) fn ops() -> Vec<Op> {
         op(
             "observe_tree",
             "List entities (id, name, component names), paged. A prefab copy is one line (its root, \
-             with `prefab` and `copy_entities`) unless `expand` is set.",
+             with `prefab` and `copy_entities`) unless `expand` is set. `nest` lists each child \
+             (`ChildOf`) right after its parent, with `parent` set.",
             false,
             tree,
         ),
         op(
             "observe_query",
-            "Find entities that have all `with` components and match every `where` predicate \
-             (path like `Position.x`, op eq|ne|lt|le|gt|ge|exists). `select` picks component values to return.",
+            "Find entities that have all `with` components, the `tag` (in `Tags`) if given, and \
+             match every `where` predicate (path like `Position.x`, op eq|ne|lt|le|gt|ge|exists). \
+             `select` picks component values to return.",
             false,
             query,
         ),
@@ -145,6 +147,10 @@ pub struct TreeInput {
     /// List every entity of prefab copies too (default: one line per copy).
     #[serde(default)]
     pub expand: bool,
+    /// Order as a tree: each child (`ChildOf`) right after its parent, children in id order,
+    /// with `parent` set on children (default: id order, no `parent`).
+    #[serde(default)]
+    pub nest: bool,
 }
 
 #[derive(Serialize, JsonSchema, Clone)]
@@ -162,6 +168,9 @@ pub struct TreeEntry {
     /// On a collapsed prefab copy's root: how many entities the copy has.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copy_entities: Option<usize>,
+    /// With `nest`: the parent this entity follows (`ChildOf.parent`); absent on roots.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<u64>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -204,9 +213,11 @@ fn tree(agent: &mut Agent, input: TreeInput) -> Result<TreeOutput, Errors> {
                     inactive: off.contains(&e.id),
                     prefab: copy.map(|c| c.0.clone()),
                     copy_entities: copy.map(|c| c.1),
+                    parent: None,
                 }
             })
             .collect();
+        let all = if input.nest { nested(&scene, all) } else { all };
         let (entities, next_offset) = page(&all, input.offset, input.limit);
         Ok(TreeOutput {
             tick: sim.tick(),
@@ -215,6 +226,53 @@ fn tree(agent: &mut Agent, input: TreeInput) -> Result<TreeOutput, Errors> {
             next_offset,
         })
     })
+}
+
+/// `entries` (in id order) as a tree, depth first: each entry is followed by its children
+/// (`ChildOf`) in id order, which get `parent` (decision 0344). An entry whose parent is not
+/// listed (a collapsed prefab copy, a missing parent, a cycle) starts its own tree. Each
+/// entry appears once.
+fn nested(scene: &Scene, entries: Vec<TreeEntry>) -> Vec<TreeEntry> {
+    use std::collections::{BTreeMap, BTreeSet};
+    let parent_of: BTreeMap<u64, u64> = scene
+        .entities
+        .iter()
+        .filter_map(|e| Some((e.id, e.components.get("ChildOf")?.get("parent")?.as_u64()?)))
+        .collect();
+    let listed: BTreeSet<u64> = entries.iter().map(|e| e.id).collect();
+    // Parent id to the positions of its listed children (in id order, as `entries` is).
+    let mut under: BTreeMap<u64, Vec<usize>> = BTreeMap::new();
+    for (i, e) in entries.iter().enumerate() {
+        if let Some(&p) = parent_of.get(&e.id).filter(|p| listed.contains(p)) {
+            under.entry(p).or_default().push(i);
+        }
+    }
+    let mut slots: Vec<Option<TreeEntry>> = entries.into_iter().map(Some).collect();
+    let mut out = Vec::with_capacity(slots.len());
+    // Roots first, then anything a cycle left unplaced, as its own root.
+    let starts: Vec<usize> = (0..slots.len())
+        .filter(|&i| {
+            slots[i]
+                .as_ref()
+                .is_some_and(|e| !parent_of.get(&e.id).is_some_and(|p| listed.contains(p)))
+        })
+        .chain(0..slots.len())
+        .collect();
+    for start in starts {
+        let mut stack = vec![(start, None)];
+        while let Some((i, parent)) = stack.pop() {
+            let Some(mut e) = slots[i].take() else {
+                continue;
+            };
+            e.parent = parent;
+            // Pushed in reverse so the lowest id comes out first.
+            if let Some(kids) = under.get(&e.id) {
+                stack.extend(kids.iter().rev().map(|&k| (k, Some(e.id))));
+            }
+            out.push(e);
+        }
+    }
+    out
 }
 
 #[derive(Deserialize, JsonSchema, Clone, Copy, PartialEq, Debug)]
@@ -310,6 +368,15 @@ fn matches(e: &marionette_core::scene::SceneEntity, with: &[String], predicates:
             .all(|p| holds(lookup(&e.components, &p.path).as_ref(), p.op, &p.value))
 }
 
+/// True when `e`'s `Tags` list holds `tag` (decision 0344).
+fn has_tag(e: &marionette_core::scene::SceneEntity, tag: &str) -> bool {
+    e.components
+        .get("Tags")
+        .and_then(|t| t.get("tags"))
+        .and_then(Value::as_array)
+        .is_some_and(|tags| tags.iter().any(|t| t.as_str() == Some(tag)))
+}
+
 #[derive(Deserialize, JsonSchema)]
 pub struct QueryInput {
     #[serde(flatten)]
@@ -317,6 +384,8 @@ pub struct QueryInput {
     /// Component names every result must have.
     #[serde(default)]
     pub with: Vec<String>,
+    /// Only entities whose `Tags` list has this tag.
+    pub tag: Option<String>,
     #[serde(default, rename = "where")]
     pub predicates: Vec<Predicate>,
     /// Component names whose values to include in each result (default: none).
@@ -366,6 +435,7 @@ fn query(agent: &mut Agent, input: QueryInput) -> Result<QueryOutput, Errors> {
             .entities
             .iter()
             .filter(|e| matches(e, &input.with, &input.predicates))
+            .filter(|e| input.tag.as_deref().is_none_or(|t| has_tag(e, t)))
             .map(|e| {
                 let values = input
                     .select

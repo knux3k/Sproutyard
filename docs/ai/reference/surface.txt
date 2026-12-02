@@ -78,6 +78,11 @@ cli provider use <kind>: value
 cli provider use <provider>: value
 cli provider use: command
 cli provider: command
+cli replay --scene?: value
+cli replay --ticks?: value
+cli replay <folder>: value
+cli replay: command
+cli run --bindings?: value
 cli run --camera?: value
 cli run --fps-cap?: value
 cli run --frame-latency?: value
@@ -419,6 +424,16 @@ component SpriteRegion.width: integer
 component SpriteRegion.x: integer
 component SpriteRegion.y: integer
 component SpriteRegion: fields
+component Tags.tags: array of string
+component Tags: fields
+component TileMap.cell_size: object {x, y}
+component TileMap.color: object {a, b, g, r}
+component TileMap.depth: number
+component TileMap.layers: array of object {layer, rows}
+component TileMap.palette: array of object {flip_x, flip_y, one_way, solid, symbol, tile}
+component TileMap.tile_size: object {height, width}
+component TileMap.tileset: string
+component TileMap: fields
 component Transform.rotation: object {w, x, y, z}
 component Transform.scale: object {x, y, z}
 component Transform.translation: object {x, y, z}
@@ -547,6 +562,9 @@ error import.too_large
 error import.unreal_cooked
 error import.unreal_package
 error import.unsupported_type
+error input.bind_conflict
+error input.bind_unknown_action
+error input.bindings
 error input.events
 error input.map
 error io.read
@@ -643,6 +661,7 @@ error provider.unknown
 error registry.duplicate
 error render.asset
 error render.device
+error render.device_lost
 error render.no_adapter
 error render.no_camera
 error render.shader
@@ -692,6 +711,9 @@ error steam.call
 error steam.init
 error steam.library
 error synth.bad_score
+error tilemap.map
+error tilemap.snapshot
+error tilemap.tileset
 error ui3d.font
 error xr.no_headset
 error xr.no_runtime
@@ -891,6 +913,20 @@ op component_set out.diff: Diff
 op component_set out.id: integer
 op component_set out.target: string
 op component_set: mutating
+op crash_replay in.folder: string
+op crash_replay in.scene?: string | null
+op crash_replay in.ticks?: integer | null
+op crash_replay out.error: string | null
+op crash_replay out.events: array of string
+op crash_replay out.expected: Expected
+op crash_replay out.inputs: integer
+op crash_replay out.location: string | null
+op crash_replay out.notes: array of string
+op crash_replay out.reproduced: boolean
+op crash_replay out.snapshot_tick: integer
+op crash_replay out.state_hash: string | null
+op crash_replay out.tick: integer
+op crash_replay: read-only
 op editor_view in.eye?: array | null
 op editor_view in.frame?: boolean
 op editor_view in.grid?: boolean | null
@@ -958,6 +994,7 @@ op entity_create out.id: integer
 op entity_create out.target: string
 op entity_create: mutating
 op entity_delete in.id: integer
+op entity_delete in.keep_children?: boolean
 op entity_delete in.scene?: string | null
 op entity_delete in.session?: string | null
 op entity_delete out.diff: Diff
@@ -1095,6 +1132,35 @@ op handoff_status out.problems: array of string
 op handoff_status out.read_first: array of string
 op handoff_status out.sessions: integer
 op handoff_status: read-only
+op input_bindings in.actions?: array of string
+op input_bindings in.bindings?: string | null
+op input_bindings in.device?: string | null
+op input_bindings in.scene: string
+op input_bindings out.actions: array of ActionOut
+op input_bindings out.more: integer
+op input_bindings out.unknown_in_file: array of string
+op input_bindings: read-only
+op input_bindings_reset in.action: string
+op input_bindings_reset in.bindings: string
+op input_bindings_reset in.scene: string
+op input_bindings_reset out.action: string
+op input_bindings_reset out.answer: number
+op input_bindings_reset out.input: string
+op input_bindings_reset out.other: string | null
+op input_bindings_reset: mutating
+op input_rebind in.action: string
+op input_rebind in.bindings: string
+op input_rebind in.input: string
+op input_rebind in.modifiers?: array of string
+op input_rebind in.scale?: number
+op input_rebind in.scene: string
+op input_rebind in.slot?: integer
+op input_rebind in.swap?: boolean
+op input_rebind out.action: string
+op input_rebind out.answer: number
+op input_rebind out.input: string
+op input_rebind out.other: string | null
+op input_rebind: mutating
 op jobs_check in.path: string
 op jobs_check in.unchecked?: boolean | null
 op jobs_check out.compile_ms: number
@@ -1288,6 +1354,7 @@ op observe_query in.scene?: string | null
 op observe_query in.seed?: integer
 op observe_query in.select?: array of string
 op observe_query in.session?: string | null
+op observe_query in.tag?: string | null
 op observe_query in.ticks?: integer
 op observe_query in.where?: array of Predicate
 op observe_query in.with?: array of string
@@ -1378,6 +1445,7 @@ op observe_text: read-only
 op observe_tree in.expand?: boolean
 op observe_tree in.input?: string | null
 op observe_tree in.limit?: integer | null
+op observe_tree in.nest?: boolean
 op observe_tree in.offset?: integer
 op observe_tree in.scene?: string | null
 op observe_tree in.seed?: integer
@@ -1832,12 +1900,15 @@ op scene_measure out.next_offset: integer | null
 op scene_measure out.sized: integer | null
 op scene_measure out.total: integer | null
 op scene_measure: read-only
+op scene_run in.bindings?: string | null
 op scene_run in.events?: array of InputEvent
 op scene_run in.input?: string | null
 op scene_run in.record?: string | null
 op scene_run in.scene: string
 op scene_run in.seed?: integer
 op scene_run in.ticks?: integer
+op scene_run out.problems: array of string
+op scene_run out.rebind: RebindOutput | null
 op scene_run out.recorded_events: integer | null
 op scene_run out.scene: string
 op scene_run out.seed: integer
@@ -2015,6 +2086,52 @@ op test_run out.failed: integer
 op test_run out.passed: integer
 op test_run out.results: array of ScenarioResult
 op test_run: read-only
+op tilemap_fill in.entity: integer
+op tilemap_fill in.height: integer
+op tilemap_fill in.layer?: integer
+op tilemap_fill in.scene?: string | null
+op tilemap_fill in.session?: string | null
+op tilemap_fill in.symbol: string
+op tilemap_fill in.width: integer
+op tilemap_fill in.x?: integer
+op tilemap_fill in.y?: integer
+op tilemap_fill out.changed: integer
+op tilemap_fill out.target: string
+op tilemap_fill: mutating
+op tilemap_get in.count?: integer | null
+op tilemap_get in.entity: integer
+op tilemap_get in.input?: string | null
+op tilemap_get in.layer?: integer
+op tilemap_get in.scene?: string | null
+op tilemap_get in.seed?: integer
+op tilemap_get in.session?: string | null
+op tilemap_get in.ticks?: integer
+op tilemap_get in.width?: integer | null
+op tilemap_get in.x?: integer
+op tilemap_get in.y?: integer
+op tilemap_get out.boxes: integer | null
+op tilemap_get out.chunks: integer | null
+op tilemap_get out.draw_layer: integer
+op tilemap_get out.error: string | null
+op tilemap_get out.height: integer
+op tilemap_get out.layers: integer
+op tilemap_get out.next_y: integer | null
+op tilemap_get out.rows: array of string
+op tilemap_get out.solid: string
+op tilemap_get out.symbols: string
+op tilemap_get out.tileset: string
+op tilemap_get out.width: integer
+op tilemap_get: read-only
+op tilemap_set in.entity: integer
+op tilemap_set in.layer?: integer
+op tilemap_set in.rows: array of string
+op tilemap_set in.scene?: string | null
+op tilemap_set in.session?: string | null
+op tilemap_set in.x?: integer
+op tilemap_set in.y?: integer
+op tilemap_set out.changed: integer
+op tilemap_set out.target: string
+op tilemap_set: mutating
 resource ActionState.previous: object
 resource ActionState.values: object
 resource ActionState: fields
@@ -2060,6 +2177,11 @@ resource RayTracing.reflections: boolean
 resource RayTracing.shadows: boolean
 resource RayTracing.sun_size_degrees: number
 resource RayTracing: fields
+resource RebindRequest.action: string
+resource RebindRequest.reset: boolean
+resource RebindRequest.slot: integer
+resource RebindRequest.swap: boolean
+resource RebindRequest: fields
 resource RenderScale.scale: number
 resource RenderScale.sharpness: number
 resource RenderScale: fields
@@ -2103,11 +2225,14 @@ resource WindowControl: fields
 script DeepPartial: type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T
 script Entity.active: readonly active: boolean
 script Entity.blendClip: blendClip(clip: string, weight: number, options?: { fade?: number; speed?: number; looping?: boolean }): void
+script Entity.children: readonly children: Entity[]
 script Entity.destroy: destroy(seconds?: number): void
 script Entity.get: get<K extends keyof Components>(name: K): Components[K] | undefined
 script Entity.has: has(name: keyof Components): boolean
+script Entity.hasTag: hasTag(tag: string): boolean
 script Entity.id: readonly id: number
 script Entity.name: readonly name: string | null
+script Entity.parent: readonly parent: Entity | null
 script Entity.patch: patch<K extends keyof Components>(name: K, partial: DeepPartial<Components[K]>): void
 script Entity.playClip: playClip(clip: string, options?: { fade?: number; speed?: number; looping?: boolean }): void
 script Entity.playOverlay: playOverlay(name: string, clip: string, options?: { weight?: number; mask?: string[]; additive?: boolean; fade?: number; speed?: number; looping?: boolean }): void
@@ -2177,7 +2302,10 @@ script engine.raycastAll: raycastAll(origin: Vec3, direction: Vec3, max?: number
 script engine.resource: resource<K extends keyof Resources>(name: K): Resources[K] | undefined
 script engine.send: send(target: Entity | number, kind: string, detail?: unknown): void
 script engine.setResource: setResource<K extends keyof Resources>(name: K, value: Resources[K]): void
+script engine.setTile: setTile(map: Entity | number, x: number, y: number, symbol: string, layer?: number): void
 script engine.shapeCast: shapeCast(shape: QueryShape, from: Vec3, direction: Vec3, max?: number, options?: QueryOptions): RayHit | null
 script engine.spawn: spawn(components: Partial<Components>, name?: string, state?: Record<string, any>): Entity
 script engine.spawnPrefab: spawnPrefab(file: string, options?: { at?: Transform; overrides?: Partial<Components>; state?: Record<string, any> }, name?: string): Entity
+script engine.tagged: tagged(tag: string): Entity[]
 script engine.tick: readonly tick: number
+script engine.tile: tile(map: Entity | number, x: number, y: number, layer?: number): string

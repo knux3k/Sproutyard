@@ -2600,6 +2600,7 @@ dependencies = [
  "marionette-script",
  "marionette-starter",
  "marionette-synth",
+ "marionette-tilemap",
  "marionette-ui3d",
  "marionette-xr",
  "rmcp",
@@ -2787,6 +2788,7 @@ dependencies = [
  "bevy_ecs",
  "bevy_reflect",
  "marionette-core",
+ "marionette-host",
  "schemars",
  "serde",
  "serde_json",
@@ -3042,6 +3044,21 @@ dependencies = [
  "serde",
  "serde_json",
  "symphonia",
+]
+
+[[package]]
+name = "marionette-tilemap"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "marionette-assets",
+ "marionette-core",
+ "marionette-input",
+ "marionette-physics",
+ "postcard",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

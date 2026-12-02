@@ -12,10 +12,10 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `scene_create` | yes | Create a new scene file (empty, or `basic` with camera, light and ground). |
 | `scene_validate` | no | Validate one scene file. Also reports whether it is in canonical form. |
 | `scene_format` | yes | Rewrite one scene file in canonical form. |
-| `scene_run` | no | Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Nothing is written. |
+| `scene_run` | no | Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Writes only `record`, and with `bindings` the player's bindings file when the scene asks for a rebind. |
 | `entity_create` | yes | Add an entity (id defaults to the next free id) with optional name and components. Target: `scene` (file) or `session` (live world). |
 | `entity_update` | yes | Rename an entity and/or set and remove several components in one validated edit. |
-| `entity_delete` | yes | Remove an entity. Fails if other entities still refer to it. |
+| `entity_delete` | yes | Remove an entity and its children (through `ChildOf`, all levels); `diff.removed` lists every id removed. `keep_children: true` removes only the entity and leaves its children where they are, detached. Fails if other entities still refer to a removed entity. |
 | `entity_attach` | yes | Make an entity a child of another without moving it: adds `ChildOf` with the local placement that keeps it where it is. It then follows the parent. To detach, remove `ChildOf` (`component_remove`); to move a child, set its `ChildOf`. |
 | `component_set` | yes | Add or replace one component on an entity. |
 | `component_remove` | yes | Remove one component from an entity. |
@@ -33,8 +33,8 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `session_restore` | yes | Return a live session to a snapshot taken with session_snapshot. |
 | `session_record_save` | yes | Write every input action change of a live session so far as a replayable *.inputs.json file. |
 | `session_save` | yes | Write a live session's current world to a scene file (default: the file it was loaded from). |
-| `observe_tree` | no | List entities (id, name, component names), paged. A prefab copy is one line (its root, with `prefab` and `copy_entities`) unless `expand` is set. |
-| `observe_query` | no | Find entities that have all `with` components and match every `where` predicate (path like `Position.x`, op eq\|ne\|lt\|le\|gt\|ge\|exists). `select` picks component values to return. |
+| `observe_tree` | no | List entities (id, name, component names), paged. A prefab copy is one line (its root, with `prefab` and `copy_entities`) unless `expand` is set. `nest` lists each child (`ChildOf`) right after its parent, with `parent` set. |
+| `observe_query` | no | Find entities that have all `with` components, the `tag` (in `Tags`) if given, and match every `where` predicate (path like `Position.x`, op eq\|ne\|lt\|le\|gt\|ge\|exists). `select` picks component values to return. |
 | `observe_entity` | no | All components of one entity. |
 | `observe_text` | no | Lay out one screen `UiText` as the renderer does: lines (text and width), measured size, whether it overflows its node, characters no font has (decision 0521). |
 | `observe_screenshot` | no | Render the world from a camera with no window and save a PNG; returns its path (not the pixels). |
@@ -51,6 +51,9 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `observe_describe` | no | What a camera shows now: visible entities with screen rectangle, distance and how much is hidden behind others, screen texts, and what lies just outside. Numbers, no picture. |
 | `editor_view` | no | The scene editor's view without a window: render it (panels, selection box, grid) to a PNG, list the entities under given pixels nearest first, and return the inspector's components for `select`. Camera: `eye` and `look_at`, else the scene's first camera; `frame` fits the selection (or the scene). |
 | `test_run` | no | Run scenario tests: every *.test.json under `path` (default `tests`), or one inline `scenario`. Returns pass/fail per assertion as data. |
+| `input_bindings` | no | A scene's action bindings with a player's bindings file laid over them, and the `{bind:<action>}` prompt label of each action. |
+| `input_rebind` | yes | Bind an input to slot `slot` of an action in a player's bindings file, with the conflict rules of a rebind (refused, or `swap`). |
+| `input_bindings_reset` | yes | Put an action (`*`: every action) back to the shipped bindings in a player's bindings file. |
 | `library_info` | no | Where the user's owned library is (operation input, MARIONETTE_LIBRARY, or the user config file) and how many assets it holds. |
 | `library_import` | yes | Imports owned assets from a .unitypackage, a Unity project folder, an Unreal project/plugin/content folder (exported FBX, glTF, images and T3D materials; .uasset packages are diagnosed, not read) or a plain file/folder into the owned library. Every asset needs a person-written declaration (*.license.json); engine content and undeclared or engine-locked licenses are refused, each listed in the report with its reason. |
 | `library_list` | no | Lists owned library assets (id, kind, name, license, engine readiness), sorted by id, paged. |
@@ -81,6 +84,9 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, and a hash; optionally a WAV. |
 | `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners, length, and whether it reaches `to`. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
+| `tilemap_set` | yes | Write rows of text into a TileMap layer: `rows[0]` goes to row `y` from column `x`, one ASCII character per cell (characters not in the palette are empty). The rectangle must fit inside the map. A session is edited in place; only touched chunks are rebuilt. |
+| `tilemap_fill` | yes | Fill a rectangle of a TileMap layer with one character (`symbol`; '.' or ' ' clears). The rectangle must fit inside the map. |
+| `tilemap_get` | no | Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
 | `synth_patches` | no | Synth presets and every Patch field with its default. |
 | `generate_recipe` | yes | Writes a generation recipe (<name>.recipe.json in assets/generated/ by default): an image, a texture or a 3D model to generate, with post-processing options. Generation is the LAST step of the asset lookup order: search the project, the owned library and CC0 sources first. |
@@ -112,6 +118,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `save_list` | no | List save slots (headers only). |
 | `save_check` | no | Check that a slot would load into a session. |
 | `save_delete` | yes | Delete a slot and its backup. |
+| `crash_replay` | no | Replay a crash folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error came back, the tick, the error and the last engine events. |
 | `prefab_create` | yes | Turns an entity and its `ChildOf` descendants in a scene file into a prefab file (`*.prefab.json`, path relative to the scene's folder) and links them to it as the first copy. References must stay inside the entities taken. |
 | `prefab_instantiate` | yes | Places a prefab into a scene file. `file`: a project prefab (`*.prefab.json`, relative to the scene's folder): linked copies with fresh ids, root at `at`. `prefab`: an imported owned-library prefab (from a Unity .prefab), placed as plain entities; its library files are copied beside the scene (default folder `library/`) and inactive objects are left out unless `include_inactive` is set. |
 | `prefab_status` | no | Prefab copies in a scene file, paged: file, root, entity count, owned components and state (current, stale, missing_file, bad_file). |
@@ -254,7 +261,7 @@ Output:
 
 ## `scene_run`
 
-Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Nothing is written.
+Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Writes only `record`, and with `bindings` the player's bindings file when the scene asks for a rebind.
 
 Mutating: no.
 
@@ -262,6 +269,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `bindings` | string \| null |  | A player's bindings file (`marionette.input-bindings`, decision 0510), laid over the action map. Device events then pass through the host's rebind capture, as in a window, so a script can rebind; the file is written when a rebind or reset happens. |
 | `events` | array of InputEvent |  | Extra input events (absolute ticks). |
 | `input` | string \| null |  | Scripted input or a recording to replay (`*.inputs.json`, relative to the project root). |
 | `record` | string \| null |  | Write the recording of every action change to this file. |
@@ -273,6 +281,8 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `problems` | array of string | yes | Problems with the bindings file (only with `bindings`). |
+| `rebind` | RebindOutput \| null |  | The last rebind or reset (only with `bindings`). |
 | `recorded_events` | integer \| null |  | Number of action changes recorded (only with `record`). |
 | `scene` | string | yes |  |
 | `seed` | integer | yes |  |
@@ -330,7 +340,7 @@ Output:
 
 ## `entity_delete`
 
-Remove an entity. Fails if other entities still refer to it.
+Remove an entity and its children (through `ChildOf`, all levels); `diff.removed` lists every id removed. `keep_children: true` removes only the entity and leaves its children where they are, detached. Fails if other entities still refer to a removed entity.
 
 Mutating: yes.
 
@@ -339,6 +349,7 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `id` | integer | yes |  |
+| `keep_children` | boolean |  | Remove only this entity: its direct children lose `ChildOf` and keep their place in the world as their `Transform` (default false: they are removed with it). |
 | `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
 | `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
 
@@ -746,7 +757,7 @@ Output:
 
 ## `observe_tree`
 
-List entities (id, name, component names), paged. A prefab copy is one line (its root, with `prefab` and `copy_entities`) unless `expand` is set.
+List entities (id, name, component names), paged. A prefab copy is one line (its root, with `prefab` and `copy_entities`) unless `expand` is set. `nest` lists each child (`ChildOf`) right after its parent, with `parent` set.
 
 Mutating: no.
 
@@ -757,6 +768,7 @@ Input:
 | `expand` | boolean |  | List every entity of prefab copies too (default: one line per copy). |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
 | `limit` | integer \| null |  | Page size (default 50, max 500). |
+| `nest` | boolean |  | Order as a tree: each child (`ChildOf`) right after its parent, children in id order, with `parent` set on children (default: id order, no `parent`). |
 | `offset` | integer |  |  |
 | `scene` | string \| null |  |  |
 | `seed` | integer |  |  |
@@ -774,7 +786,7 @@ Output:
 
 ## `observe_query`
 
-Find entities that have all `with` components and match every `where` predicate (path like `Position.x`, op eq\|ne\|lt\|le\|gt\|ge\|exists). `select` picks component values to return.
+Find entities that have all `with` components, the `tag` (in `Tags`) if given, and match every `where` predicate (path like `Position.x`, op eq\|ne\|lt\|le\|gt\|ge\|exists). `select` picks component values to return.
 
 Mutating: no.
 
@@ -789,6 +801,7 @@ Input:
 | `seed` | integer |  |  |
 | `select` | array of string |  | Component names whose values to include in each result (default: none). |
 | `session` | string \| null |  |  |
+| `tag` | string \| null |  | Only entities whose `Tags` list has this tag. |
 | `ticks` | integer |  |  |
 | `where` | array of Predicate |  |  |
 | `with` | array of string |  | Component names every result must have. |
@@ -1276,6 +1289,80 @@ Output:
 | `failed` | integer | yes |  |
 | `passed` | integer | yes |  |
 | `results` | array of ScenarioResult | yes |  |
+
+## `input_bindings`
+
+A scene's action bindings with a player's bindings file laid over them, and the `{bind:<action>}` prompt label of each action.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `actions` | array of string |  | Only these actions (default: all, at most 24). |
+| `bindings` | string \| null |  | A player's bindings file, relative to the project root (missing file: no changes). |
+| `device` | string \| null |  | Labels for `keyboard` (default) or `pad`. |
+| `scene` | string | yes | Scene whose `InputConfig` names the action map. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `actions` | array of ActionOut | yes |  |
+| `more` | integer | yes | Actions not listed (over the limit). |
+| `unknown_in_file` | array of string | yes | Names in the player's file that the action map does not have. |
+
+## `input_rebind`
+
+Bind an input to slot `slot` of an action in a player's bindings file, with the conflict rules of a rebind (refused, or `swap`).
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes |  |
+| `bindings` | string | yes | The player's bindings file to change, relative to the project root. |
+| `input` | string | yes | The input, as in an action map (`key:KeyK`, `pad:South`, `axis:LeftStickX`). |
+| `modifiers` | array of string |  | Inputs held with it (`key:ControlLeft`). |
+| `scale` | number |  | -1 for the negative direction of an axis. |
+| `scene` | string | yes |  |
+| `slot` | integer |  | Index of the binding to replace; past the end adds one. |
+| `swap` | boolean |  | On a conflict, give the other action this slot's old binding instead of refusing. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes |  |
+| `answer` | number | yes | The `input.rebind` answer: 1 bound, 2 swapped, 3 reset, -1 conflict, -2 cancelled, -3 unknown action, -4 not saved. |
+| `input` | string | yes |  |
+| `other` | string \| null |  | The other action of a swap or conflict. |
+
+## `input_bindings_reset`
+
+Put an action (`*`: every action) back to the shipped bindings in a player's bindings file.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes | The action, or `*` for all. |
+| `bindings` | string | yes |  |
+| `scene` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes |  |
+| `answer` | number | yes | The `input.rebind` answer: 1 bound, 2 swapped, 3 reset, -1 conflict, -2 cancelled, -3 unknown action, -4 not saved. |
+| `input` | string | yes |  |
+| `other` | string \| null |  | The other action of a swap or conflict. |
 
 ## `library_info`
 
@@ -2061,6 +2148,97 @@ Output:
 | `counts` | object | yes | Status name -> agent count. |
 | `more` | integer | yes |  |
 | `tick` | integer | yes |  |
+
+## `tilemap_set`
+
+Write rows of text into a TileMap layer: `rows[0]` goes to row `y` from column `x`, one ASCII character per cell (characters not in the palette are empty). The rectangle must fit inside the map. A session is edited in place; only touched chunks are rebuilt.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer | yes | The entity with the TileMap. |
+| `layer` | integer |  | Layer index (default 0). |
+| `rows` | array of string | yes | Rows of text, top first; they may differ in length. |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+| `x` | integer |  | First column. |
+| `y` | integer |  | First row (row 0 is the top). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `changed` | integer | yes | Cells whose character changed. |
+| `target` | string | yes | What was edited: a scene file or `session <id>`. |
+
+## `tilemap_fill`
+
+Fill a rectangle of a TileMap layer with one character (`symbol`; '.' or ' ' clears). The rectangle must fit inside the map.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer | yes |  |
+| `height` | integer | yes |  |
+| `layer` | integer |  |  |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+| `symbol` | string | yes | One printable ASCII character. |
+| `width` | integer | yes |  |
+| `x` | integer |  |  |
+| `y` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `changed` | integer | yes | Cells whose character changed. |
+| `target` | string | yes | What was edited: a scene file or `session <id>`. |
+
+## `tilemap_get`
+
+Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `count` | integer \| null |  | Rows wanted (default and most: as many as fit about 1,600 cells). |
+| `entity` | integer | yes |  |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `layer` | integer |  |  |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+| `width` | integer \| null |  | Columns wanted (default: to the right edge). |
+| `x` | integer |  | First column (default 0). |
+| `y` | integer |  | First row of the page (default 0). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `boxes` | integer \| null |  |  |
+| `chunks` | integer \| null |  | Chunks drawn and fixed boxes, after the module built the map (a live world). |
+| `draw_layer` | integer | yes | Draw layer of the layer read. |
+| `error` | string \| null |  | Why the map is not drawn, when it is not. |
+| `height` | integer | yes |  |
+| `layers` | integer | yes |  |
+| `next_y` | integer \| null |  | The first row not returned, when there is more below. |
+| `rows` | array of string | yes | The rows of the page, columns `x` to `x + width`. |
+| `solid` | string | yes |  |
+| `symbols` | string | yes | Palette symbols in order, and those that are solid. |
+| `tileset` | string | yes |  |
+| `width` | integer | yes |  |
 
 ## `synth_render`
 
@@ -2851,6 +3029,35 @@ Output:
 | --- | --- | --- | --- |
 | `deleted` | boolean | yes | False when the slot did not exist. |
 | `slot` | string | yes |  |
+
+## `crash_replay`
+
+Replay a crash folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error came back, the tick, the error and the last engine events.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `folder` | string | yes | The crash folder (with `crash.json`), relative to the project root or absolute. |
+| `scene` | string \| null |  | Entry scene to load before the snapshot (default: the folder's, relative to the project root, which should be the game folder). |
+| `ticks` | integer \| null |  | Most ticks to run from the snapshot (default: up to 64 past the last tick reached). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `error` | string \| null |  | The replay's panic, if any. |
+| `events` | array of string | yes | The last engine events before it stopped (kind and tick). |
+| `expected` | Expected | yes | What the folder says happened. |
+| `inputs` | integer | yes |  |
+| `location` | string \| null |  |  |
+| `notes` | array of string | yes | Why the result may not mean much (another build, lost inputs, not a panic). |
+| `reproduced` | boolean | yes | The same error came back. |
+| `snapshot_tick` | integer | yes |  |
+| `state_hash` | string \| null |  | Hash at the end when nothing panicked. |
+| `tick` | integer | yes | Tick being stepped when the replay panicked, or the tick it stopped at. |
 
 ## `prefab_create`
 

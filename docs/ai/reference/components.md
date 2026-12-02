@@ -801,6 +801,32 @@ Rust type: `marionette_core::spatial::SpriteRegion`.
 | `x` | integer | yes |  |
 | `y` | integer | yes |  |
 
+### `Tags`
+
+Labels on an entity, e.g. `["enemy", "flying"]`. Kept sorted and without repeats (the engine sorts a list it is given); an empty string is refused. Scripts find tagged entities with `engine.tagged(tag)` and test one with `entity.hasTag(tag)`; operations filter with `observe_query`'s `tag`. Use a component instead when the label carries data.
+
+Rust type: `marionette_core::tags::Tags`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `tags` | array of string | yes |  |
+
+### `TileMap`
+
+A grid level on one entity. Cell (column 0, row 0) is the top-left corner at the entity's position; columns go along local +X and rows along local -Y, each cell `cell_size` world units. The map lies in the entity's XY plane like a `Sprite` (turn the entity -90 degrees about X for a floor in a 3D world).
+
+Rust type: `marionette_tilemap::TileMap`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell_size` | object {x, y} | yes | One cell in world units. |
+| `color` | object {a, b, g, r} | yes | Multiplies every tile's color. |
+| `depth` | number | yes | Collider thickness along local +Z in 3D physics (0: `cell_size.x`). Unused in 2D. |
+| `layers` | array of object {layer, rows} | yes | Layers of cells, all the same size, drawn by their own `layer` value. |
+| `palette` | array of object {flip_x, flip_y, one_way, solid, symbol, tile} | yes | What each character means. Characters not listed are empty cells ('.' or ' ' by habit). |
+| `tile_size` | object {height, width} | yes | One tile in pixels. |
+| `tileset` | string | yes | The tileset: an image (as `Sprite.image`) cut into a grid of `tile_size` tiles, numbered left to right, then top to bottom, from 0. |
+
 ### `Transform`
 
 Placement of an entity: translation, rotation, scale. If the entity also has a `Position` (moved by the simulation), `Position` is used as the translation.
@@ -1188,6 +1214,19 @@ Rust type: `marionette_core::spatial::RayTracing`.
 | `reflections` | boolean | yes | Ray-traced reflections of other objects on surfaces smoother than `max_roughness`. |
 | `shadows` | boolean | yes | Ray-traced shadows for every directional, point and spot light, replacing shadow maps. |
 | `sun_size_degrees` | number | yes | Size of the sun's disc in degrees for soft sun shadows (0 = hard; the real sun is 0.5). |
+
+### `RebindRequest`
+
+A game asks the host to rebind an action (decision 0510). The host takes the next key, button or axis, writes the player's bindings file and answers with the direct action `input.rebind`; the input stage then empties `action`. With `reset`, the action's bindings (all actions when `action` is `*`) go back to the shipped map without waiting for a device. Headless runs without a host never answer.
+
+Rust type: `marionette_input::RebindRequest`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes | The action to rebind; empty means no request. |
+| `reset` | boolean | yes | Reset to the shipped bindings instead of taking a device input. |
+| `slot` | integer | yes | Which binding of the action: an index into its list; past the end adds one. |
+| `swap` | boolean | yes | On a conflict inside the action set, give the other action this slot's old binding instead of refusing. |
 
 ### `RenderScale`
 

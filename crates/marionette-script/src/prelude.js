@@ -127,6 +127,18 @@
     setActive(on) {
       h.set_active(this.id, Boolean(on));
     }
+    // Tags and children (decision 0344).
+    hasTag(tag) {
+      return h.has_tag(this.id, String(tag));
+    }
+    get parent() {
+      const id = h.parent(this.id);
+      return id === undefined || id === null ? null : new Entity(id);
+    }
+    get children() {
+      return h.children(this.id).map((id) => new Entity(id));
+    }
+    // Takes the entity's children (through ChildOf) with it, each with its own `onDestroy`.
     destroy(seconds) {
       engine.destroy(this, seconds);
     }
@@ -224,6 +236,7 @@
       return id === undefined || id === null ? null : new Entity(id);
     },
     query: (name) => h.query(name).map((id) => new Entity(id)),
+    tagged: (tag) => h.tagged(String(tag)).map((id) => new Entity(id)),
     resource: (name) => parse(h.resource(name)),
     raycast: (origin, direction, maxDistance, exclude) => {
       const v = (a) => [a.x, a.y, a.z ?? 0].map((c) => (typeof c === "number" ? c : 0));
@@ -231,6 +244,9 @@
       if (hit) hit.entity = new Entity(hit.entity);
       return hit ?? null;
     },
+    // Tile maps (decision 0440): column x, row y (row 0 at the top), layer default 0.
+    tile: (map, x, y, layer) => h.tile(idOf(map), x, y, layer ?? 0),
+    setTile: (map, x, y, symbol, layer) => h.set_tile(idOf(map), x, y, String(symbol), layer ?? 0),
     // `state` is what the new entity's first `start` sees as `self.state`.
     spawn: (components, name, state) =>
       new Entity(h.spawn(json(components), name === undefined ? undefined : String(name), startState(state))),

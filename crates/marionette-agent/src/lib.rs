@@ -15,6 +15,8 @@ pub mod assets_reload;
 pub mod audio;
 pub mod batch;
 pub mod blockout;
+#[cfg(feature = "save")]
+pub mod crash;
 pub mod docs;
 pub mod edit;
 #[cfg(feature = "editor")]
@@ -23,6 +25,7 @@ pub mod engine;
 #[cfg(feature = "generate")]
 pub mod generate;
 pub mod handoff;
+pub mod input_bind;
 #[cfg(feature = "jobs-ts")]
 pub mod jobs_ts;
 #[cfg(feature = "import")]
@@ -61,6 +64,8 @@ pub mod starter;
 pub mod state;
 #[cfg(feature = "audio")]
 pub mod synth;
+#[cfg(feature = "tilemap")]
+pub mod tilemap;
 #[cfg(feature = "ui3d")]
 mod ui3d;
 
@@ -202,6 +207,8 @@ pub const FEATURES: &[&str] = &[
     "ui3d",
     #[cfg(feature = "nav")]
     "nav",
+    #[cfg(feature = "tilemap")]
+    "tilemap",
     #[cfg(feature = "net")]
     "net",
     #[cfg(feature = "editor")]
@@ -223,6 +230,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         #[cfg(feature = "editor")]
         editor::ops(),
         scenario::ops(),
+        input_bind::ops(),
         #[cfg(feature = "import")]
         library::ops(),
         perf::ops(),
@@ -240,6 +248,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         audio::ops(),
         #[cfg(feature = "nav")]
         nav::ops(),
+        #[cfg(feature = "tilemap")]
+        tilemap::ops(),
         #[cfg(feature = "audio")]
         synth::ops(),
         #[cfg(feature = "generate")]
@@ -254,6 +264,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         port::ops(),
         #[cfg(feature = "save")]
         save::ops(),
+        #[cfg(feature = "save")]
+        crash::ops(),
         prefab::ops(),
         #[cfg(feature = "package")]
         package::ops(),
