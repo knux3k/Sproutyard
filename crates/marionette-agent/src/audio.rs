@@ -36,7 +36,8 @@ pub(crate) fn ops() -> Vec<Op> {
             "audio_render",
             "Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound \
              player into memory; report peak and RMS per channel, band RMS, clipping, clicks, \
-             onsets (tick, level), mixer bus gains and ducking, and a hash; optionally a WAV.",
+             onsets (tick, level), mixer bus gains and ducking, voice limit counts (started, stolen, \
+             dropped) and a hash; optionally a WAV.",
             false,
             render,
         ),
@@ -279,6 +280,10 @@ pub struct RenderOutput {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schemars(with = "Vec<serde_json::Value>")]
     pub buses: Vec<BusLevel>,
+    /// Voice limits at the end: sounds started, voices stolen to make room, sounds dropped,
+    /// and which sounds met a limit (decision 0498).
+    #[schemars(with = "serde_json::Value")]
+    pub voices: marionette_audio::VoiceStats,
 }
 
 fn render(agent: &mut Agent, input: RenderInput) -> Result<RenderOutput, Errors> {
@@ -329,5 +334,6 @@ fn render(agent: &mut Agent, input: RenderInput) -> Result<RenderOutput, Errors>
         wav: input.wav,
         problems: mix.problems,
         buses: mix.buses,
+        voices: mix.voices,
     })
 }

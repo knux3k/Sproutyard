@@ -57,8 +57,9 @@ lists the `changed` files and the scripts they `reached`.
 - Tags and children: `engine.tagged("enemy")` and `e.hasTag("enemy")` read the `Tags`
   component; `e.parent` and `e.children` follow `ChildOf`. `engine.destroy(e)` removes `e`'s
   children too, each after its own `onDestroy`.
-- `sin`, `cos`, `pow` are the same on every machine here; iteration order of plain objects
-  must still never decide game state.
+- Sound: `engine.playSound(sound, {at, follow, volume, pitch, bus})` once, `engine.stopSound(e, fade)`
+  (skill `marionette-synth-audio`).
+- `sin`, `cos`, `pow` are the same on every machine; plain-object iteration order must never decide state.
 - A loop over thousands of items every tick belongs in a job (skill `marionette-write-job`).
 
 ## Loop

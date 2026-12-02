@@ -259,6 +259,15 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-ui-scale",
+      "description": "Screen UI that fits any window (decisions 0322, 0522, 0523): scaled HUD, menu buttons, a turned badge, a clipped log.",
+      "kind": "render",
+      "scene": "examples/ui-scale.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "input-rebind",
       "description": "Controls screen with {bind:...} prompts and an action map with modifier, hold and double-tap bindings and two action sets, random player input (decisions 0510, 0511).",
       "kind": "sim",
