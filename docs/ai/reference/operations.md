@@ -72,6 +72,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `anim_pose` | no | World position and rotation of an animated entity's nodes (bones) after `ticks` (scene) or now (session). `nodes` limits the list. |
 | `audio_music` | yes | Steer an entity's layered Music: set `intensity` (layers whose `at` is at most it fade in), `playing`, `volume` or `fade` seconds. Target: `scene` or `session`. |
 | `audio_mix` | no | What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is behind; per Music layer its level and gain. Sorted loudest first, paged by `limit`. |
+| `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level) and a hash; optionally write a WAV. |
 | `nav_path` | no | Route over a NavSurface between two world points: ground corners, length, and whether it reaches `to`. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
@@ -83,6 +84,9 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `script_reload` | yes | Re-read every script file of a live session, and every file they import, and swap the running scripts (hot reload). Lists changed files and the scripts that reach them. Components, script state, tick and RNG are kept; on error the old scripts keep running. |
 | `script_types` | yes | Write `marionette.d.ts` (TypeScript declarations for scripts, generated from the schema) into the project. |
 | `stability_run` | no | Run the stability suite (default `stability/suite.json`): every game mode for `fast` or `long` length with seeded random input. Checks no panic, no hang, same hash on replay and after a snapshot/restore, time budgets and memory growth. Failures come back as data with seed, tick, backtrace and a reproduce command. |
+| `state_hashes` | no | A hash per component and resource type of a state (live session, session snapshot, save slot or scene file), so a diff can start from the types that differ. |
+| `state_diff` | no | The first differences between two states (entity, component, field, both values, in a stable order, with counts per type) and the module that owns each differing type. |
+| `state_bisect` | no | Run two runs that should agree and find the first tick where their states differ; returns the diff at that tick and the owning module. Starts from a scene or from a live session's current state. |
 | `asset_search` | no | Finds an asset in the required order: (1) project files, (2) the owned library, (3) the CC0 pool, (4) online CC0 libraries (Poly Haven, ambientCG; only with `online: true`), (5) generation (a pointer to generate_plan). Stops at the first step with results unless `all_steps` is set. Read-only. |
 | `pool_info` | no | Where the CC0 pool is (operation input, MARIONETTE_POOL, or cc0_pool in the user config file), how many assets it holds, and the CC0 libraries it knows with their license pages. |
 | `pool_list` | no | Lists pooled CC0 assets (id, kind, name, tags, origin), sorted by id, paged. |
@@ -1781,6 +1785,36 @@ Output:
 | `sources` | array of HeardSource | yes |  |
 | `tick` | integer | yes |  |
 
+## `audio_render`
+
+Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level) and a hash; optionally write a WAV.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `onsets` | integer \| null |  | Most onsets to list (default 16, at most 64). |
+| `rate` | integer \| null |  | Sample rate, 8000 to 96000 (default 48000). |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+| `wav` | string \| null |  | Write the render here as a 16-bit stereo WAV (relative to the project). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `from_tick` | integer | yes | Tick the render started after (0 for a scene). |
+| `hash` | string | yes | Hash of the rendered samples: the same scene, seed, ticks and input give the same hash on every platform. |
+| `problems` | array of string | yes | Problems the player met (a missing sound file, too many tracks), at most 20. |
+| `report` | any | yes |  |
+| `ticks` | integer | yes |  |
+| `wav` | string \| null |  |  |
+
 ## `nav_path`
 
 Route over a NavSurface between two world points: ground corners, length, and whether it reaches `to`.
@@ -2062,6 +2096,75 @@ Output:
 | `skipped` | array of Skipped | yes | Runs not started because of the time limit. |
 | `suite` | string | yes |  |
 | `timing_enforced` | boolean | yes |  |
+
+## `state_hashes`
+
+A hash per component and resource type of a state (live session, session snapshot, save slot or scene file), so a diff can start from the types that differ.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `dir` | string \| null |  | With `save`: the saves folder (default `saves`). |
+| `save` | string \| null |  | A save slot name (needs the `save` feature), read from `dir`. |
+| `scene` | string \| null |  | A scene file, compared as it is written (tick 0, no module state). |
+| `session` | string \| null |  | A live session. Its current state, or the snapshot named by `snapshot`. |
+| `snapshot` | string \| null |  | With `session`: a name given to `session_snapshot`. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `tick` | integer | yes |  |
+| `types` | any | yes | One entry per type: `name`, `kind`, `count`, `hash`. |
+
+## `state_diff`
+
+The first differences between two states (entity, component, field, both values, in a stable order, with counts per type) and the module that owns each differing type.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `a` | Source | yes |  |
+| `b` | Source | yes |  |
+| `limit` | integer |  | Differences to list (default 8). Counts cover all of them. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `diff` | any | yes | `equal`, `tick_a`, `tick_b`, `total`, `differences` (entity, name, component, field, a, b), `per_type` (instances and fields per type) and `modules` (module state that differs). |
+| `owners` | object | yes | Module that registers each differing type (`core` for built-in types). |
+
+## `state_bisect`
+
+Run two runs that should agree and find the first tick where their states differ; returns the diff at that tick and the owning module. Starts from a scene or from a live session's current state.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `a` | Run | yes |  |
+| `b` | Run | yes |  |
+| `limit` | integer |  | Differences to list at the first different tick (default 8). |
+| `ticks` | integer | yes | Ticks to run past the start. The runs are compared at the end and at the start. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `diff` | DiffOutput \| null |  | The differences at `first_tick`, with the owning module of each type. |
+| `differ` | boolean | yes | False when the runs agree after `ticks`. |
+| `first_tick` | integer \| null |  | The tick count after the first step whose result differs (the start tick when the runs already differ there). |
+| `last_equal_tick` | integer \| null |  | The last tick count at which they agreed. |
+| `ticks_run` | integer | yes | Ticks simulated in all, per run (the search cost). |
 
 ## `asset_search`
 
