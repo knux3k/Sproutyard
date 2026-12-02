@@ -35,10 +35,29 @@ fn vertex(v: ptr<function, Vertex>) { ... }                    // optional
 | `Vertex` (read and write, world space) | `position: vec3`, `normal: vec3` (need not be normalized), `uv`, `color`, `base_color`, `params` (instance values), `time: f32` |
 
 Bindings available to both functions: `game.params[k]` (`vec4`, `k` 0 to 3: material numbers
-`4k` to `4k+3`), `tex0` to `tex3` (`texture_2d<f32>`, white when not given, sampled as sRGB
+`4k` to `4k+3`), `game_frame.values[i]` (`vec4`, `i` 0 to 15, set once per frame by the game), `tex0` to `tex3` (`texture_2d<f32>`, white when not given, sampled as sRGB
 color; `game:<name>` binds an image made in code, decision 0184), `game_samp` (linear,
 repeating; read pixel art with `textureLoad`). Use `textureSampleLevel` in `vertex`. Everything in
 `crates/marionette-render/src/shaders/pbr.wgsl` is visible too (for example `PI`, `view`).
+
+### Your own lighting (decision 0706)
+
+To light a model your own way (toon bands, a painted look), compute the colour in `surface`,
+write it to `base_color` and set `unlit` to 1. Fog and tone mapping still apply. Read the
+scene's lights only through these functions (fragment stage); never read `lights.*` directly,
+because the engine will change how it stores lights:
+
+| Function | Returns |
+| --- | --- |
+| `main_light_direction()` | direction toward the first directional light (zero if none) |
+| `main_light_color()` | its color times illuminance (zero if none) |
+| `main_light_shadow(p, n)` | how much of it reaches world point `p` with geometric normal `n`, 0 to 1 (shadow map; 1 when shadows are off) |
+| `sky_light(n)` | ambient or environment light on a surface facing `n` (albedo times this = diffuse ambient) |
+| `local_light_diffuse(p, n, n_geo)` | every point and spot light as plain Lambert, with falloff, cone and shadows |
+
+Values that change once per frame and that every shader needs (time of day, a planet's centre,
+a lamp) go in the resource `GameShaderFrame { values: [[f32; 4]; 16] }`; read them as
+`game_frame.values[i]` in `vertex` and `surface` alike. Missing, they are zero.
 
 Options are comment lines anywhere in the source:
 

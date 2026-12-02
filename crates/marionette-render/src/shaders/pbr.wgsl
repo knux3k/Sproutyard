@@ -424,6 +424,85 @@ fn tonemap(c: vec3<f32>) -> vec3<f32> {
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
+// Light from local light `j` reaching `p` before the surface's angle: inverse-square
+// falloff windowed to zero at the range, the spot cone, and the light's shadow map. `l`
+// points from `p` toward the light, `dist2` is the squared distance.
+fn local_attenuation(j: u32, p: vec3<f32>, n_geo: vec3<f32>, l: vec3<f32>, dist2: f32) -> f32 {
+    let range = lights.local_pos[j].w;
+    let ratio = dist2 / (range * range);
+    let window = clamp(1.0 - ratio * ratio, 0.0, 1.0);
+    var atten = window * window / dist2;
+    let cos_outer = lights.local_rad[j].w;
+    if (cos_outer >= -1.0) {
+        let cos_inner = lights.local_dir[j].w;
+        let cd = dot(-l, lights.local_dir[j].xyz);
+        atten = atten * smoothstep(cos_outer, cos_inner, cd);
+    }
+    if (atten > 0.0 && lights.local_shadow[j].x >= 0.0) {
+        atten = atten * local_shadow_factor(j, p, n_geo, l, sqrt(dist2));
+    }
+    return atten;
+}
+
+// Lights for a game's own lighting model (decision 0706). A `surface` function that sets
+// `unlit` reads the scene's lights through these and nothing else, so a change to how the
+// engine stores lights changes these functions, not the games. Fragment stage only.
+
+// Direction from a surface toward the main (first directional) light; zero when there is none.
+fn main_light_direction() -> vec3<f32> {
+    if (lights.count.x == 0u) {
+        return vec3<f32>(0.0);
+    }
+    return -normalize(lights.direction[0].xyz);
+}
+
+// The main light's color times its illuminance (1.0 lights a white surface facing it to 1.0);
+// zero when there is none.
+fn main_light_color() -> vec3<f32> {
+    if (lights.count.x == 0u) {
+        return vec3<f32>(0.0);
+    }
+    return lights.radiance[0].rgb;
+}
+
+// Fraction of the main light reaching world point `p` with geometric normal `n` (1 = lit):
+// its shadow map when shadows are on, else 1. Ray-traced shadows are not included.
+fn main_light_shadow(p: vec3<f32>, n: vec3<f32>) -> f32 {
+    if ((lights.count.z & FLAG_SHADOWS) == 0u || lights.count.x == 0u) {
+        return 1.0;
+    }
+    return shadow_factor(p, n, main_light_direction());
+}
+
+// Light from the sky and surroundings arriving on a surface facing `n` (no shadowing), as the
+// standard material uses it: albedo times this is the diffuse ambient.
+fn sky_light(n: vec3<f32>) -> vec3<f32> {
+    let flags = lights.count.z;
+    if ((flags & FLAG_ENV) != 0u) {
+        return lights.env.x * sh_irradiance(n);
+    }
+    if ((flags & FLAG_SKY) != 0u) {
+        return mix(lights.ground.rgb, lights.ambient.rgb, n.y * 0.5 + 0.5);
+    }
+    return lights.ambient.rgb;
+}
+
+// Every point and spot light on world point `p` with shading normal `n` and geometric normal
+// `n_geo`, as plain Lambert (no specular): albedo times this is their diffuse light.
+fn local_light_diffuse(p: vec3<f32>, n: vec3<f32>, n_geo: vec3<f32>) -> vec3<f32> {
+    var sum = vec3<f32>(0.0);
+    for (var j = 0u; j < min(lights.count.y, MAX_LOCAL); j = j + 1u) {
+        let to_light = lights.local_pos[j].xyz - p;
+        let dist2 = max(dot(to_light, to_light), 1e-4);
+        let l = to_light * inverseSqrt(dist2);
+        let n_dot_l = max(dot(n, l), 0.0);
+        if (n_dot_l > 0.0) {
+            sum += lights.local_rad[j].rgb * (local_attenuation(j, p, n_geo, l, dist2) * n_dot_l);
+        }
+    }
+    return sum;
+}
+
 // Depth prepass (decision 0093): no color, only depth.
 @fragment
 fn fs_depth() {}
@@ -525,19 +604,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         let to_light = lights.local_pos[j].xyz - in.world_pos;
         let dist2 = max(dot(to_light, to_light), 1e-4);
         let l = to_light * inverseSqrt(dist2);
-        let range = lights.local_pos[j].w;
-        let ratio = dist2 / (range * range);
-        let window = clamp(1.0 - ratio * ratio, 0.0, 1.0);
-        var atten = window * window / dist2;
-        let cos_outer = lights.local_rad[j].w;
-        if (cos_outer >= -1.0) {
-            let cos_inner = lights.local_dir[j].w;
-            let cd = dot(-l, lights.local_dir[j].xyz);
-            atten = atten * smoothstep(cos_outer, cos_inner, cd);
-        }
-        if (atten > 0.0 && lights.local_shadow[j].x >= 0.0) {
-            atten = atten * local_shadow_factor(j, in.world_pos, normalize(in.normal), l, sqrt(dist2));
-        }
+        var atten = local_attenuation(j, in.world_pos, normalize(in.normal), l, dist2);
         if (atten > 0.0 && (flags & FLAG_RT_SHADOWS) != 0u) {
             // Mask 1: models holding a shadow-casting lamp do not block lamps (decision 0065).
             atten = atten * rt_visible(in.world_pos, ng, l, sqrt(dist2), 1u);

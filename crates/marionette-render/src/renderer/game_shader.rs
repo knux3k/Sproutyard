@@ -3,7 +3,8 @@
 //!
 //! Composition: `pbr.wgsl` with its `// @hooks-begin` .. `// @hooks-end` block replaced by
 //! hooks that call the game's `surface` / `vertex` functions, then the game bindings
-//! (group 3: `game.params`, `tex0`..`tex3`, `game_samp`), then the game's source. Each shader
+//! (group 3: `game.params`, `tex0`..`tex3`, `game_samp`, and `game_frame`, one buffer shared
+//! by every material and written once per frame, decision 0706), then the game's source. Each shader
 //! gets pipelines for the final and HDR targets, and a depth pipeline when its `vertex`
 //! function moves vertices (so shadows follow). Built on first use, rebuilt when the source
 //! changes. Compile errors are diagnostics; the affected models draw with the standard
@@ -19,6 +20,8 @@ use std::sync::Arc;
 use wgpu::util::DeviceExt;
 
 const PBR: &str = include_str!("../shaders/pbr.wgsl");
+/// Binding of `game_frame` in group 3 (6 to 8 are the skin buffers of skinned variants).
+const FRAME_BINDING: u32 = 9;
 const HOOKS_BEGIN: &str = "// @hooks-begin";
 const HOOKS_END: &str = "// @hooks-end";
 
@@ -34,6 +37,11 @@ struct GameU {
 @group(3) @binding(3) var tex2: texture_2d<f32>;
 @group(3) @binding(4) var tex3: texture_2d<f32>;
 @group(3) @binding(5) var game_samp: sampler;
+// Values the game sets once per frame (`GameShaderFrame`, decision 0706).
+struct GameFrameU {
+    values: array<vec4<f32>, 16>,
+};
+@group(3) @binding(9) var<uniform> game_frame: GameFrameU;
 // ---- game source ----
 ";
 
@@ -68,6 +76,10 @@ pub(crate) struct GameShading {
     pub empty_group: wgpu::BindGroup,
     sampler: wgpu::Sampler,
     white: wgpu::TextureView,
+    /// `game_frame` (decision 0706): one buffer in every material group, written per frame.
+    frame_values: wgpu::Buffer,
+    /// The values last written to `frame_values`, so an unchanged frame writes nothing.
+    frame_written: Option<[[f32; 4]; marionette_core::shader::MAX_FRAME_VALUES]>,
     /// Per shader name: the source it was built from and the result.
     pub(super) shaders: BTreeMap<String, (Arc<str>, Result<GameShaderGpu, String>)>,
     /// Group 3 per distinct material (key: shader, params bits, textures).
@@ -115,6 +127,16 @@ impl GameShading {
                 binding: 5,
                 visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: FRAME_BINDING,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
                 count: None,
             },
         ];
@@ -191,7 +213,15 @@ impl GameShading {
             &r.shared.queue,
             &crate::assets::Image::solid([255; 4], true),
         );
+        let frame_values = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("game shader frame values"),
+            size: size_of::<[[f32; 4]; marionette_core::shader::MAX_FRAME_VALUES]>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         Self {
+            frame_values,
+            frame_written: None,
             game_layout,
             lit_layout,
             skinned_layout,
@@ -234,6 +264,7 @@ impl GameShading {
             binding: 5,
             resource: wgpu::BindingResource::Sampler(&self.sampler),
         });
+        entries.push(buffer(FRAME_BINDING, &self.frame_values));
         entries.extend([buffer(6, palettes), buffer(7, weights), buffer(8, deltas)]);
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("skinned game shader material"),
@@ -299,6 +330,14 @@ impl Renderer {
         }
         if self.game.is_none() {
             self.game = Some(GameShading::new(self));
+        }
+        if let Some(g) = self.game.as_mut()
+            && g.frame_written != Some(frame.game_frame)
+        {
+            self.shared
+                .queue
+                .write_buffer(&g.frame_values, 0, bytemuck::cast_slice(&frame.game_frame));
+            g.frame_written = Some(frame.game_frame);
         }
         let mut problems = Vec::new();
         let materials: Vec<Option<&ShaderMaterial>> = frame
@@ -641,6 +680,10 @@ impl Renderer {
                 wgpu::BindGroupEntry {
                     binding: 5,
                     resource: wgpu::BindingResource::Sampler(&game.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: FRAME_BINDING,
+                    resource: game.frame_values.as_entire_binding(),
                 },
             ],
         });
