@@ -71,8 +71,9 @@ first test file that fails, and the steps after the test step do not run once it
 failed. So for as long as main was red, no test file after that one ran there, on Linux or
 on Windows, for ten merged packages, and the Windows tests run nowhere else.
 
-- The test steps pass `--no-fail-fast`: every test file runs after one has failed.
-- The checks after the test step (lint, the network transport, the lean builds, the state
+- The test steps pass `--no-fail-fast` (the Linux and Windows tests, the tests under
+  valgrind, the ARM64 tests): every test file runs after one has failed.
+- The checks around the test step (lint, the network transport, the lean builds, the state
   hash) run unless the run was cancelled.
 - A green run costs what it did. A red run costs at most a green one, and names all that
   is broken: on main, each thread still finds its own failure in the first run after its
