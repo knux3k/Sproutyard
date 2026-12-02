@@ -381,3 +381,51 @@ fn hierarchy_budgets() {
     );
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// Decision 0521: laying out 2,000 glyphs of screen text in real fonts (47 texts of 50
+/// characters, 43 of them letters, wrapped and kerned, atlas warm), which is the CPU part of drawing them; the GPU
+/// draws all font text of a frame in one call per run of layers. Measured 0.10 ms on a 4-core
+/// cloud runner; the first frame also bakes the glyphs (printed, not judged).
+const FONT_TEXT_2000_MS: f64 = 0.5;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn font_text_budgets() {
+    use marionette_render::assets::text::{Align, Fonts, TextParams};
+    let mut fonts = Fonts::new();
+    let chain = fonts.chain("builtin:sans", "", std::path::Path::new("."));
+    let line = "Kerned text: AVATAR Wave, Tokyo. Привет κόσμε 1234";
+    assert_eq!(line.chars().count(), 50);
+    let p = TextParams {
+        size: 18.0,
+        width: 220.0,
+        wrap: true,
+        align: Align::Left,
+        line_height: 1.0,
+    };
+    let frame = |fonts: &mut Fonts| {
+        (0..47)
+            .map(|_| fonts.layout(line, &chain, &p).glyphs.len())
+            .sum::<usize>()
+    };
+    let cold = Instant::now();
+    let glyphs = frame(&mut fonts); // bakes the Latin, Greek and Cyrillic blocks once
+    println!(
+        "first frame with baking: {:.1} ms",
+        cold.elapsed().as_secs_f64() * 1000.0
+    );
+    assert!(glyphs >= 2000, "{glyphs} glyphs");
+    let mut times: Vec<f64> = (0..200)
+        .map(|_| {
+            let t = Instant::now();
+            std::hint::black_box(frame(&mut fonts));
+            t.elapsed().as_secs_f64() * 1000.0
+        })
+        .collect();
+    times.sort_by(f64::total_cmp);
+    check(
+        "2,000 glyphs of font text laid out",
+        times[times.len() / 2],
+        FONT_TEXT_2000_MS,
+    );
+}

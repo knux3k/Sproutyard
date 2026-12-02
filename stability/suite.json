@@ -250,6 +250,15 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-ui-fonts",
+      "description": "Screen text in real fonts (decision 0521): sizes, wrapping, alignment, outline, shadow, fallback.",
+      "kind": "render",
+      "scene": "examples/ui-fonts.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "input-rebind",
       "description": "Controls screen with {bind:...} prompts and an action map with modifier, hold and double-tap bindings and two action sets, random player input (decisions 0510, 0511).",
       "kind": "sim",

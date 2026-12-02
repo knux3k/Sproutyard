@@ -150,13 +150,16 @@ switching sets mid-press releases the old action.
 
 ## UI-1 Real fonts for screen text
 
-- Status (UI-1): open
+- Status (UI-1): done 2026-12-02, PR 137, level usable, OWN-1 pending
+- Proof (UI-1): `examples/ui-fonts.scene.json` (hash b8ddefd5, 60 ticks) matches `examples/reference/ui-fonts.png` at 12 to 48 px (`font_text_matches_its_reference`); `ui.png` and every other reference unchanged; `text::tests` pin line breaks, alignment, fallback, kerning, atlas bound; `observe_text_reports_lines_and_overflow`; `font_text_budgets` 0.09 ms for 2,000 glyphs (budget 0.5); `packaged_licences_carry_the_font_licence`. Cloud Linux, lavapipe, 4 cores.
+- Unchecked (UI-1): text on a hardware GPU and a high-density screen (OWN-1); Windows image (CI); world UI still bakes its own fixed atlas (UI-3).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: every UI package, L10N-1.
 - Decisions: 0520, 0521.
 - Touches: `crates/marionette-core/src/ui.rs`, the UI part of
   `crates/marionette-render/src/renderer.rs` (move new code to a new file),
-  `crates/marionette-ui3d/src/font.rs` (shared atlas code moves to the assets crate).
+  `crates/marionette-assets/src/sdf.rs` (the shared atlas code, moved there from the world UI
+  module).
 
 **Why.** Screen text is a 5 by 7 pixel font with capitals only
 (`crates/marionette-assets/src/font.rs`). No shipped game can use it for more than a debug
