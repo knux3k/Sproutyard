@@ -39,6 +39,10 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `observe_overlap` | no | Every entity and game body overlapping a shape (Ball, Cuboid, Capsule, Cylinder) at a pose, sorted; optional layer mask. |
 | `observe_shape_cast` | no | Sweep a shape along a direction; returns the first entity or game body hit, distance, point and normal. |
 | `observe_events` | no | Engine events so far (sound, jump, collision_started, collision_stopped), filtered and paged. Sounds carry gain and pan: this is the headless audio log. |
+| `project_overview` | no | The project in one answer: scenes with entity counts, scripts, assets by kind and size, input actions, tests, settings and open problems. Read-only; call it first. |
+| `scene_summary` | no | One scene in counts: entities by set of components, named entities, cameras, lights, position bounds, scripts in use and resources. Bounded; use scene_find for details. |
+| `scene_find` | no | Find entities by `name` pattern (`*` matches any text, case ignored), `component`, `script` path or `region` box; one line each, paged. Needs at least one filter. |
+| `observe_describe` | no | What a camera shows now: visible entities with screen rectangle, distance and how much is hidden behind others, screen texts, and what lies just outside. Numbers, no picture. |
 | `editor_view` | no | The scene editor's view without a window: render it (panels, selection box, grid) to a PNG, list the entities under given pixels nearest first, and return the inspector's components for `select`. Camera: `eye` and `look_at`, else the scene's first camera; `frame` fits the selection (or the scene). |
 | `test_run` | no | Run scenario tests: every *.test.json under `path` (default `tests`), or one inline `scenario`. Returns pass/fail per assertion as data. |
 | `library_info` | no | Where the user's owned library is (operation input, MARIONETTE_LIBRARY, or the user config file) and how many assets it holds. |
@@ -888,6 +892,133 @@ Output:
 | `next_offset` | integer \| null |  |  |
 | `tick` | integer | yes |  |
 | `total` | integer | yes |  |
+
+## `project_overview`
+
+The project in one answer: scenes with entity counts, scripts, assets by kind and size, input actions, tests, settings and open problems. Read-only; call it first.
+
+Mutating: no.
+
+Input:
+
+No fields.
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `assets` | object | yes | By kind: models, images, audio, shaders. |
+| `input_actions` | array of string | yes |  |
+| `more_problems` | integer | yes |  |
+| `more_scenes` | integer | yes |  |
+| `more_scripts` | integer | yes |  |
+| `name` | string | yes |  |
+| `problems` | array of string | yes | `path: code` for each file that fails validation, and scripts a scene names that are missing. |
+| `scenes` | array of SceneLine | yes |  |
+| `scripts` | array of string | yes |  |
+| `settings` | object | yes | Scalar entries of `marionette.json` besides format, version and name. |
+| `test_files` | array of string | yes | First test files (`*.test.json`). |
+| `tests` | integer | yes |  |
+| `truncated` | boolean | yes | The folder had more files than were looked at. |
+
+## `scene_summary`
+
+One scene in counts: entities by set of components, named entities, cameras, lights, position bounds, scripts in use and resources. Bounded; use scene_find for details.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `limit` | integer \| null |  | Most lines in each list (default 8, at most 50). |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bounds` | array \| null |  | Box around the positions of everything placed (`Transform` translation or `Position`): `[[min x, y, z], [max x, y, z]]`. Positions are as stored (a child's is local). |
+| `cameras` | array of CameraLine | yes |  |
+| `entities` | integer | yes |  |
+| `groups` | array of Group | yes |  |
+| `lights` | object | yes | Counts by light kind (`directional`, `point`, `spot`). |
+| `more_cameras` | integer | yes |  |
+| `more_groups` | integer | yes |  |
+| `more_scripts` | integer | yes |  |
+| `named` | array of Named | yes |  |
+| `named_total` | integer | yes | How many entities have a name, and the first of them. |
+| `resources` | array of string | yes | Resource names. |
+| `scripts` | object | yes | Script path to the number of entities running it. |
+| `tick` | integer | yes |  |
+
+## `scene_find`
+
+Find entities by `name` pattern (`*` matches any text, case ignored), `component`, `script` path or `region` box; one line each, paged. Needs at least one filter.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `component` | string \| null |  | The entity has this component. |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `limit` | integer \| null |  | Page size (default 15, at most 100). |
+| `name` | string \| null |  | Name pattern: `*` matches any text, case is ignored (`door*`, `*_lamp`, `*key*`). |
+| `offset` | integer |  |  |
+| `region` | Region \| null |  | The entity's position (as stored) lies inside this box. |
+| `scene` | string \| null |  |  |
+| `script` | string \| null |  | The entity runs exactly this script path (as written in the scene). |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `items` | array of FoundLine | yes |  |
+| `next_offset` | integer \| null |  |  |
+| `tick` | integer | yes |  |
+| `total` | integer | yes |  |
+
+## `observe_describe`
+
+What a camera shows now: visible entities with screen rectangle, distance and how much is hidden behind others, screen texts, and what lies just outside. Numbers, no picture.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `camera` | integer \| null |  | Camera entity id (default: the lowest-id camera). |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `limit` | integer \| null |  | Most visible entities to list (default 10, at most 30), nearest first. |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `size` | string \| null |  | Image size `WIDTHxHEIGHT` the rectangles are given in (default 1280x720). |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `camera` | integer | yes |  |
+| `far_outside` | integer | yes | Entities with a box that are neither on screen nor within that margin. |
+| `in_view` | integer | yes | Entities that have a box on screen, including fully covered ones. |
+| `more` | integer | yes |  |
+| `outside` | array of Outside | yes | Entities within one image size beyond the edge, nearest first. |
+| `size` | array of integer | yes |  |
+| `texts` | array of ScreenText | yes |  |
+| `tick` | integer | yes |  |
+| `visible` | array of Seen | yes |  |
 
 ## `editor_view`
 
