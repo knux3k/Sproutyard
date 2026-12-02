@@ -1,6 +1,6 @@
 ---
 name: marionette-add-rust-code
-description: Add a game's own Rust module (components, resources, systems, operations) without forking the engine. Use when gameplay needs native speed, porting Burst jobs, or for custom operations, meshes built in code, own WGSL shaders or trimming engine parts.
+description: Add a game's own Rust module (components, resources, systems, operations) without forking the engine. Use when gameplay needs native speed, porting Burst jobs, or for custom operations, code-built meshes, own WGSL shaders or trimming engine parts.
 ---
 
 # Add a game's own Rust code
@@ -55,18 +55,6 @@ the data needs structs, 64-bit integers, or the last factor of speed.
   and several threads gives the same hash.
 - Scenarios cover each operation (skill `marionette-test-game`).
 
-## Meshes and shaders from game code
+## Pages
 
-- Mesh: build a GameMesh (`marionette_core::mesh`; `GameMesh::grid` for height fields),
-  store it with `GameMeshes::set_in(world, "patch", mesh)`, draw `Model { asset:
-  "mesh:patch" }`. Storing again rewrites it (same sizes reuse GPU buffers); culling, level of
-  detail and shadows apply. Bending meshes (creatures posed by your own code): give the mesh
-  `joints` and `weights`, draw it from a bulk draw hook with one joint palette per copy in
-  `BulkDraw::palettes` (joint matrix times inverse bind); game shaders work on it too.
-- Image: `GameImages::set_in(world, "screen", GameImage { .. })`, show `game:screen` in a
-  sprite, UI image, world quad or shader texture; `update` it each frame (same texture).
-- Shader: WGSL with `fn surface(s: ptr<function, Surface>, i: SurfaceIn)` and/or
-  `fn vertex(v: ptr<function, Vertex>)`, in a `.wgsl` file or stored with
-  `GameShaders::set_in`; add `ShaderMaterial { shader, params, textures }` next to the
-  `Model`. Engine lighting still applies. Errors are `render.shader` diagnostics. Full
-  contract: the engine's SHADERS guide.
+- `meshes-shaders.md`: meshes, images and WGSL shaders built from game code.

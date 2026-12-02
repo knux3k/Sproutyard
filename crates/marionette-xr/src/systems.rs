@@ -6,6 +6,7 @@ use crate::math::*;
 use crate::pose::{self, XrSource};
 use crate::*;
 use marionette_core::actions::{ActionState, PRESSED};
+use marionette_core::active::Off;
 use marionette_core::builtin::{DEFAULT_DT, FixedStep, MoveIntent, Velocity};
 use marionette_core::module::{RayCaster, RayFilter};
 use marionette_core::scene::SceneId;
@@ -17,8 +18,10 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Cosine of the steepest slope a teleport may land on (about 45 degrees).
 const TELEPORT_MIN_UP: f32 = 0.7;
 
+/// Entities with `C` that are not off (decision 0342: an off rig, hand or grabbable does
+/// nothing), in id order.
 fn ids_of<C: Component>(world: &mut World) -> Vec<(u64, Entity)> {
-    let mut q = world.query_filtered::<(Entity, &SceneId), With<C>>();
+    let mut q = world.query_filtered::<(Entity, &SceneId), (With<C>, Without<Off>)>();
     let mut v: Vec<(u64, Entity)> = q.iter(world).map(|(e, id)| (id.0, e)).collect();
     v.sort_unstable_by_key(|(id, _)| *id);
     v

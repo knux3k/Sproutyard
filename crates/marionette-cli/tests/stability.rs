@@ -337,3 +337,198 @@ fn bad_suites_and_modes_are_refused_as_data() {
     assert!(!ok);
     assert_eq!(v["diagnostics"][0]["code"], "stability.suite");
 }
+
+// ---- Shards, time limit, rotation and the join (decision 0630) ----
+
+fn names(v: &Value) -> Vec<String> {
+    v["result"]["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["mode"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn shards_cover_every_mode_once_and_rotation_moves_the_start() {
+    let all: Vec<String> = suite()["modes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["name"].as_str().unwrap().to_string())
+        .collect();
+    let mut seen = Vec::new();
+    for k in 1..=4 {
+        let input = json!({ "ticks": 1, "shard": format!("{k}/4"), "modes": ["core-headless", "physics-3d", "physics-2d", "scripted", "animation"] });
+        let (_, v) = marionette(&["op", "stability_run", &input.to_string()]);
+        seen.extend(names(&v));
+    }
+    seen.sort();
+    let mut want: Vec<String> = [
+        "core-headless",
+        "physics-3d",
+        "physics-2d",
+        "scripted",
+        "animation",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    want.sort();
+    assert_eq!(seen, want, "four shards run each chosen mode exactly once");
+    assert!(all.len() > 5);
+    // Rotation starts the shard's list further on, wrapping.
+    let input = json!({ "ticks": 1, "shard": "1/1", "rotate": 1, "modes": ["core-headless", "physics-3d", "physics-2d"] });
+    let (_, v) = marionette(&["op", "stability_run", &input.to_string()]);
+    assert_eq!(names(&v), ["physics-3d", "physics-2d", "core-headless"]);
+    let (ok, v) = marionette(&["op", "stability_run", r#"{"shard":"7/6"}"#]);
+    assert!(!ok);
+    assert_eq!(v["diagnostics"][0]["code"], "stability.shard");
+}
+
+#[test]
+fn a_time_limit_lists_what_was_not_started() {
+    let out = out_dir("limit");
+    std::fs::create_dir_all(&out).unwrap();
+    let progress = format!("{out}/report.json");
+    let input = json!({ "modes": ["core-headless", "physics-3d"], "ticks": 20, "seeds": 2,
+                        "time_limit_s": 0.0, "progress_file": progress });
+    let (_, v) = marionette(&["op", "stability_run", &input.to_string()]);
+    let r = &v["result"];
+    assert_eq!(r["complete"], false);
+    assert_eq!(r["finished"], true);
+    assert_eq!(r["results"].as_array().unwrap().len(), 0);
+    assert_eq!(r["skipped"].as_array().unwrap().len(), 4, "2 modes x 2 seeds");
+    assert!(
+        r["skipped"][0]["reproduce"]
+            .as_str()
+            .unwrap()
+            .contains("--mode core-headless")
+    );
+}
+
+#[test]
+fn the_report_is_on_disk_after_every_run() {
+    let out = out_dir("progress");
+    std::fs::create_dir_all(&out).unwrap();
+    let progress = format!("{out}/report.json");
+    let input = json!({ "modes": ["core-headless", "physics-3d"], "ticks": 20,
+                        "progress_file": progress });
+    let (_, v) = marionette(&["op", "stability_run", &input.to_string()]);
+    assert_eq!(v["result"]["results"].as_array().unwrap().len(), 2);
+    // The last write is the finished report.
+    let disk: Value = serde_json::from_str(&std::fs::read_to_string(&progress).unwrap()).unwrap();
+    assert_eq!(disk["finished"], true);
+    assert_eq!(disk["results"].as_array().unwrap().len(), 2);
+    assert_eq!(disk["complete"], true);
+}
+
+#[test]
+fn the_join_is_green_for_good_shards_and_red_with_issue_text_for_a_planted_fault() {
+    let dir = out_dir("join");
+    let good = format!("{dir}/stability-long-test-1");
+    let bad = format!("{dir}/stability-long-test-2");
+    let (ok, _) = marionette(&[
+        "stability",
+        "--mode",
+        "core-headless",
+        "--ticks",
+        "30",
+        "--shard",
+        "1/1",
+        "--out",
+        &good,
+    ]);
+    assert!(ok);
+    // A planted fault through `inject`: the shard fails and its report holds the command.
+    let (ok, _) = marionette(&[
+        "stability",
+        "--mode",
+        "core-headless",
+        "--ticks",
+        "30",
+        "--inject",
+        r#"{"panic_at":5}"#,
+        "--out",
+        &bad,
+    ]);
+    assert!(!ok, "a planted panic fails the run");
+    let (summary, issue) = (format!("{dir}/summary.md"), format!("{dir}/issue.md"));
+    let (ok, v) = marionette(&[
+        "stability-join",
+        "--in",
+        &good,
+        "--summary",
+        &summary,
+        "--issue",
+        &issue,
+    ]);
+    assert!(ok, "{v}");
+    assert!(!Path::new(&issue).exists(), "green nights make no issue text");
+    let (ok, v) = marionette(&[
+        "stability-join",
+        "--in",
+        &dir,
+        "--expect",
+        "2",
+        "--summary",
+        &summary,
+        "--issue",
+        &issue,
+    ]);
+    assert!(!ok, "{v}");
+    assert_eq!(v["red"], true);
+    let text = std::fs::read_to_string(&issue).unwrap();
+    assert!(text.contains("core-headless"), "{text}");
+    assert!(
+        text.contains("stability --mode core-headless --seed"),
+        "reproduce command: {text}"
+    );
+    // A shard that never uploaded is red too.
+    let (ok, _) = marionette(&[
+        "stability-join",
+        "--in",
+        &good,
+        "--expect",
+        "2",
+        "--issue",
+        &issue,
+    ]);
+    assert!(!ok);
+    // A job cut off mid-run leaves finished:false, which is red.
+    let cut = format!("{dir}/stability-long-test-3");
+    std::fs::create_dir_all(&cut).unwrap();
+    std::fs::write(
+        format!("{cut}/report.json"),
+        r#"{"finished":false,"results":[],"skipped":[]}"#,
+    )
+    .unwrap();
+    let (ok, _) = marionette(&["stability-join", "--in", &cut, "--issue", &issue]);
+    assert!(!ok);
+    assert!(
+        std::fs::read_to_string(&issue)
+            .unwrap()
+            .contains("did not finish")
+    );
+}
+
+#[test]
+fn the_workflow_shard_count_matches_its_matrix() {
+    let text = std::fs::read_to_string(root().join(".github/workflows/stability-soak.yml")).unwrap();
+    let shards: usize = text
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("SHARDS: "))
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    let matrix = text
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("shard: ["))
+        .unwrap();
+    assert_eq!(matrix.trim_end_matches(']').split(',').count(), shards);
+    assert!(
+        text.contains(&format!("{{{{ matrix.shard }}}}/{shards}")),
+        "job name carries the shard count"
+    );
+}

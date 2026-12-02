@@ -1,6 +1,6 @@
 ---
 name: marionette-generate-assets
-description: Generate an image, a tileable texture or a 3D model for a Marionette game from a recipe, with caching, spend caps and provenance. Use when no existing asset fits and new art must be made by an image or image-to-3D provider, or when a generation run is refused or blocked.
+description: Generate an image, a tileable texture or a 3D model for a Marionette game from a recipe, with caching, spend caps and provenance. Use when no existing asset fits and new art must be made, or a generation run is refused or blocked.
 ---
 
 # Generate an asset

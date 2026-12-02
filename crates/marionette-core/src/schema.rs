@@ -13,6 +13,12 @@ const ENTITY_DEF: &str = "marionette.Entity";
 
 /// Builds the full schema document.
 pub fn schema(registry: &Registry) -> Value {
+    schema_with(registry, crate::compat::EXPERIMENTAL)
+}
+
+/// [`schema`] with an explicit experimental list (surface keys, see [`crate::compat`]): a
+/// listed type gets `"x-marionette-experimental": true`.
+pub fn schema_with(registry: &Registry, experimental: &[&str]) -> Value {
     let mut defs = Map::new();
     let mut component_props = Map::new();
     let mut resource_props = Map::new();
@@ -31,6 +37,15 @@ pub fn schema(registry: &Registry) -> Value {
                 }),
             );
             obj.insert("x-rust-type".into(), json!(entry.type_path));
+            let kind = match entry.kind {
+                Kind::Component => "component ",
+                Kind::Resource => "resource ",
+            };
+            // Surface keys are `<kind> <name>`; the list is short, so one small string per
+            // type is cheaper to read than a second key format.
+            if crate::compat::listed(experimental, &format!("{kind}{}", entry.name)) {
+                obj.insert("x-marionette-experimental".into(), json!(true));
+            }
         }
         defs.insert(entry.name.into(), def);
         let reference = json!({ "$ref": format!("#/$defs/{}", entry.name) });

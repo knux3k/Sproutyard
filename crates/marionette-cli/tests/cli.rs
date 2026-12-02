@@ -87,10 +87,15 @@ fn every_example_is_valid_and_canonical() {
         "showcase",
         "sprites",
         "scripted",
+        "moving-platforms",
         "lighting",
         "looks",
         "game-shader",
         "materials",
+        "nav-room",
+        "nav-topdown2d",
+        "nav-flat-crowd",
+        "primitives",
         "particles",
     ] {
         let path = format!("{EXAMPLES}/{name}.scene.json");

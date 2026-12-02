@@ -57,6 +57,7 @@ const THREAD_PREFIX: &str = "stability-";
 pub mod errors {
     pub const SUITE: &str = "stability.suite";
     pub const UNKNOWN_MODE: &str = "stability.unknown_mode";
+    pub const SHARD: &str = "stability.shard";
 }
 
 /// What kind of failure a mode had. Stable strings: agents branch on them.
@@ -161,6 +162,10 @@ pub struct Mode {
     /// Operations to run first (with the caller's read-only setting, so read-only refuses them).
     #[serde(default)]
     pub setup: Vec<SetupOp>,
+    /// `agent` kind: files (relative to the scene) reloaded with `assets_reload` after every
+    /// step, to check that repeated reloads keep memory flat (decision 0540).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reload_assets: Vec<String>,
 }
 
 /// Reads and checks a suite file.
@@ -262,6 +267,19 @@ pub struct RunInput {
     pub hang_s: Option<f64>,
     /// Test the harness: make modes fail on purpose.
     pub inject: Option<Inject>,
+    /// Run only part of the modes, `"k/n"` (1 <= k <= n): the modes in suite order, every
+    /// n-th one starting at the k-th. Shards of one n cover every mode exactly once.
+    pub shard: Option<String>,
+    /// Do not start a run once this many seconds have passed (or when the previous seed of
+    /// the same mode says the next one would not fit). What was not started is listed in
+    /// `skipped` and the report says `complete: false`.
+    pub time_limit_s: Option<f64>,
+    /// Start the shard's list this many modes further on (wrapping), so modes that do not
+    /// fit in one night come first on another. The nightly job passes its run number.
+    pub rotate: Option<u64>,
+    /// Write the report here (crash-safe) after every run, so a cancelled job leaves what it
+    /// had. Such a report says `finished: false` until the last run is in.
+    pub progress_file: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema, Clone, Debug, Default)]
@@ -372,7 +390,26 @@ pub struct RunOutput {
     pub timing_enforced: bool,
     pub budget_scale: f64,
     pub build: String,
+    /// The shard that ran, `"k/n"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shard: Option<String>,
+    /// False while a progress report is written before the last run; true in the final one.
+    /// A report that stays `false` belongs to a job that was cancelled or killed.
+    pub finished: bool,
+    /// Every selected mode and seed ran (nothing in `skipped`).
+    pub complete: bool,
+    /// Runs not started because of the time limit.
+    pub skipped: Vec<Skipped>,
     pub results: Vec<ModeResult>,
+}
+
+/// A mode and seed that the time limit kept from starting.
+#[derive(Serialize, JsonSchema, Clone, Debug)]
+pub struct Skipped {
+    pub mode: String,
+    pub seed: u64,
+    /// Shell command that runs exactly this one.
+    pub reproduce: String,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -535,12 +572,39 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
         Length::Fast => 1,
         Length::Long => 3,
     });
+    let shard = input.shard.as_deref().map(parse_shard).transpose()?;
+    // Suite order, then this shard's share, then rotated: the order is a pure function of
+    // the suite, the shard and the rotation, so a night can be reproduced.
+    let mut selected: Vec<&Mode> = suite
+        .modes
+        .iter()
+        .filter(|m| input.modes.is_empty() || input.modes.contains(&m.name))
+        .collect();
+    if let Some((k, n)) = shard {
+        selected = selected
+            .into_iter()
+            .enumerate()
+            .filter(|(i, _)| (*i as u64) % n == k - 1)
+            .map(|(_, m)| m)
+            .collect();
+    }
+    if let Some(r) = input.rotate.filter(|_| !selected.is_empty()) {
+        let by = (r % selected.len() as u64) as usize;
+        selected.rotate_left(by);
+    }
     install_panic_hook();
-    let mut results = Vec::new();
-    for mode in &suite.modes {
-        if !input.modes.is_empty() && !input.modes.contains(&mode.name) {
-            continue;
-        }
+    let started = Instant::now();
+    let frame = Frame {
+        suite: &suite_path,
+        length: input.length,
+        shard: input.shard.as_deref(),
+        release,
+        timing_enforced,
+        budget_scale,
+    };
+    let mut results: Vec<ModeResult> = Vec::new();
+    let mut skipped: Vec<Skipped> = Vec::new();
+    for mode in selected {
         let ticks = input.ticks.unwrap_or(match input.length {
             Length::Fast => mode.fast_ticks,
             Length::Long => mode.long_ticks,
@@ -550,22 +614,40 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
             .clone()
             .filter(|i| i.mode.as_ref().is_none_or(|m| m == &mode.name));
         let mut setup_error = None;
-        // The caller's operation table is checked out while this operation runs, so setup
-        // goes through a second agent on the same project with the same read-only setting.
-        let mut setup_agent = (!mode.setup.is_empty())
-            .then(|| Agent::with_engine(agent.root(), agent.read_only(), agent.engine().clone()));
-        for s in &mode.setup {
-            // Made above whenever there is setup.
-            let Some(helper) = setup_agent.as_mut() else {
-                break;
-            };
-            if let Err(e) = helper.call(&s.op, s.input.clone()) {
-                setup_error = Some(format!("setup operation `{}` failed: {e}", s.op));
-                break;
-            }
-        }
+        let mut setup_done = false;
+        let mut last_seconds = 0.0;
         for k in 0..seeds.max(1) {
             let seed = first_seed + u64::from(k);
+            // A later seed starts only if the one before it says it would fit.
+            let out_of_time = input
+                .time_limit_s
+                .is_some_and(|limit| started.elapsed().as_secs_f64() + last_seconds >= limit);
+            if out_of_time {
+                skipped.push(Skipped {
+                    mode: mode.name.clone(),
+                    seed,
+                    reproduce: reproduce(&suite_path, &mode.name, seed, ticks),
+                });
+                continue;
+            }
+            if !setup_done {
+                setup_done = true;
+                // The caller's operation table is checked out while this operation runs, so
+                // setup goes through a second agent on the same project with the same
+                // read-only setting.
+                let mut helper = (!mode.setup.is_empty())
+                    .then(|| Agent::with_engine(agent.root(), agent.read_only(), agent.engine().clone()));
+                for s in &mode.setup {
+                    // Made above whenever there is setup.
+                    let Some(helper) = helper.as_mut() else {
+                        break;
+                    };
+                    if let Err(e) = helper.call(&s.op, s.input.clone()) {
+                        setup_error = Some(format!("setup operation `{}` failed: {e}", s.op));
+                        break;
+                    }
+                }
+            }
             let mut job_mode = mode.clone();
             job_mode.hang_s = input.hang_s.or(mode.hang_s);
             let job = Job {
@@ -598,18 +680,80 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
             if result.passed {
                 result.input_events = None;
             }
+            last_seconds = result.seconds;
             results.push(result);
+            if let Some(path) = &input.progress_file {
+                // Best effort: a full disk must not turn a finished run into a failure.
+                let _ = write_progress(path, &frame.summarize(false, &results, &skipped));
+            }
         }
     }
-    Ok(RunOutput {
-        suite: suite_path,
-        length: input.length,
-        passed: results.iter().all(|r| r.passed),
-        timing_enforced,
-        budget_scale,
-        build: if release { "release" } else { "debug" }.into(),
-        results,
-    })
+    let report = frame.summarize(true, &results, &skipped);
+    if let Some(path) = &input.progress_file {
+        let _ = write_progress(path, &report);
+    }
+    Ok(report)
+}
+
+/// What a report says that does not change while the run goes on.
+struct Frame<'a> {
+    suite: &'a str,
+    length: Length,
+    shard: Option<&'a str>,
+    release: bool,
+    timing_enforced: bool,
+    budget_scale: f64,
+}
+
+impl Frame<'_> {
+    fn summarize(&self, finished: bool, results: &[ModeResult], skipped: &[Skipped]) -> RunOutput {
+        RunOutput {
+            suite: self.suite.to_string(),
+            length: self.length,
+            passed: results.iter().all(|r| r.passed),
+            timing_enforced: self.timing_enforced,
+            budget_scale: self.budget_scale,
+            build: if self.release { "release" } else { "debug" }.into(),
+            shard: self.shard.map(str::to_string),
+            finished,
+            complete: skipped.is_empty(),
+            skipped: skipped.to_vec(),
+            // A copy: the progress report is written while the run goes on.
+            results: results.to_vec(),
+        }
+    }
+}
+
+/// `"k/n"` with 1 <= k <= n.
+fn parse_shard(text: &str) -> Result<(u64, u64), Errors> {
+    let bad = || {
+        Errors::from(
+            Diagnostic::error(
+                errors::SHARD,
+                format!("shard `{text}` is not `k/n` with 1 <= k <= n"),
+            )
+            .fix("for example `2/6`"),
+        )
+    };
+    let (k, n) = text.split_once('/').ok_or_else(bad)?;
+    let k = k.trim().parse::<u64>().map_err(|_| bad())?;
+    let n = n.trim().parse::<u64>().map_err(|_| bad())?;
+    if k == 0 || k > n {
+        return Err(bad());
+    }
+    Ok((k, n))
+}
+
+/// The report minus the (possibly long) input lists, written so that a kill leaves a whole file.
+fn write_progress(path: &str, out: &RunOutput) -> std::io::Result<()> {
+    let mut v = serde_json::to_value(out).unwrap_or_default();
+    for r in v["results"].as_array_mut().into_iter().flatten() {
+        if let Some(o) = r.as_object_mut() {
+            o.remove("input_events");
+        }
+    }
+    let text = serde_json::to_string_pretty(&v).unwrap_or_default() + "\n";
+    marionette_host::write_replacing(Path::new(path), text.as_bytes(), None).map(|_| ())
 }
 
 fn reproduce(suite: &str, mode: &str, seed: u64, ticks: u64) -> String {
@@ -1138,6 +1282,7 @@ fn agent_pass(
     let mut meter = meter;
     let mut created: Vec<u64> = Vec::new();
     let mut snapshotted = false;
+    let mut no_gpu = false;
     let mut tick = 0;
     let sample_every = (job.ticks / 50).max(1);
     while tick < job.ticks {
@@ -1161,6 +1306,30 @@ fn agent_pass(
             progress.ticks.store(offset + t + 1, Ordering::Relaxed);
         }
         tick += n;
+        if !job.mode.reload_assets.is_empty() {
+            let r = agent.call(
+                "assets_reload",
+                json!({ "session": session, "paths": job.mode.reload_assets }),
+            )?;
+            if r["failed_count"] != 0 {
+                return Err(Diagnostic::error(errors::SUITE, format!("assets_reload failed: {r}")).into());
+            }
+            // The session's kept renderer replaces its GPU copies too, where there is a GPU.
+            if !no_gpu {
+                let shot = agent.call(
+                    "observe_screenshot",
+                    json!({ "session": session, "size": "64x36", "msaa": 1,
+                            "out": "target/stability/asset-reload.png" }),
+                );
+                match shot {
+                    Ok(_) => {}
+                    Err(e) if e.0.iter().any(|d| d.code == "render.no_adapter") && !require_gpu() => {
+                        no_gpu = true;
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
+        }
         match rng.next_u64() % 8 {
             0 => {
                 agent.call(

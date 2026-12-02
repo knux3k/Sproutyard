@@ -1,0 +1,15 @@
+{
+  "scene": "examples/moving-platforms.scene.json",
+  "seed": 1,
+  "ticks": 660,
+  "assertions": [
+    { "event": { "kind": "slipped", "at_most": 0 } },
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "field": { "entity": 4, "path": "CharacterGround.entity", "op": "eq", "value": 3 } },
+    { "field": { "entity": 6, "path": "CharacterGround.entity", "op": "eq", "value": 5 } },
+    { "field": { "entity": 8, "path": "CharacterGround.entity", "op": "eq", "value": 7 } },
+    { "field": { "entity": 10, "path": "CharacterGround.entity", "op": "eq", "value": 9 } },
+    { "field": { "entity": 12, "path": "CharacterGround.entity", "op": "eq", "value": 11 } },
+    { "state_hash": "7951b24e8de75a58655cb26f452a901dbae065825cfeca5cbf23f3f9064bf28e" }
+  ]
+}

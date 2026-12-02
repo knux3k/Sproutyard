@@ -84,7 +84,8 @@ impl Music {
 pub(crate) fn advance_music(world: &mut World) {
     let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt);
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
-    let mut q = world.query::<(Entity, &SceneId, &Music)>();
+    // Music of an off entity holds where it is (decision 0342).
+    let mut q = world.query_filtered::<(Entity, &SceneId, &Music), Without<marionette_core::active::Off>>();
     let mut all: Vec<(u64, Entity)> = q.iter(world).map(|(e, id, _)| (id.0, e)).collect();
     if all.is_empty() {
         return;
@@ -129,8 +130,11 @@ pub fn builtin_stem(name: &str) -> Option<Vec<f32>> {
             // A minor triad, just intonation, slow swell twice per loop.
             for (i, s) in out.iter_mut().enumerate() {
                 let t = i as f32 / RATE;
-                let swell = 0.75 + 0.25 * (tau * 0.5 * t).sin();
-                let v: f32 = [220.0, 264.0, 330.0].iter().map(|f| (tau * f * t).sin()).sum();
+                let swell = 0.75 + 0.25 * libm::sinf(tau * 0.5 * t);
+                let v: f32 = [220.0, 264.0, 330.0]
+                    .iter()
+                    .map(|f| libm::sinf(tau * f * t))
+                    .sum();
                 *s = v * 0.09 * swell;
             }
         }
@@ -143,7 +147,7 @@ pub fn builtin_stem(name: &str) -> Option<Vec<f32>> {
                 let local = t - k as f32 * beat;
                 let env = (local * 200.0).min(1.0) * (1.0 - local / beat).max(0.0);
                 let f = notes[k];
-                *s = ((tau * f * t).sin() + 0.3 * (tau * 2.0 * f * t).sin()) * 0.3 * env;
+                *s = (libm::sinf(tau * f * t) + 0.3 * libm::sinf(tau * 2.0 * f * t)) * 0.3 * env;
             }
         }
         "music_drums" => {
@@ -154,12 +158,12 @@ pub fn builtin_stem(name: &str) -> Option<Vec<f32>> {
                 let local = t % beat;
                 seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                 let noise = (seed >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0;
-                let kick = (tau * (50.0 * local + 300.0 * local * (0.15 - local).max(0.0))).sin()
-                    * (-local * 18.0).exp()
+                let kick = libm::sinf(tau * (50.0 * local + 300.0 * local * (0.15 - local).max(0.0)))
+                    * libm::expf(-local * 18.0)
                     * 0.6;
                 let off = local - beat * 0.5;
                 let hat = if off >= 0.0 {
-                    noise * (-off * 60.0).exp() * 0.15
+                    noise * libm::expf(-off * 60.0) * 0.15
                 } else {
                     0.0
                 };

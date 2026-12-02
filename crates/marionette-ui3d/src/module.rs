@@ -9,6 +9,7 @@ use crate::runtime::*;
 use bevy_ecs::prelude::*;
 use glam::{Mat3, Quat, Vec3};
 use marionette_core::actions::ActionState;
+use marionette_core::active::Off;
 use marionette_core::builtin::{DEFAULT_DT, FixedStep, Position};
 use marionette_core::module::{Module, SceneDir, Stage};
 use marionette_core::scene::SceneId;
@@ -90,6 +91,41 @@ impl Module for Ui3dModule {
             Err(Errors(errors))
         }
     }
+
+    /// The panel font file is read again when it changed (decision 0540); a file that fails
+    /// keeps the old font.
+    fn reload_assets(
+        &self,
+        world: &mut World,
+        changed: &marionette_core::reload::AssetChanges,
+    ) -> Result<()> {
+        let Some(font) = world.get_resource::<UiFontConfig>().map(|c| c.font.clone()) else {
+            return Ok(());
+        };
+        if font.is_empty() || !changed.touches(&font) {
+            return Ok(());
+        }
+        let dir = world
+            .get_resource::<SceneDir>()
+            .map(|d| d.0.clone())
+            .unwrap_or_default();
+        let loaded = std::fs::read(dir.join(&font))
+            .map_err(|e| format!("cannot read {font}: {e}"))
+            .and_then(|bytes| FontData::from_ttf(&bytes));
+        match loaded {
+            Ok(f) => {
+                if let Some(mut rt) = world.get_resource_mut::<UiRuntime>() {
+                    rt.set_font(f);
+                }
+                Ok(())
+            }
+            Err(msg) => Err(Diagnostic::error(codes::FONT, msg)
+                .component("UiFontConfig")
+                .field("font")
+                .fix("fix the font file; the old font stays in use")
+                .into()),
+        }
+    }
 }
 
 /// A panel's world pose: centre and rotation (its +Z faces the front).
@@ -158,7 +194,7 @@ fn set_translation(world: &mut World, e: Entity, v: Vec3) {
 
 fn anchors_and_facing(world: &mut World, dt: f32) {
     let mut anchored: Vec<(Entity, UiAnchor)> = Vec::new();
-    let mut q = world.query::<(Entity, &UiAnchor, &UiPanel)>();
+    let mut q = world.query_filtered::<(Entity, &UiAnchor, &UiPanel), Without<Off>>();
     anchored.extend(q.iter(world).map(|(e, a, _)| (e, a.clone())));
     if !anchored.is_empty() {
         let needed: BTreeSet<u64> = anchored.iter().map(|(_, a)| a.target.0).collect();
@@ -185,7 +221,7 @@ fn anchors_and_facing(world: &mut World, dt: f32) {
         }
     }
     let mut turning: Vec<(Entity, UiFace)> = Vec::new();
-    let mut q = world.query::<(Entity, &UiPanel)>();
+    let mut q = world.query_filtered::<(Entity, &UiPanel), Without<Off>>();
     turning.extend(
         q.iter(world)
             .filter(|(_, p)| p.face != UiFace::Fixed)
@@ -288,7 +324,9 @@ struct CanvasInfo {
 }
 
 fn canvases(world: &World) -> Vec<CanvasInfo> {
-    let Some(mut q) = world.try_query::<(&SceneId, &UiCanvas, Option<&Transform>, Option<&Position>)>()
+    // Off canvases and panels are not drawn and take no clicks (decision 0342).
+    let Some(mut q) = world
+        .try_query_filtered::<(&SceneId, &UiCanvas, Option<&Transform>, Option<&Position>), Without<Off>>()
     else {
         return Vec::new();
     };
@@ -310,7 +348,7 @@ fn canvases(world: &World) -> Vec<CanvasInfo> {
 
 /// The nodes on canvas `id`, in draw order.
 fn canvas_nodes(world: &World, id: u64) -> Vec<canvas::CanvasNode> {
-    let Some(mut q) = world.try_query::<(
+    let Some(mut q) = world.try_query_filtered::<(
         &SceneId,
         &UiOnCanvas,
         &UiNode,
@@ -318,7 +356,7 @@ fn canvas_nodes(world: &World, id: u64) -> Vec<canvas::CanvasNode> {
         Option<&UiText>,
         Option<&UiClip>,
         Option<&UiButton>,
-    )>() else {
+    ), Without<Off>>() else {
         return Vec::new();
     };
     let mut out: Vec<canvas::CanvasNode> = q
@@ -363,7 +401,8 @@ fn ui_tick(world: &mut World) {
 
     let mut infos: Vec<PanelInfo> = Vec::new();
     {
-        let mut q = world.query::<(Entity, &SceneId, &UiPanel, Option<&Transform>, Option<&Position>)>();
+        let mut q = world
+            .query_filtered::<(Entity, &SceneId, &UiPanel, Option<&Transform>, Option<&Position>), Without<Off>>();
         for (e, id, panel, t, p) in q.iter(world) {
             let (centre, rot) = pose(t, p);
             infos.push(PanelInfo {
@@ -633,13 +672,13 @@ fn quad_hook(world: &World, ctx: &QuadContext, out: &mut Vec<WorldQuads>) {
     let Some(rt) = world.get_resource::<UiRuntime>() else {
         return;
     };
-    let Some(mut q) = world.try_query::<(
+    let Some(mut q) = world.try_query_filtered::<(
         &SceneId,
         &UiPanel,
         &UiContent,
         Option<&Transform>,
         Option<&Position>,
-    )>() else {
+    ), Without<Off>>() else {
         return;
     };
     let eye = Vec3::from(ctx.eye);

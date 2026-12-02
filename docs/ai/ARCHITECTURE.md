@@ -13,7 +13,7 @@
 | `crates/marionette-physics` | Rapier 3D/2D bodies from components, character controller, events, raycast, snapshots; round worlds (`GravityWell`, `PlanetCharacter`, decision 0230) | core, assets, rapier3d, rapier2d, postcard | render, input, audio |
 | `crates/marionette-audio` | Sound triggers, `hear` (3D gain, pan, rear low-pass, Doppler), headless sound log, layered `Music`, kira player with live voices (decision 0075) | core, kira | render, input, physics |
 | `crates/marionette-import` | Owned library, license declarations and records, Unity project and `.unitypackage` import, pool admission gate | core, assets, flate2, image | render, input, physics, audio |
-| `crates/marionette-nav` | Navigation on round, changing worlds: cube-sphere grids (`NavSurface`), obstacles, shared route searches and crowd steering on `Jobs` (decisions 0231, 0232) | core, jobs, postcard | render, input, physics, audio |
+| `crates/marionette-nav` | Navigation on round, flat and 2D changing worlds: cube-sphere grids (`NavSurface`) and flat grids (`NavArea`, ground from the core shape queries physics offers), obstacles, shared route searches and crowd steering on `Jobs` (decisions 0231, 0232, 0485) | core, jobs, postcard | render, input, physics, audio |
 | `crates/marionette-jobs` | Deterministic data-parallel jobs (`Jobs` resource over rayon) | bevy_ecs, rayon | any other marionette crate |
 | `crates/marionette-providers` | AI provider interface (language, image, model3d), offline mock, Claude, Qwen and Tripo plug-ins as HTTP-as-data, `providers.json`, spend caps and ledger, keys files, network transport behind feature `net` | core, assets, sha2, schemars, ureq (optional) | render, input, physics, audio (decisions 0019, 0045) |
 | `crates/marionette-generate` | Asset generation: recipes, request-keyed cache, provenance, image approval, PNG and GLB post-processing (decision 0045) | core, assets, providers, glam, gltf | render, input, physics, audio, script |
@@ -62,8 +62,9 @@ Planned crates (not created yet): marionette-ai-runtime (line 10).
 5. `Stage::Effects`: `play_sounds` then `advance_music` (`crates/marionette-audio`): sound
    events, music layer levels (decision 0075); `animate` (`crates/marionette-anim/src/lib.rs`):
    advance `Animator` layers, blend spaces and overlays, write `Pose` (decisions 0028, 0074).
-   The audio and animation systems touch disjoint data, so their order inside the stage does not
-   matter.
+   `nav_bake` (`crates/marionette-nav/src/lib.rs`) probes new flat navigation areas here,
+   because physics queries see colliders only after a step (decision 0485). The three systems
+   touch disjoint data, so their order inside the stage does not matter.
 6. `Stage::End`: `advance_clock` increments `SimClock.tick`.
 
 `dt` comes from the `FixedStep` resource (default 1/60). Nothing reads the wall clock.

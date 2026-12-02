@@ -1,5 +1,5 @@
-//! Navigation operations (decision 0231): ask for a route over a `NavSurface` and see how
-//! the agents are doing, as numbers.
+//! Navigation operations (decisions 0231, 0485): ask for a route over a `NavSurface` or a
+//! `NavArea` and see how the agents are doing, as numbers.
 
 use crate::observe::{WorldTarget, with_world};
 use crate::{Agent, Op, codes, op};
@@ -13,8 +13,8 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "nav_path",
-            "Route over a NavSurface between two world points: ground corners, length, and \
-             whether it reaches `to`.",
+            "Route over a NavSurface or NavArea between two world points: ground corners, \
+             length, and whether it reaches `to`.",
             false,
             path,
         ),
@@ -32,7 +32,7 @@ pub(crate) fn ops() -> Vec<Op> {
 pub struct PathInput {
     #[serde(flatten)]
     pub target: WorldTarget,
-    /// The entity with the NavSurface.
+    /// The entity with the NavSurface or NavArea.
     pub surface: u64,
     pub from: [f32; 3],
     pub to: [f32; 3],
@@ -53,12 +53,12 @@ fn path(agent: &mut Agent, input: PathInput) -> Result<PathOutput, Errors> {
             return Err(Diagnostic::error(
                 codes::BAD_INPUT,
                 format!(
-                    "entity {} has no built NavSurface (or no open cell near `to`)",
+                    "entity {} has no built NavSurface or NavArea (or no open cell near `to`)",
                     input.surface
                 ),
             )
             .entity(input.surface)
-            .fix("add a NavSurface to the world's entity")
+            .fix("add a NavSurface (planet) or NavArea (flat level, 2D map); a NavArea is ready after the first tick")
             .into());
         };
         let length = corners

@@ -23,6 +23,16 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "moving-platforms",
+      "description": "Characters riding a lift, a ferry, a turntable, a carousel and a platform that stops dead (all moved by a script), plus stairs and a ledge, random player input.",
+      "kind": "sim",
+      "scene": "examples/moving-platforms.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "planet-3d",
       "description": "Round world: point gravity, planet character with jetpack, falling crates, navigation agents and physics walkers, random player input.",
       "kind": "sim",
@@ -40,6 +50,33 @@
       "fast_ticks": 600,
       "long_ticks": 108000,
       "tick_budget_ms": 8.0
+    },
+    {
+      "name": "nav-room",
+      "description": "Flat 3D navigation: agents cross a room round a sliding wall; one goal is in a sealed room.",
+      "kind": "sim",
+      "scene": "examples/nav-room.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "nav-topdown2d",
+      "description": "2D top-down navigation: agents cross a map round walls blocked by 2D colliders.",
+      "kind": "sim",
+      "scene": "examples/nav-topdown2d.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "nav-flat-crowd",
+      "description": "Flat crowd: 1,000 navigation agents crossing a 256 by 256 cell area round walls and pillars.",
+      "kind": "sim",
+      "scene": "examples/nav-flat-crowd.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 4.0
     },
     {
       "name": "physics-2d",
@@ -74,6 +111,24 @@
       "description": "Scripts that spawn, clone and destroy entities and run timers (entity churn over a long run).",
       "kind": "sim",
       "scene": "examples/spawner.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "prefab-spawning",
+      "description": "A script spawns prefab copies from the scene's PrefabSet and removes whole copies (decision 0346), for the long run.",
+      "kind": "sim",
+      "scene": "examples/prefab-spawner.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "inactive-toggle",
+      "description": "Entities switched off and on every few ticks: dynamic bodies, a parent with a light, a scripted child with timers, and sounds (decision 0342).",
+      "kind": "sim",
+      "scene": "examples/inactive.scene.json",
       "fast_ticks": 600,
       "long_ticks": 216000,
       "tick_budget_ms": 2.0
@@ -134,6 +189,15 @@
       "description": "Textured glTF materials (decision 0280): mipmapped normal and metal-rough textures, a cut-out fence with cut-out shadows, a see-through glass pane.",
       "kind": "render",
       "scene": "examples/materials.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-3d-primitives",
+      "description": "Built-in cylinder, cone and capsule meshes (decision 0425) sized by scale and by capsule radius and half height.",
+      "kind": "render",
+      "scene": "examples/primitives.scene.json",
       "fast_ticks": 120,
       "long_ticks": 54000,
       "frame_budget_ms": 11.1
@@ -316,6 +380,19 @@
       "fast_ticks": 600,
       "long_ticks": 108000,
       "tick_budget_ms": 4.0
+    },
+    {
+      "name": "agent-asset-reload",
+      "description": "Editing assets while a game runs: a live session reloads its texture and model (with a triangle-mesh collider) after every step; memory must stay flat (decision 0540).",
+      "kind": "agent",
+      "scene": "examples/hot-reload.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 4.0,
+      "reload_assets": [
+        "assets/gem.glb",
+        "assets/panel.png"
+      ]
     },
     {
       "name": "proof-crystal-ward",

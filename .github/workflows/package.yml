@@ -4,14 +4,22 @@ name: Package
 # target, the zips kept as workflow artifacts, the Steam Frame package started on a real
 # ARM64 machine, and the full test suite on ARM64.
 
+# Decision 0260 holds here too (its update of 2026-12-02): a pushed branch does not run a
+# second copy beside its pull request, and a newer push to a pull request cancels the older
+# run. Other runs are grouped by commit, so a run on main is never cancelled or replaced.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
       game:
         description: Game folder to package
         default: games/cloudstep
+
+concurrency:
+  group: package-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -93,8 +101,11 @@ jobs:
           hash=$(cargo run --locked -q -p marionette-cli -- run examples/drift.scene.json --headless --ticks 1000 --seed 1)
           echo "$hash"
           test "$hash" = 7441258fdf64141911d44e0608c48498897564168684fdd86cd244e149926558
+      # Decision 0260, update "a red run names everything": every test file runs after one
+      # has failed, and the tests run when the state hash differs.
       - name: Test (GPU tests on lavapipe, one thread)
-        run: cargo test --locked -- --test-threads=1
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --no-fail-fast -- --test-threads=1
         env:
           MARIONETTE_REQUIRE_GPU: "1"
           WGPU_BACKEND: vulkan

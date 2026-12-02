@@ -107,6 +107,17 @@ Rust type: `marionette_physics::components::CharacterController`.
 | `move_x` | string | yes | Action for left (-1) / right (+1). |
 | `speed` | number | yes | Horizontal speed in m/s at full input. |
 
+### `CharacterGround`
+
+What a character with `CharacterOptions` stands on (decision 0470). Written by physics every step. `entity` is the scene id of the ground, 0 in the air or on a game body. `velocity` is the ground's velocity at the character (m/s, turning included); in the air it is the horizontal velocity kept from the platform it left (zero without `keep_platform_velocity`).
+
+Rust type: `marionette_physics::components::CharacterGround`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer | yes |  |
+| `velocity` | object {x, y, z} | yes |  |
+
 ### `CharacterInput`
 
 Drives a `CharacterController` from a script instead of input actions (AI characters, vehicles): when present, its values replace the controller's actions. Values are like action values (-1..1). `jump` asks for one jump: physics starts it if the character stands on ground and sets `jump` back to false either way.
@@ -118,6 +129,22 @@ Rust type: `marionette_physics::components::CharacterInput`.
 | `jump` | boolean | yes |  |
 | `move_forward` | number | yes |  |
 | `move_x` | number | yes |  |
+
+### `CharacterOptions`
+
+Optional settings for a `CharacterController` (decision 0470): riding moving platforms, climbing steps, slope limits and snapping to the ground (Unity's `stepOffset`, `slopeLimit` and moving-platform handling). Without it a character behaves as it always has (no steps, 45° slopes, snaps within a fifth of its height). Suggested values for a person 1.8 m tall: ride and keep on, steps 0.3 m and 0.2 m wide, climb 45°, slide 50°, snap 0.2 m.
+
+Rust type: `marionette_physics::components::CharacterOptions`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `keep_platform_velocity` | boolean | yes | On leaving the ground (a jump, walking off), keep the ground's horizontal velocity in the air until landing. |
+| `max_climb_slope` | number | yes | Steepest slope it can walk up, in degrees from flat. |
+| `min_slide_slope` | number | yes | Slopes steeper than this slide it down, in degrees from flat. |
+| `ride_platforms` | boolean | yes | Carried and turned by what it stands on (a lift, a ferry, a turntable, a dynamic box). |
+| `snap_distance` | number | yes | Keeps it on the ground when walking down steps and slopes: the furthest it is pulled down, in metres (0 = no snapping). |
+| `step_height` | number | yes | Highest step it walks up, in metres (0 = no stepping). |
+| `step_min_width` | number | yes | Free floor a step needs on top, in metres. |
 
 ### `CharacterPlaced`
 
@@ -300,9 +327,18 @@ Rust type: `marionette_xr::Held`.
 
 ### `Hidden`
 
-Put on an entity to stop drawing it without removing it: its model, sprite, particles and lights are skipped until the component is taken off again (decision 0320). Physics, scripts and children are untouched; a child is hidden only if it has its own `Hidden`.
+Put on an entity to stop drawing it without removing it: its model, sprite, particles and lights are skipped until the component is taken off again (decision 0320). Physics, scripts and children are untouched; a child is hidden only if it has its own `Hidden`. To switch an entity and its children off entirely, use `Inactive` (decision 0342).
 
 Rust type: `marionette_core::spatial::Hidden`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+
+### `Inactive`
+
+Put on an entity to switch it and every entity under it (through `ChildOf`) off without removing them: no drawing, no physics body or collider, no script turn, no sound, no navigation, no UI (decision 0342). Its components keep their values; taking `Inactive` off brings the entity back. A child that has its own `Inactive` stays off when its parent comes back on. Scripts use `entity.setActive(false)` and `entity.active`.
+
+Rust type: `marionette_core::active::Inactive`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -381,7 +417,7 @@ Rust type: `marionette_core::spatial::Material`.
 
 ### `Model`
 
-A 3D model. `asset` is a glTF 2.0 file (`.gltf` or `.glb`) relative to the scene file, or a built-in shape: `primitive:cube` (1 m), `primitive:sphere` (1 m diameter), `primitive:plane` (1 m square, facing +Y), `primitive:grid` (the plane split into 64 x 64 squares, for shaders that move vertices). Meshes built in game code are `mesh:<name>` (decision 0180).
+A 3D model. `asset` is a glTF 2.0 file (`.gltf` or `.glb`) relative to the scene file, or a built-in shape: `primitive:cube` (1 m), `primitive:sphere` (1 m diameter), `primitive:plane` (1 m square, facing +Y), `primitive:grid` (the plane split into 64 x 64 squares, for shaders that move vertices), `primitive:cylinder` and `primitive:cone` (radius 0.5, height 1, along Y), `primitive:capsule` (radius 0.5, straight part 1, total height 2) and `primitive:capsule:<radius>:<half_height>`, the same two numbers as the `Capsule` collider (scale would bend the round ends). Meshes built in game code are `mesh:<name>` (decision 0180).
 
 Rust type: `marionette_core::spatial::Model`.
 
@@ -428,7 +464,7 @@ Rust type: `marionette_audio::music::Music`.
 
 ### `NavAgent`
 
-An agent that walks to `goal` over a `NavSurface`.
+An agent that walks to `goal` over a `NavSurface` or a `NavArea`.
 
 Rust type: `marionette_nav::NavAgent`.
 
@@ -439,10 +475,10 @@ Rust type: `marionette_nav::NavAgent`.
 | `arrive_distance` | number | yes | Counts as arrived within this many metres of the goal. |
 | `drive` | "Direct" \| "Intent" | yes |  |
 | `goal` | object {x, y, z} | yes | Destination in world space. Changing it plans a new route. |
-| `height` | number | yes | `Direct` only: height of the entity's origin above the ground. |
+| `height` | number | yes | `Direct` only: height of the entity's origin above the ground (unused in 2D, where agents keep their z and rotation). |
 | `radius` | number | yes | Body radius for avoidance, in metres. |
 | `speed` | number | yes | Top speed in m/s. |
-| `surface` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `surface` | integer | yes | The entity with the `NavSurface` or `NavArea`. |
 
 ### `NavAgentState`
 
@@ -456,6 +492,20 @@ Rust type: `marionette_nav::NavAgentState`.
 | `status` | "Idle" \| "Waiting" \| "Moving" \| "Partial" \| "Arrived" \| "Unreachable" | yes |  |
 | `velocity` | object {x, y, z} | yes | World-space velocity in m/s. |
 
+### `NavArea`
+
+A walkable flat area (decision 0485): a rectangle of square cells placed by the entity's `Transform`. In 3D it lies in the entity's XZ plane, centred on it, and each cell's ground comes from a downward box cast against colliders (no hit: ground at the entity's height); in 2D physics it lies in the XY plane and cells touched by a collider are blocked. One ground height per cell: no bridges or floors over walkable ground, and an overhang (a table top) counts as ground. Agents, obstacles, `rebake`, `nav_path` and `nav_agents` take this entity like a `NavSurface`.
+
+Rust type: `marionette_nav::NavArea`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell` | number | yes | Cell edge in metres (a 256 × 256 cell area is 65,536 cells). |
+| `clearance` | number | yes | Metres kept free round walls, ledges, colliders (2D) and obstacles (agent body clearance). |
+| `max_grade` | number | yes | Steepest walkable ground as rise over run (1 = 45°). 3D only. |
+| `size` | object {x, y, z} | yes | Metres, centred on the entity. 3D: width (x), height of the box searched for ground (y, half above and half below the entity), depth (z). 2D: width (x) and height (y). |
+| `step_height` | number | yes | Highest ground step between neighbouring cells that agents walk up or down. Cells next to a higher step (walls, ledges) are blocked. 3D only. |
+
 ### `NavObstacle`
 
 Blocks the surface cells within `radius` (plus the surface's clearance) of this entity's `Transform` translation, while the entity exists.
@@ -465,7 +515,7 @@ Rust type: `marionette_nav::NavObstacle`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `radius` | number | yes |  |
-| `surface` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `surface` | integer | yes | The entity with the `NavSurface` or `NavArea`. |
 
 ### `NavSurface`
 
@@ -554,6 +604,19 @@ Rust type: `marionette_core::builtin::Position`.
 | `y` | number | yes |  |
 | `z` | number | yes |  |
 
+### `PrefabLink`
+
+Marks a scene entity as part of a prefab copy. `prefab` is the file (relative to the scene's folder, or to the folder of the prefab file that holds this marker), `key` the entity's id in that file, `root` the scene id of the copy's root, and `overrides` the components this copy owns: `prefab_sync` leaves those alone and edit operations add to the list. The root's `Transform`, `ChildOf` and name always belong to the copy. The marker changes nothing while the game runs.
+
+Rust type: `marionette_core::prefab::PrefabLink`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `key` | integer | yes |  |
+| `overrides` | array of string | yes |  |
+| `prefab` | string | yes |  |
+| `root` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+
 ### `RandomImpulse`
 
 Adds a seeded random velocity change of up to `strength` per axis each tick.
@@ -609,6 +672,16 @@ Rust type: `marionette_script::ScriptInbox`.
 | --- | --- | --- | --- |
 | `data` | string | yes |  |
 
+### `ScriptInit`
+
+Starting state given when a script spawned the entity (`engine.spawn(.., .., state)`), as JSON text. The entity's first turn reads it as `self.state` for `start`, then removes it.
+
+Rust type: `marionette_script::ScriptInit`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `data` | string | yes |  |
+
 ### `ScriptState`
 
 A script's per-entity state (`self.state`), as JSON text. Written by the engine after each `update`; part of the state hash and of snapshots.
@@ -640,6 +713,16 @@ Rust type: `marionette_core::shader::ShaderMaterial`.
 | `params` | array of number | yes | Up to 16 numbers, read in the shader as `game.params[i / 4][i % 4]`; missing ones are zero. |
 | `shader` | string | yes | A name stored in `GameShaders`, or a `.wgsl` file relative to the scene file. |
 | `textures` | array of string | yes | Up to 4 images (PNG paths relative to the scene file, or `builtin:` images), bound as `tex0` to `tex3`; missing ones are white. |
+
+### `SoundBus`
+
+Puts the `AudioSource` or `Music` on this entity on a bus of the [`AudioMix`].
+
+Rust type: `marionette_audio::mixer::SoundBus`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bus` | string | yes |  |
 
 ### `SoundPitch`
 
@@ -948,6 +1031,16 @@ Rust type: `marionette_core::spatial::AmbientLight`.
 | `color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
 | `intensity` | number | yes |  |
 
+### `AudioMix`
+
+The mixer: buses by name. Without this resource every sound plays on one master, as before decision 0496.
+
+Rust type: `marionette_audio::mixer::AudioMix`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `buses` | array of object {duck, highpass_hz, lowpass_hz, mute, name, parent, pause_with_game, reverb_send, volume} | yes |  |
+
 ### `Bloom`
 
 Turns on bloom: light brighter than `threshold` spills into a soft glow around it (lamps, emissive screens, the sun on metal). Works best with `ToneMapping`, which keeps colors above 1.0 for the glow to pick up. Renders models into a floating-point target first (decision 0064).
@@ -1058,6 +1151,16 @@ Rust type: `marionette_physics::components::PhysicsSettings`.
 | `gravity` | object {x, y, z} | yes | Acceleration in m/s² (2D uses x and y). |
 | `mode` | "Dim3" \| "Dim2" | yes |  |
 
+### `PrefabSet`
+
+The prefab files a scene may spawn while it runs (`engine.spawnPrefab`, [`spawn`]), relative to the scene's folder. They are read and checked when the scene loads; packaging ships them.
+
+Rust type: `marionette_core::prefab::PrefabSet`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `files` | array of string | yes |  |
+
 ### `RayTracing`
 
 Turns on ray-traced lighting on GPUs that support ray queries (decision 0093): exact shadows from every light, and reflections of other objects on smooth surfaces. Elsewhere the scene keeps its other looks (`Shadows`, `CastShadows`, `ReflectionProbe`, `Environment`), so add those as the fallback. Skinned models are not in the ray-traced scene yet.
@@ -1166,9 +1269,9 @@ Rust type: `marionette_core::spatial::SkyLight`.
 
 ### `SpawnIds`
 
-The next scene id for entities that scripts spawn. Added the first time a script spawns or destroys an entity; ids are never reused, so an id kept in `self.state` can never point at a newer entity.
+The next scene id for entities spawned while the game runs (by scripts or by Rust code). Added the first time something spawns or destroys an entity; ids are never reused, so an id kept in game state can never point at a newer entity.
 
-Rust type: `marionette_script::SpawnIds`.
+Rust type: `marionette_core::copy::SpawnIds`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

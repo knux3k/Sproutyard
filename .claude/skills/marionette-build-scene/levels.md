@@ -1,0 +1,20 @@
+# Levels: blockout and placement
+
+Build a level in a few calls instead of one `entity_create` per box. All four work on a scene
+file or a live `session`; the three edits take `dry_run` (check and report, change nothing).
+Answers are short on purpose: counts, ids and bounds, never one row per entity.
+
+- `blockout_add`: `kind` is Box, Ramp, Stairs, Cylinder or Wall. `position` is the
+  middle of the bottom face, `size` is [x width, y height, z depth] in metres, so a floor at
+  height 0 is `position [0, -1, 0]`, `size [40, 1, 40]`. It adds Transform, Model,
+  Material and a fixed Collider. A ramp rises toward +Z (`yaw_degrees` turns it), stairs
+  are solid steps (`steps`), a wall runs to `to` [x, z]. Answer: `first_id`, `last_id`, `bounds`.
+- `entity_array`: copy `id` with `pattern` Line (offset, count), Grid (counts, spacing) or
+  Circle (centre, radius, count). Build one tile or pillar, then array it.
+- `entity_align`: `ids` and a `mode`: Ground drops each onto the fixed collider below
+  (unplaced ones are listed, not moved), Grid snaps to a cell, Spread puts them evenly
+  between two points.
+- `scene_measure`: Entity, Scene, Distance (centres and gap) or Near a point with a
+  radius, nearest first, paged with `offset`. Use it instead of a screenshot to check that a
+  room fits or two things touch. Boxes are axis-aligned and come from the collider or a
+  built-in shape; a glTF model counts as a point.

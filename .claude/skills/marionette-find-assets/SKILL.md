@@ -1,6 +1,6 @@
 ---
 name: marionette-find-assets
-description: Find a model, texture, sound or prefab in the required order (project, owned library, CC0 pool, online CC0, generation last), license intact. Use when a scene needs art or audio, importing a Unity package or prefab the user owns, or adding to the CC0 pool.
+description: Find a model, texture, sound or prefab in the required order (project, owned library, CC0 pool, online CC0, generation last), license intact. Use when a scene needs art or audio, importing a package the user owns, or adding to the CC0 pool.
 ---
 
 # Find and import an asset
@@ -42,3 +42,11 @@ Run it with `"dry_run": true` first and read `refused` and `skipped`.
 Only CC0 assets with proof: made for the project (`pool_add` with origin `made`) or from a
 known CC0 library. Run `pool_add` with `"dry_run": true` first, then `pool_verify`.
 Generated assets are refused unless a person wrote a CC0 dedication; never write one.
+
+## Changing a file while the game runs
+
+In a live session, `assets_reload` with `session` re-reads every asset file under the scene
+folder that changed on disk (or the `paths` given) and replaces it everywhere: GPU copies,
+colliders built from a model, rigs, fonts, action maps, `.wgsl` shaders. World state is
+kept. A file that fails is listed in `failed` and its old version stays in use. In a window:
+`marionette run <scene> --watch` or `marionette edit <scene> --watch`.

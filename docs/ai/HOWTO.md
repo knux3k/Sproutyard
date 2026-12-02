@@ -184,6 +184,7 @@ Rules: `docs/ai/MEMORY-AND-CRASHES.md`.
    `tsc --noEmit --strict --target es2023 --lib es2023 --module esnext marionette.d.ts <name>.ts`.
 5. In a live session, `script_reload` swaps in the edited file; load errors come back as
    `script.*` diagnostics with line and column, runtime throws as `script_error` events.
+   Changed images, models, sounds, fonts and shaders reload with `assets_reload`.
 6. Add a test that runs the scene twice with the same seed and compares the state hash.
 ## Add a job (hot loop in TypeScript)
 
@@ -213,10 +214,13 @@ Rules: `docs/ai/MEMORY-AND-CRASHES.md`.
 
 ## Add a decision record
 
-1. Next number in `docs/decisions/` (four digits), file `NNNN-short-title.md`.
+1. Number (four digits): a roadmap package uses the numbers on its "Decisions" line; other
+   work takes the next free number as DECISIONS.md says. File `NNNN-short-title.md` in
+   `docs/decisions/`.
 2. Sections: title line `# NNNN: Title`, `Date`, `Status`, `Decision`, `Why`, and optional
    `Consequences`, `Rejected`, `Not done yet`.
-3. Add one line to DECISIONS.md.
+3. Other work adds one line to DECISIONS.md. A roadmap package does not: its page lists its
+   numbers, and the title lines are the index.
 
 ## Add a test scenario (game project)
 
