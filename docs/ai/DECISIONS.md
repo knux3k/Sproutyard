@@ -161,3 +161,4 @@ Numbers (decision 0330):
 | 0274 | Status by feature in three levels with evidence (slice, usable, proven) in `STATUS.md`; `STATE.md` says "Landed" and points to it | accepted |
 | 0330 | Roadmap to a full engine: packages with model tiers in `docs/ai/roadmap/`, numbers set aside per package, status lines instead of shared-file edits, UNVERIFIED.md by area | accepted |
 | 0331 | First plan refresh, after Wave 0: a package's record stays under its package (nothing is copied into the shared files), pending parts are claimed as `ID: <part>`, seven packages added from what the finished ones found, queue page rewritten | accepted |
+| 0705 | Command line parsed on a 16 MB thread (clap's debug frame is near 900 KB, Windows main stack 1 MB); `stack_budget` test runs the binary under a 1 MB stack | accepted |
