@@ -90,6 +90,13 @@ fn swapped_texture_and_model_show_after_a_reload_and_broken_files_keep_the_old_o
 
     // Swap both files on disk. Nothing changes until the reload.
     std::fs::copy(examples().join("assets/fence.glb"), d.join("assets/gem.glb")).unwrap();
+    // A copy can keep its source's old modified time (Windows does): it must still count.
+    std::fs::File::options()
+        .write(true)
+        .open(d.join("assets/gem.glb"))
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600))
+        .unwrap();
     let green: Vec<u8> = [40u8, 220, 90, 255].repeat(64);
     std::fs::write(
         d.join("assets/panel.png"),
