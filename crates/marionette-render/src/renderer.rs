@@ -70,6 +70,8 @@ pub mod codes {
     pub const NO_CAMERA: &str = "render.no_camera";
     pub const NO_ADAPTER: &str = "render.no_adapter";
     pub const DEVICE: &str = "render.device";
+    /// The GPU device was lost and no new one could be opened (decision 0613).
+    pub const DEVICE_LOST: &str = "render.device_lost";
     pub const SURFACE: &str = "render.surface";
     /// A game shader failed to load or compile, or its material is wrong (decision 0181).
     pub const SHADER: &str = "render.shader";

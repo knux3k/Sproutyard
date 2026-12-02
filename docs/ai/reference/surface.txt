@@ -78,6 +78,10 @@ cli provider use <kind>: value
 cli provider use <provider>: value
 cli provider use: command
 cli provider: command
+cli replay --scene?: value
+cli replay --ticks?: value
+cli replay <folder>: value
+cli replay: command
 cli run --bindings?: value
 cli run --camera?: value
 cli run --fps-cap?: value
@@ -636,6 +640,7 @@ error provider.unknown
 error registry.duplicate
 error render.asset
 error render.device
+error render.device_lost
 error render.no_adapter
 error render.no_camera
 error render.shader
@@ -884,6 +889,20 @@ op component_set out.diff: Diff
 op component_set out.id: integer
 op component_set out.target: string
 op component_set: mutating
+op crash_replay in.folder: string
+op crash_replay in.scene?: string | null
+op crash_replay in.ticks?: integer | null
+op crash_replay out.error: string | null
+op crash_replay out.events: array of string
+op crash_replay out.expected: Expected
+op crash_replay out.inputs: integer
+op crash_replay out.location: string | null
+op crash_replay out.notes: array of string
+op crash_replay out.reproduced: boolean
+op crash_replay out.snapshot_tick: integer
+op crash_replay out.state_hash: string | null
+op crash_replay out.tick: integer
+op crash_replay: read-only
 op editor_view in.eye?: array | null
 op editor_view in.frame?: boolean
 op editor_view in.grid?: boolean | null
