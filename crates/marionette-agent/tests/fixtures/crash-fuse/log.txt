@@ -1,0 +1,3 @@
+start: engine 0.1.0, game fuse version 3, content ce68adf9e53fb3ba, linux-x86_64
+gpu: Test Adapter (Vulkan)
+panic: fuse blew at sum 907875375

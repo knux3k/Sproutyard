@@ -1,0 +1,33 @@
+MARIONETTE-SAVE 1
+{"format":1,"game":"","version":1,"tick":212,"rng":7,"label":"crash snapshot","saved_unix":1796227527,"engine":"0.1.0","scene_bytes":458,"modules":[{"name":"input","bytes":297}],"sha256":"20c9b6ef88fe7d64caa58de92af3dc7278f18a03592dda126ee86a9a1544164a"}
+{
+  "entities": [
+    {
+      "components": {
+        "Fuse": {
+          "sum": 871115930
+        }
+      },
+      "id": 1,
+      "name": "fuse"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "ActionState": {
+      "previous": {
+        "add": 1.0,
+        "boom": 0.0
+      },
+      "values": {
+        "add": 1.0,
+        "boom": 0.0
+      }
+    },
+    "InputConfig": {
+      "action_map": "fuse.actions.json"
+    }
+  },
+  "version": 1
+}
+{"queue":{"events":{}},"devices":{"devices":{"key:KeyA":1.0},"direct":{}},"recording":{"events":[{"tick":10,"action":"add","value":1.0},{"tick":31,"action":"add","value":0.0},{"tick":120,"action":"add","value":1.0},{"tick":161,"action":"add","value":0.0},{"tick":200,"action":"add","value":1.0}]}}

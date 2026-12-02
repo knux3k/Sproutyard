@@ -111,6 +111,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `save_list` | no | List save slots (headers only). |
 | `save_check` | no | Check that a slot would load into a session. |
 | `save_delete` | yes | Delete a slot and its backup. |
+| `crash_replay` | no | Replay a crash folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error came back, the tick, the error and the last engine events. |
 | `prefab_create` | yes | Turns an entity and its `ChildOf` descendants in a scene file into a prefab file (`*.prefab.json`, path relative to the scene's folder) and links them to it as the first copy. References must stay inside the entities taken. |
 | `prefab_instantiate` | yes | Places a prefab into a scene file. `file`: a project prefab (`*.prefab.json`, relative to the scene's folder): linked copies with fresh ids, root at `at`. `prefab`: an imported owned-library prefab (from a Unity .prefab), placed as plain entities; its library files are copied beside the scene (default folder `library/`) and inactive objects are left out unless `include_inactive` is set. |
 | `prefab_status` | no | Prefab copies in a scene file, paged: file, root, entity count, owned components and state (current, stale, missing_file, bad_file). |
@@ -2816,6 +2817,35 @@ Output:
 | --- | --- | --- | --- |
 | `deleted` | boolean | yes | False when the slot did not exist. |
 | `slot` | string | yes |  |
+
+## `crash_replay`
+
+Replay a crash folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error came back, the tick, the error and the last engine events.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `folder` | string | yes | The crash folder (with `crash.json`), relative to the project root or absolute. |
+| `scene` | string \| null |  | Entry scene to load before the snapshot (default: the folder's, relative to the project root, which should be the game folder). |
+| `ticks` | integer \| null |  | Most ticks to run from the snapshot (default: up to 64 past the last tick reached). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `error` | string \| null |  | The replay's panic, if any. |
+| `events` | array of string | yes | The last engine events before it stopped (kind and tick). |
+| `expected` | Expected | yes | What the folder says happened. |
+| `inputs` | integer | yes |  |
+| `location` | string \| null |  |  |
+| `notes` | array of string | yes | Why the result may not mean much (another build, lost inputs, not a panic). |
+| `reproduced` | boolean | yes | The same error came back. |
+| `snapshot_tick` | integer | yes |  |
+| `state_hash` | string \| null |  | Hash at the end when nothing panicked. |
+| `tick` | integer | yes | Tick being stepped when the replay panicked, or the tick it stopped at. |
 
 ## `prefab_create`
 

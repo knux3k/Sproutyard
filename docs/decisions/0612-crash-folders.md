@@ -6,9 +6,9 @@ Date: 2026-12-02. Status: accepted. Focuses 1 (modularity), 2 (limited context),
 ## Context
 
 A shipped game that crashed kept nothing: the panic hook lived only in the stability suite,
-and a packaged run wrote no log (roadmap SHP-2). The simulation is deterministic and the
-input module already records every change of an action's value, so the last snapshot plus
-the inputs since it make a crash repeatable from a small folder.
+and a packaged run wrote no log (roadmap SHP-2). The simulation is deterministic and all
+input enters it as queued events, so the last snapshot plus the inputs queued since it make
+a crash repeatable from a small folder.
 
 ## Decision
 
@@ -18,10 +18,13 @@ the inputs since it make a crash repeatable from a small folder.
 - `marionette_agent::crash::CrashKeeper` runs beside a packaged game's window. Every 600
   ticks (10 s at 60 Hz) it copies the state on the tick's thread and hands it to the save
   crate's background writer (`crashes/rolling/snapshot.msave`, the save format, so a crash
-  folder is also a save folder that `state_diff` and `save_check` read). Since that snapshot
-  it keeps the recorded action changes (at most 50,000; more marks the folder as not
-  replayable) and the last 200 log lines. A load that moves the tick back clears the inputs
-  and takes a new snapshot at once.
+  folder is also a save folder that `state_diff` and `state_hashes` read). Since that
+  snapshot it keeps every input the window queued, as it went to the simulation (at most
+  50,000; more marks the folder as not replayable), and the last 200 log lines. Not the
+  input module's own recording: the inputs of the frame that crashed reach that recording
+  only inside the tick that panicked. An input queued before the snapshot was taken but for
+  its tick may be fed twice on replay; feeding the same value again changes nothing. A load
+  that moves the tick back clears the inputs and takes a new snapshot at once.
 - On a panic (the hook keeps the message and place; the window run is caught with
   `catch_unwind`) or a fatal error returned by the window: write `crashes/crash-<time>-<n>/`
   with `crash.json` (format `marionette.crash` v1: kind, error, place, last tick seen, engine
@@ -46,10 +49,15 @@ the inputs since it make a crash repeatable from a small folder.
 ## Consequences
 
 - A crash costs the player nothing extra; the running game pays one state copy every
-  10 seconds (the cost of an autosave copy) and a vector push per recorded input change.
+  10 seconds (the cost of an autosave copy) and a vector push per queued input.
 - A crash folder is only exact for the same build and content: `crash_replay` reports the
   engine and content of the folder, and a different build may not reproduce the panic.
 - A game that switched scenes with `SceneChange` into another folder replays with the entry
   scene's folder as the base for relative paths: such a crash may not replay. Not handled.
 - A fatal error that is not a panic (GPU, window) is written with kind `error`; replay
   reaches the tick but reports `reproduced: false`, since the simulation did not cause it.
+- A VR game playing in the headset (decision 0190) runs its own loop and keeps no crash
+  folder yet; in a window it does.
+- Proof: `crates/marionette-agent/tests/crash_replay.rs` (same panic at the same tick, a
+  folder made on Linux replayed on every CI platform, no names or absolute paths, bounds
+  after 1,000 runs) and the host crate's `report` unit tests.

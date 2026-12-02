@@ -26,6 +26,7 @@ Commands:
   mcp             Serve operations as MCP tools over stdio (all of them unless `--tools` says otherwise)
   package         Package a game for players (operation `package_build`, decision 0140): a folder and a zip per target with the game binary, its runtime files, licenses and a manifest. The binary plays the entry scene when started with no arguments
   audio-check     Play a synth stress test through the real audio device and report glitch counters: callbacks that ran longer than the audio they made, stream underruns, dropped commands, stolen voices, clipping. Exit code 1 on any glitch, 2 if there is no audio device
+  replay          Replay a crash folder a packaged game wrote (operation `crash_replay`): load its snapshot, feed its inputs headless and say whether the same error came back, and at which tick. Run it from the game folder, or name the scene with --scene
   docs            Write the generated reference docs (operations, components, CLI help)
   help            Print this message or the help of the given subcommand(s)
 
@@ -832,6 +833,40 @@ Options:
 
       --stream <STREAM>
           Stream this WAV or OGG in a loop alongside (default: a generated music file)
+
+  -h, --help
+          Print help
+
+```
+
+## `marionette replay`
+
+```text
+Replay a crash folder a packaged game wrote (operation `crash_replay`): load its snapshot, feed its inputs headless and say whether the same error came back, and at which tick. Run it from the game folder, or name the scene with --scene
+
+Usage: replay [OPTIONS] <FOLDER>
+
+Arguments:
+  <FOLDER>
+          The crash folder (with `crash.json`)
+
+Options:
+      --json
+          Print a single JSON object on stdout instead of human-readable text
+
+      --scene <SCENE>
+          Entry scene, relative to --project (default: the one the folder names)
+
+      --project <PROJECT>
+          Project root; relative paths in operations resolve against it
+          
+          [default: .]
+
+      --ticks <TICKS>
+          Most ticks to run from the snapshot (default: up to 64 past the last tick reached)
+
+      --read-only
+          Refuse every operation that changes files or sessions
 
   -h, --help
           Print help
