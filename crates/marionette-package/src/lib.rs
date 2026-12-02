@@ -847,7 +847,7 @@ fn smoke(dir: &Path, bin: &str, game: &Game, target: &Target) -> Result<String, 
     })?;
     let v: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
     if out.status.success() && v["ok"] == true {
-        Ok("passed".into())
+        smoke_bindings(dir, bin, &game.entry)
     } else {
         Err(Diagnostic::error(
             codes::SMOKE,
@@ -866,6 +866,67 @@ fn smoke(dir: &Path, bin: &str, game: &Game, target: &Target) -> Result<String, 
         )
         .fix("run the same command in the package folder to see the full error")
         .into())
+    }
+}
+
+/// The second half of the smoke run (decision 0510): a game with an action map keeps a
+/// player's bindings between two runs of the packaged binary. One run binds an extra key to
+/// the first action in a bindings file outside the package; a second run reads it back.
+/// `passed` either way; an error when the file is not kept.
+pub fn smoke_bindings(dir: &Path, bin: &str, entry: &str) -> Result<String, Errors> {
+    let tmp = marionette_host::temp_dir("package-smoke-bindings").map_err(|e| {
+        Errors::from(Diagnostic::error(
+            codes::SMOKE,
+            format!("cannot make a temp folder: {e}"),
+        ))
+    })?;
+    let file = tmp.path().join("input-bindings.json").display().to_string();
+    let op = |name: &str, input: Value| -> Result<Value, String> {
+        let mut cmd = Command::new(dir.join(bin));
+        cmd.current_dir(dir)
+            .args(["--json", "op", name, &input.to_string()]);
+        let out = marionette_host::output(cmd).map_err(|e| e.to_string())?;
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
+        if v["ok"] == true {
+            Ok(v["result"].clone())
+        } else {
+            Err(String::from_utf8_lossy(&out.stdout).chars().take(800).collect())
+        }
+    };
+    let fail = |m: String| -> Errors {
+        Diagnostic::error(
+            codes::SMOKE,
+            format!("the packaged game did not keep a player's bindings: {m}"),
+        )
+        .fix("run `input_rebind` and `input_bindings` with the packaged binary to see the error")
+        .into()
+    };
+    let first = match op("input_bindings", json!({ "scene": entry })) {
+        // No action map, nothing to bind.
+        Err(m) if m.contains("input.map") => return Ok("passed".into()),
+        Err(m) => return Err(fail(m)),
+        Ok(v) => v["actions"][0]["action"].as_str().unwrap_or_default().to_string(),
+    };
+    if first.is_empty() {
+        return Ok("passed".into());
+    }
+    op(
+        "input_rebind",
+        json!({ "scene": entry, "bindings": file, "action": first, "slot": 99, "input": "key:F13" }),
+    )
+    .map_err(fail)?;
+    let back = op(
+        "input_bindings",
+        json!({ "scene": entry, "bindings": file, "actions": [first] }),
+    )
+    .map_err(fail)?;
+    let kept = back["actions"][0]["bindings"]
+        .as_array()
+        .is_some_and(|b| b.iter().any(|x| x == "key:F13"));
+    if kept {
+        Ok("passed".into())
+    } else {
+        Err(fail(format!("`{first}` lost its new binding: {back}")))
     }
 }
 

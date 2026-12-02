@@ -1,0 +1,248 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/rebind.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/rebind.scene.json",
+    "resource": "InputConfig",
+    "value": {
+     "action_map": "rebind.actions.json"
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/rebind.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.04,
+       "g": 0.05,
+       "b": 0.08,
+       "a": 1.0
+      },
+      "projection": {
+       "Orthographic": {
+        "far": 100.0,
+        "height": 10.0,
+        "near": 0.1
+       }
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 10.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/rebind.scene.json",
+    "name": "panel",
+    "components": {
+     "UiNode": {
+      "anchor": "Center",
+      "layer": 0,
+      "offset": {
+       "x": 0.0,
+       "y": 0.0
+      },
+      "size": {
+       "x": 300.0,
+       "y": 160.0
+      }
+     },
+     "UiRect": {
+      "color": {
+       "r": 0.1,
+       "g": 0.12,
+       "b": 0.2,
+       "a": 0.9
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/rebind.scene.json",
+    "name": "title",
+    "components": {
+     "UiNode": {
+      "anchor": "Center",
+      "layer": 1,
+      "offset": {
+       "x": 0.0,
+       "y": -60.0
+      },
+      "size": {
+       "x": 260.0,
+       "y": 16.0
+      }
+     },
+     "UiText": {
+      "color": {
+       "r": 1.0,
+       "g": 0.85,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "size": 16.0,
+      "text": "CONTROLS"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/rebind.scene.json",
+    "name": "prompt_jump",
+    "components": {
+     "UiNode": {
+      "anchor": "Center",
+      "layer": 1,
+      "offset": {
+       "x": 0.0,
+       "y": -28.0
+      },
+      "size": {
+       "x": 260.0,
+       "y": 16.0
+      }
+     },
+     "UiText": {
+      "color": {
+       "r": 0.9,
+       "g": 0.95,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "size": 16.0,
+      "text": "JUMP {bind:jump}"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/rebind.scene.json",
+    "name": "prompt_fire",
+    "components": {
+     "UiNode": {
+      "anchor": "Center",
+      "layer": 1,
+      "offset": {
+       "x": 0.0,
+       "y": -4.0
+      },
+      "size": {
+       "x": 260.0,
+       "y": 16.0
+      }
+     },
+     "UiText": {
+      "color": {
+       "r": 0.9,
+       "g": 0.95,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "size": 16.0,
+      "text": "FIRE {bind:fire}"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/rebind.scene.json",
+    "name": "prompt_use",
+    "components": {
+     "UiNode": {
+      "anchor": "Center",
+      "layer": 1,
+      "offset": {
+       "x": 0.0,
+       "y": 20.0
+      },
+      "size": {
+       "x": 260.0,
+       "y": 16.0
+      }
+     },
+     "UiText": {
+      "color": {
+       "r": 0.7,
+       "g": 0.8,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "size": 16.0,
+      "text": "USE {bind:use}"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/rebind.scene.json",
+    "name": "prompt_save",
+    "components": {
+     "UiNode": {
+      "anchor": "Center",
+      "layer": 1,
+      "offset": {
+       "x": 0.0,
+       "y": 44.0
+      },
+      "size": {
+       "x": 260.0,
+       "y": 16.0
+      }
+     },
+     "UiText": {
+      "color": {
+       "r": 0.7,
+       "g": 0.8,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "size": 16.0,
+      "text": "SAVE {bind:quick_save}"
+     }
+    }
+   }
+  }
+ ]
+}
