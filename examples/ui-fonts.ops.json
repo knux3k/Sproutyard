@@ -1,0 +1,404 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/ui-fonts.scene.json"
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-fonts.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.05,
+       "g": 0.06,
+       "b": 0.09,
+       "a": 1.0
+      },
+      "projection": {
+       "Orthographic": {
+        "far": 100.0,
+        "height": 10.0,
+        "near": 0.1
+       }
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 10.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-fonts.scene.json",
+    "name": "panel",
+    "components": {
+     "UiNode": {
+      "anchor": "TopLeft",
+      "offset": {
+       "x": 16,
+       "y": 96
+      },
+      "size": {
+       "x": 296,
+       "y": 248
+      },
+      "layer": 0
+     },
+     "UiRect": {
+      "color": {
+       "r": 0.12,
+       "g": 0.13,
+       "b": 0.18,
+       "a": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-fonts.scene.json",
+    "name": "title 48 px",
+    "components": {
+     "UiNode": {
+      "anchor": "Top",
+      "offset": {
+       "x": 0,
+       "y": 12
+      },
+      "size": {
+       "x": 640,
+       "y": 64
+      },
+      "layer": 1
+     },
+     "UiText": {
+      "text": "Marionette \u00c5g",
+      "size": 48.0,
+      "color": {
+       "r": 1.0,
+       "g": 0.85,
+       "b": 0.35,
+       "a": 1.0
+      }
+     },
+     "UiTextStyle": {
+      "font": "builtin:sans",
+      "align": "Center",
+      "wrap": false,
+      "line_height": 1.0,
+      "outline": {
+       "width": 2.0,
+       "color": {
+        "r": 0.02,
+        "g": 0.02,
+        "b": 0.05,
+        "a": 1.0
+       }
+      },
+      "shadow": {
+       "offset": {
+        "x": 3.0,
+        "y": 3.0
+       },
+       "color": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 0.6
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-fonts.scene.json",
+    "name": "languages 24 px",
+    "components": {
+     "UiNode": {
+      "anchor": "TopLeft",
+      "offset": {
+       "x": 328,
+       "y": 96
+      },
+      "size": {
+       "x": 296,
+       "y": 100
+      },
+      "layer": 1
+     },
+     "UiText": {
+      "text": "\u041f\u0440\u0438\u0432\u0435\u0442, \u03ba\u03cc\u03c3\u03bc\u03b5!\n\u00c7a va? \u017b\u00f3\u0142\u0107 \u6f22",
+      "size": 24.0,
+      "color": {
+       "r": 0.9,
+       "g": 0.95,
+       "b": 1.0,
+       "a": 1.0
+      }
+     },
+     "UiTextStyle": {
+      "font": "builtin:sans",
+      "align": "Left",
+      "wrap": false,
+      "line_height": 1.0,
+      "outline": {
+       "width": 0.0,
+       "color": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 0
+       }
+      },
+      "shadow": {
+       "offset": {
+        "x": 0.0,
+        "y": 0.0
+       },
+       "color": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 0
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-fonts.scene.json",
+    "name": "paragraph 12 px",
+    "components": {
+     "UiNode": {
+      "anchor": "TopLeft",
+      "offset": {
+       "x": 24,
+       "y": 104
+      },
+      "size": {
+       "x": 280,
+       "y": 120
+      },
+      "layer": 1
+     },
+     "UiText": {
+      "text": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs; sphinx of black quartz, judge my vow.",
+      "size": 12.0,
+      "color": {
+       "r": 0.92,
+       "g": 0.92,
+       "b": 0.92,
+       "a": 1.0
+      }
+     },
+     "UiTextStyle": {
+      "font": "builtin:sans",
+      "align": "Left",
+      "wrap": true,
+      "line_height": 1.2,
+      "outline": {
+       "width": 0.0,
+       "color": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 0
+       }
+      },
+      "shadow": {
+       "offset": {
+        "x": 0.0,
+        "y": 0.0
+       },
+       "color": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 0
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-fonts.scene.json",
+    "name": "centered 16 px",
+    "components": {
+     "UiNode": {
+      "anchor": "TopLeft",
+      "offset": {
+       "x": 24,
+       "y": 200
+      },
+      "size": {
+       "x": 280,
+       "y": 60
+      },
+      "layer": 1
+     },
+     "UiText": {
+      "text": "Centered lines wrap at the width of their node.",
+      "size": 16.0,
+      "color": {
+       "r": 0.6,
+       "g": 0.9,
+       "b": 0.7,
+       "a": 1.0
+      }
+     },
+     "UiTextStyle": {
+      "font": "builtin:sans",
+      "align": "Center",
+      "wrap": true,
+      "line_height": 1.0,
+      "outline": {
+       "width": 0.0,
+       "color": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 0
+       }
+      },
+      "shadow": {
+       "offset": {
+        "x": 0.0,
+        "y": 0.0
+       },
+       "color": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 0
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-fonts.scene.json",
+    "name": "mono right 14 px",
+    "components": {
+     "UiNode": {
+      "anchor": "TopLeft",
+      "offset": {
+       "x": 24,
+       "y": 280
+      },
+      "size": {
+       "x": 280,
+       "y": 40
+      },
+      "layer": 1
+     },
+     "UiText": {
+      "text": "fn main() { 0O1lI }\nscore: 001234",
+      "size": 14.0,
+      "color": {
+       "r": 0.75,
+       "g": 0.8,
+       "b": 1.0,
+       "a": 1.0
+      }
+     },
+     "UiTextStyle": {
+      "font": "builtin:mono",
+      "align": "Right",
+      "wrap": false,
+      "line_height": 1.0,
+      "outline": {
+       "width": 0.0,
+       "color": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 0
+       }
+      },
+      "shadow": {
+       "offset": {
+        "x": 0.0,
+        "y": 0.0
+       },
+       "color": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 0
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-fonts.scene.json",
+    "name": "bitmap text",
+    "components": {
+     "UiNode": {
+      "anchor": "BottomLeft",
+      "offset": {
+       "x": 336,
+       "y": -20
+      },
+      "size": {
+       "x": 280,
+       "y": 16
+      },
+      "layer": 1
+     },
+     "UiText": {
+      "text": "Bitmap font: unchanged",
+      "size": 8.0,
+      "color": {
+       "r": 0.7,
+       "g": 0.7,
+       "b": 0.7,
+       "a": 1.0
+      }
+     }
+    }
+   }
+  }
+ ]
+}
