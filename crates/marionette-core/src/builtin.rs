@@ -93,6 +93,9 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<spatial::Transform>();
     registry.register_component::<crate::hierarchy::ChildOf>();
     registry.register_component::<crate::active::Inactive>();
+    // Tags (decision 0344): sorted, no repeats, no empty string, on every value read.
+    registry.register_component::<crate::tags::Tags>();
+    registry.set_check("Tags", crate::tags::check);
     registry.register_component::<spatial::LookAt>();
     registry.register_component::<spatial::Camera>();
     registry.register_component::<spatial::Model>();

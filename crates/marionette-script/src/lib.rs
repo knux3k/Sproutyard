@@ -42,6 +42,7 @@ use bevy_reflect::{FromReflect, Reflect};
 use marionette_core::actions::ActionState;
 use marionette_core::active::Inactive;
 use marionette_core::builtin::{DEFAULT_DT, FixedStep, SimClock};
+use marionette_core::hierarchy::ChildOf;
 use marionette_core::jobdata::{JobArgMode, JobCall, JobCallArg, JobData, JobRunner, JobValues};
 use marionette_core::module::{
     EventLog, Module, OverlapQuery, Pose, QueryFilter, QueryShape, RayAllQuery, RayCaster, RayFilter,
@@ -49,6 +50,7 @@ use marionette_core::module::{
 };
 use marionette_core::rng::SimRng;
 use marionette_core::scene::{SceneId, SceneName};
+use marionette_core::tags::Tags;
 use marionette_core::{Diagnostic, Errors, Kind, Registry, Severity};
 use rquickjs::function::Opt;
 /// A script string argument read in place (no Rust copy): `.as_str()` borrows it.
@@ -899,6 +901,11 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                         && convert::patch(copy.as_partial_reflect_mut(), &value, &plain, &br.registry)
                             .is_some()
                     {
+                        // A value the type's own rule refuses takes the text path, which
+                        // words the refusal (decision 0344).
+                        if entry.check(copy.as_mut()).is_err() {
+                            return false;
+                        }
                         // False on a failed insert: the text path then words the refusal.
                         return entry.insert(world, Some(e), copy).is_ok();
                     }
@@ -1059,6 +1066,66 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         Function::new(ctx.clone(), move |ctx: Ctx<'js>, name: JsStr<'js>| {
             in_world(&ctx, &b, |_, br| br.names.get(name.as_str()).map(|id| *id as f64))
         })?,
+    )?;
+    // Tags and children (decision 0344). Ids come out ascending: `ids` is ordered by id.
+    let b = Arc::clone(bridge);
+    h.set(
+        "tagged",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, tag: JsStr<'js>| -> rquickjs::Result<Vec<f64>> {
+                in_world(&ctx, &b, |world, br| {
+                    br.ids
+                        .iter()
+                        .filter(|(_, e)| world.get::<Tags>(**e).is_some_and(|t| t.has(tag.as_str())))
+                        .map(|(id, _)| *id as f64)
+                        .collect()
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "has_tag",
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, id: f64, tag: JsStr<'js>| {
+            in_world(&ctx, &b, |world, br| {
+                br.ids
+                    .get(&(id as u64))
+                    .and_then(|&e| world.get::<Tags>(e))
+                    .is_some_and(|t| t.has(tag.as_str()))
+            })
+        })?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "parent",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>, id: f64| {
+            in_world(&ctx, &b, |world, br| {
+                br.ids
+                    .get(&(id as u64))
+                    .and_then(|&e| world.get::<ChildOf>(e))
+                    .map(|c| c.parent.0)
+                    .filter(|p| br.ids.contains_key(p))
+                    .map(|p| p as f64)
+            })
+        })?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "children",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, id: f64| -> rquickjs::Result<Vec<f64>> {
+                let id = id as u64;
+                in_world(&ctx, &b, |world, br| {
+                    br.ids
+                        .iter()
+                        .filter(|(_, e)| world.get::<ChildOf>(**e).is_some_and(|c| c.parent.0 == id))
+                        .map(|(child, _)| *child as f64)
+                        .collect()
+                })
+            },
+        )?,
     )?;
     let b = Arc::clone(bridge);
     h.set(
@@ -2336,10 +2403,11 @@ fn destroy_marked(world: &mut World, mut host: Option<&mut ScriptHost>, tick: u6
         due.sort_unstable_by_key(|d| (d.0, d.1));
         // The paths are copied (one per destroyed scripted entity) because the world is lent
         // to the script calls below.
-        let due: Vec<(u64, Entity, Option<String>)> = due
+        let mut due: Vec<(u64, Entity, Option<String>)> = due
             .into_iter()
             .map(|(id, _, e, path)| (id, e, path.map(str::to_string)))
             .collect();
+        with_parts(world, &mut due);
         if let Some(host) = host.as_deref_mut()
             && due.iter().any(|d| d.2.is_some())
         {
@@ -2362,6 +2430,27 @@ fn destroy_marked(world: &mut World, mut host: Option<&mut ScriptHost>, tick: u6
             next: next.max(highest + 1),
         });
     }
+}
+
+/// Adds the descendants (through `ChildOf`) of the entities in `due` that are not in it yet,
+/// keeping `due` in id order: a destroyed entity takes its parts with it, and each part gets
+/// its own `onDestroy` in the same round (decision 0344). A world without `ChildOf` pays one
+/// empty query.
+fn with_parts(world: &mut World, due: &mut Vec<(u64, Entity, Option<String>)>) {
+    let roots: Vec<u64> = due.iter().map(|d| d.0).collect();
+    let parts = marionette_core::hierarchy::descendants(world, &roots);
+    if parts.is_empty() {
+        return;
+    }
+    let mut ids = world.query::<(Entity, &SceneId, Option<&Script>)>();
+    let found: BTreeMap<u64, (Entity, Option<String>)> = ids
+        .iter(world)
+        .filter(|(_, id, _)| parts.binary_search(&id.0).is_ok())
+        // One path copy per scripted part, for the same reason as above.
+        .map(|(e, id, s)| (id.0, (e, s.map(|s| s.path.clone()))))
+        .collect();
+    due.extend(found.into_iter().map(|(id, (e, path))| (id, e, path)));
+    due.sort_unstable_by_key(|d| d.0);
 }
 
 /// `onDestroy` of the scripted entities in `due`, in order.

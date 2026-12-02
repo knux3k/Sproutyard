@@ -127,6 +127,18 @@
     setActive(on) {
       h.set_active(this.id, Boolean(on));
     }
+    // Tags and children (decision 0344).
+    hasTag(tag) {
+      return h.has_tag(this.id, String(tag));
+    }
+    get parent() {
+      const id = h.parent(this.id);
+      return id === undefined || id === null ? null : new Entity(id);
+    }
+    get children() {
+      return h.children(this.id).map((id) => new Entity(id));
+    }
+    // Takes the entity's children (through ChildOf) with it, each with its own `onDestroy`.
     destroy(seconds) {
       engine.destroy(this, seconds);
     }
@@ -224,6 +236,7 @@
       return id === undefined || id === null ? null : new Entity(id);
     },
     query: (name) => h.query(name).map((id) => new Entity(id)),
+    tagged: (tag) => h.tagged(String(tag)).map((id) => new Entity(id)),
     resource: (name) => parse(h.resource(name)),
     raycast: (origin, direction, maxDistance, exclude) => {
       const v = (a) => [a.x, a.y, a.z ?? 0].map((c) => (typeof c === "number" ? c : 0));
