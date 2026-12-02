@@ -45,8 +45,8 @@ use marionette_core::builtin::{DEFAULT_DT, FixedStep, SimClock};
 use marionette_core::hierarchy::ChildOf;
 use marionette_core::jobdata::{JobArgMode, JobCall, JobCallArg, JobData, JobRunner, JobValues};
 use marionette_core::module::{
-    EventLog, Module, OverlapQuery, Pose, QueryFilter, QueryShape, RayAllQuery, RayCaster, RayFilter,
-    SceneDir, ShapeCastQuery, Stage,
+    DestroyHooks, EventLog, Module, OverlapQuery, Pose, QueryFilter, QueryShape, RayAllQuery, RayCaster,
+    RayFilter, SceneDir, ShapeCastQuery, Stage,
 };
 use marionette_core::rng::SimRng;
 use marionette_core::scene::{SceneId, SceneName};
@@ -1421,6 +1421,90 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             },
         )?,
     )?;
+    // `engine.playSound` and `engine.stopSound`: a request in the event log that the audio
+    // module turns into a sound (decision 0498); the script crate does not know the audio
+    // crate, only the event shapes. Checked here so a bad call throws at its own line.
+    let b = Arc::clone(bridge);
+    h.set(
+        "play_sound",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, json: String| -> rquickjs::Result<()> {
+                try_world(&ctx, &b, |world, br| {
+                    let req: serde_json::Value = serde_json::from_str(&json)
+                        .map_err(|err| throw(&ctx, format!("script.bad_value: {err}")))?;
+                    let bad = |m: &str| throw(&ctx, format!("script.bad_value: playSound {m}"));
+                    if req["sound"].as_str().is_none_or(str::is_empty) {
+                        return Err(bad("needs a sound name or file"));
+                    }
+                    for (key, max) in [("volume", f64::MAX), ("pitch", 8.0)] {
+                        if let Some(v) = req.get(key).filter(|v| !v.is_null()) {
+                            let v = v.as_f64().filter(|v| v.is_finite() && *v >= 0.0 && *v <= max);
+                            if v.is_none() || (key == "pitch" && v == Some(0.0)) {
+                                return Err(bad(&format!(
+                                    "`{key}` must be a number above 0 and at most {max}"
+                                )));
+                            }
+                        }
+                    }
+                    if let Some(at) = req.get("at").filter(|v| !v.is_null())
+                        && !at.as_array().is_some_and(|a| {
+                            a.len() == 3 && a.iter().all(|c| c.as_f64().is_some_and(f64::is_finite))
+                        })
+                    {
+                        return Err(bad("`at` must be a point with finite x, y and z"));
+                    }
+                    if let Some(id) = req.get("entity").and_then(serde_json::Value::as_u64)
+                        && !br.ids.contains_key(&id)
+                    {
+                        return Err(throw(
+                            &ctx,
+                            format!("script.no_entity: entity {id} does not exist"),
+                        ));
+                    }
+                    let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+                    if let Some(mut log) = world.get_resource_mut::<EventLog>() {
+                        log.push(tick, "sound_request", Some(br.current), None, req);
+                    }
+                    Ok(())
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "stop_sound",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, id: f64, fade: f64| -> rquickjs::Result<()> {
+                try_world(&ctx, &b, |world, br| {
+                    if !br.ids.contains_key(&(id as u64)) {
+                        return Err(throw(
+                            &ctx,
+                            format!("script.no_entity: entity {id} does not exist"),
+                        ));
+                    }
+                    if !fade.is_finite() || fade < 0.0 {
+                        return Err(throw(
+                            &ctx,
+                            "script.bad_value: stopSound fade must be seconds, 0 or more".into(),
+                        ));
+                    }
+                    let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+                    if let Some(mut log) = world.get_resource_mut::<EventLog>() {
+                        log.push(
+                            tick,
+                            "sound_stop",
+                            Some(br.current),
+                            None,
+                            serde_json::json!({ "entity": id as u64, "fade": fade }),
+                        );
+                    }
+                    Ok(())
+                })
+            },
+        )?,
+    )?;
     // Shape and ray queries: text in, text out (a call is rare next to `get` and `set`).
     let b = Arc::clone(bridge);
     h.set(
@@ -2414,12 +2498,17 @@ fn destroy_marked(world: &mut World, mut host: Option<&mut ScriptHost>, tick: u6
             destroy_calls(world, host, tick, &due);
         }
         let mut highest = 0;
+        // Function pointers, copied so the world can change while they are called.
+        let hooks = world.get_resource::<DestroyHooks>().map(|h| h.0.clone());
         for (id, e, _) in due {
+            let notes: Vec<_> = hooks.iter().flatten().flat_map(|hook| hook(world, e)).collect();
             world.despawn(e);
             highest = highest.max(id);
-            world
-                .resource_mut::<EventLog>()
-                .push(tick, "destroyed", Some(id), None, serde_json::Value::Null);
+            let mut log = world.resource_mut::<EventLog>();
+            for (kind, detail) in notes {
+                log.push(tick, kind, Some(id), None, detail);
+            }
+            log.push(tick, "destroyed", Some(id), None, serde_json::Value::Null);
             if let Some(host) = host.as_deref_mut() {
                 host.stage.repeats.remove(&id);
             }

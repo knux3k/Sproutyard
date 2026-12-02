@@ -32,6 +32,8 @@ struct Targets {
     gain: AtomicU32,
     lowpass: AtomicU32,
     highpass: AtomicU32,
+    /// Seconds a change glides over (a fade-out sets a longer one).
+    glide: AtomicU32,
 }
 
 /// The player's side of one stage. Cheap to keep: one `Arc` to three atomics.
@@ -46,6 +48,10 @@ impl FxHandle {
     }
     pub(crate) fn set_highpass(&self, hz: f32) {
         self.0.highpass.store(hz.to_bits(), Relaxed);
+    }
+    /// Seconds the next changes glide over (default [`GLIDE_SECONDS`]).
+    pub(crate) fn set_glide(&self, seconds: f32) {
+        self.0.glide.store(seconds.max(GLIDE_SECONDS).to_bits(), Relaxed);
     }
 }
 
@@ -99,6 +105,7 @@ impl EffectBuilder for FxBuilder {
             gain: AtomicU32::new(gain.to_bits()),
             lowpass: AtomicU32::new(lp.to_bits()),
             highpass: AtomicU32::new(hp.to_bits()),
+            glide: AtomicU32::new(GLIDE_SECONDS.to_bits()),
         });
         let fx = Fx {
             // Shared: the handle writes, the effect reads.
@@ -273,6 +280,7 @@ impl Effect for Fx {
     }
 
     fn on_start_processing(&mut self) {
+        self.glide_frames = f32::from_bits(self.targets.glide.load(Relaxed)) * self.rate as f32;
         let gain = f32::from_bits(self.targets.gain.load(Relaxed));
         self.gain.retarget(gain, self.glide_frames);
         if let Some(f) = self.lowpass.as_mut() {
