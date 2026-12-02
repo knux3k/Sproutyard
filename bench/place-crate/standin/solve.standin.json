@@ -1,0 +1,13 @@
+{
+  "format": "marionette.standin/1",
+  "steps": [
+    { "op": "scene_find", "input": { "scene": "scenes/main.scene.json", "name": "table" } },
+    { "op": "scene_measure", "input": { "scene": "scenes/main.scene.json", "measure": { "Entity": { "id": 4 } } } },
+    { "op": "asset_search", "input": { "query": "crate", "pool": "{pool}" } },
+    { "op": "pool_fetch", "input": { "id": "wooden-crate", "pool": "{pool}" } },
+    { "op": "entity_create", "input": { "scene": "scenes/main.scene.json", "name": "crate", "components": {
+        "Transform": { "translation": { "x": 1.0, "y": 1.05, "z": -1.0 }, "rotation": { "x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0 },
+                       "scale": { "x": 0.5, "y": 0.5, "z": 0.5 } },
+        "Model": { "asset": "../assets/pool/wooden-crate/model.glb" } } } }
+  ]
+}

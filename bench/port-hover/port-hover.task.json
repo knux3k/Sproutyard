@@ -1,0 +1,14 @@
+{
+  "format": "marionette.task/1",
+  "id": "port-hover",
+  "kind": "port",
+  "request": "Port unity/Hover.cs from my old Unity project and put it on the gem, so the gem spins and bobs exactly like it did in Unity.",
+  "setup": { "fixture": "project" },
+  "checks": [
+    { "validate": {} },
+    { "test": { "file": "hover-60.test.json", "fixed_seed": true } },
+    { "test": { "file": "hover-90.test.json", "fixed_seed": true } }
+  ],
+  "limits": { "calls": 40, "seconds": 900 },
+  "protected": ["unity"]
+}

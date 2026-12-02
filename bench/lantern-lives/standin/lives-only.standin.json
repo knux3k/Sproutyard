@@ -1,0 +1,6 @@
+{
+  "format": "marionette.standin/1",
+  "steps": [
+    { "edit": "scenes/scripts/keeper.ts", "old": "const LIVES = 3;", "new": "const LIVES = 5;" }
+  ]
+}
