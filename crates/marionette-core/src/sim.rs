@@ -200,6 +200,26 @@ impl Sim {
         Ok(())
     }
 
+    /// Asset hot reload (decision 0540): every module reads again what `changed` touches,
+    /// then the batch is recorded in [`crate::reload::AssetReloads`] for hosts (renderer,
+    /// sound player). Components, tick, RNG and the event log are kept; a module whose file
+    /// fails keeps the old version and its errors are returned (the other modules still
+    /// reload). Call between ticks only.
+    pub fn reload_assets(&mut self, changed: &crate::reload::AssetChanges) -> Vec<crate::Diagnostic> {
+        let mut problems = Vec::new();
+        if changed.is_empty() {
+            return problems;
+        }
+        for m in self.modules.iter() {
+            if let Err(e) = m.reload_assets(&mut self.world, changed) {
+                problems.extend(e.0);
+            }
+        }
+        self.world
+            .insert_resource(crate::reload::AssetReloads::next(changed));
+        problems
+    }
+
     pub fn registry(&self) -> &Registry {
         &self.registry
     }
