@@ -168,9 +168,12 @@ fn scripted(agent: &mut Agent, d: &std::path::Path, tag: &str, n: u32, script: &
 /// decision 0363, 101 to 294 after (one job thread; most of the rest is physics and other
 /// stages). And 1,000 moving scripts: 19,526 per tick before, 2,091 after (one for the call
 /// into the script engine, one for the component written back).
+#[cfg(feature = "script")]
 const PROOF_GAME_ALLOCS: f64 = 350.0;
+#[cfg(feature = "script")]
 const SCRIPT_MOVER_1K_ALLOCS: f64 = 2500.0;
 
+#[cfg(feature = "script")]
 fn check_allocs(name: &str, measured: f64, budget: f64) {
     println!("budget {name}: {measured:.1} allocations per tick (budget {budget})");
     assert!(
