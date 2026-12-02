@@ -1354,6 +1354,11 @@ type UiClip = {
   };
 };
 
+/** Every screen [`UiText`] without a [`UiTextStyle`] is drawn in `font` (same names as `UiTextStyle::font`) with [`UiTextStyle::plain`]. Without this resource such text keeps the bitmap font. */
+type UiFontDefault = {
+  font: string;
+};
+
 /** An image (PNG relative to the scene, or a `builtin:` image) stretched over the node. */
 type UiImage = {
   /** Linear RGBA color, each channel 0..1. */
@@ -1408,6 +1413,40 @@ type UiText = {
   };
   size: number;
   text: string;
+};
+
+/** Draws a [`UiText`] in a real font instead of the bitmap font (decision 0521). `font` is a TrueType or OpenType file relative to the scene, `builtin:sans` or `builtin:mono`; several names separated by commas are tried in order for each character, then the scene's [`UiFontDefault`], then `builtin:sans`, then a box. Text keeps its case. `size` becomes pixels per em; lines align inside the node's width and, with `wrap`, break at it. `line_height` multiplies the font's own line spacing (0 means 1). Presentation only: no system reads it, so it never changes what a tick computes. */
+type UiTextStyle = {
+  /** How lines of text sit inside their node. */
+  align: "Left" | "Center" | "Right";
+  font: string;
+  line_height: number;
+  /** An outline around each letter: `width` in pixels (0: none, at most an eighth of the text size), drawn in `color`. */
+  outline: {
+    /** Linear RGBA color, each channel 0..1. */
+    color: {
+      a: number;
+      b: number;
+      g: number;
+      r: number;
+    };
+    width: number;
+  };
+  /** A copy of the text drawn `offset` pixels away (+x right, +y down) in `color`, under it. A zero offset draws none. */
+  shadow: {
+    /** Linear RGBA color, each channel 0..1. */
+    color: {
+      a: number;
+      b: number;
+      g: number;
+      r: number;
+    };
+    offset: {
+      x: number;
+      y: number;
+    };
+  };
+  wrap: boolean;
 };
 
 /** Linear velocity in meters per second. */
@@ -1626,6 +1665,7 @@ interface Components {
   UiOnCanvas: UiOnCanvas;
   UiRect: UiRect;
   UiText: UiText;
+  UiTextStyle: UiTextStyle;
   Velocity: Velocity;
   XrCharacter: XrCharacter;
   XrCharacterState: XrCharacterState;
@@ -1662,5 +1702,6 @@ interface Resources {
   SpawnIds: SpawnIds;
   TextureCompression: TextureCompression;
   ToneMapping: ToneMapping;
+  UiFontDefault: UiFontDefault;
   WindowControl: WindowControl;
 }
