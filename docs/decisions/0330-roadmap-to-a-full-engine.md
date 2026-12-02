@@ -63,11 +63,20 @@ Option 2.
   cancelled an older run; it now follows decision 0260 (see the update there). Step 8 of
   "Take a package" says which run on main a thread reads after its merge and when a red
   main is its to fix.
+- A check is as old as the last push, so right before merging a thread tries its branch
+  with the newest main on its own machine and runs the test files that read the whole
+  repository (skill `engine-finish-change`). The first hour of parallel work showed why:
+  DOC-1 added a generated file with a test that it is current, seven pull requests whose
+  checks had passed before the file existed merged after it, and main was red until the
+  file was written again.
+  Asking the hosting site for an up-to-date branch instead would restart every open pull
+  request's checks at each merge. A check that fails in a test the thread did not touch is
+  looked up on main first and not fixed a second time.
 
 ## Why
 
-- Focus 2: a thread loads the index's first five sections (8.9 KB), one area's rules (1.4 KB
-  on average) and one package (1 KB on average, 3.1 KB at most): about 11 KB, instead of
+- Focus 2: a thread loads the index's first five sections (9.8 KB), one area's rules (1.4 KB
+  on average) and one package (1 KB on average, 3.1 KB at most): about 12 KB, instead of
   a plan of 250 KB.
 - Parallel work is the point of the plan, so the plan removes the places where parallel
   work collides instead of asking threads to be careful.

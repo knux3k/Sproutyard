@@ -37,18 +37,25 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libudev-dev pkg-config
       - run: cargo fmt --all -- --check
+      # Decision 0260, update "a red run names everything": every test file runs after one
+      # has failed, and the checks below run after a failed step. One run then shows all
+      # that is broken, and a red main no longer hides the tests behind the first failure.
       - name: Test (GPU tests on lavapipe / WARP, one thread)
-        run: cargo test --locked -- --test-threads=1
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --no-fail-fast -- --test-threads=1
         env:
           MARIONETTE_REQUIRE_GPU: "1"
           WGPU_BACKEND: ${{ runner.os == 'Windows' && 'dx12' || 'vulkan' }}
           WGPU_ADAPTER_NAME: ${{ runner.os == 'Windows' && 'basic render' || '' }}
-      - run: cargo clippy --locked --all-targets -- -D warnings
+      - if: ${{ !cancelled() }}
+        run: cargo clippy --locked --all-targets -- -D warnings
       - name: Network transport (feature net; local server only, no outside calls)
+        if: ${{ !cancelled() }}
         run: |
           cargo clippy --locked -p marionette-providers -p marionette-cli --features marionette-providers/net,marionette-cli/net --all-targets -- -D warnings
           cargo test --locked -p marionette-providers --features net --test network
       - name: Lean builds, a game with only the engine parts it uses (decision 0062)
+        if: ${{ !cancelled() }}
         run: |
           cargo clippy --locked -p marionette-agent -p marionette-cli --no-default-features --all-targets -- -D warnings
           cargo clippy --locked -p marionette-agent -p marionette-cli --no-default-features --features marionette-cli/audio,marionette-cli/xr --all-targets -- -D warnings
@@ -57,6 +64,7 @@ jobs:
           cargo test --locked -p marionette-agent --features ui3d --test ui3d_ops
           cargo test --locked -p marionette-cli --features ui3d --test skills
       - name: State hash of the example scene
+        if: ${{ !cancelled() }}
         run: cargo run --locked -q -p marionette-cli -- run examples/drift.scene.json --headless --ticks 1000 --seed 1 --json
 
   # Stability suite (decision 0031, docs/ai/STABILITY.md), fast length, release build so time
@@ -133,7 +141,7 @@ jobs:
       # run under valgrind; any definitely-lost block fails the job. The Rust heap, GPU
       # objects and kill tests run in the normal test job (counting allocator).
       - name: Tests under valgrind
-        run: cargo test --locked -p marionette-core -p marionette-host -p marionette-script -- --test-threads=1
+        run: cargo test --locked --no-fail-fast -p marionette-core -p marionette-host -p marionette-script -- --test-threads=1
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: valgrind --leak-check=full --errors-for-leak-kinds=definite --show-leak-kinds=definite --error-exitcode=9 -q
 
