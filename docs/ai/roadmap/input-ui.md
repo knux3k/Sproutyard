@@ -192,17 +192,15 @@ skill updated.
 - Proof (UI-2): `examples/ui-scale.scene.json` (hash d46f015b, 60 ticks) matches six references `ui-scale-{320,640,960}[-player].png` (`scaled_ui_matches_its_references`); `cargo test -p marionette-agent --test ui_layout` (same relative layout at three sizes and player 1.25, planted overflow/overlap/cut-off reported, answer under 2.4 KB); `clicks_follow_the_player_scale_and_turned_buttons`; `ui.png`, drift hash unchanged; stability mode `render-ui-scale`. Cloud Linux, lavapipe.
 - Unchecked (UI-2): `--ui-scale` and clicks on turned buttons in a real window (OWN-4); world canvases ignore `UiRotate` and the player scale until UI-3.
 - Tier: Opus. Size: M. Wave: 1.
-- Needs: decision 0322 on main (pull request 120, outside the roadmap). Better after UI-1.
+- Needs: none now: decision 0322 (pull request 120, `ScreenUiScale`) and UI-1 are on main.
 - Decisions: 0522, 0523.
 - Touches: `crates/marionette-core/src/ui.rs` (`layout`, `hit`), UI extraction, the window's
   click test, a new agent operation.
 
 **Why.** `UiNode` is placed in screen pixels. A layout made at one window size is tiny on a
-large screen and cut off on a small one. Scaling from a reference size was being added
-outside the roadmap when this was written: resource `ScreenUiScale { reference, mode,
-match_height }`, decision 0322, pull request 120. This package builds on it and adds no
-second scale resource. If that pull request is dropped, building the resource is this
-package's first step again.
+large screen and cut off on a small one. Scaling from a reference size is on main, added
+outside the roadmap: resource `ScreenUiScale { reference, mode, match_height }`, decision
+0322, pull request 120. This package builds on it and adds no second scale resource.
 
 **Build.**
 1. A player's own UI scale that multiplies the factor of `ScreenUiScale`, with a lower and

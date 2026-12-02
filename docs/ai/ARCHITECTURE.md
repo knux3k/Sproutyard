@@ -11,6 +11,7 @@
 | `crates/marionette-input` | Action maps, input event queue, recording, `Stage::Input` system | core | render, winit, physics, audio |
 | `crates/marionette-gamepad` | Controllers (gilrs) to `pad:`/`axis:` device inputs, polled by window hooks (decision 0172) | gilrs | core, render, winit |
 | `crates/marionette-physics` | Rapier 3D/2D bodies from components, character controller, events, raycast, snapshots; round worlds (`GravityWell`, `PlanetCharacter`, decision 0230) | core, assets, rapier3d, rapier2d, postcard | render, input, audio |
+| `crates/marionette-tilemap` | Tile maps: a grid level as one `TileMap` of text rows, drawn as sprite batches per 32 x 32 chunk, solid cells merged into fixed game bodies, edits that rebuild only their chunk (decisions 0440, 0441) | core, assets, physics, postcard | render, input, audio |
 | `crates/marionette-audio` | Sound triggers, `hear` (3D gain, pan, rear low-pass, Doppler), headless sound log, layered `Music`, kira player with live voices (decision 0075) | core, kira | render, input, physics |
 | `crates/marionette-import` | Owned library, license declarations and records, Unity project and `.unitypackage` import, pool admission gate | core, assets, flate2, image | render, input, physics, audio |
 | `crates/marionette-nav` | Navigation on round, flat and 2D changing worlds: cube-sphere grids (`NavSurface`) and flat grids (`NavArea`, ground from the core shape queries physics offers), obstacles, shared route searches and crowd steering on `Jobs` (decisions 0231, 0232, 0485) | core, jobs, postcard | render, input, physics, audio |
@@ -53,7 +54,8 @@ Planned crates (not created yet): marionette-ai-runtime (line 10).
    entities spawned this tick are loaded. Decision 0021.
 3. `Stage::Logic`: `random_impulse`, `follow`, `integrate` (`crates/marionette-core/src/builtin.rs`);
    then `nav_tick` (`crates/marionette-nav/src/lib.rs`): obstacles, route searches, steering,
-   moving `Direct` agents or writing `MoveIntent`.
+   moving `Direct` agents or writing `MoveIntent`; then `tilemap_tick` (`crates/marionette-tilemap/src/lib.rs`):
+   chunks of tile maps whose cells changed get new batches and boxes.
 4. `Stage::Physics`: `physics_tick` (`crates/marionette-physics/src/lib.rs`): bodies for
    spawned entities and removal of bodies of removed ones (`sync`), kinematic targets,
    character controllers, Rapier step, collision events, write-back to components.

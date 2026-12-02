@@ -1,0 +1,242 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.01,
+            "g": 0.004,
+            "r": 0.004
+          },
+          "projection": {
+            "Orthographic": {
+              "far": 100.0,
+              "height": 12.5,
+              "near": 0.1
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.06,
+            "g": 0.035,
+            "r": 0.03
+          },
+          "image": "builtin:white",
+          "layer": 0,
+          "size": {
+            "x": 17.0,
+            "y": 11.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "floor"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "scripts/tile-keeper.ts"
+        }
+      },
+      "id": 3,
+      "name": "game"
+    },
+    {
+      "components": {
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "image": "../games/lantern-keeper/assets/generated/keeper.png",
+          "layer": 4,
+          "size": {
+            "x": 0.8,
+            "y": 0.92
+          }
+        },
+        "SpriteRegion": {
+          "height": 122,
+          "width": 106,
+          "x": 69,
+          "y": 68
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.0,
+            "y": 4.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "player"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 12.0,
+            "y": 10.0
+          },
+          "size": {
+            "x": 600.0,
+            "y": 16.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.85,
+            "r": 1.0
+          },
+          "size": 16.0,
+          "text": "LANTERNS 0/5  LIVES 3"
+        }
+      },
+      "id": 5,
+      "name": "hud"
+    },
+    {
+      "components": {
+        "TileMap": {
+          "cell_size": {
+            "x": 1.0,
+            "y": 1.0
+          },
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.55,
+            "r": 0.45
+          },
+          "depth": 0.0,
+          "layers": [
+            {
+              "layer": 1,
+              "rows": [
+                "#################",
+                "#P....#.....#..L#",
+                "#.##.##.###.#.#.#",
+                "#.#L..........#.#",
+                "#.#.###.#.###.#.#",
+                "#.....#G#.#L....#",
+                "###.#.#...#.###.#",
+                "#L..#...#...#...#",
+                "#.###.#####.#.#.#",
+                "#.....G...L...#E#",
+                "#################"
+              ]
+            }
+          ],
+          "palette": [
+            {
+              "flip_x": false,
+              "flip_y": false,
+              "one_way": false,
+              "solid": true,
+              "symbol": "#",
+              "tile": 0
+            }
+          ],
+          "tile_size": {
+            "height": 512,
+            "width": 512
+          },
+          "tileset": "../games/lantern-keeper/assets/generated/hedge.png"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -8.5,
+            "y": 5.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "walls"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "InputConfig": {
+      "action_map": "tile-keeper.actions.json"
+    }
+  },
+  "version": 1
+}

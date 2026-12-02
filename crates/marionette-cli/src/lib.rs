@@ -394,6 +394,20 @@ enum Command {
         #[arg(long)]
         stream: Option<String>,
     },
+    #[cfg(feature = "save")]
+    /// Replay a crash folder a packaged game wrote (operation `crash_replay`): load its
+    /// snapshot, feed its inputs headless and say whether the same error came back, and at
+    /// which tick. Run it from the game folder, or name the scene with --scene.
+    Replay {
+        /// The crash folder (with `crash.json`).
+        folder: String,
+        /// Entry scene, relative to --project (default: the one the folder names).
+        #[arg(long)]
+        scene: Option<String>,
+        /// Most ticks to run from the snapshot (default: up to 64 past the last tick reached).
+        #[arg(long)]
+        ticks: Option<u64>,
+    },
     /// Write the generated reference docs (operations, components, CLI help).
     Docs {
         /// Output directory.
@@ -535,6 +549,13 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             return audio_check::run(seconds, voices, stream.as_deref(), cli.json);
         }
         Command::Docs { out, check } => docs(&agent, &out, check),
+        #[cfg(feature = "save")]
+        Command::Replay { folder, scene, ticks } => agent
+            .call(
+                "crash_replay",
+                json!({ "folder": folder, "scene": scene, "ticks": ticks }),
+            )
+            .map(|v| merge("replay", v)),
         #[cfg(feature = "package")]
         Command::Package {
             game,
@@ -607,6 +628,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             mute,
             title: None,
             saves: saves.as_deref(),
+            crash: None,
             bindings: bindings.as_deref(),
             window,
         }),

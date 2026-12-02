@@ -66,8 +66,9 @@ real time into ticks in `advance`. Nothing can stop the game while a menu stays 
   the reference docs; the skill `marionette-write-script` says how to pause.
 
 **Not in this package.** Animation and particles on `WhilePaused` entities stay frozen (say
-so in your `Unchecked` line). Sounds already playing keep playing until AUD-2 gives the
-mixer a pause rule.
+so in your `Unchecked` line). Sound: AUD-2 has landed, and its `pause_with_game` buses wait
+for `TimeControl.paused`. Joining the two is AUD-2's pending part, taken after this package
+(ROADMAP.md, "Take a package", step 10).
 
 ## CORE-2 Inactive entities
 
