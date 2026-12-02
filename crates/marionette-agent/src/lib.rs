@@ -13,6 +13,7 @@ pub mod anim;
 #[cfg(feature = "audio")]
 pub mod audio;
 pub mod batch;
+pub mod blockout;
 pub mod docs;
 pub mod edit;
 #[cfg(feature = "editor")]
@@ -210,6 +211,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
     let groups: Vec<Vec<Op>> = vec![
         project::ops(),
         edit::ops(),
+        blockout::ops(),
         session::ops(),
         observe::ops(),
         orient::ops(),

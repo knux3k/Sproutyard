@@ -659,7 +659,7 @@ pub struct EntityAttachInput {
     pub parent: u64,
 }
 
-fn vec3(v: Option<&Value>, default: f32) -> Vec3 {
+pub(crate) fn vec3(v: Option<&Value>, default: f32) -> Vec3 {
     let f = |k: &str| {
         v.and_then(|v| v.get(k))
             .and_then(Value::as_f64)
@@ -669,7 +669,7 @@ fn vec3(v: Option<&Value>, default: f32) -> Vec3 {
 }
 
 /// A `Transform` or the placement part of a `ChildOf`, read from scene data.
-fn placement(v: Option<&Value>) -> Transform {
+pub(crate) fn placement(v: Option<&Value>) -> Transform {
     let r = v.and_then(|v| v.get("rotation"));
     let f = |k: &str, d: f32| {
         r.and_then(|r| r.get(k))
@@ -691,7 +691,7 @@ fn placement(v: Option<&Value>) -> Transform {
 /// Where an entity is in the world, from scene data alone: through its `ChildOf` chain if it
 /// has one (a file may hold an older `Transform` for a child), else its `Transform` with
 /// `Position` as the translation.
-fn world_placement(s: &Scene, id: u64, depth: usize) -> Transform {
+pub(crate) fn world_placement(s: &Scene, id: u64, depth: usize) -> Transform {
     let Some(e) = s.entities.iter().find(|e| e.id == id) else {
         return Transform::default();
     };

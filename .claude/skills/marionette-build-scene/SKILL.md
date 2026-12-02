@@ -9,7 +9,7 @@ Never hand-edit `*.scene.json`. Every edit goes through an operation, which chec
 the schema, writes canonical JSON and returns a diff. A refused edit changes nothing and
 returns diagnostics (code, JSON pointer, entity, suggested fix): apply the fix and retry.
 
-Run operations as `marionette op <name> '<json>' --json`, or as MCP tools of the same name.
+Run operations as `marionette op <name> '<json>' --json` or as MCP tools.
 
 ## Loop
 
@@ -33,7 +33,7 @@ Run operations as `marionette op <name> '<json>' --json`, or as MCP tools of the
 
 Many edits at once: write them as a `*.ops.json` file and run `batch_run`. The file is also
 the recipe that rebuilds the scene, so keep it beside the scene. A batch writes a scene file
-once and builds a live session's world once (10,000 creates take about a second); a single
+once and builds a live session's world once; a single
 edit of a live session builds its world again each time, so batch those too.
 
 ## Common pieces
@@ -63,3 +63,4 @@ Paths inside components are relative to the scene file.
 - `project_validate` is clean.
 - The same scene, seed and ticks give the same `scene_run` hash twice.
 - A scenario covers what you built (skill `marionette-test-game`).
+- `levels.md`: blockout, arrays, ground drop, measuring.
