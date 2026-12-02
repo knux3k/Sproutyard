@@ -761,7 +761,7 @@ type Material = {
   roughness: number;
 };
 
-/** A 3D model. `asset` is a glTF 2.0 file (`.gltf` or `.glb`) relative to the scene file, or a built-in shape: `primitive:cube` (1 m), `primitive:sphere` (1 m diameter), `primitive:plane` (1 m square, facing +Y), `primitive:grid` (the plane split into 64 x 64 squares, for shaders that move vertices). Meshes built in game code are `mesh:<name>` (decision 0180). */
+/** A 3D model. `asset` is a glTF 2.0 file (`.gltf` or `.glb`) relative to the scene file, or a built-in shape: `primitive:cube` (1 m), `primitive:sphere` (1 m diameter), `primitive:plane` (1 m square, facing +Y), `primitive:grid` (the plane split into 64 x 64 squares, for shaders that move vertices), `primitive:cylinder` and `primitive:cone` (radius 0.5, height 1, along Y), `primitive:capsule` (radius 0.5, straight part 1, total height 2) and `primitive:capsule:<radius>:<half_height>`, the same two numbers as the `Capsule` collider (scale would bend the round ends). Meshes built in game code are `mesh:<name>` (decision 0180). */
 type Model = {
   asset: string;
 };

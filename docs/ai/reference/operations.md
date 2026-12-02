@@ -213,6 +213,7 @@ Output:
 | `canonical` | boolean | yes | True when the file is byte-identical to its canonical form. |
 | `entities` | integer | yes |  |
 | `scene` | string | yes |  |
+| `warnings` | array of any | yes | Things that are valid but probably not what was meant (`lint.rs`). Absent when none. |
 
 ## `scene_format`
 
