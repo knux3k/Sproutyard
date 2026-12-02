@@ -94,6 +94,27 @@ pub struct RayFilter {
     pub skip_sensors: bool,
 }
 
+/// What a module wants logged when an entity is destroyed (decision 0498): it sees the entity
+/// while it still exists, so it can keep what is lost with it (a sound's place, its volume).
+/// Returns `(event kind, detail)` pairs, logged with the destroyed entity's id in the tick of
+/// the destroy. Offered like [`RayCaster`]: a module adds its function in `init`, scripts
+/// call it, and neither depends on the other. Not simulation state.
+pub type DestroyFn = fn(&World, Entity) -> Vec<(&'static str, serde_json::Value)>;
+
+/// The [`DestroyFn`]s of the loaded modules, in the order they were added.
+#[derive(Resource, Clone, Default)]
+pub struct DestroyHooks(pub Vec<DestroyFn>);
+
+impl DestroyHooks {
+    /// Adds `hook` to the world's list once (`init` runs again after a reload).
+    pub fn add(world: &mut World, hook: DestroyFn) {
+        let mut hooks = world.get_resource_or_insert_with(DestroyHooks::default);
+        if !hooks.0.iter().any(|h| std::ptr::fn_addr_eq(*h, hook)) {
+            hooks.0.push(hook);
+        }
+    }
+}
+
 /// A ray query offered by a module (physics) to code that must not depend on it (scripts).
 /// The module inserts this resource in its `init`; it is not simulation state. Arguments:
 /// origin, direction (need not be unit length), maximum distance, filter.
