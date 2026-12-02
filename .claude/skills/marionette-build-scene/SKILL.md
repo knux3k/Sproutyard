@@ -24,9 +24,8 @@ Run operations as `marionette op <name> '<json>' --json`, or as MCP tools of the
      adds `ChildOf` (parent id and local placement). Move a child by setting `ChildOf`; its
      `Transform` is written by the engine. Detach with `component_remove`.
    - `resource_set` for scene-wide settings (`FixedStep`, `PhysicsSettings`, `AmbientLight`).
-   - Repeated things: `prefab_create` (an entity and its children become a `*.prefab.json`),
-     `prefab_instantiate` with `file`, `prefab_sync`, `prefab_apply`, `prefab_status`. An
-     edited component of a copy becomes its own. Scripts spawn files listed in `PrefabSet`.
+   - Repeated things are prefabs: `prefab_create`, then `prefab_instantiate` with `file`
+     (page `prefabs.md`).
 4. Run: `scene_run` gives a state hash for scene, seed and ticks. To look again and again,
    `session_start`, then `session_step`; edits with `session` change only the live world,
    and `session_save` writes it back.
