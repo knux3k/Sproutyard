@@ -151,6 +151,9 @@ impl Module for PhysicsModule {
     fn init(&self, world: &mut World) -> Result<()> {
         world.remove_resource::<BodyTracking>();
         world.insert_resource(RayCaster(raycast));
+        world.insert_resource(marionette_core::module::OverlapQuery(game::script_overlap));
+        world.insert_resource(marionette_core::module::ShapeCastQuery(game::script_shape_cast));
+        world.insert_resource(marionette_core::module::RayAllQuery(game::script_ray_all));
         let Some(settings) = world.get_resource::<PhysicsSettings>().copied() else {
             world.remove_resource::<Physics>();
             return Ok(());
