@@ -1,6 +1,6 @@
 ---
 name: marionette-find-slowdown
-description: Measure and fix slow ticks, slow frames, hitches and memory growth in a Marionette game with the engine's own timing tools. Use when a game misses its frame budget, stutters, hitches on spawn or load, grows in memory, needs to hold 90 Hz in VR, or before claiming any performance number.
+description: Measure and fix slow ticks, slow frames, hitches and memory growth in a Marionette game with the engine's tools. Use when a game misses its frame budget, stutters, grows in memory, or before claiming any performance number.
 ---
 
 # Find a slowdown

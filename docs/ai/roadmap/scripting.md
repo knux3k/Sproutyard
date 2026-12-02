@@ -67,7 +67,13 @@ replaces a whole component. Another entity's `state` reads as `{}`. Scripts have
 
 ## SCR-2 Imports between script files
 
-- Status (SCR-2): open
+- Status (SCR-2): done 2026-12-02, PR 126, level usable
+- Proof (SCR-2): `cargo test -p marionette-script --test imports` (shared helper, helper
+  chain, cycle, one instance per file, inlined = imported `state_hash`, five refusal codes,
+  helper error at its TypeScript line, reload `changed`/`reached`, spawned script, `tsc`);
+  `script_e2e` agent reload and packaged-game smoke. Cloud Linux container.
+- Unchecked (SCR-2): Windows paths (CI only); a full `package_build` release build of a game
+  with imports (the smoke test copies `read_game`'s files beside the test binary).
 - Tier: Opus. Size: M. Wave: 0.
 - Needs: none. Unlocks: AI-5 (kits), AI-6.
 - Decisions: 0361, 0362.
