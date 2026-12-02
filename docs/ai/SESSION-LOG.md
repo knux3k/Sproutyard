@@ -84,3 +84,4 @@ under the doc size limit).
 | 2026-11-17 | Cold-start rerun follow-up (decision 0152): refresh keeps the STATE.md Game row true, README pitch drops the quoted prompt, singular enemy, build-time and PATH notes in README and getting-started. | claude/project-thread-wn43e2 |
 | 2026-11-29 | Steam backend leaderboards, rich presence, invite dialog, accepted invites and cloud file times (decision 0215): owner's unsafe review recorded in 0215, branch brought up to date with main, merged. | claude/project-thread-nencrz |
 | 2026-12-01 | Window title flag (decision 0321): `run --title <TEXT>` names the window; packaged titles still win; CLI reference regenerated. | claude/window-title |
+| 2026-12-01 | Screen UI scaled with the window (decision 0322): `ScreenUiScale` resource, renderer and window clicks honour it, unit and offscreen tests; components reference regenerated. | claude/ui-scale |
