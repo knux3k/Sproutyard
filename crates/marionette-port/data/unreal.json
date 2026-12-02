@@ -60,9 +60,8 @@
     {
       "name": "USceneComponent",
       "role": "component",
-      "marionette": "A script; no attachment hierarchy.",
-      "status": "script",
-      "note": "Attachment is a gap."
+      "marionette": "A script; attachment is a `ChildOf` component.",
+      "status": "script"
     },
     {
       "name": "UObject",
@@ -93,13 +92,14 @@
       "role": "other",
       "marionette": "",
       "status": "gap",
-      "note": "One scene per run."
+      "note": "Carried state across scene changes: CORE-5. One scene runs at a time."
     },
     {
       "name": "UAnimInstance",
       "role": "other",
       "marionette": "",
-      "status": "gap"
+      "status": "gap",
+      "note": "Animation graphs: ANI-2. Until then the script calls `entity.playClip`."
     }
   ],
   "hooks": [
@@ -181,7 +181,8 @@
     {
       "name": "PossessedBy",
       "marionette": "",
-      "status": "gap"
+      "status": "gap",
+      "note": "Not planned: there are no controllers; input actions are global."
     },
     {
       "name": "Landed",
@@ -245,7 +246,7 @@
       "name": "USceneComponent",
       "marionette": "Transform",
       "status": "ready",
-      "note": "No attachment hierarchy."
+      "note": "A `ChildOf` component places it relative to a parent; `entity_attach` keeps the world placement."
     },
     {
       "name": "UStaticMeshComponent",
@@ -256,8 +257,8 @@
     {
       "name": "USkeletalMeshComponent",
       "marionette": "Model",
-      "status": "gap",
-      "note": "No skinning or skeletal animation yet."
+      "status": "ready",
+      "note": "A glTF model with a skin and clips plays through `Animator`."
     },
     {
       "name": "UBoxComponent",
@@ -316,19 +317,21 @@
     },
     {
       "name": "UPointLightComponent",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "PointLight",
+      "status": "ready",
+      "note": "Shadows: add CastShadows."
     },
     {
       "name": "USpotLightComponent",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "SpotLight",
+      "status": "ready",
+      "note": "Shadows: add CastShadows."
     },
     {
       "name": "UAudioComponent",
       "marionette": "AudioSource",
       "status": "ready",
-      "note": "bAutoActivate -> trigger OnStart; arbitrary Play() from code is a gap."
+      "note": "bAutoActivate -> trigger OnStart; Play() from code: trigger OnAction, or AUD-3 for any sound from a script."
     },
     {
       "name": "UPaperSpriteComponent",
@@ -342,29 +345,33 @@
     },
     {
       "name": "UTextRenderComponent",
-      "marionette": "",
-      "status": "gap",
-      "note": "World-space text is not supported; use UiText."
+      "marionette": "UiText + UiOnCanvas",
+      "status": "rewrite",
+      "note": "Text in the world is `UiText` on a world canvas (`UiOnCanvas`, decision 0202). Screen text: `UiText` with `UiNode`."
     },
     {
       "name": "UWidgetComponent",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "UiNode + UiOnCanvas",
+      "status": "rewrite",
+      "note": "A widget in the world is a `UiNode` tree drawn on a world canvas with `UiOnCanvas`."
     },
     {
       "name": "UNiagaraComponent",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "ParticleEmitter",
+      "status": "rewrite",
+      "note": "GPU particles drawn from game time alone: no collision, no per-particle script access."
     },
     {
       "name": "UParticleSystemComponent",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "ParticleEmitter",
+      "status": "rewrite",
+      "note": "GPU particles drawn from game time alone: no collision, no per-particle script access."
     },
     {
       "name": "UPhysicsConstraintComponent",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "Joint",
+      "status": "ready",
+      "note": "`kind` Fixed, Ball, Hinge, Slider, Rope or Spring."
     },
     {
       "name": "UInputComponent",
@@ -531,13 +538,13 @@
       "name": "UCurveFloat",
       "marionette": "",
       "status": "gap",
-      "note": "Sample into an array."
+      "note": "Curves and tweens: CORE-7. Until then sample into an array."
     },
     {
       "name": "FGameplayTag",
       "marionette": "",
       "status": "gap",
-      "note": "No tags; use a marker component or a name."
+      "note": "Tags: CORE-3. Until then a marker component or a name."
     }
   ],
   "api": [
@@ -593,7 +600,8 @@
     {
       "pattern": "UGameplayStatics.SetGlobalTimeDilation",
       "marionette": "",
-      "status": "gap"
+      "status": "gap",
+      "note": "No time scale yet: CORE-1."
     },
     {
       "pattern": "GetTimerManager.SetTimer",
@@ -641,17 +649,20 @@
     {
       "pattern": "DrawDebugLine",
       "marionette": "",
-      "status": "gap"
+      "status": "gap",
+      "note": "Debug shapes in a running game: TLS-2."
     },
     {
       "pattern": "DrawDebugSphere",
       "marionette": "",
-      "status": "gap"
+      "status": "gap",
+      "note": "Debug shapes in a running game: TLS-2."
     },
     {
       "pattern": "DrawDebugBox",
       "marionette": "",
-      "status": "gap"
+      "status": "gap",
+      "note": "Debug shapes in a running game: TLS-2."
     },
     {
       "pattern": "UKismetSystemLibrary.PrintString",
@@ -728,14 +739,15 @@
     },
     {
       "pattern": "AddControllerYawInput",
-      "marionette": "",
-      "status": "gap",
-      "note": "Mouse look is not available to scripts yet."
+      "marionette": "an axis action in the action map; Transform.rotation",
+      "status": "rewrite",
+      "note": "Mouse look: bind an axis action to `axis:MouseX` / `axis:MouseY`, read it with `engine.action(name)` and turn `Transform.rotation`. Lock the cursor with `WindowControl.lock_cursor` from a game module."
     },
     {
       "pattern": "AddControllerPitchInput",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "an axis action in the action map; Transform.rotation",
+      "status": "rewrite",
+      "note": "Same as yaw: an axis action on `axis:MouseY`, applied to the camera rotation."
     },
     {
       "pattern": "Jump",
@@ -751,8 +763,9 @@
     },
     {
       "pattern": "LaunchCharacter",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "CharacterState",
+      "status": "rewrite",
+      "note": "Set `CharacterState.vertical_velocity` for a launch up; horizontal launches: PHY-1."
     },
     {
       "pattern": "FMath.RandRange",
@@ -1003,13 +1016,15 @@
     },
     {
       "pattern": "AttachToComponent",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "ChildOf",
+      "status": "rewrite",
+      "note": "Give the child a `ChildOf` component."
     },
     {
       "pattern": "AttachToActor",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "ChildOf",
+      "status": "rewrite",
+      "note": "Give the child a `ChildOf` component."
     },
     {
       "pattern": "SetRootComponent",
@@ -1041,8 +1056,9 @@
     },
     {
       "pattern": "UGameplayStatics.SpawnEmitterAtLocation",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "engine.spawn({ ParticleEmitter, Transform }), engine.destroy",
+      "status": "rewrite",
+      "note": "Spawn an entity with a `ParticleEmitter` and remove it after the lifetime with `engine.destroy(e, seconds)`."
     },
     {
       "pattern": "Destroy",
@@ -1057,18 +1073,21 @@
     },
     {
       "pattern": "SetActorHiddenInGame",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "Hidden",
+      "status": "rewrite",
+      "note": "Add the `Hidden` component to hide, take it off to show."
     },
     {
       "pattern": "SetActorEnableCollision",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "CollisionLayers",
+      "status": "rewrite",
+      "note": "Set `collides_with` to 0 to touch nothing, or back to the old bits."
     },
     {
       "pattern": "SetActorTickEnabled",
       "marionette": "an `active` flag in self.state",
-      "status": "rewrite"
+      "status": "rewrite",
+      "note": "Inactive entities: CORE-2. Until then an `active` flag in self.state."
     },
     {
       "pattern": "UGameplayStatics.GetPlayerPawn",
@@ -1099,7 +1118,8 @@
     {
       "pattern": "UGameplayStatics.GetAllActorsWithTag",
       "marionette": "engine.query(\"<MarkerComponent>\")",
-      "status": "rewrite"
+      "status": "rewrite",
+      "note": "Tags: CORE-3 adds `engine.tagged`. Until then a marker component."
     },
     {
       "pattern": "TActorIterator",
@@ -1109,12 +1129,14 @@
     {
       "pattern": "ActorHasTag",
       "marionette": "other.has(\"<MarkerComponent>\") or a name check",
-      "status": "rewrite"
+      "status": "rewrite",
+      "note": "Tags: CORE-3 adds `entity.hasTag`. Until then a marker component or a name check."
     },
     {
       "pattern": "Tags.Add",
       "marionette": "",
-      "status": "gap"
+      "status": "gap",
+      "note": "Tags: CORE-3."
     },
     {
       "pattern": "GetName",
@@ -1139,20 +1161,21 @@
     },
     {
       "pattern": "UGameplayStatics.OpenLevel",
-      "marionette": "",
-      "status": "gap",
-      "note": "One scene per run."
+      "marionette": "SceneChange resource",
+      "status": "rewrite",
+      "note": "Set `SceneChange { path }` from a game module or the `resource_set` operation. A script cannot write a resource yet: SCR-1."
     },
     {
       "pattern": "UGameplayStatics.PlaySound2D",
       "marionette": "AudioSource trigger",
       "status": "rewrite",
-      "note": "Sounds are triggered by data; playing any sound from script is a gap."
+      "note": "Sounds are triggered by data; any sound from a script: AUD-3."
     },
     {
       "pattern": "UGameplayStatics.PlaySoundAtLocation",
       "marionette": "AudioSource trigger",
-      "status": "rewrite"
+      "status": "rewrite",
+      "note": "Sounds are triggered by data; any sound from a script: AUD-3."
     },
     {
       "pattern": "UGameplayStatics.ApplyDamage",
@@ -1166,48 +1189,51 @@
     },
     {
       "pattern": "LineTraceSingleByChannel",
-      "marionette": "",
-      "status": "gap",
-      "note": "Raycasts exist as the observe_raycast operation but not inside scripts yet."
+      "marionette": "engine.raycast",
+      "status": "script",
+      "note": "`engine.raycast(origin, direction, maxDistance, exclude)` returns the first solid hit or null."
     },
     {
       "pattern": "LineTraceMultiByChannel",
       "marionette": "",
-      "status": "gap"
+      "status": "gap",
+      "note": "Every hit along a ray: SCR-1 adds `engine.raycastAll`."
     },
     {
       "pattern": "SweepSingleByChannel",
       "marionette": "",
-      "status": "gap"
+      "status": "gap",
+      "note": "Shape sweeps from scripts: SCR-1 adds `engine.shapeCast` (the `observe_shape_cast` operation does it today)."
     },
     {
       "pattern": "OverlapMultiByChannel",
       "marionette": "",
       "status": "gap",
-      "note": "Use a sensor Collider and onTriggerEnter/Exit."
+      "note": "Shape overlaps from scripts: SCR-1 adds `engine.overlap` (the `observe_overlap` operation does it today). Until then use a sensor Collider and onTriggerEnter/Exit."
     },
     {
       "pattern": "AddImpulse",
-      "marionette": "",
-      "status": "gap",
-      "note": "Scripts cannot push dynamic bodies yet; use kinematic bodies or CharacterController."
+      "marionette": "ExternalImpulse",
+      "status": "rewrite",
+      "note": "Set `ExternalImpulse.linear` with `self.set(...)`."
     },
     {
       "pattern": "AddForce",
-      "marionette": "",
-      "status": "gap",
-      "note": "Scripts cannot push dynamic bodies yet."
+      "marionette": "ExternalForce",
+      "status": "rewrite",
+      "note": "Set `ExternalForce.force` with `self.set(...)`; it acts every tick until removed."
     },
     {
       "pattern": "AddTorqueInRadians",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "ExternalForce",
+      "status": "rewrite",
+      "note": "`ExternalForce.torque`, or `ExternalImpulse.angular` for one push."
     },
     {
       "pattern": "SetPhysicsLinearVelocity",
-      "marionette": "",
-      "status": "gap",
-      "note": "Velocity is read by physics only at load."
+      "marionette": "ExternalImpulse",
+      "status": "rewrite",
+      "note": "Push by the wanted velocity change times the body mass with `ExternalImpulse.linear`; writing `Velocity` on a dynamic body has no effect."
     },
     {
       "pattern": "SetSimulatePhysics",
@@ -1216,14 +1242,15 @@
     },
     {
       "pattern": "SetCollisionEnabled",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "CollisionLayers",
+      "status": "rewrite",
+      "note": "Set `collides_with` to 0 to touch nothing, or back to the old bits."
     },
     {
       "pattern": "SetCollisionProfileName",
-      "marionette": "",
-      "status": "gap",
-      "note": "No collision channels or profiles yet."
+      "marionette": "CollisionLayers",
+      "status": "rewrite",
+      "note": "A profile becomes `member` and `collides_with` layer bits (32 layers); queries take a layer mask too."
     },
     {
       "pattern": "SetGenerateOverlapEvents",
@@ -1295,38 +1322,45 @@
     },
     {
       "pattern": "PlayAnimMontage",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "self.playClip, self.playOverlay",
+      "status": "rewrite",
+      "note": "A montage is `entity.playClip`, or `entity.playOverlay` limited to some bones."
     },
     {
       "pattern": "PlayAnimation",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "self.playClip",
+      "status": "rewrite",
+      "note": "`entity.playClip(clip, { fade, speed, looping })`."
     },
     {
       "pattern": "UAIBlueprintHelperLibrary.SimpleMoveToLocation",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "NavAgent",
+      "status": "rewrite",
+      "note": "Set `NavAgent.goal`. Round worlds today; flat worlds: NAV-1."
     },
     {
       "pattern": "MoveToActor",
-      "marionette": "Follow component",
-      "status": "rewrite"
+      "marionette": "NavAgent",
+      "status": "rewrite",
+      "note": "Set `NavAgent.goal` to the target position, or use `Follow`. Flat worlds: NAV-1."
     },
     {
       "pattern": "MoveToLocation",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "NavAgent",
+      "status": "rewrite",
+      "note": "Set `NavAgent.goal`. Round worlds today; flat worlds: NAV-1."
     },
     {
       "pattern": "UGameplayStatics.SaveGameToSlot",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "save_write, SaveFormat",
+      "status": "rewrite",
+      "note": "The save operations write the whole world to a slot (crash-safe, with a backup); game values live in `self.state`. A script cannot trigger one yet: SCR-1."
     },
     {
       "pattern": "UGameplayStatics.LoadGameFromSlot",
-      "marionette": "",
-      "status": "gap"
+      "marionette": "save_load, SaveFormat",
+      "status": "rewrite",
+      "note": "The save operations load a slot and migrate old saves. A script cannot trigger one yet: SCR-1."
     },
     {
       "pattern": "NewObject",
@@ -1530,9 +1564,9 @@
     },
     {
       "pattern": "GetClass",
-      "marionette": "",
-      "status": "gap",
-      "note": "Entities have no classes; spawn by cloning a template entity instead."
+      "marionette": "engine.clone",
+      "status": "rewrite",
+      "note": "Entities have no classes: spawn a copy of a template entity with `engine.clone(source, overrides)`."
     },
     {
       "pattern": "Super.BeginPlay",
