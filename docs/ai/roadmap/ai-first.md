@@ -212,7 +212,7 @@ the package refuses to start when a game opted in but set no budget.
 
 ## AI-8 Skills that scale
 
-- Status (AI-8): open
+- Status (AI-8): done 2026-12-02, PR 130, level slice
 - Tier: Sonnet. Size: M. Wave: 0.
 - Needs: none. Unlocks: every package that must teach an agent a procedure.
 - Decisions: 0667.
@@ -237,6 +237,13 @@ adds about forty procedures. They cannot each have a description.
 
 **Done when.** The skills test passes with the new checks; an installed game receives the
 pages; at least 500 bytes of description budget are free again.
+
+- Proof (AI-8): `cargo test -p marionette-cli --test skills` (page checks, folder check,
+  install and `skills_get` with `page`); descriptions use 5,487 of 6,000 bytes (513 free);
+  decision 0667. Run on a Linux cloud machine.
+- Unchecked (AI-8): that a real agent opens a page from its one line in `SKILL.md`; the
+  descriptions were shortened by hand, so whether each still triggers on the same tasks is
+  untested.
 
 ## AI-9 Every agent, not one client
 

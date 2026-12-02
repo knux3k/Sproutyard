@@ -1,6 +1,6 @@
 ---
 name: marionette-build-scene
-description: Create or change a Marionette scene (entities, components, resources, input actions) through validated operations, then run and look at it. Use when adding objects, a level, a camera, physics bodies, UI, sounds or controls to a game built on Marionette, or when a scene edit is refused.
+description: Create or change a Marionette scene (entities, components, resources, input actions) through validated operations, then look at it. Use when adding objects, a level, a camera, physics, UI, sounds or controls, or when a scene edit is refused.
 ---
 
 # Build or change a scene
