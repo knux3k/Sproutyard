@@ -1,7 +1,42 @@
 [workspace]
 resolver = "3"
 exclude = ["spikes"]
-members = ["crates/marionette-core", "crates/marionette-host", "crates/marionette-package", "crates/marionette-jobs", "crates/marionette-assets", "crates/marionette-render", "crates/marionette-input", "crates/marionette-gamepad", "crates/marionette-physics", "crates/marionette-nav", "crates/marionette-audio", "crates/marionette-synth", "crates/marionette-import", "crates/marionette-pool", "crates/marionette-anim", "crates/marionette-ui3d", "crates/marionette-providers", "crates/marionette-generate", "crates/marionette-script", "crates/marionette-jobs-ts", "crates/marionette-save", "crates/marionette-port", "crates/marionette-starter", "crates/marionette-net", "crates/marionette-platform", "crates/marionette-steam", "crates/marionette-editor", "crates/marionette-studio", "crates/marionette-agent", "crates/marionette-cli", "examples/rust-module", "examples/factory", "crates/marionette-xr", "crates/marionette-openxr"]
+members = [
+    "crates/marionette-agent",
+    "crates/marionette-anim",
+    "crates/marionette-assets",
+    "crates/marionette-audio",
+    "crates/marionette-cli",
+    "crates/marionette-core",
+    "crates/marionette-editor",
+    "crates/marionette-gamepad",
+    "crates/marionette-generate",
+    "crates/marionette-host",
+    "crates/marionette-import",
+    "crates/marionette-input",
+    "crates/marionette-jobs",
+    "crates/marionette-jobs-ts",
+    "crates/marionette-nav",
+    "crates/marionette-net",
+    "crates/marionette-openxr",
+    "crates/marionette-package",
+    "crates/marionette-physics",
+    "crates/marionette-platform",
+    "crates/marionette-pool",
+    "crates/marionette-port",
+    "crates/marionette-providers",
+    "crates/marionette-render",
+    "crates/marionette-save",
+    "crates/marionette-script",
+    "crates/marionette-starter",
+    "crates/marionette-steam",
+    "crates/marionette-studio",
+    "crates/marionette-synth",
+    "crates/marionette-ui3d",
+    "crates/marionette-xr",
+    "examples/factory",
+    "examples/rust-module",
+]
 
 [workspace.package]
 version = "0.1.0"

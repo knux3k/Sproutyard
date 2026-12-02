@@ -1,0 +1,226 @@
+# Roadmap: from here to a full engine
+
+Written 2026-12-02 against main at `d5a080d` (decision 0330). It lists what a full game
+engine still needs, cut into packages one session-sized thread can take, each with the
+model tier that fits it. This page is the index. A thread doing a package reads the first
+five sections here, then one area page: its "Area rules" and its own package. Nothing else.
+
+## Take a package
+
+1. Read START-HERE.md's always-read set, the next four sections here, then in your area
+   page "Area rules" and your package. Read the code under "Touches". Skip other packages.
+2. Check it is free: its status line says `open`, and no open pull request has a title
+   that starts with its ID.
+3. Check every package on its "Needs" line is `done` on main. If one is not, stop and say
+   so. A need with a condition ("for the drawing part", "optional", "if ...") holds back
+   only that part: build the rest and name the part in your status line (step 7). A need
+   that names the owner (a review, a choice, a session) is asked as an open question
+   ("Tiers and when to stop") while you build what does not depend on it.
+4. Claim it: make your branch, push a first commit, open a draft pull request titled
+   `ID: package title`. The open pull request is the claim.
+5. Build what "Build" says and meet every line of "Done when". The package is the
+   specification. Where it is wrong or cannot be met, see "Tiers and when to stop".
+6. Decisions: one record per real choice, using the numbers on your "Decisions" line (a
+   file `NNNN-short-title.md` in `docs/decisions/`, first line `# NNNN: Title`). Unused
+   numbers stay unused. Add no row to DECISIONS.md. Out of numbers: add the lowest spare of
+   your area that no "Decisions" line lists to your own line (a test keeps every number
+   with one package).
+7. Finish with the skill `engine-finish-change`, and in the same pull request write your
+   record under your own package, as three lines that start at the status line:
+   - `- Status (ID): done YYYY-MM-DD, PR N, level slice` (or `usable`), adding
+     `OWN-n pending` when a person or device still has to check something, and
+     `<part> pending` for a part step 3 held back;
+   - `- Proof (ID): ...`: the commands, tests, hashes or images that prove it, and the
+     class of machine they ran on;
+   - `- Unchecked (ID): ...`: what was not checked, when there is something.
+   Keep them under 800 bytes together; detail belongs in the pull request. Add nothing to
+   the shared lists ("Shared files" below).
+8. Merge when CI passes (RULES.md rule 3). The full suite and the package jobs then run on
+   main. One run can cover several merges, and a run shown as cancelled was replaced by a
+   later one: leave it. Read the first run that finishes with your merge in it. A failure
+   the run before did not have, in what you changed, is yours: fixing it comes before
+   anything else. Any other failure goes in your report with the name of the failing job.
+9. Report in under ten plain lines: what a game can do now, and what is still unchecked.
+
+## Rules every package follows
+
+- Opt-in. A scene without the new component or resource runs, hashes and draws exactly as
+  before. The drift hash, every pinned hash and every reference image stay as they are.
+- Never add a field to an existing component or resource: that changes the hash of every
+  scene that has it. Add a new optional component beside it.
+- Decide first: simulation or presentation. What differs per player or machine (bindings,
+  language, quality, volume, window size) is presentation. It never enters the state hash
+  and no system reads it. A system that needs something from the host asks through a
+  resource the host fills (the pattern is `WindowControl`, decision 0174).
+- What comes from a device or a person enters as recorded input, so recordings replay.
+- Every feature has a headless proof: a number, a hash or a reference image, and a
+  stability mode if it runs per tick (RULES.md rule 14). What only a person or a device can
+  check is listed as unchecked; the package still lands.
+- Operations are the interface. An agent can use and check all of the feature through
+  operations whose output is bounded (2 KB by default).
+- Scenes stay flat lists of entities. Larger structures (prefabs, tile maps, graphs,
+  timelines) are their own files that a component names, validated at load with stable
+  error codes that name the file.
+- Prove a feature on a new variant scene. Never edit a proof game or a pinned example.
+- Adding is free; renaming or removing follows the compatibility promise (DOC-1).
+- CODE-RULES.md holds: no `unsafe` without the owner's review, no `unwrap` or `expect`
+  outside tests, plain flat data. Say in the decision how the change does on the four
+  focuses (FOCUSES.md).
+
+## Shared files: how not to collide
+
+Many threads work at once. These rules keep their pull requests from meeting in one line.
+
+| File | Rule |
+| --- | --- |
+| STATE.md, SESSION-LOG.md, DECISIONS.md, STATUS.md, FOCUSES.md, the gap table in PROOF-SCENES.md | A package does not edit them. Its record is under its own package (step 7); the plan refresh folds results in. |
+| UNVERIFIED.md, the files under `docs/ai/proofs/`, `roadmap/owner.md` | The same, with one exception: add or change a line there where your own package tells you to (it narrows a named line, records a measurement table, or lists commands for the owner). |
+| Your area page | Only under your own package: the status, proof and unchecked lines, and an "Open question". |
+| `crates/marionette-agent/src/lib.rs` | Put operations in an existing file's list when the group exists. A new file adds one `pub mod` line in alphabetical place and one line in `builtin_ops` beside its group, never at the end. |
+| `crates/marionette-agent/src/engine.rs` | One line per new module in `EngineBuilder::standard`, behind its cargo feature, beside the module it builds on. |
+| `Cargo.toml` files | Lists are one entry per line: add yours in alphabetical place. |
+| The crate map in ARCHITECTURE.md | A new crate's row goes directly below the crate it builds on, not at the end. |
+| The stability suite file | Insert a mode after the mode of the most related scene, never as the last element. |
+| `Cargo.lock`, `docs/ai/reference/` | Generated. Never merge by hand: on a conflict take main's copy, finish the merge, then run `cargo build` or the docs command and commit. |
+| Files many packages extend (test files, the script prelude and typings) | Add beside related entries, never at the end of the file. |
+| Skills | The description budget is full. Add to a skill's body within its limit, or a page once AI-8 has landed. Where a package says "a skill", read it this way. |
+| Hot code files (the renderer, the window loop, `crates/marionette-core/src/sim.rs`) | Put new code in a new file and add one call. The lanes in [roadmap/queue.md](roadmap/queue.md) keep one thread at a time in each. |
+
+When your pull request conflicts: fetch main, merge it into your branch (do not rebase a
+pushed branch), run the docs command, rerun what failed, push.
+
+Runners are shared too. A push to a pull request starts four jobs of 11 to 15 minutes and
+cancels those of the push before it, so push when there is something to check, not after
+every edit. A failed `CI gate` on a commit that is no longer your newest is that cancelled
+run, not a fault.
+
+## Tiers and when to stop
+
+- Sonnet: the pattern already exists in the repository and "Done when" is mechanical.
+- Opus: a design inside one subsystem, invariants that are easy to break (determinism,
+  hashing, GPU state), or code on a hot path.
+- The top tier writes and refreshes this plan. It does not build packages.
+- Sizes: S fits one session, M two to four, L five to ten. Nothing larger exists; a package
+  that grows is split by its owner (`ID.2` below it with its own status line).
+
+Stop and write "Open question (ID)" under your package, with what you found and the
+choices you see, when: the package would need a new field on an existing component; a
+pinned hash or reference image would change; `unsafe`, a C library or a paid service is
+needed; "Done when" cannot be met as written; the work is twice its stated size; or another
+package's files must change. Push what is done as a draft, report, and stop. An open
+question about money, publishing or the goal is the owner's; the rest are for the plan
+refresh, or for an Opus thread when the package was Sonnet.
+
+## Status board
+
+```bash
+grep -rh "^- Status" docs/ai/roadmap/ | grep -v ": open"    # done, blocked, dropped
+grep -rh "^- Status" docs/ai/roadmap/ | grep "pending"      # parts and checks left over
+grep -rh -A2 "^- Unchecked" docs/ai/roadmap/                # not yet checked, by package
+awk '/^##+ [A-Z0-9]+-[0-9]+ /{h=$0} /Wave: 0\./{print h}' docs/ai/roadmap/*.md   # a wave
+```
+
+Status values: `open`; `done DATE, PR N, level L`, then any `, X pending`; `blocked: reason`;
+`dropped: reason`.
+Work in progress is the list of open pull requests whose titles start with a package ID.
+
+## Areas
+
+| Prefix | Page | Decisions | Covers |
+| --- | --- | --- | --- |
+| CORE | [core.md](roadmap/core.md) | 0340-0359 | time control, inactive entities, prefabs, scene composition, live edits, curves |
+| SCR | [scripting.md](roadmap/scripting.md) | 0360-0374 | script API gaps, imports, cost and errors, checks, game-defined components |
+| REN | [rendering.md](roadmap/rendering.md) | 0380-0409 | lights, edges, materials, post effects, sky, decals, baked light |
+| FRM | [frame.md](roadmap/frame.md) | 0410-0424 | smooth motion, hitches, cameras and views, frame cost, render debugging |
+| WLD, TWO | [world.md](roadmap/world.md) | 0425-0449 | shapes, paths, terrain, scatter, water, blockouts; tile maps and 2D |
+| ANI | [animation.md](roadmap/animation.md) | 0450-0469 | a real character, graphs, events, IK, retargeting, ragdolls, timelines |
+| PHY, NAV | [physics-nav.md](roadmap/physics-nav.md) | 0470-0494 | characters, platforms, vehicles, shapes; navigation on flat worlds |
+| AUD | [audio.md](roadmap/audio.md) | 0495-0509 | mixdown, mixer, one-shots, reverb, made sounds, music flow |
+| INP, UI | [input-ui.md](roadmap/input-ui.md) | 0510-0539 | rebinding, pointer, text entry, pads; fonts, layout, widgets, focus, menus |
+| AST | [assets.md](roadmap/assets.md) | 0540-0564 | hot reload, importers, formats, generation, porting tables, packs, pool |
+| NET | [network.md](roadmap/network.md) | 0565-0584 | real sockets, rollback, relay, servers, replays, desync reports |
+| PLT, XR | [platforms.md](roadmap/platforms.md) | 0585-0609 | macOS, web, Android, devices; headset cost, hands, standalone |
+| SHP | [shipping.md](roadmap/shipping.md) | 0610-0629 | settings, crash reports, icons, stores, CI for games, variants, mods |
+| TLS | [tools.md](roadmap/tools.md) | 0630-0654 | nightly soak, debug shapes, profiles, diagnostics, state diff, fuzzing |
+| AI | [ai-first.md](roadmap/ai-first.md) | 0655-0679 | agent benchmark, output budgets, orientation, kits, starters, skills |
+| KIT, TPL | [kits.md](roadmap/kits.md) | AI spare | gameplay kits and starter templates |
+| L10N, A11Y | [l10n-a11y.md](roadmap/l10n-a11y.md) | 0680-0694 | languages, captions, checks and filters, input options |
+| DOC | [docs-releases.md](roadmap/docs-releases.md) | 0695-0704 | compatibility promise, migrations, manuals, releases |
+| OWN | [owner.md](roadmap/owner.md) | - | what only the owner can do, grouped into sessions |
+| - | [queue.md](roadmap/queue.md) | - | what to start first and which packages may run side by side |
+
+Numbers 0330 to 0339 belong to this plan and its refreshes. Work outside the roadmap takes
+the next free number from 0705 and adds a row to DECISIONS.md.
+
+## The target
+
+"Full" does not mean every feature of the largest engines. It means: a person working with
+agents can take any common kind of game from an idea to a build that players install,
+without changing the engine, and an agent new to the project succeeds at ordinary tasks.
+The owner's goal is to be the better choice for making games with AI. Measured by:
+
+| Measure | Today | Moved by |
+| --- | --- | --- |
+| Kinds of game a starter can make and prove winnable | 2 | AI-6, the templates |
+| Features at "usable" or "proven" in STATUS.md | about half are "slice" | every package |
+| A new agent's success and cost on fixed tasks | not measured | AI-1 |
+| Platforms supported by the rule in the platforms page | Windows, Linux | PLT |
+| Frame and tick budgets, and the lead on the realistic scene | held (PERFORMANCE.md) | FRM, TLS-11 |
+| Trust: long runs, same hashes everywhere, old files load | the nightly long run has never finished | TLS-1, TLS-12, TLS-9 |
+
+The gaps that stop a real game soonest, in order: scripts cannot set a resource, share
+code or be checked before they run (SCR); no prefab files, inactive entities, pause or
+scene composition (CORE); screen text is a capitals-only pixel font with no layout,
+widgets or focus (UI); characters lack platforms, steps and slopes, and navigation knows
+only round worlds (PHY, NAV); sound has no mixer and scripts cannot play a sound (AUD); a
+shipped game has no settings, rebinding or crash report (SHP, INP); motion is not smoothed
+between ticks, and lights, post effects and sky are thin (FRM, REN); animation has no
+graphs and was never tried on a real character (ANI); no tile maps, terrain or water
+(TWO, WLD); and on the agent side, no quick orientation, a full skills budget and no
+benchmark (AI).
+
+## Waves
+
+- Wave 0: repairs, and what many packages wait for. TLS-1, SCR-1, SCR-2, PHY-1, NAV-1,
+  AUD-1, AUD-2, AUD-3, WLD-1, AST-11, AI-3, AI-8, DOC-1.
+- Wave 1: what a small real game needs end to end: prefabs, pause, fonts and menus,
+  settings, crash reports, a real character with a graph, tile maps, kits, diagnostics.
+- Wave 2: depth in every area, the kits and the templates.
+- Wave 3: reach: more platforms, baked light, mods, models inside a game.
+
+A wave is an order of importance, not a date. A package may start as soon as its "Needs"
+are done.
+
+## Not planned, or waiting on the owner
+
+- A GPU vendor's closed upscaler: ruled out by the owner.
+- Running generation models on the owner's machine: not now. Providers stay cloud APIs.
+- A modelling tool of our own: after the engine.
+- Console ports in the open repository (PLT-5 documents the seams instead).
+- Node-graph visual scripting: agents write text. Where a graph is the natural form
+  (animation, timelines, dialogue) it is a data file.
+- Matchmaking services, anti-cheat, voice chat, very large shared worlds; any service the
+  project would have to run.
+- Virtual geometry and fully dynamic global light: baked light, probes and ray tracing
+  cover this engine's scale.
+- Waiting on the owner: tagging the first release, content for AST-4, and the sessions in
+  the owner page.
+
+## In flight outside the roadmap
+
+The editor workstream (decisions 0130 to 0139): the editor view has landed, and the
+chat-first window was in review as pull request 118 when this was written. It owns the
+window loop's editor parts and the editor overlay. Roadmap packages serve it with
+operations (see "The editor" in the tools page) and do not add panels.
+
+## Keeping the plan true
+
+- Refresh the plan when most of a wave is done, when AI-1 has results, or when three
+  packages stop for the same cause. The refresh reads the status board and the open
+  questions, folds finished packages into STATUS.md and STATE.md, moves their proof and
+  unchecked lines into the proofs files and UNVERIFIED.md, rewrites the queue page, adds or
+  reshapes packages, and records what changed in one decision (0331 to 0339).
+- Anyone may correct a fact in a package (a path that moved) in their own pull request.
+  Changing what a package builds is an open question or a refresh.
+- WORKSTREAMS.md is the earlier plan. Its open follow-ups are covered here; DOC-6 retires
+  it.

@@ -15,7 +15,26 @@ path = "src/lib.rs"
 
 [features]
 # Optional engine parts, passed to marionette-agent (decision 0062).
-default = ["physics", "audio", "anim", "script", "import", "pool", "generate", "port", "jobs-ts", "package", "netplay", "xr", "nav", "gamepad", "starter", "save", "editor", "studio"]
+default = [
+    "anim",
+    "audio",
+    "editor",
+    "gamepad",
+    "generate",
+    "import",
+    "jobs-ts",
+    "nav",
+    "netplay",
+    "package",
+    "physics",
+    "pool",
+    "port",
+    "save",
+    "script",
+    "starter",
+    "studio",
+    "xr",
+]
 # Physics, sound and the synth, skeletal animation (decision 0290).
 physics = ["marionette-agent/physics"]
 audio = ["marionette-agent/audio"]

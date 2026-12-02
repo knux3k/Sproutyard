@@ -7,13 +7,16 @@ Load as little as the task needs (focus 2, decision 0061). The always-read set i
 size is checked by `crates/marionette-cli/tests/doc_budget.rs`; everything else is read only
 when the task calls for it, and then only the section that matters.
 
-## Always read (about 16 KB)
+## Always read (about 12 KB)
 
 1. [RULES.md](RULES.md): what you may decide alone and what needs the owner.
 2. [FOCUSES.md](FOCUSES.md): the four standing focuses and the open gaps.
-3. [STATE.md](STATE.md): status per plan line and the UNVERIFIED list.
+3. [STATE.md](STATE.md): status per plan line and, in short, what is unchecked.
 
 Before building on a feature, look up its level (slice, usable, proven) in [STATUS.md](STATUS.md).
+
+Planned work is in [ROADMAP.md](ROADMAP.md) (decision 0330): packages with a model tier each.
+To do one, read its first five sections and your package in one area page.
 
 ## Skills first
 
@@ -25,7 +28,9 @@ table below is for everything else.
 
 | Task | Read |
 | --- | --- |
-| Pick or continue a workstream | your section of [WORKSTREAMS.md](WORKSTREAMS.md) |
+| Pick or do planned work | [ROADMAP.md](ROADMAP.md), "Take a package", then one page under `docs/ai/roadmap/` |
+| What is unchecked in an area | your area in [UNVERIFIED.md](UNVERIFIED.md), and the `Unchecked` lines in its roadmap page |
+| The first plan's workstreams (history) | [WORKSTREAMS.md](WORKSTREAMS.md) |
 | Change engine code | [CODE-RULES.md](CODE-RULES.md), the crate map and the relevant section of [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Add a component, system, operation, crate, scene, test | the recipe in [HOWTO.md](HOWTO.md) |
 | Build, test, toolchain, durations, no GPU | [ENVIRONMENT.md](ENVIRONMENT.md) |
@@ -71,8 +76,11 @@ find out why before changing anything (see the determinism section of ARCHITECTU
 1. `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.
 2. `cargo run -q -p marionette-cli -- docs` if operations, components or CLI flags changed
    (the test `generated_reference_docs_are_current` fails otherwise).
-3. Updating [STATE.md](STATE.md) (status per plan line, UNVERIFIED), adding one row to
-   [SESSION-LOG.md](SESSION-LOG.md), and new proofs to [PROOFS.md](PROOFS.md).
+3. Recording the work. A roadmap package: its status, proof and unchecked lines under its
+   own package, as "Take a package" in [ROADMAP.md](ROADMAP.md) says; it edits no shared
+   list, so parallel packages do not collide. Other work: updating [STATE.md](STATE.md),
+   adding one row to [SESSION-LOG.md](SESSION-LOG.md), new proofs to
+   [PROOFS.md](PROOFS.md)'s files, what is unchecked to [UNVERIFIED.md](UNVERIFIED.md), and
+   marking gaps you closed in [FOCUSES.md](FOCUSES.md).
 4. A decision record in `docs/decisions/` for every choice between real alternatives.
-5. Marking gaps you closed in [FOCUSES.md](FOCUSES.md).
-6. Small commits; then `cargo clean` if disk space matters.
+5. Small commits; then `cargo clean` if disk space matters.

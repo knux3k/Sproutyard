@@ -10,7 +10,9 @@ on next. Update a row when work moves it; every level needs the evidence named i
 | usable | A game can be built on it today. The gaps are known and listed. |
 | proven | Usable, and a real game, real content or real hardware has run it, beyond its own tests. |
 
-What is still unchecked on hardware or real content is in [STATE.md](STATE.md), "UNVERIFIED".
+What is still unchecked on hardware or real content is in [UNVERIFIED.md](UNVERIFIED.md).
+Features built from [ROADMAP.md](ROADMAP.md) state their level in their package's status line
+until the plan refresh folds them into the tables below.
 Proof commands are in [PROOFS.md](PROOFS.md).
 
 ## Simulation and scenes

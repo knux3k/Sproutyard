@@ -36,3 +36,28 @@ kept the older run going.
   thread that merged fixes a red main first.
 - Moving the repository to an organization would allow a queue: add the `merge_queue` rule to the
   ruleset and the full suite then runs before merge.
+
+## Update 2026-12-02: the package workflow follows the same rule
+
+The package workflow (decision 0140) came later with `push` and `pull_request` both on and
+no concurrency rule, so the fault this decision removed from CI was back: a push to a pull
+request started two copies of three jobs of 11 to 15 minutes, and older copies kept
+running. Measured on pull request 119: four pushes in 13 minutes held all 20 jobs the
+hosting plan runs at once, and the gating Linux job of the newest commit waited five
+minutes for a runner behind package jobs of commits already replaced. With a dozen threads
+pushing (decision 0330) the wait would grow without end.
+
+- The package workflow runs on `pull_request`, on `push` to `main` and on demand. A pushed
+  branch does not run a second copy.
+- A newer push to a pull request cancels its older package run. Other runs are grouped by
+  commit, so a package run on main is never cancelled or replaced.
+- Nothing is checked less: the newest commit of a pull request still gets the packages,
+  the packaged run and the ARM64 tests.
+- A push to a pull request now starts four long jobs (the Linux check, two package jobs,
+  the ARM64 tests) instead of seven.
+
+Not changed: on main, a full-suite run that is still waiting is replaced when a newer merge
+arrives, so one run can cover several merges. Step 8 of "Take a package" in ROADMAP.md says
+how a thread reads that and who fixes a red main. It was needed: on 2026-11-14 and 15 main
+stayed red through 20 full-suite runs in a row, each failing in the Windows test job that
+pull requests do not run, while merges went on.
