@@ -223,9 +223,43 @@ enum Command {
         /// Check time budgets even in a debug build.
         #[arg(long)]
         enforce_timing: bool,
+        /// Run one share of the modes, `k/n` (modes in suite order, every n-th from the k-th).
+        #[arg(long)]
+        shard: Option<String>,
+        /// Stop starting runs after this many minutes; the rest is listed as skipped and the
+        /// report says `complete: false`.
+        #[arg(long)]
+        time_limit_min: Option<f64>,
+        /// Start the mode list this many places further on (the nightly job passes its run
+        /// number, so what does not fit one night comes first on another).
+        #[arg(long)]
+        rotate: Option<u64>,
+        /// Test the harness: an `inject` object as JSON (see `stability_run`).
+        #[arg(long, hide = true)]
+        inject: Option<String>,
         /// Report directory.
         #[arg(long, default_value = "target/stability")]
         out: String,
+    },
+    /// Join the reports of stability shards (every `report.json` below --in) into a table
+    /// for a job summary and, when something is red or missing, the text of the nightly issue.
+    /// Exit code 1 if red.
+    StabilityJoin {
+        /// Folder holding the shard reports (searched recursively; the sub-folder names label them).
+        #[arg(long = "in")]
+        input: String,
+        /// Markdown summary file.
+        #[arg(long)]
+        summary: Option<String>,
+        /// Markdown issue text file, written only when the night is red.
+        #[arg(long)]
+        issue: Option<String>,
+        /// How many reports there must be (a shard that never uploaded makes the night red).
+        #[arg(long)]
+        expect: Option<usize>,
+        /// Name of the run, for the issue title and text.
+        #[arg(long, default_value = "nightly soak")]
+        title: String,
     },
     /// Scene file tools.
     Scene {
@@ -668,11 +702,23 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             seeds,
             ticks,
             enforce_timing,
+            shard,
+            time_limit_min,
+            rotate,
+            inject,
             out,
         } => {
+            let inject: Option<serde_json::Value> = inject.and_then(|t| serde_json::from_str(&t).ok());
+            // The report file is rewritten after every run, so a cancelled job leaves one.
+            let progress = std::fs::create_dir_all(&out)
+                .is_ok()
+                .then(|| format!("{out}/report.json"));
             let input = json!({ "suite": suite, "modes": modes, "length": if long { "long" } else { "fast" },
                                 "seed": seed, "seeds": seeds, "ticks": ticks,
-                                "enforce_timing": enforce_timing.then_some(true) });
+                                "enforce_timing": enforce_timing.then_some(true),
+                                "shard": shard, "rotate": rotate, "inject": inject,
+                                "time_limit_s": time_limit_min.map(|m| m * 60.0),
+                                "progress_file": progress });
             let report = agent
                 .call("stability_run", input)
                 .and_then(|v| stability::write(&out, v));
@@ -682,6 +728,21 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                 _ => 1,
             };
             let _ = print_result(cli.json, report);
+            std::process::exit(code);
+        }
+        Command::StabilityJoin {
+            input,
+            summary,
+            issue,
+            expect,
+            title,
+        } => {
+            let joined = stability::join(&input, summary.as_deref(), issue.as_deref(), expect, &title);
+            let code = match &joined {
+                Ok(v) if v["red"] == false => 0,
+                _ => 1,
+            };
+            let _ = print_result(cli.json, joined);
             std::process::exit(code);
         }
         Command::Provider { command } => match command {
@@ -1206,6 +1267,7 @@ fn human(value: &Value) -> String {
             value["render"]["triangles"]
         ),
         Some("stability") => stability::human(value),
+        Some("stability_join") => stability::join_human(value),
         Some("make") => {
             let placeholders: Vec<&str> = value["assets"]
                 .as_array()
