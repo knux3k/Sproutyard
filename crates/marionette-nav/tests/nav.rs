@@ -44,6 +44,43 @@ fn every_agent_crosses_the_planet_round_the_rocks() {
     assert!(late.is_empty(), "not arrived: {late:?}");
 }
 
+/// Decision 0489: a wall in the scene file (a collider taller than the probe, no
+/// `NavObstacle`) is in the round grid from the first route: the three walkers that cross it
+/// plan round it at once, never come within their radius of it, and all arrive.
+#[test]
+fn walkers_route_round_a_wall_from_the_scene_file_from_their_first_path() {
+    let mut sim = example("planet-wall.scene.json");
+    let walkers = [10, 11, 12];
+    sim.step();
+    for id in walkers {
+        assert_eq!(corners(&mut sim, id), 0, "no route before the bake");
+    }
+    sim.step();
+    for id in walkers {
+        assert!(
+            corners(&mut sim, id) >= 2,
+            "first route goes round the wall: {id}"
+        );
+    }
+    let mut closest = f32::MAX;
+    for _ in 0..1200 {
+        sim.step();
+        let mut q = sim.world.query::<(&SceneId, &Transform)>();
+        for (i, tf) in q.iter(&sim.world) {
+            if walkers.contains(&i.0) {
+                let p = tf.translation;
+                // Distance outside the wall's box (half extents 0.75 x 4 x 6, at (0, 20, 0)).
+                let dx = (p.x.abs() - 0.75).max(0.0);
+                let dz = (p.z.abs() - 6.0).max(0.0);
+                closest = closest.min((dx * dx + dz * dz).sqrt());
+            }
+        }
+    }
+    assert!(closest > 0.25, "kept off the wall: {closest}");
+    let st = statuses(&mut sim);
+    assert!(st.iter().all(|(_, s)| *s == NavStatus::Arrived), "{st:?}");
+}
+
 fn t(p: [f32; 3]) -> Value {
     json!({ "translation": { "x": p[0], "y": p[1], "z": p[2] }, "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
             "scale": { "x": 1, "y": 1, "z": 1 } })

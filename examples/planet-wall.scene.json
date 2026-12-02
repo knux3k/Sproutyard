@@ -1,0 +1,218 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Ball": {
+              "radius": 20.0
+            }
+          }
+        },
+        "NavSurface": {
+          "clearance": 0.4,
+          "max_grade": 1.0,
+          "probe": 3.0,
+          "radius": 20.0,
+          "resolution": 48,
+          "sea_level": 0.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "planet"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.75,
+                "y": 4.0,
+                "z": 6.0
+              }
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 20.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "wall"
+    },
+    {
+      "components": {
+        "NavAgent": {
+          "acceleration": 8.0,
+          "active": true,
+          "arrive_distance": 0.5,
+          "drive": "Direct",
+          "goal": {
+            "x": 6.639897,
+            "y": 18.971134,
+            "z": -2.8456702
+          },
+          "height": 0.3,
+          "radius": 0.4,
+          "speed": 3.0,
+          "surface": 1
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -6.639897,
+            "y": 18.971134,
+            "z": -2.8456702
+          }
+        }
+      },
+      "id": 10,
+      "name": "walker-0"
+    },
+    {
+      "components": {
+        "NavAgent": {
+          "acceleration": 8.0,
+          "active": true,
+          "arrive_distance": 0.5,
+          "drive": "Direct",
+          "goal": {
+            "x": 6.706114,
+            "y": 19.160324,
+            "z": 0.0
+          },
+          "height": 0.3,
+          "radius": 0.4,
+          "speed": 3.0,
+          "surface": 1
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -6.706114,
+            "y": 19.160324,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 11,
+      "name": "walker-1"
+    },
+    {
+      "components": {
+        "NavAgent": {
+          "acceleration": 8.0,
+          "active": true,
+          "arrive_distance": 0.5,
+          "drive": "Direct",
+          "goal": {
+            "x": 6.639897,
+            "y": 18.971134,
+            "z": 2.8456702
+          },
+          "height": 0.3,
+          "radius": 0.4,
+          "speed": 3.0,
+          "surface": 1
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -6.639897,
+            "y": 18.971134,
+            "z": 2.8456702
+          }
+        }
+      },
+      "id": 12,
+      "name": "walker-2"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    }
+  },
+  "version": 1
+}
