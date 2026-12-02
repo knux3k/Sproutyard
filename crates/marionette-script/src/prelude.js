@@ -259,6 +259,18 @@
         h.spawn_prefab(String(file), JSON.stringify(o.at ?? null), json(o.overrides), name === undefined ? undefined : String(name), startState(o.state)),
       );
     },
+    // A sound at a point (`at`), or one that follows an entity (`follow`); volume, pitch and bus
+    // are optional. A one-shot: it ends by itself or by `stopSound`.
+    playSound: (sound, options) => {
+      const o = options ?? {};
+      const at = o.at === undefined || o.at === null ? null : vec(o.at);
+      const follow = o.follow === undefined || o.follow === null ? null : idOf(o.follow);
+      if (follow !== null && !(follow >= 0)) throw new Error("script.bad_value: playSound `follow` must be an entity");
+      h.play_sound(
+        JSON.stringify({ sound: String(sound), at, entity: follow, volume: o.volume, pitch: o.pitch, bus: o.bus === undefined ? null : String(o.bus) }),
+      );
+    },
+    stopSound: (entity, fade) => h.stop_sound(idOf(entity), fade === undefined ? 0 : fade),
     setResource: (name, value) => h.set_resource(String(name), JSON.stringify(value === undefined ? null : value)),
     // Shapes: { Ball: { radius } }, { Cuboid: { half_extents } }, { Capsule: { half_height, radius } },
     // { Cylinder: { half_height, radius } }. Options: rotation, layers, exclude, skipSensors.

@@ -131,6 +131,9 @@ enum Command {
         /// MSAA sample count (1 or 4).
         #[arg(long, default_value_t = 4)]
         msaa: u32,
+        /// A player's own UI scale (decision 0522), 0.75 to 2.
+        #[arg(long)]
+        ui_scale: Option<f32>,
     },
     /// Measure frame time offscreen: each frame runs one tick, renders and waits for the GPU.
     Bench {
@@ -659,11 +662,12 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             size,
             out,
             msaa,
+            ui_scale,
         } => agent
             .call(
                 "observe_screenshot",
                 json!({ "scene": scene, "ticks": ticks, "seed": seed, "camera": camera,
-                        "size": size, "out": out, "msaa": msaa }),
+                        "size": size, "out": out, "msaa": msaa, "ui_scale": ui_scale }),
             )
             .map(|v| merge("screenshot", v)),
         Command::Bench {

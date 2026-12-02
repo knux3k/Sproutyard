@@ -19,7 +19,7 @@ never blocks it. Nothing in the callback allocates or locks (a test counts alloc
    (stolen, dropped, late, underruns) and `hash`. A score is a few lines of JSON.
 4. Read it: pitch matches `dominant_hz`; `clipped` is 0; `max_step` far above the signal slope
    is a click; `first_sound_frame` is the exact start; `envelope` shows when it is loud.
-   Do not pin this `hash` across platforms (math libraries differ); pin tolerances.
+   Do not pin this `hash` across platforms; pin tolerances.
 
 ## Check a scene's whole mix
 
@@ -37,6 +37,12 @@ reverb_send, pause_with_game, duck:{when, db, attack, release} or null}]}`; put 
 (`buses`) and `audio_render` (`buses`: gain, `duck_db`, `duck_db_max`). Players' own volumes:
 `Player::set_bus_volume`, never in the scene.
 
+## One-shots, cues, variants, limits
+
+`engine.playSound`/`stopSound` or `marionette_audio::play_sound` log requests. No script: `SoundCues {cues:[{when:"OnDestroy"|{OnEvent:{kind,anywhere}}, sound, volume}]}`;
+`SoundVariants {sounds, pitch_range, volume_range}` picks by sim RNG. The player keeps at
+most 12 voices per sound, 48 in all (the quietest one-shot goes); see `audio_render` `voices`.
+
 ## In a game (Rust)
 
 - `marionette_audio::SoundPlayer::start_synth(voices)` plays a synth on the device and returns
@@ -47,7 +53,7 @@ reverb_send, pause_with_game, duck:{when, db, attack, release} or null}]}`; put 
 - Own sample code: implement `marionette_synth::Generator` (`render` adds into the buffer; no
   allocation, locks or I/O inside) and `install` it. Preallocate in `new`.
 - Long music and ambience: `open_stream(path, stats, settings)` then `install` the source.
-  Only a ring of about a second is in memory. WAV and OGG; the file may be any rate.
+  A ring of about a second is in memory. WAV and OGG, any rate.
 
 ## From a game module (systems see only the world)
 
