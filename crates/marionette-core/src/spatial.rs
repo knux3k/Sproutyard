@@ -391,6 +391,7 @@ pub struct Foveation {
 /// Put on an entity to stop drawing it without removing it: its model, sprite, particles and
 /// lights are skipped until the component is taken off again (decision 0320). Physics,
 /// scripts and children are untouched; a child is hidden only if it has its own `Hidden`.
+/// To switch an entity and its children off entirely, use `Inactive` (decision 0342).
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
 pub struct Hidden;
 

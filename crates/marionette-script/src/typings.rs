@@ -153,6 +153,13 @@ interface Entity {
   stopOverlay(name: string, options?: { fade?: number }): void;
   /** Same as `engine.destroy(this, seconds)`. */
   destroy(seconds?: number): void;
+  /** False while this entity or a parent (`ChildOf`) is switched off (Unity
+   *  `activeInHierarchy`). An off entity gets no turn, body, sound, drawing or UI. */
+  readonly active: boolean;
+  /** Switches the entity off (adds `Inactive`) or back on (Unity `SetActive`). Takes effect
+   *  after the script stage, when `onDisable` / `onEnable` run. A child with its own
+   *  `Inactive` stays off when its parent comes on. */
+  setActive(on: boolean): void;
 }
 
 /** A message from `engine.send`. `from` is the sender's id (it may be gone by now). */
@@ -184,6 +191,12 @@ interface ScriptHooks {
   /** Just before the entity is removed by `engine.destroy` (Unity `OnDestroy`, Unreal
    *  `EndPlay`). It may change, spawn or destroy other entities. */
   onDestroy?(self: Entity): void;
+  /** The entity came back on (Unity `OnEnable`): before the turns, or right after the
+   *  script stage when a script switched it. Only after `start` has run; its timers resume
+   *  with the time they had left. */
+  onEnable?(self: Entity): void;
+  /** The entity was switched off (Unity `OnDisable`); its timers wait until it is on. */
+  onDisable?(self: Entity): void;
 }
 
 /** A timer callback: an exported function of the same script. `arg` is the JSON value given

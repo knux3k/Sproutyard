@@ -147,19 +147,31 @@ impl Sim {
     /// RNG state and the event log, so a live session can be edited and keep running
     /// deterministically. On error the current world is left unchanged.
     pub fn reload(&mut self, text: &str) -> Result<()> {
-        self.reload_with(|world, registry| scene::load(text, None, registry, world))
+        self.reload_with(true, |world, registry| scene::load(text, None, registry, world))
     }
 
     /// [`Sim::reload`] from a scene already in memory: the same world as reloading its text,
     /// without writing and reading that text. Problems carry no line numbers.
     pub fn reload_scene(&mut self, scene: &scene::Scene) -> Result<()> {
-        self.reload_with(|world, registry| scene::instantiate(scene::validate(scene, registry, None)?, world))
+        self.reload_with(true, |world, registry| {
+            scene::instantiate(scene::validate(scene, registry, None)?, world)
+        })
     }
 
-    fn reload_with(&mut self, load: impl FnOnce(&mut World, &Registry) -> Result<()>) -> Result<()> {
+    /// `switches`: the new world is an edit of the old one, so entities whose off state
+    /// differs get their `onEnable` / `onDisable` (decision 0342). Not for another scene.
+    fn reload_with(
+        &mut self,
+        switches: bool,
+        load: impl FnOnce(&mut World, &Registry) -> Result<()>,
+    ) -> Result<()> {
         let rng = *self.world.resource::<SimRng>();
         let clock = *self.world.resource::<SimClock>();
+        let before = switches.then(|| crate::active::off_states(&mut self.world));
         let mut world = self.world_from(None, rng, clock, |world| load(world, &self.registry))?;
+        if let Some(before) = &before {
+            crate::active::record_reload(&mut world, before);
+        }
         world.insert_resource(self.world.resource::<EventLog>().clone());
         self.world = world;
         // Systems cache state per world, so a new world needs a fresh schedule.
@@ -245,7 +257,10 @@ impl Sim {
         };
         let loaded = std::fs::read_to_string(&file)
             .map_err(|e| e.to_string())
-            .and_then(|text| self.reload(&text).map_err(|e| e.to_string()));
+            .and_then(|text| {
+                self.reload_with(false, |world, registry| scene::load(&text, None, registry, world))
+                    .map_err(|e| e.to_string())
+            });
         match loaded {
             Ok(()) => {
                 if let Some(dir) = file.parent() {

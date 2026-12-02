@@ -23,6 +23,7 @@ Run operations as `marionette op <name> '<json>' --json`, or as MCP tools of the
    - `entity_attach` (`id`, `parent`) makes an entity follow another without moving it: it
      adds `ChildOf` (parent id and local placement). Move a child by setting `ChildOf`; its
      `Transform` is written by the engine. Detach with `component_remove`.
+   - `Inactive` (`{}`) switches an entity and its children off; remove it to switch back.
    - `resource_set` for scene-wide settings (`FixedStep`, `PhysicsSettings`, `AmbientLight`).
 4. Run: `scene_run` gives a state hash for scene, seed and ticks. For repeated looks keep a
    world loaded: `session_start`, then `session_step`; edits with `session` instead of `scene`

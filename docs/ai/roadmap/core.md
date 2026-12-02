@@ -71,7 +71,9 @@ mixer a pause rule.
 
 ## CORE-2 Inactive entities
 
-- Status (CORE-2): open
+- Status (CORE-2): done 2026-12-02, PR 133, level usable
+- Proof (CORE-2): tests `inactive` in core, physics, script, audio, anim, nav, render, cli; `an_off_panel_is_not_drawn_and_takes_no_clicks` (ui3d), `an_off_block_is_not_grabbed` (xr); stability mode `inactive-toggle` (fast length); fmt, clippy, full `cargo test`, drift hash unchanged; Linux cloud container, no GPU.
+- Unchecked (CORE-2): pixels in a real window and on a GPU (drawing checked through extract only); voices stopping on a sound device; the long `inactive-toggle` length; porting table rows for `SetActive` and `OnDisable` still say gap (AST-11 edits that table).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: UI-6, AI-5, CORE-4 (pooled spawns).
 - Decisions: 0342, 0343.

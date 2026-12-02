@@ -25,6 +25,7 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use marionette_core::Registry;
 use marionette_core::actions::ActionState;
+use marionette_core::active::{Off, OffChanges};
 use marionette_core::builtin::{Position, SimClock};
 use marionette_core::module::{EventLog, Module, Stage};
 use marionette_core::scene::SceneId;
@@ -46,7 +47,8 @@ pub use synth_host::SynthHost;
 /// When an `AudioSource` plays.
 #[derive(Reflect, Debug, Clone, PartialEq)]
 pub enum SoundTrigger {
-    /// On the first tick (tick 0).
+    /// On the first tick (tick 0), and on the tick the entity comes back on after being
+    /// switched off (`Inactive`, decision 0342).
     OnStart,
     /// When this entity starts touching another (needs physics).
     OnCollision,
@@ -306,7 +308,7 @@ pub fn spatialize(listener: Option<Listener>, source: [f32; 3], volume: f32) -> 
 
 /// The listener of `world` (lowest scene id with an `AudioListener`), from its entity pose.
 pub fn listener_ear(world: &mut World) -> Option<Ear> {
-    let mut lq = world.query::<(Entity, &SceneId, &AudioListener)>();
+    let mut lq = world.query_filtered::<(Entity, &SceneId, &AudioListener), Without<Off>>();
     let (e, l) = lq
         .iter(world)
         .min_by_key(|(_, id, _)| id.0)
@@ -322,13 +324,14 @@ pub fn listener_ear(world: &mut World) -> Option<Ear> {
 
 fn play_sounds(world: &mut World) {
     let tick = world.resource::<SimClock>().tick;
-    let mut q = world.query::<(
+    // Off entities make no sound (decision 0342).
+    let mut q = world.query_filtered::<(
         Entity,
         &SceneId,
         &AudioSource,
         Option<&SoundSpatial>,
         Option<&SoundPitch>,
-    )>();
+    ), Without<Off>>();
     #[allow(clippy::type_complexity)]
     let mut sources: Vec<(u64, Entity, AudioSource, Option<SoundSpatial>, Option<SoundPitch>)> = q
         .iter(world)
@@ -351,10 +354,12 @@ fn play_sounds(world: &mut World) {
             .any(|(k, a, b)| k == kind && (*a == id || *b == Some(id)))
     };
     let actions = world.get_resource::<ActionState>().cloned().unwrap_or_default();
+    // An entity switched back on this tick starts again (decision 0342).
+    let came_on = |id: u64| world.get_resource::<OffChanges>().is_some_and(|c| c.came_on(id));
     let mut played = Vec::new();
     for (id, e, s, spatial, pitch) in &sources {
         let fire = match &s.trigger {
-            SoundTrigger::OnStart => tick == 0,
+            SoundTrigger::OnStart => tick == 0 || came_on(*id),
             SoundTrigger::OnCollision => involved("collision_started", *id),
             SoundTrigger::OnJump => involved("jump", *id),
             SoundTrigger::OnAction { action } => actions.just_pressed(action),
