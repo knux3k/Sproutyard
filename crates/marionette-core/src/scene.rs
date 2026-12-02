@@ -481,7 +481,7 @@ pub(crate) fn collect_refs(value: &dyn PartialReflect, out: &mut Vec<u64>) {
 }
 
 /// Edit distance suggestion ("did you mean").
-fn closest<'a>(name: &str, candidates: &[&'a str]) -> Option<&'a str> {
+pub fn closest<'a>(name: &str, candidates: &[&'a str]) -> Option<&'a str> {
     fn lev(a: &str, b: &str) -> usize {
         let b: Vec<char> = b.to_lowercase().chars().collect();
         let mut prev: Vec<usize> = (0..=b.len()).collect();

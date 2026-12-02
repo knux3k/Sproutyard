@@ -352,6 +352,33 @@ interface Jobs {
 declare const console: { log(...parts: unknown[]): void; warn(...parts: unknown[]): void; error(...parts: unknown[]): void };
 "#;
 
+/// Names of the members of the global `engine` object, read from its declaration above, so
+/// `script_check` cannot drift from the typings.
+pub fn engine_members() -> Vec<&'static str> {
+    let Some(start) = ENGINE_API.find("declare const engine: {") else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for line in ENGINE_API[start..].lines().skip(1) {
+        if line.starts_with("};") {
+            break;
+        }
+        // Members sit at two spaces; comment lines start with `/` or ` *` there.
+        let Some(rest) = line
+            .strip_prefix("  ")
+            .filter(|r| r.starts_with(|c: char| c.is_ascii_alphabetic()))
+        else {
+            continue;
+        };
+        let rest = rest.strip_prefix("readonly ").unwrap_or(rest);
+        let end = rest
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .unwrap_or(rest.len());
+        out.push(&rest[..end]);
+    }
+    out
+}
+
 /// The full `marionette.d.ts` text for `registry`.
 pub fn typings(registry: &Registry) -> String {
     let doc_v = marionette_core::schema::schema(registry);
