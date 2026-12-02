@@ -7,7 +7,7 @@ pub(crate) const MOTOR_GAIN: f32 = 100.0;
 
 /// Rapier 3D.
 pub mod d3 {
-    use rapier3d::control::KinematicCharacterController;
+    use rapier3d::control::{CharacterAutostep, CharacterLength, KinematicCharacterController};
     use rapier3d::prelude::*;
 
     pub(crate) mod conv {
@@ -59,6 +59,19 @@ pub mod d3 {
         /// A character's body takes its rotation from `Transform` (scripts turn it).
         pub fn turn(body: &mut RigidBody, q: [f32; 4]) {
             body.set_next_kinematic_rotation(Rotation::from_xyzw(q[0], q[1], q[2], q[3]).normalize());
+        }
+        /// Turns a riding character with its ground (decision 0470): only the part of the
+        /// ground's turn this step that is about `up` (a swing-twist split), so a tilting
+        /// platform never tips the character over.
+        pub fn ride_turn(body: &mut RigidBody, cur: &Pose, next: &Pose, up: Vector) {
+            let d = next.rotation * cur.rotation.inverse();
+            let p = up * Vector::new(d.x, d.y, d.z).dot(up);
+            let t = Rotation::from_xyzw(p.x, p.y, p.z, d.w);
+            if t.length() < 1e-6 || (p.length() < 1e-9) {
+                return;
+            }
+            let r = (t.normalize() * body.next_position().rotation).normalize();
+            body.set_next_kinematic_rotation(r);
         }
 
         /// Adds a torque (newton-metres) to the body's accumulated forces.
@@ -243,7 +256,7 @@ pub mod d3 {
 
 /// Rapier 2D in the XY plane.
 pub mod d2 {
-    use rapier2d::control::KinematicCharacterController;
+    use rapier2d::control::{CharacterAutostep, CharacterLength, KinematicCharacterController};
     use rapier2d::prelude::*;
 
     pub(crate) mod conv {
@@ -290,6 +303,8 @@ pub mod d2 {
         }
         /// 2D character bodies keep their rotation.
         pub fn turn(_body: &mut RigidBody, _q: [f32; 4]) {}
+        /// 2D characters stay upright on a turning platform (it still carries them round).
+        pub fn ride_turn(_body: &mut RigidBody, _cur: &Pose, _next: &Pose, _up: Vector) {}
 
         /// Adds a torque about z to the body's accumulated forces.
         pub fn add_torque(b: &mut RigidBody, t: [f32; 3]) {
