@@ -1,6 +1,6 @@
 ---
 name: engine-finish-change
-description: Close out an engine change with format, lint, tests, drift hash, regenerated reference docs, decision record, state, session log and hygiene rules. Use when about to commit or open a pull request in the engine repository, or when a hygiene, doc budget or generated-docs test fails.
+description: Close out an engine change - format, lint, tests, drift hash, reference docs, decision record, state and session log. Use when about to commit or open a pull request in the engine, or when a hygiene, doc budget or generated-docs test fails.
 ---
 
 # Finish a change (engine work)

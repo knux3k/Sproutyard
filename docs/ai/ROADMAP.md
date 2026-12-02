@@ -22,7 +22,8 @@ five sections here, then one area page: its "Area rules" and its own package. No
    specification. Where it is wrong or cannot be met, see "Tiers and when to stop". Main
    moves while you work, and work outside the roadmap lands on it too: where main already
    has a part of your package, build on that, never a second copy, and correct your
-   package's text.
+   package's text. A rename, removal or changed shape of anything promised follows
+   [COMPATIBILITY.md](COMPATIBILITY.md); `marionette docs` refuses it otherwise.
 6. Decisions: one record per real choice, using the numbers on your "Decisions" line (a
    file `NNNN-short-title.md` in `docs/decisions/`, first line `# NNNN: Title`). Unused
    numbers stay unused. Add no row to DECISIONS.md. Out of numbers: add the lowest spare of
@@ -65,7 +66,8 @@ five sections here, then one area page: its "Area rules" and its own package. No
   timelines) are their own files that a component names, validated at load with stable
   error codes that name the file.
 - Prove a feature on a new variant scene. Never edit a proof game or a pinned example.
-- Adding is free; renaming or removing follows the compatibility promise (DOC-1).
+- Adding is free; renaming or removing follows the compatibility promise
+  ([COMPATIBILITY.md](COMPATIBILITY.md)).
 - CODE-RULES.md holds: no `unsafe` without the owner's review, no `unwrap` or `expect`
   outside tests, plain flat data. Say in the decision how the change does on the four
   focuses (FOCUSES.md).

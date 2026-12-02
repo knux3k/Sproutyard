@@ -107,6 +107,17 @@ Rust type: `marionette_physics::components::CharacterController`.
 | `move_x` | string | yes | Action for left (-1) / right (+1). |
 | `speed` | number | yes | Horizontal speed in m/s at full input. |
 
+### `CharacterGround`
+
+What a character with `CharacterOptions` stands on (decision 0470). Written by physics every step. `entity` is the scene id of the ground, 0 in the air or on a game body. `velocity` is the ground's velocity at the character (m/s, turning included); in the air it is the horizontal velocity kept from the platform it left (zero without `keep_platform_velocity`).
+
+Rust type: `marionette_physics::components::CharacterGround`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer | yes |  |
+| `velocity` | object {x, y, z} | yes |  |
+
 ### `CharacterInput`
 
 Drives a `CharacterController` from a script instead of input actions (AI characters, vehicles): when present, its values replace the controller's actions. Values are like action values (-1..1). `jump` asks for one jump: physics starts it if the character stands on ground and sets `jump` back to false either way.
@@ -118,6 +129,22 @@ Rust type: `marionette_physics::components::CharacterInput`.
 | `jump` | boolean | yes |  |
 | `move_forward` | number | yes |  |
 | `move_x` | number | yes |  |
+
+### `CharacterOptions`
+
+Optional settings for a `CharacterController` (decision 0470): riding moving platforms, climbing steps, slope limits and snapping to the ground (Unity's `stepOffset`, `slopeLimit` and moving-platform handling). Without it a character behaves as it always has (no steps, 45° slopes, snaps within a fifth of its height). Suggested values for a person 1.8 m tall: ride and keep on, steps 0.3 m and 0.2 m wide, climb 45°, slide 50°, snap 0.2 m.
+
+Rust type: `marionette_physics::components::CharacterOptions`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `keep_platform_velocity` | boolean | yes | On leaving the ground (a jump, walking off), keep the ground's horizontal velocity in the air until landing. |
+| `max_climb_slope` | number | yes | Steepest slope it can walk up, in degrees from flat. |
+| `min_slide_slope` | number | yes | Slopes steeper than this slide it down, in degrees from flat. |
+| `ride_platforms` | boolean | yes | Carried and turned by what it stands on (a lift, a ferry, a turntable, a dynamic box). |
+| `snap_distance` | number | yes | Keeps it on the ground when walking down steps and slopes: the furthest it is pulled down, in metres (0 = no snapping). |
+| `step_height` | number | yes | Highest step it walks up, in metres (0 = no stepping). |
+| `step_min_width` | number | yes | Free floor a step needs on top, in metres. |
 
 ### `CharacterPlaced`
 

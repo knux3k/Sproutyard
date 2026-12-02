@@ -25,6 +25,7 @@ mod interview;
 mod packaged;
 mod render;
 mod stability;
+mod surface;
 #[cfg(feature = "xr")]
 mod xr;
 
@@ -223,9 +224,43 @@ enum Command {
         /// Check time budgets even in a debug build.
         #[arg(long)]
         enforce_timing: bool,
+        /// Run one share of the modes, `k/n` (modes in suite order, every n-th from the k-th).
+        #[arg(long)]
+        shard: Option<String>,
+        /// Stop starting runs after this many minutes; the rest is listed as skipped and the
+        /// report says `complete: false`.
+        #[arg(long)]
+        time_limit_min: Option<f64>,
+        /// Start the mode list this many places further on (the nightly job passes its run
+        /// number, so what does not fit one night comes first on another).
+        #[arg(long)]
+        rotate: Option<u64>,
+        /// Test the harness: an `inject` object as JSON (see `stability_run`).
+        #[arg(long, hide = true)]
+        inject: Option<String>,
         /// Report directory.
         #[arg(long, default_value = "target/stability")]
         out: String,
+    },
+    /// Join the reports of stability shards (every `report.json` below --in) into a table
+    /// for a job summary and, when something is red or missing, the text of the nightly issue.
+    /// Exit code 1 if red.
+    StabilityJoin {
+        /// Folder holding the shard reports (searched recursively; the sub-folder names label them).
+        #[arg(long = "in")]
+        input: String,
+        /// Markdown summary file.
+        #[arg(long)]
+        summary: Option<String>,
+        /// Markdown issue text file, written only when the night is red.
+        #[arg(long)]
+        issue: Option<String>,
+        /// How many reports there must be (a shard that never uploaded makes the night red).
+        #[arg(long)]
+        expect: Option<usize>,
+        /// Name of the run, for the issue title and text.
+        #[arg(long, default_value = "nightly soak")]
+        title: String,
     },
     /// Scene file tools.
     Scene {
@@ -668,11 +703,23 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             seeds,
             ticks,
             enforce_timing,
+            shard,
+            time_limit_min,
+            rotate,
+            inject,
             out,
         } => {
+            let inject: Option<serde_json::Value> = inject.and_then(|t| serde_json::from_str(&t).ok());
+            // The report file is rewritten after every run, so a cancelled job leaves one.
+            let progress = std::fs::create_dir_all(&out)
+                .is_ok()
+                .then(|| format!("{out}/report.json"));
             let input = json!({ "suite": suite, "modes": modes, "length": if long { "long" } else { "fast" },
                                 "seed": seed, "seeds": seeds, "ticks": ticks,
-                                "enforce_timing": enforce_timing.then_some(true) });
+                                "enforce_timing": enforce_timing.then_some(true),
+                                "shard": shard, "rotate": rotate, "inject": inject,
+                                "time_limit_s": time_limit_min.map(|m| m * 60.0),
+                                "progress_file": progress });
             let report = agent
                 .call("stability_run", input)
                 .and_then(|v| stability::write(&out, v));
@@ -682,6 +729,21 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                 _ => 1,
             };
             let _ = print_result(cli.json, report);
+            std::process::exit(code);
+        }
+        Command::StabilityJoin {
+            input,
+            summary,
+            issue,
+            expect,
+            title,
+        } => {
+            let joined = stability::join(&input, summary.as_deref(), issue.as_deref(), expect, &title);
+            let code = match &joined {
+                Ok(v) if v["red"] == false => 0,
+                _ => 1,
+            };
+            let _ = print_result(cli.json, joined);
             std::process::exit(code);
         }
         Command::Provider { command } => match command {
@@ -838,13 +900,60 @@ fn generated(agent: &Agent) -> Vec<(&'static str, String)> {
         ("marionette.d.ts", marionette_agent::docs::script_typings(agent)),
         #[cfg(feature = "jobs-ts")]
         ("jobs.d.ts", marionette_agent::docs::job_typings()),
+        // Error codes are read from the sources under the working directory (the
+        // repository root, where the docs command runs).
+        (
+            "surface.txt",
+            surface::surface(agent, &Cli::command(), std::path::Path::new(".")),
+        ),
     ]
+}
+
+/// Refuses a surface file that breaks the compatibility promise (decision 0695): an entry of
+/// the committed `surface.txt` that is gone or changed with no row in `../MIGRATIONS.md`.
+fn surface_check(dir: &std::path::Path, files: &[(&'static str, String)]) -> Result<(), Errors> {
+    let Some((_, new)) = files.iter().find(|(name, _)| *name == "surface.txt") else {
+        return Ok(());
+    };
+    let Ok(old) = std::fs::read_to_string(dir.join("surface.txt")) else {
+        return Ok(());
+    };
+    let table = dir
+        .parent()
+        .and_then(|p| std::fs::read_to_string(p.join("MIGRATIONS.md")).ok())
+        .unwrap_or_default();
+    let breaks = marionette_agent::docs::surface_breaks(&old.replace("\r\n", "\n"), new, &table);
+    if breaks.is_empty() {
+        return Ok(());
+    }
+    let shown: Vec<&str> = breaks.iter().take(20).map(String::as_str).collect();
+    let more = breaks.len().saturating_sub(shown.len());
+    Err(Diagnostic::error(
+        "docs.surface_break",
+        format!(
+            "{} promised entries break without a migration: {}{}",
+            breaks.len(),
+            shown.join("; "),
+            if more > 0 {
+                format!("; and {more} more")
+            } else {
+                String::new()
+            }
+        ),
+    )
+    .fix(
+        "keep the old name, or add a row per entry to docs/ai/MIGRATIONS.md plus a CHANGELOG.md line \
+         (docs/ai/COMPATIBILITY.md, \"Changing a stable name\")",
+    )
+    .into())
 }
 
 fn docs(agent: &Agent, out: &str, check: bool) -> Result<Value, Errors> {
     let dir = std::path::Path::new(out);
+    let files = generated(agent);
+    surface_check(dir, &files)?;
     let mut changed = Vec::new();
-    for (name, text) in generated(agent) {
+    for (name, text) in files {
         let path = dir.join(name);
         let current = std::fs::read_to_string(&path)
             .unwrap_or_default()
@@ -1206,6 +1315,7 @@ fn human(value: &Value) -> String {
             value["render"]["triangles"]
         ),
         Some("stability") => stability::human(value),
+        Some("stability_join") => stability::join_human(value),
         Some("make") => {
             let placeholders: Vec<&str> = value["assets"]
                 .as_array()

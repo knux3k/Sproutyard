@@ -10,6 +10,7 @@
 pub mod actions;
 pub mod active;
 pub mod builtin;
+pub mod compat;
 pub mod error;
 pub mod hierarchy;
 pub mod image;
