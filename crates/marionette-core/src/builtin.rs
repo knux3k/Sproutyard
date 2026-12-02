@@ -138,6 +138,7 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<ui::UiOnCanvas>();
     registry.register_resource::<ui::WindowControl>();
     registry.register_resource::<ui::ScreenUiCutoff>();
+    registry.register_resource::<ui::ScreenUiScale>();
     registry.register_resource::<crate::module::SceneChange>();
     // Prefabs (decisions 0345 to 0347) and the ids of entities spawned while a game runs.
     registry.register_component::<crate::prefab::PrefabLink>();
