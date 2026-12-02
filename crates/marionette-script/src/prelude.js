@@ -228,6 +228,13 @@
       new Entity(h.spawn(json(components), name === undefined ? undefined : String(name), startState(state))),
     clone: (source, overrides, name, state) =>
       new Entity(h.clone(idOf(source), json(overrides), name === undefined ? undefined : String(name), startState(state))),
+    // A copy of a prefab listed in the scene's PrefabSet; `options`: { at, overrides, state }.
+    spawnPrefab: (file, options, name) => {
+      const o = options ?? {};
+      return new Entity(
+        h.spawn_prefab(String(file), JSON.stringify(o.at ?? null), json(o.overrides), name === undefined ? undefined : String(name), startState(o.state)),
+      );
+    },
     setResource: (name, value) => h.set_resource(String(name), JSON.stringify(value === undefined ? null : value)),
     // Shapes: { Ball: { radius } }, { Cuboid: { half_extents } }, { Capsule: { half_height, radius } },
     // { Cylinder: { half_height, radius } }. Options: rotation, layers, exclude, skipSensors.
