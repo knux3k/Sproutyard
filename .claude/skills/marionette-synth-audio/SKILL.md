@@ -29,6 +29,14 @@ real sound player into memory (`session` instead: rendered ahead, left unchanged
 `hash` is the same on every platform: pin it. Scenarios assert with
 `{"audio":{"onset_tick":120,"within":2,"clicks_at_most":0}}`.
 
+## Buses
+
+`resource_set` `AudioMix {buses:[{name, parent, volume, mute, lowpass_hz, highpass_hz,
+reverb_send, pause_with_game, duck:{when, db, attack, release} or null}]}`; put a source or
+`Music` on one with `SoundBus {bus}`. `master` limits peaks to 0.98. Check with `audio_mix`
+(`buses`) and `audio_render` (`buses`: gain, `duck_db`, `duck_db_max`). Players' own volumes:
+`Player::set_bus_volume`, never in the scene.
+
 ## In a game (Rust)
 
 - `marionette_audio::SoundPlayer::start_synth(voices)` plays a synth on the device and returns

@@ -705,6 +705,16 @@ Rust type: `marionette_core::shader::ShaderMaterial`.
 | `shader` | string | yes | A name stored in `GameShaders`, or a `.wgsl` file relative to the scene file. |
 | `textures` | array of string | yes | Up to 4 images (PNG paths relative to the scene file, or `builtin:` images), bound as `tex0` to `tex3`; missing ones are white. |
 
+### `SoundBus`
+
+Puts the `AudioSource` or `Music` on this entity on a bus of the [`AudioMix`].
+
+Rust type: `marionette_audio::mixer::SoundBus`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bus` | string | yes |  |
+
 ### `SoundPitch`
 
 Playback rate of the `AudioSource` on the same entity (1 = as recorded, 2 = an octave up), multiplied with any Doppler shift. Changed every tick, a looping sound follows it.
@@ -1026,6 +1036,16 @@ Rust type: `marionette_core::spatial::AmbientLight`.
 | --- | --- | --- | --- |
 | `color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
 | `intensity` | number | yes |  |
+
+### `AudioMix`
+
+The mixer: buses by name. Without this resource every sound plays on one master, as before decision 0496.
+
+Rust type: `marionette_audio::mixer::AudioMix`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `buses` | array of object {duck, highpass_hz, lowpass_hz, mute, name, parent, pause_with_game, reverb_send, volume} | yes |  |
 
 ### `Bloom`
 

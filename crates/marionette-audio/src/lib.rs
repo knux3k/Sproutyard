@@ -35,6 +35,7 @@ use std::path::Path;
 mod bank;
 mod fx;
 mod mixdown;
+pub mod mixer;
 pub mod music;
 mod player;
 mod synth_host;
@@ -44,6 +45,7 @@ pub use marionette_synth as synth;
 pub use mixdown::{
     Band, Channel, MAX_RENDER_SECONDS, MemoryBackend, MixReport, Mixdown, Onset, analyze_mix, render,
 };
+pub use mixer::{AudioMix, Bus, BusLevel, Duck, MAX_BUSES, SoundBus};
 pub use music::{Music, MusicLayer};
 pub use player::{MAX_VOICES, Player};
 pub use synth_host::SynthHost;
@@ -268,6 +270,8 @@ impl Module for AudioModule {
         r.register_component::<SoundSpatial>();
         r.register_component::<SoundPitch>();
         r.register_component::<Music>();
+        r.register_component::<SoundBus>();
+        r.register_resource::<AudioMix>();
     }
     fn add_systems(&self, schedule: &mut Schedule) {
         schedule.add_systems((play_sounds, music::advance_music).chain().in_set(Stage::Effects));
@@ -333,17 +337,34 @@ fn play_sounds(world: &mut World) {
         &AudioSource,
         Option<&SoundSpatial>,
         Option<&SoundPitch>,
+        Option<&SoundBus>,
     )>();
     #[allow(clippy::type_complexity)]
-    let mut sources: Vec<(u64, Entity, AudioSource, Option<SoundSpatial>, Option<SoundPitch>)> = q
+    let mut sources: Vec<(
+        u64,
+        Entity,
+        AudioSource,
+        Option<SoundSpatial>,
+        Option<SoundPitch>,
+        Option<String>,
+    )> = q
         .iter(world)
         // Owned copies: the world is borrowed again below to read places and the log.
-        .map(|(e, id, s, sp, pi)| (id.0, e, s.clone(), sp.copied(), pi.copied()))
+        .map(|(e, id, s, sp, pi, b)| {
+            (
+                id.0,
+                e,
+                s.clone(),
+                sp.copied(),
+                pi.copied(),
+                b.map(|b| b.bus.clone()),
+            )
+        })
         .collect();
     if sources.is_empty() {
         return;
     }
-    sources.sort_by_key(|(id, _, _, _, _)| *id);
+    sources.sort_by_key(|(id, _, _, _, _, _)| *id);
     let ear = listener_ear(world);
     let this_tick: Vec<(String, u64, Option<u64>)> = world
         .resource::<EventLog>()
@@ -357,7 +378,7 @@ fn play_sounds(world: &mut World) {
     };
     let actions = world.get_resource::<ActionState>().cloned().unwrap_or_default();
     let mut played = Vec::new();
-    for (id, e, s, spatial, pitch) in &sources {
+    for (id, e, s, spatial, pitch, bus) in &sources {
         let fire = match &s.trigger {
             SoundTrigger::OnStart => tick == 0,
             SoundTrigger::OnCollision => involved("collision_started", *id),
@@ -373,6 +394,9 @@ fn play_sounds(world: &mut World) {
             }
             if let Some(p) = pitch {
                 detail["pitch"] = json!(p.rate);
+            }
+            if let Some(b) = bus {
+                detail["bus"] = json!(b);
             }
             played.push((*id, detail));
         }
