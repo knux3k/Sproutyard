@@ -68,7 +68,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `anim_pose` | no | World position and rotation of an animated entity's nodes (bones) after `ticks` (scene) or now (session). `nodes` limits the list. |
 | `audio_music` | yes | Steer an entity's layered Music: set `intensity` (layers whose `at` is at most it fade in), `playing`, `volume` or `fade` seconds. Target: `scene` or `session`. |
 | `audio_mix` | no | What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is behind; per Music layer its level and gain. Sorted loudest first, paged by `limit`. |
-| `nav_path` | no | Route over a NavSurface between two world points: ground corners, length, and whether it reaches `to`. |
+| `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners, length, and whether it reaches `to`. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
 | `synth_patches` | no | Synth presets and every Patch field with its default. |
@@ -1647,7 +1647,7 @@ Output:
 
 ## `nav_path`
 
-Route over a NavSurface between two world points: ground corners, length, and whether it reaches `to`.
+Route over a NavSurface or NavArea between two world points: ground corners, length, and whether it reaches `to`.
 
 Mutating: no.
 
@@ -1660,7 +1660,7 @@ Input:
 | `scene` | string \| null |  |  |
 | `seed` | integer |  |  |
 | `session` | string \| null |  |  |
-| `surface` | integer | yes | The entity with the NavSurface. |
+| `surface` | integer | yes | The entity with the NavSurface or NavArea. |
 | `ticks` | integer |  |  |
 | `to` | array of number | yes |  |
 

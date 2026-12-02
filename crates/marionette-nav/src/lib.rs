@@ -1,7 +1,10 @@
-//! Navigation for round, changing worlds (decisions 0231, 0232): a replacement for a baked
-//! navigation mesh that works on spheres, on terrain made at run time, and while the world
-//! changes, for thousands of agents.
+//! Navigation for round and flat, changing worlds (decisions 0231, 0232, 0485): a
+//! replacement for a baked navigation mesh that works on spheres, on flat 3D levels, in 2D,
+//! on terrain made at run time, and while the world changes, for thousands of agents.
 //!
+//! - [`NavArea`] on an entity makes a flat rectangle of cells (3D: the entity's XZ plane,
+//!   ground from downward box casts against colliders; 2D physics: the XY plane, cells
+//!   blocked by colliders). Everything below works the same on it.
 //! - [`NavSurface`] on a world's entity (centre and turn = its `Transform`) builds a
 //!   cube-sphere cell grid ([`grid::Grid`]). At load each cell probes the ground with the
 //!   physics ray cast (when the scene has physics) for its height and slope; a game with its
@@ -27,7 +30,7 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use grid::Grid;
 use marionette_core::builtin::{DEFAULT_DT, FixedStep, MoveIntent, SceneRef};
-use marionette_core::module::{RayCaster, RayFilter, Stage};
+use marionette_core::module::{BoxCaster, RayCaster, RayFilter, Stage};
 use marionette_core::scene::SceneId;
 use marionette_core::spatial::{Transform, Vec3};
 use marionette_core::vmath::*;
@@ -62,10 +65,35 @@ pub struct NavSurface {
     pub clearance: f32,
 }
 
+/// A walkable flat area (decision 0485): a rectangle of square cells placed by the entity's
+/// `Transform`. In 3D it lies in the entity's XZ plane, centred on it, and each cell's ground
+/// comes from a downward box cast against colliders (no hit: ground at the entity's height);
+/// in 2D physics it lies in the XY plane and cells touched by a collider are blocked.
+/// One ground height per cell: no bridges or floors over walkable ground, and an overhang
+/// (a table top) counts as ground. Agents, obstacles, `rebake`, `nav_path` and `nav_agents`
+/// take this entity like a `NavSurface`.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct NavArea {
+    /// Metres, centred on the entity. 3D: width (x), height of the box searched for ground
+    /// (y, half above and half below the entity), depth (z). 2D: width (x) and height (y).
+    pub size: Vec3,
+    /// Cell edge in metres (a 256 × 256 cell area is 65,536 cells).
+    pub cell: f32,
+    /// Steepest walkable ground as rise over run (1 = 45°). 3D only.
+    pub max_grade: f32,
+    /// Highest ground step between neighbouring cells that agents walk up or down. Cells
+    /// next to a higher step (walls, ledges) are blocked. 3D only.
+    pub step_height: f32,
+    /// Metres kept free round walls, ledges, colliders (2D) and obstacles (agent body
+    /// clearance).
+    pub clearance: f32,
+}
+
 /// Blocks the surface cells within `radius` (plus the surface's clearance) of this entity's
 /// `Transform` translation, while the entity exists.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct NavObstacle {
+    /// The entity with the `NavSurface` or `NavArea`.
     pub surface: SceneRef,
     pub radius: f32,
 }
@@ -78,9 +106,10 @@ pub enum NavDrive {
     Intent,
 }
 
-/// An agent that walks to `goal` over a `NavSurface`.
+/// An agent that walks to `goal` over a `NavSurface` or a `NavArea`.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct NavAgent {
+    /// The entity with the `NavSurface` or `NavArea`.
     pub surface: SceneRef,
     /// Destination in world space. Changing it plans a new route.
     pub goal: Vec3,
@@ -92,7 +121,8 @@ pub struct NavAgent {
     pub acceleration: f32,
     /// Body radius for avoidance, in metres.
     pub radius: f32,
-    /// `Direct` only: height of the entity's origin above the ground.
+    /// `Direct` only: height of the entity's origin above the ground (unused in 2D, where
+    /// agents keep their z and rotation).
     pub height: f32,
     /// Counts as arrived within this many metres of the goal.
     pub arrive_distance: f32,
@@ -149,25 +179,66 @@ impl Default for NavSettings {
 
 pub struct NavModule;
 
+/// What a surface was built from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Kind {
+    Round(NavSurface),
+    /// `two_d`: physics runs in 2D, the area lies in the world XY plane.
+    Flat {
+        area: NavArea,
+        two_d: bool,
+    },
+}
+
 /// One surface's grid and placement.
 struct Surface {
     grid: Grid,
-    spec: NavSurface,
+    kind: Kind,
     pos: [f32; 3],
+    /// Local to world turn (a 2D area adds a quarter turn about X: local XZ is world XY).
     rot: [f32; 4],
+    /// The entity's own rotation (2D box probes are turned by it).
+    own_rot: [f32; 4],
     /// Cells changed this tick (any change makes agents check their routes).
     dirty: bool,
+    /// Flat 3D areas: cells blocked for being near a step (stamped once into `grid.blocks`).
+    ledge: Vec<bool>,
+    /// A flat area waiting for its first probe: physics queries only see colliders after
+    /// the first physics step, so the probe runs after it (`nav_bake`, Stage::Effects).
+    /// Agents on it wait.
+    pending: bool,
 }
 
+/// A quarter turn about -X: local +Z to world +Y, local +Y to world -Z.
+const QUARTER_X: [f32; 4] = [
+    -std::f32::consts::FRAC_1_SQRT_2,
+    0.0,
+    0.0,
+    std::f32::consts::FRAC_1_SQRT_2,
+];
+
 impl Surface {
+    fn clearance(&self) -> f32 {
+        match self.kind {
+            Kind::Round(spec) => spec.clearance,
+            Kind::Flat { area, .. } => area.clearance,
+        }
+    }
+    fn two_d(&self) -> bool {
+        matches!(self.kind, Kind::Flat { two_d: true, .. })
+    }
     fn to_local(&self, p: [f32; 3]) -> [f32; 3] {
         qrot(qconj(self.rot), sub(p, self.pos))
     }
     fn to_world(&self, p: [f32; 3]) -> [f32; 3] {
         add(self.pos, qrot(self.rot, p))
     }
-    /// Local point on the ground (plus `lift`) under local direction `d`.
+    /// Local point on the ground (plus `lift`) under local direction `d` (sphere) or local
+    /// point `d` (flat).
     fn on_ground(&self, d: [f32; 3], lift: f32) -> [f32; 3] {
+        if self.grid.is_flat() {
+            return [d[0], self.grid.ground(d) + lift, d[2]];
+        }
         let u = norm(d).unwrap_or([0.0, 1.0, 0.0]);
         scale(u, self.grid.ground(u) + lift)
     }
@@ -230,7 +301,7 @@ pub struct NavWorld {
 }
 
 impl NavWorld {
-    /// The grid of a surface entity, if built.
+    /// The grid of a surface or area entity, if built.
     pub fn grid(&self, surface: u64) -> Option<&Grid> {
         self.surfaces.get(&surface).map(|s| &s.grid)
     }
@@ -244,6 +315,7 @@ impl Module for NavModule {
     fn register(&self, r: &mut Registry) {
         r.register_resource::<NavSettings>();
         r.register_component::<NavSurface>();
+        r.register_component::<NavArea>();
         r.register_component::<NavObstacle>();
         r.register_component::<NavAgent>();
         r.register_component::<NavAgentState>();
@@ -251,13 +323,17 @@ impl Module for NavModule {
 
     fn add_systems(&self, schedule: &mut Schedule) {
         schedule.add_systems(nav_tick.in_set(Stage::Logic));
+        schedule.add_systems(nav_bake.in_set(Stage::Effects));
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
         world.remove_resource::<NavWorld>();
         let any = world
             .try_query::<&NavSurface>()
-            .is_some_and(|mut q| q.iter(world).next().is_some());
+            .is_some_and(|mut q| q.iter(world).next().is_some())
+            || world
+                .try_query::<&NavArea>()
+                .is_some_and(|mut q| q.iter(world).next().is_some());
         if !any {
             return Ok(());
         }
@@ -307,6 +383,11 @@ impl Module for NavModule {
                 surf.grid.base = s.base;
                 surf.grid.height = s.height;
                 surf.grid.blocks.fill(0);
+                surf.pending = false;
+                if !surf.ledge.is_empty() {
+                    surf.ledge.fill(false);
+                    update_ledges(surf, None);
+                }
             }
         }
         // A snapshot is taken between ticks, when nothing is marked changed.
@@ -326,36 +407,82 @@ impl Module for NavModule {
 /// Builds grids for new surfaces (probing the ground), drops removed ones, and follows
 /// moving ones.
 fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
-    let mut found: Vec<(u64, NavSurface, Transform)> = world
+    let mut found: Vec<(u64, Kind, Transform)> = world
         .query::<(&SceneId, &NavSurface, Option<&Transform>)>()
         .iter(world)
-        .map(|(id, s, t)| (id.0, *s, t.copied().unwrap_or_default()))
+        .map(|(id, s, t)| (id.0, Kind::Round(*s), t.copied().unwrap_or_default()))
         .collect();
+    let two_d = world.get_resource::<BoxCaster>().is_some_and(|b| b.two_d);
+    let mut areas: Vec<(u64, Kind, Transform)> = world
+        .query::<(&SceneId, &NavArea, Option<&Transform>)>()
+        .iter(world)
+        .map(|(id, a, t)| {
+            (
+                id.0,
+                Kind::Flat { area: *a, two_d },
+                t.copied().unwrap_or_default(),
+            )
+        })
+        .collect();
+    if !areas.is_empty() {
+        // An entity with both is a round surface.
+        let round: BTreeSet<u64> = found.iter().map(|f| f.0).collect();
+        areas.retain(|a| !round.contains(&a.0));
+        found.append(&mut areas);
+    }
     found.sort_by_key(|f| f.0);
     let ids: BTreeSet<u64> = found.iter().map(|f| f.0).collect();
     nav.surfaces.retain(|id, _| ids.contains(id));
-    for (id, spec, t) in found {
+    for (id, kind, t) in found {
         let pos = [t.translation.x, t.translation.y, t.translation.z];
-        let rot = qnorm([t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w]);
+        let own_rot = qnorm([t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w]);
+        let rot = match kind {
+            Kind::Flat { two_d: true, .. } => qmul(own_rot, QUARTER_X),
+            _ => own_rot,
+        };
         if let Some(s) = nav.surfaces.get_mut(&id)
-            && s.spec == spec
+            && s.kind == kind
         {
             s.pos = pos;
             s.rot = rot;
+            s.own_rot = own_rot;
             continue;
         }
+        let grid = match kind {
+            Kind::Round(spec) => Grid::new(spec.resolution, spec.radius),
+            Kind::Flat { area, two_d } => {
+                let depth = if two_d { area.size.y } else { area.size.z };
+                let cells = |m: f32| (m / area.cell.max(1e-3)).ceil().max(1.0) as u32;
+                Grid::flat(cells(area.size.x), cells(depth), area.cell, area.step_height)
+            }
+        };
+        let ledge = match kind {
+            Kind::Flat { two_d: false, .. } => vec![false; grid.cells()],
+            _ => Vec::new(),
+        };
         let mut s = Surface {
-            grid: Grid::new(spec.resolution, spec.radius),
-            spec,
+            grid,
+            kind,
             pos,
             rot,
+            own_rot,
             dirty: true,
+            ledge,
+            pending: false,
         };
-        if spec.probe > 0.0 {
-            let all: Vec<u32> = (0..s.grid.cells() as u32).collect();
-            probe_cells(world, &mut s, &all);
-        } else if spec.sea_level > spec.radius {
-            s.grid.base.fill(0);
+        match kind {
+            Kind::Round(spec) if spec.probe > 0.0 => {
+                let all: Vec<u32> = (0..s.grid.cells() as u32).collect();
+                probe_cells(world, &mut s, &all);
+            }
+            Kind::Round(spec) if spec.sea_level > spec.radius => s.grid.base.fill(0),
+            Kind::Round(_) => {}
+            Kind::Flat { .. } if world.contains_resource::<BoxCaster>() => s.pending = true,
+            Kind::Flat { .. } => {
+                let all: Vec<u32> = (0..s.grid.cells() as u32).collect();
+                probe_flat(world, &mut s, &all);
+                update_ledges(&mut s, None);
+            }
         }
         // Obstacles of a rebuilt surface are stamped again.
         nav.obstacles.retain(|_, o| o.surface != id);
@@ -363,11 +490,15 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
     }
 }
 
-/// Probes the ground of `cells` with the physics ray cast (in parallel, results in order).
+/// Probes the ground of a round surface's `cells` with the physics ray cast (in parallel,
+/// results in order). Flat areas go to [`probe_flat`].
 fn probe_cells(world: &World, s: &mut Surface, cells: &[u32]) {
+    let Kind::Round(spec) = s.kind else {
+        probe_flat(world, s, cells);
+        return;
+    };
     let caster = world.get_resource::<RayCaster>().map(|r| r.0);
     let jobs = world.get_resource::<Jobs>().cloned().unwrap_or_default();
-    let spec = s.spec;
     let grid = &s.grid;
     let (pos, rot) = (s.pos, s.rot);
     let results: Vec<Vec<(f32, u8)>> = jobs.map_chunks_heavy(cells.len(), 512, |range| {
@@ -408,26 +539,171 @@ fn probe_cells(world: &World, s: &mut Surface, cells: &[u32]) {
     s.dirty = true;
 }
 
-/// Weight of ground at `height` whose normal makes cosine `cos` with up (no trigonometry:
-/// grade² = (1 - cos²) / cos²).
+/// Weight of ground at `height` whose normal makes cosine `cos` with up.
 fn walk_weight(spec: NavSurface, height: f32, cos: f32) -> u8 {
     if spec.sea_level > 0.0 && height < spec.sea_level {
         return 0;
     }
+    grade_weight(spec.max_grade, cos)
+}
+
+/// 1 when ground whose normal makes cosine `cos` with up is no steeper than `max_grade`, else
+/// 0 (no trigonometry: grade² = (1 - cos²) / cos²).
+fn grade_weight(max_grade: f32, cos: f32) -> u8 {
     if cos <= 0.0 {
         return 0;
     }
-    let g2 = spec.max_grade * spec.max_grade;
+    let g2 = max_grade * max_grade;
     if 1.0 - cos * cos > g2 * cos * cos { 0 } else { 1 }
 }
 
-/// Probes the ground again around a world point (after terrain changed): cells within
-/// `radius` metres. Agents whose routes cross those cells plan again.
+/// Probes a flat area's `cells` with the physics box cast (in parallel, results in order).
+/// 3D: a thin box of the cell's footprint falls from the top of the area; the first collider
+/// it meets is the ground (none: ground at height 0; touching at the top: blocked). 2D: a box
+/// of the cell grown by the clearance; any collider touching it blocks the cell. Without
+/// physics every cell is open at height 0.
+fn probe_flat(world: &World, s: &mut Surface, cells: &[u32]) {
+    let Kind::Flat { area, two_d } = s.kind else {
+        return;
+    };
+    s.dirty = true;
+    let Some(caster) = world.get_resource::<BoxCaster>().copied() else {
+        for &c in cells {
+            s.grid.height[c as usize] = 0.0;
+            s.grid.base[c as usize] = 1;
+        }
+        return;
+    };
+    let jobs = world.get_resource::<Jobs>().cloned().unwrap_or_default();
+    let grid = &s.grid;
+    let cell = grid.min_step;
+    let (pos, rot, own_rot) = (s.pos, s.rot, s.own_rot);
+    let filter = RayFilter {
+        exclude: None,
+        skip_sensors: true,
+    };
+    let top = area.size.y * 0.5;
+    let hy = (cell * 0.05).min(0.05);
+    let up = qrot(rot, [0.0, 1.0, 0.0]);
+    let results: Vec<Vec<(f32, u8)>> = jobs.map_chunks_heavy(cells.len(), 256, |range| {
+        cells[range]
+            .iter()
+            .map(|&c| {
+                let p = grid.centre[c as usize];
+                if two_d {
+                    let half = cell * 0.49 + area.clearance;
+                    let at = add(pos, qrot(rot, p));
+                    let hit = (caster.cast)(world, at, own_rot, [half, half, 1.0], [0.0; 3], 0.0, filter);
+                    return (0.0, if hit.is_some() { 0 } else { 1 });
+                }
+                let start = add(pos, qrot(rot, [p[0], top - hy, p[2]]));
+                let half = [cell * 0.49, hy, cell * 0.49];
+                let reach = (area.size.y - 2.0 * hy).max(0.0);
+                match (caster.cast)(world, start, rot, half, scale(up, -1.0), reach, filter) {
+                    None => (0.0, 1),
+                    Some(h) if h.distance <= 0.0 => (top, 0),
+                    Some(h) => (
+                        top - 2.0 * hy - h.distance,
+                        grade_weight(area.max_grade, dot(h.normal, up)),
+                    ),
+                }
+            })
+            .collect()
+    });
+    for (&c, (h, w)) in cells.iter().zip(results.into_iter().flatten()) {
+        s.grid.height[c as usize] = h;
+        s.grid.base[c as usize] = w;
+    }
+}
+
+/// Probes flat areas built this tick, after the physics step (Stage::Effects): only then do
+/// physics queries see the scene's colliders.
+fn nav_bake(world: &mut World) {
+    let Some(mut nav) = world.remove_resource::<NavWorld>() else {
+        return;
+    };
+    for s in nav.surfaces.values_mut().filter(|s| s.pending) {
+        let all: Vec<u32> = (0..s.grid.cells() as u32).collect();
+        probe_flat(world, s, &all);
+        update_ledges(s, None);
+        s.pending = false;
+    }
+    world.insert_resource(nav);
+}
+
+/// Flat 3D areas: blocks the cells within the clearance of a step higher than `step_height`
+/// (walls, ledges, both sides), in a cell rectangle (`None`: all). Changes go into
+/// `grid.blocks` as one stamp per cell, so obstacles keep their own counts.
+fn update_ledges(s: &mut Surface, rect: Option<[u32; 4]>) {
+    let Kind::Flat { area, two_d: false } = s.kind else {
+        return;
+    };
+    let grid::Shape::Flat { w, h, cell, step, .. } = s.grid.shape else {
+        return;
+    };
+    let [i0, j0, i1, j1] = rect.unwrap_or([0, 0, w - 1, h - 1]);
+    let k = (area.clearance / cell).ceil().max(0.0) as i64;
+    let r2 = area.clearance * area.clearance;
+    let g = &s.grid;
+    let is_ledge = |c: u32| {
+        let hc = g.height[c as usize];
+        g.nbr[c as usize]
+            .iter()
+            .any(|&o| o != grid::NONE && (g.height[o as usize] - hc).abs() > step)
+    };
+    let mut changes: Vec<(u32, bool)> = Vec::new();
+    for j in j0..=j1.min(h - 1) {
+        for i in i0..=i1.min(w - 1) {
+            let mut near = false;
+            'scan: for dj in -k..=k {
+                for di in -k..=k {
+                    let (ni, nj) = (i as i64 + di, j as i64 + dj);
+                    if ni < 0 || nj < 0 || ni >= w as i64 || nj >= h as i64 {
+                        continue;
+                    }
+                    let d2 = ((di * di + dj * dj) as f32) * cell * cell;
+                    if (di != 0 || dj != 0) && d2 > r2 {
+                        continue;
+                    }
+                    if is_ledge(nj as u32 * w + ni as u32) {
+                        near = true;
+                        break 'scan;
+                    }
+                }
+            }
+            let c = j * w + i;
+            if near != s.ledge[c as usize] {
+                changes.push((c, near));
+            }
+        }
+    }
+    for (c, near) in changes {
+        let b = &mut s.grid.blocks[c as usize];
+        *b = if near {
+            b.saturating_add(1)
+        } else {
+            b.saturating_sub(1)
+        };
+        s.ledge[c as usize] = near;
+        s.dirty = true;
+    }
+}
+
+/// Probes the ground again around a world point (after terrain or colliders changed):
+/// cells within `radius` metres on a round surface; on a flat area every cell of the tiles
+/// (16 × 16 cells) within `radius` plus the clearance, and the step-clearance ring round them.
+/// Nothing outside changes. Agents whose routes cross changed cells plan again.
 pub fn rebake(world: &mut World, surface: u64, centre: [f32; 3], radius: f32) -> Result<()> {
     let Some(mut nav) = world.remove_resource::<NavWorld>() else {
         return Err(no_surface(surface));
     };
     let out = match nav.surfaces.get_mut(&surface) {
+        // Baked in full after this tick's physics step.
+        Some(s) if s.pending => Ok(()),
+        Some(s) if s.grid.is_flat() => {
+            rebake_flat(world, s, s.to_local(centre), radius);
+            Ok(())
+        }
         Some(s) => {
             let cells = s.grid.cells_within(s.to_local(centre), radius);
             probe_cells(world, s, &cells);
@@ -439,9 +715,37 @@ pub fn rebake(world: &mut World, surface: u64, centre: [f32; 3], radius: f32) ->
     out
 }
 
+/// The tiles of a flat area within `radius` (plus clearance and a cell) of local point `p`:
+/// probed again, then steps re-checked one clearance further out.
+fn rebake_flat(world: &World, s: &mut Surface, p: [f32; 3], radius: f32) {
+    let grid::Shape::Flat { w, h, cell, .. } = s.grid.shape else {
+        return;
+    };
+    let r = radius.max(0.0) + s.clearance() + cell;
+    let at = |x: f32, z: f32| {
+        let c = s.grid.cell_of([x, 0.0, z]);
+        (c % w, c / w)
+    };
+    let (i0, j0) = at(p[0] - r, p[2] - r);
+    let (i1, j1) = at(p[0] + r, p[2] + r);
+    let t = grid::TILE;
+    let (i0, j0) = (i0 / t * t, j0 / t * t);
+    let (i1, j1) = (((i1 / t + 1) * t).min(w) - 1, ((j1 / t + 1) * t).min(h) - 1);
+    let cells: Vec<u32> = (j0..=j1)
+        .flat_map(|j| (i0..=i1).map(move |i| j * w + i))
+        .collect();
+    probe_flat(world, s, &cells);
+    let k = (s.clearance() / cell).ceil() as u32 + 1;
+    update_ledges(
+        s,
+        Some([i0.saturating_sub(k), j0.saturating_sub(k), i1 + k, j1 + k]),
+    );
+}
+
 /// Sets every cell from a game's own terrain function, given the cell's local unit
-/// direction: `(ground distance from centre, weight)` with weight 0 = blocked, 1 = normal,
-/// up to 255 = dearer (paths avoid it). For terrain that is a function, not colliders.
+/// direction (round surface) or local centre at height 0 (flat area): `(ground distance from
+/// centre or local height, weight)` with weight 0 = blocked, 1 = normal, up to 255 = dearer
+/// (paths avoid it). For terrain that is a function, not colliders.
 pub fn bake_with(world: &mut World, surface: u64, f: impl Fn([f32; 3]) -> (f32, u8) + Sync) -> Result<()> {
     let Some(mut nav) = world.remove_resource::<NavWorld>() else {
         return Err(no_surface(surface));
@@ -457,6 +761,7 @@ pub fn bake_with(world: &mut World, surface: u64, f: impl Fn([f32; 3]) -> (f32, 
                 s.grid.base[c] = w;
             }
             s.dirty = true;
+            update_ledges(s, None);
             Ok(())
         }
         None => Err(no_surface(surface)),
@@ -469,7 +774,7 @@ pub fn bake_with(world: &mut World, surface: u64, f: impl Fn([f32; 3]) -> (f32, 
 /// ground), and whether it reaches `to`. For tools and scripts; agents plan by themselves.
 pub fn find_path(world: &World, surface: u64, from: [f32; 3], to: [f32; 3]) -> Option<(Vec<[f32; 3]>, bool)> {
     let nav = world.get_resource::<NavWorld>()?;
-    let s = nav.surfaces.get(&surface)?;
+    let s = nav.surfaces.get(&surface).filter(|s| !s.pending)?;
     let settings = world.get_resource::<NavSettings>().copied().unwrap_or_default();
     let a = s.grid.cell_of(s.to_local(from));
     let goal_local = s.to_local(to);
@@ -489,10 +794,13 @@ pub fn find_path(world: &World, surface: u64, from: [f32; 3], to: [f32; 3]) -> O
 }
 
 fn no_surface(id: u64) -> Errors {
-    Diagnostic::error(codes::NO_SURFACE, format!("entity {id} has no built NavSurface"))
-        .entity(id)
-        .fix("add a NavSurface component to the world's entity")
-        .into()
+    Diagnostic::error(
+        codes::NO_SURFACE,
+        format!("entity {id} has no built NavSurface or NavArea"),
+    )
+    .entity(id)
+    .fix("add a NavSurface (round world) or NavArea (flat or 2D) component to the entity")
+    .into()
 }
 
 /// Updates obstacle stamps; returns nothing, marks surfaces dirty.
@@ -538,7 +846,7 @@ fn sync_obstacles(world: &mut World, nav: &mut NavWorld) {
         let Some(s) = nav.surfaces.get_mut(&ob.surface.0) else {
             continue;
         };
-        let cells = s.grid.cells_within(s.to_local(p), ob.radius + s.spec.clearance);
+        let cells = s.grid.cells_within(s.to_local(p), ob.radius + s.clearance());
         for &c in &cells {
             s.grid.blocks[c as usize] = s.grid.blocks[c as usize].saturating_add(1);
         }
@@ -668,7 +976,7 @@ fn nav_tick(world: &mut World) {
         } = &mut nav;
         for (i, a) in agents.iter().enumerate() {
             let rt = &mut rts[i];
-            let Some(s) = surfaces.get(&a.agent.surface.0) else {
+            let Some(s) = surfaces.get(&a.agent.surface.0).filter(|s| !s.pending) else {
                 continue;
             };
             if !a.agent.active {
@@ -825,15 +1133,20 @@ fn nav_tick(world: &mut World) {
     let bodies: Vec<steer::Body> = agents
         .iter()
         .map(|a| match nav.surfaces.get(&a.agent.surface.0) {
-            Some(s) => steer::Body {
-                pos: s.to_local(a.pos),
-                vel: qrot(qconj(s.rot), a.vel),
-                radius: a.agent.radius,
-                surface: a.agent.surface.0,
-            },
+            Some(s) => {
+                let pos = s.to_local(a.pos);
+                steer::Body {
+                    pos,
+                    vel: qrot(qconj(s.rot), a.vel),
+                    up: s.grid.up(pos),
+                    radius: a.agent.radius,
+                    surface: a.agent.surface.0,
+                }
+            }
             None => steer::Body {
                 pos: a.pos,
                 vel: [0.0; 3],
+                up: [0.0, 1.0, 0.0],
                 radius: a.agent.radius,
                 surface: u64::MAX,
             },
@@ -863,6 +1176,11 @@ fn nav_tick(world: &mut World) {
             r.map(|i| {
                 let a = &agents[i];
                 match surfaces.get(&a.agent.surface.0) {
+                    Some(s) if s.pending => Moved {
+                        vel: [0.0; 3],
+                        place: None,
+                        blocked: None,
+                    },
                     Some(s) if a.agent.active && wants[i].target.is_some() => {
                         let v = steer::velocity(i, bodies, wants, &buckets, &params);
                         move_agent(s, a, bodies[i].pos, v, dt)
@@ -961,6 +1279,10 @@ fn aim(a: &AgentIn, rt: &AgentRt, s: Option<&Surface>) -> Aim {
     let Some(s) = s else {
         return out;
     };
+    if s.pending {
+        out.status = NavStatus::Waiting;
+        return out;
+    }
     out.status = if !a.agent.active {
         NavStatus::Idle
     } else if rt.queued {
@@ -982,12 +1304,12 @@ fn aim(a: &AgentIn, rt: &AgentRt, s: Option<&Surface>) -> Aim {
         return out;
     }
     let pos = s.to_local(a.pos);
-    let up = norm(pos).unwrap_or([0.0, 1.0, 0.0]);
+    let up = s.grid.up(pos);
     let flat = |point: [f32; 3]| {
         let gap = sub(point, pos);
         len(sub(gap, scale(up, dot(gap, up))))
     };
-    let reach = a.agent.radius.max(s.grid.min_step * s.spec.radius * 0.5);
+    let reach = a.agent.radius.max(s.grid.min_step * s.grid.radius * 0.5);
     if let Some(c) = out.recentre {
         let point = s.on_ground(s.grid.centre[c as usize], a.agent.height);
         if flat(point) <= reach * 0.3 {
@@ -1020,7 +1342,15 @@ fn aim(a: &AgentIn, rt: &AgentRt, s: Option<&Surface>) -> Aim {
             }
             return out;
         }
-        if d <= reach {
+        // A corner within reach counts as passed. On a flat grid, whose cells can be smaller
+        // than an agent, only when the corner after it is in sight from here (cutting it
+        // would clip a blocked cell) or the agent is on it (from there smoothing saw it).
+        if d <= reach
+            && (!s.grid.is_flat()
+                || d <= reach * 0.3
+                || s.grid
+                    .line_open_dirs(pos, s.grid.centre[rt.route[n + 1] as usize]))
+        {
             out.next += 1;
             continue;
         }
@@ -1044,12 +1374,17 @@ fn move_agent(s: &Surface, a: &AgentIn, pos: [f32; 3], mut v: [f32; 3], dt: f32)
         let c = s.grid.cell_of(p);
         (c != here && s.grid.weight(c) == 0).then_some(c)
     };
-    let mut np = add(pos, scale(v, dt));
+    let mut np = s.grid.clamp(add(pos, scale(v, dt)));
     let mut stopped = None;
     if let Some(c) = blocked(np) {
         // Slide along the blocked cell: drop the part of the velocity into it.
-        let up = norm(pos).unwrap_or([0.0, 1.0, 0.0]);
-        let into = sub(scale(s.grid.centre[c as usize], len(pos)), pos);
+        let up = s.grid.up(pos);
+        let toward = if s.grid.is_flat() {
+            s.grid.centre[c as usize]
+        } else {
+            scale(s.grid.centre[c as usize], len(pos))
+        };
+        let into = sub(toward, pos);
         let into = sub(into, scale(up, dot(into, up)));
         if let Some(n) = norm(into) {
             let k = dot(v, n);
@@ -1057,15 +1392,25 @@ fn move_agent(s: &Surface, a: &AgentIn, pos: [f32; 3], mut v: [f32; 3], dt: f32)
                 v = sub(v, scale(n, k));
             }
         }
-        np = add(pos, scale(v, dt));
+        np = s.grid.clamp(add(pos, scale(v, dt)));
         if blocked(np).is_some() {
             np = pos;
             v = [0.0; 3];
             stopped = Some(here);
         }
     }
+    if s.two_d() {
+        // 2D agents keep their own z (draw order, exactly) and rotation.
+        let mut at = s.to_world([np[0], pos[1], np[2]]);
+        at[2] = a.pos[2];
+        return Moved {
+            vel: qrot(s.rot, v),
+            place: Some((at, None)),
+            blocked: stopped,
+        };
+    }
     let np = s.on_ground(np, a.agent.height);
-    let up = norm(np).unwrap_or([0.0, 1.0, 0.0]);
+    let up = s.grid.up(np);
     let rot = if len(v) > 1e-3 {
         basis(up, v).map(|q| qmul(s.rot, q))
     } else {
