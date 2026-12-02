@@ -25,6 +25,8 @@ pub struct FrameData {
     pub ambient: Vec3,
     /// UI elements, sorted by layer then entity id (drawn last, in screen pixels).
     pub ui: Vec<UiDraw>,
+    /// How screen UI scales with the target size (decision 0322); `None` draws in target pixels.
+    pub ui_scale: Option<marionette_core::ui::ScreenUiScale>,
     /// Copies drawn from modules' arrays (see `BulkDrawHooks`), in hook order.
     pub bulk: Vec<marionette_core::spatial::BulkDraw>,
     /// World-space quads from modules (see `QuadDrawHooks`), in hook order.
@@ -488,6 +490,9 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
     ), bevy_ecs::query::Without<UiOnCanvas>>()
     {
         let cutoff = world.get_resource::<marionette_core::ui::ScreenUiCutoff>();
+        frame.ui_scale = world
+            .get_resource::<marionette_core::ui::ScreenUiScale>()
+            .copied();
         for (id, node, r, t, i, clip) in q.iter(world) {
             if !marionette_core::ui::ScreenUiCutoff::shows(cutoff, node.layer) {
                 continue;

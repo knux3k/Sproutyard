@@ -92,6 +92,12 @@ impl UiClip {
         };
         layout(&node, w, h)
     }
+
+    /// [`UiClip::rect`] on a `w` x `h` window drawn `k` window pixels per layout pixel.
+    pub fn rect_scaled(&self, w: f32, h: f32, k: f32) -> (f32, f32, f32, f32) {
+        let (x, y, cw, ch) = self.rect(w / k, h / k);
+        (x * k, y * k, cw * k, ch * k)
+    }
 }
 
 /// Cuts the quad `x0..x1` by `y0..y1` (y down) with texture corners `uv0`, `uv1` down to the
@@ -160,6 +166,67 @@ impl ScreenUiCutoff {
     }
 }
 
+/// How [`ScreenUiScale`] turns the window size into a scale factor (Unity's CanvasScaler
+/// "Scale With Screen Size" match modes).
+#[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum UiScaleMode {
+    /// Blend the width ratio and the height ratio by `match_height` (0 follows the width,
+    /// 1 the height), averaged on a log scale.
+    #[default]
+    MatchWidthOrHeight,
+    /// The smaller ratio: the whole reference area always fits on screen and the screen shows
+    /// more room along the longer side.
+    Expand,
+    /// The larger ratio: the reference area always covers the screen and is cut along one side.
+    Shrink,
+}
+
+/// Scales screen UI with the window (decision 0322). Without it, a node's offset and size are
+/// window pixels. With it, they are pixels of a reference screen of size `reference`: every
+/// screen node, clip and text size is multiplied by [`ScreenUiScale::factor`], and anchors
+/// measure from the edges of the scaled screen, so a layout made for one window size keeps its
+/// proportions at any size. Mouse clicks are mapped the same way. Nodes on world canvases are
+/// not affected, and headless runs ignore it, so it never changes what a tick computes.
+#[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct ScreenUiScale {
+    /// The screen size, in pixels, the layout was made for.
+    pub reference: Vec2,
+    pub mode: UiScaleMode,
+    /// Used by `MatchWidthOrHeight`: 0 follows the width, 1 the height, in between blends.
+    pub match_height: f32,
+}
+
+impl ScreenUiScale {
+    /// Window pixels per layout pixel on a `w` x `h` screen; 1 without the resource or with a
+    /// reference or screen that has no area.
+    pub fn factor(scale: Option<&Self>, w: f32, h: f32) -> f32 {
+        let Some(s) = scale else {
+            return 1.0;
+        };
+        if !(s.reference.x > 0.0 && s.reference.y > 0.0 && w > 0.0 && h > 0.0) {
+            return 1.0;
+        }
+        let (rx, ry) = (w / s.reference.x, h / s.reference.y);
+        let k = match s.mode {
+            UiScaleMode::MatchWidthOrHeight => {
+                let m = s.match_height.clamp(0.0, 1.0);
+                (rx.log2() * (1.0 - m) + ry.log2() * m).exp2()
+            }
+            UiScaleMode::Expand => rx.min(ry),
+            UiScaleMode::Shrink => rx.max(ry),
+        };
+        if k.is_finite() && k > 0.0 { k } else { 1.0 }
+    }
+}
+
+/// Screen rectangle of `node` on a `w` x `h` window when the UI is drawn `k` window pixels per
+/// layout pixel ([`ScreenUiScale::factor`]): laid out on the `w / k` x `h / k` screen, then
+/// scaled up.
+pub fn layout_scaled(node: &UiNode, w: f32, h: f32, k: f32) -> (f32, f32, f32, f32) {
+    let (x, y, nw, nh) = layout(node, w / k, h / k);
+    (x * k, y * k, nw * k, nh * k)
+}
+
 /// Whether screen point (`x`, `y`) is on `node`, and inside `clip` when it has one.
 pub fn hit(node: &UiNode, clip: Option<&UiClip>, x: f32, y: f32, w: f32, h: f32) -> bool {
     let inside = |(bx, by, bw, bh): (f32, f32, f32, f32)| x >= bx && x < bx + bw && y >= by && y < by + bh;
@@ -199,6 +266,53 @@ mod tests {
         assert_eq!(inside, ([20.0, 10.0, 30.0, 20.0], [0.2, 0.2], [0.4, 0.4]));
         // Wholly outside: gone.
         assert!(clip_quad([200.0, 0.0, 220.0, 20.0], [0.0, 0.0], [1.0, 1.0], c).is_none());
+    }
+
+    #[test]
+    fn the_ui_scale_follows_unity_match_modes() {
+        let s = |mode, match_height| ScreenUiScale {
+            reference: Vec2 { x: 1000.0, y: 500.0 },
+            mode,
+            match_height,
+        };
+        let f = |sc: ScreenUiScale, w, h| ScreenUiScale::factor(Some(&sc), w, h);
+        assert_eq!(ScreenUiScale::factor(None, 2000.0, 2000.0), 1.0);
+        // Width ratio 2, height ratio 4.
+        assert_eq!(f(s(UiScaleMode::MatchWidthOrHeight, 0.0), 2000.0, 2000.0), 2.0);
+        assert_eq!(f(s(UiScaleMode::MatchWidthOrHeight, 1.0), 2000.0, 2000.0), 4.0);
+        // Halfway on a log scale: the geometric mean.
+        let mid = f(s(UiScaleMode::MatchWidthOrHeight, 0.5), 2000.0, 2000.0);
+        assert!((mid - 8f32.sqrt()).abs() < 1e-5, "{mid}");
+        assert_eq!(f(s(UiScaleMode::Expand, 0.0), 2000.0, 2000.0), 2.0);
+        assert_eq!(f(s(UiScaleMode::Shrink, 0.0), 2000.0, 2000.0), 4.0);
+        // No area: unscaled.
+        assert_eq!(f(s(UiScaleMode::Expand, 0.0), 0.0, 600.0), 1.0);
+        let bad = ScreenUiScale {
+            reference: Vec2 { x: 0.0, y: 500.0 },
+            ..s(UiScaleMode::Expand, 0.0)
+        };
+        assert_eq!(f(bad, 800.0, 600.0), 1.0);
+    }
+
+    #[test]
+    fn a_scaled_layout_keeps_its_place_and_proportions() {
+        // A node made for 800 x 600, bottom-right with a 10 px margin, on a window twice as big.
+        let node = UiNode {
+            anchor: Anchor::BottomRight,
+            offset: Vec2 { x: -10.0, y: -10.0 },
+            size: Vec2 { x: 100.0, y: 50.0 },
+            layer: 0,
+        };
+        assert_eq!(
+            layout_scaled(&node, 800.0, 600.0, 1.0),
+            layout(&node, 800.0, 600.0)
+        );
+        assert_eq!(
+            layout_scaled(&node, 1600.0, 1200.0, 2.0),
+            (1380.0, 1080.0, 200.0, 100.0)
+        );
+        let c = clip(10.0, 20.0, 30.0, 40.0);
+        assert_eq!(c.rect_scaled(1600.0, 1200.0, 2.0), (20.0, 40.0, 60.0, 80.0));
     }
 
     #[test]
