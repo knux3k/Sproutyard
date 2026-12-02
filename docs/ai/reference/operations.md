@@ -21,6 +21,10 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `component_remove` | yes | Remove one component from an entity. |
 | `resource_set` | yes | Add or replace one scene resource (e.g. `PhysicsSettings`, `InputConfig`, `AmbientLight`, `FixedStep`). |
 | `resource_remove` | yes | Remove one scene resource. |
+| `blockout_add` | yes | Add a box, ramp, stairs, cylinder or wall to a scene in one call, with Transform, Model, Material and a fixed Collider, sized in metres. `position` is the middle of the bottom face, `size` is [width x, height y, depth z]. A ramp rises toward +Z (turn it with `yaw_degrees`); stairs are solid steps; a wall may run to a point `to` [x, z]. `dry_run` checks and reports without changing anything. |
+| `entity_array` | yes | Copy an entity along a line (`Line`: offset, count), over a grid (`Grid`: counts, spacing; the source is cell 0,0,0) or around a circle in the XZ plane (`Circle`: centre, radius, count). Copies get the next free ids and the name `<name>_<n>`. `dry_run` reports only. |
+| `entity_align` | yes | Place entities: `Ground` drops each straight down onto the nearest fixed collider below its bottom, `Grid` snaps positions to a cell size (0 leaves an axis alone), `Spread` puts them evenly on the line from one point to another, in the order given. `dry_run` reports only. |
+| `scene_measure` | no | Measure scene data without running it: `Entity` bounds, `Scene` bounds, `Distance` between two entities (centres and the gap between their boxes), or `Near` a point (entities whose box is within a radius, nearest first, paged). Boxes are axis-aligned and come from the Collider or the built-in Model; other entities count as points. |
 | `session_start` | yes | Load a scene into a live headless world (optionally pre-stepped). Returns the session id. |
 | `session_step` | yes | Advance a live session by `ticks` fixed ticks. Returns the state hash. |
 | `session_stop` | yes | Discard a live session. |
@@ -72,8 +76,8 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `anim_overlay` | yes | Play a clip on a named overlay over the base pose: limited to `mask` bones (with their children), replacing them or `additive`, at strength `weight` (fading over `fade`). E.g. a wave on the upper body while walking. `stop: true` fades it out. |
 | `anim_pose` | no | World position and rotation of an animated entity's nodes (bones) after `ticks` (scene) or now (session). `nodes` limits the list. |
 | `audio_music` | yes | Steer an entity's layered Music: set `intensity` (layers whose `at` is at most it fade in), `playing`, `volume` or `fade` seconds. Target: `scene` or `session`. |
-| `audio_mix` | no | What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is behind; per Music layer its level and gain. Sorted loudest first, paged by `limit`. |
-| `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level) and a hash; optionally write a WAV. |
+| `audio_mix` | no | What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is behind; per Music layer its level and gain; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. |
+| `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, and a hash; optionally a WAV. |
 | `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners, length, and whether it reaches `to`. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
@@ -459,6 +463,121 @@ Output:
 | `replaced` | boolean | yes | True when the resource existed before the edit. |
 | `resource` | string | yes |  |
 | `target` | string | yes | The scene file or session that was changed. |
+
+## `blockout_add`
+
+Add a box, ramp, stairs, cylinder or wall to a scene in one call, with Transform, Model, Material and a fixed Collider, sized in metres. `position` is the middle of the bottom face, `size` is [width x, height y, depth z]. A ramp rises toward +Z (turn it with `yaw_degrees`); stairs are solid steps; a wall may run to a point `to` [x, z]. `dry_run` checks and reports without changing anything.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `color` | array \| null |  | Linear red, green, blue 0..1; default a mid grey. |
+| `dry_run` | boolean |  | Check and report without changing anything. |
+| `kind` | BlockKind | yes |  |
+| `name` | string \| null |  | Name; the default is the kind. Stairs add `_<n>` to each step. |
+| `position` | array of number | yes | Middle of the bottom face, metres. |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+| `size` | array of number | yes | Width (x), height (y) and depth (z) in metres. Ramp: depth is the run, height the rise. Cylinder: x is the diameter and z is ignored. Wall: x is the length (ignored with `to`), z the thickness. |
+| `steps` | integer \| null |  | Stairs: number of steps (1 to 64); default one per 0.2 m of height. |
+| `thickness` | number \| null |  | Ramp: thickness of the slab in metres; default 0.2. |
+| `to` | array \| null |  | Wall: end point [x, z]; the wall runs from `position` to there. |
+| `yaw_degrees` | number |  | Turn about +Y in degrees (counter-clockwise seen from above). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bounds` | Bounds | yes | The box around what was created. |
+| `count` | integer | yes | Entities created. |
+| `dry_run` | boolean | yes | True when nothing was changed. |
+| `first_id` | integer | yes |  |
+| `last_id` | integer | yes |  |
+| `target` | string | yes | The scene file or session, as in every edit. |
+
+## `entity_array`
+
+Copy an entity along a line (`Line`: offset, count), over a grid (`Grid`: counts, spacing; the source is cell 0,0,0) or around a circle in the XZ plane (`Circle`: centre, radius, count). Copies get the next free ids and the name `<name>_<n>`. `dry_run` reports only.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `dry_run` | boolean |  |  |
+| `id` | integer | yes | The entity to copy. It stays where it is. |
+| `pattern` | ArrayPattern | yes |  |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bounds` | Bounds | yes | The box around what was created. |
+| `count` | integer | yes | Entities created. |
+| `dry_run` | boolean | yes | True when nothing was changed. |
+| `first_id` | integer | yes |  |
+| `last_id` | integer | yes |  |
+| `target` | string | yes | The scene file or session, as in every edit. |
+
+## `entity_align`
+
+Place entities: `Ground` drops each straight down onto the nearest fixed collider below its bottom, `Grid` snaps positions to a cell size (0 leaves an axis alone), `Spread` puts them evenly on the line from one point to another, in the order given. `dry_run` reports only.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `dry_run` | boolean |  |  |
+| `ids` | array of integer | yes |  |
+| `mode` | AlignMode | yes |  |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `dry_run` | boolean | yes |  |
+| `first` | array of Moved | yes | The first few moves. |
+| `moved` | integer | yes | Entities moved (or, in a dry run, that would move). |
+| `target` | string | yes |  |
+| `unplaced` | array of integer | yes | Entities `Ground` found nothing under (first 20); they did not move. |
+| `unplaced_total` | integer | yes |  |
+
+## `scene_measure`
+
+Measure scene data without running it: `Entity` bounds, `Scene` bounds, `Distance` between two entities (centres and the gap between their boxes), or `Near` a point (entities whose box is within a radius, nearest first, paged). Boxes are axis-aligned and come from the Collider or the built-in Model; other entities count as points.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `measure` | Measure | yes |  |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bounds` | Bounds \| null |  |  |
+| `centre_distance` | number \| null |  | `Distance`: between the two centres. |
+| `gap` | number \| null |  | `Distance`: shortest distance between the two boxes (0 when they touch or overlap). |
+| `has_size` | boolean \| null |  | `Entity`: false when the entity has no size the engine knows (the box is a point). |
+| `near` | array of NearRow | yes | `Near`. |
+| `next_offset` | integer \| null |  | `Near`: the `offset` for the next page, when there is one. |
+| `sized` | integer \| null |  | `Scene`: entities with a known size. |
+| `total` | integer \| null |  | `Near`: matches in all. |
 
 ## `session_start`
 
@@ -1805,7 +1924,7 @@ Output:
 
 ## `audio_mix`
 
-What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is behind; per Music layer its level and gain. Sorted loudest first, paged by `limit`.
+What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is behind; per Music layer its level and gain; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`.
 
 Mutating: no.
 
@@ -1824,6 +1943,7 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `buses` | array of MixBus | yes | The `AudioMix` buses (empty without one): gain through parents and the duck rule. |
 | `listener` | boolean | yes | False when the world has no AudioListener (sources are then heard at their volume). |
 | `more` | integer | yes | Sources left out by `limit`. |
 | `music` | array of HeardLayer | yes |  |
@@ -1832,7 +1952,7 @@ Output:
 
 ## `audio_render`
 
-Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level) and a hash; optionally write a WAV.
+Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, and a hash; optionally a WAV.
 
 Mutating: no.
 
@@ -1853,6 +1973,7 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `buses` | array of any | yes | Mixer buses at the end: gain, duck now and the most it ducked (with an `AudioMix`). |
 | `from_tick` | integer | yes | Tick the render started after (0 for a scene). |
 | `hash` | string | yes | Hash of the rendered samples: the same scene, seed, ticks and input give the same hash on every platform. |
 | `problems` | array of string | yes | Problems the player met (a missing sound file, too many tracks), at most 20. |
