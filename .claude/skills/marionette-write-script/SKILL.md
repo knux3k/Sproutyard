@@ -48,7 +48,7 @@ lists the `changed` files and the scripts they `reached`.
 - Time is `engine.dt` and `engine.tick`. No wall clock.
 - Pause: set `paused` of the scene's `TimeControl` resource (keep its other fields).
   From the next tick only scripts on `WhilePaused` entities (the menu) run; `scale: 0.5` is
-  half speed. Example: `examples/scripts/time-menu.ts`.
+  half speed. Read `paused` back with `engine.resource("TimeControl")`.
 - Random numbers come from `engine.rand()`. `Math.random` does not exist.
 - Input is actions: `engine.action(name)`, `engine.pressed(name)`, `engine.justPressed(name)`.
 - Timers: `engine.after(seconds, fn, arg)`, `engine.every(...)`, `engine.cancel(...)`; `fn` is
