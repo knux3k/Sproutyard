@@ -116,6 +116,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "prefab-spawning",
+      "description": "A script spawns prefab copies from the scene's PrefabSet and removes whole copies (decision 0346), for the long run.",
+      "kind": "sim",
+      "scene": "examples/prefab-spawner.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "inactive-toggle",
       "description": "Entities switched off and on every few ticks: dynamic bodies, a parent with a light, a scripted child with timers, and sounds (decision 0342).",
       "kind": "sim",

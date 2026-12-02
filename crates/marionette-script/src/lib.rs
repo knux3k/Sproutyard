@@ -38,7 +38,7 @@ pub mod typings;
 pub use cost::FileCost;
 
 use bevy_ecs::prelude::*;
-use bevy_reflect::Reflect;
+use bevy_reflect::{FromReflect, Reflect};
 use marionette_core::actions::ActionState;
 use marionette_core::active::Inactive;
 use marionette_core::builtin::{DEFAULT_DT, FixedStep, SimClock};
@@ -147,13 +147,9 @@ pub struct DestroyAt {
     pub tick: u64,
 }
 
-/// The next scene id for entities that scripts spawn. Added the first time a script spawns
-/// or destroys an entity; ids are never reused, so an id kept in `self.state` can never
-/// point at a newer entity.
-#[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq)]
-pub struct SpawnIds {
-    pub next: u64,
-}
+/// The next scene id for spawned entities: now a core resource shared with prefab spawning
+/// (decision 0346), kept under this path for code that names it here.
+pub use marionette_core::copy::SpawnIds;
 
 /// Most `onDestroy` rounds per tick (an `onDestroy` may destroy more entities). Entities
 /// still marked after this many rounds are handled in the next tick.
@@ -189,7 +185,6 @@ impl Module for ScriptModule {
         r.register_component::<ScriptTimers>();
         r.register_component::<ScriptInbox>();
         r.register_component::<DestroyAt>();
-        r.register_resource::<SpawnIds>();
     }
     fn add_systems(&self, schedule: &mut Schedule) {
         schedule.add_systems(run_scripts.in_set(Stage::Script));
@@ -1253,6 +1248,24 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
     )?;
     let b = Arc::clone(bridge);
     h.set(
+        "spawn_prefab",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>,
+                  file: String,
+                  at: String,
+                  overrides: String,
+                  name: Option<String>,
+                  state: Option<String>|
+                  -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, br| {
+                    spawn_prefab(&ctx, world, br, &file, &at, &overrides, name, state).map(|id| id as f64)
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
         "destroy",
         Function::new(
             ctx.clone(),
@@ -1797,10 +1810,7 @@ const NOT_CLONED: [&str; 5] = [
 /// The next unused scene id; ids are never reused (see [`SpawnIds`]).
 fn next_id(world: &mut World, ids: &BTreeMap<u64, Entity>) -> u64 {
     let max_live = ids.keys().next_back().copied().unwrap_or(0);
-    let next = world.get_resource::<SpawnIds>().map_or(0, |s| s.next);
-    let id = next.max(max_live + 1);
-    world.insert_resource(SpawnIds { next: id + 1 });
-    id
+    marionette_core::copy::take_ids(world, 1, max_live)
 }
 
 /// Spawns a scene entity now, after checking every component value first (nothing is
@@ -1841,6 +1851,68 @@ fn spawn(
         br.names.entry(n).or_insert(id);
     }
     Ok(id)
+}
+
+/// `engine.spawnPrefab`: a copy of a prefab named in the scene's `PrefabSet` (decision 0346).
+/// `at` is a `Transform` or `null`; `overrides` an object of components for the root. Returns
+/// the root's id; the copy's other entities follow it in id order.
+#[allow(clippy::too_many_arguments)]
+fn spawn_prefab(
+    ctx: &Ctx<'_>,
+    world: &mut World,
+    br: &mut Bridge,
+    file: &str,
+    at: &str,
+    overrides: &str,
+    name: Option<String>,
+    state: Option<String>,
+) -> rquickjs::Result<u64> {
+    let bad = |err: String| throw(ctx, format!("script.bad_value: {err}"));
+    let at: serde_json::Value = serde_json::from_str(at).map_err(|e| bad(e.to_string()))?;
+    let at = match at {
+        serde_json::Value::Null => None,
+        v => {
+            let entry = component(ctx, &br.registry, "Transform")?;
+            let boxed = br
+                .registry
+                .from_json(entry, &v)
+                .map_err(|e| bad(format!("`at` is not a Transform: {e}")))?;
+            let t = marionette_core::spatial::Transform::from_reflect(boxed.as_partial_reflect())
+                .ok_or_else(|| bad("`at` is not a Transform".into()))?;
+            Some(t)
+        }
+    };
+    let overrides: serde_json::Value = serde_json::from_str(overrides).map_err(|e| bad(e.to_string()))?;
+    let serde_json::Value::Object(overrides) = overrides else {
+        return Err(bad("spawnPrefab overrides must be an object of components".into()));
+    };
+    let max_live = br.ids.keys().next_back().copied().unwrap_or(0);
+    let req = marionette_core::prefab::SpawnRequest {
+        file,
+        at,
+        overrides: Some(&overrides),
+        name: name.as_deref(),
+    };
+    let placed = marionette_core::prefab::spawn(world, &br.registry, &req, max_live).map_err(|e| {
+        throw(
+            ctx,
+            e.0.first()
+                .map_or_else(String::new, |d| format!("{}: {}", d.code, d.message)),
+        )
+    })?;
+    let Some(&(root, root_entity)) = placed.first() else {
+        return Err(bad(format!("prefab `{file}` has no entities")));
+    };
+    if let Some(data) = state {
+        world.entity_mut(root_entity).insert(ScriptInit { data });
+    }
+    for (id, e) in placed {
+        br.ids.insert(id, e);
+        if let Some(n) = world.get::<SceneName>(e) {
+            br.names.entry(n.0.clone()).or_insert(id);
+        }
+    }
+    Ok(root)
 }
 
 fn action<R: Default>(

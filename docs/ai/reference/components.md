@@ -604,6 +604,19 @@ Rust type: `marionette_core::builtin::Position`.
 | `y` | number | yes |  |
 | `z` | number | yes |  |
 
+### `PrefabLink`
+
+Marks a scene entity as part of a prefab copy. `prefab` is the file (relative to the scene's folder, or to the folder of the prefab file that holds this marker), `key` the entity's id in that file, `root` the scene id of the copy's root, and `overrides` the components this copy owns: `prefab_sync` leaves those alone and edit operations add to the list. The root's `Transform`, `ChildOf` and name always belong to the copy. The marker changes nothing while the game runs.
+
+Rust type: `marionette_core::prefab::PrefabLink`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `key` | integer | yes |  |
+| `overrides` | array of string | yes |  |
+| `prefab` | string | yes |  |
+| `root` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+
 ### `RandomImpulse`
 
 Adds a seeded random velocity change of up to `strength` per axis each tick.
@@ -1118,6 +1131,16 @@ Rust type: `marionette_physics::components::PhysicsSettings`.
 | `gravity` | object {x, y, z} | yes | Acceleration in m/s² (2D uses x and y). |
 | `mode` | "Dim3" \| "Dim2" | yes |  |
 
+### `PrefabSet`
+
+The prefab files a scene may spawn while it runs (`engine.spawnPrefab`, [`spawn`]), relative to the scene's folder. They are read and checked when the scene loads; packaging ships them.
+
+Rust type: `marionette_core::prefab::PrefabSet`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `files` | array of string | yes |  |
+
 ### `RayTracing`
 
 Turns on ray-traced lighting on GPUs that support ray queries (decision 0093): exact shadows from every light, and reflections of other objects on smooth surfaces. Elsewhere the scene keeps its other looks (`Shadows`, `CastShadows`, `ReflectionProbe`, `Environment`), so add those as the fallback. Skinned models are not in the ray-traced scene yet.
@@ -1214,9 +1237,9 @@ Rust type: `marionette_core::spatial::SkyLight`.
 
 ### `SpawnIds`
 
-The next scene id for entities that scripts spawn. Added the first time a script spawns or destroys an entity; ids are never reused, so an id kept in `self.state` can never point at a newer entity.
+The next scene id for entities spawned while the game runs (by scripts or by Rust code). Added the first time something spawns or destroys an entity; ids are never reused, so an id kept in game state can never point at a newer entity.
 
-Rust type: `marionette_script::SpawnIds`.
+Rust type: `marionette_core::copy::SpawnIds`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
