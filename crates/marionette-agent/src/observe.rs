@@ -539,8 +539,64 @@ pub struct TextOutput {
     pub font_errors: Vec<String>,
 }
 
+/// Layout parameters of a real-font text as the renderer draws it (decision 0521).
+pub(crate) fn font_params(
+    style: &marionette_core::ui::UiTextStyle,
+    size: f32,
+    width: f32,
+) -> marionette_render::assets::text::TextParams {
+    use marionette_render::assets::text::{Align, TextParams};
+    TextParams {
+        size,
+        width,
+        wrap: style.wrap,
+        align: match style.align {
+            marionette_core::ui::TextAlign::Left => Align::Left,
+            marionette_core::ui::TextAlign::Center => Align::Center,
+            marionette_core::ui::TextAlign::Right => Align::Right,
+        },
+        line_height: style.line_height,
+    }
+}
+
+/// Measured width and height of screen text in layout pixels, and whether it overflows a
+/// `node_w` x `node_h` node, by the rules `observe_text` reports. None for a look that is not
+/// text.
+pub(crate) fn text_extent(
+    look: &marionette_render::extract::UiLook,
+    (node_w, node_h): (f32, f32),
+    base: &Path,
+    fonts: &mut marionette_render::assets::text::Fonts,
+) -> Option<(f32, f32, bool)> {
+    use marionette_render::extract::UiLook;
+    match look {
+        UiLook::Text { text, size, .. } => {
+            use marionette_render::assets::font::{CELL_H, CELL_W};
+            let advance = size * CELL_W as f32 / CELL_H as f32;
+            let lines = text.split('\n');
+            let (mut width, mut count) = (0.0f32, 0usize);
+            for line in lines {
+                width = width.max(line.chars().count() as f32 * advance);
+                count += 1;
+            }
+            let height = count as f32 * size;
+            Some((width, height, width > node_w || height > node_h))
+        }
+        UiLook::FontText {
+            text, size, style, ..
+        } => {
+            let chain = fonts.chain(&style.font, "", base);
+            let layout = fonts.layout(text, &chain, &font_params(style, *size, node_w));
+            // Half a pixel of slack: widths are sums of fractional advances.
+            let over = layout.width > node_w + 0.5 || layout.height > node_h + 0.5;
+            Some((layout.width, layout.height, over))
+        }
+        _ => None,
+    }
+}
+
 fn text(agent: &mut Agent, input: TextInput) -> Result<TextOutput, Errors> {
-    use marionette_render::assets::text::{Align, Fonts, TextParams};
+    use marionette_render::assets::text::Fonts;
     use marionette_render::extract::UiLook;
     with_world(agent, &input.target, |agent, sim, scene| {
         let base = agent
@@ -601,18 +657,7 @@ fn text(agent: &mut Agent, input: TextInput) -> Result<TextOutput, Errors> {
             } => {
                 let mut fonts = Fonts::new();
                 let chain = fonts.chain(&style.font, "", &base);
-                let params = TextParams {
-                    size: *size,
-                    width: node_width,
-                    wrap: style.wrap,
-                    align: match style.align {
-                        marionette_core::ui::TextAlign::Left => Align::Left,
-                        marionette_core::ui::TextAlign::Center => Align::Center,
-                        marionette_core::ui::TextAlign::Right => Align::Right,
-                    },
-                    line_height: style.line_height,
-                };
-                let layout = fonts.layout(text, &chain, &params);
+                let layout = fonts.layout(text, &chain, &font_params(style, *size, node_width));
                 let chars: Vec<char> = text.chars().collect();
                 out.font = style.font.clone();
                 out.line_count = layout.lines.len();
@@ -650,6 +695,9 @@ pub struct ScreenshotInput {
     pub msaa: Option<u32>,
     /// Output PNG path (default `.marionette/screenshots/<name>-t<tick>.png`).
     pub out: Option<String>,
+    /// Draw screen UI at this player's scale (decision 0522), 0.75 to 2; the world keeps
+    /// whatever it had afterwards.
+    pub ui_scale: Option<f32>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -664,6 +712,23 @@ pub struct ScreenshotOutput {
     pub state_hash: String,
     pub gpu: String,
     pub render_ms: f64,
+}
+
+/// Runs `f` with the player's UI scale `scale` in the world (decision 0522), then puts back
+/// what was there. The resource is never hashed, so this leaves the state hash alone.
+pub(crate) fn with_player_scale<T>(sim: &mut Sim, scale: Option<f32>, f: impl FnOnce(&mut Sim) -> T) -> T {
+    use marionette_core::ui::UiPlayerScale;
+    let Some(scale) = scale else {
+        return f(sim);
+    };
+    let before = sim.world.remove_resource::<UiPlayerScale>();
+    sim.world.insert_resource(UiPlayerScale { scale });
+    let out = f(sim);
+    sim.world.remove_resource::<UiPlayerScale>();
+    if let Some(b) = before {
+        sim.world.insert_resource(b);
+    }
+    out
 }
 
 pub(crate) fn parse_size(size: &str) -> Result<(u32, u32), Errors> {
@@ -757,7 +822,9 @@ fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOut
             .fix("omit `out` to use the default location")
             .into());
         }
-        let (pixels, render_ms, gpu) = render_kept(agent, sim, scene, input.camera, size, msaa, &mut kept)?;
+        let (pixels, render_ms, gpu) = with_player_scale(sim, input.ui_scale, |sim| {
+            render_kept(agent, sim, scene, input.camera, size, msaa, &mut kept)
+        })?;
         let png = encode_png(size.0, size.1, &pixels);
         let path = agent.resolve(&out)?;
         crate::write_atomic(&path, &out, &png)?;

@@ -28,6 +28,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
+pub mod check;
 pub mod convert;
 mod cost;
 mod imports;
@@ -88,6 +89,15 @@ pub mod codes {
     pub const IMPORT_DYNAMIC: &str = "script.import_dynamic";
     /// Warning: a top-level `let` or `var` is module state, which a save does not keep.
     pub const MODULE_STATE: &str = "script.module_state";
+    /// `script_check`: a string meant as a component name (`get`, `set`, `has`, `patch`,
+    /// `engine.query`) is not a component. The runtime throws the same code.
+    pub const UNKNOWN_COMPONENT: &str = "script.unknown_component";
+    /// `script_check`: a string meant as a resource name is not a resource.
+    pub const UNKNOWN_RESOURCE: &str = "script.unknown_resource";
+    /// `script_check`: `engine.<name>` is not a member of `engine`.
+    pub const UNKNOWN_ENGINE_MEMBER: &str = "script.unknown_engine_member";
+    /// `script_check`: `tsc` reported a type error (only with `types: true`).
+    pub const TYPE: &str = "script.type";
 }
 
 /// Most memory the script heap of one world may use. Past it, allocations throw inside the

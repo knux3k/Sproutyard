@@ -1,0 +1,12 @@
+{
+  "format": "marionette.standin/1",
+  "steps": [
+    { "op": "project_overview", "input": {} },
+    { "op": "scene_summary", "input": { "scene": "scenes/main.scene.json" } },
+    { "edit": "scenes/main.actions.json", "old": "    \"restart\": {",
+      "new": "    \"pause\": {\n      \"bindings\": [\n        {\n          \"input\": \"key:KeyP\",\n          \"scale\": 1.0\n        }\n      ]\n    },\n    \"restart\": {" },
+    { "edit": "scenes/scripts/game.ts", "old": "export function update(self: Entity): void {\n  const s = self.state;\n",
+      "new": "export function update(self: Entity): void {\n  const s = self.state;\n  // Pause: P stops everything below and shows the word on the banner until P again.\n  if (engine.justPressed(\"pause\")) {\n    s.paused = !s.paused;\n    banner(s.paused ? \"PAUSED\" : \"\", 0);\n  }\n  if (s.paused) return;\n" },
+    { "op": "scene_validate", "input": { "scene": "scenes/main.scene.json" } }
+  ]
+}

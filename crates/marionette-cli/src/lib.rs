@@ -131,6 +131,9 @@ enum Command {
         /// MSAA sample count (1 or 4).
         #[arg(long, default_value_t = 4)]
         msaa: u32,
+        /// A player's own UI scale (decision 0522), 0.75 to 2.
+        #[arg(long)]
+        ui_scale: Option<f32>,
     },
     /// Measure frame time offscreen: each frame runs one tick, renders and waits for the GPU.
     Bench {
@@ -526,6 +529,10 @@ pub fn main_with_args(engine: Engine, args: Vec<std::ffi::OsString>) -> ExitCode
 
 fn run(cli: Cli, engine: Engine) -> ExitCode {
     let mut agent = Agent::with_engine(&cli.project, cli.read_only, engine.clone());
+    // The agent benchmark counts an agent's calls through this file (decision 0655).
+    if let Some(log) = marionette_agent::bench::CallLog::from_env() {
+        agent.record_calls(log);
+    }
     let result = match cli.command {
         Command::Mcp { tools, lean } => {
             let options = marionette_agent::mcp::McpOptions { tools, lean };
@@ -659,11 +666,12 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             size,
             out,
             msaa,
+            ui_scale,
         } => agent
             .call(
                 "observe_screenshot",
                 json!({ "scene": scene, "ticks": ticks, "seed": seed, "camera": camera,
-                        "size": size, "out": out, "msaa": msaa }),
+                        "size": size, "out": out, "msaa": msaa, "ui_scale": ui_scale }),
             )
             .map(|v| merge("screenshot", v)),
         Command::Bench {

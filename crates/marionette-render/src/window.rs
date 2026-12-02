@@ -20,7 +20,7 @@ use crate::gpu::{Gpu, pick_camera};
 use crate::renderer::{self, DEPTH_FORMAT, RenderStats, Renderer, Target};
 use marionette_core::builtin::{DEFAULT_DT, FixedStep};
 use marionette_core::scene::SceneId;
-use marionette_core::ui::{UiButton, UiClip, UiNode, UiOnCanvas, WindowControl, hit};
+use marionette_core::ui::{UiButton, UiClip, UiNode, UiOnCanvas, UiRotate, WindowControl, hit_turned};
 use marionette_core::{Diagnostic, Errors, Sim};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -198,29 +198,31 @@ pub fn mouse_name(button: MouseButton) -> Option<&'static str> {
 }
 
 /// The action of the top-most `UiButton` under screen point (`x`, `y`) on a `w` x `h` screen.
-/// Ties on layer go to the higher scene id (drawn later, so on top). With `ScreenUiScale` the
-/// point is mapped to layout pixels first (decision 0322), as the nodes are drawn.
+/// Ties on layer go to the higher scene id (drawn later, so on top). With `ScreenUiScale` or a
+/// player's `UiPlayerScale` the point is mapped to layout pixels first (decisions 0322, 0522),
+/// and a turned node (`UiRotate`, decision 0523) is hit where it is drawn.
 pub fn button_at(world: &mut bevy_ecs::world::World, x: f32, y: f32, w: f32, h: f32) -> Option<String> {
     // Buttons on a world canvas take world pointers, not the mouse.
     let cutoff = world
         .get_resource::<marionette_core::ui::ScreenUiCutoff>()
         .copied();
-    let k = marionette_core::ui::ScreenUiScale::factor(
+    let k = marionette_core::ui::screen_factor(
         world.get_resource::<marionette_core::ui::ScreenUiScale>(),
+        world.get_resource::<marionette_core::ui::UiPlayerScale>(),
         w,
         h,
     );
     let (x, y, w, h) = (x / k, y / k, w / k, h / k);
     // Off buttons take no clicks (decision 0342).
-    let mut q = world.query_filtered::<(&SceneId, &UiNode, &UiButton, Option<&UiClip>), (
+    let mut q = world.query_filtered::<(&SceneId, &UiNode, &UiButton, Option<&UiClip>, Option<&UiRotate>), (
         bevy_ecs::query::Without<UiOnCanvas>,
         bevy_ecs::query::Without<marionette_core::active::Off>,
     )>();
     q.iter(world)
-        .filter(|(_, n, _, _)| marionette_core::ui::ScreenUiCutoff::shows(cutoff.as_ref(), n.layer))
-        .filter(|(_, n, _, clip)| hit(n, *clip, x, y, w, h))
-        .max_by_key(|(id, n, _, _)| (n.layer, id.0))
-        .map(|(_, _, b, _)| b.action.clone())
+        .filter(|(_, n, ..)| marionette_core::ui::ScreenUiCutoff::shows(cutoff.as_ref(), n.layer))
+        .filter(|(_, n, _, clip, rotate)| hit_turned(n, *clip, *rotate, x, y, w, h))
+        .max_by_key(|(id, n, ..)| (n.layer, id.0))
+        .map(|(_, _, b, ..)| b.action.clone())
 }
 
 struct Running {
@@ -1160,6 +1162,35 @@ mod tests {
         assert_eq!(button_at(&mut world, 200.0, 110.0, 1600.0, 1200.0), None);
         assert_eq!(button_at(&mut world, 15.0, 15.0, 1600.0, 1200.0), None);
         assert_eq!(button_at(&mut world, 230.0, 30.0, 1600.0, 1200.0), None);
+    }
+
+    #[test]
+    fn clicks_follow_the_player_scale_and_turned_buttons() {
+        let mut world = World::new();
+        // 100 x 40 at (10, 10), turned a quarter about its centre (60, 30): it stands 40 x 100.
+        button(&mut world, 1, (10.0, 10.0), 0, "dial");
+        let mut q = world.query::<(bevy_ecs::entity::Entity, &UiButton)>();
+        let dial = q.iter(&world).map(|(e, _)| e).next().unwrap();
+        world.entity_mut(dial).insert(marionette_core::ui::UiRotate {
+            degrees: 90.0,
+            pivot: Vec2 { x: 0.5, y: 0.5 },
+        });
+        assert_eq!(
+            button_at(&mut world, 100.0, 30.0, 800.0, 600.0),
+            None,
+            "the old right end"
+        );
+        assert_eq!(
+            button_at(&mut world, 60.0, 70.0, 800.0, 600.0).as_deref(),
+            Some("dial")
+        );
+        // A player's scale of 2 doubles it about the layout origin: centre (120, 60).
+        world.insert_resource(marionette_core::ui::UiPlayerScale { scale: 2.0 });
+        assert_eq!(
+            button_at(&mut world, 120.0, 140.0, 800.0, 600.0).as_deref(),
+            Some("dial")
+        );
+        assert_eq!(button_at(&mut world, 200.0, 60.0, 800.0, 600.0), None);
     }
 
     #[test]

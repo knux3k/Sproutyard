@@ -269,6 +269,15 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-ui-scale",
+      "description": "Screen UI that fits any window (decisions 0322, 0522, 0523): scaled HUD, menu buttons, a turned badge, a clipped log.",
+      "kind": "render",
+      "scene": "examples/ui-scale.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "input-rebind",
       "description": "Controls screen with {bind:...} prompts and an action map with modifier, hold and double-tap bindings and two action sets, random player input (decisions 0510, 0511).",
       "kind": "sim",
@@ -571,6 +580,12 @@
     }
   ],
   "exempt": {
+    "bench/chase/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
+    "bench/invisible/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
+    "bench/place-crate/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
+    "bench/port-hover/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
+    "bench/slow-flock/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
+    "bench/spawn-bug/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
     "examples/rust-module/spring.scene.json": "needs the example game's own binary (Spring is its component, decision 0062); examples/rust-module/tests/spring.rs checks determinism"
   }
 }
