@@ -1,0 +1,576 @@
+//! Opaque and cut-out models (decision 0405). `prepare` culls and groups the frame's static
+//! instances (decision 0300: in parallel chunks) into one instanced [`DrawCall`] per group,
+//! `upload` writes them to the instance buffer once see-through draws are ordered, and `draw`
+//! records the opaque draws into a view.
+//!
+//! `Instances` owns the instance buffer and every array reused from frame to frame. The draw
+//! calls `prepare` returns borrow only the model cache, so the renderer can keep changing
+//! other passes' state while it holds them.
+
+use super::meshes::{DrawCall, Phase};
+use super::models::{GpuModel, InstanceData, ModelCache, instance_material, part_look};
+use super::shadows::ShadowPlan;
+use super::shared::{BuildFast, Shared, mat, write_gathered};
+use super::{
+    At, FramePlan, MAX_CASCADES, MAX_LOCAL_LIGHTS, RenderStats, Renderer, Target, game_shader, variants,
+};
+use crate::extract::{FrameData, View};
+use glam::Mat4;
+use std::collections::HashMap;
+
+/// Mesh draws are split into about this many chunks, shared out over the thread pool.
+const PREPARE_CHUNKS: usize = 16;
+/// ... but never fewer draws per chunk than this: below it handing a chunk over costs more
+/// than it saves.
+const PREPARE_MIN_DRAWS: usize = 128;
+
+/// Draw group lookup key: model address, part, material overridden, lamp, level of detail,
+/// game shader slot, look (decision 0107).
+type FastKey = (usize, usize, bool, bool, usize, Option<u32>, variants::Look);
+
+/// Where a frame's static instances live (decision 0304): each prepare chunk's own array, then
+/// the bulk draws' array. An instance is named by one `u32`, the source number in the top
+/// [`Sources::SOURCE_BITS`] bits and the index in that source below them.
+struct Sources<'a>(Vec<&'a [InstanceData]>);
+
+impl Sources<'_> {
+    /// Bits for the source number: room for `PREPARE_CHUNKS` chunks and the bulk array.
+    const SOURCE_BITS: u32 = 5;
+    const INDEX_BITS: u32 = 32 - Self::SOURCE_BITS;
+    const INDEX_MASK: u32 = (1 << Self::INDEX_BITS) - 1;
+
+    /// The name of instance `index` of source `source`. An index needs at most 27 bits: 2^27
+    /// instances of 112 bytes would be a 15 GB buffer, past every device's buffer limit.
+    fn tag(source: usize, index: usize) -> u32 {
+        ((source as u32) << Self::INDEX_BITS) | (index as u32 & Self::INDEX_MASK)
+    }
+
+    fn get(&self, tag: u32) -> &InstanceData {
+        &self.0[(tag >> Self::INDEX_BITS) as usize][(tag & Self::INDEX_MASK) as usize]
+    }
+}
+
+const _: () = assert!(PREPARE_CHUNKS < 1 << Sources::SOURCE_BITS);
+
+/// One chunk of prepared mesh instances, in draw order, with the chunk's own group numbers.
+#[derive(Default)]
+struct Chunk {
+    insts: Vec<InstanceData>,
+    meta: Vec<ChunkMeta>,
+    /// The chunk's groups in first-seen order: key, and the draw (within the chunk) that
+    /// first used it, for the asset name.
+    groups: Vec<(FastKey, u32)>,
+    group_of: HashMap<FastKey, u32, BuildFast>,
+    culled: u32,
+}
+
+impl Chunk {
+    fn clear(&mut self) {
+        self.insts.clear();
+        self.meta.clear();
+        self.groups.clear();
+        self.group_of.clear();
+        self.culled = 0;
+    }
+}
+
+/// Grouping and culling facts of one prepared instance.
+struct ChunkMeta {
+    /// Index into the chunk's `groups`.
+    group: u32,
+    class: crate::cull::Class,
+    maps: u8,
+}
+
+/// The instance buffer and the arrays reused from frame to frame: fresh multi-megabyte
+/// allocations every frame cost more in page faults than filling them does.
+#[derive(Default)]
+pub(super) struct Instances {
+    pub buffer: Option<wgpu::Buffer>,
+    /// Bulk draws' instances in frame order (the last of the `Sources`).
+    raw: Vec<InstanceData>,
+    /// The group of each instance, in frame order.
+    gid: Vec<u32>,
+    /// For each place in the instance buffer, the frame-order instance that goes there
+    /// (decision 0108).
+    src_of: Vec<u32>,
+    /// Instances by group, gathered only for ray-traced frames, which read them on the CPU.
+    pub traced: Vec<InstanceData>,
+    /// Per-chunk results of preparing mesh instances in parallel; the first `used` are this
+    /// frame's.
+    chunks: Vec<Chunk>,
+    used: usize,
+    /// The culling class of each instance, in frame order, with the sun shadow maps it
+    /// touches (bit per map, decision 0102).
+    class_of: Vec<(crate::cull::Class, u8)>,
+}
+
+impl Instances {
+    /// This frame's instances by their place in the instance buffer, read on the CPU.
+    pub fn placed(&self) -> Placed<'_> {
+        Placed {
+            sources: sources(&self.chunks[..self.used], &self.raw),
+            src_of: &self.src_of,
+        }
+    }
+}
+
+/// See [`Instances::placed`].
+pub(super) struct Placed<'s> {
+    sources: Sources<'s>,
+    src_of: &'s [u32],
+}
+
+impl Placed<'_> {
+    /// The instance at place `k` of the instance buffer.
+    pub fn get(&self, k: u32) -> &InstanceData {
+        self.sources.get(self.src_of[k as usize])
+    }
+}
+
+fn sources<'s>(chunks: &'s [Chunk], raw: &'s [InstanceData]) -> Sources<'s> {
+    Sources(
+        chunks
+            .iter()
+            .map(|c| c.insts.as_slice())
+            .chain(std::iter::once(raw))
+            .collect(),
+    )
+}
+
+/// A frame's static mesh draws.
+pub(super) struct Meshes<'a> {
+    pub calls: Vec<DrawCall<'a>>,
+    /// `calls[..first_blended]` are opaque or cut out; the rest are see-through.
+    pub first_blended: usize,
+}
+
+/// Culls and groups the frame's static instances; the draw calls borrow the model cache.
+/// `settings`: culling on, levels of detail wanted, ray-traced frame.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn prepare<'a>(
+    inst: &mut Instances,
+    (models, plain_material, game): (
+        &'a ModelCache,
+        &'a wgpu::BindGroup,
+        Option<&'a game_shader::GameShading>,
+    ),
+    frame: &FrameData,
+    views: &[(View, &Target)],
+    shadows: &ShadowPlan,
+    (culling, lod_wanted, rt): (bool, bool, bool),
+    stats: &mut RenderStats,
+) -> Meshes<'a> {
+    let Instances {
+        raw,
+        gid,
+        src_of,
+        chunks,
+        used,
+        class_of,
+        ..
+    } = inst;
+    // Instances, grouped by (model, part, material source) so every group is one
+    // instanced draw. Groups are kept in a stable order (BTreeMap key) and instances
+    // within a group in entity order, so frames are reproducible.
+    // Pass 1 writes every instance once, in frame order, with its group number; pass 2
+    // scatters them into one buffer ordered by group key. The model lookup and the group
+    // lookup are skipped while the key repeats (entities come sorted by id, so runs of
+    // the same model are the common case).
+    // (asset, part, material overridden, holds a shadow-casting lamp, level of detail)
+    // ..., game shader material slot (decision 0181), material look (decision 0280)
+    type Key<'k> = (&'k str, usize, bool, bool, usize, Option<u32>, variants::Look);
+    let game_slot = |slot: Option<u32>| slot.filter(|&s| game.is_some_and(|g| g.draw(s).is_some()));
+    // Lookup by model address (no string compares or hashing per instance); `keys[g]` keeps
+    // each group's full key, and groups are put in key order after the loop, so draw order
+    // is the same as before and the same on every run.
+    type Fast = FastKey;
+    let mut group_of: HashMap<Fast, u32, BuildFast> = HashMap::default();
+    let mut keys: Vec<Key> = Vec::new();
+    let culler = {
+        let vps: Vec<Mat4> = views.iter().map(|(v, _)| v.proj * v.view).collect();
+        let lamps = frame
+            .local_lights
+            .iter()
+            .take(MAX_LOCAL_LIGHTS)
+            .filter(|l| l.shadow.is_some())
+            .map(|l| (l.position, l.range))
+            .collect();
+        let lod = frame.lod.filter(|_| lod_wanted);
+        // Filter taps (softness texels), the normal offset (1.5 texels), the 3x3 filter's
+        // own texel and a margin, in clip units (2 per map width).
+        let pad = frame.shadows.map_or(0.0, |s| {
+            (2.0 * s.softness.clamp(0.0, 4.0) + 8.0) / s.resolution.clamp(256, 4096) as f32
+        });
+        crate::cull::Culler::new(culling, &vps, &shadows.sun, lamps, lod)
+            .with_shadow_receivers(&vps, &shadows.sun, pad)
+            .keeping_all(rt)
+            .with_projection_scale(views.first().map_or(1.0, |(v, _)| v.proj.y_axis.y))
+    };
+    // Which passes draw each instance (`cull::Class`), parallel to `gid`.
+    class_of.clear();
+    // Scratch arrays live across frames: fresh multi-megabyte allocations every frame
+    // cost more in page faults than filling them does.
+    raw.clear();
+    gid.clear();
+    // Mesh instances are prepared in parallel (decision 0300): each chunk of draws is culled,
+    // transformed, given its material and grouped on rayon's pool of long-lived threads
+    // (decision 0303: starting threads every frame cost more than the work) into its own
+    // reused arrays; then the chunks are appended in order and their groups mapped to the
+    // frame's on this thread, so the result is the same as one pass in draw order.
+    let chunk_len = frame.meshes.len().div_ceil(PREPARE_CHUNKS).max(PREPARE_MIN_DRAWS);
+    let wanted = frame.meshes.len().div_ceil(chunk_len);
+    chunks.resize_with(wanted.max(chunks.len()), Chunk::default);
+    *used = wanted;
+    let prepare = |chunk: &mut Chunk, draws: &[crate::extract::MeshDraw]| {
+        // Work on a local copy and store it back at the end: the chunks sit next to each
+        // other in memory, and pushing through `chunk` from several threads would make them
+        // fight over the same cache lines.
+        let mut out = std::mem::take(chunk);
+        out.clear();
+        let mut last: Option<(Fast, u32)> = None;
+        let mut last_model: Option<(&str, &GpuModel)> = None;
+        for (d, draw) in draws.iter().enumerate() {
+            let model = match last_model {
+                Some((name, m))
+                    if std::ptr::eq(name.as_ptr(), draw.asset.as_ptr()) || name == &*draw.asset =>
+                {
+                    m
+                }
+                _ => match models.get(&*draw.asset) {
+                    Some(Ok(m)) => {
+                        last_model = Some((&*draw.asset, m));
+                        m
+                    }
+                    _ => continue,
+                },
+            };
+            let shader = game_slot(draw.shader);
+            for (p, part) in model.parts.iter().enumerate() {
+                if part.deform.is_some() {
+                    continue; // skinned or morphed: drawn by the deforming pass
+                }
+                // An animated pose moves parts hanging from animated nodes (props on bones).
+                let local = match (&draw.pose, part.node) {
+                    (Some(pose), Some(n)) if n < pose.nodes.len() => Mat4::from_cols_array(&pose.nodes[n]),
+                    _ => part.transform,
+                };
+                let model_m = draw.world * local;
+                let sphere = part.bounds.transformed(&model_m);
+                let (class, level) = culler.classify(&sphere, 1 + part.lods.len());
+                if class == crate::cull::Class::Hidden {
+                    out.culled += 1;
+                    continue;
+                }
+                let (base_color, params) = instance_material(model, part, draw.material);
+                out.insts.push(InstanceData {
+                    model: mat(model_m),
+                    base_color,
+                    params,
+                    emissive: draw.emissive.extend(0.0).to_array(),
+                });
+                let fast = (
+                    std::ptr::from_ref(model) as usize,
+                    p,
+                    draw.material.is_some(),
+                    draw.lamp,
+                    level,
+                    shader,
+                    part_look(model, part, draw.material.as_ref()),
+                );
+                // Groups numbered within the chunk; the merge maps them to frame groups.
+                let local = match last {
+                    Some((f, g)) if f == fast => g,
+                    _ => {
+                        let n = out.groups.len() as u32;
+                        let g = *out.group_of.entry(fast).or_insert_with(|| {
+                            out.groups.push((fast, d as u32));
+                            n
+                        });
+                        last = Some((fast, g));
+                        g
+                    }
+                };
+                out.meta.push(ChunkMeta {
+                    group: local,
+                    class,
+                    maps: culler.shadow_maps(&sphere, class == crate::cull::Class::Seen),
+                });
+            }
+        }
+        *chunk = out;
+    };
+    let parts = &mut chunks[..wanted];
+    if wanted > 1 {
+        use rayon::prelude::*;
+        parts
+            .par_iter_mut()
+            .zip(frame.meshes.par_chunks(chunk_len))
+            .for_each(|(out, draws)| prepare(out, draws));
+    } else if let Some(out) = parts.first_mut() {
+        prepare(out, &frame.meshes);
+    }
+    let mut to_frame: Vec<u32> = Vec::new();
+    for (c, chunk) in chunks[..wanted].iter().enumerate() {
+        stats.culled += chunk.culled;
+        to_frame.clear();
+        for &(fast, d) in &chunk.groups {
+            let n = group_of.len() as u32;
+            to_frame.push(*group_of.entry(fast).or_insert_with(|| {
+                let asset = &*frame.meshes[c * chunk_len + d as usize].asset;
+                let (_, p, o, l, lv, sl, lk) = fast;
+                keys.push((asset, p, o, l, lv, sl, lk));
+                n
+            }));
+        }
+        gid.extend(chunk.meta.iter().map(|m| to_frame[m.group as usize]));
+        class_of.extend(chunk.meta.iter().map(|m| (m.class, m.maps)));
+    }
+    for (bi, bulk) in frame.bulk.iter().enumerate() {
+        let Some(Ok(model)) = models.get(&bulk.asset) else {
+            continue;
+        };
+        let shader = game_slot(bulk.shader.as_ref().map(|_| game_shader::bulk_slot(frame, bi)));
+        for (p, part) in model.parts.iter().enumerate() {
+            if part.deform.is_some() {
+                continue; // a skinned game mesh: drawn by the deforming pass (decision 0185)
+            }
+            let (base_color, params) = instance_material(model, part, bulk.material);
+            let look = part_look(model, part, bulk.material.as_ref());
+            let identity = part.transform == Mat4::IDENTITY;
+            let levels = 1 + part.lods.len();
+            raw.reserve(bulk.transforms.len());
+            gid.reserve(bulk.transforms.len());
+            class_of.reserve(bulk.transforms.len());
+            let mut last: Option<(usize, u32)> = None;
+            for t in &bulk.transforms {
+                let world = Mat4::from_cols_array(&[
+                    t[0], t[1], t[2], 0.0, t[3], t[4], t[5], 0.0, t[6], t[7], t[8], 0.0, t[9], t[10], t[11],
+                    1.0,
+                ]);
+                let model_m = if identity { world } else { world * part.transform };
+                let sphere = part.bounds.transformed(&model_m);
+                let (class, level) = culler.classify(&sphere, levels);
+                if class == crate::cull::Class::Hidden {
+                    stats.culled += 1;
+                    continue;
+                }
+                let g = match last {
+                    Some((l, g)) if l == level => g,
+                    _ => {
+                        let key = (
+                            bulk.asset.as_str(),
+                            p,
+                            bulk.material.is_some(),
+                            false,
+                            level,
+                            shader,
+                            look,
+                        );
+                        let fast = (
+                            std::ptr::from_ref(model) as usize,
+                            p,
+                            key.2,
+                            key.3,
+                            level,
+                            shader,
+                            look,
+                        );
+                        let n = group_of.len() as u32;
+                        let g = *group_of.entry(fast).or_insert_with(|| {
+                            keys.push(key);
+                            n
+                        });
+                        last = Some((level, g));
+                        g
+                    }
+                };
+                raw.push(InstanceData {
+                    model: mat(model_m),
+                    base_color,
+                    params,
+                    emissive: [0.0; 4],
+                });
+                gid.push(g);
+                class_of.push((
+                    class,
+                    culler.shadow_maps(&sphere, class == crate::cull::Class::Seen),
+                ));
+            }
+        }
+    }
+    // Group order = key order; counts give each group's start in the final buffer.
+    // Within a group, instances inside a view come first (views draw that prefix) and
+    // shadow-only casters after them.
+    let mut counts = vec![0u32; group_of.len()];
+    let mut seen_counts = vec![0u32; group_of.len()];
+    for (&g, &(c, _)) in gid.iter().zip(class_of.iter()) {
+        counts[g as usize] += 1;
+        if c == crate::cull::Class::Seen {
+            seen_counts[g as usize] += 1;
+        }
+    }
+    let mut start_of = vec![0u32; group_of.len()];
+    let mut shadow_start_of = vec![0u32; group_of.len()];
+    let mut calls = Vec::with_capacity(group_of.len());
+    let mut at = 0u32;
+    let mut order: Vec<u32> = (0..keys.len() as u32).collect();
+    order.sort_unstable_by(|&a, &b| keys[a as usize].cmp(&keys[b as usize]));
+    for g in order {
+        let (asset, p, overridden, lamp, level, slot, look) = keys[g as usize];
+        let Some(Ok(model)) = models.get(asset) else {
+            continue;
+        };
+        let part = &model.parts[p];
+        let material = if overridden {
+            plain_material
+        } else {
+            &model.materials[part.material.min(model.materials.len() - 1)].0
+        };
+        let (n, seen) = (counts[g as usize], seen_counts[g as usize]);
+        start_of[g as usize] = at;
+        shadow_start_of[g as usize] = at + seen;
+        let indices = match level.checked_sub(1).and_then(|l| part.lods.get(l)) {
+            Some((buffer, count)) => (buffer, *count),
+            None => (&part.indices, part.index_count),
+        };
+        stats.instances += seen;
+        stats.triangles += (indices.1 / 3) as u64 * seen as u64;
+        stats.culled += n - seen;
+        calls.push(DrawCall {
+            lamp,
+            part,
+            material,
+            indices,
+            instances: at..at + n,
+            seen,
+            cascades: Default::default(),
+            game: slot.and_then(|s| game.and_then(|gs| gs.draw(s))),
+            look,
+        });
+        at += n;
+    }
+    // Only indices move here (decision 0108): `src_of[place]` names the instance for each
+    // place in the buffer, and the instances themselves are copied once, in buffer order,
+    // straight into the upload memory below. The shadow map bits follow their instance into
+    // its final place. The instances stay where they were made (decision 0304): each chunk's
+    // own array, then `raw` for bulk draws; a `src_of` entry is a source number and an index
+    // in it (`Sources`), so nothing is gathered into one array first.
+    let sources = sources(&chunks[..wanted], raw);
+    src_of.clear();
+    src_of.resize(gid.len(), 0);
+    let mut maps_at = vec![0u8; gid.len()];
+    let (mut next, mut next_shadow) = (start_of, shadow_start_of);
+    // Frame order runs through the sources in turn; `source` and `base` follow it.
+    let (mut source, mut base) = (0usize, 0usize);
+    for (i, (&g, &(c, maps))) in gid.iter().zip(class_of.iter()).enumerate() {
+        while i - base >= sources.0.get(source).map_or(usize::MAX, |s| s.len()) {
+            base += sources.0[source].len();
+            source += 1;
+        }
+        let slot = if c == crate::cull::Class::Seen {
+            &mut next[g as usize]
+        } else {
+            &mut next_shadow[g as usize]
+        };
+        src_of[*slot as usize] = Sources::tag(source, i - base);
+        maps_at[*slot as usize] = maps;
+        *slot += 1;
+    }
+    // Sun shadow maps draw only the casters inside them (decision 0102): each map gets a copy
+    // of those instances after the main ones, one range per draw. Without this every map drew
+    // every caster, so four cascades cost about four times the scene's triangles. The test is
+    // against the map's own clip volume, so the maps come out the same texel for texel.
+    // Only draws that cast into the sun maps get copies (see `MeshCalls::draw`).
+    let casts = |c: &DrawCall| match c.game {
+        Some((g, _)) => {
+            g.options.blend == marionette_core::shader::ShaderBlend::Opaque && g.options.casts_shadows()
+        }
+        None => !c.look.blended(),
+    };
+    for k in 0..shadows.sun.len().min(MAX_CASCADES) {
+        for call in calls.iter_mut().filter(|c| casts(c)) {
+            if !culler.culls_shadow_maps() {
+                call.cascades[k] = call.instances.clone();
+                continue;
+            }
+            // A map whose casters in this draw are one unbroken run of its instances draws
+            // that run where it already is (decision 0303); otherwise they are copied after
+            // the main ones. Same instances in the same order either way.
+            let bit = 1u8 << k;
+            let (mut first, mut last, mut count) = (u32::MAX, 0u32, 0u32);
+            for i in call.instances.clone() {
+                if maps_at[i as usize] & bit != 0 {
+                    first = first.min(i);
+                    last = i;
+                    count += 1;
+                }
+            }
+            if count == 0 {
+                call.cascades[k] = 0..0;
+            } else if last - first + 1 == count {
+                call.cascades[k] = first..last + 1;
+            } else {
+                let start = src_of.len() as u32;
+                for i in first..last + 1 {
+                    if maps_at[i as usize] & bit != 0 {
+                        src_of.push(src_of[i as usize]);
+                    }
+                }
+                call.cascades[k] = start..src_of.len() as u32;
+            }
+        }
+    }
+    let first_blended = calls.len();
+    Meshes { calls, first_blended }
+}
+
+/// Writes the instances to the instance buffer in buffer order (and, for ray-traced frames,
+/// keeps a gathered copy the tracer reads on the CPU).
+pub(super) fn upload(inst: &mut Instances, shared: &Shared, rt: bool) {
+    let Instances {
+        buffer,
+        raw,
+        src_of,
+        traced,
+        chunks,
+        used,
+        ..
+    } = inst;
+    traced.clear();
+    let sources = sources(&chunks[..*used], raw);
+    if rt {
+        traced.extend(src_of.iter().map(|&i| *sources.get(i)));
+    }
+    if !src_of.is_empty() {
+        write_gathered(
+            &shared.device,
+            &shared.queue,
+            buffer,
+            (src_of, |i| {
+                bytemuck::cast::<_, [u8; size_of::<InstanceData>()]>(*sources.get(i))
+            }),
+            // Storage too: ray-traced hits read the hit instance's material (decision 0093).
+            wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::STORAGE,
+        );
+    }
+}
+
+/// The opaque and cut-out draws, lit, into a view.
+pub(super) fn draw(
+    _r: &Renderer,
+    plan: &FramePlan,
+    pass: &mut wgpu::RenderPass,
+    at: &At,
+    stats: &mut RenderStats,
+) {
+    plan.meshes.draw_lit(
+        pass,
+        (&plan.lit.pbr, plan.skinned_lit),
+        at.group,
+        at.offset,
+        plan.lights_group,
+        (at.target, Phase::Opaque),
+        stats,
+    );
+}

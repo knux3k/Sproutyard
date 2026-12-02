@@ -1,0 +1,10 @@
+{
+  "format": "marionette.standin/1",
+  "steps": [
+    { "op": "project_overview", "input": {} },
+    { "op": "scene_find", "input": { "scene": "scenes/main.scene.json", "script": "scripts/keeper.ts" } },
+    { "edit": "scenes/scripts/keeper.ts", "old": "const LIVES = 3;", "new": "const LIVES = 5;" },
+    { "edit": "scenes/scripts/keeper.ts", "old": "engine.after(1 + i * 2, releaseGhost, i)", "new": "engine.after(3 + i * 2, releaseGhost, i)" },
+    { "op": "test_run", "input": {} }
+  ]
+}

@@ -107,3 +107,14 @@ path in `docs/ai/` exists, generated reference is current).
   creates in one batch 525 to 912 ms (budget 2,000), one file edit at 10,000 entities 4.5 ms
   (budget 20), 10,000 creates into a live session in one batch 614 to 1,003 ms (budget 2,500),
   one live edit at 10,000 entities 130 ms (budget 500).
+
+## Agent benchmark (AI-1, decisions 0655, 0656)
+
+- Harness: `agent_bench` (`crates/marionette-agent/src/bench.rs`), tasks in `bench/`
+  (format `bench/README.md`). Test: `crates/marionette-cli/tests/agent_bench.rs`
+  (`the_stand_in_solves_every_task_and_nothing_fails_every_task`, `wrong_work_fails`,
+  `a_command_runs_in_the_task_folder_and_its_calls_are_counted`,
+  `an_agent_over_its_time_is_stopped_and_fails`, `a_held_back_seed_in_the_starting_tests_is_refused`).
+- Stand-in, 2026-12-02 (cloud Linux, debug): 8 of 8 pass; nothing: 0 of 8.
+- Real runs (OWN-5): none yet. Each run adds one line: date, engine commit, agent and
+  model, tasks passed, and per failed task its id.

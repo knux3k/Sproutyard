@@ -1,0 +1,14 @@
+{
+  "format": "marionette.scene",
+  "version": 1,
+  "entities": [
+    { "id": 1, "name": "good", "components": { "Script": { "path": "scripts/good.ts" } } },
+    { "id": 2, "name": "syntax", "components": { "Script": { "path": "scripts/syntax.ts" } } },
+    { "id": 3, "name": "component", "components": { "Script": { "path": "scripts/component.ts" } } },
+    { "id": 4, "name": "resource", "components": { "Script": { "path": "scripts/resource.ts" } } },
+    { "id": 5, "name": "member", "components": { "Script": { "path": "scripts/member.ts" } } },
+    { "id": 6, "name": "no update", "components": { "Script": { "path": "scripts/no_update.ts" } } },
+    { "id": 7, "name": "state", "components": { "Script": { "path": "scripts/state.ts" } } },
+    { "id": 8, "name": "import", "components": { "Script": { "path": "scripts/import.ts" } } }
+  ]
+}

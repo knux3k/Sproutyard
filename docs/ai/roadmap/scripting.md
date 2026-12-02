@@ -154,7 +154,9 @@ needs to see which script is slow and exactly where one failed.
 
 ## SCR-4 Script check before running
 
-- Status (SCR-4): open
+- Status (SCR-4): done 2026-12-02, PR 157, level usable
+- Proof (SCR-4): `cargo test -p marionette-cli --test script_e2e script_check` (fixture folder with one file per code, paging, `tsc` type error, proof games, examples and both starter templates report nothing); fmt, clippy, full `cargo test`, drift hash unchanged; Linux cloud container, `tsc` present.
+- Unchecked (SCR-4): Windows `tsc.cmd` start; names held in variables are not followed.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: SCR-2 (follows imports).
 - Decisions: 0368.

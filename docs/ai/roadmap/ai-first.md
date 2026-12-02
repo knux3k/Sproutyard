@@ -24,7 +24,9 @@ calls, be told why something failed, and spend few tokens doing it.
 
 ## AI-1 Agent benchmark: does a fresh agent succeed?
 
-- Status (AI-1): open
+- Status (AI-1): done 2026-12-02, PR 152, level usable, OWN-5 pending
+- Proof (AI-1): `cargo test -p marionette-cli --test agent_bench` (5 tests, cloud Linux, debug, no GPU): the stand-in passes all 8 tasks in `bench/`, doing nothing fails all 8, a protected-test edit, half a change, too many calls and too much time fail; a `marionette op` command's call is counted from `MARIONETTE_CALL_LOG`. Format: `bench/README.md`. Decisions 0655, 0656.
+- Unchecked (AI-1): no run with a real model yet (OWN-5); MCP call logging shares the CLI path but no test drives an MCP client; tick-time shares are noisy on a loaded machine; `starter` setup tried with one brief.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: AI-3. Real runs need the owner (spending).
 - Decisions: 0655, 0656.

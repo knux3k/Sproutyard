@@ -37,7 +37,7 @@ impl Renderer {
                         && e.image.height == live.height
                         && e.image.nearest == live.nearest =>
                 {
-                    write(&self.queue, &live.texture, &e.image);
+                    write(&self.shared.queue, &live.texture, &e.image);
                     live.version = e.version;
                 }
                 _ => stale.push(name.clone()),
@@ -83,7 +83,7 @@ impl Renderer {
             let view = live.texture.create_view(&wgpu::TextureViewDescriptor::default());
             return Some(Ok((view, live.width, live.height, live.nearest)));
         }
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+        let texture = self.shared.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("game image"),
             size: extent(img),
             mip_level_count: 1,
@@ -93,7 +93,7 @@ impl Renderer {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        write(&self.queue, &texture, img);
+        write(&self.shared.queue, &texture, img);
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let found = (view, img.width, img.height, img.nearest);
         self.live_images.insert(

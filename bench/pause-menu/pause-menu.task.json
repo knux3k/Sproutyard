@@ -1,0 +1,19 @@
+{
+  "format": "marionette.task/1",
+  "id": "pause-menu",
+  "kind": "add_menu",
+  "request": "Add a pause menu to my maze game: pressing P freezes the game and shows the word Paused on screen, and pressing P again hides it and carries on where it stopped.",
+  "setup": { "starter": "../../examples/starter-maze/brief.json" },
+  "checks": [
+    { "validate": {} },
+    { "hold": { "scene": "scenes/main.scene.json", "input": "pause.inputs.json", "name": "player", "path": "Transform.translation", "from_tick": 70, "to_tick": 170, "moved": false } },
+    { "hold": { "scene": "scenes/main.scene.json", "input": "pause.inputs.json", "name": "player", "path": "Transform.translation", "from_tick": 190, "to_tick": 260, "moved": true } },
+    { "hold": { "scene": "scenes/main.scene.json", "input": "pause.inputs.json", "name": "player", "path": "Transform.translation", "from_tick": 10, "to_tick": 55, "moved": true } },
+    { "op": { "name": "session_start", "input": { "scene": "scenes/main.scene.json", "input": ".bench-checks/pause.inputs.json", "ticks": 100 },
+              "expect": [{ "path": "/session", "equals": "s1" }] } },
+    { "op": { "name": "observe_describe", "input": { "session": "s1" }, "expect": [{ "path": "/texts[text~=paused]", "exists": true }] } },
+    { "op": { "name": "session_step", "input": { "session": "s1", "ticks": 100 }, "expect": [{ "path": "/tick", "equals": 200 }] } },
+    { "op": { "name": "observe_describe", "input": { "session": "s1" }, "expect": [{ "path": "/texts[text~=paused]", "exists": false }] } }
+  ],
+  "limits": { "calls": 40, "seconds": 900 }
+}

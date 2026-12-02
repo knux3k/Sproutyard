@@ -7,7 +7,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | Operation | Mutating | Summary |
 | --- | --- | --- |
 | `project_init` | yes | Create a new project from the template: PROTOCOL.md (the owner's rules; read it first), AGENTS.md, marionette.json, scenes/main.scene.json, tests/main.test.json, the handoff files (docs/ai, docs/decisions) and the game skills (`.claude/skills`, `.agents/skills`). |
-| `project_validate` | no | Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies). Read-only. |
+| `project_validate` | no | Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only. |
 | `project_schema` | no | List component and resource types. Pass `types` for their JSON Schemas, or `full: true` for the whole scene-file schema. |
 | `scene_create` | yes | Create a new scene file (empty, or `basic` with camera, light and ground). |
 | `scene_validate` | no | Validate one scene file. Also reports whether it is in canonical form. |
@@ -52,6 +52,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `observe_describe` | no | What a camera shows now: visible entities with screen rectangle, distance and how much is hidden behind others, screen texts, and what lies just outside. Numbers, no picture. |
 | `editor_view` | no | The scene editor's view without a window: render it (panels, selection box, grid) to a PNG, list the entities under given pixels nearest first, and return the inspector's components for `select`. Camera: `eye` and `look_at`, else the scene's first camera; `frame` fits the selection (or the scene). |
 | `test_run` | no | Run scenario tests: every *.test.json under `path` (default `tests`), or one inline `scenario`. Returns pass/fail per assertion as data. |
+| `agent_bench` | yes | Run the agent benchmark (bench/README.md): each *.task.json under `tasks` (default `bench`) runs in a temporary folder with `command`, the scripted `standin` or no agent, then its hidden checks. Per task: pass, calls, errors, bytes, seconds, files changed, tokens. `report` writes the detail. |
 | `input_bindings` | no | A scene's action bindings with a player's bindings file laid over them, and the `{bind:<action>}` prompt label of each action. |
 | `input_rebind` | yes | Bind an input to slot `slot` of an action in a player's bindings file, with the conflict rules of a rebind (refused, or `swap`). |
 | `input_bindings_reset` | yes | Put an action (`*`: every action) back to the shipped bindings in a player's bindings file. |
@@ -95,6 +96,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `generate_run` | yes | Builds recipes into engine-ready assets (PNG images and textures, normalized GLB models) with a provenance record each. Cached provider outputs are reused, so the same request is never paid twice; `offline` refuses any call that is not cached. Paid calls need a spend cap set by the project owner, and a model made from an image needs that image approved by a person. |
 | `generate_list` | no | Lists generation recipes and the state of their outputs (built, stale, missing), provider, model, approval and pool status (always blocked). |
 | `script_reload` | yes | Re-read every script file of a live session, and every file they import, and swap the running scripts (hot reload). Lists changed files and the scripts that reach them. Components, script state, tick and RNG are kept; on error the old scripts keep running. |
+| `script_check` | no | Check scripts without running: syntax, unknown component, resource or `engine` names, missing `update`. `types: true` adds tsc. Paged. |
 | `script_types` | yes | Write `marionette.d.ts` (TypeScript declarations for scripts, generated from the schema) into the project. |
 | `stability_run` | no | Run the stability suite (default `stability/suite.json`): every game mode for `fast` or `long` length with seeded random input. Checks no panic, no hang, same hash on replay and after a snapshot/restore, time budgets and memory growth. Failures come back as data with seed, tick, backtrace and a reproduce command. |
 | `state_hashes` | no | A hash per component and resource type of a state (live session, session snapshot, save slot or scene file), so a diff can start from the types that differ. |
@@ -167,7 +169,7 @@ Output:
 
 ## `project_validate`
 
-Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies). Read-only.
+Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.
 
 Mutating: no.
 
@@ -1329,6 +1331,33 @@ Output:
 | `passed` | integer | yes |  |
 | `results` | array of ScenarioResult | yes |  |
 
+## `agent_bench`
+
+Run the agent benchmark (bench/README.md): each *.task.json under `tasks` (default `bench`) runs in a temporary folder with `command`, the scripted `standin` or no agent, then its hidden checks. Per task: pass, calls, errors, bytes, seconds, files changed, tokens. `report` writes the detail.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `command` | array of string |  | The agent command and its arguments, started in the task's project folder. Placeholders: {request}, {request_file}, {workspace}, {mcp_config}, {marionette}. |
+| `marionette` | string \| null |  | The `marionette` program the MCP configuration starts (default: this program). |
+| `only` | array of string |  | Only these task ids. |
+| `report` | string \| null |  | Write the full report (every check's message, changed files) to this file. |
+| `standin` | string \| null |  | Run the scripted stand-in instead: this file name in each task's folder. |
+| `tasks` | string \| null |  | A folder of tasks (searched for *.task.json) or one task file (default `bench`). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `agent` | string | yes | `none`, `standin:<file>` or `command`. |
+| `passed` | integer | yes |  |
+| `report` | string \| null |  |  |
+| `tasks` | array of TaskLine | yes |  |
+| `total` | integer | yes |  |
+
 ## `input_bindings`
 
 A scene's action bindings with a player's bindings file laid over them, and the `{bind:<action>}` prompt label of each action.
@@ -2448,6 +2477,32 @@ Output:
 | `state_hash` | string | yes |  |
 | `tick` | integer | yes |  |
 | `warnings` | array of any | yes | Warnings of the new code, e.g. `script.module_state` for a top-level `let`. |
+
+## `script_check`
+
+Check scripts without running: syntax, unknown component, resource or `engine` names, missing `update`. `types: true` adds tsc. Paged.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `files` | array of string |  | Script files relative to the project (default: every script a scene names, and the files they import). |
+| `limit` | integer \| null |  | Most diagnostics to return (default 20). |
+| `offset` | integer |  | Diagnostics to skip (paging). |
+| `types` | boolean |  | Also run `tsc --noEmit --strict` over the files when `tsc` is on the machine. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `diagnostics` | array of any | yes |  |
+| `files_checked` | integer | yes |  |
+| `note` | string | yes |  |
+| `ok` | boolean | yes | No error among all diagnostics (warnings do not count). |
+| `total` | integer | yes | All diagnostics found; `diagnostics` holds the page from `offset`. |
+| `types_checked` | boolean | yes | True when `tsc` ran. Otherwise `note` says why types were not checked. |
 
 ## `script_types`
 

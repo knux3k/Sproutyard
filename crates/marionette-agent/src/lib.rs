@@ -14,6 +14,7 @@ pub mod assets_reload;
 #[cfg(feature = "audio")]
 pub mod audio;
 pub mod batch;
+pub mod bench;
 pub mod blockout;
 #[cfg(feature = "save")]
 pub mod crash;
@@ -234,6 +235,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         #[cfg(feature = "editor")]
         editor::ops(),
         scenario::ops(),
+        bench::ops(),
         input_bind::ops(),
         #[cfg(feature = "import")]
         library::ops(),
@@ -296,6 +298,10 @@ pub struct Agent {
     pub(crate) next_session: u64,
     pub(crate) scenes: edit::SceneCache,
     gpu: Option<Gpu>,
+    /// Where calls are recorded (the agent benchmark, decision 0655), and how deep the
+    /// current call is, so a `batch_run` counts once.
+    calls: Option<bench::CallLog>,
+    depth: u32,
 }
 
 impl Agent {
@@ -315,6 +321,8 @@ impl Agent {
             next_session: 1,
             scenes: edit::SceneCache::default(),
             gpu: None,
+            calls: None,
+            depth: 0,
         }
     }
 
@@ -363,6 +371,12 @@ impl Agent {
         write_atomic(&self.resolve(path)?, path, bytes)
     }
 
+    /// Appends one line per outermost call to `log` from now on (`marionette op` and
+    /// `marionette mcp` do it when `MARIONETTE_CALL_LOG` is set).
+    pub fn record_calls(&mut self, log: bench::CallLog) {
+        self.calls = Some(log);
+    }
+
     /// Every operation, in a stable order.
     pub fn operations(&self) -> impl Iterator<Item = &OpInfo> {
         self.ops.iter().map(|o| &o.info)
@@ -370,6 +384,20 @@ impl Agent {
 
     /// Runs one operation. Errors are data; this never panics on bad input.
     pub fn call(&mut self, name: &str, input: Value) -> Result<Value, Errors> {
+        if self.calls.is_none() || self.depth > 0 {
+            return self.call_inner(name, input);
+        }
+        let began = std::time::Instant::now();
+        self.depth += 1;
+        let result = self.call_inner(name, input);
+        self.depth -= 1;
+        if let Some(log) = &self.calls {
+            log.record(name, &result, began.elapsed().as_secs_f64() * 1000.0);
+        }
+        result
+    }
+
+    fn call_inner(&mut self, name: &str, input: Value) -> Result<Value, Errors> {
         let Some(index) = self.ops.iter().position(|o| o.info.name == name) else {
             let names: Vec<&str> = self.ops.iter().map(|o| o.info.name).collect();
             return Err(

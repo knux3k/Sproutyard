@@ -108,7 +108,8 @@ state as snapshots into crash-safe `.msave` slot files. Snapshots (`session_snap
 
 ## Renderer
 
-`crates/marionette-render/src/renderer.rs`, one render pass per view:
+`crates/marionette-render/src/renderer.rs` (the pass list) and one file per pass under
+`renderer/` (decision 0405), one render pass per view:
 
 1. PBR models, instanced: one draw call per (asset, part, material override) group, per-instance
    model matrix and material factors in a vertex buffer, normal matrix computed in the shader.

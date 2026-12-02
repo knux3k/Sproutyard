@@ -14,8 +14,9 @@ numbers for this area: 0380 to 0409 (spare: 0406 to 0409).
   Software-renderer numbers are not hardware numbers: say so in your `Unchecked` line and
   end your status line with `OWN-1 pending` ([owner.md](owner.md)).
 - The renderer reads `FrameData` (`crates/marionette-render/src/extract.rs`) and nothing else
-  from the world. A new look adds a field there in `extract`, then draws it. Keep new passes
-  in their own file; `crates/marionette-render/src/renderer.rs` is already 4,267 lines.
+  from the world. A new look adds a field there in `extract`, then draws it. A new pass is
+  its own file under `crates/marionette-render/src/renderer/` with `prepare` and `draw`, and
+  one line in the pass list at the end of `renderer.rs` (decision 0405).
 - Shaders are WGSL in `crates/marionette-render/src/shaders/`. A feature that is off must
   cost nothing: select a pipeline variant (`crates/marionette-render/src/renderer/variants.rs`)
   instead of branching per pixel where it matters.
@@ -26,12 +27,17 @@ numbers for this area: 0380 to 0409 (spare: 0406 to 0409).
 - The window loop and editor are being changed by the editor workstream (decisions 0130 to
   0139): before editing `crates/marionette-render/src/window.rs` or `gpu.rs`, check its open
   pull requests.
-- REN-0 goes first. Until it is merged, run one rendering package at a time: they all meet
-  in `renderer.rs`.
+- REN-0 went first. Rendering packages now run side by side: they meet only in the pass list
+  in `renderer.rs`, one line each.
 
 ## REN-0 One file per pass
 
-- Status (REN-0): open
+- Status (REN-0): done 2026-12-02, PR 153, level usable, OWN-1 pending
+- Proof (REN-0): every render crate GPU test and reference image passes on lavapipe (cloud,
+  4 cores); perf_suite quick on main and branch: `outputs_identical: true`, the 7 render image
+  hashes equal, record time within noise; largest render file 754 lines (was 4,347); unit
+  test `a_pass_is_one_file_and_one_line_in_the_list` (test-only pass); drift hash unchanged.
+- Unchecked (REN-0): frame times on a hardware GPU and in a headset (software GPU only).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: rendering packages in parallel, FRM-7.
 - Decisions: 0405.
