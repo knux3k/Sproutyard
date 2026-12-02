@@ -3,6 +3,7 @@
 //! scene stays self-contained and portable.
 
 use crate::edit::{Diff, EditTarget, apply};
+#[cfg(feature = "import")]
 use crate::library::library;
 use crate::{Agent, Op, codes, op, page, write_atomic};
 use marionette_core::Registry;
@@ -13,15 +14,22 @@ use marionette_core::prefab::{self as pf, PrefabFile, PrefabLink, Resolved};
 use marionette_core::scene::SceneEntity;
 use marionette_core::scene::{self as core_scene, Scene};
 use marionette_core::{Diagnostic, Errors};
+#[cfg(feature = "import")]
 use marionette_import::library::AssetKind;
+#[cfg(feature = "import")]
 use marionette_import::prefab::{PREFAB_FORMAT, Trs};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::Value;
+#[cfg(feature = "import")]
+use serde_json::{Map, json};
 use std::collections::BTreeMap;
+#[cfg(feature = "import")]
 use std::collections::BTreeSet;
+#[cfg(feature = "import")]
+use std::path::Component;
+use std::path::Path;
 use std::path::PathBuf;
-use std::path::{Component, Path};
 
 pub(crate) fn ops() -> Vec<Op> {
     vec![
@@ -68,6 +76,9 @@ pub(crate) fn ops() -> Vec<Op> {
     ]
 }
 
+// The library fields stay in the schema without the `import` feature, so the operation has
+// one shape in every build; they are read only by the library path.
+#[cfg_attr(not(feature = "import"), allow(dead_code))]
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct InstantiateInput {
@@ -125,12 +136,14 @@ fn bad(msg: String, fix: &str) -> Errors {
     Diagnostic::error(codes::BAD_INPUT, msg).fix(fix).into()
 }
 
+#[cfg(feature = "import")]
 fn safe_dir(dir: &str) -> bool {
     let p = Path::new(dir);
     !dir.is_empty() && p.components().all(|c| matches!(c, Component::Normal(_)))
 }
 
 /// Rewrites every `library:<id>/<file>` string to `<dir>/<id>/<file>` and collects the ids.
+#[cfg(feature = "import")]
 fn rewrite(v: &mut Value, dir: &str, ids: &mut BTreeSet<String>) -> Result<(), Errors> {
     match v {
         Value::String(s) => {
@@ -172,6 +185,28 @@ fn instantiate(agent: &mut Agent, input: InstantiateInput) -> Result<Instantiate
             ));
         }
     };
+    instantiate_library(agent, input, prefab)
+}
+
+/// Without the `import` feature there is no owned library to place from.
+#[cfg(not(feature = "import"))]
+fn instantiate_library(
+    _: &mut Agent,
+    _: InstantiateInput,
+    prefab: String,
+) -> Result<InstantiateOutput, Errors> {
+    Err(bad(
+        format!("library prefab `{prefab}` needs the engine's `import` feature"),
+        "use `file` with a project *.prefab.json, or build with the `import` feature",
+    ))
+}
+
+#[cfg(feature = "import")]
+fn instantiate_library(
+    agent: &mut Agent,
+    input: InstantiateInput,
+    prefab: String,
+) -> Result<InstantiateOutput, Errors> {
     let lib = library(agent, input.library.as_deref())?;
     let rec = lib.get(&prefab)?;
     if rec.kind != AssetKind::Prefab {

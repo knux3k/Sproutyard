@@ -42,7 +42,6 @@ pub mod perf_suite;
 pub mod pool;
 #[cfg(feature = "port")]
 pub mod port;
-#[cfg(feature = "import")]
 pub mod prefab;
 pub mod project;
 #[cfg(feature = "generate")]
@@ -248,7 +247,6 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         port::ops(),
         #[cfg(feature = "save")]
         save::ops(),
-        #[cfg(feature = "import")]
         prefab::ops(),
         #[cfg(feature = "package")]
         package::ops(),
