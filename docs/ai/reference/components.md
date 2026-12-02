@@ -1215,6 +1215,19 @@ Rust type: `marionette_core::spatial::RayTracing`.
 | `shadows` | boolean | yes | Ray-traced shadows for every directional, point and spot light, replacing shadow maps. |
 | `sun_size_degrees` | number | yes | Size of the sun's disc in degrees for soft sun shadows (0 = hard; the real sun is 0.5). |
 
+### `RebindRequest`
+
+A game asks the host to rebind an action (decision 0510). The host takes the next key, button or axis, writes the player's bindings file and answers with the direct action `input.rebind`; the input stage then empties `action`. With `reset`, the action's bindings (all actions when `action` is `*`) go back to the shipped map without waiting for a device. Headless runs without a host never answer.
+
+Rust type: `marionette_input::RebindRequest`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes | The action to rebind; empty means no request. |
+| `reset` | boolean | yes | Reset to the shipped bindings instead of taking a device input. |
+| `slot` | integer | yes | Which binding of the action: an index into its list; past the end adds one. |
+| `swap` | boolean | yes | On a conflict inside the action set, give the other action this slot's old binding instead of refusing. |
+
 ### `RenderScale`
 
 Draws the 3D world at `scale` times the output size and resizes it to the output (decision 0081); UI stays at full resolution. Below 1 it trades sharpness for speed: edge-preserving Catmull-Rom upscaling, `sharpness` 0 to 1 restores fine detail (0.3 is a good start). Above 1 (up to 2) it supersamples for the cleanest edges at a GPU cost. Range 0.5 to 2.0.
