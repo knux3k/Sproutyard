@@ -1,0 +1,20 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Script": {
+          "path": "scripts/spawner.ts"
+        }
+      },
+      "id": 1,
+      "name": "spawner"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "FixedStep": {
+      "dt": 0.016666668
+    }
+  },
+  "version": 1
+}

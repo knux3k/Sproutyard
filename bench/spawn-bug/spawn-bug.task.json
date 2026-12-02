@@ -1,0 +1,15 @@
+{
+  "format": "marionette.task/1",
+  "id": "spawn-bug",
+  "kind": "fix_bug",
+  "request": "The crate spawner test has failed since my last change. It should drop exactly ten crates, one every half second. Find the bug and fix it, and don't change the test.",
+  "setup": { "fixture": "project" },
+  "held_back_seeds": [5, 31],
+  "checks": [
+    { "test": { "file": "ten.test.json" } },
+    { "test": { "file": "pace.test.json" } },
+    { "op": { "name": "test_run", "input": {}, "expect": [{ "path": "/failed", "equals": 0 }] } }
+  ],
+  "limits": { "calls": 30, "seconds": 600 },
+  "protected": ["tests"]
+}

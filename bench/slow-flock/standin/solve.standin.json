@@ -1,0 +1,9 @@
+{
+  "format": "marionette.standin/1",
+  "steps": [
+    { "op": "perf_sim", "input": { "scene": "scenes/main.scene.json", "ticks": 30, "warmup": 5 } },
+    { "op": "project_overview", "input": {} },
+    { "write": "scenes/scripts/drone.ts", "from": "drone.ts" },
+    { "op": "perf_sim", "input": { "scene": "scenes/main.scene.json", "ticks": 30, "warmup": 5 } }
+  ]
+}

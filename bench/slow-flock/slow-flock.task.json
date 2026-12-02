@@ -1,0 +1,14 @@
+{
+  "format": "marionette.task/1",
+  "id": "slow-flock",
+  "kind": "meet_budget",
+  "request": "The drone flock level stutters: each tick takes far too long. Make a tick at least four times faster without changing how the drones fly.",
+  "setup": { "fixture": "project" },
+  "held_back_seeds": [9, 44],
+  "checks": [
+    { "perf": { "scene": "scenes/main.scene.json", "ticks": 30, "warmup": 5, "at_most_share": 0.25 } },
+    { "same_as_start": { "scene": "scenes/main.scene.json", "ticks": 120, "names": "drone-*", "path": "Position", "tolerance": 0.001 } }
+  ],
+  "limits": { "calls": 40, "seconds": 900 },
+  "protected": ["tests"]
+}

@@ -510,7 +510,7 @@ pub struct FindOutput {
 }
 
 /// Whether `text` matches `pattern` where `*` stands for any run of characters; case ignored.
-fn glob(pattern: &str, text: &str) -> bool {
+pub(crate) fn glob(pattern: &str, text: &str) -> bool {
     let (p, t) = (pattern.to_lowercase(), text.to_lowercase());
     let parts: Vec<&str> = p.split('*').collect();
     if parts.len() == 1 {
