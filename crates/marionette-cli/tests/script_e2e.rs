@@ -201,6 +201,165 @@ fn a_packaged_game_with_imports_runs() {
     );
 }
 
+// Script cost and errors (SCR-3, decisions 0363 and 0364).
+
+/// A project whose scripts throw: `a.ts` itself, `b.ts` in an imported helper, `c.ts` with a
+/// text that changes every tick. Types sit above the throwing lines, so a JavaScript position
+/// would not be the TypeScript one.
+fn failing_game(tag: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("marionette-script-e2e-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let files = [
+        ("marionette.json", r#"{"name": "failing"}"#),
+        (
+            "scenes/main.scene.json",
+            r#"{"format":"marionette.scene","version":1,"resources":{},"entities":[
+            {"id":1,"name":"thrower","components":{"Script":{"path":"a.ts"}}},
+            {"id":2,"name":"helped","components":{"Script":{"path":"b.ts"}}},
+            {"id":3,"components":{"Script":{"path":"c.ts"}}}]}"#,
+        ),
+        (
+            "scenes/a.ts",
+            "type Big = { n: number };\ninterface Unused {\n  x: number;\n}\n\nexport function update(self: Entity): void {\n  const v: Big = { n: 1 };\n  throw new Error(\"boom \" + v.n);\n}\n",
+        ),
+        (
+            "scenes/b.ts",
+            "import { explode } from \"../lib/fail\";\nexport function update(self: Entity): void {\n  explode(self);\n}\n",
+        ),
+        (
+            "lib/fail.ts",
+            "type Id = number;\n\nexport function explode(self: Entity): void {\n  const id: Id = self.id;\n  self.get(\"NoSuchThing\" as string);\n}\n",
+        ),
+        (
+            "scenes/c.ts",
+            "export function update(self: Entity): void {\n  throw new Error(`tick ${engine.tick}`);\n}\n",
+        ),
+    ];
+    for (name, text) in files {
+        let p = d.join(name);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    }
+    d
+}
+
+#[test]
+fn script_errors_name_the_typescript_position_and_the_entity_once_with_a_count() {
+    let d = failing_game("errors");
+    let mut a = Agent::new(&d, false);
+    let s = call(
+        &mut a,
+        "session_start",
+        json!({ "scene": "scenes/main.scene.json", "seed": 1, "ticks": 5 }),
+    );
+    let id = s["session"].as_str().unwrap().to_string();
+    let events = call(
+        &mut a,
+        "observe_events",
+        json!({ "session": id, "kind": "script_error", "limit": 100 }),
+    )["events"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let of = |e: u64| -> Vec<&Value> { events.iter().filter(|v| v["entity"] == e).collect() };
+    // The script's own line: line 8 of a.ts (line 4 of its JavaScript); QuickJS places the
+    // column on the last expression of the `throw` (`v.n`).
+    let thrower = of(1);
+    assert_eq!(
+        thrower.len(),
+        1,
+        "a failure that repeats is logged once: {events:?}"
+    );
+    let t = &thrower[0]["detail"];
+    assert_eq!(t["file"], "a.ts", "{t}");
+    assert_eq!(
+        (t["line"].clone(), t["column"].clone()),
+        (json!(8), json!(29)),
+        "{t}"
+    );
+    assert_eq!(t["name"], "thrower");
+    assert_eq!(t["script"], "a.ts");
+    assert_eq!(t["count"], 5, "five ticks, one event: {t}");
+    assert_eq!(t["last_tick"], 4);
+    assert!(
+        t["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("boom 1\n    at update (a.ts:8:29)"),
+        "{t}"
+    );
+    // An engine call refused inside an imported helper points at the helper's line.
+    let helped = of(2);
+    assert_eq!(helped.len(), 1, "{events:?}");
+    let h = &helped[0]["detail"];
+    assert_eq!(h["file"], "../lib/fail.ts", "{h}");
+    assert_eq!(
+        (h["line"].clone(), h["column"].clone()),
+        (json!(5), json!(8)),
+        "{h}"
+    );
+    assert_eq!(h["script"], "b.ts");
+    assert!(
+        h["message"]
+            .as_str()
+            .unwrap()
+            .contains("script.unknown_component"),
+        "{h}"
+    );
+    // A text that differs every tick is a new error every tick; no name, no `name` field.
+    let changing = of(3);
+    assert_eq!(changing.len(), 5, "{events:?}");
+    assert!(
+        changing
+            .iter()
+            .all(|e| e["detail"]["count"] == 1 && e["detail"].get("name").is_none())
+    );
+    assert_eq!(changing[0]["detail"]["line"], 2);
+}
+
+#[test]
+fn observe_stats_lists_script_files_by_time_with_turns_and_pages() {
+    let d = imports_game("stats");
+    let mut a = Agent::new(&d, false);
+    let s = call(
+        &mut a,
+        "session_start",
+        json!({ "scene": "scenes/main.scene.json", "seed": 1, "ticks": 7 }),
+    );
+    let id = s["session"].as_str().unwrap().to_string();
+    // Without the option the output is as before.
+    let plain = call(&mut a, "observe_stats", json!({ "session": id }));
+    assert!(plain.get("scripts").is_none(), "{plain}");
+    let all = call(&mut a, "observe_stats", json!({ "session": id, "scripts": true }))["scripts"].clone();
+    assert_eq!(all["total"], 2, "{all}");
+    let files = all["files"].as_array().unwrap();
+    let names: Vec<&str> = files.iter().map(|f| f["file"].as_str().unwrap()).collect();
+    let mut sorted = names.clone();
+    sorted.sort();
+    assert_eq!(sorted, ["a.ts", "b.ts"]);
+    for f in files {
+        assert_eq!(f["turns"], 7, "one turn per tick: {f}");
+        assert_eq!(f["errors"], 0);
+        assert!(f["ms_total"].as_f64().unwrap() >= f["ms_max"].as_f64().unwrap());
+    }
+    assert!(files[0]["ms_total"].as_f64().unwrap() >= files[1]["ms_total"].as_f64().unwrap());
+    let first = call(
+        &mut a,
+        "observe_stats",
+        json!({ "session": id, "scripts": true, "limit": 1 }),
+    )["scripts"]
+        .clone();
+    assert_eq!(first["files"].as_array().unwrap().len(), 1);
+    assert_eq!(first["next_offset"], 1);
+    let second = call(
+        &mut a,
+        "observe_stats",
+        json!({ "session": id, "scripts": true, "offset": 1, "limit": 1 }),
+    )["scripts"]
+        .clone();
+    assert!(second.get("next_offset").is_none(), "{second}");
+}
+
 #[test]
 fn script_types_writes_declarations_from_the_schema() {
     let d = project("types", &[]);
