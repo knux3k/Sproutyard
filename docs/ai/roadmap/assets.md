@@ -27,7 +27,7 @@ your package only. Decision numbers for this area: 0540 to 0564 (spare: 0562 to 
 
 ## AST-1 Asset hot reload
 
-- Status (AST-1): open
+- Status (AST-1): open (claimed, in progress)
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: fast iteration in the editor application and for agents.
 - Decisions: 0540, 0541.
