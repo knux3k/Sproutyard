@@ -1,0 +1,42 @@
+# Screen text in real fonts
+
+Without anything else a `UiText` uses the 5x7 bitmap font: capitals only, basic English.
+For anything a player reads, give it a real font (decision 0521).
+
+## One text
+
+Add `UiTextStyle` beside `UiText` and `UiNode`:
+
+```json
+"UiTextStyle": { "font": "builtin:sans", "align": "Left", "wrap": true, "line_height": 1.0,
+  "outline": { "width": 0, "color": { "r": 0, "g": 0, "b": 0, "a": 0 } },
+  "shadow": { "offset": { "x": 0, "y": 0 }, "color": { "r": 0, "g": 0, "b": 0, "a": 0 } } }
+```
+
+- `font`: `builtin:sans`, `builtin:mono`, or a `.ttf` / `.otf` file relative to the scene.
+  Several names separated by commas are tried in order for each character (a game font,
+  then one with more alphabets); `builtin:sans` always comes last, then a box.
+- `UiText.size` is pixels per em; text keeps its case.
+- `align`: Left, Center or Right, inside the node's width. `wrap` breaks lines at the
+  node's width (after spaces; a word wider than the line breaks inside). `\n` always breaks.
+- `line_height` multiplies the font's own spacing (0 means 1).
+- `outline.width` in pixels, at most about an eighth of the size; `shadow.offset` in pixels
+  (+y down). Zero means none.
+
+## The whole game
+
+Resource `UiFontDefault { "font": "builtin:sans" }` draws every `UiText` without its own
+style in that font, left aligned, not wrapped. Remove it to get the bitmap font back.
+
+## Check it without looking
+
+`observe_text` with `scene` (or `session`) and the entity `id` returns the lines as laid out,
+the size the text needs, `overflow` (it does not fit its node) and `missing` (characters no
+font has, drawn as boxes). Fix overflow by widening the node, wrapping, or a smaller size.
+Then `observe_screenshot` once to see it.
+
+## Fonts you add
+
+Only fonts whose licence allows embedding in a game (the open font licence or CC0). Put the
+licence file next to the font and list it in the game's asset licence list. The two
+built-in fonts' licence is added to packaged games by `package_build`.

@@ -107,8 +107,18 @@ pub fn write_for(
     );
     let mut texts: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
     let mut count = 0;
+    // The two fonts the assets crate embeds (decision 0520): their licence goes beside the
+    // engine's own, since they are compiled into every binary that draws text.
+    let mut fonts: Option<std::path::PathBuf> = None;
     for id in &seen {
         let Some(p) = packages.get(id) else { continue };
+        if p["name"] == "marionette-assets" {
+            fonts = p["manifest_path"]
+                .as_str()
+                .and_then(|m| Path::new(m).parent())
+                .map(|d| d.join("fonts").join("LICENSE-fonts.txt"))
+                .filter(|f| f.is_file());
+        }
         if p["source"].is_null() {
             continue; // the engine's own crates: covered by the marionette license files
         }
@@ -158,6 +168,13 @@ pub fn write_for(
                 .push(label);
         }
     }
+    if let Some(from) = &fonts {
+        std::fs::copy(from, dir.join("fonts-LICENSE.txt")).map_err(|e| io(from, e))?;
+        list.push_str(
+            "\nFonts embedded by marionette-assets (builtin:sans, a subset of Inter; builtin:mono, a \
+             subset of JetBrains Mono): OFL-1.1, see fonts-LICENSE.txt\n",
+        );
+    }
     for (text, users) in texts.values() {
         let _ = write!(
             list,
@@ -171,4 +188,27 @@ pub fn write_for(
     let path = dir.join("THIRD-PARTY.txt");
     std::fs::write(&path, list).map_err(|e| io(&path, e))?;
     Ok(count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The embedded fonts' licence lands in every package whose binary links the assets crate
+    /// (decision 0520).
+    #[test]
+    fn packaged_licences_carry_the_font_licence() {
+        let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let dir = marionette_host::temp_dir("font-licence").unwrap();
+        let triple = if cfg!(windows) {
+            "x86_64-pc-windows-msvc"
+        } else {
+            "x86_64-unknown-linux-gnu"
+        };
+        write_for(&workspace, None, "marionette-cli", triple, "Crates", dir.path()).unwrap();
+        let text = std::fs::read_to_string(dir.path().join("fonts-LICENSE.txt")).unwrap();
+        assert!(text.contains("SIL OPEN FONT LICENSE") && text.contains("Inter"));
+        let list = std::fs::read_to_string(dir.path().join("THIRD-PARTY.txt")).unwrap();
+        assert!(list.contains("fonts-LICENSE.txt"));
+    }
 }

@@ -54,7 +54,7 @@ builds a live world once (10,000 creates take about a second), so batch session 
 | Ride platforms, climb steps | `CharacterOptions` (reports `CharacterGround`) |
 | Controls | resource `InputConfig` naming an action map file (`*.actions.json`); scripts read actions, never keys; gamepads bind as `pad:South`, `axis:LeftStickX` (up and right +) |
 | Sound | `AudioSource` (heard through an `AudioListener`) |
-| Screen UI | `UiNode` with `UiRect`, `UiText`, `UiImage`, `UiButton`; `UiClip` hides what lies outside a view |
+| Screen UI | `UiNode` with `UiRect`, `UiText`, `UiImage`, `UiButton`; `UiClip` clips; fonts: page `fonts.md` |
 | Mouse look, pause menu, Quit | resource `WindowControl` (`lock_cursor` frees or locks the mouse, `close` quits); bind `window:Focus` to pause on focus loss |
 | Behaviour | `Script` (skill `marionette-write-script`) |
 

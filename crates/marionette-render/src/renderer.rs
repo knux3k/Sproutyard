@@ -724,6 +724,8 @@ pub struct Renderer {
     sprite_indices: Option<wgpu::Buffer>,
     ui_pipeline: wgpu::RenderPipeline,
     ui_output_pipeline: wgpu::RenderPipeline,
+    /// Screen text in real fonts (decision 0521).
+    ui_text: crate::ui_text::UiTextPass,
     world_quads: crate::worldquads::WorldQuadPass,
     /// Particle emitters (decision 0282).
     particles: crate::particles::Particles,
@@ -1175,6 +1177,16 @@ impl Renderer {
         // (decision 0081). UI quads are pixel-aligned, so multisampling adds nothing there.
         let ui_output_pipeline = sprite_pipeline_for("ui output", None, wgpu::MultisampleState::default());
 
+        let ui_text = crate::ui_text::UiTextPass::new(
+            device,
+            &view_layout,
+            color_format,
+            wgpu::DepthStencilState {
+                depth_compare: Some(wgpu::CompareFunction::Always),
+                ..depth_stencil(false)
+            },
+            multisample,
+        );
         let world_quads = crate::worldquads::WorldQuadPass::new(
             device,
             &view_layout,
@@ -1294,6 +1306,7 @@ impl Renderer {
             sprite_indices: None,
             ui_pipeline,
             ui_output_pipeline,
+            ui_text,
             world_quads,
             particles,
             nearest_sampler,
@@ -2778,10 +2791,12 @@ impl Renderer {
         // on the target size, so each view gets its own batches in one shared buffer.
         let mut uv: Vec<SpriteVertex> = Vec::new();
         let mut ui_idx: Vec<u32> = Vec::new();
-        let mut ui_batches: Vec<Vec<(&str, std::ops::Range<u32>)>> = Vec::with_capacity(views.len());
+        let mut ui_batches: Vec<Vec<UiBatch>> = Vec::with_capacity(views.len());
+        self.ui_text.scratch_v.clear();
+        self.ui_text.scratch_i.clear();
         for (vi, (_, target)) in views.iter().enumerate() {
             let (sw, sh) = (target.width as f32, target.height as f32);
-            let mut view_batches: Vec<(&str, std::ops::Range<u32>)> = Vec::new();
+            let mut view_batches: Vec<UiBatch> = Vec::new();
             // Shots (decision 0286) see the world, not the screen's UI.
             let screen_ui: &[_] = if vi < ui_views { &frame.ui } else { &[] };
             for u in screen_ui {
@@ -2821,6 +2836,30 @@ impl Renderer {
                     crate::extract::UiLook::Rect { color } | crate::extract::UiLook::Image { color, .. } => {
                         quad(x, y, x + w, y + h, [0.0, 0.0], [1.0, 1.0], *color)
                     }
+                    crate::extract::UiLook::FontText {
+                        text,
+                        size,
+                        color,
+                        style,
+                    } => {
+                        let start = self.ui_text.scratch_i.len() as u32;
+                        let draw = crate::ui_text::TextDraw {
+                            text,
+                            size: *size,
+                            color: *color,
+                            style,
+                            origin: [x, y],
+                            width: w,
+                            clip,
+                        };
+                        self.ui_text.push(&draw, &self.base_dir);
+                        let end = self.ui_text.scratch_i.len() as u32;
+                        match view_batches.last_mut() {
+                            Some(UiBatch::Text(range)) => range.end = end,
+                            _ => view_batches.push(UiBatch::Text(start..end)),
+                        }
+                        continue;
+                    }
                     crate::extract::UiLook::Text { text, size, color } => {
                         use assets::font::{CELL_H, CELL_W, cell};
                         let k = size / CELL_H as f32;
@@ -2852,8 +2891,8 @@ impl Renderer {
                 }
                 let end = ui_idx.len() as u32;
                 match view_batches.last_mut() {
-                    Some((img, range)) if *img == image => range.end = end,
-                    _ => view_batches.push((image, start..end)),
+                    Some(UiBatch::Image(img, range)) if *img == image => range.end = end,
+                    _ => view_batches.push(UiBatch::Image(image, start..end)),
                 }
             }
             ui_batches.push(view_batches);
@@ -2875,6 +2914,7 @@ impl Renderer {
             );
         }
 
+        self.ui_text.upload(&self.device, &self.queue);
         self.world_quads.upload(&self.device, &self.queue, &frame.quads);
         // Particles (decision 0282): not in probe captures. Into the HDR target they write
         // linear light; into the final target they are tone mapped like models.
@@ -2987,29 +3027,50 @@ impl Renderer {
         }
 
         // UI quads in screen pixels, on top of everything in the output target.
-        let draw_ui = |pass: &mut wgpu::RenderPass,
-                       pipeline: &wgpu::RenderPipeline,
-                       i: usize,
-                       ui_offset: u32,
-                       stats: &mut RenderStats| {
-            if let (Some(vb), Some(ib), false) = (
-                &self.ui_vertices,
-                &self.ui_indices,
-                ui_batches[i].is_empty() || capture,
-            ) {
-                pass.set_pipeline(pipeline);
-                pass.set_bind_group(0, &self.view_group, &[ui_offset]);
-                pass.set_vertex_buffer(0, vb.slice(..));
-                pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
-                for (image, range) in &ui_batches[i] {
-                    if let Some(Ok(tex)) = self.sprite_textures.get(*image) {
-                        pass.set_bind_group(1, &tex.bind_group, &[]);
-                        pass.draw_indexed(range.clone(), 0, 0..1);
-                        stats.draw_calls += 1;
+        // `output`: the single-sampled output pass of render scale and foveation.
+        let draw_ui =
+            |pass: &mut wgpu::RenderPass, output: bool, i: usize, ui_offset: u32, stats: &mut RenderStats| {
+                if ui_batches[i].is_empty() || capture {
+                    return;
+                }
+                // Bitmap and image quads share one pipeline and buffer; font text has its own
+                // (decision 0521), so switching between them sets both again.
+                let pipeline = if output {
+                    &self.ui_output_pipeline
+                } else {
+                    &self.ui_pipeline
+                };
+                let mut bound = false;
+                for batch in &ui_batches[i] {
+                    match batch {
+                        UiBatch::Image(image, range) => {
+                            let (Some(vb), Some(ib), Some(Ok(tex))) = (
+                                &self.ui_vertices,
+                                &self.ui_indices,
+                                self.sprite_textures.get(*image),
+                            ) else {
+                                continue;
+                            };
+                            if !bound {
+                                pass.set_pipeline(pipeline);
+                                pass.set_bind_group(0, &self.view_group, &[ui_offset]);
+                                pass.set_vertex_buffer(0, vb.slice(..));
+                                pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+                                bound = true;
+                            }
+                            pass.set_bind_group(1, &tex.bind_group, &[]);
+                            pass.draw_indexed(range.clone(), 0, 0..1);
+                            stats.draw_calls += 1;
+                        }
+                        UiBatch::Text(range) => {
+                            stats.draw_calls +=
+                                self.ui_text
+                                    .draw(pass, &self.view_group, ui_offset, range.clone(), output);
+                            bound = false;
+                        }
                     }
                 }
-            }
-        };
+            };
         // Single-pass stereo (decision 0285) when the frame has nothing it does not cover.
         let single = both.filter(|_| {
             views.len() == 2
@@ -3293,7 +3354,7 @@ impl Renderer {
                         });
             }
             let Some(internal) = internal else {
-                draw_ui(&mut pass, &self.ui_pipeline, i, ui_offset, &mut stats);
+                draw_ui(&mut pass, false, i, ui_offset, &mut stats);
                 continue;
             };
             drop(pass);
@@ -3319,7 +3380,7 @@ impl Renderer {
             });
             self.scale.resolve(internal, &mut pass);
             stats.draw_calls += 1;
-            draw_ui(&mut pass, &self.ui_output_pipeline, i, ui_offset, &mut stats);
+            draw_ui(&mut pass, true, i, ui_offset, &mut stats);
         }
         drop(calls);
         drop(skinned_calls);
@@ -3688,6 +3749,13 @@ impl std::hash::Hasher for FastHasher {
 pub(crate) type BuildFast = std::hash::BuildHasherDefault<FastHasher>;
 
 /// Writes `data` into `slot`, recreating the buffer when it is too small.
+/// One run of screen UI drawn with one texture: bitmap text, rectangles and images from the
+/// UI buffer by image name, or font text from the text pass (decision 0521).
+enum UiBatch<'a> {
+    Image(&'a str, std::ops::Range<u32>),
+    Text(std::ops::Range<u32>),
+}
+
 pub(crate) fn write_growable<T: Pod>(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
