@@ -309,13 +309,14 @@ impl<B: Backend> Player<B> {
             }
             self.last_ear = Some(e.position);
         }
-        let mut q = world.query::<(
+        // A voice whose entity went off stops like one whose entity is gone (decision 0342).
+        let mut q = world.query_filtered::<(
             Entity,
             &SceneId,
             &AudioSource,
             Option<&SoundSpatial>,
             Option<&SoundPitch>,
-        )>();
+        ), Without<marionette_core::active::Off>>();
         #[allow(clippy::type_complexity)]
         let sources: BTreeMap<u64, (Entity, AudioSource, Option<SoundSpatial>, f32)> = q
             .iter(world)
@@ -443,7 +444,8 @@ impl<B: Backend> Player<B> {
     }
 
     fn update_music(&mut self, world: &mut World, problems: &mut Vec<String>) {
-        let mut q = world.query::<(&SceneId, &Music, Option<&SoundBus>)>();
+        let mut q = world
+            .query_filtered::<(&SceneId, &Music, Option<&SoundBus>), Without<marionette_core::active::Off>>();
         // Owned copies: the player keeps them while the world is borrowed again below.
         let all: BTreeMap<u64, (Music, Option<String>)> = q
             .iter(world)
