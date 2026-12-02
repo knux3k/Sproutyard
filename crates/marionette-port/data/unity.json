@@ -866,9 +866,9 @@
     },
     {
       "pattern": "GetComponentInChildren",
-      "marionette": "",
-      "status": "gap",
-      "note": "Children are not listed yet: CORE-3 adds `entity.children`. Until then keep the child ids in self.state."
+      "marionette": "self.children (then e.get(\"<Component>\") on each)",
+      "status": "rewrite",
+      "note": "Direct children only, in id order; walk `children` again for deeper levels."
     },
     {
       "pattern": "GetComponentInParent",
@@ -991,9 +991,9 @@
     },
     {
       "pattern": "transform.parent",
-      "marionette": "self.get(\"ChildOf\").parent",
+      "marionette": "self.parent",
       "status": "script",
-      "note": "The parent's entity id; undefined when the entity has no ChildOf."
+      "note": "The parent entity (ChildOf.parent), or null."
     },
     {
       "pattern": "transform.SetParent",
@@ -1008,9 +1008,9 @@
     },
     {
       "pattern": "transform.GetChild",
-      "marionette": "",
-      "status": "gap",
-      "note": "Children are not listed yet: CORE-3."
+      "marionette": "self.children[i]",
+      "status": "script",
+      "note": "Children in id order (Unity orders by sibling index)."
     },
     {
       "pattern": "gameObject.SetActive",
@@ -1025,15 +1025,14 @@
     },
     {
       "pattern": "gameObject.tag",
-      "marionette": "",
-      "status": "gap",
-      "note": "Tags: CORE-3. Until then use names or a marker component."
+      "marionette": "Tags component",
+      "status": "ready",
+      "note": "An entity may have several tags; `Tags.tags` is a sorted list."
     },
     {
       "pattern": "CompareTag",
-      "marionette": "other.has(\"<MarkerComponent>\") or a name check",
-      "status": "rewrite",
-      "note": "Tags: CORE-3 adds `entity.hasTag`. Until then a marker component or a name check."
+      "marionette": "other.hasTag(\"<tag>\")",
+      "status": "script"
     },
     {
       "pattern": "GameObject.Find",
@@ -1042,15 +1041,15 @@
     },
     {
       "pattern": "GameObject.FindWithTag",
-      "marionette": "engine.query(\"<MarkerComponent>\")",
-      "status": "rewrite",
-      "note": "Tags: CORE-3 adds `engine.tagged`. Until then a marker component."
+      "marionette": "engine.tagged(\"<tag>\")[0]",
+      "status": "script",
+      "note": "Lowest id first; undefined when none."
     },
     {
       "pattern": "GameObject.FindGameObjectsWithTag",
-      "marionette": "engine.query(\"<MarkerComponent>\")",
-      "status": "rewrite",
-      "note": "Tags: CORE-3 adds `engine.tagged`."
+      "marionette": "engine.tagged(\"<tag>\")",
+      "status": "script",
+      "note": "In id order."
     },
     {
       "pattern": "FindObjectOfType",
@@ -1599,9 +1598,8 @@
     },
     {
       "pattern": "transform.childCount",
-      "marionette": "",
-      "status": "gap",
-      "note": "Children are not listed yet: CORE-3."
+      "marionette": "self.children.length",
+      "status": "script"
     },
     {
       "pattern": "Screen.width",

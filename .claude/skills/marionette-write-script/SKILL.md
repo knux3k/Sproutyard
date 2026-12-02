@@ -54,6 +54,9 @@ lists the `changed` files and the scripts they `reached`.
   `engine.spawn(components, name, state)`, `engine.clone(template)`, `engine.destroy(entity)`,
   `engine.send(target, kind, detail)`. Queries: `engine.raycast`, `raycastAll`, `overlap`,
   `shapeCast`.
+- Tags and children: `engine.tagged("enemy")` and `e.hasTag("enemy")` read the `Tags`
+  component; `e.parent` and `e.children` follow `ChildOf`. `engine.destroy(e)` removes `e`'s
+  children too, each after its own `onDestroy`.
 - `sin`, `cos`, `pow` are the same on every machine here; iteration order of plain objects
   must still never decide game state.
 - A loop over thousands of items every tick belongs in a job (skill `marionette-write-job`).
