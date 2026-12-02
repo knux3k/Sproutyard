@@ -84,6 +84,14 @@ pub struct Session {
     /// The world's scene kept indexed between edits (decision 0270). Dropped whenever anything
     /// but an edit reaches the session, since the world may then change.
     pub(crate) edits: Option<crate::edit::SessionEdits>,
+    /// The renderer of this session's screenshots, kept between them like a window keeps its
+    /// own, so an asset reload replaces GPU copies in place and a file that fails to reload
+    /// keeps drawing the old version (decision 0540). Made at the first screenshot.
+    pub(crate) view: Option<marionette_render::Offscreen>,
+    /// Files seen on disk for `assets_reload` without paths (decision 0540).
+    pub(crate) watch: Option<crate::assets_reload::AssetWatch>,
+    /// Wall-clock start, the baseline for "changed on disk" before the first scan.
+    pub(crate) started: std::time::SystemTime,
 }
 
 /// Log entries a session keeps after trimming.
@@ -183,6 +191,9 @@ fn start(agent: &mut Agent, input: StartInput) -> Result<StepOutput, Errors> {
         logged: 0,
         stats: Stats::default(),
         edits: None,
+        view: None,
+        watch: None,
+        started: std::time::SystemTime::now(),
     };
     session.log(
         "start",

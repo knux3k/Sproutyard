@@ -50,6 +50,20 @@ Either way: a skill that names what you changed is updated in the same change
   list what was not checked (`docs/ai/UNVERIFIED.md`; a roadmap package: its own
   "Unchecked" line).
 
+## Right before merging
+
+CI saw the branch with main as it was at the last push. Try it with main as it is now,
+without pushing:
+
+```bash
+git fetch origin main && git merge --no-commit --no-ff "$(git ls-remote origin refs/heads/main | cut -f1)"
+cargo test -p marionette-cli --test compat --test doc_budget --test repo_hygiene --test skills
+```
+
+Already up to date, or all pass: `git merge --abort` if a merge is open, then merge the
+pull request. Otherwise finish the merge, fix it (often only the docs command), push, wait
+for CI and try again. A new test file that reads the whole repository joins this command.
+
 ## Needs the owner first
 
 Pushing, publishing, spending, deleting outside the repository, opening windows or sound on

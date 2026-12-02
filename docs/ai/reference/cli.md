@@ -187,6 +187,9 @@ Options:
       --title <TITLE>
           Windowed mode: the window's title (default `Marionette - <scene>`)
 
+      --watch
+          Windowed mode: reload changed asset files (images, models, sounds, fonts, action maps, shaders) while running, about once a second (decision 0540). Not in packaged games
+
   -h, --help
           Print help
 
@@ -228,6 +231,9 @@ Options:
 
       --frames <FRAMES>
           Close after this many frames (for scripted checks)
+
+      --watch
+          Reload changed asset files (images, models, sounds, fonts, action maps, shaders) about once a second (decision 0540)
 
   -h, --help
           Print help

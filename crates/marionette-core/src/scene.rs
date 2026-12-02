@@ -164,7 +164,7 @@ pub fn parse(text: &str) -> Result<Scene> {
     }
 }
 
-fn parse_entity(item: &Value) -> std::result::Result<SceneEntity, String> {
+pub(crate) fn parse_entity(item: &Value) -> std::result::Result<SceneEntity, String> {
     let Value::Object(obj) = item else {
         return Err("entity must be an object".into());
     };

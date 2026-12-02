@@ -15,11 +15,12 @@ both eyes.
 
 1. Simulation only:
    `marionette op perf_sim '{"scene": "scenes/main.scene.json", "ticks": 1200}' --json`
-   gives `avg_ms`, `p50_ms`, `p99_ms`, `max_ms` per tick and `load_ms`.
+   gives `avg_ms`, `p50_ms`, `p99_ms`, `max_ms` per tick, `load_ms` and `allocs_per_tick`.
 2. Whole frame, no window: `marionette bench <scene> --frames 300` reports phase medians
    (simulation, extract, record, GPU wait) and draw calls, instances and triangles. Add
    `--headset` for two eyes at headset resolution.
-3. A live session: `observe_stats` after `session_step` (step time, heap bytes).
+3. A live session: `observe_stats` after `session_step` (step time, heap bytes); with
+   `"scripts": true` also time and turns per script file, slowest first.
 
 Read p99 and max, not only the average: one stalled frame is a visible hitch.
 
@@ -28,7 +29,7 @@ Read p99 and max, not only the average: one stalled frame is a visible hitch.
 | Symptom | Likely cause | Do |
 | --- | --- | --- |
 | High tick time, grows with entity count | a script looping over many items | move the loop to a job (skill `marionette-write-job`) |
-| High tick time in one script | repeated `engine.query` or `engine.find` every tick | keep ids in `self.state` |
+| High tick time in one script (`scripts: true` names it) | repeated `engine.query` or `engine.find` every tick | keep ids in `self.state` |
 | Tick time rises over a run | entities or events never removed | compare entity counts at start and end; destroy what is done |
 | Draw calls grow with object count | many different models or materials | reuse one model and material so copies batch into one instanced draw; many copies of one thing: `JobDraw` |
 | GPU wait dominates | resolution, shadows, bloom, shadow-casting local lights, far detail | skill `marionette-light-scene`, section Cost; skill `marionette-tune-render-cost` |
@@ -36,7 +37,7 @@ Read p99 and max, not only the average: one stalled frame is a visible hitch.
 | Slow save | building the whole scene text on the tick | save from a copy off the tick (a Rust module can; skill `marionette-add-rust-code`) |
 | Result changes with thread count | a job writing outside its chunk | fix the job; run `perf_sim` with `threads` 1 and 4 and compare hashes |
 
-Change one thing, measure again with the same seed and ticks, keep the number.
+Change one thing, measure again with the same seed and ticks; keep the number.
 
 ## Before and after over many scenes
 

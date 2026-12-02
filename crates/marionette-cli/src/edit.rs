@@ -14,6 +14,8 @@ struct Host<'a> {
     seed: u64,
     player: Option<engine::SoundPlayer>,
     problems: Vec<String>,
+    /// `--watch`: reloads changed asset files (decision 0540).
+    watch: Option<marionette_agent::assets_reload::LiveWatch>,
 }
 
 impl Host<'_> {
@@ -38,6 +40,11 @@ impl marionette_editor::Host for Host<'_> {
         }
     }
     fn after_ticks(&mut self, sim: &mut Sim) {
+        if let Some(w) = self.watch.as_mut() {
+            for m in w.poll(sim) {
+                self.note(m);
+            }
+        }
         if let Some(p) = self.player.as_mut() {
             // Real seconds are not tracked here: no Doppler in the editor.
             for m in p.frame(&mut sim.world, 0.0) {
@@ -55,6 +62,8 @@ pub struct EditRun<'a> {
     pub height: u32,
     pub mute: bool,
     pub frames: Option<u64>,
+    /// Reload changed asset files while the window is open.
+    pub watch: bool,
 }
 
 pub fn edit(agent: &mut Agent, o: EditRun) -> Result<Value, Errors> {
@@ -70,6 +79,9 @@ pub fn edit(agent: &mut Agent, o: EditRun) -> Result<Value, Errors> {
         seed: o.seed,
         player: None,
         problems: Vec::new(),
+        watch: o
+            .watch
+            .then(|| marionette_agent::assets_reload::LiveWatch::new(&base.join("scene"))),
     };
     if !o.mute {
         match engine::SoundPlayer::new(base.clone()) {

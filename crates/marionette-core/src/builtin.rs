@@ -8,6 +8,7 @@
 //! All arithmetic is plain `f32` add/multiply (no transcendental functions), and every
 //! system that consumes randomness visits entities in stable-id order.
 
+use crate::active::Off;
 use crate::module::Stage;
 use crate::registry::Registry;
 use crate::rng::SimRng;
@@ -91,6 +92,7 @@ pub fn register_builtins(registry: &mut Registry) {
     // Data read by renderers (see `spatial`).
     registry.register_component::<spatial::Transform>();
     registry.register_component::<crate::hierarchy::ChildOf>();
+    registry.register_component::<crate::active::Inactive>();
     registry.register_component::<spatial::LookAt>();
     registry.register_component::<spatial::Camera>();
     registry.register_component::<spatial::Model>();
@@ -134,6 +136,10 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_resource::<ui::WindowControl>();
     registry.register_resource::<ui::ScreenUiCutoff>();
     registry.register_resource::<crate::module::SceneChange>();
+    // Prefabs (decisions 0345 to 0347) and the ids of entities spawned while a game runs.
+    registry.register_component::<crate::prefab::PrefabLink>();
+    registry.register_resource::<crate::prefab::PrefabSet>();
+    registry.register_resource::<crate::copy::SpawnIds>();
 }
 
 /// Adds the built-in systems to `schedule`, in a fixed order.
@@ -145,13 +151,19 @@ pub fn add_builtin_systems(schedule: &mut Schedule) {
     schedule.add_systems(place.after(Stage::Logic).before(Stage::Physics));
     schedule.add_systems(place.after(Stage::Physics).before(Stage::Effects));
     schedule.add_systems(advance_clock.in_set(Stage::End));
+    // Inactive entities (decision 0342): `Off` follows `Inactive` at the tick's start and
+    // after scripts.
+    crate::active::add_systems(schedule);
 }
 
 fn dt(step: &Option<Res<FixedStep>>) -> f32 {
     step.as_ref().map_or(DEFAULT_DT, |s| s.dt)
 }
 
-fn random_impulse(mut rng: ResMut<SimRng>, mut query: Query<(&SceneId, &RandomImpulse, &mut Velocity)>) {
+fn random_impulse(
+    mut rng: ResMut<SimRng>,
+    mut query: Query<(&SceneId, &RandomImpulse, &mut Velocity), Without<Off>>,
+) {
     // Query order depends on storage layout; sort so random draws go to entities
     // in the same order on every run.
     let mut items: Vec<_> = query.iter_mut().collect();
@@ -166,7 +178,7 @@ fn random_impulse(mut rng: ResMut<SimRng>, mut query: Query<(&SceneId, &RandomIm
 fn follow(
     step: Option<Res<FixedStep>>,
     targets: Query<(&SceneId, &Position)>,
-    mut followers: Query<(&Follow, &Position, &mut Velocity)>,
+    mut followers: Query<(&Follow, &Position, &mut Velocity), Without<Off>>,
 ) {
     let dt = dt(&step);
     let positions: BTreeMap<u64, Position> = targets.iter().map(|(id, p)| (id.0, *p)).collect();
@@ -181,7 +193,7 @@ fn follow(
     }
 }
 
-fn integrate(step: Option<Res<FixedStep>>, mut query: Query<(&Velocity, &mut Position)>) {
+fn integrate(step: Option<Res<FixedStep>>, mut query: Query<(&Velocity, &mut Position), Without<Off>>) {
     let dt = dt(&step);
     for (vel, mut pos) in &mut query {
         pos.x += vel.x * dt;
