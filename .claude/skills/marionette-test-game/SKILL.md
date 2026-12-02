@@ -39,10 +39,12 @@ Play a live session (`session_start`, `session_step` with `events`), then
 
 ## When a hash differs between two runs
 
-Look for, in order: wall-clock time, randomness not from `engine.rand()`, state kept in
-module-level script variables, order taken from an unordered map, and anything that depends
-on thread timing. Halve `ticks` to find the first tick that differs. `session_snapshot` and
-`session_restore` let you rewind instead of rerunning.
+Run `state_bisect` with the two runs (`{"a": {"scene", "seed"}, "b": {...}, "ticks": N}`): it
+finds the first tick that differs and returns the field diff and the module that owns each
+type. `state_diff` compares two sessions, snapshots, save slots or scene files;
+`state_hashes` gives a hash per type. Then look for, in order: wall-clock time, randomness
+not from `engine.rand()`, state kept in module-level script variables, order taken from an
+unordered map, and anything that depends on thread timing.
 
 ## Stability soak
 
