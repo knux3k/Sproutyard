@@ -222,7 +222,7 @@ every recipe inherits.
 
 **Done when.** With the mock provider, a recipe yields a sprite and a model that sit
 correctly on the ground in a reference image with no hand-written numbers; live provider
-runs are listed for an owner session; row G6 in PROOF-SCENES.md says fixed.
+runs are listed for an owner session. Closes the rest of gap G6 (PROOF-SCENES.md).
 
 ## AST-10 Fonts, input glyphs and icons in the pool
 

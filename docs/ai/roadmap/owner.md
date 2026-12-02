@@ -6,9 +6,9 @@ so the owner is asked rarely and for a short, exact thing.
 
 ## Rules
 
-- A package never waits for an owner session. It lands with its headless proof, lists what
-  is unchecked in [UNVERIFIED.md](../UNVERIFIED.md), adds one line under the session below,
-  and ends its status line with the session, for example `OWN-3 pending`.
+- A package never waits for an owner session. It lands with its headless proof, says what
+  is unchecked in its `Unchecked` line, and ends its status line with the session, for
+  example `OWN-3 pending`. It adds nothing to this page unless its own text says so.
 - Ask in plain words, under ten lines (RULES.md rule 12): what the owner does, how long it
   takes, what they will see, and the one answer wanted back. Prepare everything first: one
   command, one check list with yes or no answers.
@@ -26,8 +26,8 @@ so the owner is asked rarely and for a short, exact thing.
 - What: the stability suite (fast, then long), `perf_suite`, the reference images and each
   new look on a hardware GPU. Offscreen: no window, no sound.
 - Owner does: nothing beyond allowing machine time.
-- Narrows: every line in UNVERIFIED.md that says "software GPU only". Repeat once per wave.
-- Lines waiting: REN and FRM packages add theirs here.
+- Narrows: every line in [UNVERIFIED.md](../UNVERIFIED.md) that says "software GPU only".
+  Repeat once per wave. Mostly REN and FRM packages wait for it.
 
 ### OWN-2 Listening
 - What: `marionette audio-check`, then a two-minute scene per feature: left and right,
@@ -92,8 +92,14 @@ so the owner is asked rarely and for a short, exact thing.
 
 ## Asking
 
-Whoever hands out the work collects what is ready under each session. When a wave ends,
-or when a session has five lines waiting, the owner gets one message for the whole batch.
-Record the answer under the session with the date. Then narrow UNVERIFIED.md, take
+What waits for a session is every status line that names it:
+
+```bash
+grep -rh "^- Status" docs/ai/roadmap/ | grep "OWN-"
+```
+
+Whoever hands out the work collects these. When a wave ends, or when a session has five
+packages waiting, the owner gets one message for the whole batch. Record the answer under
+the session with the date. Then narrow UNVERIFIED.md and the `Unchecked` lines, take
 `OWN-n pending` off the status lines the answer settles, and raise the level there (in
 STATUS.md for features outside the roadmap) as far as the evidence supports.

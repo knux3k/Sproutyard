@@ -275,9 +275,54 @@ fn status_forms() {
     }
 }
 
-/// Decision 0330: many threads edit the roadmap at once, each only its own package. This holds
-/// what they all rely on: every package has one status line in a known form (the status board
-/// is a `grep`), IDs are unique, and no decision number is set aside twice.
+/// The package whose lines the scanner is reading, and which record lines it has seen. `id`
+/// points into the page text, so a `Package` cannot outlive the page it was read from.
+struct Package<'a> {
+    id: &'a str,
+    /// False for the few headings with an ID that are not packages.
+    needs_status: bool,
+    statuses: u32,
+    done: bool,
+    has_proof: bool,
+}
+
+/// Called when a package's section ends: reports the record lines it lacks.
+fn close_package(package: Option<Package>, page: &str, problems: &mut Vec<String>) {
+    let Some(p) = package else { return };
+    let id = p.id;
+    if p.needs_status && p.statuses != 1 {
+        problems.push(format!(
+            "{page}: {id} needs exactly one `- Status ({id}): ...` line, found {}",
+            p.statuses
+        ));
+    }
+    if p.done && !p.has_proof {
+        problems.push(format!(
+            "{page}: {id} is done without a `- Proof ({id}): ...` line"
+        ));
+    }
+}
+
+/// `rest` is what follows `- Status (`, `- Proof (` or `- Unchecked (`. Returns the text after
+/// `ID): ` when the ID is the package being read. A record line under another package's
+/// heading returns `None`, which the caller reports.
+fn own_record<'a>(rest: &'a str, current: Option<&str>) -> Option<&'a str> {
+    let (id, value) = rest.split_once("): ")?;
+    (current == Some(id)).then_some(value)
+}
+
+#[test]
+fn record_lines_belong_to_their_package() {
+    assert_eq!(own_record("CORE-1): open", Some("CORE-1")), Some("open"));
+    assert_eq!(own_record("CORE-1): open", Some("CORE-2")), None);
+    assert_eq!(own_record("CORE-1) open", Some("CORE-1")), None);
+    assert_eq!(own_record("CORE-1): open", None), None);
+}
+
+/// Decision 0330: many threads edit the roadmap at once, each only under its own package. This
+/// holds what they all rely on: every package has one status line in a known form (the status
+/// board is a `grep`), a finished package names its proof, record lines sit under the package
+/// they name, IDs are unique, and no decision number is set aside twice.
 #[test]
 fn roadmap_packages_are_well_formed() {
     let root = repo();
@@ -291,32 +336,52 @@ fn roadmap_packages_are_well_formed() {
             continue;
         }
         let text = std::fs::read_to_string(&page).unwrap();
-        // The package the lines being read belong to, and whether its status line was seen.
-        let mut current: Option<&str> = None;
-        let mut has_status = true;
+        let mut package: Option<Package> = None;
         for line in text.lines() {
             if line.starts_with("## ") || line.starts_with("### ") {
-                if let Some(id) = current.filter(|_| !has_status) {
-                    problems.push(format!("{name}: {id} has no `- Status ({id}): ...` line"));
+                close_package(package.take(), &name, &mut problems);
+                if let Some(id) = heading_id(line) {
+                    if !ids.insert(id.to_string()) {
+                        problems.push(format!("{name}: {id} is the ID of two packages"));
+                    }
+                    package = Some(Package {
+                        id,
+                        needs_status: !NOT_PACKAGES.contains(&id),
+                        statuses: 0,
+                        done: false,
+                        has_proof: false,
+                    });
                 }
-                current = heading_id(line);
-                has_status = current.is_none_or(|id| NOT_PACKAGES.contains(&id));
-                if let Some(id) = current
-                    && !ids.insert(id.to_string())
-                {
-                    problems.push(format!("{name}: {id} is the ID of two packages"));
-                }
-            } else if let Some(rest) = line.strip_prefix("- Status (") {
-                match rest.split_once("): ") {
-                    Some((id, value)) if current == Some(id) => {
-                        has_status = true;
+                continue;
+            }
+            // Copied out of `package` (it is a pointer into `text`), so `package` can be
+            // borrowed mutably below.
+            let current = package.as_ref().map(|p| p.id);
+            if let Some(rest) = line.strip_prefix("- Status (") {
+                match (own_record(rest, current), package.as_mut()) {
+                    (Some(value), Some(p)) => {
+                        p.statuses += 1;
+                        p.done = value.starts_with("done ");
                         if !status_is_well_formed(value) {
                             problems.push(format!(
-                                "{name}: {id} has a status the board cannot read: {value}"
+                                "{name}: {} has a status the board cannot read: {value}",
+                                p.id
                             ));
                         }
                     }
                     _ => problems.push(format!("{name}: status line not under its own package: {line}")),
+                }
+            } else if let Some(rest) = line
+                .strip_prefix("- Proof (")
+                .or_else(|| line.strip_prefix("- Unchecked ("))
+            {
+                match (own_record(rest, current), package.as_mut()) {
+                    (Some(value), Some(p)) if !value.trim().is_empty() => {
+                        p.has_proof |= line.starts_with("- Proof (");
+                    }
+                    _ => problems.push(format!(
+                        "{name}: record line empty or not under its own package: {line}"
+                    )),
                 }
             } else if let Some(rest) = line.strip_prefix("- Decisions: ") {
                 let owner = current.unwrap_or("no package");
@@ -336,9 +401,7 @@ fn roadmap_packages_are_well_formed() {
                 }
             }
         }
-        if let Some(id) = current.filter(|_| !has_status) {
-            problems.push(format!("{name}: {id} has no `- Status ({id}): ...` line"));
-        }
+        close_package(package.take(), &name, &mut problems);
     }
     assert!(
         ids.len() > 100,

@@ -23,13 +23,16 @@ five sections here, then one area page: its "Area rules" and its own package. No
    numbers stay unused. Add no row to DECISIONS.md. Out of numbers: add the lowest spare of
    your area that no "Decisions" line lists to your own line (a test keeps every number
    with one package).
-7. Finish with the skill `engine-finish-change`, and in the same pull request:
-   - set your status line: `done YYYY-MM-DD, PR N, level slice` (or `usable`), adding
+7. Finish with the skill `engine-finish-change`, and in the same pull request write your
+   record under your own package, as three lines that start at the status line:
+   - `- Status (ID): done YYYY-MM-DD, PR N, level slice` (or `usable`), adding
      `OWN-n pending` when a person or device still has to check something, and
      `<part> pending` for a part step 3 held back;
-   - list what is unchecked under your area in [UNVERIFIED.md](UNVERIFIED.md), and one
-     line under the right session in [roadmap/owner.md](roadmap/owner.md);
-   - put proof commands in your area's file under `docs/ai/proofs/`.
+   - `- Proof (ID): ...`: the commands, tests, hashes or images that prove it, and the
+     class of machine they ran on;
+   - `- Unchecked (ID): ...`: what was not checked, when there is something.
+   Keep them under 800 bytes together; detail belongs in the pull request. Add nothing to
+   the shared lists ("Shared files" below).
 8. Merge when CI passes (RULES.md rule 3). The full suite then runs on main: if your change
    turns it red, fixing that comes before anything else.
 9. Report in under ten plain lines: what a game can do now, and what is still unchecked.
@@ -65,9 +68,9 @@ Many threads work at once. These rules keep their pull requests from meeting in 
 
 | File | Rule |
 | --- | --- |
-| STATE.md, SESSION-LOG.md, DECISIONS.md, STATUS.md | A package does not edit them. Its status line is its record; the plan refresh folds results in. |
-| Your area page | Only your own status line, and an "Open question" under your own package. |
-| UNVERIFIED.md, `roadmap/owner.md` | Add lines under your area's or session's heading only. |
+| STATE.md, SESSION-LOG.md, DECISIONS.md, STATUS.md, the gap table in PROOF-SCENES.md | A package does not edit them. Its record is under its own package (step 7); the plan refresh folds results in. |
+| UNVERIFIED.md, the files under `docs/ai/proofs/`, `roadmap/owner.md` | The same, with one exception: add or change a line there where your own package tells you to (it narrows a named line, records a measurement table, or lists commands for the owner). |
+| Your area page | Only under your own package: the status, proof and unchecked lines, and an "Open question". |
 | `crates/marionette-agent/src/lib.rs` | Put operations in an existing file's list when the group exists. A new file adds one `pub mod` line in alphabetical place and one line in `builtin_ops` beside its group, never at the end. |
 | `crates/marionette-agent/src/engine.rs` | One line per new module in `EngineBuilder::standard`, behind its cargo feature. |
 | `Cargo.toml` files | Lists are one entry per line: add yours in alphabetical place. |
@@ -101,6 +104,7 @@ refresh, or for an Opus thread when the package was Sonnet.
 ```bash
 grep -rh "^- Status" docs/ai/roadmap/ | grep -v ": open"    # done, blocked, dropped
 grep -rh "^- Status" docs/ai/roadmap/ | grep "pending"      # parts and checks left over
+grep -rh -A2 "^- Unchecked" docs/ai/roadmap/                # not yet checked, by package
 awk '/^##+ [A-Z0-9]+-[0-9]+ /{h=$0} /Wave: 0\./{print h}' docs/ai/roadmap/*.md   # a wave
 ```
 
@@ -201,8 +205,9 @@ operations (see "The editor" in the tools page) and do not add panels.
 
 - Refresh the plan when most of a wave is done, when AI-1 has results, or when three
   packages stop for the same cause. The refresh reads the status board and the open
-  questions, folds finished packages into STATUS.md and STATE.md, rewrites the queue page,
-  adds or reshapes packages, and records what changed in one decision (0331 to 0339).
+  questions, folds finished packages into STATUS.md and STATE.md, moves their proof and
+  unchecked lines into the proofs files and UNVERIFIED.md, rewrites the queue page, adds or
+  reshapes packages, and records what changed in one decision (0331 to 0339).
 - Anyone may correct a fact in a package (a path that moved) in their own pull request.
   Changing what a package builds is an open question or a refresh.
 - WORKSTREAMS.md is the earlier plan. Its open follow-ups are covered here; DOC-6 retires

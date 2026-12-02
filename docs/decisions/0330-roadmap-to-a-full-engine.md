@@ -41,8 +41,9 @@ Option 2.
 - Decision numbers are set aside per package (0340 to 0704), so no two threads choose the
   same number. These records get no row in DECISIONS.md; their title lines are the index.
   Numbers 0330 to 0339 are for the plan itself; other new work starts at 0705.
-- A package records its end in its own status line. It does not edit STATE.md,
-  SESSION-LOG.md, DECISIONS.md or STATUS.md; the plan refresh folds results in. An open pull
+- A package records its end under its own heading: a status line, a proof line and an
+  unchecked line. It adds nothing to STATE.md, SESSION-LOG.md, DECISIONS.md, STATUS.md,
+  UNVERIFIED.md or the proofs files; the plan refresh folds results in. An open pull
   request whose title starts with the package ID is the claim.
 - The UNVERIFIED list moved from STATE.md to `docs/ai/UNVERIFIED.md`, grouped by area. This
   frees about 6.5 KB of the always-read set. Checks only a person or a device can make are
@@ -52,13 +53,14 @@ Option 2.
   (`.gitattributes`); a conflict shown by the hosting site is solved by merging main
   locally.
 - Tests: the doc budget and the path check cover `docs/ai/roadmap/`; a new test holds every
-  package's status line well formed and every decision number unique.
+  package's status line well formed, a proof line on every finished package, record lines
+  under their own package, and every decision number with one package.
 
 ## Why
 
-- Focus 2: a thread loads the index's first five sections (6.6 KB), one area's rules (1.4 KB
-  on average) and one package (1 KB on average, 3.2 KB at most): about 9 KB, instead of a
-  plan of 245 KB.
+- Focus 2: a thread loads the index's first five sections (7.5 KB), one area's rules (1.4 KB
+  on average) and one package (1 KB on average, 3.1 KB at most): about 10 KB, instead of a
+  plan of 247 KB.
 - Parallel work is the point of the plan, so the plan removes the places where parallel
   work collides instead of asking threads to be careful.
 - A written tier per package follows the owner's rule to use the cheapest model a task
@@ -69,6 +71,9 @@ Option 2.
 - A hand-written index row per decision in area tables: one more shared edit per package
   for what a `grep` of title lines gives. DOC-6 decides whether to generate an index.
 - A claim file on main per package: it needs a push to main before work starts.
+- Packages adding lines under per-area headings of the shared lists (unchecked, proofs,
+  owner sessions): packages of one area still meet at the end of one section, and the
+  renderer lane alone runs seven side by side.
 
 ## Not done yet
 

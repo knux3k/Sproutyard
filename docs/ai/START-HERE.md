@@ -29,7 +29,7 @@ table below is for everything else.
 | Task | Read |
 | --- | --- |
 | Pick or do planned work | [ROADMAP.md](ROADMAP.md), "Take a package", then one page under `docs/ai/roadmap/` |
-| What is unchecked in an area | your area in [UNVERIFIED.md](UNVERIFIED.md) |
+| What is unchecked in an area | your area in [UNVERIFIED.md](UNVERIFIED.md), and the `Unchecked` lines in its roadmap page |
 | The first plan's workstreams (history) | [WORKSTREAMS.md](WORKSTREAMS.md) |
 | Change engine code | [CODE-RULES.md](CODE-RULES.md), the crate map and the relevant section of [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Add a component, system, operation, crate, scene, test | the recipe in [HOWTO.md](HOWTO.md) |
@@ -76,11 +76,11 @@ find out why before changing anything (see the determinism section of ARCHITECTU
 1. `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.
 2. `cargo run -q -p marionette-cli -- docs` if operations, components or CLI flags changed
    (the test `generated_reference_docs_are_current` fails otherwise).
-3. Recording the work. A roadmap package: its status line, [UNVERIFIED.md](UNVERIFIED.md)
-   and proofs, as "Take a package" in [ROADMAP.md](ROADMAP.md) says; it leaves STATE.md and
-   the session log alone so parallel packages do not collide. Other work: updating
-   [STATE.md](STATE.md), adding one row to [SESSION-LOG.md](SESSION-LOG.md), and marking
-   gaps you closed in [FOCUSES.md](FOCUSES.md). New proofs go to [PROOFS.md](PROOFS.md)'s
-   files either way.
+3. Recording the work. A roadmap package: its status, proof and unchecked lines under its
+   own package, as "Take a package" in [ROADMAP.md](ROADMAP.md) says; it edits no shared
+   list, so parallel packages do not collide. Other work: updating [STATE.md](STATE.md),
+   adding one row to [SESSION-LOG.md](SESSION-LOG.md), new proofs to
+   [PROOFS.md](PROOFS.md)'s files, what is unchecked to [UNVERIFIED.md](UNVERIFIED.md), and
+   marking gaps you closed in [FOCUSES.md](FOCUSES.md).
 4. A decision record in `docs/decisions/` for every choice between real alternatives.
 5. Small commits; then `cargo clean` if disk space matters.

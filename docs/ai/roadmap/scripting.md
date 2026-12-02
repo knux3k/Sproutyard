@@ -58,7 +58,6 @@ replaces a whole component. Another entity's `state` reads as `{}`. Scripts have
 - One test per call, including a refused value for each, and a scene whose script changes
   scene with `SceneChange` and closes the window request with `WindowControl`.
 - Typings and reference docs regenerated; the skill shows `setResource` and `patch`.
-- Rows G2, G3 and G12 in PROOF-SCENES.md say fixed, with the decision number.
 - Budgets and proof hashes unchanged.
 
 **Not in this package.** One-shot sounds (AUD-3). Pointer position (INP-2). Children and tags
@@ -103,7 +102,7 @@ or changes them.
 - `package_build` output runs a game that uses imports (the packager already ships every
   project file; add the smoke test).
 - A type-check test with `tsc` (skipped when it is not installed, like the existing ones).
-- Skill updated; row G13 in PROOF-SCENES.md says fixed.
+- Skill updated.
 
 **Not in this package.** Imports in job TypeScript (`crates/marionette-jobs-ts/src/compile.rs`
 is a separate compiler; open a follow-up). JSON imports.
