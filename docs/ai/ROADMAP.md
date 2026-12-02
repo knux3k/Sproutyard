@@ -106,7 +106,8 @@ run, not a fault.
 Main is shared as well. When your check fails in a test you did not touch, look at main
 before you look for a cause: the newest CI runs there and the open pull requests. If main
 fails the same test, the thread that step 8 names is fixing it. Do not fix it a second
-time in your pull request: say so in your report, and merge main once its fix has landed.
+time in your pull request, and do not push until its fix has landed: every push takes four
+runners that the fix is waiting for. Say so in your report, then merge main.
 
 ## Tiers and when to stop
 
