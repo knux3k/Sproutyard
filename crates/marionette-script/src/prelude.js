@@ -228,6 +228,13 @@
       new Entity(h.spawn(json(components), name === undefined ? undefined : String(name), startState(state))),
     clone: (source, overrides, name, state) =>
       new Entity(h.clone(idOf(source), json(overrides), name === undefined ? undefined : String(name), startState(state))),
+    // A copy of a prefab listed in the scene's PrefabSet; `options`: { at, overrides, state }.
+    spawnPrefab: (file, options, name) => {
+      const o = options ?? {};
+      return new Entity(
+        h.spawn_prefab(String(file), JSON.stringify(o.at ?? null), json(o.overrides), name === undefined ? undefined : String(name), startState(o.state)),
+      );
+    },
     setResource: (name, value) => h.set_resource(String(name), JSON.stringify(value === undefined ? null : value)),
     // Shapes: { Ball: { radius } }, { Cuboid: { half_extents } }, { Capsule: { half_height, radius } },
     // { Cylinder: { half_height, radius } }. Options: rotation, layers, exclude, skipSensors.
@@ -292,10 +299,11 @@
       f(self, t.arg);
     }
   };
-  // Returns [state text | null, timers text | null, error text | null], or nothing when there
-  // is nothing to save: the state text is the same, and no timers and no error. `c` is absent
-  // when the entity had no contacts; timers are made on first use (`turn.timers` stays null
-  // for an entity that never set one).
+  // Returns [state text | null, timers text | null, error text | null], each only when there
+  // is something to save: a state text that differs from the one the turn started from (or
+  // the first one), a timers text that differs from the entity's, an error. Nothing at all
+  // when none of these. `c` is absent when the entity had no contacts; timers are made on
+  // first use (`turn.timers` stays null for an entity that never set one).
   define("__run", (mod, id, stateText, isNew, c, timersText) => {
     const hadTimers = timersText !== undefined && timersText !== null;
     turn = { mod, id, used: hadTimers, timers: hadTimers ? (timersText ? JSON.parse(timersText) : { next: 1, list: [] }) : null };
@@ -325,8 +333,10 @@
     }
     const timers = turn.used ? JSON.stringify(turn.timers) : null;
     turn = null;
-    if (error === null && timers === null && !isNew && state === stateText) return undefined;
-    return [state, timers, error];
+    const saveState = state !== null && (isNew || state !== stateText) ? state : null;
+    const saveTimers = timers !== null && timers !== timersText ? timers : null;
+    if (error === null && saveTimers === null && saveState === null) return undefined;
+    return [saveState, saveTimers, error];
   });
   // `onDestroy` before the entity is removed. Timers set here are dropped with the entity.
   define("__destroy", (mod, id, stateText) => {

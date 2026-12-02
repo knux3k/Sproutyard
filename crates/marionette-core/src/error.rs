@@ -26,6 +26,15 @@ pub mod codes {
     pub const REGISTRY_DUPLICATE: &str = "registry.duplicate";
     /// A validated value could not be put into the world (an engine bug, never bad input).
     pub const SCENE_INSERT: &str = "scene.insert";
+    // Prefab files and copies (decision 0345).
+    pub const PREFAB_PARSE: &str = "prefab.parse";
+    pub const PREFAB_SHAPE: &str = "prefab.shape";
+    pub const PREFAB_MISSING_FILE: &str = "prefab.missing_file";
+    pub const PREFAB_CYCLE: &str = "prefab.cycle";
+    pub const PREFAB_MISSING_KEY: &str = "prefab.missing_key";
+    pub const PREFAB_OUTSIDE_REF: &str = "prefab.outside_ref";
+    pub const PREFAB_NOT_IN_SET: &str = "prefab.not_in_set";
+    pub const PREFAB_STALE: &str = "prefab.stale";
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

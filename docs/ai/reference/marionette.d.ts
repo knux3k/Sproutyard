@@ -152,6 +152,13 @@ declare const engine: {
    *  DestroyAt), with `overrides` replacing whole components. The name defaults to the
    *  source's name. A copy's script starts fresh. */
   clone(source: Entity | number, overrides?: Partial<Components>, name?: string, state?: Record<string, any>): Entity;
+  /** Spawns a copy of a prefab file listed in the scene's `PrefabSet` resource (Unity
+   *  `Instantiate(prefab)`): one entity per file entity, each with a `PrefabLink`, ids never
+   *  reused. `at` places the root (default: the file root's `Transform`); `overrides` replaces
+   *  whole components of the root; `state` is what the root's first `start` sees. Returns the
+   *  root; the copy's other entities have the next ids, and their `PrefabLink.root` is the
+   *  root's id. Throws `prefab.not_in_set` for a file the set does not list. */
+  spawnPrefab(file: string, options?: { at?: Transform; overrides?: Partial<Components>; state?: Record<string, any> }, name?: string): Entity;
   /** Removes the entity at the end of this tick's script stage, after its `onDestroy`
    *  (Unity `Destroy(gameObject, seconds)`). With `seconds`, at the end of the script stage
    *  that many seconds later. Recorded as component `DestroyAt`, so it survives snapshots;
@@ -298,6 +305,36 @@ type Animator = {
 type AudioListener = {
   /** Master gain. */
   volume: number;
+};
+
+/** The mixer: buses by name. Without this resource every sound plays on one master, as before decision 0496. */
+type AudioMix = {
+  buses: Array<{
+    duck: {
+      /** Seconds to reach the full amount once a sound starts. */
+      attack: number;
+      /** How far to lower, in decibels (positive: 6 halves the level). */
+      db: number;
+      /** Seconds to come back once the last sound ends. */
+      release: number;
+      /** The bus whose sounds trigger it (for example `voice`). */
+      when: string;
+    } | null;
+    /** High-pass cutoff in hertz; 0 is open. */
+    highpass_hz: number;
+    /** Low-pass cutoff in hertz; 20000 or more is open. */
+    lowpass_hz: number;
+    mute: boolean;
+    name: string;
+    /** Parent bus name (empty or `master` for the root's children). */
+    parent: string;
+    /** Pause and resume this bus with the game's pause (CORE-1; no effect until it exists). */
+    pause_with_game: boolean;
+    /** Level sent to this bus's own reverb, 0..1. A send exists only when it is above 0 the first time the player sees the bus. */
+    reverb_send: number;
+    /** Linear gain (1 = unchanged). */
+    volume: number;
+  }>;
 };
 
 /** A sound attached to an entity. `sound` is a WAV/OGG file relative to the scene or a built-in sound (`builtin:beep`, `builtin:jump`, `builtin:thud`; music stems in `Music`). Add `SoundSpatial` for 3D distance, rear muffling and Doppler. */
@@ -1081,6 +1118,20 @@ type Position = {
   z: number;
 };
 
+/** Marks a scene entity as part of a prefab copy. `prefab` is the file (relative to the scene's folder, or to the folder of the prefab file that holds this marker), `key` the entity's id in that file, `root` the scene id of the copy's root, and `overrides` the components this copy owns: `prefab_sync` leaves those alone and edit operations add to the list. The root's `Transform`, `ChildOf` and name always belong to the copy. The marker changes nothing while the game runs. */
+type PrefabLink = {
+  key: number;
+  overrides: Array<string>;
+  prefab: string;
+  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  root: number;
+};
+
+/** The prefab files a scene may spawn while it runs (`engine.spawnPrefab`, [`spawn`]), relative to the scene's folder. They are read and checked when the scene loads; packaging ships them. */
+type PrefabSet = {
+  files: Array<string>;
+};
+
 /** Adds a seeded random velocity change of up to `strength` per axis each tick. */
 type RandomImpulse = {
   strength: number;
@@ -1222,6 +1273,11 @@ type SkyLight = {
   };
 };
 
+/** Puts the `AudioSource` or `Music` on this entity on a bus of the [`AudioMix`]. */
+type SoundBus = {
+  bus: string;
+};
+
 /** Playback rate of the `AudioSource` on the same entity (1 = as recorded, 2 = an octave up), multiplied with any Doppler shift. Changed every tick, a looping sound follows it. */
 type SoundPitch = {
   rate: number;
@@ -1241,7 +1297,7 @@ type SoundSpatial = {
   rolloff: "Inverse" | "Linear" | "Constant";
 };
 
-/** The next scene id for entities that scripts spawn. Added the first time a script spawns or destroys an entity; ids are never reused, so an id kept in `self.state` can never point at a newer entity. */
+/** The next scene id for entities spawned while the game runs (by scripts or by Rust code). Added the first time something spawns or destroys an entity; ids are never reused, so an id kept in game state can never point at a newer entity. */
 type SpawnIds = {
   next: number;
 };
@@ -1603,6 +1659,7 @@ interface Components {
   PlanetState: PlanetState;
   PointLight: PointLight;
   Position: Position;
+  PrefabLink: PrefabLink;
   RandomImpulse: RandomImpulse;
   ReflectionProbe: ReflectionProbe;
   RigidBody: RigidBody;
@@ -1612,6 +1669,7 @@ interface Components {
   ScriptState: ScriptState;
   ScriptTimers: ScriptTimers;
   ShaderMaterial: ShaderMaterial;
+  SoundBus: SoundBus;
   SoundPitch: SoundPitch;
   SoundSpatial: SoundSpatial;
   SphereFluid: SphereFluid;
@@ -1641,6 +1699,7 @@ interface Components {
 interface Resources {
   ActionState: ActionState;
   AmbientLight: AmbientLight;
+  AudioMix: AudioMix;
   Bloom: Bloom;
   Environment: Environment;
   FixedStep: FixedStep;
@@ -1651,6 +1710,7 @@ interface Resources {
   NavSettings: NavSettings;
   NetPlayers: NetPlayers;
   PhysicsSettings: PhysicsSettings;
+  PrefabSet: PrefabSet;
   RayTracing: RayTracing;
   RenderScale: RenderScale;
   SaveFormat: SaveFormat;
