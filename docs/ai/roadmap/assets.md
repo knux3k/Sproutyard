@@ -313,7 +313,9 @@ coverage report is a pool operation; each category meets its target.
 
 ## AST-14 Porting gaps close with their package
 
-- Status (AST-14): open
+- Status (AST-14): done 2026-12-02, PR 0, level usable
+- Proof (AST-14): `cargo test -p marionette-port`: `every_gap_names_a_package_or_says_not_planned` now fails on a gap whose packages are all done (unit test plants one); today's 3 rows turned over (`OnDisable`, `gameObject.SetActive`, `AudioSource.PlayClipAtPoint`) plus the `OnEnable` row, the two save rows corrected, porting map regenerated. Gaps left: 32 by package: TLS-2 6, ANI-2 4, INP-2 3, CORE-1 2, CORE-5 2, CORE-7 2, FRM-4 2, AST-8 1, CORE-8 1, FRM-6 1, PHY-5 1, WLD-3 1, Not planned 6. Linux cloud machine.
+- Unchecked (AST-14): the Unreal table has no row for these calls, so none turned over there.
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none.
 - Decisions: 0562.

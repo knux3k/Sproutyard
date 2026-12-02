@@ -102,9 +102,9 @@
     },
     {
       "name": "OnEnable",
-      "marionette": "start",
+      "marionette": "onEnable",
       "status": "script",
-      "note": "No enable/disable; runs once with start."
+      "note": "The `onEnable` hook runs when the entity comes back on (`entity.setActive(true)`), after `start` has run."
     },
     {
       "name": "Start",
@@ -207,9 +207,9 @@
     },
     {
       "name": "OnDisable",
-      "marionette": "",
-      "status": "gap",
-      "note": "No enable or disable yet: CORE-2 adds `onDisable`. Until then keep an `active` flag in self.state."
+      "marionette": "onDisable",
+      "status": "script",
+      "note": "The `onDisable` hook runs when the entity is switched off (`entity.setActive(false)`); its timers wait until it is on."
     },
     {
       "name": "OnGUI",
@@ -1014,9 +1014,9 @@
     },
     {
       "pattern": "gameObject.SetActive",
-      "marionette": "",
-      "status": "gap",
-      "note": "Inactive entities: CORE-2. For drawing only, add the `Hidden` component; otherwise keep an `active` flag in self.state."
+      "marionette": "entity.setActive",
+      "status": "script",
+      "note": "`entity.setActive(on)` adds or removes `Inactive`; an off entity gets no turn, body, sound, drawing or UI. For drawing only, add the `Hidden` component."
     },
     {
       "pattern": "gameObject.name",
@@ -1256,9 +1256,9 @@
     },
     {
       "pattern": "AudioSource.PlayClipAtPoint",
-      "marionette": "",
-      "status": "gap",
-      "note": "One-shot sounds from scripts: AUD-3."
+      "marionette": "engine.playSound",
+      "status": "script",
+      "note": "`engine.playSound(sound, { at })` plays a file, `builtin:` or `bank:` sound once at a point."
     },
     {
       "pattern": "Mathf.Sin",
@@ -1395,7 +1395,7 @@
       "pattern": "PlayerPrefs",
       "marionette": "SaveFormat resource, save_write, save_load, ScriptState",
       "status": "rewrite",
-      "note": "Game values kept in `self.state` are saved and loaded with the world by the save operations (slots, autosave, migrations). A script cannot trigger a save itself yet."
+      "note": "Game values kept in `self.state` are saved and loaded with the world by the save operations (slots, autosave, migrations). A script asks for a save with `engine.emit(\"save_request\")`; it cannot ask for a load."
     },
     {
       "pattern": "Resources.Load",

@@ -1353,13 +1353,13 @@
       "pattern": "UGameplayStatics.SaveGameToSlot",
       "marionette": "save_write, SaveFormat",
       "status": "rewrite",
-      "note": "The save operations write the whole world to a slot (crash-safe, with a backup); game values live in `self.state`. A script cannot trigger one yet."
+      "note": "The save operations write the whole world to a slot (crash-safe, with a backup); game values live in `self.state`. A script asks for one with `engine.emit(\"save_request\", { slot })`."
     },
     {
       "pattern": "UGameplayStatics.LoadGameFromSlot",
       "marionette": "save_load, SaveFormat",
       "status": "rewrite",
-      "note": "The save operations load a slot and migrate old saves. A script cannot trigger one yet."
+      "note": "The save operations load a slot and migrate old saves. A script asks for one with `engine.emit(\"save_request\", { slot })`."
     },
     {
       "pattern": "NewObject",

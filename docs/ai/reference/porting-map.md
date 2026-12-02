@@ -40,9 +40,9 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `OnCollisionStay` | `update` | rewrite | Set a flag in self.state on enter, clear it on exit, act on it in update. |
 | `OnCollisionStay2D` | `update` | rewrite | Flag in self.state between enter and exit. |
 | `OnDestroy` | `onDestroy` | script | Runs when engine.destroy removes the entity (end of the script stage), not when the run ends. |
-| `OnDisable` |  | gap | No enable or disable yet: CORE-2 adds `onDisable`. Until then keep an `active` flag in self.state. |
+| `OnDisable` | `onDisable` | script | The `onDisable` hook runs when the entity is switched off (`entity.setActive(false)`); its timers wait until it is on. |
 | `OnDrawGizmos` |  | gap | Not planned: editor-only drawing, drop it. Debug shapes in a running game: TLS-2. |
-| `OnEnable` | `start` | script | No enable/disable; runs once with start. |
+| `OnEnable` | `onEnable` | script | The `onEnable` hook runs when the entity comes back on (`entity.setActive(true)`), after `start` has run. |
 | `OnGUI` | `UiNode + UiText / UiRect / UiButton components` | rewrite | Immediate-mode GUI becomes UI entities; update their UiText from the script. |
 | `OnMouseDown` | `UiButton (screen UI) or engine.justPressed + observe raycast` | rewrite | Pointer position in the world: INP-2. Until then a screen `UiButton` takes clicks. |
 | `OnTriggerEnter` | `onTriggerEnter` | script | Fires for contacts where either collider is a sensor (Collider.sensor: true). |
@@ -154,7 +154,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Animator.SetTrigger` |  | gap | Parameters and transitions (an animation graph): ANI-2. Until then call `entity.playClip` from the script state machine. |
 | `Application.Quit` | `engine.setResource` | script | `engine.setResource("WindowControl", { close: true, lock_cursor: false })`. |
 | `AudioSource.Play` | `AudioSource with trigger OnAction / OnCollision / OnJump` | rewrite | Sounds are triggered by data; playing any sound from script is a gap. |
-| `AudioSource.PlayClipAtPoint` |  | gap | One-shot sounds from scripts: AUD-3. |
+| `AudioSource.PlayClipAtPoint` | `engine.playSound` | script | `engine.playSound(sound, { at })` plays a file, `builtin:` or `bank:` sound once at a point. |
 | `BroadcastMessage` | `engine.emit(kind, detail)` | rewrite |  |
 | `BurstCompile` |  | ready | Not needed: Rust release builds are optimized ahead of time; read-only is `&[T]`, written is `&mut [T]`. |
 | `Camera.main` | `engine.query("Camera")[0]` | script |  |
@@ -249,7 +249,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Physics.gravity` | `RigidBody.gravity_scale / CharacterController.gravity` | ready |  |
 | `Physics2D.Raycast` | `engine.raycast(origin, direction, maxDistance, exclude)` | script | In 2D the z of origin and direction is ignored. |
 | `PlayOneShot` | `AudioSource trigger` | rewrite |  |
-| `PlayerPrefs` | `SaveFormat resource, save_write, save_load, ScriptState` | rewrite | Game values kept in `self.state` are saved and loaded with the world by the save operations (slots, autosave, migrations). A script cannot trigger a save itself yet. |
+| `PlayerPrefs` | `SaveFormat resource, save_write, save_load, ScriptState` | rewrite | Game values kept in `self.state` are saved and loaded with the world by the save operations (slots, autosave, migrations). A script asks for a save with `engine.emit("save_request")`; it cannot ask for a load. |
 | `Quaternion` | `{ x, y, z, w }` | script | Convert with port_convert (x, y flip sign). |
 | `Quaternion.Euler` | `a precomputed quaternion constant` | hazard | Needs sin/cos at run time; precompute. |
 | `Quaternion.LookRotation` | `LookAt component` | rewrite |  |
@@ -316,7 +316,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `float3` | `glam::Vec3 or [f32; 3]` | script |  |
 | `float4` | `glam::Vec4 or [f32; 4]` | script |  |
 | `float4x4.TRS` | `glam::Mat4::from_scale_rotation_translation` | script |  |
-| `gameObject.SetActive` |  | gap | Inactive entities: CORE-2. For drawing only, add the `Hidden` component; otherwise keep an `active` flag in self.state. |
+| `gameObject.SetActive` | `entity.setActive` | script | `entity.setActive(on)` adds or removes `Inactive`; an off entity gets no turn, body, sound, drawing or UI. For drawing only, add the `Hidden` component. |
 | `gameObject.name` | `the entity name in the scene file` | ready |  |
 | `gameObject.tag` | `Tags component` | ready | An entity may have several tags; `Tags.tags` is a sorted list. |
 | `int2` | `[i32; 2]` | script |  |
@@ -690,11 +690,11 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `UGameplayStatics.GetPlayerController` |  | rewrite | No controllers; input actions are global. |
 | `UGameplayStatics.GetPlayerPawn` | `engine.find("player")` | script |  |
 | `UGameplayStatics.GetTimeSeconds` | `engine.tick * engine.dt` | script |  |
-| `UGameplayStatics.LoadGameFromSlot` | `save_load, SaveFormat` | rewrite | The save operations load a slot and migrate old saves. A script cannot trigger one yet. |
+| `UGameplayStatics.LoadGameFromSlot` | `save_load, SaveFormat` | rewrite | The save operations load a slot and migrate old saves. A script asks for one with `engine.emit("save_request", { slot })`. |
 | `UGameplayStatics.OpenLevel` | `engine.setResource` | script | `engine.setResource("SceneChange", { path })`; the scene is replaced after the tick. |
 | `UGameplayStatics.PlaySound2D` | `AudioSource trigger` | rewrite | Sounds are triggered by data; any sound from a script: AUD-3. |
 | `UGameplayStatics.PlaySoundAtLocation` | `AudioSource trigger` | rewrite | Sounds are triggered by data; any sound from a script: AUD-3. |
-| `UGameplayStatics.SaveGameToSlot` | `save_write, SaveFormat` | rewrite | The save operations write the whole world to a slot (crash-safe, with a backup); game values live in `self.state`. A script cannot trigger one yet. |
+| `UGameplayStatics.SaveGameToSlot` | `save_write, SaveFormat` | rewrite | The save operations write the whole world to a slot (crash-safe, with a backup); game values live in `self.state`. A script asks for one with `engine.emit("save_request", { slot })`. |
 | `UGameplayStatics.SetGlobalTimeDilation` |  | gap | No time scale yet: CORE-1. |
 | `UGameplayStatics.SpawnEmitterAtLocation` | `engine.spawn({ ParticleEmitter, Transform }), engine.destroy` | rewrite | Spawn an entity with a `ParticleEmitter` and remove it after the lifetime with `engine.destroy(e, seconds)`. |
 | `UInputAction` | `an action name` | ready |  |
