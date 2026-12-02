@@ -90,6 +90,7 @@ Files are in `docs/decisions/`. Add a line here with every new record.
 | 0141 | First public release 0.1.0: prebuilt `marionette` for Windows x64 and Linux x64 (glibc 2.31, `dist`, with `net`), licenses and THIRD-PARTY.txt in each archive, draft GitHub release from a `v*` tag, human guides | accepted |
 | 0142 | Every commit scanned for secrets in CI (pinned gitleaks, `.gitleaks.toml` with Anthropic, DashScope and Tripo key formats), part of the CI gate | accepted |
 | 0130 | Scene editor view: crate `marionette-editor` (feature `editor`), overlay as UI draws, CPU picking, edits as operation calls with undo, offscreen `editor_view` | accepted |
+| 0131 | Marionette Studio: chat-first window (crate `marionette-studio`, CLI feature `studio`) on egui and the engine renderer; AI is a coding agent program over MCP (Claude Code default, `MARIONETTE_STUDIO_AI`); change cards from scene diffs, undo through operations; `--shot` offscreen twin | accepted |
 | 0150 | Game starter: a brief (or a prompt) and genre templates with an autopilot make a playable, tested game (`game_brief`, `game_make`, `marionette make`) | accepted |
 | 0151 | Game interview before making from a prompt: fixed questions with guesses (`game_interview`), answers folded into the brief and kept in `interview.json`; a bare prompt is refused unless the person declined | accepted |
 | 0152 | Starter counts (`pickup_count`, `enemy_count`), README and STATE.md state the real game, refresh refuses to erase a hand-edited CONFIG block (`overwrite_config`) | accepted |

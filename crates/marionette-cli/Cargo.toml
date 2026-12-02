@@ -15,7 +15,7 @@ path = "src/lib.rs"
 
 [features]
 # Optional engine parts, passed to marionette-agent (decision 0062).
-default = ["physics", "audio", "anim", "script", "import", "pool", "generate", "port", "jobs-ts", "package", "netplay", "xr", "nav", "gamepad", "starter", "save", "editor"]
+default = ["physics", "audio", "anim", "script", "import", "pool", "generate", "port", "jobs-ts", "package", "netplay", "xr", "nav", "gamepad", "starter", "save", "editor", "studio"]
 # Physics, sound and the synth, skeletal animation (decision 0290).
 physics = ["marionette-agent/physics"]
 audio = ["marionette-agent/audio"]
@@ -39,6 +39,9 @@ starter = ["marionette-agent/starter"]
 ui3d = ["marionette-agent/ui3d"]
 # Scene editor window (`marionette edit`) and the `editor_view` operation (decision 0130).
 editor = ["marionette-agent/editor", "dep:marionette-editor"]
+# Marionette Studio (`marionette studio`), the chat-first window (decision 0131). Games never
+# link it: game binaries depend on the CLI with default features off.
+studio = ["editor", "dep:marionette-studio"]
 nav = ["marionette-agent/nav"]
 # Network transport for paid providers (off by default; decision 0045).
 net = ["generate", "marionette-agent/net"]
@@ -52,6 +55,7 @@ marionette-agent = { path = "../marionette-agent", default-features = false }
 marionette-generate = { path = "../marionette-generate", optional = true }
 marionette-package = { path = "../marionette-package", optional = true }
 marionette-editor = { path = "../marionette-editor", optional = true }
+marionette-studio = { path = "../marionette-studio", optional = true }
 marionette-save = { workspace = true, optional = true }
 marionette-openxr = { path = "../marionette-openxr", optional = true }
 marionette-gamepad = { path = "../marionette-gamepad", optional = true }

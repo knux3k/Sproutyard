@@ -1,0 +1,26 @@
+[package]
+name = "marionette-studio"
+description = "Marionette Studio: a chat-first window where a coding AI changes the scene through operations, with change cards, undo and a live game view."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+marionette-core.workspace = true
+marionette-host.workspace = true
+marionette-render = { path = "../marionette-render" }
+marionette-editor = { path = "../marionette-editor" }
+bevy_ecs.workspace = true
+glam = "0.34"
+wgpu = "30.0.1"
+winit = "0.30.13"
+egui = { version = "0.38", default-features = false, features = ["default_fonts"] }
+egui-wgpu = { version = "0.38", default-features = false }
+egui-winit = { version = "0.38", default-features = false }
+serde_json.workspace = true
+png = "0.18.1"
+pollster = "1.0.1"
+
+[lints]
+workspace = true
