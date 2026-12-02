@@ -300,10 +300,11 @@
       f(self, t.arg);
     }
   };
-  // Returns [state text | null, timers text | null, error text | null], or nothing when there
-  // is nothing to save: the state text is the same, and no timers and no error. `c` is absent
-  // when the entity had no contacts; timers are made on first use (`turn.timers` stays null
-  // for an entity that never set one).
+  // Returns [state text | null, timers text | null, error text | null], each only when there
+  // is something to save: a state text that differs from the one the turn started from (or
+  // the first one), a timers text that differs from the entity's, an error. Nothing at all
+  // when none of these. `c` is absent when the entity had no contacts; timers are made on
+  // first use (`turn.timers` stays null for an entity that never set one).
   define("__run", (mod, id, stateText, isNew, c, timersText) => {
     const hadTimers = timersText !== undefined && timersText !== null;
     turn = { mod, id, used: hadTimers, timers: hadTimers ? (timersText ? JSON.parse(timersText) : { next: 1, list: [] }) : null };
@@ -333,8 +334,10 @@
     }
     const timers = turn.used ? JSON.stringify(turn.timers) : null;
     turn = null;
-    if (error === null && timers === null && !isNew && state === stateText) return undefined;
-    return [state, timers, error];
+    const saveState = state !== null && (isNew || state !== stateText) ? state : null;
+    const saveTimers = timers !== null && timers !== timersText ? timers : null;
+    if (error === null && saveTimers === null && saveState === null) return undefined;
+    return [saveState, saveTimers, error];
   });
   // `onEnable` / `onDisable` when the entity was switched on or off (decision 0342). Going
   // off writes the tick into the timers (`off`); coming on moves every timer later by the

@@ -192,6 +192,30 @@ impl Store {
         out
     }
 
+    /// Where an error text (already remapped) points in the project: file, line and column
+    /// of its innermost frame that is in one of the prepared files. Frames of the engine's
+    /// own code (the prelude, native calls) are skipped, so a refusal thrown by an engine call
+    /// points at the script line that made the call.
+    pub(crate) fn origin(&self, text: &str) -> Option<(&str, u32, u32)> {
+        let mut rest = text;
+        while let Some(open) = rest.find('(') {
+            rest = &rest[open + 1..];
+            let close = rest.find(')')?;
+            let mut it = rest[..close].rsplitn(3, ':');
+            rest = &rest[close..];
+            let (Some(column), Some(line), Some(name)) = (it.next(), it.next(), it.next()) else {
+                continue;
+            };
+            let (Ok(column), Ok(line)) = (column.parse(), line.parse()) else {
+                continue;
+            };
+            if let Some((known, _)) = self.units.get_key_value(name) {
+                return Some((known.as_str(), line, column));
+            }
+        }
+        None
+    }
+
     fn remap_frame(&self, frame: &str) -> Option<String> {
         let mut it = frame.rsplitn(3, ':');
         let column: usize = it.next()?.parse().ok()?;

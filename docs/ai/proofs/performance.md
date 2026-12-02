@@ -74,6 +74,29 @@ Intel GPUs. The alternated desktop run of `release` against `dist` is pending (s
 agree with the cloud). Large allocation counts per tick in script-driven games are the first
 target of the optimization pass.
 
+## Script allocations (decisions 0363, 0364)
+
+`perf_suite` `{"only": ["sim/game-"], "no_gpu": true, "repeats": 5}`, release, 4-core cloud
+VM, counted Rust heap (the script engine's own `malloc` is not counted), idle games. State
+hashes identical before and after (`perf_compare`: `outputs_identical`). Tick times moved
+within this machine's noise, so only the counts are recorded.
+
+| Case | Allocs/tick before | After |
+| --- | --- | --- |
+| sim/game-lantern-keeper | 383 | 101 |
+| sim/game-ember-run | 601 | 238 |
+| sim/game-cloudstep | 567 | 270 |
+| sim/game-crystal-ward | 513 | 278 |
+| sim/game-dust-circuit | 646 | 285 |
+| sim/game-signal-yard | 635 | 281 |
+| 1,000 scripts moving their `Transform` (`script_budgets`) | 19,526 | 2,091 |
+
+Budgets in `script_budgets` (`engine_budgets.rs`): each proof game at most 350, the 1,000
+moving scripts at most 2,500. The script stage is about 30 of a proof game's allocations per
+tick; the rest is physics and other stages (decision 0363). Error positions and repeats:
+`script_errors_name_the_typescript_position_and_the_entity_once_with_a_count`; cost per file:
+`observe_stats_lists_script_files_by_time_with_turns_and_pages` (both in `script_e2e.rs`).
+
 ## Realistic scene against Unity (decision 0284)
 
 First run, 2026-11-14, main at `223fbc6`, 8-core desktop CPU, RTX 2080, `--profile dist`; Unity
