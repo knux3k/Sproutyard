@@ -24,7 +24,7 @@ pub use game::{
 };
 use marionette_core::actions::ActionState;
 use marionette_core::builtin::{DEFAULT_DT, FixedStep, SimClock};
-use marionette_core::module::{EventLog, Module, RayCaster, SceneDir, Stage};
+use marionette_core::module::{EventLog, Module, PhysicsPlane, RayCaster, SceneDir, Stage};
 pub use marionette_core::module::{RayFilter, RayHit};
 use marionette_core::scene::SceneId;
 use marionette_core::{Diagnostic, Errors, Registry, Result};
@@ -158,8 +158,12 @@ impl Module for PhysicsModule {
         world.insert_resource(marionette_core::module::RayAllQuery(game::script_ray_all));
         let Some(settings) = world.get_resource::<PhysicsSettings>().copied() else {
             world.remove_resource::<Physics>();
+            world.remove_resource::<PhysicsPlane>();
             return Ok(());
         };
+        world.insert_resource(PhysicsPlane {
+            two_d: settings.mode == PhysicsMode::Dim2,
+        });
         let dir = world
             .get_resource::<SceneDir>()
             .map(|d| d.0.clone())

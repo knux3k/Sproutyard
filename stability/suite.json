@@ -52,6 +52,33 @@
       "tick_budget_ms": 8.0
     },
     {
+      "name": "nav-room",
+      "description": "Flat 3D navigation: agents cross a room round a sliding wall; one goal is in a sealed room.",
+      "kind": "sim",
+      "scene": "examples/nav-room.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "nav-topdown2d",
+      "description": "2D top-down navigation: agents cross a map round walls blocked by 2D colliders.",
+      "kind": "sim",
+      "scene": "examples/nav-topdown2d.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "nav-flat-crowd",
+      "description": "Flat crowd: 1,000 navigation agents crossing a 256 by 256 cell area round walls and pillars.",
+      "kind": "sim",
+      "scene": "examples/nav-flat-crowd.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 4.0
+    },
+    {
       "name": "physics-2d",
       "description": "2D game: 2D physics, character controller, random player input.",
       "kind": "sim",
