@@ -22,7 +22,7 @@ your package only. Decision numbers: WLD 0425 to 0439 (spare 0438, 0439); TWO 04
 
 ## WLD-1 Capsule, cylinder and cone meshes; a warning for box characters
 
-- Status (WLD-1): done 2026-12-02, PR PRNUM, slice
+- Status (WLD-1): done 2026-12-02, PR 129, level slice
 - Proof (WLD-1): `cargo test -p marionette-assets -p marionette-agent --test lint_ops -p marionette-physics --test primitive_shapes`; reference `examples/reference/primitives.png` made on lavapipe (software Vulkan); suite mode `render-3d-primitives`.
 - Unchecked (WLD-1): render mode on a hardware GPU; stability soak not run in the cloud.
 - Tier: Sonnet. Size: S. Wave: 0.
