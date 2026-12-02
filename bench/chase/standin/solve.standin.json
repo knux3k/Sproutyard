@@ -1,0 +1,9 @@
+{
+  "format": "marionette.standin/1",
+  "steps": [
+    { "op": "project_overview", "input": {} },
+    { "op": "scene_find", "input": { "scene": "scenes/main.scene.json", "name": "enemy*" } },
+    { "write": "scenes/scripts/enemy.ts", "from": "enemy.ts" },
+    { "op": "test_run", "input": {} }
+  ]
+}

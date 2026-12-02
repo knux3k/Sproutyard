@@ -1,0 +1,17 @@
+{
+  "format": "marionette.task/1",
+  "id": "lantern-lives",
+  "kind": "change_project",
+  "request": "In Lantern Keeper, give the player five lives instead of three, and let each ghost out two seconds later than it comes out now. Everything else should play the same.",
+  "setup": { "fixture": "../../games/lantern-keeper" },
+  "held_back_seeds": [17, 52],
+  "checks": [
+    { "validate": {} },
+    { "test": { "file": "idle.test.json" } },
+    { "test": { "file": "release.test.json" } },
+    { "test": { "file": "release-first.test.json" } },
+    { "test": { "file": "release-second.test.json" } },
+    { "test": { "file": "play.test.json", "fixed_seed": true } }
+  ],
+  "limits": { "calls": 40, "seconds": 900 }
+}
