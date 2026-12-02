@@ -28,6 +28,8 @@ pub struct FrameData {
     pub ui: Vec<UiDraw>,
     /// How screen UI scales with the target size (decision 0322); `None` draws in target pixels.
     pub ui_scale: Option<marionette_core::ui::ScreenUiScale>,
+    /// The player's own UI scale, filled by the host (decision 0522); `None` is 1.
+    pub ui_player: Option<marionette_core::ui::UiPlayerScale>,
     /// Copies drawn from modules' arrays (see `BulkDrawHooks`), in hook order.
     pub bulk: Vec<marionette_core::spatial::BulkDraw>,
     /// World-space quads from modules (see `QuadDrawHooks`), in hook order.
@@ -157,6 +159,8 @@ pub struct UiDraw {
     pub look: UiLook,
     /// Only the part inside this rectangle is drawn (decision 0175).
     pub clip: Option<marionette_core::ui::UiClip>,
+    /// Turned about a point of the node (decision 0523).
+    pub rotate: Option<marionette_core::ui::UiRotate>,
 }
 
 impl UiLook {
@@ -347,7 +351,7 @@ fn font_text(world: &bevy_ecs::world::World, ui: &mut [UiDraw]) {
 /// sort by stable id, so the cost is proportional to what is drawn, and the order does not
 /// depend on storage layout.
 pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
-    use marionette_core::ui::{UiClip, UiImage, UiNode, UiOnCanvas, UiRect, UiText};
+    use marionette_core::ui::{UiClip, UiImage, UiNode, UiOnCanvas, UiRect, UiRotate, UiText};
     // The world's last asset reload batch (decision 0540), for the renderer to follow.
     let mut frame = FrameData {
         asset_reloads: world
@@ -556,6 +560,7 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
         Option<&UiText>,
         Option<&UiImage>,
         Option<&UiClip>,
+        Option<&UiRotate>,
     ), (
         bevy_ecs::query::Without<UiOnCanvas>,
         bevy_ecs::query::Without<Off>,
@@ -565,7 +570,10 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
         frame.ui_scale = world
             .get_resource::<marionette_core::ui::ScreenUiScale>()
             .copied();
-        for (id, node, r, t, i, clip) in q.iter(world) {
+        frame.ui_player = world
+            .get_resource::<marionette_core::ui::UiPlayerScale>()
+            .copied();
+        for (id, node, r, t, i, clip, rotate) in q.iter(world) {
             if !marionette_core::ui::ScreenUiCutoff::shows(cutoff, node.layer) {
                 continue;
             }
@@ -589,6 +597,7 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
                     node: *node,
                     look,
                     clip: clip.copied(),
+                    rotate: rotate.copied(),
                 });
             }
         }

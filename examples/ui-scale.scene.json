@@ -1,0 +1,614 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.09,
+            "g": 0.06,
+            "r": 0.05
+          },
+          "projection": {
+            "Orthographic": {
+              "far": 100.0,
+              "height": 10.0,
+              "near": 0.1
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.3,
+            "g": 0.22,
+            "r": 0.2
+          },
+          "image": "builtin:checker",
+          "layer": 0,
+          "size": {
+            "x": 18.0,
+            "y": 10.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "world backdrop"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 0,
+          "offset": {
+            "x": 12.0,
+            "y": 12.0
+          },
+          "size": {
+            "x": 184.0,
+            "y": 52.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 0.9,
+            "b": 0.16,
+            "g": 0.11,
+            "r": 0.1
+          }
+        }
+      },
+      "id": 3,
+      "name": "hud panel"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 20.0,
+            "y": 20.0
+          },
+          "size": {
+            "x": 168.0,
+            "y": 16.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.95,
+            "r": 0.95
+          },
+          "size": 16.0,
+          "text": "HEALTH 87"
+        }
+      },
+      "id": 4,
+      "name": "hud label"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 20.0,
+            "y": 42.0
+          },
+          "size": {
+            "x": 168.0,
+            "y": 12.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 0.08,
+            "g": 0.08,
+            "r": 0.25
+          }
+        }
+      },
+      "id": 5,
+      "name": "hud bar back"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 2,
+          "offset": {
+            "x": 20.0,
+            "y": 42.0
+          },
+          "size": {
+            "x": 146.0,
+            "y": 12.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.2,
+            "r": 0.85
+          }
+        }
+      },
+      "id": 6,
+      "name": "hud bar"
+    },
+    {
+      "components": {
+        "UiImage": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 0.8,
+            "r": 0.5
+          },
+          "image": "builtin:checker"
+        },
+        "UiNode": {
+          "anchor": "TopRight",
+          "layer": 0,
+          "offset": {
+            "x": -12.0,
+            "y": 12.0
+          },
+          "size": {
+            "x": 96.0,
+            "y": 96.0
+          }
+        }
+      },
+      "id": 7,
+      "name": "minimap"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 10,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 240.0,
+            "y": 176.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 0.95,
+            "b": 0.2,
+            "g": 0.13,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 8,
+      "name": "menu panel"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 11,
+          "offset": {
+            "x": 0.0,
+            "y": -60.0
+          },
+          "size": {
+            "x": 220.0,
+            "y": 40.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 0.9,
+            "r": 1.0
+          },
+          "size": 28.0,
+          "text": "Paused"
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "builtin:sans",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 9,
+      "name": "menu title"
+    },
+    {
+      "components": {
+        "UiButton": {
+          "action": "resume"
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 11,
+          "offset": {
+            "x": 0.0,
+            "y": -16.0
+          },
+          "size": {
+            "x": 200.0,
+            "y": 32.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.3,
+            "r": 0.22
+          }
+        }
+      },
+      "id": 10,
+      "name": "button resume"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 12,
+          "offset": {
+            "x": 0.0,
+            "y": -16.0
+          },
+          "size": {
+            "x": 96.0,
+            "y": 16.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.97,
+            "r": 0.95
+          },
+          "size": 16.0,
+          "text": "RESUME"
+        }
+      },
+      "id": 11,
+      "name": "button resume label"
+    },
+    {
+      "components": {
+        "UiButton": {
+          "action": "options"
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 11,
+          "offset": {
+            "x": 0.0,
+            "y": 24.0
+          },
+          "size": {
+            "x": 200.0,
+            "y": 32.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.3,
+            "r": 0.22
+          }
+        }
+      },
+      "id": 12,
+      "name": "button options"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 12,
+          "offset": {
+            "x": 0.0,
+            "y": 24.0
+          },
+          "size": {
+            "x": 112.0,
+            "y": 16.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.97,
+            "r": 0.95
+          },
+          "size": 16.0,
+          "text": "OPTIONS"
+        }
+      },
+      "id": 13,
+      "name": "button options label"
+    },
+    {
+      "components": {
+        "UiButton": {
+          "action": "quit"
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 11,
+          "offset": {
+            "x": 0.0,
+            "y": 64.0
+          },
+          "size": {
+            "x": 200.0,
+            "y": 32.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.3,
+            "r": 0.22
+          }
+        }
+      },
+      "id": 14,
+      "name": "button quit"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 12,
+          "offset": {
+            "x": 0.0,
+            "y": 64.0
+          },
+          "size": {
+            "x": 64.0,
+            "y": 16.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.97,
+            "r": 0.95
+          },
+          "size": 16.0,
+          "text": "QUIT"
+        }
+      },
+      "id": 15,
+      "name": "button quit label"
+    },
+    {
+      "components": {
+        "UiButton": {
+          "action": "news"
+        },
+        "UiNode": {
+          "anchor": "BottomRight",
+          "layer": 20,
+          "offset": {
+            "x": -28.0,
+            "y": -28.0
+          },
+          "size": {
+            "x": 128.0,
+            "y": 32.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 0.15,
+            "g": 0.55,
+            "r": 0.95
+          }
+        },
+        "UiRotate": {
+          "degrees": -12.0,
+          "pivot": {
+            "x": 0.5,
+            "y": 0.5
+          }
+        }
+      },
+      "id": 16,
+      "name": "badge"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "BottomRight",
+          "layer": 21,
+          "offset": {
+            "x": -52.0,
+            "y": -36.0
+          },
+          "size": {
+            "x": 80.0,
+            "y": 16.0
+          }
+        },
+        "UiRotate": {
+          "degrees": -12.0,
+          "pivot": {
+            "x": 0.5,
+            "y": 0.5
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.05,
+            "r": 0.1
+          },
+          "size": 16.0,
+          "text": "NEW!"
+        }
+      },
+      "id": 17,
+      "name": "badge label"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "BottomLeft",
+          "layer": 0,
+          "offset": {
+            "x": 12.0,
+            "y": -12.0
+          },
+          "size": {
+            "x": 200.0,
+            "y": 44.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 0.9,
+            "b": 0.16,
+            "g": 0.11,
+            "r": 0.1
+          }
+        }
+      },
+      "id": 18,
+      "name": "log panel"
+    },
+    {
+      "components": {
+        "UiClip": {
+          "anchor": "BottomLeft",
+          "offset": {
+            "x": 12.0,
+            "y": -12.0
+          },
+          "size": {
+            "x": 200.0,
+            "y": 44.0
+          }
+        },
+        "UiNode": {
+          "anchor": "BottomLeft",
+          "layer": 1,
+          "offset": {
+            "x": 18.0,
+            "y": -4.0
+          },
+          "size": {
+            "x": 190.0,
+            "y": 64.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.75,
+            "g": 0.9,
+            "r": 0.7
+          },
+          "size": 16.0,
+          "text": "ORE +12\nPOWER LOW\nDRONE BACK\nSAVED"
+        }
+      },
+      "id": 19,
+      "name": "log text"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "ScreenUiScale": {
+      "match_height": 0.0,
+      "mode": "Expand",
+      "reference": {
+        "x": 640.0,
+        "y": 360.0
+      }
+    }
+  },
+  "version": 1
+}
