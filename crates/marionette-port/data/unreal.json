@@ -1161,9 +1161,9 @@
     },
     {
       "pattern": "UGameplayStatics.OpenLevel",
-      "marionette": "SceneChange resource",
-      "status": "rewrite",
-      "note": "Set `SceneChange { path }` from a game module or the `resource_set` operation. A script cannot write a resource yet: SCR-1."
+      "marionette": "engine.setResource",
+      "status": "script",
+      "note": "`engine.setResource(\"SceneChange\", { path })`; the scene is replaced after the tick."
     },
     {
       "pattern": "UGameplayStatics.PlaySound2D",
@@ -1195,21 +1195,21 @@
     },
     {
       "pattern": "LineTraceMultiByChannel",
-      "marionette": "",
-      "status": "gap",
-      "note": "Every hit along a ray: SCR-1 adds `engine.raycastAll`."
+      "marionette": "engine.raycastAll",
+      "status": "script",
+      "note": "`engine.raycastAll(origin, direction, max, options)`, nearest first."
     },
     {
       "pattern": "SweepSingleByChannel",
-      "marionette": "",
-      "status": "gap",
-      "note": "Shape sweeps from scripts: SCR-1 adds `engine.shapeCast` (the `observe_shape_cast` operation does it today)."
+      "marionette": "engine.shapeCast",
+      "status": "script",
+      "note": "`engine.shapeCast(shape, from, direction, max, options)`."
     },
     {
       "pattern": "OverlapMultiByChannel",
-      "marionette": "",
-      "status": "gap",
-      "note": "Shape overlaps from scripts: SCR-1 adds `engine.overlap` (the `observe_overlap` operation does it today). Until then use a sensor Collider and onTriggerEnter/Exit."
+      "marionette": "engine.overlap",
+      "status": "script",
+      "note": "`engine.overlap(shape, at, options)`."
     },
     {
       "pattern": "AddImpulse",
@@ -1354,13 +1354,13 @@
       "pattern": "UGameplayStatics.SaveGameToSlot",
       "marionette": "save_write, SaveFormat",
       "status": "rewrite",
-      "note": "The save operations write the whole world to a slot (crash-safe, with a backup); game values live in `self.state`. A script cannot trigger one yet: SCR-1."
+      "note": "The save operations write the whole world to a slot (crash-safe, with a backup); game values live in `self.state`. A script cannot trigger one yet."
     },
     {
       "pattern": "UGameplayStatics.LoadGameFromSlot",
       "marionette": "save_load, SaveFormat",
       "status": "rewrite",
-      "note": "The save operations load a slot and migrate old saves. A script cannot trigger one yet: SCR-1."
+      "note": "The save operations load a slot and migrate old saves. A script cannot trigger one yet."
     },
     {
       "pattern": "NewObject",
