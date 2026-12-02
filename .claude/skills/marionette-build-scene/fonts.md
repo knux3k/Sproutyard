@@ -48,7 +48,7 @@ Lay screen UI out for one size and insert the `ScreenUiScale` resource
 sizes and clicks scale with the window (decision 0322). Without it, sizes are window pixels.
 
 A player's own size (0.75 to 2, decision 0522) multiplies it: `--ui-scale 1.25` on a windowed
-run, `ui_scale` on `observe_screenshot`. It is never saved or hashed.
+run, field ui_scale of `observe_screenshot`. It is never saved or hashed.
 
 `UiRotate { "degrees": -12, "pivot": { "x": 0.5, "y": 0.5 } }` beside `UiNode` turns a node
 clockwise about a point of it (decision 0523); clicks follow, its clip turns with it.
