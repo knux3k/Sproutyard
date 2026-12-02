@@ -93,6 +93,9 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<spatial::Transform>();
     registry.register_component::<crate::hierarchy::ChildOf>();
     registry.register_component::<crate::active::Inactive>();
+    // Tags (decision 0344): sorted, no repeats, no empty string, on every value read.
+    registry.register_component::<crate::tags::Tags>();
+    registry.set_check("Tags", crate::tags::check);
     registry.register_component::<spatial::LookAt>();
     registry.register_component::<spatial::Camera>();
     registry.register_component::<spatial::Model>();
@@ -138,6 +141,7 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<ui::UiOnCanvas>();
     registry.register_resource::<ui::WindowControl>();
     registry.register_resource::<ui::ScreenUiCutoff>();
+    registry.register_resource::<ui::ScreenUiScale>();
     registry.register_resource::<crate::module::SceneChange>();
     // Prefabs (decisions 0345 to 0347) and the ids of entities spawned while a game runs.
     registry.register_component::<crate::prefab::PrefabLink>();

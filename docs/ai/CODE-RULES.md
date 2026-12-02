@@ -35,6 +35,12 @@ STATE.md.
 6. **Clippy-clean** with the workspace settings: `cargo clippy --all-targets -- -D warnings`
    on the newest stable Rust (CI uses it; run `rustup toolchain install stable` first).
 
+7. **Adding a dependency** (decision 0648). Before `cargo add`, check and say in the pull
+   request: the licence (it must pass `dependency_licenses`; a new one needs an entry with a
+   reason), any `unsafe` inside it that our code will reach (rule 1 still applies to the
+   owner's review), that it is kept up (last release, open advisories), what it adds to the
+   build time, and that its features are off by default and only the needed ones are on.
+
 ## For reviewers coming from C
 
 Pull requests explain ownership in C terms: which struct owns the heap data (`Vec` is a

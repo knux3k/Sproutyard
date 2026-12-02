@@ -222,6 +222,34 @@ fn screen_ui_under_the_cutoff_layer_is_not_drawn() {
 }
 
 #[test]
+fn screen_ui_scales_with_the_target() {
+    let Some(gpu) = gpu() else { return };
+    // 10 x 10 at the top-left corner of a layout made for half the target's size.
+    let ui = r#", {"id": 9, "components": {"UiRect": {"color": {"r": 1, "g": 1, "b": 1, "a": 1}},
+        "UiNode": {"anchor": "TopLeft", "layer": 0, "offset": {"x": 0, "y": 0}, "size": {"x": 10, "y": 10}}}}"#;
+    let mut sim = stage(ui);
+    let mut off = Offscreen::new(&gpu, W, H, 1, repo().join("examples"));
+    let mut at = |sim: &Sim, x: u32| {
+        off.render(&gpu, &extract(&sim.world), None).unwrap();
+        let p = off.read_pixels(&gpu).unwrap();
+        let i = ((5 * W + x) * 4) as usize;
+        [p[i], p[i + 1], p[i + 2]]
+    };
+    assert_eq!(at(&sim, 5), [255, 255, 255]);
+    assert_eq!(at(&sim, 15), [0, 0, 0], "unscaled: 10 px wide");
+    sim.world.insert_resource(marionette_core::ui::ScreenUiScale {
+        reference: marionette_core::spatial::Vec2 {
+            x: W as f32 * 0.5,
+            y: H as f32 * 0.5,
+        },
+        mode: marionette_core::ui::UiScaleMode::Expand,
+        match_height: 0.0,
+    });
+    assert_eq!(at(&sim, 15), [255, 255, 255], "scaled twice: 20 px wide");
+    assert_eq!(at(&sim, 25), [0, 0, 0]);
+}
+
+#[test]
 fn gpu_copies_of_generated_images_stay_within_the_registry() {
     let Some(gpu) = gpu() else { return };
     let mut off = Offscreen::new(&gpu, W, H, 1, repo().join("examples"));

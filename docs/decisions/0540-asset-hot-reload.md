@@ -29,7 +29,8 @@ and meshes, the sound player's decoded sounds).
   its old version everywhere and is reported once (code `agent.asset_reload`).
 - "What changed" is a scan of the scene folder by size and modified time (at most 20,000
   files; scenes, scripts, recordings and tests are left out, they reload their own way).
-  Files new since the session started count as changed. No file-system notification crate:
+  The baseline is a scan when the session (or the watch) starts, not a time: a copy can
+  keep its source's modified time (Windows does). New files count as changed. No file-system notification crate:
   a scan is simple, portable and needs no new dependency.
 - `assets_reload` (operation) and `--watch` on `marionette run` and `marionette edit` (a scan
   about once a second) both call the same function. Packaged games never set `--watch`.

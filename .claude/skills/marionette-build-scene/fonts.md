@@ -40,3 +40,9 @@ Then `observe_screenshot` once to see it.
 Only fonts whose licence allows embedding in a game (the open font licence or CC0). Put the
 licence file next to the font and list it in the game's asset licence list. The two
 built-in fonts' licence is added to packaged games by `package_build`.
+
+## Scaling with the window
+
+Lay screen UI out for one size and insert the `ScreenUiScale` resource
+(`{ "reference": { "x": 1280, "y": 720 }, "mode": "Expand", "match_height": 0.5 }`): nodes, clips, text
+sizes and clicks scale with the window (decision 0322). Without it, sizes are window pixels.
