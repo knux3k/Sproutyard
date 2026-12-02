@@ -22,7 +22,9 @@ your package only. Decision numbers for this area: 0360 to 0374 (spare: 0369 to 
 
 ## SCR-1 Script API gaps
 
-- Status (SCR-1): open
+- Status (SCR-1): done 2026-12-02, PR 122, level usable
+- Proof (SCR-1): `cargo test -p marionette-cli --test script_e2e` (one test per call with refusals, scene change); fmt, clippy, full `cargo test`, drift hash unchanged; Linux cloud container.
+- Unchecked (SCR-1): Windows run (CI after merge); `tsc` type check of the new typings.
 - Tier: Sonnet. Size: M. Wave: 0.
 - Needs: none. Unlocks: CORE-1 (script example), CORE-3, CORE-4, CORE-5, CORE-7, AI-5, UI-6.
 - Decisions: 0360.
