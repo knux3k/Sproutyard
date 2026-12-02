@@ -1,0 +1,21 @@
+{
+  "format": "marionette.crash",
+  "version": 1,
+  "kind": "panic",
+  "error": "fuse blew at sum 907875375",
+  "location": "crates/marionette-agent/tests/crash_replay.rs:32:17",
+  "last_tick": 236,
+  "snapshot_tick": 212,
+  "inputs": 1,
+  "inputs_lost": false,
+  "info": {
+    "engine_version": "0.1.0",
+    "game": "fuse",
+    "game_version": 3,
+    "content_hash": "ce68adf9e53fb3badfbc13e7a0403220922ba3a8829d4c0bd95c3be70faf9553",
+    "platform": "linux-x86_64",
+    "gpu": "Test Adapter (Vulkan)",
+    "scene": "fuse.scene.json",
+    "seed": 7
+  }
+}

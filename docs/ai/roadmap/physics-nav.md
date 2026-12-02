@@ -2,7 +2,7 @@
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
 your package only. Decision numbers: PHY 0470 to 0484 (spare 0479 to 0484); NAV 0485 to 0494
-(spare 0489 to 0494).
+(spare 0492 to 0494).
 
 ## Area rules
 
@@ -224,3 +224,50 @@ costs change the chosen route in a pinned example; script queries are determinis
 capped by `NavSettings`.
 
 **Later.** Flying and swimming agents in a volume.
+
+## NAV-3 Round worlds see the scene's obstacles
+
+- Status (NAV-3): open
+- Tier: Opus. Size: S. Wave: 1.
+- Needs: NAV-1.
+- Decisions: 0489.
+- Touches: the round-world bake in the navigation crate; the pinned hashes of the planet
+  scenes.
+
+**Why.** NAV-1 found that a query made while a scene loads sees no collider: the physics
+broad phase is filled by the first step (decision 0486). Flat areas now bake after that
+step. A round `NavSurface` still probes at load, so obstacles that are in the scene file are
+missing from its grid until something bakes it again.
+
+**Build.** Bake a round surface when a flat area is baked: after the first physics step,
+with agents `Waiting` for that one tick. This package may change the pinned hashes of
+scenes that have a `NavSurface` and colliders, which the rules otherwise forbid: list each
+old and new hash in the decision and in your proof line, as COMPATIBILITY.md, "Hashes",
+asks. The drift hash and every scene without a `NavSurface` must not move.
+
+**Done when.** A planet scene with a wall in its scene file: agents route round the wall
+from their first path, in a scenario test that fails on main today; the planet and
+planet-crowd modes pass short and long; the navigation budgets hold; the changed hashes are
+listed.
+
+## NAV-4 Crowds that pass each other
+
+- Status (NAV-4): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: NAV-1.
+- Decisions: 0490, 0491.
+- Touches: steering in the navigation crate, `navigation_budgets`.
+
+**Why.** NAV-1 measured it: of 1,000 agents crossing a room with pillars, 95% arrive in 200
+seconds and the rest jam where two streams meet. Steering is shared by round and flat
+worlds and avoids only the nearest neighbours.
+
+**Build.** Steering that lets opposing streams pass. Choose among what is deterministic and
+cheap per agent (keeping to one side, reciprocal avoidance over a capped neighbour list,
+yielding by id) by measuring: record the share that arrives and the tick cost of each
+candidate in the decision. Opt-in through a new optional component beside the agent's
+settings, so existing scenes hash as before.
+
+**Done when.** In the crossing test every agent arrives within a stated time; tick cost
+stays inside the navigation budget on four cores; the same hash on 1 and 4 threads; the
+round-world crowd hashes are unchanged.

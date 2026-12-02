@@ -70,6 +70,8 @@ pub mod codes {
     pub const NO_CAMERA: &str = "render.no_camera";
     pub const NO_ADAPTER: &str = "render.no_adapter";
     pub const DEVICE: &str = "render.device";
+    /// The GPU device was lost and no new one could be opened (decision 0613).
+    pub const DEVICE_LOST: &str = "render.device_lost";
     pub const SURFACE: &str = "render.surface";
     /// A game shader failed to load or compile, or its material is wrong (decision 0181).
     pub const SHADER: &str = "render.shader";
@@ -531,10 +533,10 @@ pub(crate) fn color8(c: [f32; 4]) -> [u8; 4] {
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
-struct SpriteVertex {
-    position: [f32; 3],
-    uv: [f32; 2],
-    color: [f32; 4],
+pub(crate) struct SpriteVertex {
+    pub(crate) position: [f32; 3],
+    pub(crate) uv: [f32; 2],
+    pub(crate) color: [f32; 4],
 }
 
 pub(crate) struct GpuPart {
@@ -1448,6 +1450,7 @@ impl Renderer {
             .map(|s| s.image.as_str())
             .chain(frame.ui.iter().map(|u| u.look.image()))
             .chain(crate::worldquads::WorldQuadPass::images(&frame.quads))
+            .chain(frame.sprite_batches.iter().map(|b| b.image.as_str()))
             .chain(crate::particles::Particles::images(&frame.particles))
             .collect();
         let before = self.cached_assets();
@@ -1539,6 +1542,13 @@ impl Renderer {
                         .component("ParticleEmitter")
                         .fix("check the PNG path (relative to the scene file) or use builtin:circle"),
                 );
+            }
+        }
+        for b in &frame.sprite_batches {
+            if let Some(msg) = self.ensure_texture(&b.image) {
+                errors.push(Diagnostic::error(codes::ASSET, msg.clone()).entity(b.order).fix(
+                    "a module draws sprite batches (a TileMap's tileset) with an image that is missing",
+                ));
             }
         }
         for q in &frame.quads {
@@ -2732,44 +2742,13 @@ impl Renderer {
         let mut sv: Vec<SpriteVertex> = Vec::new();
         let mut si: Vec<u32> = Vec::new();
         let mut batches: Vec<(&str, std::ops::Range<u32>)> = Vec::new();
-        for s in &frame.sprites {
-            let Some(Ok(tex)) = self.sprite_textures.get(&s.image) else {
-                continue;
-            };
-            let (u0, v0, u1, v1) = match s.region {
-                Some(r) => {
-                    let (w, h) = (tex.width as f32, tex.height as f32);
-                    (
-                        (r.x as f32 + 0.5) / w,
-                        (r.y as f32 + 0.5) / h,
-                        ((r.x + r.width) as f32 - 0.5) / w,
-                        ((r.y + r.height) as f32 - 0.5) / h,
-                    )
-                }
-                None => (0.0, 0.0, 1.0, 1.0),
-            };
-            let base = sv.len() as u32;
-            let (hx, hy) = (s.size.x * 0.5, s.size.y * 0.5);
-            for (x, y, u, v) in [
-                (-hx, -hy, u0, v1),
-                (hx, -hy, u1, v1),
-                (hx, hy, u1, v0),
-                (-hx, hy, u0, v0),
-            ] {
-                let p = s.world.transform_point3(Vec3::new(x, y, 0.0));
-                sv.push(SpriteVertex {
-                    position: p.to_array(),
-                    uv: [u, v],
-                    color: s.color,
-                });
-            }
-            let start = si.len() as u32;
-            si.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
-            match batches.last_mut() {
-                Some((img, range)) if *img == s.image => range.end = si.len() as u32,
-                _ => batches.push((&s.image, start..si.len() as u32)),
-            }
-        }
+        let view_projs: Vec<glam::Mat4> = views.iter().map(|(v, _)| v.proj * v.view).collect();
+        let textures = &self.sprite_textures;
+        let size = |image: &str| match textures.get(image) {
+            Some(Ok(t)) => Some((t.width, t.height)),
+            _ => None,
+        };
+        crate::spritebatch::build(frame, size, &view_projs, &mut sv, &mut si, &mut batches);
         if !sv.is_empty() {
             write_growable(
                 &self.device,
