@@ -25,16 +25,16 @@ Run operations as `marionette op <name> '<json>' --json`, or as MCP tools of the
      `Transform` is written by the engine. Detach with `component_remove`.
    - `resource_set` for scene-wide settings (`FixedStep`, `PhysicsSettings`, `AmbientLight`).
 4. Run: `scene_run` gives a state hash for scene, seed and ticks. For repeated looks keep a
-   world loaded: `session_start`, then `session_step`; edits with `session` instead of `scene`
-   change only the live world, and `session_save` writes it back.
+   world loaded: `session_start`, then `session_step`; edits with `session` change only the
+   live world, and `session_save` writes it back.
 5. Observe: `observe_tree`, `observe_query`, `observe_entity`, `observe_events`,
    `observe_raycast`, and `observe_screenshot` (returns a PNG path; open the file only when
    the picture is the question). Lists are paged: pass `offset` for more.
 
 Many edits at once: write them as a `*.ops.json` file and run `batch_run`. The file is also
 the recipe that rebuilds the scene, so keep it beside the scene. A batch writes a scene file
-once and builds a live session's world once (10,000 creates take about a second); a single
-edit of a live session builds its world again each time, so batch those too.
+and builds a live world once (10,000 creates: about a second); a single live edit builds its
+world again each time, so batch those too.
 
 ## Common pieces
 
@@ -63,3 +63,7 @@ Paths inside components are relative to the scene file.
 - `project_validate` is clean.
 - The same scene, seed and ticks give the same `scene_run` hash twice.
 - A scenario covers what you built (skill `marionette-test-game`).
+
+## Pages
+
+- `fonts.md`: screen text in real fonts.

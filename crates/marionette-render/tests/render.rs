@@ -134,7 +134,11 @@ fn font_text_matches_its_reference() {
     assert_eq!((reference.width, reference.height), size);
     let d = diff(&pixels, &reference.rgba, REFERENCE_THRESHOLD);
     eprintln!("ui-fonts on {}: {d:?}", gpu.describe());
-    assert!(within_reference_tolerance(&d), "ui-fonts: {d:?} on {}", gpu.describe());
+    assert!(
+        within_reference_tolerance(&d),
+        "ui-fonts: {d:?} on {}",
+        gpu.describe()
+    );
 }
 
 #[test]

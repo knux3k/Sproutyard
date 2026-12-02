@@ -533,11 +533,17 @@ fn observe_text_reports_lines_and_overflow() {
         "outline": { "width": 0, "color": clear }, "shadow": { "offset": { "x": 0, "y": 0 }, "color": clear } });
     let mut ids = Vec::new();
     for (h, styled) in [(200.0, true), (20.0, true), (20.0, false)] {
-        let mut components = json!({ "UiNode": node(120.0, h), "UiText": { "text": text, "size": 16, "color": white } });
+        let mut components =
+            json!({ "UiNode": node(120.0, h), "UiText": { "text": text, "size": 16, "color": white } });
         if styled {
             components["UiTextStyle"] = style.clone();
         }
-        let (ok, v) = cli(&root, &[], "entity_create", &json!({ "scene": SCENE, "components": components }));
+        let (ok, v) = cli(
+            &root,
+            &[],
+            "entity_create",
+            &json!({ "scene": SCENE, "components": components }),
+        );
         assert!(ok, "{v}");
         ids.push(v["result"]["id"].as_u64().unwrap());
     }
@@ -547,10 +553,23 @@ fn observe_text_reports_lines_and_overflow() {
         v["result"].clone()
     };
     let fits = observe(ids[0]);
-    let lines: Vec<&str> = fits["lines"].as_array().unwrap().iter().map(|l| l["text"].as_str().unwrap()).collect();
+    let lines: Vec<&str> = fits["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["text"].as_str().unwrap())
+        .collect();
     assert_eq!(
         lines,
-        ["The quick", "brown fox", "jumps over the", "lazy dog. Pack", "my box with", "five dozen", "liquor jugs."]
+        [
+            "The quick",
+            "brown fox",
+            "jumps over the",
+            "lazy dog. Pack",
+            "my box with",
+            "five dozen",
+            "liquor jugs."
+        ]
     );
     assert_eq!(fits["overflow"], false);
     assert_eq!(fits["missing"], 0);

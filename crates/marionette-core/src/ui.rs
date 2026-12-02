@@ -231,7 +231,10 @@ impl UiTextStyle {
             align: TextAlign::Left,
             wrap: false,
             line_height: 1.0,
-            outline: UiTextOutline { width: 0.0, color: clear },
+            outline: UiTextOutline {
+                width: 0.0,
+                color: clear,
+            },
             shadow: UiTextShadow {
                 offset: Vec2 { x: 0.0, y: 0.0 },
                 color: clear,

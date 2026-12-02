@@ -183,7 +183,13 @@ impl UiTextPass {
             self.quads(&layout.glyphs, d, rgba(shadow.color), outer_edge, t.clip);
         }
         if outline > 0.0 {
-            self.quads(&layout.glyphs, [ox, oy], rgba(t.style.outline.color), outer_edge, t.clip);
+            self.quads(
+                &layout.glyphs,
+                [ox, oy],
+                rgba(t.style.outline.color),
+                outer_edge,
+                t.clip,
+            );
         }
         self.quads(&layout.glyphs, [ox, oy], t.color, fill_edge, t.clip);
         layout.missing
@@ -233,8 +239,20 @@ impl UiTextPass {
         if self.scratch_i.is_empty() {
             return;
         }
-        write_growable(device, queue, &mut self.vertices, &self.scratch_v, wgpu::BufferUsages::VERTEX);
-        write_growable(device, queue, &mut self.indices, &self.scratch_i, wgpu::BufferUsages::INDEX);
+        write_growable(
+            device,
+            queue,
+            &mut self.vertices,
+            &self.scratch_v,
+            wgpu::BufferUsages::VERTEX,
+        );
+        write_growable(
+            device,
+            queue,
+            &mut self.indices,
+            &self.scratch_i,
+            wgpu::BufferUsages::INDEX,
+        );
         let atlas = &self.fonts.atlas;
         let stale = !matches!(&self.atlas, Some((_, _, h, v)) if *h == atlas.height && *v == atlas.version);
         if !stale {
@@ -308,10 +326,15 @@ impl UiTextPass {
         range: Range<u32>,
         output: bool,
     ) -> u32 {
-        let (Some(vb), Some(ib), Some((_, group, _, _))) = (&self.vertices, &self.indices, &self.atlas) else {
+        let (Some(vb), Some(ib), Some((_, group, _, _))) = (&self.vertices, &self.indices, &self.atlas)
+        else {
             return 0;
         };
-        pass.set_pipeline(if output { &self.output_pipeline } else { &self.pipeline });
+        pass.set_pipeline(if output {
+            &self.output_pipeline
+        } else {
+            &self.pipeline
+        });
         pass.set_bind_group(0, view_group, &[ui_offset]);
         pass.set_bind_group(1, group, &[]);
         pass.set_vertex_buffer(0, vb.slice(..));

@@ -304,9 +304,13 @@ pub fn extract(world: &bevy_ecs::world::World) -> FrameData {
 /// [`UiLook::FontText`] (decision 0521). A separate pass so the bitmap path stays as it was.
 fn font_text(world: &bevy_ecs::world::World, ui: &mut [UiDraw]) {
     use marionette_core::ui::{UiFontDefault, UiOnCanvas, UiTextStyle};
-    let default = world.get_resource::<UiFontDefault>().filter(|d| !d.font.trim().is_empty());
+    let default = world
+        .get_resource::<UiFontDefault>()
+        .filter(|d| !d.font.trim().is_empty());
     let mut styles: std::collections::HashMap<u64, &UiTextStyle> = std::collections::HashMap::new();
-    if let Some(mut q) = world.try_query_filtered::<(&SceneId, &UiTextStyle), bevy_ecs::query::Without<UiOnCanvas>>() {
+    if let Some(mut q) =
+        world.try_query_filtered::<(&SceneId, &UiTextStyle), bevy_ecs::query::Without<UiOnCanvas>>()
+    {
         styles.extend(q.iter(world).map(|(id, style)| (id.0, style)));
     }
     if styles.is_empty() && default.is_none() {

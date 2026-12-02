@@ -142,9 +142,11 @@ impl Face {
         let units_per_em = f32::from(face.units_per_em().max(1));
         let tables = face.tables();
         let kerned = tables.kern.is_some()
-            || tables
-                .gpos
-                .is_some_and(|g| g.features.into_iter().any(|f| f.tag == ttf_parser::Tag::from_bytes(b"kern")));
+            || tables.gpos.is_some_and(|g| {
+                g.features
+                    .into_iter()
+                    .any(|f| f.tag == ttf_parser::Tag::from_bytes(b"kern"))
+            });
         Ok(Self {
             ascent: lm.ascent,
             descent: lm.descent,
@@ -452,7 +454,11 @@ impl Fonts {
         let spacing = if p.line_height > 0.0 { p.line_height } else { 1.0 };
         let line_advance = (primary.ascent - primary.descent + primary.line_gap) * size * spacing;
         let ascent = primary.ascent * size;
-        let wrap_at = if p.wrap && p.width > 0.0 { p.width } else { f32::INFINITY };
+        let wrap_at = if p.wrap && p.width > 0.0 {
+            p.width
+        } else {
+            f32::INFINITY
+        };
 
         // 1. Characters to glyphs, with kerning folded into the advance before each glyph.
         let mut items: Vec<Item> = Vec::with_capacity(text.len());
@@ -463,9 +469,23 @@ impl Fonts {
                 '\t' => {
                     let space = chain.iter().find_map(|f| self.glyph(*f, ' ').map(|g| (*f, g)));
                     let advance = space.map_or(0.25, |(_, g)| g.advance) * 4.0;
-                    (space.map(|(f, _)| f), Glyph { advance, index: 0, quad: None })
+                    (
+                        space.map(|(f, _)| f),
+                        Glyph {
+                            advance,
+                            index: 0,
+                            quad: None,
+                        },
+                    )
                 }
-                c if c.is_control() => (None, Glyph { advance: 0.0, index: 0, quad: None }),
+                c if c.is_control() => (
+                    None,
+                    Glyph {
+                        advance: 0.0,
+                        index: 0,
+                        quad: None,
+                    },
+                ),
                 c => match chain.iter().find_map(|f| self.glyph(*f, c).map(|g| (*f, g))) {
                     Some((f, g)) => (Some(f), g),
                     None => {
@@ -507,7 +527,11 @@ impl Fonts {
                 continue;
             }
             let space = it.c == ' ' || it.c == '\t';
-            let step = if i == start { it.advance } else { it.kern + it.advance };
+            let step = if i == start {
+                it.advance
+            } else {
+                it.kern + it.advance
+            };
             if !space && i > start && width + step > wrap_at {
                 let next = last_break.filter(|b| *b > start).unwrap_or(i);
                 out.lines.push(line(&items, start, next));
@@ -636,7 +660,10 @@ mod tests {
 
     fn texts(text: &str, l: &TextLayout) -> Vec<String> {
         let chars: Vec<char> = text.chars().collect();
-        l.lines.iter().map(|ln| chars[ln.start..ln.end].iter().collect()).collect()
+        l.lines
+            .iter()
+            .map(|ln| chars[ln.start..ln.end].iter().collect())
+            .collect()
     }
 
     fn sans() -> (Fonts, Vec<FaceId>) {
@@ -652,13 +679,26 @@ mod tests {
         let l = fonts.layout(t, &chain, &params(16.0, 120.0, true, Align::Left));
         assert_eq!(
             texts(t, &l),
-            ["The quick", "brown fox", "jumps over the", "lazy dog. Pack", "my box with", "five dozen", "liquor jugs."]
+            [
+                "The quick",
+                "brown fox",
+                "jumps over the",
+                "lazy dog. Pack",
+                "my box with",
+                "five dozen",
+                "liquor jugs."
+            ]
         );
         assert!(l.lines.iter().all(|ln| ln.width <= 120.0));
         let l = fonts.layout(t, &chain, &params(16.0, 200.0, true, Align::Left));
         assert_eq!(
             texts(t, &l),
-            ["The quick brown fox", "jumps over the lazy dog.", "Pack my box with five", "dozen liquor jugs."]
+            [
+                "The quick brown fox",
+                "jumps over the lazy dog.",
+                "Pack my box with five",
+                "dozen liquor jugs."
+            ]
         );
         // Forced breaks stay; without wrap nothing else breaks; a long word breaks inside.
         let l = fonts.layout("one\ntwo three", &chain, &params(16.0, 40.0, false, Align::Left));
@@ -685,7 +725,14 @@ mod tests {
         let dc = center.glyphs[0].rect[0] - left.glyphs[0].rect[0];
         assert!((dc - free / 2.0).abs() <= 1.0, "{dc} vs {free}");
         // Line spacing scales the height.
-        let double = fonts.layout(t, &chain, &TextParams { line_height: 2.0, ..params(20.0, 300.0, false, Align::Left) });
+        let double = fonts.layout(
+            t,
+            &chain,
+            &TextParams {
+                line_height: 2.0,
+                ..params(20.0, 300.0, false, Align::Left)
+            },
+        );
         assert!((double.height - 2.0 * left.height).abs() < 1e-3);
     }
 
@@ -698,14 +745,23 @@ mod tests {
         assert_eq!(l.glyphs.len(), t.chars().filter(|c| *c != ' ').count());
         let mut fonts = Fonts::new();
         let mono = fonts.chain(BUILTIN_MONO, "", Path::new("."));
-        assert_eq!(fonts.layout(t, &mono, &params(24.0, 0.0, false, Align::Left)).missing, 0);
+        assert_eq!(
+            fonts
+                .layout(t, &mono, &params(24.0, 0.0, false, Align::Left))
+                .missing,
+            0
+        );
     }
 
     #[test]
     fn a_missing_glyph_falls_back_to_the_next_font_then_a_box() {
         let mut fonts = Fonts::new();
         // U+037F is in the sans font only; U+6F22 in neither.
-        let only_mono = [fonts.face(BUILTIN_MONO, Path::new(".")).into_iter().collect::<Vec<_>>()].concat();
+        let only_mono = [fonts
+            .face(BUILTIN_MONO, Path::new("."))
+            .into_iter()
+            .collect::<Vec<_>>()]
+        .concat();
         let p = params(24.0, 0.0, false, Align::Left);
         assert_eq!(fonts.layout("a\u{37F}", &only_mono, &p).missing, 1);
         let chain = fonts.chain(BUILTIN_MONO, "", Path::new("."));
@@ -739,6 +795,9 @@ mod tests {
         }
         fonts.layout(&all, &chain, &params(12.0, 0.0, false, Align::Left));
         assert!(fonts.atlas.height <= ATLAS_MAX_HEIGHT);
-        assert_eq!(fonts.atlas.pixels.len(), (fonts.atlas.width * fonts.atlas.height) as usize);
+        assert_eq!(
+            fonts.atlas.pixels.len(),
+            (fonts.atlas.width * fonts.atlas.height) as usize
+        );
     }
 }
