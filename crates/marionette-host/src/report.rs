@@ -262,11 +262,11 @@ mod tests {
     #[test]
     fn paths_and_names_are_removed() {
         let words = vec![
-            "/home/someone".to_string(),
+            "/srv/someone".to_string(),
             "someone".to_string(),
             "box-7".to_string(),
         ];
-        let text = "panicked at /home/someone/.cargo/registry/src/x/wgpu-30/src/lib.rs:12:5 \
+        let text = "panicked at /srv/someone/.cargo/registry/src/x/wgpu-30/src/lib.rs:12:5 \
                     on box-7, user someone; C:\\Users\\Someone\\AppData\\Roaming\\game\\saves \
                     and crates/marionette-core/src/sim.rs:40 stay; 3/4 too";
         let s = scrub_with(text, &words);
