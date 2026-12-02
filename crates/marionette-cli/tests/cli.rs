@@ -92,6 +92,9 @@ fn every_example_is_valid_and_canonical() {
         "looks",
         "game-shader",
         "materials",
+        "nav-room",
+        "nav-topdown2d",
+        "nav-flat-crowd",
         "primitives",
         "particles",
     ] {

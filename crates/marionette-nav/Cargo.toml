@@ -1,6 +1,6 @@
 [package]
 name = "marionette-nav"
-description = "Marionette navigation on round, changing worlds: cube-sphere cell grids, path searches for many agents, crowd steering."
+description = "Marionette navigation on round, flat and 2D changing worlds: cube-sphere and flat cell grids, path searches for many agents, crowd steering."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
