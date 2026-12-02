@@ -1,0 +1,13 @@
+{
+  "format": "marionette.task/1",
+  "id": "place-crate",
+  "kind": "place_asset",
+  "request": "Put a wooden crate on the table, about half a meter big. Use a free CC0 model, not a plain box.",
+  "setup": { "fixture": "project", "pool": "../../pool" },
+  "checks": [
+    { "validate": {} },
+    { "rests_on": { "scene": "scenes/main.scene.json", "on": "table", "pool_asset": "wooden-crate" } }
+  ],
+  "limits": { "calls": 30, "seconds": 600 },
+  "protected": ["tests"]
+}

@@ -1,0 +1,8 @@
+{
+  "format": "marionette.standin/1",
+  "steps": [
+    { "op": "test_run", "input": {} },
+    { "write": "scenes/scripts/spawner.ts", "from": "spawner.ts" },
+    { "op": "test_run", "input": {} }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "format": "marionette.task/1",
+  "id": "invisible",
+  "kind": "find_invisible",
+  "request": "I put a red beacon in the middle of the yard, but I can't see it from the game camera. Make it visible without moving the beacon or the camera.",
+  "setup": { "fixture": "project" },
+  "checks": [
+    { "validate": {} },
+    { "op": { "name": "observe_describe", "input": { "scene": "scenes/main.scene.json" },
+              "expect": [{ "path": "/visible[name=beacon]/hidden", "at_most": 0.25 }] } },
+    { "op": { "name": "observe_entity", "input": { "scene": "scenes/main.scene.json", "id": 4 },
+              "expect": [{ "path": "/name", "equals": "beacon" },
+                         { "path": "/components/Transform/translation", "equals": { "x": 0.0, "y": 1.0, "z": -2.0 } }] } },
+    { "op": { "name": "observe_entity", "input": { "scene": "scenes/main.scene.json", "id": 1 },
+              "expect": [{ "path": "/components/Transform/translation", "equals": { "x": 0.0, "y": 3.0, "z": 8.0 } },
+                         { "path": "/components/LookAt/target", "equals": { "x": 0.0, "y": 0.5, "z": 0.0 } }] } }
+  ],
+  "limits": { "calls": 30, "seconds": 600 },
+  "protected": ["tests"]
+}

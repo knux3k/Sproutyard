@@ -1,0 +1,10 @@
+{
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 6000,
+  "assertions": [
+    { "event": { "kind": "caught", "at_least": 5, "at_most": 5 } },
+    { "event": { "kind": "lost", "at_least": 1, "at_most": 1 } },
+    { "field": { "entity": 3, "path": "ScriptState.data.result", "op": "eq", "value": "lost" } }
+  ]
+}

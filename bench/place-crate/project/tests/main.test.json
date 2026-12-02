@@ -1,0 +1,8 @@
+{
+  "assertions": [
+    { "count": { "equals": 1, "with": ["Camera"] } }
+  ],
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 60
+}

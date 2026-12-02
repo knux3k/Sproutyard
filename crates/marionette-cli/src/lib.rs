@@ -529,6 +529,10 @@ pub fn main_with_args(engine: Engine, args: Vec<std::ffi::OsString>) -> ExitCode
 
 fn run(cli: Cli, engine: Engine) -> ExitCode {
     let mut agent = Agent::with_engine(&cli.project, cli.read_only, engine.clone());
+    // The agent benchmark counts an agent's calls through this file (decision 0655).
+    if let Some(log) = marionette_agent::bench::CallLog::from_env() {
+        agent.record_calls(log);
+    }
     let result = match cli.command {
         Command::Mcp { tools, lean } => {
             let options = marionette_agent::mcp::McpOptions { tools, lean };

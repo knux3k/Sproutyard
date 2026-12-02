@@ -1,0 +1,8 @@
+{
+  "format": "marionette.standin/1",
+  "steps": [
+    { "op": "observe_describe", "input": { "scene": "scenes/main.scene.json" } },
+    { "op": "entity_delete", "input": { "scene": "scenes/main.scene.json", "id": 5 } },
+    { "op": "observe_describe", "input": { "scene": "scenes/main.scene.json" } }
+  ]
+}
