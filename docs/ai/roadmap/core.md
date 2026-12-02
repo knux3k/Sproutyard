@@ -253,7 +253,6 @@ edit costs the whole scene and rebuilds each module's runtime state.
 - Budget test in `engine_budgets`: one `component_set` on a live 10,000-entity session costs
   under 5% of a reload and under 5 ms in a release build (say where it was measured).
 - A refused edit leaves the session exactly as it was (hash before equals hash after).
-- The FOCUSES.md gap row is marked done.
 
 ## CORE-7 Curves and tweens
 
