@@ -2081,11 +2081,11 @@ fn turns(world: &mut World, host: &ScriptHost, tick: u64) {
         }
     });
     take_back(host, world);
-    apply(world, tick, results);
+    apply(world, host, tick, results);
 }
 
 /// Writes what script calls returned, once the world is back: timers, state, errors.
-fn apply(world: &mut World, tick: u64, results: Vec<Turn>) {
+fn apply(world: &mut World, host: &ScriptHost, tick: u64, results: Vec<Turn>) {
     for (id, e, state_before, timers_before, out, path) in results {
         // Timers are saved even when the turn threw: a one-shot timer that fired is gone,
         // so a failing callback is not called again every tick.

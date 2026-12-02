@@ -80,5 +80,5 @@ pub(crate) fn hooks(world: &mut World, host: &ScriptHost, tick: u64) {
         }
     });
     take_back(host, world);
-    apply(world, tick, results);
+    apply(world, host, tick, results);
 }
