@@ -51,43 +51,68 @@ fn licenses(meta: &Value) -> Vec<(String, String, String)> {
     out
 }
 
-/// True when the SPDX expression can be satisfied with only acceptable licences. `OR` (and
-/// the old `/`) needs one side, `AND` needs both, `WITH` stays attached to its licence.
+/// True when the SPDX expression can be satisfied with only acceptable licences. `AND` binds
+/// tighter than `OR` (and the old `/`), parentheses group, `WITH` stays attached to its
+/// licence. An empty or malformed expression is refused.
 fn accepted(expr: &str, crate_name: &str) -> bool {
-    let norm = expr.replace('/', " OR ").replace(['(', ')'], " ");
-    let words: Vec<&str> = norm.split_whitespace().collect();
-    // Split into OR-groups of AND-terms; a term is "ID" or "ID WITH EXCEPTION".
-    let mut any = false;
-    let mut group_ok = true;
-    let mut i = 0;
-    let mut empty = true;
-    while i < words.len() {
-        let mut term = words[i].to_string();
-        if words.get(i + 1) == Some(&"WITH")
-            && let Some(ex) = words.get(i + 2)
-        {
-            term = format!("{} WITH {}", words[i], ex);
-            i += 2;
-        }
-        i += 1;
-        match term.as_str() {
-            "OR" => {
-                any |= group_ok && !empty;
-                group_ok = true;
-                empty = true;
-            }
-            "AND" => {}
-            id => {
-                empty = false;
-                let ok = ALLOWED.contains(&id)
-                    || EXCEPTIONS
-                        .iter()
-                        .any(|(c, l, _)| *l == id && crate_name.starts_with(c));
-                group_ok &= ok;
-            }
-        }
+    let spaced = expr.replace('/', " OR ").replace('(', " ( ").replace(')', " ) ");
+    let words: Vec<&str> = spaced.split_whitespace().collect();
+    let mut at = 0;
+    let ok = or_expr(&words, &mut at, crate_name);
+    // Leftover words (an unmatched `)`) make the expression malformed.
+    ok == Some(true) && at == words.len()
+}
+
+/// `or := and ("OR" and)*`. `None` means malformed. Every side is read, even after a
+/// side already passed, so a malformed tail is still caught.
+fn or_expr(w: &[&str], at: &mut usize, crate_name: &str) -> Option<bool> {
+    let mut ok = and_expr(w, at, crate_name)?;
+    while w.get(*at) == Some(&"OR") {
+        *at += 1;
+        ok |= and_expr(w, at, crate_name)?;
     }
-    any | (group_ok && !empty)
+    Some(ok)
+}
+
+/// `and := term ("AND" term)*`.
+fn and_expr(w: &[&str], at: &mut usize, crate_name: &str) -> Option<bool> {
+    let mut ok = term(w, at, crate_name)?;
+    while w.get(*at) == Some(&"AND") {
+        *at += 1;
+        ok &= term(w, at, crate_name)?;
+    }
+    Some(ok)
+}
+
+/// `term := "(" or ")" | ID ["WITH" ID]`.
+fn term(w: &[&str], at: &mut usize, crate_name: &str) -> Option<bool> {
+    let first = *w.get(*at)?;
+    *at += 1;
+    if first == "(" {
+        let ok = or_expr(w, at, crate_name)?;
+        if w.get(*at) != Some(&")") {
+            return None;
+        }
+        *at += 1;
+        return Some(ok);
+    }
+    if matches!(first, ")" | "OR" | "AND" | "WITH") {
+        return None;
+    }
+    // "ID WITH EXCEPTION" is one licence on the allow list ("Apache-2.0 WITH LLVM-exception").
+    let id = if w.get(*at) == Some(&"WITH") {
+        let ex = *w.get(*at + 1)?;
+        *at += 2;
+        format!("{first} WITH {ex}")
+    } else {
+        first.to_string()
+    };
+    Some(
+        ALLOWED.contains(&id.as_str())
+            || EXCEPTIONS
+                .iter()
+                .any(|(c, l, _)| *l == id && crate_name.starts_with(c)),
+    )
 }
 
 /// Problems found in the metadata, one line per refused crate.
@@ -99,8 +124,8 @@ fn problems(meta: &Value) -> Vec<String> {
         .collect()
 }
 
-#[test]
-fn every_linked_crate_has_a_shippable_licence() {
+/// The workspace's metadata, every platform and feature, read from Cargo.lock without network.
+fn workspace_metadata() -> Value {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let out = Command::new(env!("CARGO"))
         .current_dir(&root)
@@ -109,10 +134,16 @@ fn every_linked_crate_has_a_shippable_licence() {
         .unwrap();
     assert!(
         out.status.success(),
-        "cargo metadata failed: {}",
+        "cargo metadata failed (a missing crate of another platform: run `cargo fetch --locked` \
+         once, CI does): {}",
         String::from_utf8_lossy(&out.stderr)
     );
-    let meta: Value = serde_json::from_slice(&out.stdout).unwrap();
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+#[test]
+fn every_linked_crate_has_a_shippable_licence() {
+    let meta = workspace_metadata();
     let found = problems(&meta);
     assert!(
         found.is_empty(),
@@ -126,13 +157,7 @@ fn every_linked_crate_has_a_shippable_licence() {
 #[test]
 fn every_exception_is_still_used() {
     // An exception for a crate that left the tree is dead text: remove it.
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let out = Command::new(env!("CARGO"))
-        .current_dir(&root)
-        .args(["metadata", "--locked", "--offline", "--format-version", "1"])
-        .output()
-        .unwrap();
-    let meta: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let meta = workspace_metadata();
     let all = licenses(&meta);
     for (prefix, lic, why) in EXCEPTIONS {
         assert!(!why.is_empty());
@@ -154,6 +179,11 @@ fn expressions_are_read_correctly() {
     assert!(accepted("Apache-2.0 WITH LLVM-exception", "a"));
     assert!(!accepted("GPL-3.0-only", "a"));
     assert!(!accepted("MIT AND GPL-3.0-only", "a"));
+    // AND binds tighter than OR; parentheses must not be flattened away.
+    assert!(!accepted("(MIT OR GPL-3.0-only) AND GPL-2.0-only", "a"));
+    assert!(accepted("GPL-3.0-only AND GPL-2.0-only OR MIT", "a"));
+    assert!(!accepted("(MIT OR Apache-2.0", "a"), "unbalanced is refused");
+    assert!(!accepted("MIT OR", "a"), "a dangling OR is refused");
     assert!(!accepted("", "a"), "a crate with no licence field is refused");
     assert!(!accepted("MPL-2.0", "other"), "an exception names its crate");
     assert!(accepted("MPL-2.0", "symphonia-core"));
