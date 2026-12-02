@@ -141,6 +141,15 @@ pub struct ShapeCastQuery(pub ShapeCastFn);
 pub type ShapeCastFn =
     fn(&World, QueryShape, Pose, [f32; 3], f32, QueryFilter) -> std::result::Result<Option<RayHit>, String>;
 
+/// Present while the scene has physics, saying whether it runs in 2D (the XY plane). Set by
+/// the physics module in its `init`, for modules that must not depend on it: navigation lays a
+/// flat area in XY in 2D and probes it with [`ShapeCastQuery`] and [`OverlapQuery`] (decision
+/// 0486). Not simulation state.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PhysicsPlane {
+    pub two_d: bool,
+}
+
 /// Every collider along a ray, nearest first (ties by id).
 #[derive(Resource, Clone, Copy)]
 pub struct RayAllQuery(pub RayAllFn);

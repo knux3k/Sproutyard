@@ -58,6 +58,7 @@ pub mod skills;
 pub mod stability;
 #[cfg(feature = "starter")]
 pub mod starter;
+pub mod state;
 #[cfg(feature = "audio")]
 pub mod synth;
 #[cfg(feature = "ui3d")]
@@ -245,6 +246,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         #[cfg(feature = "script")]
         script::ops(),
         stability::ops(),
+        state::ops(),
         #[cfg(feature = "pool")]
         pool::ops(),
         #[cfg(feature = "port")]

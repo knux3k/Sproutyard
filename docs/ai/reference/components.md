@@ -455,7 +455,7 @@ Rust type: `marionette_audio::music::Music`.
 
 ### `NavAgent`
 
-An agent that walks to `goal` over a `NavSurface`.
+An agent that walks to `goal` over a `NavSurface` or a `NavArea`.
 
 Rust type: `marionette_nav::NavAgent`.
 
@@ -466,10 +466,10 @@ Rust type: `marionette_nav::NavAgent`.
 | `arrive_distance` | number | yes | Counts as arrived within this many metres of the goal. |
 | `drive` | "Direct" \| "Intent" | yes |  |
 | `goal` | object {x, y, z} | yes | Destination in world space. Changing it plans a new route. |
-| `height` | number | yes | `Direct` only: height of the entity's origin above the ground. |
+| `height` | number | yes | `Direct` only: height of the entity's origin above the ground (unused in 2D, where agents keep their z and rotation). |
 | `radius` | number | yes | Body radius for avoidance, in metres. |
 | `speed` | number | yes | Top speed in m/s. |
-| `surface` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `surface` | integer | yes | The entity with the `NavSurface` or `NavArea`. |
 
 ### `NavAgentState`
 
@@ -483,6 +483,20 @@ Rust type: `marionette_nav::NavAgentState`.
 | `status` | "Idle" \| "Waiting" \| "Moving" \| "Partial" \| "Arrived" \| "Unreachable" | yes |  |
 | `velocity` | object {x, y, z} | yes | World-space velocity in m/s. |
 
+### `NavArea`
+
+A walkable flat area (decision 0485): a rectangle of square cells placed by the entity's `Transform`. In 3D it lies in the entity's XZ plane, centred on it, and each cell's ground comes from a downward box cast against colliders (no hit: ground at the entity's height); in 2D physics it lies in the XY plane and cells touched by a collider are blocked. One ground height per cell: no bridges or floors over walkable ground, and an overhang (a table top) counts as ground. Agents, obstacles, `rebake`, `nav_path` and `nav_agents` take this entity like a `NavSurface`.
+
+Rust type: `marionette_nav::NavArea`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell` | number | yes | Cell edge in metres (a 256 × 256 cell area is 65,536 cells). |
+| `clearance` | number | yes | Metres kept free round walls, ledges, colliders (2D) and obstacles (agent body clearance). |
+| `max_grade` | number | yes | Steepest walkable ground as rise over run (1 = 45°). 3D only. |
+| `size` | object {x, y, z} | yes | Metres, centred on the entity. 3D: width (x), height of the box searched for ground (y, half above and half below the entity), depth (z). 2D: width (x) and height (y). |
+| `step_height` | number | yes | Highest ground step between neighbouring cells that agents walk up or down. Cells next to a higher step (walls, ledges) are blocked. 3D only. |
+
 ### `NavObstacle`
 
 Blocks the surface cells within `radius` (plus the surface's clearance) of this entity's `Transform` translation, while the entity exists.
@@ -492,7 +506,7 @@ Rust type: `marionette_nav::NavObstacle`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `radius` | number | yes |  |
-| `surface` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `surface` | integer | yes | The entity with the `NavSurface` or `NavArea`. |
 
 ### `NavSurface`
 
