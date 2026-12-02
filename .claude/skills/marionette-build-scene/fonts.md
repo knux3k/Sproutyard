@@ -46,3 +46,15 @@ built-in fonts' licence is added to packaged games by `package_build`.
 Lay screen UI out for one size and insert the `ScreenUiScale` resource
 (`{ "reference": { "x": 1280, "y": 720 }, "mode": "Expand", "match_height": 0.5 }`): nodes, clips, text
 sizes and clicks scale with the window (decision 0322). Without it, sizes are window pixels.
+
+A player's own size (0.75 to 2, decision 0522) multiplies it: `--ui-scale 1.25` on a windowed
+run, field ui_scale of `observe_screenshot`. It is never saved or hashed.
+
+`UiRotate { "degrees": -12, "pivot": { "x": 0.5, "y": 0.5 } }` beside `UiNode` turns a node
+clockwise about a point of it (decision 0523); clicks follow, its clip turns with it.
+
+## Check a layout at many window sizes
+
+`ui_layout` with `scene` (or `session`), `sizes` (`["1280x720", "800x600"]`) and optional
+`player_scale`: every node's rectangle per size, paged, and warnings `ui.text_overflow`,
+`ui.outside_window`, `ui.buttons_overlap`. Fix until `warning_count` is 0, then one screenshot.

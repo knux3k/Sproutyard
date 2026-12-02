@@ -50,6 +50,7 @@ fn same_inputs_give_identical_images() {
         "sprites.scene.json",
         "ui.scene.json",
         "ui-fonts.scene.json",
+        "ui-scale.scene.json",
         "lighting.scene.json",
         "looks.scene.json",
         "raytracing.scene.json",
@@ -139,6 +140,43 @@ fn font_text_matches_its_reference() {
         "ui-fonts: {d:?} on {}",
         gpu.describe()
     );
+}
+
+/// Screen UI that fits any window (decisions 0322, 0522, 0523): one layout made for 640 x 360
+/// drawn at three window sizes, each without and with a player's UI scale of 1.25. Anchored
+/// HUD, minimap, centred menu with real-font title, a turned badge and a clipped log.
+#[test]
+fn scaled_ui_matches_its_references() {
+    let Some(gpu) = gpu() else { return };
+    let update = std::env::var("MARIONETTE_UPDATE_REFERENCES").as_deref() == Ok("1");
+    let sim = sim("ui-scale.scene.json");
+    let world_frame = |player: Option<f32>| {
+        let mut f = extract(&sim.world);
+        f.ui_player = player.map(|scale| marionette_core::ui::UiPlayerScale { scale });
+        f
+    };
+    for (w, h) in [(320, 180), (640, 360), (960, 540)] {
+        for (player, tag) in [(None, ""), (Some(1.25), "-player")] {
+            let mut off = Offscreen::new(&gpu, w, h, 4, repo().join("examples"));
+            off.render(&gpu, &world_frame(player), None).unwrap();
+            let pixels = off.read_pixels(&gpu).unwrap();
+            let name = format!("ui-scale-{w}{tag}");
+            let path = repo().join(format!("examples/reference/{name}.png"));
+            if update {
+                std::fs::write(&path, encode_png(w, h, &pixels)).unwrap();
+                continue;
+            }
+            let reference = decode_png(&std::fs::read(&path).expect("reference image exists")).unwrap();
+            assert_eq!((reference.width, reference.height), (w, h));
+            let d = diff(&pixels, &reference.rgba, REFERENCE_THRESHOLD);
+            eprintln!("{name} on {}: {d:?}", gpu.describe());
+            assert!(
+                within_reference_tolerance(&d),
+                "{name}: {d:?} on {}",
+                gpu.describe()
+            );
+        }
+    }
 }
 
 #[test]

@@ -44,6 +44,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `observe_overlap` | no | Every entity and game body overlapping a shape (Ball, Cuboid, Capsule, Cylinder) at a pose, sorted; optional layer mask. |
 | `observe_shape_cast` | no | Sweep a shape along a direction; returns the first entity or game body hit, distance, point and normal. |
 | `observe_events` | no | Engine events so far (sound, jump, collision_started, collision_stopped), filtered and paged. Sounds carry gain and pan: this is the headless audio log. |
+| `ui_layout` | no | Lay out screen UI at window sizes as the renderer does (ScreenUiScale, a player's `player_scale`, UiClip, UiRotate): each node's rectangle per size (paged) and warnings ui.text_overflow, ui.outside_window, ui.buttons_overlap (decision 0522). |
 | `assets_reload` | yes | Re-read changed asset files of a live session (images, models with skins and clips, sounds, fonts, action maps, .wgsl shaders) and replace every copy in use: GPU textures and meshes, colliders built from a model, animation rigs. `paths` (relative to the scene) or, when omitted, every file under the scene folder that changed on disk. World state is kept; a file that fails keeps its old version and is listed in `failed`. |
 | `project_overview` | no | The project in one answer: scenes with entity counts, scripts, assets by kind and size, input actions, tests, settings and open problems. Read-only; call it first. |
 | `scene_summary` | no | One scene in counts: entities by set of components, named entities, cameras, lights, position bounds, scripts in use and resources. Bounded; use scene_find for details. |
@@ -894,6 +895,7 @@ Input:
 | `session` | string \| null |  |  |
 | `size` | string \| null |  | Image size `WIDTHxHEIGHT` (default 640x360). |
 | `ticks` | integer |  |  |
+| `ui_scale` | number \| null |  | Draw screen UI at this player's scale (decision 0522), 0.75 to 2; the world keeps whatever it had afterwards. |
 
 Output:
 
@@ -1074,6 +1076,39 @@ Output:
 | `next_offset` | integer \| null |  |  |
 | `tick` | integer | yes |  |
 | `total` | integer | yes |  |
+
+## `ui_layout`
+
+Lay out screen UI at window sizes as the renderer does (ScreenUiScale, a player's `player_scale`, UiClip, UiRotate): each node's rectangle per size (paged) and warnings ui.text_overflow, ui.outside_window, ui.buttons_overlap (decision 0522).
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | integer \| null |  | Only this node (its rows; warnings still cover every node). |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `limit` | integer \| null |  | Rows per page (default 12). |
+| `offset` | integer |  |  |
+| `player_scale` | number \| null |  | A player's own UI scale (0.75 to 2) to lay out with; default: what the world has, or 1. |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `sizes` | array of string |  | Window sizes `WIDTHxHEIGHT`, at most 8 (default 1280x720, 1920x1080, 1024x768). |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `next_offset` | integer \| null |  |  |
+| `node_count` | integer | yes | Screen nodes laid out (drawn or clickable, not off, not under a `ScreenUiCutoff`). |
+| `rows` | array of NodeRow | yes |  |
+| `sizes` | array of SizeOutput | yes |  |
+| `tick` | integer | yes |  |
+| `warning_count` | integer | yes |  |
+| `warnings` | array of LayoutWarning | yes |  |
 
 ## `assets_reload`
 
