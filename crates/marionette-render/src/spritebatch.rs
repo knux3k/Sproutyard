@@ -47,7 +47,7 @@ pub(crate) fn build<'a>(
                 continue;
             }
             let start = si.len() as u32;
-            for quad in b.vertices.chunks_exact(4) {
+            for quad in b.vertices.as_chunks::<4>().0 {
                 let base = sv.len() as u32;
                 sv.extend(quad.iter().map(|q| SpriteVertex {
                     position: q.position,
