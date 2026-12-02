@@ -115,10 +115,19 @@ cli stability --enforce-timing?: switch
 cli stability --long?: switch
 cli stability --mode?: value
 cli stability --out?: value
+cli stability --rotate?: value
 cli stability --seed?: value
 cli stability --seeds?: value
+cli stability --shard?: value
 cli stability --suite?: value
 cli stability --ticks?: value
+cli stability --time-limit-min?: value
+cli stability-join --expect?: value
+cli stability-join --in: value
+cli stability-join --issue?: value
+cli stability-join --summary?: value
+cli stability-join --title?: value
+cli stability-join: command
 cli stability: command
 cli validate <scene>: value
 cli validate: command
@@ -165,10 +174,21 @@ component CharacterController.move_forward: string
 component CharacterController.move_x: string
 component CharacterController.speed: number
 component CharacterController: fields
+component CharacterGround.entity: integer
+component CharacterGround.velocity: object {x, y, z}
+component CharacterGround: fields
 component CharacterInput.jump: boolean
 component CharacterInput.move_forward: number
 component CharacterInput.move_x: number
 component CharacterInput: fields
+component CharacterOptions.keep_platform_velocity: boolean
+component CharacterOptions.max_climb_slope: number
+component CharacterOptions.min_slide_slope: number
+component CharacterOptions.ride_platforms: boolean
+component CharacterOptions.snap_distance: number
+component CharacterOptions.step_height: number
+component CharacterOptions.step_min_width: number
+component CharacterOptions: fields
 component CharacterPlaced: fields
 component CharacterState.grounded: boolean
 component CharacterState.vertical_velocity: number
@@ -331,6 +351,8 @@ component Script.path: string
 component Script: fields
 component ScriptInbox.data: string
 component ScriptInbox: fields
+component ScriptInit.data: string
+component ScriptInit: fields
 component ScriptState.data: string
 component ScriptState: fields
 component ScriptTimers.data: string
@@ -605,7 +627,12 @@ error scene.unknown_resource
 error scene.version
 error script.budget
 error script.engine
+error script.import_bare
+error script.import_dynamic
+error script.import_missing
+error script.import_outside
 error script.load
+error script.module_state
 error script.no_update
 error script.read
 error script.syntax
@@ -1072,6 +1099,24 @@ op net_simulate out.host_hash: string
 op net_simulate out.peers: array of PeerReport
 op net_simulate out.seconds: number
 op net_simulate: read-only
+op observe_describe in.camera?: integer | null
+op observe_describe in.input?: string | null
+op observe_describe in.limit?: integer | null
+op observe_describe in.scene?: string | null
+op observe_describe in.seed?: integer
+op observe_describe in.session?: string | null
+op observe_describe in.size?: string | null
+op observe_describe in.ticks?: integer
+op observe_describe out.camera: integer
+op observe_describe out.far_outside: integer
+op observe_describe out.in_view: integer
+op observe_describe out.more: integer
+op observe_describe out.outside: array of Outside
+op observe_describe out.size: array of integer
+op observe_describe out.texts: array of ScreenText
+op observe_describe out.tick: integer
+op observe_describe out.visible: array of Seen
+op observe_describe: read-only
 op observe_entity in.id: integer
 op observe_entity in.input?: string | null
 op observe_entity in.scene?: string | null
@@ -1449,6 +1494,20 @@ op project_init in.path: string
 op project_init out.files: array of string
 op project_init out.path: string
 op project_init: mutating
+op project_overview out.assets: object
+op project_overview out.input_actions: array of string
+op project_overview out.more_problems: integer
+op project_overview out.more_scenes: integer
+op project_overview out.more_scripts: integer
+op project_overview out.name: string
+op project_overview out.problems: array of string
+op project_overview out.scenes: array of SceneLine
+op project_overview out.scripts: array of string
+op project_overview out.settings: object
+op project_overview out.test_files: array of string
+op project_overview out.tests: integer
+op project_overview out.truncated: boolean
+op project_overview: read-only
 op project_schema in.full?: boolean
 op project_schema in.types?: array of string
 op project_schema out.components: array of string
@@ -1561,6 +1620,22 @@ op scene_create in.template?: string | null
 op scene_create out.entities: integer
 op scene_create out.scene: string
 op scene_create: mutating
+op scene_find in.component?: string | null
+op scene_find in.input?: string | null
+op scene_find in.limit?: integer | null
+op scene_find in.name?: string | null
+op scene_find in.offset?: integer
+op scene_find in.region?: Region | null
+op scene_find in.scene?: string | null
+op scene_find in.script?: string | null
+op scene_find in.seed?: integer
+op scene_find in.session?: string | null
+op scene_find in.ticks?: integer
+op scene_find out.items: array of FoundLine
+op scene_find out.next_offset: integer | null
+op scene_find out.tick: integer
+op scene_find out.total: integer
+op scene_find: read-only
 op scene_format in.scene: string
 op scene_format out.changed: boolean
 op scene_format out.scene: string
@@ -1577,17 +1652,40 @@ op scene_run out.seed: integer
 op scene_run out.state_hash: string
 op scene_run out.ticks: integer
 op scene_run: read-only
+op scene_summary in.input?: string | null
+op scene_summary in.limit?: integer | null
+op scene_summary in.scene?: string | null
+op scene_summary in.seed?: integer
+op scene_summary in.session?: string | null
+op scene_summary in.ticks?: integer
+op scene_summary out.bounds: array | null
+op scene_summary out.cameras: array of CameraLine
+op scene_summary out.entities: integer
+op scene_summary out.groups: array of Group
+op scene_summary out.lights: object
+op scene_summary out.more_cameras: integer
+op scene_summary out.more_groups: integer
+op scene_summary out.more_scripts: integer
+op scene_summary out.named: array of Named
+op scene_summary out.named_total: integer
+op scene_summary out.resources: array of string
+op scene_summary out.scripts: object
+op scene_summary out.tick: integer
+op scene_summary: read-only
 op scene_validate in.scene: string
 op scene_validate out.canonical: boolean
 op scene_validate out.entities: integer
 op scene_validate out.scene: string
 op scene_validate: read-only
 op script_reload in.session: string
+op script_reload out.changed: array of string
 op script_reload out.ms: number
+op script_reload out.reached: array of string
 op script_reload out.scripts: array of string
 op script_reload out.session: string
 op script_reload out.state_hash: string
 op script_reload out.tick: integer
+op script_reload out.warnings: array of any
 op script_reload: mutating
 op script_types in.out?: string | null
 op script_types out.bytes: integer
@@ -1639,8 +1737,10 @@ op session_stop out.session: string
 op session_stop out.stopped: boolean
 op session_stop: mutating
 op skills_get in.name: string
+op skills_get in.page?: string | null
 op skills_get out.instructions: string
 op skills_get out.name: string
+op skills_get out.pages: array of string
 op skills_get: read-only
 op skills_install in.path?: string | null
 op skills_install in.targets?: array | null
@@ -1657,18 +1757,50 @@ op stability_run in.hang_s?: number | null
 op stability_run in.inject?: Inject | null
 op stability_run in.length?: Length
 op stability_run in.modes?: array of string
+op stability_run in.progress_file?: string | null
+op stability_run in.rotate?: integer | null
 op stability_run in.seed?: integer | null
 op stability_run in.seeds?: integer | null
+op stability_run in.shard?: string | null
 op stability_run in.suite?: string | null
 op stability_run in.ticks?: integer | null
+op stability_run in.time_limit_s?: number | null
 op stability_run out.budget_scale: number
 op stability_run out.build: string
+op stability_run out.complete: boolean
+op stability_run out.finished: boolean
 op stability_run out.length: Length
 op stability_run out.passed: boolean
 op stability_run out.results: array of ModeResult
+op stability_run out.shard: string | null
+op stability_run out.skipped: array of Skipped
 op stability_run out.suite: string
 op stability_run out.timing_enforced: boolean
 op stability_run: read-only
+op state_bisect in.a: Run
+op state_bisect in.b: Run
+op state_bisect in.limit?: integer
+op state_bisect in.ticks: integer
+op state_bisect out.diff: DiffOutput | null
+op state_bisect out.differ: boolean
+op state_bisect out.first_tick: integer | null
+op state_bisect out.last_equal_tick: integer | null
+op state_bisect out.ticks_run: integer
+op state_bisect: read-only
+op state_diff in.a: Source
+op state_diff in.b: Source
+op state_diff in.limit?: integer
+op state_diff out.diff: any
+op state_diff out.owners: object
+op state_diff: read-only
+op state_hashes in.dir?: string | null
+op state_hashes in.save?: string | null
+op state_hashes in.scene?: string | null
+op state_hashes in.session?: string | null
+op state_hashes in.snapshot?: string | null
+op state_hashes out.tick: integer
+op state_hashes out.types: any
+op state_hashes: read-only
 op synth_patches out.default: any
 op synth_patches out.patches: object
 op synth_patches out.presets: array of string
@@ -1765,12 +1897,14 @@ resource ToneMapping: fields
 resource WindowControl.close: boolean
 resource WindowControl.lock_cursor: boolean
 resource WindowControl: fields
+script DeepPartial: type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T
 script Entity.blendClip: blendClip(clip: string, weight: number, options?: { fade?: number; speed?: number; looping?: boolean }): void
 script Entity.destroy: destroy(seconds?: number): void
 script Entity.get: get<K extends keyof Components>(name: K): Components[K] | undefined
 script Entity.has: has(name: keyof Components): boolean
 script Entity.id: readonly id: number
 script Entity.name: readonly name: string | null
+script Entity.patch: patch<K extends keyof Components>(name: K, partial: DeepPartial<Components[K]>): void
 script Entity.playClip: playClip(clip: string, options?: { fade?: number; speed?: number; looping?: boolean }): void
 script Entity.playOverlay: playOverlay(name: string, clip: string, options?: { weight?: number; mask?: string[]; additive?: boolean; fade?: number; speed?: number; looping?: boolean }): void
 script Entity.set: set<K extends keyof Components>(name: K, value: Components[K]): void
@@ -1792,6 +1926,11 @@ script Jobs.write: write(array: string | JobArray, entity?: Entity | number): Jo
 script Message.detail: detail: any
 script Message.from: from: number
 script Message.kind: kind: string
+script QueryOptions.exclude: exclude?: Entity | number
+script QueryOptions.layers: layers?: number
+script QueryOptions.rotation: rotation?: { x: number; y: number; z: number; w: number }
+script QueryOptions.skipSensors: skipSensors?: boolean
+script QueryShape: type QueryShape =
 script RayHit.distance: distance: number
 script RayHit.entity: entity: Entity
 script RayHit.normal: normal: Vec3
@@ -1811,7 +1950,7 @@ script engine.action: action(name: string): number
 script engine.after: after(seconds: number, fn: TimerCallback, arg?: unknown): number
 script engine.afterTicks: afterTicks(ticks: number, fn: TimerCallback, arg?: unknown): number
 script engine.cancel: cancel(which?: number | TimerCallback): number
-script engine.clone: clone(source: Entity | number, overrides?: Partial<Components>, name?: string): Entity
+script engine.clone: clone(source: Entity | number, overrides?: Partial<Components>, name?: string, state?: Record<string, any>): Entity
 script engine.destroy: destroy(entity: Entity | number, seconds?: number): void
 script engine.dt: readonly dt: number
 script engine.emit: emit(kind: string, detail?: unknown): void
@@ -1821,12 +1960,16 @@ script engine.find: find(name: string): Entity | null
 script engine.jobs: readonly jobs: Jobs
 script engine.justPressed: justPressed(name: string): boolean
 script engine.log: log(...parts: unknown[]): void
+script engine.overlap: overlap(shape: QueryShape, at: Vec3, options?: QueryOptions): Entity[]
 script engine.pending: pending(which?: number | TimerCallback): number
 script engine.pressed: pressed(name: string): boolean
 script engine.query: query(name: keyof Components): Entity[]
 script engine.rand: rand(): number
 script engine.raycast: raycast(origin: Vec3, direction: Vec3, maxDistance?: number, exclude?: Entity | number): RayHit | null
+script engine.raycastAll: raycastAll(origin: Vec3, direction: Vec3, max?: number, options?: QueryOptions): RayHit[]
 script engine.resource: resource<K extends keyof Resources>(name: K): Resources[K] | undefined
 script engine.send: send(target: Entity | number, kind: string, detail?: unknown): void
-script engine.spawn: spawn(components: Partial<Components>, name?: string): Entity
+script engine.setResource: setResource<K extends keyof Resources>(name: K, value: Resources[K]): void
+script engine.shapeCast: shapeCast(shape: QueryShape, from: Vec3, direction: Vec3, max?: number, options?: QueryOptions): RayHit | null
+script engine.spawn: spawn(components: Partial<Components>, name?: string, state?: Record<string, any>): Entity
 script engine.tick: readonly tick: number
