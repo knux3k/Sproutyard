@@ -27,6 +27,7 @@ pub mod shader;
 pub mod shots;
 pub mod sim;
 pub mod spatial;
+pub mod state_diff;
 pub mod ui;
 pub mod vmath;
 

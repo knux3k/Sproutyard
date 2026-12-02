@@ -152,7 +152,9 @@ skills `marionette-build-scene` and `marionette-inspect-scene` point at both.
 
 ## TLS-5 State diff and finding the first different tick
 
-- Status (TLS-5): open
+- Status (TLS-5): done 2026-12-02, PR 135, level usable
+- Proof (TLS-5): `cargo test -p marionette-agent --test state_diff` (4 pass, cloud Linux, debug): a module folding a hash map's order into `Bag.acc` is found at tick 6 with component `Bag`, field `/acc`, owner `hashbag`; two 10,000-entity scenes diff in about 130 ms (limit 2 s); a session started from is left unchanged. Core unit tests for order and counts. Decision 0637.
+- Unchecked (TLS-5): `state_bisect` of two builds or thread counts (one process runs both runs; compare saved slots with `state_diff` across builds); the check against NET-8 and SHP-2 bundles (those packages are not on main).
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: none. Unlocks: NET-8, SHP-2 reports, TLS-12.
 - Decisions: 0637.
