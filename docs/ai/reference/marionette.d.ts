@@ -1177,6 +1177,18 @@ type RayTracing = {
   sun_size_degrees: number;
 };
 
+/** A game asks the host to rebind an action (decision 0510). The host takes the next key, button or axis, writes the player's bindings file and answers with the direct action `input.rebind`; the input stage then empties `action`. With `reset`, the action's bindings (all actions when `action` is `*`) go back to the shipped map without waiting for a device. Headless runs without a host never answer. */
+type RebindRequest = {
+  /** The action to rebind; empty means no request. */
+  action: string;
+  /** Reset to the shipped bindings instead of taking a device input. */
+  reset: boolean;
+  /** Which binding of the action: an index into its list; past the end adds one. */
+  slot: number;
+  /** On a conflict inside the action set, give the other action this slot's old binding instead of refusing. */
+  swap: boolean;
+};
+
 /** A box where shiny surfaces reflect a picture of the scene taken from the entity's position instead of the environment alone: rooms, halls, a car park (decision 0092). The picture is taken when the probe first appears and again when it moves or changes; objects that move later are not in it (`RayTracing` reflections show those). Up to four probes; a point inside several uses the one with the lowest entity id. */
 type ReflectionProbe = {
   /** Half size of the box in meters along x, y and z, centered on the entity. Reflections are corrected for the box's walls, so match it to the room. */
@@ -1800,6 +1812,7 @@ interface Resources {
   PhysicsSettings: PhysicsSettings;
   PrefabSet: PrefabSet;
   RayTracing: RayTracing;
+  RebindRequest: RebindRequest;
   RenderScale: RenderScale;
   SaveFormat: SaveFormat;
   SceneChange: SceneChange;

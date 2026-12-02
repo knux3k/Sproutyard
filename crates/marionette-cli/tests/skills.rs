@@ -21,7 +21,8 @@ const BODY_LIMIT: usize = 4000;
 const PAGE_LIMIT: usize = 4000;
 
 /// Backticked words that look like an operation (`group_word`) but are not.
-const NOT_OPERATIONS: &[&str] = &["script_error", "state_hash"];
+/// (`input_latency` is a frame statistic beside the `input_` operations.)
+const NOT_OPERATIONS: &[&str] = &["input_latency", "script_error", "state_hash"];
 /// Backticked capitalized words that are not scene types: Rust and TypeScript names the
 /// skills use on purpose.
 const NOT_TYPES: &[&str] = &[
