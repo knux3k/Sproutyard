@@ -295,6 +295,12 @@ component NavAgentState.corners: integer
 component NavAgentState.status: "Idle" | "Waiting" | "Moving" | "Partial" | "Arrived" | "Unreachable"
 component NavAgentState.velocity: object {x, y, z}
 component NavAgentState: fields
+component NavArea.cell: number
+component NavArea.clearance: number
+component NavArea.max_grade: number
+component NavArea.size: object {x, y, z}
+component NavArea.step_height: number
+component NavArea: fields
 component NavObstacle.radius: number
 component NavObstacle.surface: integer
 component NavObstacle: fields

@@ -423,9 +423,9 @@
     },
     {
       "name": "NavMeshAgent",
-      "marionette": "NavAgent + NavSurface",
-      "status": "rewrite",
-      "note": "Works on a round world (NavSurface). Navigation on flat worlds and in 2D: NAV-1. Until then move with Follow or script steering."
+      "marionette": "NavAgent",
+      "status": "ready",
+      "note": "surface = the entity with a NavArea (flat level or 2D map; the baked NavMesh becomes ground probed from colliders) or NavSurface (planet); destination -> goal, stoppingDistance -> arrive_distance, isStopped -> active false; read NavAgentState."
     },
     {
       "name": "LineRenderer",
@@ -1476,9 +1476,9 @@
     },
     {
       "pattern": "NavMeshAgent.SetDestination",
-      "marionette": "NavAgent",
-      "status": "rewrite",
-      "note": "Set `NavAgent.goal` (a new route is planned). Round worlds today; flat worlds: NAV-1."
+      "marionette": "const a = self.get(\"NavAgent\"); a.goal = {...}; self.set(\"NavAgent\", a)",
+      "status": "script",
+      "note": "A new goal plans a new route; NavAgentState.status says Arrived or Unreachable."
     },
     {
       "pattern": "Vector3",
