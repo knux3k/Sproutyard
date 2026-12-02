@@ -79,6 +79,8 @@ so the owner is asked rarely and for a short, exact thing.
 
 ### OWN-9 Publishing, accounts and money
 - Tagging and publishing releases and crates (DOC-5 lists the commands).
+- Before the 1.0 tag, the one history clean-up of main (DOC-7): the owner names the time,
+  allows the forced push, and afterwards asks the host to remove the old commits.
 - Store accounts, uploads and signing certificates (SHP-4).
 - Paid CI minutes for macOS runners (PLT-1) and developer accounts for phones (PLT-3).
 - Any new paid provider. Generation spending follows the caps the owner already set.

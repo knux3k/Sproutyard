@@ -80,3 +80,11 @@ What the day showed:
 - The messages already on main keep their links. Removing them rewrites history, which is
   the owner's to decide.
 - AI-1 has not run. The refresh after it ranks Waves 2 and 3 again.
+
+## Update, 2026-12-02: the history of main
+
+The owner decided the same day what "Not done yet" left open: main's history is cleaned
+once, before the 1.0 tag, and not earlier. Package DOC-7 (docs and releases page) carries
+it: commits brought in line with rule 9 in author, committer and message, with every tree
+unchanged, on the owner's word at the time. Until then new commits are kept clean by the
+check of TLS-15.

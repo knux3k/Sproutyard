@@ -411,7 +411,7 @@ cannot be corrected once it is on main (decision 0331).
 refuses the same three messages; the time the job gains is stated.
 
 **Not in this package.** The messages already on main. Removing them rewrites history,
-which only the owner decides.
+which the owner set for the 1.0 release (DOC-7).
 
 ## The editor
 

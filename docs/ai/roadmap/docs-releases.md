@@ -1,7 +1,7 @@
 # Roadmap: compatibility, documentation and releases (DOC)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0695 to 0704 (spare: 0702 to 0704).
+your package only. Decision numbers for this area: 0695 to 0704 (spare: 0703, 0704).
 
 ## Area rules
 
@@ -165,5 +165,45 @@ publishing are in [owner.md](owner.md), in order, with nothing left to work out.
    decision or a finished package closed it, and keep the line that maps gaps to packages.
 
 **Done when.** Each test exists and passes; the always-read set is no larger than before.
+
+## DOC-7 One history clean-up before 1.0
+
+- Status (DOC-7): open; waits for the 1.0 release
+- Tier: Opus. Size: S. Wave: 3. Escalate anything that would need a second rewrite.
+- Needs: TLS-15 (its check), DOC-5, and the owner's word that 1.0 is next.
+- Decisions: 0702.
+- Touches: the author, committer and message of commits on main, never a tree; the tags;
+  commit ids cited in tracked files.
+
+**Why.** RULES.md rule 9 (decision 0016) wants no name, address or link in a commit. Some
+commits on main do not meet it, and a commit on main cannot be corrected without rewriting
+history, which changes every commit id after it. The owner decided on 2026-12-02 that this
+is done once, before the 1.0 tag, and not earlier (update in decision 0331).
+
+**Build.**
+1. The check: TLS-15's check of messages, and the author and committer of each commit are
+   the contributors' identity. Say in the decision what it allows for the merge commits the
+   host makes after the clean-up, which it writes in the merging account's no-reply form.
+2. A dry run in a scratch clone: a script rewrites the author, committer and message of
+   each commit that fails the check, and nothing else. Prove it: every commit has the same
+   tree id before and after, in the same order; the full suite and the drift hash pass on
+   the new head. Report counts of commits changed by kind, never an old value.
+3. On top of the rewritten history, one ordinary commit changes the commit ids cited in
+   tracked files to the new ids. Every tag moves to the rewritten commit it named.
+4. Stop and ask (OWN-9 in [owner.md](owner.md)). The owner names the time, when no pull
+   request is open: a branch made before the clean-up cannot merge after it and is remade
+   from the new main. The owner allows the one forced push of main and the tags.
+5. After the push: the owner asks the host to remove the old commits, which old pull
+   request refs keep reachable; every working copy is cloned again; a game that pins the
+   engine by commit id moves its pin to the new id of the same commit. From then on the
+   check runs over all of main in CI.
+
+**Done when.** Every commit on main passes the check; tree ids are equal before and after;
+the suite is green on the new head; no tracked file cites an old id; tags name rewritten
+commits; the owner has confirmed that the host removed the old commits.
+
+**Not in this package.** Copies of the repository that others made before the clean-up
+keep the old history. Nothing can change that, which is why new commits are checked from
+TLS-15 on.
 
 **Later, not planned now.** A documentation site, translated docs, video.
