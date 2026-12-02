@@ -101,7 +101,8 @@ pushed branch), run the docs command, rerun what failed, push.
 Runners are shared too. A push to a pull request starts four jobs of 11 to 15 minutes and
 cancels those of the push before it, so push when there is something to check, not after
 every edit. A failed `CI gate` on a commit that is no longer your newest is that cancelled
-run, not a fault.
+run, not a fault. The soak takes twelve runners for up to an hour: leave it to its nightly
+run, and start it by hand only when no pull request is waiting for a check.
 
 Main is shared as well. When your check fails in a test you did not touch, look at main
 before you look for a cause: the newest CI runs there and the open pull requests. If main
