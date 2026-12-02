@@ -119,6 +119,14 @@
     get name() {
       return h.name(this.id) ?? null;
     }
+    // False while the entity or one of its parents is switched off (decision 0342).
+    get active() {
+      return h.active(this.id);
+    }
+    // Takes effect after the script stage: `onDisable` / `onEnable` run then.
+    setActive(on) {
+      h.set_active(this.id, Boolean(on));
+    }
     destroy(seconds) {
       engine.destroy(this, seconds);
     }
@@ -326,6 +334,41 @@
     const timers = turn.used ? JSON.stringify(turn.timers) : null;
     turn = null;
     if (error === null && timers === null && !isNew && state === stateText) return undefined;
+    return [state, timers, error];
+  });
+  // `onEnable` / `onDisable` when the entity was switched on or off (decision 0342). Going
+  // off writes the tick into the timers (`off`); coming on moves every timer later by the
+  // ticks spent off, so each keeps the time it had left.
+  define("__switch", (mod, id, stateText, on, timersText) => {
+    const hadTimers = timersText !== undefined && timersText !== null;
+    turn = { mod, id, used: false, timers: hadTimers ? JSON.parse(timersText) : null };
+    let state = null;
+    let error = null;
+    try {
+      const now = h.tick();
+      const t = turn.timers;
+      if (t && on && typeof t.off === "number") {
+        for (const x of t.list) x.at += now - t.off;
+        delete t.off;
+        turn.used = true;
+      }
+      const self = new Entity(id);
+      own(self, JSON.parse(stateText));
+      const f = on ? mod.onEnable : mod.onDisable;
+      if (typeof f === "function") f(self);
+      // After the hook, so timers it set wait too.
+      const after = turn.timers;
+      if (!on && after && after.list.length && typeof after.off !== "number") {
+        after.off = now;
+        turn.used = true;
+      }
+      state = JSON.stringify(self.state ?? {});
+    } catch (e) {
+      error = errorText(e);
+    }
+    const timers = turn.used ? JSON.stringify(turn.timers) : null;
+    turn = null;
+    if (error === null && timers === null && state === stateText) return undefined;
     return [state, timers, error];
   });
   // `onDestroy` before the entity is removed. Timers set here are dropped with the entity.

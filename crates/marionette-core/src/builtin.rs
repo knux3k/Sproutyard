@@ -156,7 +156,10 @@ fn dt(step: &Option<Res<FixedStep>>) -> f32 {
     step.as_ref().map_or(DEFAULT_DT, |s| s.dt)
 }
 
-fn random_impulse(mut rng: ResMut<SimRng>, mut query: Query<(&SceneId, &RandomImpulse, &mut Velocity), Without<Off>>) {
+fn random_impulse(
+    mut rng: ResMut<SimRng>,
+    mut query: Query<(&SceneId, &RandomImpulse, &mut Velocity), Without<Off>>,
+) {
     // Query order depends on storage layout; sort so random draws go to entities
     // in the same order on every run.
     let mut items: Vec<_> = query.iter_mut().collect();

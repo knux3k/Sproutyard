@@ -8,10 +8,10 @@
 //! [`refresh`] rebuilds it on load, reload and restore. Every module leaves `Off` entities out
 //! (no drawing, physics, script turn, sound, navigation or UI).
 //!
-//! `Off` is updated twice per tick, in hierarchy order: before `Stage::Input` (for edits made
-//! between ticks) and right after `Stage::Script` (for scripts that switched something). Each
-//! update writes the entities that changed into [`OffChanges`], which the script module turns
-//! into `onEnable` and `onDisable` calls right after.
+//! `Off` is updated twice per tick: before `Stage::Input` (for edits made between ticks) and
+//! right after `Stage::Script` (for scripts that switched something). Each update appends the
+//! entities that switched to [`OffChanges`], which the script module turns into `onEnable` and
+//! `onDisable` calls right after, and which is emptied at the end of the tick.
 //!
 //! A world where no entity has `Inactive` or `Off` costs two empty queries per update and
 //! nothing is written, so it computes exactly what it did before this module existed.
@@ -36,13 +36,24 @@ pub struct Inactive;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Off;
 
-/// Scene ids (ascending) that went off and came back on in the last [`refresh`]. Not
-/// simulation state: emptied at the start of every update, so it is empty between ticks. Only
-/// inserted once something changes, so a world without `Inactive` never gets it.
+/// Entities switched this tick, in order: (scene id, `true` when it came on, `false` when it
+/// went off). Each update appends its switches in id order; the list is emptied at the end of
+/// the tick (`Stage::End`), so it is empty between ticks except for edits made by operations.
+/// Not simulation state: never saved or hashed. Only inserted once something switches, so a
+/// world without `Inactive` never gets it. Readers: the script module (`onEnable` and
+/// `onDisable`, keeping its place in `hooked`) and sounds that play when their entity starts.
 #[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
 pub struct OffChanges {
-    pub off: Vec<u64>,
-    pub on: Vec<u64>,
+    pub switched: Vec<(u64, bool)>,
+    /// How many entries of `switched` the script hooks have handled.
+    pub hooked: usize,
+}
+
+impl OffChanges {
+    /// True when the entity with scene id `id` came on this tick.
+    pub fn came_on(&self, id: u64) -> bool {
+        self.switched.iter().any(|&(i, on)| on && i == id)
+    }
 }
 
 /// True when `e` is off. Cheap enough to call per entity.
@@ -68,22 +79,27 @@ pub fn add_systems(schedule: &mut Schedule) {
             .after(Stage::Script)
             .before(Stage::Logic),
     );
+    schedule.add_systems(forget.in_set(Stage::End));
+}
+
+/// Empties [`OffChanges`] at the end of the tick.
+fn forget(changes: Option<ResMut<OffChanges>>) {
+    if let Some(mut c) = changes
+        && !c.switched.is_empty()
+    {
+        c.switched.clear();
+        c.hooked = 0;
+    }
 }
 
 fn update(world: &mut World) {
     refresh(world);
 }
 
-/// Brings `Off` up to date with `Inactive` and `ChildOf`, records what changed in
+/// Brings `Off` up to date with `Inactive` and `ChildOf`, appends what switched to
 /// [`OffChanges`] and returns whether anything did. Called by the tick, on load, and by
 /// operations that edit `Inactive` or `ChildOf` between ticks.
 pub fn refresh(world: &mut World) -> bool {
-    if let Some(mut c) = world.get_resource_mut::<OffChanges>()
-        && (!c.off.is_empty() || !c.on.is_empty())
-    {
-        c.off.clear();
-        c.on.clear();
-    }
     let mut roots = world.query_filtered::<Entity, With<Inactive>>();
     let mut marked = world.query_filtered::<Entity, With<Off>>();
     let now: BTreeSet<Entity> = marked.iter(world).collect();
@@ -114,31 +130,26 @@ pub fn refresh(world: &mut World) -> bool {
         }
     }
     let id_of = |w: &World, e: Entity| w.get::<SceneId>(e).map(|i| i.0);
-    let mut went_off: Vec<u64> = Vec::new();
-    let mut came_on: Vec<u64> = Vec::new();
+    let mut switched: Vec<(u64, bool)> = Vec::new();
+    let mut any = false;
     for &e in want.difference(&now) {
         world.entity_mut(e).insert(Off);
-        went_off.extend(id_of(world, e));
+        switched.extend(id_of(world, e).map(|id| (id, false)));
+        any = true;
     }
     for &e in now.difference(&want) {
         // An entity despawned this tick is not in `now` (its `Off` went with it).
         world.entity_mut(e).remove::<Off>();
-        came_on.extend(id_of(world, e));
+        switched.extend(id_of(world, e).map(|id| (id, true)));
+        any = true;
     }
-    if went_off.is_empty() && came_on.is_empty() {
-        return false;
+    if switched.is_empty() {
+        return any;
     }
-    went_off.sort_unstable();
-    came_on.sort_unstable();
+    switched.sort_unstable();
     match world.get_resource_mut::<OffChanges>() {
-        Some(mut c) => {
-            c.off = went_off;
-            c.on = came_on;
-        }
-        None => world.insert_resource(OffChanges {
-            off: went_off,
-            on: came_on,
-        }),
+        Some(mut c) => c.switched.extend(switched),
+        None => world.insert_resource(OffChanges { switched, hooked: 0 }),
     }
     true
 }
@@ -146,12 +157,32 @@ pub fn refresh(world: &mut World) -> bool {
 /// Builds `Off` for a world just loaded or restored. Entities that start off are not
 /// "switched": nothing is recorded in [`OffChanges`].
 pub fn refresh_loaded(world: &mut World) {
-    if refresh(world)
-        && let Some(mut c) = world.get_resource_mut::<OffChanges>()
-    {
-        c.off.clear();
-        c.on.clear();
+    if refresh(world) {
+        world.remove_resource::<OffChanges>();
     }
+}
+
+/// Every scene entity and whether it is off now.
+pub fn off_states(world: &mut World) -> BTreeMap<u64, bool> {
+    let mut q = world.query::<(&SceneId, Has<Off>)>();
+    q.iter(world).map(|(id, off)| (id.0, off)).collect()
+}
+
+/// After a reload (a live edit replaces the world), records in [`OffChanges`] the entities
+/// whose off state differs from `before` (the old world's [`off_states`]), so their scripts
+/// hear it as if the switch happened between ticks. New entities are not switches.
+pub fn record_reload(world: &mut World, before: &BTreeMap<u64, bool>) {
+    let mut q = world.query::<(&SceneId, Has<Off>)>();
+    let mut switched: Vec<(u64, bool)> = q
+        .iter(world)
+        .filter(|&(id, off)| before.get(&id.0).is_some_and(|&was| was != off))
+        .map(|(id, off)| (id.0, !off))
+        .collect();
+    if switched.is_empty() {
+        return;
+    }
+    switched.sort_unstable();
+    world.insert_resource(OffChanges { switched, hooked: 0 });
 }
 
 #[cfg(test)]
@@ -187,23 +218,28 @@ mod tests {
         w.spawn(SceneId(6));
         refresh_loaded(&mut w);
         assert_eq!(off_ids(&mut w), [3, 4]);
-        assert_eq!(w.resource::<OffChanges>(), &OffChanges::default());
+        assert!(w.get_resource::<OffChanges>().is_none());
 
         w.entity_mut(root).insert(Inactive);
         assert!(refresh(&mut w));
         assert_eq!(off_ids(&mut w), [1, 2, 3, 4, 5]);
-        assert_eq!(w.resource::<OffChanges>().off, [1, 2, 5]);
+        assert_eq!(
+            w.resource::<OffChanges>().switched,
+            [(1, false), (2, false), (5, false)]
+        );
 
         w.entity_mut(root).remove::<Inactive>();
         assert!(refresh(&mut w));
         assert_eq!(off_ids(&mut w), [3, 4]);
-        assert_eq!(w.resource::<OffChanges>().on, [1, 2, 5]);
+        let c = w.resource::<OffChanges>();
+        assert_eq!(c.switched[3..], [(1, true), (2, true), (5, true)]);
+        assert!(c.came_on(2) && !c.came_on(3));
 
         w.entity_mut(own).remove::<Inactive>();
         assert!(refresh(&mut w));
         assert_eq!(off_ids(&mut w), Vec::<u64>::new());
         assert!(!refresh(&mut w));
-        assert_eq!(w.resource::<OffChanges>(), &OffChanges::default());
+        assert_eq!(w.resource::<OffChanges>().switched.len(), 8);
     }
 
     #[test]

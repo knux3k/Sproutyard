@@ -84,7 +84,8 @@ impl Music {
 pub(crate) fn advance_music(world: &mut World) {
     let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt);
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
-    let mut q = world.query::<(Entity, &SceneId, &Music)>();
+    // Music of an off entity holds where it is (decision 0342).
+    let mut q = world.query_filtered::<(Entity, &SceneId, &Music), Without<marionette_core::active::Off>>();
     let mut all: Vec<(u64, Entity)> = q.iter(world).map(|(e, id, _)| (id.0, e)).collect();
     if all.is_empty() {
         return;

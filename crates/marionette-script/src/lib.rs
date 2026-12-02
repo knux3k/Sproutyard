@@ -26,11 +26,13 @@
 
 pub mod convert;
 pub mod strip;
+mod switch;
 pub mod typings;
 
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use marionette_core::actions::ActionState;
+use marionette_core::active::{Inactive, Off};
 use marionette_core::builtin::{DEFAULT_DT, FixedStep, SimClock};
 use marionette_core::jobdata::{JobArgMode, JobCall, JobCallArg, JobData, JobRunner, JobValues};
 use marionette_core::module::{
@@ -169,6 +171,11 @@ impl Module for ScriptModule {
     }
     fn add_systems(&self, schedule: &mut Schedule) {
         schedule.add_systems(run_scripts.in_set(Stage::Script));
+        schedule.add_systems(
+            switch::after_scripts
+                .after(marionette_core::active::OffUpdate::AfterScripts)
+                .before(Stage::Logic),
+        );
     }
     fn init(&self, world: &mut World) -> marionette_core::Result<()> {
         let host = ScriptHost::build(world, self.registry())?;
@@ -869,6 +876,40 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         "exists",
         Function::new(ctx.clone(), move |ctx: Ctx<'_>, id: f64| {
             in_world(&ctx, &b, |_, br| br.ids.contains_key(&(id as u64)))
+        })?,
+    )?;
+    // Inactive entities (decision 0342): `active` is true when the entity is not off;
+    // `set_active` adds or removes `Inactive`, which takes effect after the script stage.
+    let b = Arc::clone(bridge);
+    h.set(
+        "active",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>, id: f64| {
+            in_world(&ctx, &b, |world, br| {
+                br.ids
+                    .get(&(id as u64))
+                    .is_some_and(|&e| !marionette_core::active::is_off(world, e))
+            })
+        })?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "set_active",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>, id: f64, on: bool| {
+            try_world(&ctx, &b, |world, br| {
+                let Some(&e) = br.ids.get(&(id as u64)) else {
+                    return Err(throw(
+                        &ctx,
+                        format!("script.no_entity: entity {id} does not exist"),
+                    ));
+                };
+                let has = world.get::<Inactive>(e).is_some();
+                if on && has {
+                    world.entity_mut(e).remove::<Inactive>();
+                } else if !on && !has {
+                    world.entity_mut(e).insert(Inactive);
+                }
+                Ok(())
+            })
         })?,
     )?;
     let b = Arc::clone(bridge);
@@ -1844,6 +1885,8 @@ fn run_scripts(world: &mut World) {
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
     let mut host = world.remove_resource::<ScriptHost>();
     if let Some(host) = &host {
+        // Entities switched on or off since the last hooks (decision 0342) hear it first.
+        switch::hooks(world, host, tick);
         turns(world, host, tick);
     }
     destroy_marked(world, host.as_ref(), tick);
@@ -1884,13 +1927,14 @@ fn take_back(host: &ScriptHost, world: &mut World) {
 
 fn turns(world: &mut World, host: &ScriptHost, tick: u64) {
     let (ids, names) = index(world);
-    let mut q = world.query::<(
+    // Off entities get no turn (decision 0342); their timers wait (see `switch`).
+    let mut q = world.query_filtered::<(
         &SceneId,
         &Script,
         Option<&ScriptState>,
         Option<&ScriptTimers>,
         Option<&ScriptInit>,
-    )>();
+    ), Without<Off>>();
     let mut work: Vec<_> = q
         .iter(world)
         .map(|(id, s, state, timers, init)| {
@@ -1945,6 +1989,11 @@ fn turns(world: &mut World, host: &ScriptHost, tick: u64) {
         }
     });
     take_back(host, world);
+    apply(world, tick, results);
+}
+
+/// Writes what script calls returned, once the world is back: timers, state, errors.
+fn apply(world: &mut World, tick: u64, results: Vec<Turn>) {
     for (id, e, state_before, timers_before, out, path) in results {
         // Timers are saved even when the turn threw: a one-shot timer that fired is gone,
         // so a failing callback is not called again every tick.

@@ -141,6 +141,9 @@ pub struct TreeEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     pub components: Vec<String>,
+    /// True when the entity or a parent has `Inactive` (decision 0342); absent otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub inactive: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -153,9 +156,18 @@ pub struct TreeOutput {
     pub next_offset: Option<usize>,
 }
 
+/// Scene ids of the entities that are off (decision 0342).
+fn off_ids(world: &mut bevy_ecs::world::World) -> std::collections::BTreeSet<u64> {
+    marionette_core::active::off_states(world)
+        .into_iter()
+        .filter_map(|(id, off)| off.then_some(id))
+        .collect()
+}
+
 fn tree(agent: &mut Agent, input: TreeInput) -> Result<TreeOutput, Errors> {
     with_world(agent, &input.target, |_, sim, _| {
         let scene = sim.snapshot();
+        let off = off_ids(&mut sim.world);
         let all: Vec<TreeEntry> = scene
             .entities
             .iter()
@@ -163,6 +175,7 @@ fn tree(agent: &mut Agent, input: TreeInput) -> Result<TreeOutput, Errors> {
                 id: e.id,
                 name: e.name.clone(),
                 components: e.components.keys().cloned().collect(),
+                inactive: off.contains(&e.id),
             })
             .collect();
         let (entities, next_offset) = page(&all, input.offset, input.limit);
@@ -292,6 +305,9 @@ pub struct QueryItem {
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Map::is_empty")]
     pub values: Map<String, Value>,
+    /// True when the entity or a parent has `Inactive` (decision 0342); absent otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub inactive: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -316,6 +332,7 @@ fn query(agent: &mut Agent, input: QueryInput) -> Result<QueryOutput, Errors> {
     }
     with_world(agent, &input.target, |_, sim, _| {
         let scene = sim.snapshot();
+        let off = off_ids(&mut sim.world);
         let all: Vec<QueryItem> = scene
             .entities
             .iter()
@@ -330,6 +347,7 @@ fn query(agent: &mut Agent, input: QueryInput) -> Result<QueryOutput, Errors> {
                     id: e.id,
                     name: e.name.clone(),
                     values,
+                    inactive: off.contains(&e.id),
                 }
             })
             .collect();

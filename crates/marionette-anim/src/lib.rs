@@ -397,6 +397,10 @@ fn write_poses(world: &mut World, dt: Option<f32>) {
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
     let mut finished: Vec<(u64, String)> = Vec::new();
     for (id, entity) in animated(world) {
+        // An off entity's clips hold where they are (decision 0342); load still poses it.
+        if dt.is_some() && marionette_core::active::is_off(world, entity) {
+            continue;
+        }
         let Some(rig) = world
             .get::<Model>(entity)
             .and_then(|m| rigs.get(&m.asset))
