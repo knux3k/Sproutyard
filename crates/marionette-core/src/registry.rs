@@ -27,6 +27,10 @@ pub enum Kind {
 /// Copies a registered value out of a world (`entity` is `None` for resources).
 type CopyFn = fn(&World, Option<Entity>) -> Option<Box<dyn Reflect>>;
 
+/// A type's own value rule (decision 0344): puts a value in its canonical form (for example
+/// sorts a list) or says why it is refused. Run on every value read from JSON.
+pub type CheckFn = fn(&mut dyn Reflect) -> Result<(), String>;
+
 /// Type-erased operations for one registered type.
 pub struct TypeEntry {
     /// Name used in scene files and the schema (the short type name, e.g. `Position`).
@@ -46,6 +50,8 @@ pub struct TypeEntry {
     /// Makes the type known to a world before any value exists (components only), so
     /// queries that mention it optionally work on every world.
     init: fn(&mut World),
+    /// The type's own value rule, if it has one (see [`Registry::set_check`]).
+    check: Option<CheckFn>,
 }
 
 impl TypeEntry {
@@ -69,6 +75,12 @@ impl TypeEntry {
     /// An owned copy of the value (the type's `Clone`). `entity` is `None` for resources.
     pub fn copy(&self, world: &World, entity: Option<Entity>) -> Option<Box<dyn Reflect>> {
         (self.copy)(world, entity)
+    }
+
+    /// Applies the type's own value rule to `value` (from [`Self::from_reflect`]): makes it
+    /// canonical or says why it is refused. Types without a rule accept every value.
+    pub fn check(&self, value: &mut dyn Reflect) -> Result<(), String> {
+        self.check.map_or(Ok(()), |f| f(value))
     }
 }
 
@@ -196,6 +208,7 @@ impl Registry {
                 get,
                 copy,
                 init,
+                check: None,
             },
         );
     }
@@ -256,9 +269,23 @@ impl Registry {
         let dynamic = TypedReflectDeserializer::new(registration, &self.types)
             .deserialize(value)
             .map_err(|e| e.to_string())?;
-        entry
+        let mut value = entry
             .from_reflect(dynamic.as_ref())
-            .ok_or_else(|| format!("value does not form a complete `{}`", entry.name))
+            .ok_or_else(|| format!("value does not form a complete `{}`", entry.name))?;
+        entry.check(value.as_mut())?;
+        Ok(value)
+    }
+
+    /// Gives the registered type `name` a value rule, run on every value read from JSON
+    /// (scene files, operations, scripts). False when `name` is not registered.
+    pub fn set_check(&mut self, name: &str, check: CheckFn) -> bool {
+        match self.entries.get_mut(name) {
+            Some(entry) => {
+                entry.check = Some(check);
+                true
+            }
+            None => false,
+        }
     }
 
     /// Deserializes JSON into `T`, registered under `name`. Errors name what is wrong: an

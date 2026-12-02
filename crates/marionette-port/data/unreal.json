@@ -542,9 +542,9 @@
     },
     {
       "name": "FGameplayTag",
-      "marionette": "",
-      "status": "gap",
-      "note": "Tags: CORE-3. Until then a marker component or a name."
+      "marionette": "a string in the Tags component",
+      "status": "rewrite",
+      "note": "Flat tags: a hierarchy like `Enemy.Flying` is one string; test each level as its own tag if needed."
     }
   ],
   "api": [
@@ -1117,9 +1117,9 @@
     },
     {
       "pattern": "UGameplayStatics.GetAllActorsWithTag",
-      "marionette": "engine.query(\"<MarkerComponent>\")",
-      "status": "rewrite",
-      "note": "Tags: CORE-3 adds `engine.tagged`. Until then a marker component."
+      "marionette": "engine.tagged(\"<tag>\")",
+      "status": "script",
+      "note": "In id order."
     },
     {
       "pattern": "TActorIterator",
@@ -1128,15 +1128,14 @@
     },
     {
       "pattern": "ActorHasTag",
-      "marionette": "other.has(\"<MarkerComponent>\") or a name check",
-      "status": "rewrite",
-      "note": "Tags: CORE-3 adds `entity.hasTag`. Until then a marker component or a name check."
+      "marionette": "other.hasTag(\"<tag>\")",
+      "status": "script"
     },
     {
       "pattern": "Tags.Add",
-      "marionette": "",
-      "status": "gap",
-      "note": "Tags: CORE-3."
+      "marionette": "self.set(\"Tags\", { tags: [...self.get(\"Tags\")?.tags ?? [], \"<tag>\"] })",
+      "status": "script",
+      "note": "The engine sorts the list and drops repeats."
     },
     {
       "pattern": "GetName",

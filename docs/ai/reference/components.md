@@ -801,6 +801,16 @@ Rust type: `marionette_core::spatial::SpriteRegion`.
 | `x` | integer | yes |  |
 | `y` | integer | yes |  |
 
+### `Tags`
+
+Labels on an entity, e.g. `["enemy", "flying"]`. Kept sorted and without repeats (the engine sorts a list it is given); an empty string is refused. Scripts find tagged entities with `engine.tagged(tag)` and test one with `entity.hasTag(tag)`; operations filter with `observe_query`'s `tag`. Use a component instead when the label carries data.
+
+Rust type: `marionette_core::tags::Tags`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `tags` | array of string | yes |  |
+
 ### `TileMap`
 
 A grid level on one entity. Cell (column 0, row 0) is the top-left corner at the entity's position; columns go along local +X and rows along local -Y, each cell `cell_size` world units. The map lies in the entity's XY plane like a `Sprite` (turn the entity -90 degrees about X for a floor in a 3D world).
@@ -1250,6 +1260,18 @@ Rust type: `marionette_core::ui::ScreenUiCutoff`.
 | --- | --- | --- | --- |
 | `min_layer` | integer | yes |  |
 | `on` | boolean | yes |  |
+
+### `ScreenUiScale`
+
+Scales screen UI with the window (decision 0322). Without it, a node's offset and size are window pixels. With it, they are pixels of a reference screen of size `reference`: every screen node, clip and text size is multiplied by [`ScreenUiScale::factor`], and anchors measure from the edges of the scaled screen, so a layout made for one window size keeps its proportions at any size. Mouse clicks are mapped the same way. Nodes on world canvases are not affected, and headless runs ignore it, so it never changes what a tick computes.
+
+Rust type: `marionette_core::ui::ScreenUiScale`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `match_height` | number | yes | Used by `MatchWidthOrHeight`: 0 follows the width, 1 the height, in between blends. |
+| `mode` | "MatchWidthOrHeight" \| "Expand" \| "Shrink" | yes | How [`ScreenUiScale`] turns the window size into a scale factor (Unity's CanvasScaler "Scale With Screen Size" match modes). |
+| `reference` | object {x, y} | yes | The screen size, in pixels, the layout was made for. |
 
 ### `ShadowCascades`
 

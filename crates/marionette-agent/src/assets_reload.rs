@@ -45,37 +45,34 @@ struct Stamp {
 /// Files under a scene folder and how they looked when last seen.
 pub struct AssetWatch {
     dir: PathBuf,
-    /// Files not seen before count as changed when modified after this time.
-    since: SystemTime,
     seen: BTreeMap<String, Stamp>,
     /// The last scan stopped at [`WATCH_FILES`].
     pub capped: bool,
 }
 
 impl AssetWatch {
-    /// Watches `dir`; files modified after `since` and not seen yet count as changed.
-    pub fn new(dir: PathBuf, since: SystemTime) -> Self {
-        Self {
+    /// Watches `dir`, taking its files as they are now as the baseline. A baseline by scan,
+    /// not by time: a copy can keep its source's modified time (Windows does), so a time
+    /// alone would miss a file copied over another.
+    pub fn new(dir: PathBuf) -> Self {
+        let mut w = Self {
             dir,
-            since,
             seen: BTreeMap::new(),
             capped: false,
-        }
+        };
+        w.changed();
+        w
     }
 
     /// Files (relative, `/` separators, sorted) whose size or time differs from the last
-    /// scan, plus new files modified after the start. Scene files, scripts, job sources and
+    /// scan, plus files that are new since then. Scene files, scripts, job sources and
     /// recordings are left out: they have their own reloads.
     pub fn changed(&mut self) -> Vec<String> {
         let mut now = BTreeMap::new();
         self.capped = !scan(&self.dir, &self.dir, &mut now);
         let mut changed = Vec::new();
         for (path, stamp) in &now {
-            let differs = match self.seen.get(path) {
-                Some(old) => old != stamp,
-                None => stamp.modified.is_some_and(|m| m > self.since),
-            };
-            if differs {
+            if self.seen.get(path) != Some(stamp) {
                 changed.push(path.clone());
             }
         }
@@ -203,7 +200,7 @@ impl LiveWatch {
     pub fn new(scene: &Path) -> Self {
         let dir = scene.parent().map(Path::to_path_buf).unwrap_or_default();
         Self {
-            watch: AssetWatch::new(dir.clone(), SystemTime::now()),
+            watch: AssetWatch::new(dir.clone()),
             dir,
             next: Instant::now() + LOOK_EVERY,
         }
@@ -275,9 +272,7 @@ fn reload_op(agent: &mut Agent, input: ReloadInput) -> Result<ReloadOutput, Erro
     let t = Instant::now();
     let mut capped = false;
     let paths = if input.paths.is_empty() {
-        let watch = s
-            .watch
-            .get_or_insert_with(|| AssetWatch::new(dir.clone(), s.started));
+        let watch = s.watch.get_or_insert_with(|| AssetWatch::new(dir.clone()));
         let changed = watch.changed();
         capped = watch.capped;
         changed
@@ -325,12 +320,14 @@ mod tests {
         let dir = marionette_host::temp_dir("asset-watch").unwrap();
         let path = dir.path().join("a.png");
         std::fs::write(&path, b"one").unwrap();
-        let since = SystemTime::now() - std::time::Duration::from_secs(60);
-        let mut w = AssetWatch::new(dir.path().to_path_buf(), since);
-        assert_eq!(w.changed(), vec!["a.png".to_string()], "new since the start");
-        assert!(w.changed().is_empty(), "nothing changed since the last scan");
+        let mut w = AssetWatch::new(dir.path().to_path_buf());
+        assert!(w.changed().is_empty(), "the baseline is the folder at the start");
         std::fs::write(&path, b"three").unwrap();
         assert_eq!(w.changed(), vec!["a.png".to_string()]);
+        // A copy may keep an old modified time: the new size still shows it, and a new file
+        // shows whatever its time.
+        std::fs::write(dir.path().join("b.png"), b"new").unwrap();
+        assert_eq!(w.changed(), vec!["b.png".to_string()]);
         std::fs::write(dir.path().join("x.scene.json"), b"{}").unwrap();
         assert!(w.changed().is_empty(), "scene files reload another way");
     }

@@ -36,7 +36,10 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "entity_delete",
-            "Remove an entity. Fails if other entities still refer to it.",
+            "Remove an entity and its children (through `ChildOf`, all levels); `diff.removed` \
+             lists every id removed. `keep_children: true` removes only the entity and leaves its \
+             children where they are, detached. Fails if other entities still refer to a removed \
+             entity.",
             true,
             entity_delete,
         ),
@@ -648,17 +651,77 @@ pub struct EntityDeleteInput {
     #[serde(flatten)]
     pub target: EditTarget,
     pub id: u64,
+    /// Remove only this entity: its direct children lose `ChildOf` and keep their place in the
+    /// world as their `Transform` (default false: they are removed with it).
+    #[serde(default)]
+    pub keep_children: bool,
+}
+
+/// The parent an entity's `ChildOf` names, read from scene data.
+fn parent_in(e: &SceneEntity) -> Option<u64> {
+    e.components.get("ChildOf")?.get("parent")?.as_u64()
+}
+
+/// Ids of every descendant of `id` in `s` through `ChildOf`, ascending (decision 0344).
+fn descendants_in(s: &Scene, id: u64) -> BTreeSet<u64> {
+    let mut found = BTreeSet::new();
+    let mut stack = vec![id];
+    while let Some(at) = stack.pop() {
+        for e in &s.entities {
+            // `found.insert` refuses a repeat, so a cycle cannot loop.
+            if parent_in(e) == Some(at) && e.id != id && found.insert(e.id) {
+                stack.push(e.id);
+            }
+        }
+    }
+    found
 }
 
 fn entity_delete(agent: &mut Agent, input: EntityDeleteInput) -> Result<EditOutput, Errors> {
     let id = input.id;
+    // The indexed path removes an entity nothing refers to, so it never has children.
     let fast = |index: &mut SceneIndex, _: &Registry| index.delete(id);
     let (target, diff, _) = entity_edit(agent, &input.target, fast, |s, t| {
         entity_mut(s, id, t)?;
-        s.entities.retain(|e| e.id != id);
+        if input.keep_children {
+            // Where each direct child is now, read before anything changes.
+            let kids: Vec<(u64, Transform)> = s
+                .entities
+                .iter()
+                .filter(|e| e.id != id && parent_in(e) == Some(id))
+                .map(|e| (e.id, world_placement(s, e.id, 0)))
+                .collect();
+            for (child, at) in kids {
+                let e = entity_mut(s, child, t)?;
+                e.components.remove("ChildOf");
+                e.components.insert("Transform".into(), transform_json(&at));
+                // The renderer takes `Position` as the translation when there is one.
+                if e.components.contains_key("Position") {
+                    let p = &at.translation;
+                    e.components.insert(
+                        "Position".into(),
+                        serde_json::json!({ "x": p.x, "y": p.y, "z": p.z }),
+                    );
+                }
+            }
+            s.entities.retain(|e| e.id != id);
+        } else {
+            let gone = descendants_in(s, id);
+            s.entities.retain(|e| e.id != id && !gone.contains(&e.id));
+        }
         Ok(())
     })?;
     Ok(EditOutput { target, id, diff })
+}
+
+/// A `Transform` as scene data.
+fn transform_json(t: &Transform) -> Value {
+    let xyz = |v: Vec3| serde_json::json!({ "x": v.x, "y": v.y, "z": v.z });
+    serde_json::json!({
+        "translation": xyz(t.translation),
+        "rotation": { "x": t.rotation.x, "y": t.rotation.y, "z": t.rotation.z, "w": t.rotation.w },
+        "scale": xyz(t.scale),
+    })
 }
 
 #[derive(Deserialize, JsonSchema)]
