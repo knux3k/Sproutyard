@@ -1899,10 +1899,14 @@ Input:
 | `inject` | Inject \| null |  | Test the harness: make modes fail on purpose. |
 | `length` | Length |  | `fast` (default) or `long`. |
 | `modes` | array of string |  | Only these modes (default: all). |
+| `progress_file` | string \| null |  | Write the report here (crash-safe) after every run, so a cancelled job leaves what it had. Such a report says `finished: false` until the last run is in. |
+| `rotate` | integer \| null |  | Start the shard's list this many modes further on (wrapping), so modes that do not fit in one night come first on another. The nightly job passes its run number. |
 | `seed` | integer \| null |  | First seed (default: the suite's seed). |
 | `seeds` | integer \| null |  | Seeds per mode (default 1 for fast, 3 for long). |
+| `shard` | string \| null |  | Run only part of the modes, `"k/n"` (1 <= k <= n): the modes in suite order, every n-th one starting at the k-th. Shards of one n cover every mode exactly once. |
 | `suite` | string \| null |  | Suite file (default `stability/suite.json`). |
 | `ticks` | integer \| null |  | Ticks per mode, overriding fast_ticks/long_ticks. |
+| `time_limit_s` | number \| null |  | Do not start a run once this many seconds have passed (or when the previous seed of the same mode says the next one would not fit). What was not started is listed in `skipped` and the report says `complete: false`. |
 
 Output:
 
@@ -1910,9 +1914,13 @@ Output:
 | --- | --- | --- | --- |
 | `budget_scale` | number | yes |  |
 | `build` | string | yes |  |
+| `complete` | boolean | yes | Every selected mode and seed ran (nothing in `skipped`). |
+| `finished` | boolean | yes | False while a progress report is written before the last run; true in the final one. A report that stays `false` belongs to a job that was cancelled or killed. |
 | `length` | Length | yes |  |
 | `passed` | boolean | yes |  |
 | `results` | array of ModeResult | yes |  |
+| `shard` | string \| null |  | The shard that ran, `"k/n"`. |
+| `skipped` | array of Skipped | yes | Runs not started because of the time limit. |
 | `suite` | string | yes |  |
 | `timing_enforced` | boolean | yes |  |
 
