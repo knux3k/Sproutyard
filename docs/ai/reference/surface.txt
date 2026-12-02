@@ -78,6 +78,7 @@ cli provider use <kind>: value
 cli provider use <provider>: value
 cli provider use: command
 cli provider: command
+cli run --bindings?: value
 cli run --camera?: value
 cli run --fps-cap?: value
 cli run --frame-latency?: value
@@ -527,6 +528,9 @@ error import.too_large
 error import.unreal_cooked
 error import.unreal_package
 error import.unsupported_type
+error input.bind_conflict
+error input.bind_unknown_action
+error input.bindings
 error input.events
 error input.map
 error io.read
@@ -1075,6 +1079,35 @@ op handoff_status out.problems: array of string
 op handoff_status out.read_first: array of string
 op handoff_status out.sessions: integer
 op handoff_status: read-only
+op input_bindings in.actions?: array of string
+op input_bindings in.bindings?: string | null
+op input_bindings in.device?: string | null
+op input_bindings in.scene: string
+op input_bindings out.actions: array of ActionOut
+op input_bindings out.more: integer
+op input_bindings out.unknown_in_file: array of string
+op input_bindings: read-only
+op input_bindings_reset in.action: string
+op input_bindings_reset in.bindings: string
+op input_bindings_reset in.scene: string
+op input_bindings_reset out.action: string
+op input_bindings_reset out.answer: number
+op input_bindings_reset out.input: string
+op input_bindings_reset out.other: string | null
+op input_bindings_reset: mutating
+op input_rebind in.action: string
+op input_rebind in.bindings: string
+op input_rebind in.input: string
+op input_rebind in.modifiers?: array of string
+op input_rebind in.scale?: number
+op input_rebind in.scene: string
+op input_rebind in.slot?: integer
+op input_rebind in.swap?: boolean
+op input_rebind out.action: string
+op input_rebind out.answer: number
+op input_rebind out.input: string
+op input_rebind out.other: string | null
+op input_rebind: mutating
 op jobs_check in.path: string
 op jobs_check in.unchecked?: boolean | null
 op jobs_check out.compile_ms: number
@@ -1793,12 +1826,15 @@ op scene_measure out.next_offset: integer | null
 op scene_measure out.sized: integer | null
 op scene_measure out.total: integer | null
 op scene_measure: read-only
+op scene_run in.bindings?: string | null
 op scene_run in.events?: array of InputEvent
 op scene_run in.input?: string | null
 op scene_run in.record?: string | null
 op scene_run in.scene: string
 op scene_run in.seed?: integer
 op scene_run in.ticks?: integer
+op scene_run out.problems: array of string
+op scene_run out.rebind: RebindOutput | null
 op scene_run out.recorded_events: integer | null
 op scene_run out.scene: string
 op scene_run out.seed: integer
@@ -2021,6 +2057,11 @@ resource RayTracing.reflections: boolean
 resource RayTracing.shadows: boolean
 resource RayTracing.sun_size_degrees: number
 resource RayTracing: fields
+resource RebindRequest.action: string
+resource RebindRequest.reset: boolean
+resource RebindRequest.slot: integer
+resource RebindRequest.swap: boolean
+resource RebindRequest: fields
 resource RenderScale.scale: number
 resource RenderScale.sharpness: number
 resource RenderScale: fields

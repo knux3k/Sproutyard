@@ -56,7 +56,13 @@ pub(crate) fn play(engine: &Engine, game: &Packaged) -> ExitCode {
         marionette_host::shutdown();
         return code;
     }
-    let saves = save_dir(&game.name).map(|d| d.display().to_string());
+    let data = data_dir(&game.name);
+    let saves = data.as_ref().map(|d| d.join("saves").display().to_string());
+    let bindings = data.as_ref().map(|d| {
+        d.join(marionette_input::bindings::FILE_NAME)
+            .display()
+            .to_string()
+    });
     let result = crate::render::windowed(crate::render::WindowedRun {
         engine,
         path: &scene,
@@ -69,6 +75,7 @@ pub(crate) fn play(engine: &Engine, game: &Packaged) -> ExitCode {
         mute: false,
         title: Some(&game.title),
         saves: saves.as_deref(),
+        bindings: bindings.as_deref(),
         window: crate::render::WindowFlags {
             present: "vsync".into(),
             frame_latency: 2,
@@ -85,17 +92,18 @@ pub(crate) fn play(engine: &Engine, game: &Packaged) -> ExitCode {
     }
 }
 
-/// Where a packaged game keeps the player's saves (decision 0076): `%APPDATA%\<game>\saves` on
-/// Windows, `$XDG_DATA_HOME/<game>/saves` (default `~/.local/share`) elsewhere. The game folder
-/// may be read-only (a Steam install), so saves never go there.
-fn save_dir(name: &str) -> Option<PathBuf> {
+/// Where a packaged game keeps the player's files: `%APPDATA%\<game>` on Windows,
+/// `$XDG_DATA_HOME/<game>` (default `~/.local/share`) elsewhere. Saves go in `saves` below it
+/// (decision 0076), the player's bindings in `input-bindings.json` (decision 0510). The game
+/// folder may be read-only (a Steam install), so neither goes there.
+pub(crate) fn data_dir(name: &str) -> Option<PathBuf> {
     let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     let base = if cfg!(windows) {
         var("APPDATA")?
     } else {
         var("XDG_DATA_HOME").or_else(|| var("HOME").map(|h| h.join(".local/share")))?
     };
-    Some(base.join(name).join("saves"))
+    Some(base.join(name))
 }
 
 /// A VR game plays in the headset when an OpenXR runtime and headset are there; `None` means
