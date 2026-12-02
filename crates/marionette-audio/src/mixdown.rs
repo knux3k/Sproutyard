@@ -84,6 +84,8 @@ pub struct Mixdown {
     pub dt: f32,
     /// Problems the player reported (missing files and the like), at most 20 distinct.
     pub problems: Vec<String>,
+    /// The mixer's buses at the end (empty without an `AudioMix`; decision 0496).
+    pub buses: Vec<crate::BusLevel>,
 }
 
 /// Steps `sim` for `ticks` and renders what the player plays, one tick of audio after each
@@ -126,6 +128,7 @@ pub fn render(sim: &mut Sim, ticks: u64, rate: u32) -> Result<Mixdown, String> {
         rate,
         dt,
         problems,
+        buses: player.buses(),
     })
 }
 
