@@ -259,6 +259,16 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "input-rebind",
+      "description": "Controls screen with {bind:...} prompts and an action map with modifier, hold and double-tap bindings and two action sets, random player input (decisions 0510, 0511).",
+      "kind": "sim",
+      "scene": "examples/rebind.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "animation",
       "description": "Skeletal animation: glTF clips on the fixed tick, scripted clip blending, GPU skinning and blend shapes, rendered every tick.",
       "kind": "render",

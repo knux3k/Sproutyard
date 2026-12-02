@@ -241,3 +241,32 @@ pub fn place_loaded(world: &mut World) -> Result<()> {
         )),
     }
 }
+
+/// The scene ids of every descendant of `roots` through `ChildOf` (children, their children
+/// and so on), the roots left out, ascending (decision 0344). Used to delete an entity with
+/// its parts. One pass over the children plus a walk down; a world without `ChildOf` costs
+/// one empty query. A cycle cannot loop: each id is taken once.
+pub fn descendants(world: &mut World, roots: &[u64]) -> Vec<u64> {
+    let mut kids = world.query::<(&SceneId, &ChildOf)>();
+    // Parent id to child ids; built only when some entity has `ChildOf`.
+    let mut under: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+    for (id, c) in kids.iter(world) {
+        under.entry(c.parent.0).or_default().push(id.0);
+    }
+    if under.is_empty() {
+        return Vec::new();
+    }
+    let mut seen: std::collections::BTreeSet<u64> = roots.iter().copied().collect();
+    let mut found = Vec::new();
+    let mut stack: Vec<u64> = roots.to_vec();
+    while let Some(at) = stack.pop() {
+        for &child in under.get(&at).map_or(&[][..], Vec::as_slice) {
+            if seen.insert(child) {
+                found.push(child);
+                stack.push(child);
+            }
+        }
+    }
+    found.sort_unstable();
+    found
+}
