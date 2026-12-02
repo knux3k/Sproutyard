@@ -242,7 +242,9 @@ pool records.
 
 ## AST-11 Bring the porting tables up to date
 
-- Status (AST-11): open
+- Status (AST-11): done 2026-12-02, PR 131, level usable
+- Proof (AST-11): `cargo test -p marionette-port` and `cargo test -p marionette-cli --features port --test port_e2e`; `cargo test -p marionette-port --test table_names` is the new name check, run on a Linux cloud machine. Gaps went from 98 (Unity 54, Unreal 44) to 46 (Unity 33, Unreal 13); rewrites were checked too. Remaining gaps by package (a gap naming two counts for both): CORE-3 6, TLS-2 6, SCR-1 5, ANI-2 4, INP-2 3, CORE-1 2, CORE-2 2, CORE-5 2, CORE-7 2, FRM-4 2, AST-8 1, AUD-3 1, CORE-8 1, FRM-6 1, PHY-5 1, WLD-3 1, Not planned 6.
+- Unchecked (AST-11): no real Unity or Unreal project was ported with the new tables; the ones marked as needing SCR-1 (scene change, quit, cursor lock, save from a script) should be flipped when SCR-1 merges.
 - Tier: Sonnet. Size: M. Wave: 0.
 - Needs: none.
 - Decisions: 0557.
