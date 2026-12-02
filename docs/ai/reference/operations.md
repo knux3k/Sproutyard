@@ -84,6 +84,9 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, and a hash; optionally a WAV. |
 | `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners, length, and whether it reaches `to`. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
+| `tilemap_set` | yes | Write rows of text into a TileMap layer: `rows[0]` goes to row `y` from column `x`, one ASCII character per cell (characters not in the palette are empty). The rectangle must fit inside the map. A session is edited in place; only touched chunks are rebuilt. |
+| `tilemap_fill` | yes | Fill a rectangle of a TileMap layer with one character (`symbol`; '.' or ' ' clears). The rectangle must fit inside the map. |
+| `tilemap_get` | no | Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
 | `synth_patches` | no | Synth presets and every Patch field with its default. |
 | `generate_recipe` | yes | Writes a generation recipe (<name>.recipe.json in assets/generated/ by default): an image, a texture or a 3D model to generate, with post-processing options. Generation is the LAST step of the asset lookup order: search the project, the owned library and CC0 sources first. |
@@ -2145,6 +2148,97 @@ Output:
 | `counts` | object | yes | Status name -> agent count. |
 | `more` | integer | yes |  |
 | `tick` | integer | yes |  |
+
+## `tilemap_set`
+
+Write rows of text into a TileMap layer: `rows[0]` goes to row `y` from column `x`, one ASCII character per cell (characters not in the palette are empty). The rectangle must fit inside the map. A session is edited in place; only touched chunks are rebuilt.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer | yes | The entity with the TileMap. |
+| `layer` | integer |  | Layer index (default 0). |
+| `rows` | array of string | yes | Rows of text, top first; they may differ in length. |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+| `x` | integer |  | First column. |
+| `y` | integer |  | First row (row 0 is the top). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `changed` | integer | yes | Cells whose character changed. |
+| `target` | string | yes | What was edited: a scene file or `session <id>`. |
+
+## `tilemap_fill`
+
+Fill a rectangle of a TileMap layer with one character (`symbol`; '.' or ' ' clears). The rectangle must fit inside the map.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer | yes |  |
+| `height` | integer | yes |  |
+| `layer` | integer |  |  |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+| `symbol` | string | yes | One printable ASCII character. |
+| `width` | integer | yes |  |
+| `x` | integer |  |  |
+| `y` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `changed` | integer | yes | Cells whose character changed. |
+| `target` | string | yes | What was edited: a scene file or `session <id>`. |
+
+## `tilemap_get`
+
+Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `count` | integer \| null |  | Rows wanted (default and most: as many as fit about 1,600 cells). |
+| `entity` | integer | yes |  |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `layer` | integer |  |  |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+| `width` | integer \| null |  | Columns wanted (default: to the right edge). |
+| `x` | integer |  | First column (default 0). |
+| `y` | integer |  | First row of the page (default 0). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `boxes` | integer \| null |  |  |
+| `chunks` | integer \| null |  | Chunks drawn and fixed boxes, after the module built the map (a live world). |
+| `draw_layer` | integer | yes | Draw layer of the layer read. |
+| `error` | string \| null |  | Why the map is not drawn, when it is not. |
+| `height` | integer | yes |  |
+| `layers` | integer | yes |  |
+| `next_y` | integer \| null |  | The first row not returned, when there is more below. |
+| `rows` | array of string | yes | The rows of the page, columns `x` to `x + width`. |
+| `solid` | string | yes |  |
+| `symbols` | string | yes | Palette symbols in order, and those that are solid. |
+| `tileset` | string | yes |  |
+| `width` | integer | yes |  |
 
 ## `synth_render`
 
