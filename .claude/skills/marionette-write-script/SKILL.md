@@ -25,6 +25,16 @@ export function update(self: Entity): void {
 Optional hooks: `onCollisionEnter`, `onCollisionExit`, `onTriggerEnter`, `onTriggerExit`
 (each `(self, other)`), `onDestroy`. A trigger is a `Collider` with `sensor: true`.
 
+## Shared code
+
+Put code several scripts use in a helper file and import it with a relative path:
+`import { clamp } from "../lib/math";` (`.ts` optional). Imports stay inside the project
+(the folder with `marionette.json`); no packages, no `import()`. Each file loads once per
+world, so a top-level `let` in a helper is shared by every script and is not saved: it is
+reported as `script.module_state`. Refusals: `script.import_missing`,
+`script.import_outside`, `script.import_bare`, `script.import_dynamic`. `script_reload`
+lists the `changed` files and the scripts they `reached`.
+
 ## Rules
 
 - State lives in `self.state` or components, never in module-level variables (those reset
@@ -52,7 +62,7 @@ Optional hooks: `onCollisionEnter`, `onCollisionExit`, `onTriggerEnter`, `onTrig
 2. Load errors come back as `script.*` diagnostics with line and column. Runtime throws are
    events of kind script error: read them with `observe_events`, logs with `observe_logs`.
 3. Optional type check: `tsc --noEmit --strict --target es2023 --lib es2023 --module esnext
-   marionette.d.ts <name>.ts`.
+   --moduleResolution bundler --allowImportingTsExtensions marionette.d.ts <name>.ts`.
 
 ## Checks
 
