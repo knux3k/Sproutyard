@@ -1,6 +1,6 @@
 ---
 name: engine-add-scene-or-mode
-description: Add an example scene, proof scene or game mode to the engine repository with its stability mode, reference image and proof entry. Use when adding or renaming a .scene.json file or reference image, or when stability or render tests fail on an unregistered scene.
+description: Add an example scene, proof scene or game mode to the engine with its stability mode, reference image and proof entry. Use when adding or renaming a .scene.json file or reference image, or when stability or render tests fail on a scene.
 ---
 
 # Add a scene or game mode (engine work)
