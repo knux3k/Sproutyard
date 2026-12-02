@@ -28,6 +28,7 @@ members = [
     "crates/marionette-render",
     "crates/marionette-save",
     "crates/marionette-script",
+    "crates/marionette-settings",
     "crates/marionette-starter",
     "crates/marionette-steam",
     "crates/marionette-synth",
