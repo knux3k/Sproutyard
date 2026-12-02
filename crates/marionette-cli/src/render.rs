@@ -384,6 +384,9 @@ pub struct WindowFlags {
     /// Windowed mode: also write the frame numbers to this JSON file.
     #[arg(long)]
     pub frame_stats: Option<String>,
+    /// Windowed mode: the window's title (default `Marionette - <scene>`).
+    #[arg(long)]
+    pub title: Option<String>,
 }
 
 /// Options of the windowed run beyond the shared ones.
@@ -463,7 +466,9 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
         }
     }
     let mut opts = WindowOptions::new(
-        title.map_or_else(|| format!("Marionette - {path}"), str::to_string),
+        title
+            .or(flags.title.as_deref())
+            .map_or_else(|| format!("Marionette - {path}"), str::to_string),
         scene_dir(path),
     );
     opts.width = width;

@@ -183,6 +183,9 @@ Options:
       --frame-stats <FRAME_STATS>
           Windowed mode: also write the frame numbers to this JSON file
 
+      --title <TITLE>
+          Windowed mode: the window's title (default `Marionette - <scene>`)
+
   -h, --help
           Print help
 
