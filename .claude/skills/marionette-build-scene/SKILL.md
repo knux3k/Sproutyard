@@ -1,6 +1,6 @@
 ---
 name: marionette-build-scene
-description: Create or change a Marionette scene (entities, components, resources, input actions) through validated operations, then run and look at it. Use when adding objects, a level, a camera, physics bodies, UI, sounds or controls to a game built on Marionette, or when a scene edit is refused.
+description: Create or change a Marionette scene (entities, components, resources, input actions) through validated operations, then look at it. Use when adding objects, a level, a camera, physics, UI, sounds or controls, or when a scene edit is refused.
 ---
 
 # Build or change a scene
@@ -50,6 +50,7 @@ edit of a live session builds its world again each time, so batch those too.
 | Layers, fast bodies, pushes | `CollisionLayers`, `ContinuousCollision`, `ExternalForce`, `ExternalImpulse` |
 | Overlap and sweep checks | `observe_overlap`, `observe_shape_cast` (decision 0311) |
 | A player | `CharacterController` plus the actions it names |
+| Ride platforms, climb steps | `CharacterOptions` (reports `CharacterGround`) |
 | Controls | resource `InputConfig` naming an action map file (`*.actions.json`); scripts read actions, never keys; gamepads bind as `pad:South`, `axis:LeftStickX` (up and right +) |
 | Sound | `AudioSource` (heard through an `AudioListener`) |
 | Screen UI | `UiNode` with `UiRect`, `UiText`, `UiImage`, `UiButton`; `UiClip` hides what lies outside a view |
