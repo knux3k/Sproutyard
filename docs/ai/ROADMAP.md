@@ -1,9 +1,10 @@
 # Roadmap: from here to a full engine
 
-Written 2026-12-02 against main at `d5a080d` (decision 0330). It lists what a full game
-engine still needs, cut into packages one session-sized thread can take, each with the
-model tier that fits it. This page is the index. A thread doing a package reads the first
-five sections here, then one area page: its "Area rules" and its own package. Nothing else.
+Written 2026-12-02 against main at `d5a080d` (decision 0330); refreshed the same day, after
+Wave 0 landed (decision 0331). It lists what a full game engine still needs, cut into
+packages one session-sized thread can take, each with the model tier that fits it. This
+page is the index. A thread doing a package reads the first five sections here, then one
+area page: its "Area rules" and its own package. Nothing else.
 
 ## Take a package
 
@@ -49,6 +50,9 @@ five sections here, then one area page: its "Area rules" and its own package. No
    not have, in what you changed, is yours: fixing it comes before anything else. Any
    other failure goes in your report with the name of the failing job.
 9. Report in under ten plain lines: what a game can do now, and what is still unchecked.
+10. A part that a status line calls `pending` is finished the same way, once what it waited
+    for is on main: claim it with a pull request titled `ID: <part>`, build or check it,
+    take `, <part> pending` off the status line and add to the proof line.
 
 ## Rules every package follows
 
@@ -82,7 +86,7 @@ Many threads work at once. These rules keep their pull requests from meeting in 
 
 | File | Rule |
 | --- | --- |
-| STATE.md, SESSION-LOG.md, DECISIONS.md, STATUS.md, FOCUSES.md, the gap table in PROOF-SCENES.md | A package does not edit them. Its record is under its own package (step 7); the plan refresh folds results in. |
+| STATE.md, SESSION-LOG.md, DECISIONS.md, STATUS.md, FOCUSES.md, the gap table in PROOF-SCENES.md | A package does not edit them. Its record is under its own package (step 7) and stays there: results are read from the status board (decision 0331). |
 | UNVERIFIED.md, the files under `docs/ai/proofs/`, `roadmap/owner.md` | The same, with one exception: add or change a line there where your own package tells you to (it narrows a named line, records a measurement table, or lists commands for the owner). |
 | Your area page | Only under your own package: the status, proof and unchecked lines, and an "Open question". |
 | `crates/marionette-agent/src/lib.rs` | Put operations in an existing file's list when the group exists. A new file adds one `pub mod` line in alphabetical place and one line in `builtin_ops` beside its group, never at the end. |
@@ -117,7 +121,8 @@ runners that the fix is waiting for. Say so in your report, then merge main.
   hashing, GPU state), or code on a hot path.
 - The top tier writes and refreshes this plan. It does not build packages.
 - Sizes: S fits one session, M two to four, L five to ten. Nothing larger exists; a package
-  that grows is split by its owner (`ID.2` below it with its own status line).
+  that grows is split by its owner: the rest becomes a new package below it, with the next
+  free ID and a spare decision number of its area and a status line of its own.
 
 Stop and write "Open question (ID)" under your package, with what you found and the
 choices you see, when: the package would need a new field on an existing component; a
@@ -182,18 +187,18 @@ The owner's goal is to be the better choice for making games with AI. Measured b
 | A new agent's success and cost on fixed tasks | not measured | AI-1 |
 | Platforms supported by the rule in the platforms page | Windows, Linux | PLT |
 | Frame and tick budgets, and the lead on the realistic scene | held (PERFORMANCE.md) | FRM, TLS-11 |
-| Trust: long runs, same hashes everywhere, old files load | the nightly long run has never finished | TLS-1, TLS-12, TLS-9 |
+| Trust: long runs, same hashes everywhere, old files load | the nightly long run is rebuilt (TLS-1), its first result awaited | TLS-12, TLS-9 |
 
-The gaps that stop a real game soonest, in order: scripts cannot set a resource, share
-code or be checked before they run (SCR); no prefab files, inactive entities, pause or
-scene composition (CORE); screen text is a capitals-only pixel font with no layout,
-widgets or focus (UI); characters lack platforms, steps and slopes, and navigation knows
-only round worlds (PHY, NAV); sound has no mixer and scripts cannot play a sound (AUD); a
-shipped game has no settings, rebinding or crash report (SHP, INP); motion is not smoothed
+The gaps that stop a real game soonest, in order, after Wave 0: scripts cannot be checked
+before they run or play a sound (SCR-4, AUD-3); no pause or scene composition (CORE-1,
+CORE-5); screen text has real fonts but no layout, widgets or focus (UI-2 to UI-4); a
+shipped game has no settings or crash report (SHP-1, SHP-2); motion is not smoothed
 between ticks, and lights, post effects and sky are thin (FRM, REN); animation has no
 graphs and was never tried on a real character (ANI); no tile maps, terrain or water
-(TWO, WLD); and on the agent side, no quick orientation, a full skills budget and no
-benchmark (AI).
+(TWO, WLD); and on the agent side, no benchmark (AI-1). Finished packages closed the others
+that stood here: resources and shared code in scripts, prefab files, inactive entities,
+platforms, steps and slopes, navigation on flat worlds, the mixer, rebinding, quick
+orientation, room for skills.
 
 ## Waves
 
@@ -230,18 +235,18 @@ window loop's editor parts and the editor overlay. Roadmap packages serve it wit
 operations (see "The editor" in the tools page) and do not add panels.
 
 Game projects built on the engine fix the gaps they meet in pull requests of their own.
-One was open when this was written: pull request 120, screen UI scaled from a reference
-size (decision 0322), which is the first part of UI-2 (see there). Such work looks in the
-roadmap first, as START-HERE.md says, so that a package and a fix do not build the same
-thing twice.
+The first, pull request 120 (screen UI scaled from a reference size, decision 0322), is on
+main and is the first part of UI-2 (see there). Such work looks in the roadmap first, as
+START-HERE.md says, so that a package and a fix do not build the same thing twice.
 
 ## Keeping the plan true
 
 - Refresh the plan when most of a wave is done, when AI-1 has results, or when three
-  packages stop for the same cause. The refresh reads the status board and the open
-  questions, folds finished packages into STATUS.md and STATE.md, moves their proof and
-  unchecked lines into the proofs files and UNVERIFIED.md, rewrites the queue page, adds or
-  reshapes packages, and records what changed in one decision (0331 to 0339).
+  packages stop for the same cause. The refresh reads the status board, the `Unchecked`
+  lines and the open questions; corrects packages that finished ones have overtaken; adds
+  packages for what they found; rewrites the queue page; and records what changed in one
+  decision (0331 to 0339). It copies no result into another file: a package's record stays
+  under its package (decision 0331).
 - Anyone may correct a fact in a package (a path that moved) in their own pull request.
   Changing what a package builds is an open question or a refresh.
 - WORKSTREAMS.md is the earlier plan. Its open follow-ups are covered here; DOC-6 retires
