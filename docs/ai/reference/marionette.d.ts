@@ -66,6 +66,13 @@ interface Entity {
   stopOverlay(name: string, options?: { fade?: number }): void;
   /** Same as `engine.destroy(this, seconds)`. */
   destroy(seconds?: number): void;
+  /** False while this entity or a parent (`ChildOf`) is switched off (Unity
+   *  `activeInHierarchy`). An off entity gets no turn, body, sound, drawing or UI. */
+  readonly active: boolean;
+  /** Switches the entity off (adds `Inactive`) or back on (Unity `SetActive`). Takes effect
+   *  after the script stage, when `onDisable` / `onEnable` run. A child with its own
+   *  `Inactive` stays off when its parent comes on. */
+  setActive(on: boolean): void;
 }
 
 /** A message from `engine.send`. `from` is the sender's id (it may be gone by now). */
@@ -97,6 +104,12 @@ interface ScriptHooks {
   /** Just before the entity is removed by `engine.destroy` (Unity `OnDestroy`, Unreal
    *  `EndPlay`). It may change, spawn or destroy other entities. */
   onDestroy?(self: Entity): void;
+  /** The entity came back on (Unity `OnEnable`): before the turns, or right after the
+   *  script stage when a script switched it. Only after `start` has run; its timers resume
+   *  with the time they had left. */
+  onEnable?(self: Entity): void;
+  /** The entity was switched off (Unity `OnDisable`); its timers wait until it is on. */
+  onDisable?(self: Entity): void;
 }
 
 /** A timer callback: an exported function of the same script. `arg` is the JSON value given
@@ -709,8 +722,11 @@ type Held = {
   };
 };
 
-/** Put on an entity to stop drawing it without removing it: its model, sprite, particles and lights are skipped until the component is taken off again (decision 0320). Physics, scripts and children are untouched; a child is hidden only if it has its own `Hidden`. */
+/** Put on an entity to stop drawing it without removing it: its model, sprite, particles and lights are skipped until the component is taken off again (decision 0320). Physics, scripts and children are untouched; a child is hidden only if it has its own `Hidden`. To switch an entity and its children off entirely, use `Inactive` (decision 0342). */
 type Hidden = Record<string, never>;
+
+/** Put on an entity to switch it and every entity under it (through `ChildOf`) off without removing them: no drawing, no physics body or collider, no script turn, no sound, no navigation, no UI (decision 0342). Its components keep their values; taking `Inactive` off brings the entity back. A child that has its own `Inactive` stays off when its parent comes back on. Scripts use `entity.setActive(false)` and `entity.active`. */
+type Inactive = Record<string, never>;
 
 /** Turns input on for a scene: the action map file, relative to the scene file. */
 type InputConfig = {
@@ -1678,6 +1694,7 @@ interface Components {
   GravityZone: GravityZone;
   Held: Held;
   Hidden: Hidden;
+  Inactive: Inactive;
   JobData: JobData;
   JobDraw: JobDraw;
   JobSchedule: JobSchedule;

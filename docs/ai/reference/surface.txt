@@ -27,6 +27,7 @@ cli edit --frames?: value
 cli edit --mute?: switch
 cli edit --seed?: value
 cli edit --size?: value
+cli edit --watch?: switch
 cli edit <scene>: value
 cli edit: command
 cli generate approve --all?: switch
@@ -96,6 +97,7 @@ cli run --seed?: value
 cli run --size?: value
 cli run --ticks?: value
 cli run --title?: value
+cli run --watch?: switch
 cli run <scene>: value
 cli run: command
 cli scene fmt --check?: switch
@@ -241,6 +243,7 @@ component Held.offset_rotation: object {w, x, y, z}
 component Held.offset_translation: object {x, y, z}
 component Held: fields
 component Hidden: fields
+component Inactive: fields
 component JobData.arrays: array of object {name, values}
 component JobData: fields
 component JobDraw.asset: string
@@ -480,6 +483,7 @@ component XrRig: fields
 component XrTracked.rig: integer
 component XrTracked.source: "Head" | "LeftGrip" | "RightGrip" | "LeftAim" | "RightAim"
 component XrTracked: fields
+error agent.asset_reload
 error agent.bad_input
 error agent.bad_name
 error agent.duplicate
@@ -781,6 +785,18 @@ op asset_search out.found_in: string | null
 op asset_search out.query: string
 op asset_search out.steps: array of Step
 op asset_search: read-only
+op assets_reload in.paths?: array of string
+op assets_reload in.session: string
+op assets_reload out.capped: boolean
+op assets_reload out.failed: array of any
+op assets_reload out.failed_count: integer
+op assets_reload out.ms: number
+op assets_reload out.reloaded: array of string
+op assets_reload out.reloaded_count: integer
+op assets_reload out.session: string
+op assets_reload out.state_hash: string
+op assets_reload out.tick: integer
+op assets_reload: mutating
 op audio_mix in.input?: string | null
 op audio_mix in.limit?: integer | null
 op audio_mix in.scene?: string | null
@@ -2068,6 +2084,7 @@ resource WindowControl.close: boolean
 resource WindowControl.lock_cursor: boolean
 resource WindowControl: fields
 script DeepPartial: type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T
+script Entity.active: readonly active: boolean
 script Entity.blendClip: blendClip(clip: string, weight: number, options?: { fade?: number; speed?: number; looping?: boolean }): void
 script Entity.destroy: destroy(seconds?: number): void
 script Entity.get: get<K extends keyof Components>(name: K): Components[K] | undefined
@@ -2078,6 +2095,7 @@ script Entity.patch: patch<K extends keyof Components>(name: K, partial: DeepPar
 script Entity.playClip: playClip(clip: string, options?: { fade?: number; speed?: number; looping?: boolean }): void
 script Entity.playOverlay: playOverlay(name: string, clip: string, options?: { weight?: number; mask?: string[]; additive?: boolean; fade?: number; speed?: number; looping?: boolean }): void
 script Entity.set: set<K extends keyof Components>(name: K, value: Components[K]): void
+script Entity.setActive: setActive(on: boolean): void
 script Entity.setBlend: setBlend(space: string, x: number, y?: number, options?: { rate?: number }): void
 script Entity.state: state: Record<string, any>
 script Entity.stopClip: stopClip(clip?: string, options?: { fade?: number }): void
@@ -2108,6 +2126,8 @@ script RayHit.point: point: Vec3
 script ScriptHooks.onCollisionEnter: onCollisionEnter?(self: Entity, other: Entity): void
 script ScriptHooks.onCollisionExit: onCollisionExit?(self: Entity, other: Entity): void
 script ScriptHooks.onDestroy: onDestroy?(self: Entity): void
+script ScriptHooks.onDisable: onDisable?(self: Entity): void
+script ScriptHooks.onEnable: onEnable?(self: Entity): void
 script ScriptHooks.onMessage: onMessage?(self: Entity, message: Message): void
 script ScriptHooks.onTriggerEnter: onTriggerEnter?(self: Entity, other: Entity): void
 script ScriptHooks.onTriggerExit: onTriggerExit?(self: Entity, other: Entity): void

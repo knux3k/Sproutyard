@@ -267,6 +267,28 @@ impl StereoTargets {
 impl Offscreen {
     pub fn new(gpu: &Gpu, width: u32, height: u32, sample_count: u32, base_dir: PathBuf) -> Self {
         let renderer = Renderer::new(&gpu.device, &gpu.queue, OFFSCREEN_FORMAT, sample_count, base_dir);
+        Self::with_renderer(gpu, width, height, sample_count, renderer)
+    }
+
+    /// The same offscreen target at another size, keeping the renderer and every GPU copy
+    /// it holds (a live session drawn at several sizes, decision 0540). The sample count
+    /// stays: the renderer's pipelines are built for it.
+    pub fn resized(self, gpu: &Gpu, width: u32, height: u32) -> Self {
+        if (width, height) == (self.width, self.height) {
+            return self;
+        }
+        let in_flight = self.in_flight;
+        let mut next = Self::with_renderer(gpu, width, height, self.sample_count, self.renderer);
+        next.in_flight = in_flight;
+        next
+    }
+
+    /// The MSAA sample count it draws with.
+    pub fn sample_count(&self) -> u32 {
+        self.sample_count
+    }
+
+    fn with_renderer(gpu: &Gpu, width: u32, height: u32, sample_count: u32, renderer: Renderer) -> Self {
         let size = wgpu::Extent3d {
             width,
             height,

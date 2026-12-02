@@ -23,6 +23,7 @@ mod game_image;
 mod game_mesh;
 pub(crate) mod game_shader;
 pub(crate) mod multiview;
+mod reload;
 pub(crate) mod variants;
 
 /// Anisotropic filtering of model textures (decision 0280).
@@ -741,6 +742,8 @@ pub struct Renderer {
     compress_wanted: Option<bool>,
     /// The device samples BC7 textures.
     bc_supported: bool,
+    /// Generation of the last asset reload batch followed (decision 0540).
+    reload_generation: Option<u64>,
 }
 
 fn uniform_entry(
@@ -1314,6 +1317,7 @@ impl Renderer {
             lod_wanted: false,
             compress_wanted: None,
             bc_supported: device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC),
+            reload_generation: None,
             scratch_class: Vec::new(),
             scratch_rt: Vec::new(),
             scratch_chunks: Vec::new(),
@@ -1459,8 +1463,8 @@ impl Renderer {
 
     /// Loads (once) every asset the frame needs. Returns a diagnostic per asset that failed.
     pub fn prepare(&mut self, frame: &FrameData) -> Vec<Diagnostic> {
-        let mut errors = Vec::new();
         self.receive_models();
+        let mut errors = self.follow_reloads(frame);
         if frame.lod.is_some() && !self.lod_wanted {
             // Reduced levels are built at upload: upload loaded models again (once).
             self.finish_loading();

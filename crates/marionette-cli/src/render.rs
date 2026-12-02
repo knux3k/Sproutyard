@@ -206,6 +206,8 @@ pub fn bench(o: BenchOptions) -> Result<Value, Errors> {
 
 /// Live input and sound for the window. Input problems are kept and reported at the end.
 struct Live {
+    /// `--watch`: reloads changed asset files (decision 0540).
+    watch: Option<marionette_agent::assets_reload::LiveWatch>,
     player: Option<engine::SoundPlayer>,
     problems: Vec<String>,
     /// When the player last followed the world (real time, for Doppler velocities).
@@ -312,16 +314,24 @@ impl WindowHooks for Live {
         let r = engine::queue_live(sim, tick, action, true, value);
         self.note(r);
     }
-    #[cfg(feature = "gamepad")]
     fn before_ticks(&mut self, sim: &mut Sim) -> bool {
-        let Some(pads) = self.pads.as_mut() else {
-            return false;
-        };
-        let inputs = pads.poll();
-        for (name, value) in &inputs {
-            self.device(sim, name, *value);
+        if let Some(w) = self.watch.as_mut() {
+            for m in w.poll(sim) {
+                if self.problems.len() < 20 && !self.problems.contains(&m) {
+                    self.problems.push(m);
+                }
+            }
         }
-        !inputs.is_empty()
+        #[cfg(feature = "gamepad")]
+        if let Some(pads) = self.pads.as_mut() {
+            let inputs = pads.poll();
+            for (name, value) in &inputs {
+                self.device(sim, name, *value);
+            }
+            return !inputs.is_empty();
+        }
+        let _ = sim;
+        false
     }
     #[cfg(feature = "gamepad")]
     fn focus(&mut self, sim: &mut Sim, focused: bool) {
@@ -387,6 +397,10 @@ pub struct WindowFlags {
     /// Windowed mode: the window's title (default `Marionette - <scene>`).
     #[arg(long)]
     pub title: Option<String>,
+    /// Windowed mode: reload changed asset files (images, models, sounds, fonts, action maps,
+    /// shaders) while running, about once a second (decision 0540). Not in packaged games.
+    #[arg(long)]
+    pub watch: bool,
 }
 
 /// Options of the windowed run beyond the shared ones.
@@ -437,6 +451,9 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
         engine::feed_file(&mut sim, Path::new(f), f)?;
     }
     let mut live = Live {
+        watch: flags
+            .watch
+            .then(|| marionette_agent::assets_reload::LiveWatch::new(Path::new(path))),
         player: None,
         problems: Vec::new(),
         last_audio: None,

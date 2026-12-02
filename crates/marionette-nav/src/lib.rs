@@ -29,6 +29,7 @@ pub mod steer;
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use grid::Grid;
+use marionette_core::active::Off;
 use marionette_core::builtin::{DEFAULT_DT, FixedStep, MoveIntent, SceneRef};
 use marionette_core::module::{
     OverlapQuery, PhysicsPlane, Pose, QueryFilter, QueryShape, RayCaster, RayFilter, ShapeCastQuery, Stage,
@@ -828,7 +829,8 @@ fn no_surface(id: u64) -> Errors {
 /// Updates obstacle stamps; returns nothing, marks surfaces dirty.
 fn sync_obstacles(world: &mut World, nav: &mut NavWorld) {
     let mut found: Vec<(u64, NavObstacle, [f32; 3])> = world
-        .query::<(&SceneId, &NavObstacle, Option<&Transform>)>()
+        // An off obstacle stops blocking (decision 0342).
+        .query_filtered::<(&SceneId, &NavObstacle, Option<&Transform>), Without<Off>>()
         .iter(world)
         .map(|(id, o, t)| {
             let t = t.copied().unwrap_or_default().translation;
@@ -962,13 +964,14 @@ fn nav_tick(world: &mut World) {
 
     // Gather agents in id order.
     let mut agents: Vec<AgentIn> = world
-        .query::<(
+        // Off agents are left out and keep their state (decision 0342).
+        .query_filtered::<(
             Entity,
             &SceneId,
             &NavAgent,
             Option<&Transform>,
             Option<&NavAgentState>,
-        )>()
+        ), Without<Off>>()
         .iter(world)
         .map(|(e, id, a, t, st)| {
             let t = t.copied().unwrap_or_default().translation;

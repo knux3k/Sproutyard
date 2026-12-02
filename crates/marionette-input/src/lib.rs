@@ -342,6 +342,36 @@ impl Module for InputModule {
         Ok(())
     }
 
+    /// The action map file is read again when it changed (decision 0540); a map that fails
+    /// to read or parse keeps the old one.
+    fn reload_assets(
+        &self,
+        world: &mut World,
+        changed: &marionette_core::reload::AssetChanges,
+    ) -> Result<()> {
+        let Some(cfg) = world.get_resource::<InputConfig>() else {
+            return Ok(());
+        };
+        if !changed.touches(&cfg.action_map) {
+            return Ok(());
+        }
+        let shown = cfg.action_map.clone();
+        let dir = world
+            .get_resource::<SceneDir>()
+            .map(|d| d.0.clone())
+            .unwrap_or_default();
+        let text = std::fs::read_to_string(dir.join(&shown)).map_err(|e| {
+            bad(
+                codes::MAP,
+                &shown,
+                format!("cannot read action map {shown}: {e}"),
+                "the old action map stays in use",
+            )
+        })?;
+        world.insert_resource(parse_map(&text, &shown)?);
+        Ok(())
+    }
+
     fn save(&self, world: &World) -> Option<Vec<u8>> {
         let saved = Saved {
             queue: world.get_resource::<InputQueue>().cloned().unwrap_or_default(),

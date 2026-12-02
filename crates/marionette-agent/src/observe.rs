@@ -153,6 +153,9 @@ pub struct TreeEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     pub components: Vec<String>,
+    /// True when the entity or a parent has `Inactive` (decision 0342); absent otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub inactive: bool,
     /// On a collapsed prefab copy's root: the prefab file.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prefab: Option<String>,
@@ -171,9 +174,18 @@ pub struct TreeOutput {
     pub next_offset: Option<usize>,
 }
 
+/// Scene ids of the entities that are off (decision 0342).
+fn off_ids(world: &mut bevy_ecs::world::World) -> std::collections::BTreeSet<u64> {
+    marionette_core::active::off_states(world)
+        .into_iter()
+        .filter_map(|(id, off)| off.then_some(id))
+        .collect()
+}
+
 fn tree(agent: &mut Agent, input: TreeInput) -> Result<TreeOutput, Errors> {
     with_world(agent, &input.target, |_, sim, _| {
         let scene = sim.snapshot();
+        let off = off_ids(&mut sim.world);
         let (hidden, roots) = if input.expand {
             Default::default()
         } else {
@@ -189,6 +201,7 @@ fn tree(agent: &mut Agent, input: TreeInput) -> Result<TreeOutput, Errors> {
                     id: e.id,
                     name: e.name.clone(),
                     components: e.components.keys().cloned().collect(),
+                    inactive: off.contains(&e.id),
                     prefab: copy.map(|c| c.0.clone()),
                     copy_entities: copy.map(|c| c.1),
                 }
@@ -321,6 +334,9 @@ pub struct QueryItem {
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Map::is_empty")]
     pub values: Map<String, Value>,
+    /// True when the entity or a parent has `Inactive` (decision 0342); absent otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub inactive: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -345,6 +361,7 @@ fn query(agent: &mut Agent, input: QueryInput) -> Result<QueryOutput, Errors> {
     }
     with_world(agent, &input.target, |_, sim, _| {
         let scene = sim.snapshot();
+        let off = off_ids(&mut sim.world);
         let all: Vec<QueryItem> = scene
             .entities
             .iter()
@@ -359,6 +376,7 @@ fn query(agent: &mut Agent, input: QueryInput) -> Result<QueryOutput, Errors> {
                     id: e.id,
                     name: e.name.clone(),
                     values,
+                    inactive: off.contains(&e.id),
                 }
             })
             .collect();
@@ -598,6 +616,21 @@ pub(crate) fn render_pixels(
     (w, h): (u32, u32),
     msaa: u32,
 ) -> Result<(Vec<u8>, f64, String), Errors> {
+    render_kept(agent, sim, scene, camera, (w, h), msaa, &mut None)
+}
+
+/// [`render_pixels`] through `kept`, the renderer a live session keeps between screenshots
+/// (decision 0540): reused when the sample count matches (resized when the size differs),
+/// made otherwise, and left in `kept` afterwards.
+pub(crate) fn render_kept(
+    agent: &mut Agent,
+    sim: &Sim,
+    scene: &str,
+    camera: Option<u64>,
+    (w, h): (u32, u32),
+    msaa: u32,
+    kept: &mut Option<Offscreen>,
+) -> Result<(Vec<u8>, f64, String), Errors> {
     if !matches!(msaa, 1 | 4) {
         return Err(
             Diagnostic::error("cli.bad_msaa", format!("unsupported MSAA sample count {msaa}"))
@@ -612,11 +645,16 @@ pub(crate) fn render_pixels(
         .unwrap_or_default();
     let gpu = agent.gpu()?;
     let start = Instant::now();
-    let mut off = Offscreen::new(gpu, w, h, msaa, base);
-    off.render(gpu, &extract(&sim.world), camera)
-        .map_err(|e| e.with_file(scene))?;
-    let pixels = off.read_pixels(gpu)?;
-    Ok((pixels, start.elapsed().as_secs_f64() * 1000.0, gpu.describe()))
+    let mut off = match kept.take() {
+        Some(o) if o.sample_count() == msaa => o.resized(gpu, w, h),
+        _ => Offscreen::new(gpu, w, h, msaa, base),
+    };
+    let drawn = off
+        .render(gpu, &extract(&sim.world), camera)
+        .map_err(|e| e.with_file(scene));
+    let pixels = drawn.and_then(|_| off.read_pixels(gpu));
+    *kept = Some(off);
+    Ok((pixels?, start.elapsed().as_secs_f64() * 1000.0, gpu.describe()))
 }
 
 fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOutput, Errors> {
@@ -630,6 +668,11 @@ fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOut
         _ => String::new(),
     };
     let read_only = agent.read_only();
+    // A session keeps its renderer between screenshots (decision 0540).
+    let mut kept = match &input.target.session {
+        Some(id) => crate::session::get_mut(agent, id)?.view.take(),
+        None => None,
+    };
     let out = with_world(agent, &input.target, |agent, sim, scene| {
         let out = input
             .out
@@ -644,7 +687,7 @@ fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOut
             .fix("omit `out` to use the default location")
             .into());
         }
-        let (pixels, render_ms, gpu) = render_pixels(agent, sim, scene, input.camera, size, msaa)?;
+        let (pixels, render_ms, gpu) = render_kept(agent, sim, scene, input.camera, size, msaa, &mut kept)?;
         let png = encode_png(size.0, size.1, &pixels);
         let path = agent.resolve(&out)?;
         crate::write_atomic(&path, &out, &png)?;
@@ -658,7 +701,13 @@ fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOut
             gpu,
             render_ms: (render_ms * 1000.0).round() / 1000.0,
         })
-    })?;
+    });
+    if let Some(id) = &input.target.session
+        && let Ok(s) = crate::session::get_mut(agent, id)
+    {
+        s.view = kept.take();
+    }
+    let out = out?;
     if let Some(id) = &input.target.session
         && let Ok(s) = crate::session::get_mut(agent, id)
     {
