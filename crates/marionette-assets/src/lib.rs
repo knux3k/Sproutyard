@@ -166,22 +166,153 @@ impl ModelData {
 pub fn load_model(asset: &str, base_dir: &Path) -> Result<ModelData, String> {
     if let Some(shape) = asset.strip_prefix("primitive:") {
         return primitive(shape).ok_or_else(|| {
-            format!("unknown primitive `{shape}`; built-in shapes are cube, sphere, plane, grid")
+            format!("unknown primitive `{shape}`; built-in shapes are cube, sphere, plane, grid, cylinder, cone, capsule and capsule:<radius>:<half_height>")
         });
     }
     load_gltf(&base_dir.join(asset))
 }
 
-/// Built-in shapes, all centered on the origin with 1 m extent.
+/// Built-in shapes, all centered on the origin. `cube`, `sphere`, `plane` and `grid` have 1 m
+/// extent; `cylinder` and `cone` have radius 0.5 and height 1 along Y; `capsule` has radius
+/// 0.5, a straight part of 1 and so a total height of 2. A capsule that must keep round ends
+/// cannot be sized by scale, so `capsule:<radius>:<half_height>` takes the same two numbers as
+/// the `Capsule` collider.
 pub fn primitive(name: &str) -> Option<ModelData> {
     let mesh = match name {
         "cube" => cube(),
         "sphere" => uv_sphere(32, 16),
         "plane" => plane(),
         "grid" => grid(64),
-        _ => return None,
+        "cylinder" => cylinder(),
+        "cone" => cone(),
+        "capsule" => capsule(0.5, 0.5),
+        _ => {
+            let mut parts = name.strip_prefix("capsule:")?.split(':');
+            let radius: f32 = parts.next()?.parse().ok()?;
+            let half_height: f32 = parts.next()?.parse().ok()?;
+            // Bounded so a typo cannot ask for a mesh of NaN or infinite size.
+            let ok = |v: f32, max: f32| v.is_finite() && v > 0.0 && v <= max;
+            if parts.next().is_some() || !ok(radius, 1.0e4) || !(half_height == 0.0 || ok(half_height, 1.0e4))
+            {
+                return None;
+            }
+            capsule(radius, half_height)
+        }
     };
     Some(ModelData::single(mesh))
+}
+
+const ROUND_SEGMENTS: u32 = 32;
+const CAP_RINGS: u32 = 8;
+
+/// Rings of vertices stacked along Y, joined into quads like `uv_sphere` does.
+fn push_ring_strip(m: &mut MeshData, rings: u32, stride: u32) {
+    for r in 0..rings {
+        for s in 0..stride - 1 {
+            let a = r * stride + s;
+            let b = a + stride;
+            m.indices.extend_from_slice(&[a, b, a + 1, a + 1, b, b + 1]);
+        }
+    }
+}
+
+/// A flat disc facing `up` (+1 or -1) at height `y`: one center vertex and a ring.
+fn push_disc(m: &mut MeshData, radius: f32, y: f32, up: f32) {
+    let center = m.positions.len() as u32;
+    m.positions.push([0.0, y, 0.0]);
+    m.normals.push([0.0, up, 0.0]);
+    m.uvs.push([0.5, 0.5]);
+    for s in 0..=ROUND_SEGMENTS {
+        let phi = s as f32 / ROUND_SEGMENTS as f32 * std::f32::consts::TAU;
+        let (x, z) = (phi.cos(), -phi.sin());
+        m.positions.push([x * radius, y, z * radius]);
+        m.normals.push([0.0, up, 0.0]);
+        m.uvs.push([0.5 + 0.5 * x, 0.5 + 0.5 * z]);
+    }
+    for s in 0..ROUND_SEGMENTS {
+        let (a, b) = (center + 1 + s, center + 2 + s);
+        if up > 0.0 {
+            m.indices.extend_from_slice(&[center, a, b]);
+        } else {
+            m.indices.extend_from_slice(&[center, b, a]);
+        }
+    }
+}
+
+fn cylinder() -> MeshData {
+    let mut m = MeshData::default();
+    for (y, v) in [(0.5, 0.0), (-0.5, 1.0)] {
+        for s in 0..=ROUND_SEGMENTS {
+            let u = s as f32 / ROUND_SEGMENTS as f32;
+            let phi = u * std::f32::consts::TAU;
+            let n = Vec3::new(phi.cos(), 0.0, -phi.sin());
+            m.positions.push([n.x * 0.5, y, n.z * 0.5]);
+            m.normals.push(n.to_array());
+            m.uvs.push([u, v]);
+        }
+    }
+    push_ring_strip(&mut m, 1, ROUND_SEGMENTS + 1);
+    push_disc(&mut m, 0.5, 0.5, 1.0);
+    push_disc(&mut m, 0.5, -0.5, -1.0);
+    m
+}
+
+/// Base at y = -0.5, apex at y = 0.5. Each segment has its own apex vertex so the normals
+/// along the slope stay smooth.
+fn cone() -> MeshData {
+    let mut m = MeshData::default();
+    let (radius, height) = (0.5f32, 1.0f32);
+    for (y, r, v) in [(0.5, 0.0, 0.0), (-0.5, radius, 1.0)] {
+        for s in 0..=ROUND_SEGMENTS {
+            let u = s as f32 / ROUND_SEGMENTS as f32;
+            let phi = u * std::f32::consts::TAU;
+            let (c, sn) = (phi.cos(), -phi.sin());
+            let n = Vec3::new(height * c, radius, height * sn).normalize();
+            m.positions.push([c * r, y, sn * r]);
+            m.normals.push(n.to_array());
+            m.uvs.push([u, v]);
+        }
+    }
+    push_ring_strip(&mut m, 1, ROUND_SEGMENTS + 1);
+    push_disc(&mut m, radius, -0.5, -1.0);
+    m
+}
+
+/// Capsule along Y: a cylinder of `half_height` either side of the origin, closed by two
+/// hemispheres of `radius`. `v` follows the distance along the surface.
+fn capsule(radius: f32, half_height: f32) -> MeshData {
+    let mut m = MeshData::default();
+    let quarter = std::f32::consts::FRAC_PI_2;
+    let total = 2.0 * (half_height + quarter * radius);
+    let mut along = 0.0;
+    for k in 0..=2 * CAP_RINGS + 1 {
+        let (theta, shift) = if k <= CAP_RINGS {
+            (quarter * k as f32 / CAP_RINGS as f32, half_height)
+        } else {
+            (
+                quarter + quarter * (k - CAP_RINGS - 1) as f32 / CAP_RINGS as f32,
+                -half_height,
+            )
+        };
+        // Distance from the previous ring: the straight part between the two equators,
+        // otherwise one step of arc.
+        if k == CAP_RINGS + 1 {
+            along += 2.0 * half_height;
+        } else if k > 0 {
+            along += quarter * radius / CAP_RINGS as f32;
+        }
+        for s in 0..=ROUND_SEGMENTS {
+            let u = s as f32 / ROUND_SEGMENTS as f32;
+            let phi = u * std::f32::consts::TAU;
+            let n = Vec3::new(theta.sin() * phi.cos(), theta.cos(), -theta.sin() * phi.sin());
+            m.positions
+                .push([n.x * radius, n.y * radius + shift, n.z * radius]);
+            m.normals.push(n.to_array());
+            m.uvs.push([u, along / total]);
+        }
+    }
+    push_ring_strip(&mut m, 2 * CAP_RINGS + 1, ROUND_SEGMENTS + 1);
+    m
 }
 
 fn cube() -> MeshData {
@@ -630,7 +761,15 @@ mod tests {
 
     #[test]
     fn primitives_are_well_formed() {
-        for name in ["cube", "sphere", "plane"] {
+        for name in [
+            "cube",
+            "sphere",
+            "plane",
+            "cylinder",
+            "cone",
+            "capsule",
+            "capsule:0.3:0.9",
+        ] {
             let m = primitive(name).unwrap();
             let mesh = &m.parts[0].mesh;
             assert_eq!(mesh.positions.len(), mesh.normals.len());
@@ -648,6 +787,105 @@ mod tests {
             let n = (b - a).cross(c - a);
             assert!(n.dot(a) > 0.0, "inward-facing triangle");
         }
+    }
+
+    fn bounds(name: &str) -> (Vec3, Vec3) {
+        let m = primitive(name).unwrap();
+        let mesh = &m.parts[0].mesh;
+        let mut lo = Vec3::splat(f32::MAX);
+        let mut hi = Vec3::splat(f32::MIN);
+        for p in &mesh.positions {
+            lo = lo.min(Vec3::from(*p));
+            hi = hi.max(Vec3::from(*p));
+        }
+        (lo, hi)
+    }
+
+    fn near(a: Vec3, b: Vec3) -> bool {
+        (a - b).length() < 1e-4
+    }
+
+    #[test]
+    fn round_shapes_have_pinned_counts_and_bounds() {
+        // (name, vertices, triangles, min, max)
+        let cases = [
+            (
+                "cylinder",
+                33 * 2 + 2 * 34,
+                32 * 2 + 2 * 32,
+                [-0.5, -0.5, -0.5],
+                [0.5, 0.5, 0.5],
+            ),
+            (
+                "cone",
+                33 * 2 + 34,
+                32 * 2 + 32,
+                [-0.5, -0.5, -0.5],
+                [0.5, 0.5, 0.5],
+            ),
+            (
+                "capsule",
+                33 * 18,
+                32 * 17 * 2,
+                [-0.5, -1.0, -0.5],
+                [0.5, 1.0, 0.5],
+            ),
+            (
+                "capsule:0.25:1.5",
+                33 * 18,
+                32 * 17 * 2,
+                [-0.25, -1.75, -0.25],
+                [0.25, 1.75, 0.25],
+            ),
+        ];
+        for (name, verts, tris, lo, hi) in cases {
+            let m = primitive(name).unwrap();
+            let mesh = &m.parts[0].mesh;
+            assert_eq!(mesh.positions.len(), verts, "{name} vertices");
+            assert_eq!(mesh.indices.len() / 3, tris, "{name} triangles");
+            let (l, h) = bounds(name);
+            assert!(
+                near(l, Vec3::from(lo)) && near(h, Vec3::from(hi)),
+                "{name} bounds {l} {h}"
+            );
+        }
+    }
+
+    #[test]
+    fn round_shapes_face_outward() {
+        for name in ["cylinder", "cone", "capsule", "capsule:0.2:0.7"] {
+            let m = primitive(name).unwrap();
+            let mesh = &m.parts[0].mesh;
+            for tri in mesh.indices.as_chunks::<3>().0.iter() {
+                let [a, b, c] = [tri[0], tri[1], tri[2]].map(|i| i as usize);
+                let (pa, pb, pc) = (
+                    Vec3::from(mesh.positions[a]),
+                    Vec3::from(mesh.positions[b]),
+                    Vec3::from(mesh.positions[c]),
+                );
+                let face = (pb - pa).cross(pc - pa);
+                if face.length() < 1e-6 {
+                    continue; // a triangle collapsed at a pole or the apex
+                }
+                let vertex_normal =
+                    Vec3::from(mesh.normals[a]) + Vec3::from(mesh.normals[b]) + Vec3::from(mesh.normals[c]);
+                assert!(
+                    face.dot(vertex_normal) > 0.0,
+                    "{name}: triangle {a} {b} {c} faces against its normals"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn capsule_with_arguments_matches_collider_fields() {
+        assert!(primitive("capsule:0:1").is_none());
+        assert!(primitive("capsule:-1:1").is_none());
+        assert!(primitive("capsule:nan:1").is_none());
+        assert!(primitive("capsule:0.5").is_none());
+        assert!(primitive("capsule:0.5:1:2").is_none());
+        assert!(primitive("capsule:0.5:0").is_some()); // a ball
+        assert!(primitive("cone:1").is_none());
     }
 
     #[test]

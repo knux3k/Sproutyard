@@ -92,6 +92,7 @@ fn every_example_is_valid_and_canonical() {
         "looks",
         "game-shader",
         "materials",
+        "primitives",
         "particles",
         "ui-fonts",
     ] {

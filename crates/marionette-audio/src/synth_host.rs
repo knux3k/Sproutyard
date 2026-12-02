@@ -88,7 +88,7 @@ impl Drop for SynthHost {
     }
 }
 
-impl Player {
+impl<B: kira::backend::Backend> Player<B> {
     /// Starts a synth with `voices` of polyphony on the audio device. The rate is learned from
     /// the device on the first callback (`handle.stats().rate()` follows it; 48 kHz until then).
     pub fn start_synth(&mut self, voices: usize) -> Result<SynthHost, String> {

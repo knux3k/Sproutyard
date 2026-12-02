@@ -149,6 +149,15 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-primitives",
+      "description": "Built-in cylinder, cone and capsule meshes (decision 0425) sized by scale and by capsule radius and half height.",
+      "kind": "render",
+      "scene": "examples/primitives.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-particles",
       "description": "Particles (decision 0282): additive fire and sparks, alpha smoke, with bloom; computed on the GPU from game time.",
       "kind": "render",

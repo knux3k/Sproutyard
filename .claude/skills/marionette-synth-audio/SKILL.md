@@ -1,6 +1,6 @@
 ---
 name: marionette-synth-audio
-description: Make sound in code and check it without speakers, with synth voices, filters, envelopes, streamed music and offline render to numbers or WAV. Use when a game needs synthesised or streamed audio, or audio must be verified.
+description: Make sound in code and check it without speakers - synth voices, filters, envelopes, streamed music, offline render to numbers or WAV. Use when a game needs synthesised or streamed audio, or audio must be verified.
 ---
 
 # Procedural and streamed audio
@@ -19,7 +19,15 @@ never blocks it. Nothing in the callback allocates or locks (a test counts alloc
    (stolen, dropped, late, underruns) and `hash`. A score is a few lines of JSON.
 4. Read it: pitch matches `dominant_hz`; `clipped` is 0; `max_step` far above the signal slope
    is a click; `first_sound_frame` is the exact start; `envelope` shows when it is loud.
-   Do not pin `hash` across platforms (math libraries differ); pin tolerances.
+   Do not pin this `hash` across platforms (math libraries differ); pin tolerances.
+
+## Check a scene's whole mix
+
+`marionette op audio_render '{"scene":"x.scene.json","ticks":300,"wav":"out/x.wav"}'` runs the
+real sound player into memory (`session` instead: rendered ahead, left unchanged). `report`:
+`left`/`right` peak and rms, `bands` rms, `clipped`, `clicks`, `onsets` (tick, level). Its
+`hash` is the same on every platform: pin it. Scenarios assert with
+`{"audio":{"onset_tick":120,"within":2,"clicks_at_most":0}}`.
 
 ## In a game (Rust)
 
