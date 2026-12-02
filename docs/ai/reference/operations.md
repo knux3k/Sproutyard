@@ -112,7 +112,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `achievements_check` | no | Validate an achievements and stats definitions file (format marionette.achievements): ids are store-safe and unique, stat-driven achievements name a defined stat. Returns the counts and ids. |
 | `batch_run` | yes | Run a list of operations in order, from a `*.ops.json` file (`file`) or inline (`ops`). Stops at the first error and reports which step failed; earlier steps stay applied. |
 | `skills_list` | no | List the task skills: name and when to use each. Read the matching one with skills_get before a task. |
-| `skills_get` | no | One skill's instructions: the tested procedure, traps and checks for a kind of task. |
+| `skills_get` | no | One skill's instructions: the tested procedure, traps and checks for a kind of task. With `page`, one of the longer pages the skill's instructions name. |
 | `skills_install` | yes | Write or refresh the game skills in a project (`.claude/skills`, `.agents/skills`) so skill-aware agents load them by themselves. The project's own skills are left alone. |
 | `handoff_init` | yes | Add the handoff files (docs/ai, docs/decisions) to a project, with the game's title, summary and notes in a new START-HERE.md. Never overwrites. |
 | `handoff_status` | no | Start of every session: what to read first, claimed work, latest session notes, next free decision number, problems. |
@@ -2808,7 +2808,7 @@ Output:
 
 ## `skills_get`
 
-One skill's instructions: the tested procedure, traps and checks for a kind of task.
+One skill's instructions: the tested procedure, traps and checks for a kind of task. With `page`, one of the longer pages the skill's instructions name.
 
 Mutating: no.
 
@@ -2817,13 +2817,15 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `name` | string | yes | Skill name from skills_list. |
+| `page` | string \| null |  | A page the skill's instructions name (such as `steam.md`). Default: the instructions. |
 
 Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `instructions` | string | yes | The instructions, without the front matter. |
+| `instructions` | string | yes | The instructions (or the page), without the front matter. |
 | `name` | string | yes |  |
+| `pages` | array of string | yes | Pages this skill has, readable with `page`. |
 
 ## `skills_install`
 

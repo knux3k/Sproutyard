@@ -6,7 +6,7 @@
 //! `crates/marionette-agent/src/skills.rs`), not the test.
 
 use marionette_agent::Agent;
-use marionette_agent::skills::{self, Skill};
+use marionette_agent::skills::{self, Page, Skill};
 use serde_json::json;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -17,6 +17,8 @@ const DESCRIPTION_LIMIT: usize = 400;
 const ALL_DESCRIPTIONS_LIMIT: usize = 6000;
 /// Bytes of one body (loaded only when the task matches).
 const BODY_LIMIT: usize = 4000;
+/// Bytes of one page beside a `SKILL.md` (loaded only when its line is needed).
+const PAGE_LIMIT: usize = 4000;
 
 /// Backticked words that look like an operation (`group_word`) but are not.
 const NOT_OPERATIONS: &[&str] = &["script_error"];
@@ -227,63 +229,97 @@ fn problems_of(e: &Engine, skill: &Skill, names: &BTreeSet<&str>) -> Vec<String>
         problems.push("name must be lowercase letters, digits and single hyphens, at most 64".into());
     }
 
-    // Everything in backticks.
-    let (spans, lines) = code(body);
-    for span in &spans {
-        check_command(e, span, &mut problems);
-        let word = span.trim_end_matches(['.', ',']);
-        if is_op_shaped(e, word) && !e.ops.contains(word) && !NOT_OPERATIONS.contains(&word) {
-            problems.push(format!("`{word}` looks like an operation but none has that name"));
+    // Pages: named in the body, capped, plain Markdown, and checked like the body.
+    let mut texts: Vec<(&str, String)> = vec![("SKILL.md", body.to_string())];
+    for page in skill.pages {
+        let page_text = page.text.replace("\r\n", "\n");
+        if !body.contains(&format!("`{}`", page.name)) {
+            problems.push(format!(
+                "page `{}` is not named in SKILL.md (a page nothing points at is never read)",
+                page.name
+            ));
         }
-        if is_type_shaped(word) && !e.types.contains(word) && !NOT_TYPES.contains(&word) {
-            problems.push(format!("`{word}` is not a component or resource type"));
+        if page.text.len() > PAGE_LIMIT {
+            problems.push(format!(
+                "page `{}` is {} bytes, limit {PAGE_LIMIT}: split it",
+                page.name,
+                page.text.len()
+            ));
         }
-        let is_repo_path =
-            REPO_ROOTS.iter().any(|r| word.starts_with(r)) || ["CLAUDE.md", "AGENTS.md"].contains(&word);
-        if is_repo_path && !word.contains(' ') {
-            if skill.audience() == "game" {
-                if GAME_PATHS.contains(&word) {
-                    continue;
-                }
-                problems.push(format!(
+        if page.text.starts_with("---") || !page.name.ends_with(".md") || page.name == "SKILL.md" {
+            problems.push(format!(
+                "page `{}` must be a `.md` file other than SKILL.md, without front matter",
+                page.name
+            ));
+        }
+        texts.push((page.name, page_text));
+    }
+
+    for (label, body) in &texts {
+        let first = problems.len();
+        // Everything in backticks.
+        let (spans, lines) = code(body);
+        for span in &spans {
+            check_command(e, span, &mut problems);
+            let word = span.trim_end_matches(['.', ',']);
+            if is_op_shaped(e, word) && !e.ops.contains(word) && !NOT_OPERATIONS.contains(&word) {
+                problems.push(format!("`{word}` looks like an operation but none has that name"));
+            }
+            if is_type_shaped(word) && !e.types.contains(word) && !NOT_TYPES.contains(&word) {
+                problems.push(format!("`{word}` is not a component or resource type"));
+            }
+            let is_repo_path =
+                REPO_ROOTS.iter().any(|r| word.starts_with(r)) || ["CLAUDE.md", "AGENTS.md"].contains(&word);
+            if is_repo_path && !word.contains(' ') {
+                if skill.audience() == "game" {
+                    if GAME_PATHS.contains(&word) {
+                        continue;
+                    }
+                    problems.push(format!(
                     "`{word}` is an engine repository path; a game skill is installed where it does not exist"
                 ));
-            } else if !word.contains('<') && !root.join(word).exists() {
-                problems.push(format!("`{word}` does not exist"));
+                } else if !word.contains('<') && !root.join(word).exists() {
+                    problems.push(format!("`{word}` does not exist"));
+                }
             }
         }
-    }
-    for line in &lines {
-        check_command(e, line, &mut problems);
-    }
-
-    // `docs/ai/X.md` "Heading": the heading exists in that doc.
-    let flat: String = body.split_whitespace().collect::<Vec<_>>().join(" ");
-    let mut rest = flat.as_str();
-    while let Some(i) = rest.find(".md` \"") {
-        let doc = rest[..i + 3].rsplit('`').next().unwrap();
-        let after = &rest[i + 6..];
-        let Some(end) = after.find('"') else { break };
-        let heading = &after[..end];
-        let found = std::fs::read_to_string(root.join(doc)).is_ok_and(|t| {
-            t.lines()
-                .any(|l| l.starts_with('#') && l.trim_start_matches('#').trim() == heading)
-        });
-        if !found {
-            problems.push(format!("`{doc}` has no heading \"{heading}\""));
+        for line in &lines {
+            check_command(e, line, &mut problems);
         }
-        rest = &after[end..];
-    }
 
-    // skill `name`: the other skill exists.
-    let mut rest = flat.as_str();
-    while let Some(i) = rest.find("skill `") {
-        let after = &rest[i + 7..];
-        let Some(end) = after.find('`') else { break };
-        if !names.contains(&after[..end]) {
-            problems.push(format!("no skill named `{}`", &after[..end]));
+        // `docs/ai/X.md` "Heading": the heading exists in that doc.
+        let flat: String = body.split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut rest = flat.as_str();
+        while let Some(i) = rest.find(".md` \"") {
+            let doc = rest[..i + 3].rsplit('`').next().unwrap();
+            let after = &rest[i + 6..];
+            let Some(end) = after.find('"') else { break };
+            let heading = &after[..end];
+            let found = std::fs::read_to_string(root.join(doc)).is_ok_and(|t| {
+                t.lines()
+                    .any(|l| l.starts_with('#') && l.trim_start_matches('#').trim() == heading)
+            });
+            if !found {
+                problems.push(format!("`{doc}` has no heading \"{heading}\""));
+            }
+            rest = &after[end..];
         }
-        rest = &after[end..];
+
+        // skill `name`: the other skill exists.
+        let mut rest = flat.as_str();
+        while let Some(i) = rest.find("skill `") {
+            let after = &rest[i + 7..];
+            let Some(end) = after.find('`') else { break };
+            if !names.contains(&after[..end]) {
+                problems.push(format!("no skill named `{}`", &after[..end]));
+            }
+            rest = &after[end..];
+        }
+        for p in &mut problems[first..] {
+            if *label != "SKILL.md" {
+                *p = format!("page {label}: {p}");
+            }
+        }
     }
     problems
 }
@@ -305,16 +341,18 @@ fn skills_name_only_things_that_exist() {
 fn the_checker_catches_stale_names() {
     let e = engine();
     let names: BTreeSet<&str> = skills::ALL.iter().map(|s| s.name).collect();
-    let stale = |body: &str, name: &'static str| {
+    let stale_with = |body: &str, name: &'static str, pages: &'static [Page]| {
         let text =
             format!("---\nname: {name}\ndescription: Does a thing. Use when testing.\n---\n\n{body}\n");
         let skill = Skill {
             name,
             text: Box::leak(text.into_boxed_str()),
             feature: None,
+            pages,
         };
         problems_of(&e, &skill, &names)
     };
+    let stale = |body: &str, name: &'static str| stale_with(body, name, &[]);
     for (body, name, want) in [
         ("Run `entity_destroy`.", "marionette-x", "looks like an operation"),
         (
@@ -357,6 +395,21 @@ fn the_checker_catches_stale_names() {
             "`{body}` should report `{want}`, got {got:?}"
         );
     }
+    // Pages are checked like bodies, must be named, and are capped.
+    static PAGES: &[Page] = &[Page {
+        name: "more.md",
+        text: "Run `entity_destroy`.\n",
+    }];
+    let got = stale_with("No pointer here.", "marionette-x", PAGES);
+    for want in ["not named in SKILL.md", "looks like an operation"] {
+        assert!(got.iter().any(|p| p.contains(want)), "{want}: {got:?}");
+    }
+    let big: &'static [Page] = Box::leak(Box::new([Page {
+        name: "big.md",
+        text: Box::leak("x".repeat(PAGE_LIMIT + 1).into_boxed_str()),
+    }]));
+    let got = stale_with("See `big.md`.", "marionette-x", big);
+    assert!(got.iter().any(|p| p.contains("limit")), "{got:?}");
     // And a true one passes.
     let fine = stale(
         "Run `marionette op scene_run '{}' --json`, set `Bloom`, see skill `engine-add-skill`.",
@@ -378,6 +431,22 @@ fn registry_index_and_folders_agree() {
         folders, registered,
         "every folder in .claude/skills needs a line in crates/marionette-agent/src/skills.rs (sorted)"
     );
+    // Nothing else sits in a skill folder: every file is `SKILL.md` or a registered page.
+    for skill in skills::ALL {
+        let mut files: Vec<String> = std::fs::read_dir(root.join(".claude/skills").join(skill.name))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        files.sort();
+        let mut want: Vec<String> = skill.pages.iter().map(|p| p.name.to_string()).collect();
+        want.push("SKILL.md".into());
+        want.sort();
+        assert_eq!(
+            files, want,
+            "{}: a page needs a line in skills.rs, and a registered page needs its file",
+            skill.name
+        );
+    }
     let index = std::fs::read_to_string(root.join("AGENTS.md")).unwrap();
     for name in &registered {
         assert!(
@@ -438,6 +507,14 @@ fn games_get_the_skills_and_handoff_files() {
         .unwrap();
     assert_eq!(std::fs::read_to_string(installed).unwrap(), expected.text);
     assert_eq!(std::fs::read_to_string(&own).unwrap(), "mine");
+    // Pages travel with their skill, to every target.
+    for folder in [".claude/skills", "game/.agents/skills"] {
+        let page = dir
+            .path()
+            .join(folder)
+            .join("marionette-add-rust-code/meshes-shaders.md");
+        assert!(page.exists(), "{}", page.display());
+    }
     assert!(!dir.path().join(".agents").exists());
     assert!(
         agent
@@ -461,6 +538,26 @@ fn games_get_the_skills_and_handoff_files() {
     let text = one["instructions"].as_str().unwrap();
     assert!(text.starts_with("# Port Unity or Unreal code"), "{text}");
     assert!(agent.call("skills_get", json!({ "name": "nope" })).is_err());
+    let rust = agent
+        .call("skills_get", json!({ "name": "marionette-add-rust-code" }))
+        .unwrap();
+    assert_eq!(rust["pages"], json!(["meshes-shaders.md"]));
+    let page = agent
+        .call(
+            "skills_get",
+            json!({ "name": "marionette-add-rust-code", "page": "meshes-shaders.md" }),
+        )
+        .unwrap();
+    assert!(page["instructions"].as_str().unwrap().contains("GameMesh"));
+    assert!(
+        agent
+            .call(
+                "skills_get",
+                json!({ "name": "marionette-add-rust-code", "page": "nope.md" })
+            )
+            .is_err()
+    );
+    assert_eq!(one["pages"], json!([]));
 }
 
 #[test]
