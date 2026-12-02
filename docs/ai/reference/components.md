@@ -327,9 +327,18 @@ Rust type: `marionette_xr::Held`.
 
 ### `Hidden`
 
-Put on an entity to stop drawing it without removing it: its model, sprite, particles and lights are skipped until the component is taken off again (decision 0320). Physics, scripts and children are untouched; a child is hidden only if it has its own `Hidden`.
+Put on an entity to stop drawing it without removing it: its model, sprite, particles and lights are skipped until the component is taken off again (decision 0320). Physics, scripts and children are untouched; a child is hidden only if it has its own `Hidden`. To switch an entity and its children off entirely, use `Inactive` (decision 0342).
 
 Rust type: `marionette_core::spatial::Hidden`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+
+### `Inactive`
+
+Put on an entity to switch it and every entity under it (through `ChildOf`) off without removing them: no drawing, no physics body or collider, no script turn, no sound, no navigation, no UI (decision 0342). Its components keep their values; taking `Inactive` off brings the entity back. A child that has its own `Inactive` stays off when its parent comes back on. Scripts use `entity.setActive(false)` and `entity.active`.
+
+Rust type: `marionette_core::active::Inactive`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

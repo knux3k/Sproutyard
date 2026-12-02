@@ -10,6 +10,7 @@
 
 #[cfg(feature = "anim")]
 pub mod anim;
+pub mod assets_reload;
 #[cfg(feature = "audio")]
 pub mod audio;
 pub mod batch;
@@ -98,6 +99,9 @@ pub mod codes {
     /// Something the engine itself should never produce (an output that does not
     /// serialize); reported instead of crashing.
     pub const INTERNAL: &str = "agent.internal";
+    /// An asset file named by an asset reload cannot be read or decoded; its old version
+    /// stays in use (decision 0540).
+    pub const ASSET_RELOAD: &str = "agent.asset_reload";
 }
 
 type Handler = Box<dyn Fn(&mut Agent, Value) -> Result<Value, Errors> + Send + Sync>;
@@ -214,6 +218,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         blockout::ops(),
         session::ops(),
         observe::ops(),
+        assets_reload::ops(),
         orient::ops(),
         #[cfg(feature = "editor")]
         editor::ops(),

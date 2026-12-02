@@ -248,6 +248,27 @@ fn a_ray_clicks_a_button_and_sets_its_action() {
     assert_eq!(ev[0].panel, 10);
 }
 
+/// Decision 0342: an off panel is not drawn and takes no clicks until it is on again.
+#[test]
+fn an_off_panel_is_not_drawn_and_takes_no_clicks() {
+    let mut s = sim();
+    let e = spawn_panel(&mut s, 10, 0.0, UiFace::Fixed);
+    s.world
+        .insert_resource(marionette_core::actions::ActionState::default());
+    let r = rect_of(&mut s, e, 1);
+    let go = |events: Vec<UiEvent>| events.iter().filter(|e| e.item == "go").count();
+    s.world.entity_mut(e).insert(marionette_core::active::Inactive);
+    s.step();
+    assert!(extract(&s.world).quads.is_empty());
+    assert_eq!(go(click(&mut s, e, r.x + r.w / 2.0, r.y + r.h / 2.0)), 0);
+    s.world
+        .entity_mut(e)
+        .remove::<marionette_core::active::Inactive>();
+    s.step();
+    assert_eq!(extract(&s.world).quads.len(), 1);
+    assert_eq!(go(click(&mut s, e, r.x + r.w / 2.0, r.y + r.h / 2.0)), 1);
+}
+
 #[test]
 fn toggle_slider_and_list_change_their_own_values() {
     let mut s = sim();

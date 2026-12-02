@@ -3,6 +3,7 @@
 
 use glam::{Mat4, Quat, Vec2, Vec3};
 use marionette_core::Kind;
+use marionette_core::active::Off;
 use marionette_core::builtin::Position;
 use marionette_core::scene::SceneId;
 use marionette_core::spatial::{
@@ -70,6 +71,9 @@ pub struct FrameData {
     pub time_f64: f64,
     /// Particle emitters, sorted by entity id (decision 0282).
     pub particles: Vec<ParticleDraw>,
+    /// The world's last asset reload (decision 0540): the renderer replaces its copies of
+    /// these files the first frame it sees a new generation.
+    pub asset_reloads: Option<marionette_core::reload::AssetReloads>,
 }
 
 /// One particle emitter and where it is.
@@ -294,12 +298,6 @@ pub fn extract(world: &bevy_ecs::world::World) -> FrameData {
     extract_at(world, 1.0)
 }
 
-/// Extracts the frame `alpha` (0..1) of the way from the latest tick toward the next one
-/// (passed to bulk draw hooks for smooth motion between ticks).
-///
-/// One query per kind of drawable (each visits only the archetypes that have it), then a
-/// sort by stable id, so the cost is proportional to what is drawn, and the order does not
-/// depend on storage layout.
 /// Turns screen texts with a `UiTextStyle`, or all of them under a `UiFontDefault`, into
 /// [`UiLook::FontText`] (decision 0521). A separate pass so the bitmap path stays as it was.
 fn font_text(world: &bevy_ecs::world::World, ui: &mut [UiDraw]) {
@@ -340,9 +338,21 @@ fn font_text(world: &bevy_ecs::world::World, ui: &mut [UiDraw]) {
     }
 }
 
+/// Extracts the frame `alpha` (0..1) of the way from the latest tick toward the next one
+/// (passed to bulk draw hooks for smooth motion between ticks).
+///
+/// One query per kind of drawable (each visits only the archetypes that have it), then a
+/// sort by stable id, so the cost is proportional to what is drawn, and the order does not
+/// depend on storage layout.
 pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
     use marionette_core::ui::{UiClip, UiImage, UiNode, UiOnCanvas, UiRect, UiText};
-    let mut frame = FrameData::default();
+    // The world's last asset reload batch (decision 0540), for the renderer to follow.
+    let mut frame = FrameData {
+        asset_reloads: world
+            .get_resource::<marionette_core::reload::AssetReloads>()
+            .cloned(),
+        ..FrameData::default()
+    };
     if let Some(a) = world.get_resource::<AmbientLight>() {
         frame.ambient = Vec3::new(a.color.r, a.color.g, a.color.b) * a.intensity;
     }
@@ -392,10 +402,13 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
         .map(|c| (c.count.min(4), c.far));
     frame.ray_tracing = world.get_resource::<RayTracing>().copied();
     type Place<'a> = (Option<&'a Transform>, Option<&'a Position>, Option<&'a LookAt>);
-    if let Some(mut q) = world.try_query::<(&SceneId, &ReflectionProbe, Place)>() {
+    let offs = world.components().component_id::<Off>().is_some();
+    let off = |e: bevy_ecs::entity::Entity| offs && world.get::<Off>(e).is_some();
+    if let Some(mut q) = world.try_query::<(bevy_ecs::entity::Entity, &SceneId, &ReflectionProbe, Place)>() {
         let mut probes: Vec<ProbeData> = q
             .iter(world)
-            .map(|(id, probe, (t, p, l))| ProbeData {
+            .filter(|(e, ..)| !off(*e))
+            .map(|(_, id, probe, (t, p, l))| ProbeData {
                 entity: id.0,
                 position: world_matrix(t, p, l).w_axis.truncate(),
                 extent: v3(probe.extent).abs().max(Vec3::splat(0.05)),
@@ -407,8 +420,11 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
         frame.probes = probes;
     }
 
-    if let Some(mut q) = world.try_query::<(&SceneId, &Camera, Place)>() {
-        for (id, camera, (t, p, l)) in q.iter(world) {
+    if let Some(mut q) = world.try_query::<(bevy_ecs::entity::Entity, &SceneId, &Camera, Place)>() {
+        for (e, id, camera, (t, p, l)) in q.iter(world) {
+            if off(e) {
+                continue;
+            }
             frame.cameras.push(CameraData {
                 entity: id.0,
                 camera: *camera,
@@ -423,9 +439,12 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
         .components()
         .component_id::<marionette_core::spatial::Pose>()
         .is_some();
-    // `Hidden` entities are skipped (decision 0320); looked up per entity only once a world has one.
+    // `Hidden` entities (decision 0320) and off entities (decision 0342) are skipped; each is
+    // looked up per entity only once a world has one.
     let hides = world.components().component_id::<Hidden>().is_some();
-    let hidden = |e: bevy_ecs::entity::Entity| hides && world.get::<Hidden>(e).is_some();
+    let hidden = |e: bevy_ecs::entity::Entity| {
+        (hides && world.get::<Hidden>(e).is_some()) || (offs && world.get::<Off>(e).is_some())
+    };
     if let Some(mut q) = world.try_query::<(
         bevy_ecs::entity::Entity,
         &SceneId,
@@ -535,8 +554,10 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
         Option<&UiText>,
         Option<&UiImage>,
         Option<&UiClip>,
-    ), bevy_ecs::query::Without<UiOnCanvas>>()
-    {
+    ), (
+        bevy_ecs::query::Without<UiOnCanvas>,
+        bevy_ecs::query::Without<Off>,
+    )>() {
         let cutoff = world.get_resource::<marionette_core::ui::ScreenUiCutoff>();
         for (id, node, r, t, i, clip) in q.iter(world) {
             if !marionette_core::ui::ScreenUiCutoff::shows(cutoff, node.layer) {
@@ -567,10 +588,11 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
         }
     }
     font_text(world, &mut frame.ui);
-    if let Some(mut q) = world.try_query::<(&SceneId, &DirectionalLight)>() {
+    if let Some(mut q) = world.try_query::<(bevy_ecs::entity::Entity, &SceneId, &DirectionalLight)>() {
         let mut lights: Vec<(u64, LightData)> = q
             .iter(world)
-            .map(|(id, light)| {
+            .filter(|(e, ..)| !off(*e))
+            .map(|(_, id, light)| {
                 (
                     id.0,
                     LightData {
@@ -701,7 +723,7 @@ fn shader_index(
 }
 
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 30] = [
+pub const READS: [(&str, Kind); 31] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
@@ -722,6 +744,7 @@ pub const READS: [(&str, Kind); 30] = [
     ("Bloom", Kind::Resource),
     ("CastShadows", Kind::Component),
     ("Hidden", Kind::Component),
+    ("Inactive", Kind::Component),
     ("Environment", Kind::Resource),
     ("LevelOfDetail", Kind::Resource),
     ("TextureCompression", Kind::Resource),

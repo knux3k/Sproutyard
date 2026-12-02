@@ -23,7 +23,9 @@ export function update(self: Entity): void {
 ```
 
 Optional hooks: `onCollisionEnter`, `onCollisionExit`, `onTriggerEnter`, `onTriggerExit`
-(each `(self, other)`), `onDestroy`. A trigger is a `Collider` with `sensor: true`.
+(each `(self, other)`), `onDestroy`, `onEnable` / `onDisable`. A trigger is a `Collider`
+with `sensor: true`. `e.setActive(false)` switches an entity and its children off (no turn,
+body, sound or drawing; timers wait) after the script stage; `e.active` reads it.
 
 ## Shared code
 

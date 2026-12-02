@@ -8,6 +8,7 @@
 #![deny(clippy::clone_on_ref_ptr)]
 
 pub mod actions;
+pub mod active;
 pub mod builtin;
 pub mod compat;
 pub mod copy;
@@ -21,6 +22,7 @@ pub mod module;
 pub mod person_only;
 pub mod prefab;
 pub mod registry;
+pub mod reload;
 pub mod rng;
 pub mod scene;
 pub mod scene_index;
