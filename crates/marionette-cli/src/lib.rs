@@ -117,43 +117,12 @@ enum Command {
     /// Open Marionette Studio (decision 0131): chat with a coding AI on the left, the scene
     /// running on the right. Each AI change shows what moved, the test result, Keep and Undo.
     /// The AI is Claude Code over `marionette mcp` unless MARIONETTE_STUDIO_AI names another.
+    // The flags live in their own struct: clap's derive builds every subcommand's arguments
+    // in one function, whose debug-build stack frame grows with each inline flag and came
+    // within a few KB of the 1 MB Windows main-thread stack. A flattened struct builds its
+    // flags in a frame of its own that is gone before the next subcommand.
     #[cfg(feature = "studio")]
-    Studio {
-        scene: String,
-        #[arg(long, default_value_t = 0)]
-        seed: u64,
-        /// Window (or picture) size in pixels, e.g. 1600x900.
-        #[arg(long, default_value = "1600x900")]
-        size: String,
-        /// Do not open the audio device.
-        #[arg(long)]
-        mute: bool,
-        /// Close after this many frames (for scripted checks).
-        #[arg(long)]
-        frames: Option<u64>,
-        /// Start in the dark theme.
-        #[arg(long)]
-        dark: bool,
-        /// Start in focus mode (game view only, one input bar).
-        #[arg(long)]
-        focus: bool,
-        /// Start on this tab: scene, assets, tests or settings.
-        #[arg(long)]
-        tab: Option<String>,
-        /// Save a picture of the studio to this PNG instead of opening a window.
-        #[arg(long)]
-        shot: Option<String>,
-        /// Pixels per UI point for --shot (2 for a sharp picture).
-        #[arg(long, default_value_t = 1.0)]
-        scale: f32,
-        /// Simulation ticks to run before --shot.
-        #[arg(long, default_value_t = 0)]
-        ticks: u64,
-        /// Play one scripted AI turn first (screenshots): change, working, problem or
-        /// history. It edits the scene file through operations: use a copy.
-        #[arg(long)]
-        demo: Option<String>,
-    },
+    Studio(studio::StudioArgs),
     /// Simulate N ticks, then render one image with no window and save it as PNG.
     Screenshot {
         scene: String,
@@ -694,7 +663,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             )
         }),
         #[cfg(feature = "studio")]
-        Command::Studio {
+        Command::Studio(studio::StudioArgs {
             scene,
             seed,
             size,
@@ -707,7 +676,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             scale,
             ticks,
             demo,
-        } => render::parse_size(&size).and_then(|(width, height)| {
+        }) => render::parse_size(&size).and_then(|(width, height)| {
             studio::studio(
                 &mut agent,
                 studio::StudioRun {

@@ -155,6 +155,45 @@ fn io_error(path: &Path, e: std::io::Error) -> Errors {
     Errors::from(Diagnostic::error("E_IO", format!("{}: {e}", path.display())))
 }
 
+/// The `marionette studio` flags (see `Command::Studio` for why they are a struct).
+#[derive(clap::Args, Debug)]
+pub struct StudioArgs {
+    pub scene: String,
+    #[arg(long, default_value_t = 0)]
+    pub seed: u64,
+    /// Window (or picture) size in pixels, e.g. 1600x900.
+    #[arg(long, default_value = "1600x900")]
+    pub size: String,
+    /// Do not open the audio device.
+    #[arg(long)]
+    pub mute: bool,
+    /// Close after this many frames (for scripted checks).
+    #[arg(long)]
+    pub frames: Option<u64>,
+    /// Start in the dark theme.
+    #[arg(long)]
+    pub dark: bool,
+    /// Start in focus mode (game view only, one input bar).
+    #[arg(long)]
+    pub focus: bool,
+    /// Start on this tab: scene, assets, tests or settings.
+    #[arg(long)]
+    pub tab: Option<String>,
+    /// Save a picture of the studio to this PNG instead of opening a window.
+    #[arg(long)]
+    pub shot: Option<String>,
+    /// Pixels per UI point for --shot (2 for a sharp picture).
+    #[arg(long, default_value_t = 1.0)]
+    pub scale: f32,
+    /// Simulation ticks to run before --shot.
+    #[arg(long, default_value_t = 0)]
+    pub ticks: u64,
+    /// Play one scripted AI turn first (screenshots): change, working, problem or
+    /// history. It edits the scene file through operations: use a copy.
+    #[arg(long)]
+    pub demo: Option<String>,
+}
+
 /// Options of `marionette studio`.
 pub struct StudioRun<'a> {
     pub scene: &'a str,
