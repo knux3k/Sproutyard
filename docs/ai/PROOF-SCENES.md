@@ -69,6 +69,12 @@ window).
 
 Open (not fixed here; each names the cheapest fix seen):
 
+Roadmap packages that close these gaps ([ROADMAP.md](ROADMAP.md)): G1 TWO-1; G2, G3 and G12
+SCR-1; the rest of G6 AST-9; G7 and G11 PHY-1; G9 REN-7; G10 and G14 WLD-1; G13 SCR-2; G15
+WLD-2; G21 REN-12. A package does not edit this table, because parallel packages would meet
+in neighbouring rows: look up the package's status line, and the plan refresh marks the
+rows. Some rows describe gaps that have since landed; DOC-6 brings the table up to date.
+
 | # | Gap | Seen in | Possible fix |
 | --- | --- | --- | --- |
 | G1 | No tile map: a tile game spawns one sprite entity per wall (about 100 in Lantern Keeper). | Lantern Keeper | A `TileMap` component (text rows plus a palette) drawn as one batch. |

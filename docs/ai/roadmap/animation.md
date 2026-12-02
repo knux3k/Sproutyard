@@ -1,0 +1,187 @@
+# Roadmap: animation (ANI)
+
+Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
+your package only. Decision numbers for this area: 0450 to 0469 (spare: 0465 to 0469).
+
+## Area rules
+
+- Animation advances on the tick in `Stage::Effects` (`animate` in
+  `crates/marionette-anim/src/lib.rs`) and is deterministic: sampling and blending are pure
+  functions (decision 0028), math is `+ - * /` and `libm`. A pose at a tick is the same on
+  every machine, so `anim_pose` numbers can be pinned in tests.
+- `Animator`, `BlendSpaces` and `AnimOverlays` keep their fields. New behaviour is a new
+  optional component; a model without it animates as today.
+- Proofs are numbers first (`anim_pose` at given ticks), then one reference image. The
+  generated test rig `examples/assets/puppet.glb` stays the unit-test rig; packages that
+  claim "works on real characters" use the character from ANI-1.
+- Anything that reads files (graphs, event lists, timelines) is validated at load with
+  stable error codes that name the file, and is covered by `project_validate`.
+- Rigs live in `crates/marionette-assets/src/rig.rs` (`Rig`, `Skin`, clips); skinned drawing in
+  `crates/marionette-render/src/skinning.rs`.
+
+## ANI-1 A real rigged character as the proof
+
+- Status (ANI-1): open
+- Tier: Sonnet. Size: M. Wave: 1.
+- Needs: none. Unlocks: honest proof for every other package here.
+- Decisions: 0450.
+- Touches: `examples/assets/` (one model and its licence line), tests in
+  `crates/marionette-cli/tests/animation.rs`, a new example scene.
+
+**Why.** UNVERIFIED.md says skinned and morphed characters, blend spaces and overlays were
+only ever checked on a generated puppet. Nobody knows yet whether a normal game character
+works.
+
+**Build.** Take one CC0 humanoid with a skeleton and several clips (idle, walk, run, jump)
+from the assets pool with `pool_fetch`, record its source and licence in
+`examples/assets/LICENSE.md`, and keep the file small (under 2 MB). Add an example scene
+with a blend space by speed and an upper-body overlay, its stability mode and reference
+image. Convert one clip set through the FBX path too if the source offers FBX.
+
+**Done when.** `anim_clips` lists the expected clips; `anim_pose` for five named bones is
+pinned at three ticks; the reference image shows a correct skinned pose (no exploded or
+collapsed mesh: check vertex bounds in a test); the UNVERIFIED lines are narrowed to what
+is still unchecked (hardware GPU, a rig from a paid tool).
+
+## ANI-2 Animation graphs
+
+- Status (ANI-2): open
+- Tier: Opus. Size: L. Wave: 1.
+- Needs: ANI-1; SCR-1 merged (script files).
+- Decisions: 0451, 0452, 0453.
+- Touches: the animation crate (new files), script prelude and typings,
+  `crates/marionette-agent/src/anim.rs`.
+
+**Why.** Today a script must say which clip plays, when to fade, and when a jump ends. Every
+character repeats that logic, and it is the most common source of animation bugs. The
+porting table lists animator parameters and state machines as gaps.
+
+**Build.**
+1. File `*.animgraph.json` (`format: "marionette.animgraph"`, version 1): parameters
+   (number, boolean, trigger); states (a clip or a blend space, speed, loop); transitions
+   (conditions on parameters, an optional exit time, a fade), including from any state;
+   layers that map to masked or additive overlays.
+2. Components `AnimGraph { file }`, `AnimParams { values }` and an engine-written
+   `AnimGraphState` (current state per layer, transition progress), all hashed and saved.
+   The graph drives the existing `Animator` layers; it does not replace them.
+3. Scripts: `entity.setParam(name, value)`, `entity.trigger(name)`, `entity.animState()`.
+   Operations: `anim_graph_check` (states name real clips, no unreachable state, no
+   transition that can never fire), `anim_graph_state`.
+4. Rules for ties and order are written down: transitions are tested in file order, at
+   most one per layer per tick.
+
+**Done when.** The ANI-1 character runs idle, walk, run, jump, fall and land from
+parameters alone in a scenario test with pinned states per tick; save and restore
+mid-transition continue identically; a graph with a missing clip is refused with the file
+and state named; a budget test covers 500 graph-driven characters; a locomotion graph ships
+as a kit (AI-5); skill `marionette-animate-model` updated.
+
+## ANI-3 Clip events and root motion
+
+- Status (ANI-3): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: ANI-2.
+- Decisions: 0454, 0455.
+- Touches: the animation crate; reads `MoveIntent` from core.
+
+**Build.**
+1. Events: named marks at clip times, in the graph file or a sidecar per model. When
+   playback passes a mark, the engine logs an event and messages the entity's script
+   (`onAnimEvent`). Marks fire exactly once per pass, also when a tick steps over them, when
+   looping, and when playing backwards.
+2. Root motion: new optional component `RootMotion { bone, mode }`. The root bone's movement
+   per tick moves the entity (through `MoveIntent` for characters, or the `Transform`), and
+   the mesh stays in place.
+
+**Done when.** A footstep event lands on pinned ticks for three playback speeds; a walk
+clip with root motion covers the clip's own distance within 1 cm over ten loops; hashes are
+stable across save and restore.
+
+## ANI-4 Reaching and looking: inverse kinematics
+
+- Status (ANI-4): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: ANI-1.
+- Decisions: 0456, 0457.
+- Touches: `crates/marionette-anim/src/blend.rs` (after overlays), a new file.
+
+**Build.** New optional component `AnimIk { chains }` applied after overlays: two-bone
+chains (a hand to a target, a foot to the ground), look-at with angle limits (head, eyes),
+and longer chains (tails, tentacles). A foot-placement helper probes the ground through the
+ray hook in core. Targets are entities or points.
+
+**Done when.** `anim_pose` shows a hand within 1 cm of a reachable target and a straight arm
+toward an unreachable one; feet rest on a slope and on steps in a reference image; limits
+are respected in a pinned test; cost for 100 characters recorded.
+
+## ANI-5 Retargeting and a shared clip library
+
+- Status (ANI-5): open
+- Tier: Opus. Size: L. Wave: 2.
+- Needs: ANI-1, ANI-2; AST-9 for rigging generated models.
+- Decisions: 0458, 0459, 0460.
+- Touches: `crates/marionette-assets/src/rig.rs`, a new offline operation, the generation
+  recipes.
+
+**Why.** This is where an AI-first engine can be clearly better than a hand-first one: a
+prompt becomes a character that walks, runs and jumps, with no animator. It needs clips that
+fit any humanoid.
+
+**Build.**
+1. A humanoid description: which bones are hips, spine, head, arms, legs, hands, feet;
+   found by name patterns and checked by shape, with a file to correct it.
+2. Operation `anim_retarget`: copies clips from a source skeleton to a target one (rest
+   pose differences, limb length, root motion scale) and writes them into the target model
+   offline. Deterministic bytes.
+3. A small CC0 clip library in the assets pool (locomotion, jump, fall, land, hit, die,
+   wave, sit, carry), tagged for `asset_search`.
+4. The generation flow: a rigged generated model receives the library by one recipe step.
+
+**Done when.** Clips from the library play on two different CC0 characters and on a
+generated, rigged model without feet sliding more than a stated tolerance and without limbs
+crossing the body in pinned poses; the kit's locomotion graph works on all three.
+
+## ANI-6 Ragdolls and springy bones
+
+- Status (ANI-6): open
+- Tier: Opus. Size: M. Wave: 3.
+- Needs: ANI-1, PHY-4 (child colliders).
+- Decisions: 0461, 0462.
+- Touches: the animation and physics crates.
+
+**Today.** `JointKind::Ball` turns freely; there is no cone limit, so a limb can fold
+through itself.
+
+**Build.** A new `JointKind` for a ball joint with swing and twist limits; operation
+`ragdoll_build` that makes bodies, colliders and joints for a humanoid; new optional
+component `Ragdoll { blend }` to hand a character from animation to physics and back
+(falls, hits); `SpringBones` for hair, tails and antennae as a pose step with its state in
+a component.
+
+**Done when.** A character dropped down stairs comes to rest without limbs passing through
+each other, the same way in two runs; blending back to animation takes the set time;
+budget for 20 ragdolls recorded.
+
+## ANI-7 Timelines: cutscenes and scripted sequences
+
+- Status (ANI-7): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: CORE-7, FRM-3 (camera choice), WLD-2 (paths) for camera rails; AUD-3 for sound cues.
+- Decisions: 0463, 0464.
+- Touches: a new crate `marionette-timeline` (module), agent operations.
+
+**Why.** Intros, endings, boss entrances and tutorials are sequences over time across many
+entities. Scripts can do it with timers, but nobody can read or check the result.
+
+**Build.** File `*.timeline.json`: tracks of clips on entities, moves along paths, camera
+cuts and blends, sound cues, events, captions, tweens and turning entities on and off.
+Component `Timeline { file, playing, time, skippable }`. Operations `timeline_check`
+(targets exist, clips exist) and `timeline_shots` (screenshots at listed times, so an agent
+can review a cutscene as a contact sheet without watching it).
+
+**Done when.** A 20-second example plays identically in two runs and after a save in the
+middle; skipping lands on the same end state as playing through (pinned hash);
+`timeline_shots` output is deterministic; a skill explains the file.
+
+**Later, not planned now.** Clip compression, crowds drawn from baked animation, mouth
+shapes from speech, skeletal animation for 2D sprites.

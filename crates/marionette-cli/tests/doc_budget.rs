@@ -30,7 +30,7 @@ const ALWAYS_READ: &[&str] = &[
 
 /// Bytes for the whole always-read set (about 6,000 tokens).
 const ALWAYS_READ_LIMIT: usize = 24 * 1024;
-/// Bytes for STATE.md alone: status and UNVERIFIED only.
+/// Bytes for STATE.md alone: status per plan line and the short unchecked list.
 const STATE_LIMIT: usize = 12 * 1024;
 /// Bytes for any other hand-written doc in `docs/ai/` (read one section at a time).
 const DOC_LIMIT: usize = 32 * 1024;
@@ -47,15 +47,16 @@ fn always_read_docs_fit_the_budget() {
     assert!(
         state <= STATE_LIMIT,
         "docs/ai/STATE.md is {state} bytes, limit {STATE_LIMIT}: move proofs to PROOFS.md, \
-         history to SESSION-LOG.md, and drop UNVERIFIED items that are now checked"
+         history to SESSION-LOG.md, and what is unchecked to UNVERIFIED.md"
     );
 }
 
 #[test]
 fn every_hand_written_doc_stays_splittable() {
     let mut over = Vec::new();
-    // `docs/ai/proofs/` holds one proof file per area (index: PROOFS.md).
-    for folder in ["docs/ai", "docs/ai/proofs"] {
+    // `docs/ai/proofs/` holds one proof file per area (index: PROOFS.md); `docs/ai/roadmap/`
+    // one page of packages per area (index: ROADMAP.md).
+    for folder in ["docs/ai", "docs/ai/proofs", "docs/ai/roadmap"] {
         for entry in std::fs::read_dir(repo().join(folder)).unwrap() {
             let path = entry.unwrap().path();
             if path.extension().is_some_and(|e| e == "md") {

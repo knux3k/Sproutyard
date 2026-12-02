@@ -73,3 +73,7 @@ Each line is one session of work; mark it done on landing.
 | Performance | Every instance drawn in every view; far parts drawn at full detail | done: frustum culling always on, `LevelOfDetail` (decision 0080); render scale, upscaling and foveation open |
 | Performance | Script games allocate 900 to 2,200 times per tick | open; scripts 3x faster (decision 0271) |
 | Performance | Every scene edit rewrote and checked the whole scene (1,000 creates: 89 s) | done (decision 0270); single live session edits still rebuild the world |
+
+Gaps found by the 2026-12-02 plan are packages in [ROADMAP.md](ROADMAP.md), not rows here.
+The open rows above are covered by owner session OWN-1 (hardware GPU), SCR-3 (script
+allocations) and CORE-6 (single live edits).

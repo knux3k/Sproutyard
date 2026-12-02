@@ -1,0 +1,223 @@
+# Roadmap: kits and starter templates (KIT, TPL)
+
+Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
+your package only. The framework is AI-5 (kits) and AI-6 (templates) in
+[ai-first.md](ai-first.md); nothing here starts before those. Decision numbers: none set
+aside; when a kit makes a real choice, take the lowest number of the AI spare (0670 to
+0679) that no "Decisions" line lists yet, and add a `- Decisions: NNNN.` line under your
+entry.
+
+Each entry below is a package of its own, written short because the framework fixes the
+shape. Two kits come from other pages: menus (UI-6) and the locomotion graph (ANI-2).
+
+## Area rules
+
+- An agent must be able to use a kit after reading under 1.5 KB: the purpose line, the
+  parameters and one example in `kit.json`. If it needs more, the kit is too clever.
+- A kit never changes the engine. When a kit needs something the engine lacks, stop, write
+  the gap under the kit as an open question and name the package that owns it.
+- State lives in components and script state, so saves, replays and hashes work. No hidden
+  state at module level.
+- Every kit has: a scenario test that passes in a new project, a stability mode in the
+  engine's suite, a reference image if it draws, and the cost of 100 users recorded.
+- Kits talk through named messages and events listed in `kit.json`. A kit names the kits
+  it works with; it does not reach into their files.
+- Feel is tuned, then stated as numbers (jump: apex after 0.35 s at 2.5 units). The
+  defaults are the tuned values; every one is a parameter.
+- Art and sound come from the pool or from recipes with provenance. Plain shapes are fine.
+- A template makes a whole game: at most six interview questions, a seeded level, a proof
+  that the level can be won (an autopilot or a TLS-7 playtest), tests and a stability suite
+  written into the game, one reference image. Its games raise no warnings in
+  `project_validate`.
+- Tier is Sonnet unless the entry says Opus (feel that needs judgement).
+
+## Kits
+
+### KIT-1 Health, damage and death
+- Status (KIT-1): open
+- Size: S. Wave: 1. Built by the AI-5 thread as part of AI-5; not taken alone.
+Hit points, damage with a short safe time after a hit, healing, a death event and an
+optional health bar. Done when: a hazard kills a test character at a pinned tick.
+
+### KIT-2 Pickups, inventory and keys
+- Status (KIT-2): open
+- Size: S. Wave: 1. Built by the AI-5 thread as part of AI-5; not taken alone.
+Things to collect, a counted inventory in script state, items that unlock something, a HUD
+count. Done when: collect, save, load and the count is the same.
+
+### KIT-3 Checkpoints and respawn
+- Status (KIT-3): open
+- Size: S. Wave: 2. Needs: AI-5, KIT-1.
+Touch a checkpoint, die, come back there with stated things reset. Done when: a pinned
+replay dies twice and ends at the second checkpoint.
+
+### KIT-4 Doors, switches, triggers and moving platforms
+- Status (KIT-4): open
+- Size: S. Wave: 2. Needs: AI-5, PHY-1 (riding platforms), CORE-7 (curves).
+Switches and pressure plates that send a message; doors, lifts and platforms that listen;
+"all of these" and "any of these" combiners. Done when: a three-switch door opens only
+with all three, and a character rides a lift without sliding.
+
+### KIT-5 Spawners, waves and pools
+- Status (KIT-5): open
+- Size: S. Wave: 2. Needs: AI-5, CORE-2 (inactive entities), CORE-4.
+Spawn a prefab on a timer, in waves or on a message, with a cap; reuse entities instead of
+making new ones. Done when: 10,000 spawns over a long run grow neither memory nor ids.
+
+### KIT-6 Cameras
+- Status (KIT-6): open
+- Tier: Opus. Size: M. Wave: 2. Needs: AI-5, FRM-1 (smooth motion), CORE-7.
+Follow with dead zone and look-ahead, side-scroll with room limits, top-down, orbit with
+collision so walls do not hide the player, first person, shake and short cuts between
+them. Done when: each has a reference image and a pinned path; no jitter at 144 frames a
+second with 60 ticks (FRM-1's test).
+
+### KIT-7 Platformer movement
+- Status (KIT-7): open
+- Tier: Opus. Size: S. Wave: 2. Needs: AI-5, PHY-1, PHY-2.
+Run with acceleration, variable jump height, a short grace after leaving a ledge, a jump
+pressed slightly early still counts, wall slide and wall jump, dash. Done when: each rule
+has a pinned replay, and the platformer template uses the kit with unchanged level proofs.
+
+### KIT-8 Top-down and twin-stick movement
+- Status (KIT-8): open
+- Size: S. Wave: 2. Needs: AI-5, INP-2 (aim at the pointer).
+Eight-way or free movement, aim with stick or pointer, dodge. Done when: pinned replays
+for pad and for pointer aim end at the same place.
+
+### KIT-9 First-person and third-person characters
+- Status (KIT-9): open
+- Tier: Opus. Size: M. Wave: 2. Needs: AI-5, PHY-1, FRM-1, KIT-6; ANI-2 for the third-person body.
+Walk, run, crouch, jump, look with mouse and stick, steps and slopes, interact ray. Done
+when: both run a test course (stairs, slope, gap, low gap) with pinned replays.
+
+### KIT-10 Enemies
+- Status (KIT-10): open
+- Size: M. Wave: 2. Needs: AI-5, NAV-1, KIT-1.
+A small state machine helper and ready behaviours: patrol points, see and chase, keep
+distance and shoot, flee when hurt, give up and return. Sight uses the ray hook. Done
+when: each behaviour has a pinned scenario, and 200 enemies meet a stated tick budget.
+
+### KIT-11 Weapons
+- Status (KIT-11): open
+- Size: M. Wave: 2. Needs: AI-5, KIT-1, SCR-1 (shape queries), AUD-3 for sounds.
+Projectiles (pooled), instant-hit rays, melee swings as timed shape queries, ammunition and
+reload, knock-back. Done when: fast projectiles do not pass through thin walls in a test,
+and damage arrives on pinned ticks.
+
+### KIT-12 Dialogue and choices
+- Status (KIT-12): open
+- Size: M. Wave: 2. Needs: AI-5, UI-3, UI-4; L10N-1 for translated lines.
+A dialogue file (lines, speakers, choices, conditions on game state, effects), a text box
+that types out and can be skipped, a choice list driven by pad or pointer. Done when: a
+branching example reaches each ending by recorded input; a broken link in a file is
+refused with the file and line.
+
+### KIT-13 Objectives and quests
+- Status (KIT-13): open
+- Size: S. Wave: 2. Needs: AI-5, CORE-5 (game state across scenes).
+Objectives with steps, counters and order, shown in a small tracker, saved with the game.
+Done when: a three-step quest completes by replay and survives a save in the middle.
+
+### KIT-14 Score, timer, lives and HUD
+- Status (KIT-14): open
+- Size: S. Wave: 2. Needs: AI-5, UI-2.
+Counters with events at limits, a count-down or count-up timer that respects pause
+(CORE-1), a HUD that fits any window. Done when: a HUD reference image at three sizes.
+
+### KIT-15 Effects pack
+- Status (KIT-15): open
+- Size: S. Wave: 2. Needs: AI-5, AUD-5 (made sounds); REN-13 optional.
+Hit flash, dust, sparks, smoke, explosion, pickup sparkle, each one prefab with its sound.
+Done when: a contact sheet of all effects is the reference image.
+
+### KIT-16 Interact prompts and world labels
+- Status (KIT-16): open
+- Size: S. Wave: 2. Needs: AI-5, UI-5 (binding tokens), INP-1.
+"Press the bound key to open" shown near what can be used, with the right key or button
+picture; highlight of the nearest usable thing. Done when: rebinding changes the prompt.
+
+### KIT-17 Day and night
+- Status (KIT-17): open
+- Size: S. Wave: 2. Needs: AI-5, REN-8.
+A clock in game state that drives sun, sky and light colour, with events at set hours.
+Done when: reference images at four hours; the clock survives a save.
+
+### KIT-18 Grid games: boards, turns and selection
+- Status (KIT-18): open
+- Size: M. Wave: 2. Needs: AI-5, INP-2.
+A board of cells with pieces, turn order, legal-move highlighting, select and move by
+pointer or pad, undo. Done when: a small two-side game plays a recorded match to a pinned
+end and undo returns each earlier hash.
+
+### KIT-19 Arcade car
+- Status (KIT-19): open
+- Size: S. Wave: 2. Needs: AI-5, PHY-3.
+One tuned car with drift, a chase camera and lap timing along a path. Done when: a
+recorded lap ends within a pinned time.
+
+## Starter templates
+
+### TPL-1 Twin-stick arena shooter
+- Status (TPL-1): open
+- Size: M. Wave: 2. Needs: AI-6, KIT-1, KIT-5, KIT-8, KIT-10, KIT-11.
+Waves of enemies in a generated arena; won by surviving the last wave.
+
+### TPL-2 Third-person adventure
+- Status (TPL-2): open
+- Tier: Opus. Size: M. Wave: 2. Needs: AI-6, KIT-2, KIT-4, KIT-9, ANI-2.
+A small 3D level with keys, doors and a goal; the proof walks it.
+
+### TPL-3 First-person explorer
+- Status (TPL-3): open
+- Size: M. Wave: 2. Needs: AI-6, KIT-9, KIT-16.
+Rooms to walk through, things to read and use, one puzzle chain.
+
+### TPL-4 Grid puzzle
+- Status (TPL-4): open
+- Size: S. Wave: 2. Needs: AI-6, KIT-18.
+Push blocks onto targets; a solver proves each generated level and gives its move count.
+
+### TPL-5 Tower defence
+- Status (TPL-5): open
+- Size: M. Wave: 2. Needs: AI-6, NAV-1, KIT-5, KIT-10.
+Enemies follow paths, towers are bought and placed; the proof is a stated placement.
+
+### TPL-6 Racing
+- Status (TPL-6): open
+- Size: M. Wave: 3. Needs: AI-6, PHY-3, WLD-2, KIT-19.
+A generated track from a path, laps, rivals that follow the racing line.
+
+### TPL-7 Endless runner
+- Status (TPL-7): open
+- Size: S. Wave: 2. Needs: AI-6, KIT-7.
+Seeded obstacles at rising speed; the proof reaches a stated distance.
+
+### TPL-8 Story game
+- Status (TPL-8): open
+- Size: S. Wave: 2. Needs: AI-6, KIT-12.
+Scenes, portraits and branching dialogue; the proof reaches every ending.
+
+### TPL-9 Card or board game
+- Status (TPL-9): open
+- Size: M. Wave: 2. Needs: AI-6, KIT-18, UI-8.
+A turn-based game with a hand, a board and a simple computer opponent.
+
+### TPL-10 Tile-map role-playing game
+- Status (TPL-10): open
+- Size: M. Wave: 2. Needs: AI-6, TWO-1, KIT-2, KIT-12, KIT-13.
+A top-down town and field on tile maps, talk, fetch and return.
+
+### TPL-11 Physics toy
+- Status (TPL-11): open
+- Size: S. Wave: 2. Needs: AI-6.
+Roll a ball through a generated course of ramps, hinges and springs to a goal.
+
+### TPL-12 VR room
+- Status (TPL-12): open
+- Size: M. Wave: 3. Needs: AI-6, XR-3.
+Grab, throw and press in one room; proven on the simulated headset, worn check listed for
+an owner session.
+
+**Later, not planned now.** Survival crafting, city builder, rhythm game, fighting game
+(waits for NET-2), battle arena with online play (waits for NET-3).
