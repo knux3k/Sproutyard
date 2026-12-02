@@ -348,3 +348,25 @@ fn sixty_four_loud_sounds_stay_under_full_scale_with_the_limiter() {
     assert!(f(&rep["left"]["rms"]) > 0.3, "still loud: {rep}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_reverb_send_adds_a_tail_and_renders_the_same_twice() {
+    let dry = json!([bus("master", ""), bus("sfx", "")]);
+    let mut wet_bus = bus("sfx", "");
+    wet_bus["reverb_send"] = json!(0.5);
+    let (mut a, dir) = mixer_project("dry", &[("builtin:beep", 0.5, Some("sfx"))], Some(dry));
+    let (mut b, dir_b) = mixer_project(
+        "wet",
+        &[("builtin:beep", 0.5, Some("sfx"))],
+        Some(json!([bus("master", ""), wet_bus])),
+    );
+    let d = render(&mut a, 60);
+    let w = render(&mut b, 60);
+    assert!(
+        f(&w["report"]["left"]["rms"]) > 1.05 * f(&d["report"]["left"]["rms"]),
+        "{d} {w}"
+    );
+    assert_eq!(render(&mut b, 60)["hash"], w["hash"]);
+    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(dir_b);
+}
