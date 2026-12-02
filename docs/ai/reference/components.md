@@ -1248,6 +1248,18 @@ Rust type: `marionette_core::ui::ScreenUiCutoff`.
 | `min_layer` | integer | yes |  |
 | `on` | boolean | yes |  |
 
+### `ScreenUiScale`
+
+Scales screen UI with the window (decision 0322). Without it, a node's offset and size are window pixels. With it, they are pixels of a reference screen of size `reference`: every screen node, clip and text size is multiplied by [`ScreenUiScale::factor`], and anchors measure from the edges of the scaled screen, so a layout made for one window size keeps its proportions at any size. Mouse clicks are mapped the same way. Nodes on world canvases are not affected, and headless runs ignore it, so it never changes what a tick computes.
+
+Rust type: `marionette_core::ui::ScreenUiScale`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `match_height` | number | yes | Used by `MatchWidthOrHeight`: 0 follows the width, 1 the height, in between blends. |
+| `mode` | "MatchWidthOrHeight" \| "Expand" \| "Shrink" | yes | How [`ScreenUiScale`] turns the window size into a scale factor (Unity's CanvasScaler "Scale With Screen Size" match modes). |
+| `reference` | object {x, y} | yes | The screen size, in pixels, the layout was made for. |
+
 ### `ShadowCascades`
 
 Splits the sun's shadow (`Shadows`) into `count` cascades (2 to 4) reaching `far` meters from the camera: near cascades are small and sharp, far ones large, so shadows stay crisp up close and still reach the horizon (decision 0090). Each cascade is a `Shadows.resolution` map; `Shadows.distance` is ignored while cascades are on. Perspective cameras only (an orthographic camera keeps one map).

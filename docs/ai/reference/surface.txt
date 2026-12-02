@@ -2102,6 +2102,10 @@ resource SceneChange: fields
 resource ScreenUiCutoff.min_layer: integer
 resource ScreenUiCutoff.on: boolean
 resource ScreenUiCutoff: fields
+resource ScreenUiScale.match_height: number
+resource ScreenUiScale.mode: "MatchWidthOrHeight" | "Expand" | "Shrink"
+resource ScreenUiScale.reference: object {x, y}
+resource ScreenUiScale: fields
 resource ShadowCascades.count: integer
 resource ShadowCascades.far: number
 resource ShadowCascades: fields
