@@ -1,0 +1,9 @@
+{
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 600,
+  "assertions": [
+    { "count": { "with": ["Tags"], "equals": 10 } },
+    { "count": { "with": ["Tags"], "where": [{ "path": "Position.y", "op": "gt", "value": 0 }], "equals": 0 } }
+  ]
+}

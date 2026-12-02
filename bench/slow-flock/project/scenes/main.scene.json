@@ -1,0 +1,1460 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Script": {
+          "path": "scripts/scatter.ts"
+        }
+      },
+      "id": 1,
+      "name": "setup"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 2,
+      "name": "drone-1"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 3,
+      "name": "drone-2"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 4,
+      "name": "drone-3"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 5,
+      "name": "drone-4"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 6,
+      "name": "drone-5"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 7,
+      "name": "drone-6"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 8,
+      "name": "drone-7"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 9,
+      "name": "drone-8"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 10,
+      "name": "drone-9"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 11,
+      "name": "drone-10"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 12,
+      "name": "drone-11"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 13,
+      "name": "drone-12"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 14,
+      "name": "drone-13"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 15,
+      "name": "drone-14"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 16,
+      "name": "drone-15"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 17,
+      "name": "drone-16"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 18,
+      "name": "drone-17"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 19,
+      "name": "drone-18"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 20,
+      "name": "drone-19"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 21,
+      "name": "drone-20"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 22,
+      "name": "drone-21"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 23,
+      "name": "drone-22"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 24,
+      "name": "drone-23"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 25,
+      "name": "drone-24"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 26,
+      "name": "drone-25"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 27,
+      "name": "drone-26"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 28,
+      "name": "drone-27"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 29,
+      "name": "drone-28"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 30,
+      "name": "drone-29"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 31,
+      "name": "drone-30"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 32,
+      "name": "drone-31"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 33,
+      "name": "drone-32"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 34,
+      "name": "drone-33"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 35,
+      "name": "drone-34"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 36,
+      "name": "drone-35"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 37,
+      "name": "drone-36"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 38,
+      "name": "drone-37"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 39,
+      "name": "drone-38"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 40,
+      "name": "drone-39"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 41,
+      "name": "drone-40"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 42,
+      "name": "drone-41"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 43,
+      "name": "drone-42"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 44,
+      "name": "drone-43"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 45,
+      "name": "drone-44"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 46,
+      "name": "drone-45"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 47,
+      "name": "drone-46"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 48,
+      "name": "drone-47"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 49,
+      "name": "drone-48"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 50,
+      "name": "drone-49"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 51,
+      "name": "drone-50"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 52,
+      "name": "drone-51"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 53,
+      "name": "drone-52"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 54,
+      "name": "drone-53"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 55,
+      "name": "drone-54"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 56,
+      "name": "drone-55"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 57,
+      "name": "drone-56"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 58,
+      "name": "drone-57"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 59,
+      "name": "drone-58"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 60,
+      "name": "drone-59"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/drone.ts"
+        },
+        "Tags": {
+          "tags": [
+            "drone"
+          ]
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 61,
+      "name": "drone-60"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "FixedStep": {
+      "dt": 0.016666668
+    }
+  },
+  "version": 1
+}

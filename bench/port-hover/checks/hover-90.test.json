@@ -1,0 +1,71 @@
+{
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 90,
+  "assertions": [
+    {
+      "field": {
+        "entity": 4,
+        "path": "Transform.translation.y",
+        "op": "gt",
+        "value": 1.0053
+      }
+    },
+    {
+      "field": {
+        "entity": 4,
+        "path": "Transform.translation.y",
+        "op": "lt",
+        "value": 1.0653
+      }
+    },
+    {
+      "field": {
+        "entity": 4,
+        "path": "Transform.rotation.y",
+        "op": "gt",
+        "value": -0.9539
+      }
+    },
+    {
+      "field": {
+        "entity": 4,
+        "path": "Transform.rotation.y",
+        "op": "lt",
+        "value": -0.8939
+      }
+    },
+    {
+      "field": {
+        "entity": 4,
+        "path": "Transform.rotation.w",
+        "op": "gt",
+        "value": 0.3527
+      }
+    },
+    {
+      "field": {
+        "entity": 4,
+        "path": "Transform.rotation.w",
+        "op": "lt",
+        "value": 0.4127
+      }
+    },
+    {
+      "field": {
+        "entity": 4,
+        "path": "Transform.translation.x",
+        "op": "eq",
+        "value": 2.0
+      }
+    },
+    {
+      "field": {
+        "entity": 4,
+        "path": "Transform.translation.z",
+        "op": "eq",
+        "value": -3.0
+      }
+    }
+  ]
+}

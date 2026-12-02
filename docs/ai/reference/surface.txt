@@ -102,6 +102,7 @@ cli run --seed?: value
 cli run --size?: value
 cli run --ticks?: value
 cli run --title?: value
+cli run --ui-scale?: value
 cli run --watch?: switch
 cli run <scene>: value
 cli run: command
@@ -116,6 +117,7 @@ cli screenshot --out: value
 cli screenshot --seed?: value
 cli screenshot --size?: value
 cli screenshot --ticks?: value
+cli screenshot --ui-scale?: value
 cli screenshot <scene>: value
 cli screenshot: command
 cli stability --enforce-timing?: switch
@@ -449,6 +451,9 @@ component UiOnCanvas.canvas: integer
 component UiOnCanvas: fields
 component UiRect.color: object {a, b, g, r}
 component UiRect: fields
+component UiRotate.degrees: number
+component UiRotate.pivot: object {x, y}
+component UiRotate: fields
 component UiText.color: object {a, b, g, r}
 component UiText.size: number
 component UiText.text: string
@@ -694,6 +699,10 @@ error script.module_state
 error script.no_update
 error script.read
 error script.syntax
+error script.type
+error script.unknown_component
+error script.unknown_engine_member
+error script.unknown_resource
 error starter.bad_answer
 error starter.bad_brief
 error starter.config_edited
@@ -707,6 +716,7 @@ error synth.bad_score
 error tilemap.map
 error tilemap.snapshot
 error tilemap.tileset
+error ui.too_many_sizes
 error ui3d.font
 error xr.no_headset
 error xr.no_runtime
@@ -722,6 +732,18 @@ op achievements_check out.achievements: array of string
 op achievements_check out.stat_driven: integer
 op achievements_check out.stats: array of string
 op achievements_check: read-only
+op agent_bench in.command?: array of string
+op agent_bench in.marionette?: string | null
+op agent_bench in.only?: array of string
+op agent_bench in.report?: string | null
+op agent_bench in.standin?: string | null
+op agent_bench in.tasks?: string | null
+op agent_bench out.agent: string
+op agent_bench out.passed: integer
+op agent_bench out.report: string | null
+op agent_bench out.tasks: array of TaskLine
+op agent_bench out.total: integer
+op agent_bench: mutating
 op anim_blend in.clip: string
 op anim_blend in.fade?: number | null
 op anim_blend in.id: integer
@@ -1377,6 +1399,7 @@ op observe_screenshot in.seed?: integer
 op observe_screenshot in.session?: string | null
 op observe_screenshot in.size?: string | null
 op observe_screenshot in.ticks?: integer
+op observe_screenshot in.ui_scale?: number | null
 op observe_screenshot out.gpu: string
 op observe_screenshot out.height: integer
 op observe_screenshot out.path: string
@@ -1935,6 +1958,17 @@ op scene_validate out.entities: integer
 op scene_validate out.scene: string
 op scene_validate out.warnings: array of any
 op scene_validate: read-only
+op script_check in.files?: array of string
+op script_check in.limit?: integer | null
+op script_check in.offset?: integer
+op script_check in.types?: boolean
+op script_check out.diagnostics: array of any
+op script_check out.files_checked: integer
+op script_check out.note: string
+op script_check out.ok: boolean
+op script_check out.total: integer
+op script_check out.types_checked: boolean
+op script_check: read-only
 op script_reload in.session: string
 op script_reload out.changed: array of string
 op script_reload out.ms: number
@@ -2126,6 +2160,24 @@ op tilemap_set in.y?: integer
 op tilemap_set out.changed: integer
 op tilemap_set out.target: string
 op tilemap_set: mutating
+op ui_layout in.id?: integer | null
+op ui_layout in.input?: string | null
+op ui_layout in.limit?: integer | null
+op ui_layout in.offset?: integer
+op ui_layout in.player_scale?: number | null
+op ui_layout in.scene?: string | null
+op ui_layout in.seed?: integer
+op ui_layout in.session?: string | null
+op ui_layout in.sizes?: array of string
+op ui_layout in.ticks?: integer
+op ui_layout out.next_offset: integer | null
+op ui_layout out.node_count: integer
+op ui_layout out.rows: array of NodeRow
+op ui_layout out.sizes: array of SizeOutput
+op ui_layout out.tick: integer
+op ui_layout out.warning_count: integer
+op ui_layout out.warnings: array of LayoutWarning
+op ui_layout: read-only
 resource ActionState.previous: object
 resource ActionState.values: object
 resource ActionState: fields

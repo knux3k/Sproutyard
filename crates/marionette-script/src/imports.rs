@@ -99,7 +99,7 @@ impl Project {
     }
 
     /// Resolves `spec` imported by module `importer`. Errors are (code, why).
-    fn resolve(&self, importer: &str, spec: &str) -> Result<String, (&'static str, String)> {
+    pub(crate) fn resolve(&self, importer: &str, spec: &str) -> Result<String, (&'static str, String)> {
         if spec.starts_with("./") || spec.starts_with("../") {
             let mut base = self.parts(importer).ok_or((
                 codes::IMPORT_OUTSIDE,
@@ -129,7 +129,12 @@ impl Project {
         }
     }
 
-    fn file(&self, name: &str) -> PathBuf {
+    /// The project-relative path of a module name, `/`-separated; `None` outside the project.
+    pub(crate) fn shown(&self, name: &str) -> Option<String> {
+        self.parts(name).map(|p| p.join("/"))
+    }
+
+    pub(crate) fn file(&self, name: &str) -> PathBuf {
         let mut p = self.root.clone();
         for part in self.parts(name).unwrap_or_default() {
             p.push(part);

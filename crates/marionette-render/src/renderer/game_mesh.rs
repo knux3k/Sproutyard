@@ -95,7 +95,7 @@ impl Renderer {
         let vbytes: &[u8] = bytemuck::cast_slice(&vertices);
         let ibytes: &[u8] = bytemuck::cast_slice(&mesh.indices);
 
-        let deform = crate::skinning::Deform::for_game_mesh(&self.device, mesh);
+        let deform = crate::skinning::Deform::for_game_mesh(&self.shared.device, mesh);
         // Same sizes as before: write in place, no new allocation (rigid meshes only; a
         // skinned one gets its skin buffer anew).
         if let Some(mut model) = previous.filter(|_| deform.is_none())
@@ -110,10 +110,12 @@ impl Renderer {
                 .zip(&lods)
                 .all(|((b, _), l)| b.size() == (l.len() * 4) as u64)
         {
-            self.queue.write_buffer(&part.vertices, 0, vbytes);
-            self.queue.write_buffer(&part.indices, 0, ibytes);
+            self.shared.queue.write_buffer(&part.vertices, 0, vbytes);
+            self.shared.queue.write_buffer(&part.indices, 0, ibytes);
             for ((buffer, _), list) in part.lods.iter().zip(&lods) {
-                self.queue.write_buffer(buffer, 0, bytemuck::cast_slice(list));
+                self.shared
+                    .queue
+                    .write_buffer(buffer, 0, bytemuck::cast_slice(list));
             }
             part.bounds = bounds;
             part.colors = colors;
@@ -121,11 +123,13 @@ impl Renderer {
         }
 
         let buffer = |label, contents: &[u8], usage: wgpu::BufferUsages| {
-            self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some(label),
-                contents,
-                usage: usage | wgpu::BufferUsages::COPY_DST,
-            })
+            self.shared
+                .device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some(label),
+                    contents,
+                    usage: usage | wgpu::BufferUsages::COPY_DST,
+                })
         };
         let part = GpuPart {
             vertices: buffer("game mesh vertices", vbytes, wgpu::BufferUsages::VERTEX),

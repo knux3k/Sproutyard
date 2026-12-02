@@ -1,0 +1,101 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/player.ts"
+        }
+      },
+      "id": 2,
+      "name": "player"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/enemy.ts"
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 3,
+      "name": "enemy-1"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/enemy.ts"
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 4,
+      "name": "enemy-2"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/enemy.ts"
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 5,
+      "name": "enemy-3"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/enemy.ts"
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 6,
+      "name": "enemy-4"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "FixedStep": {
+      "dt": 0.016666668
+    }
+  },
+  "version": 1
+}

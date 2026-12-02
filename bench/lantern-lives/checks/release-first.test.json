@@ -1,0 +1,8 @@
+{
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 200,
+  "assertions": [
+    { "event": { "kind": "ghost_released", "at_least": 1, "at_most": 1 } }
+  ]
+}
