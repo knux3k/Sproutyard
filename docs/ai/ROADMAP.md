@@ -68,14 +68,16 @@ Many threads work at once. These rules keep their pull requests from meeting in 
 
 | File | Rule |
 | --- | --- |
-| STATE.md, SESSION-LOG.md, DECISIONS.md, STATUS.md, the gap table in PROOF-SCENES.md | A package does not edit them. Its record is under its own package (step 7); the plan refresh folds results in. |
+| STATE.md, SESSION-LOG.md, DECISIONS.md, STATUS.md, FOCUSES.md, the gap table in PROOF-SCENES.md | A package does not edit them. Its record is under its own package (step 7); the plan refresh folds results in. |
 | UNVERIFIED.md, the files under `docs/ai/proofs/`, `roadmap/owner.md` | The same, with one exception: add or change a line there where your own package tells you to (it narrows a named line, records a measurement table, or lists commands for the owner). |
 | Your area page | Only under your own package: the status, proof and unchecked lines, and an "Open question". |
 | `crates/marionette-agent/src/lib.rs` | Put operations in an existing file's list when the group exists. A new file adds one `pub mod` line in alphabetical place and one line in `builtin_ops` beside its group, never at the end. |
-| `crates/marionette-agent/src/engine.rs` | One line per new module in `EngineBuilder::standard`, behind its cargo feature. |
+| `crates/marionette-agent/src/engine.rs` | One line per new module in `EngineBuilder::standard`, behind its cargo feature, beside the module it builds on. |
 | `Cargo.toml` files | Lists are one entry per line: add yours in alphabetical place. |
+| The crate map in ARCHITECTURE.md | A new crate's row goes directly below the crate it builds on, not at the end. |
 | The stability suite file | Insert a mode after the mode of the most related scene, never as the last element. |
-| `docs/ai/reference/` | Generated. Never merge by hand: merge main, run the docs command, commit. |
+| `Cargo.lock`, `docs/ai/reference/` | Generated. Never merge by hand: on a conflict take main's copy, finish the merge, then run `cargo build` or the docs command and commit. |
+| Files many packages extend (test files, the script prelude and typings) | Add beside related entries, never at the end of the file. |
 | Skills | The description budget is full. Add to a skill's body within its limit, or a page once AI-8 has landed. Where a package says "a skill", read it this way. |
 | Hot code files (the renderer, the window loop, `crates/marionette-core/src/sim.rs`) | Put new code in a new file and add one call. The lanes in [roadmap/queue.md](roadmap/queue.md) keep one thread at a time in each. |
 

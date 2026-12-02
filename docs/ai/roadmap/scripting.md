@@ -138,7 +138,7 @@ needs to see which script is slow and exactly where one failed.
 **Done when.**
 - Allocations per tick in the proof games fall by at least half against step 1, or the
   decision says what blocks it; every pinned hash is unchanged.
-- An allocation budget joins `script_budgets`; the FOCUSES.md row carries the new numbers.
+- An allocation budget joins `script_budgets`; the `Proof` line carries the new numbers.
 - A test pins an error's file, line and column for a script and for an imported helper.
 - The skill `marionette-find-slowdown` names the new `observe_stats` option.
 
