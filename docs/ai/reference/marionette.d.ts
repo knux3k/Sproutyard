@@ -1218,6 +1218,19 @@ type ScreenUiCutoff = {
   on: boolean;
 };
 
+/** Scales screen UI with the window (decision 0322). Without it, a node's offset and size are window pixels. With it, they are pixels of a reference screen of size `reference`: every screen node, clip and text size is multiplied by [`ScreenUiScale::factor`], and anchors measure from the edges of the scaled screen, so a layout made for one window size keeps its proportions at any size. Mouse clicks are mapped the same way. Nodes on world canvases are not affected, and headless runs ignore it, so it never changes what a tick computes. */
+type ScreenUiScale = {
+  /** Used by `MatchWidthOrHeight`: 0 follows the width, 1 the height, in between blends. */
+  match_height: number;
+  /** How [`ScreenUiScale`] turns the window size into a scale factor (Unity's CanvasScaler "Scale With Screen Size" match modes). */
+  mode: "MatchWidthOrHeight" | "Expand" | "Shrink";
+  /** The screen size, in pixels, the layout was made for. */
+  reference: {
+    x: number;
+    y: number;
+  };
+};
+
 /** Runs a TypeScript file every tick. `path` is relative to the scene file. The module must export `function update(self: Entity): void` (see the generated `marionette.d.ts`). */
 type Script = {
   path: string;
@@ -1773,6 +1786,7 @@ interface Resources {
   SaveFormat: SaveFormat;
   SceneChange: SceneChange;
   ScreenUiCutoff: ScreenUiCutoff;
+  ScreenUiScale: ScreenUiScale;
   ShadowCascades: ShadowCascades;
   Shadows: Shadows;
   SkyLight: SkyLight;
