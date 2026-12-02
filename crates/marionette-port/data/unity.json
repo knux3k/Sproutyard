@@ -1093,9 +1093,9 @@
     },
     {
       "pattern": "SceneManager.LoadScene",
-      "marionette": "SceneChange resource",
-      "status": "rewrite",
-      "note": "A game module (or the `resource_set` operation) sets `SceneChange { path }`; the scene is replaced after the tick. A script cannot write a resource yet: SCR-1 adds `engine.setResource`."
+      "marionette": "engine.setResource",
+      "status": "script",
+      "note": "`engine.setResource(\"SceneChange\", { path })`; the scene is replaced after the tick."
     },
     {
       "pattern": "StartCoroutine",
@@ -1229,15 +1229,15 @@
     },
     {
       "pattern": "Physics.OverlapSphere",
-      "marionette": "",
-      "status": "gap",
-      "note": "The `observe_overlap` operation does this, a script cannot yet: SCR-1 adds `engine.overlap`. Until then use a sensor Collider and onTriggerEnter/Exit."
+      "marionette": "engine.overlap",
+      "status": "script",
+      "note": "`engine.overlap(shape, at, options)`: solid entities in id order. A sensor Collider with onTriggerEnter/Exit also works."
     },
     {
       "pattern": "Physics.SphereCast",
-      "marionette": "",
-      "status": "gap",
-      "note": "The `observe_shape_cast` operation does this, a script cannot yet: SCR-1 adds `engine.shapeCast`."
+      "marionette": "engine.shapeCast",
+      "status": "script",
+      "note": "`engine.shapeCast(shape, from, direction, max, options)`."
     },
     {
       "pattern": "Physics.gravity",
@@ -1396,7 +1396,7 @@
       "pattern": "PlayerPrefs",
       "marionette": "SaveFormat resource, save_write, save_load, ScriptState",
       "status": "rewrite",
-      "note": "Game values kept in `self.state` are saved and loaded with the world by the save operations (slots, autosave, migrations). A script cannot trigger a save itself yet: SCR-1."
+      "note": "Game values kept in `self.state` are saved and loaded with the world by the save operations (slots, autosave, migrations). A script cannot trigger a save itself yet."
     },
     {
       "pattern": "Resources.Load",
@@ -1412,9 +1412,9 @@
     },
     {
       "pattern": "Application.Quit",
-      "marionette": "WindowControl",
-      "status": "rewrite",
-      "note": "Set `WindowControl.close` from a game module. A script cannot write a resource yet: SCR-1."
+      "marionette": "engine.setResource",
+      "status": "script",
+      "note": "`engine.setResource(\"WindowControl\", { close: true, lock_cursor: false })`."
     },
     {
       "pattern": "Thread",
@@ -1617,9 +1617,9 @@
     },
     {
       "pattern": "Cursor.lockState",
-      "marionette": "WindowControl",
-      "status": "rewrite",
-      "note": "Set `WindowControl.lock_cursor` from a game module. A script cannot write a resource yet: SCR-1."
+      "marionette": "engine.setResource",
+      "status": "script",
+      "note": "`engine.setResource(\"WindowControl\", { close: false, lock_cursor: true })`."
     },
     {
       "pattern": "Camera.main",

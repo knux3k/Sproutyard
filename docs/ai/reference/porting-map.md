@@ -152,7 +152,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Animator.SetBool` |  | gap | Parameters and transitions (an animation graph): ANI-2. Until then call `entity.playClip` from the script state machine. |
 | `Animator.SetFloat` | `self.setBlend` | rewrite | Steer a blend space with `entity.setBlend(space, x, y)`; define it with `anim_space`. A plain float parameter: ANI-2. |
 | `Animator.SetTrigger` |  | gap | Parameters and transitions (an animation graph): ANI-2. Until then call `entity.playClip` from the script state machine. |
-| `Application.Quit` | `WindowControl` | rewrite | Set `WindowControl.close` from a game module. A script cannot write a resource yet: SCR-1. |
+| `Application.Quit` | `engine.setResource` | script | `engine.setResource("WindowControl", { close: true, lock_cursor: false })`. |
 | `AudioSource.Play` | `AudioSource with trigger OnAction / OnCollision / OnJump` | rewrite | Sounds are triggered by data; playing any sound from script is a gap. |
 | `AudioSource.PlayClipAtPoint` |  | gap | One-shot sounds from scripts: AUD-3. |
 | `BroadcastMessage` | `engine.emit(kind, detail)` | rewrite |  |
@@ -162,7 +162,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `CharacterController.Move` | `CharacterController driven by actions, or by a CharacterInput component a script sets` | rewrite | Set CharacterInput.move_x/move_forward/jump each tick; turn by setting Transform.rotation. |
 | `Color` | `{ r, g, b, a }` | script | Linear color. |
 | `CompareTag` | `other.has("<MarkerComponent>") or a name check` | rewrite | Tags: CORE-3 adds `entity.hasTag`. Until then a marker component or a name check. |
-| `Cursor.lockState` | `WindowControl` | rewrite | Set `WindowControl.lock_cursor` from a game module. A script cannot write a resource yet: SCR-1. |
+| `Cursor.lockState` | `engine.setResource` | script | `engine.setResource("WindowControl", { close: false, lock_cursor: true })`. |
 | `DateTime.Now` | `engine.tick` | hazard | Wall clock breaks determinism and replays. |
 | `DateTime.UtcNow` | `engine.tick` | hazard | Wall clock breaks determinism and replays. |
 | `Debug.DrawLine` |  | gap | Debug shapes in a running game: TLS-2. |
@@ -243,13 +243,13 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `NativeSlice` | `&[T] / &mut [T]` | rewrite |  |
 | `NavMeshAgent.SetDestination` | `NavAgent` | rewrite | Set `NavAgent.goal` (a new route is planned). Round worlds today; flat worlds: NAV-1. |
 | `NoAlias` |  | ready | Not needed: Rust release builds are optimized ahead of time; read-only is `&[T]`, written is `&mut [T]`. |
-| `Physics.OverlapSphere` |  | gap | The `observe_overlap` operation does this, a script cannot yet: SCR-1 adds `engine.overlap`. Until then use a sensor Collider and onTriggerEnter/Exit. |
+| `Physics.OverlapSphere` | `engine.overlap` | script | `engine.overlap(shape, at, options)`: solid entities in id order. A sensor Collider with onTriggerEnter/Exit also works. |
 | `Physics.Raycast` | `engine.raycast(origin, direction, maxDistance, exclude)` | script | Returns the first hit or null; sensors are skipped. |
-| `Physics.SphereCast` |  | gap | The `observe_shape_cast` operation does this, a script cannot yet: SCR-1 adds `engine.shapeCast`. |
+| `Physics.SphereCast` | `engine.shapeCast` | script | `engine.shapeCast(shape, from, direction, max, options)`. |
 | `Physics.gravity` | `RigidBody.gravity_scale / CharacterController.gravity` | ready |  |
 | `Physics2D.Raycast` | `engine.raycast(origin, direction, maxDistance, exclude)` | script | In 2D the z of origin and direction is ignored. |
 | `PlayOneShot` | `AudioSource trigger` | rewrite |  |
-| `PlayerPrefs` | `SaveFormat resource, save_write, save_load, ScriptState` | rewrite | Game values kept in `self.state` are saved and loaded with the world by the save operations (slots, autosave, migrations). A script cannot trigger a save itself yet: SCR-1. |
+| `PlayerPrefs` | `SaveFormat resource, save_write, save_load, ScriptState` | rewrite | Game values kept in `self.state` are saved and loaded with the world by the save operations (slots, autosave, migrations). A script cannot trigger a save itself yet. |
 | `Quaternion` | `{ x, y, z, w }` | script | Convert with port_convert (x, y flip sign). |
 | `Quaternion.Euler` | `a precomputed quaternion constant` | hazard | Needs sin/cos at run time; precompute. |
 | `Quaternion.LookRotation` | `LookAt component` | rewrite |  |
@@ -265,7 +265,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `RequireComponent` | `add the component to the entity in the scene` | ready |  |
 | `Resources.Load` | `reference the asset path in a component` | rewrite | Assets are named by path in scene data and loaded at scene load. |
 | `Rigidbody.AddForce` | `ExternalForce, ExternalImpulse` | rewrite | Set `ExternalForce` (a force held while the component is there) or `ExternalImpulse` (one push, Unity `ForceMode.Impulse`) with `self.set(...)`. Dynamic bodies only. |
-| `SceneManager.LoadScene` | `SceneChange resource` | rewrite | A game module (or the `resource_set` operation) sets `SceneChange { path }`; the scene is replaced after the tick. A script cannot write a resource yet: SCR-1 adds `engine.setResource`. |
+| `SceneManager.LoadScene` | `engine.setResource` | script | `engine.setResource("SceneChange", { path })`; the scene is replaced after the tick. |
 | `Screen.height` |  | gap | Screen size is not exposed to scripts yet: INP-2. `UiNode` anchors place UI without it. |
 | `Screen.width` |  | gap | Screen size is not exposed to scripts yet: INP-2. `UiNode` anchors place UI without it. |
 | `SendMessage` | `engine.send(entity, kind, detail) and an onMessage hook` | rewrite | Delivered on the receiver's next turn, not synchronously. |
@@ -625,7 +625,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `K2_SetTimer` | `engine.after(seconds, "FunctionName") or engine.every when looping` | script | Blueprint Set Timer by Function Name; the name is an exported function of the script. |
 | `K2_SetTimerDelegate` | `engine.after(seconds, fn) or engine.every(seconds, fn)` | script |  |
 | `LaunchCharacter` | `CharacterState` | rewrite | Set `CharacterState.vertical_velocity` for a launch up; horizontal launches: PHY-1. |
-| `LineTraceMultiByChannel` |  | gap | Every hit along a ray: SCR-1 adds `engine.raycastAll`. |
+| `LineTraceMultiByChannel` | `engine.raycastAll` | script | `engine.raycastAll(origin, direction, max, options)`, nearest first. |
 | `LineTraceSingleByChannel` | `engine.raycast` | script | `engine.raycast(origin, direction, maxDistance, exclude)` returns the first solid hit or null. |
 | `LoadObject` | `reference the asset path in a component` | rewrite |  |
 | `MoveToActor` | `NavAgent` | rewrite | Set `NavAgent.goal` to the target position, or use `Follow`. Flat worlds: NAV-1. |
@@ -638,7 +638,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `OnComponentBeginOverlap.AddDynamic` | `export function onTriggerEnter(self, other)` | script | Delegates become exported hooks; the overlapping collider needs sensor: true. |
 | `OnComponentEndOverlap.AddDynamic` | `export function onTriggerExit(self, other)` | script |  |
 | `OnComponentHit.AddDynamic` | `export function onCollisionEnter(self, other)` | script |  |
-| `OverlapMultiByChannel` |  | gap | Shape overlaps from scripts: SCR-1 adds `engine.overlap` (the `observe_overlap` operation does it today). Until then use a sensor Collider and onTriggerEnter/Exit. |
+| `OverlapMultiByChannel` | `engine.overlap` | script | `engine.overlap(shape, at, options)`. |
 | `ParallelFor` |  | hazard | Simulation is single-threaded; run the loop in order. |
 | `PlayAnimMontage` | `self.playClip, self.playOverlay` | rewrite | A montage is `entity.playClip`, or `entity.playOverlay` limited to some bones. |
 | `PlayAnimation` | `self.playClip` | rewrite | `entity.playClip(clip, { fade, speed, looping })`. |
@@ -673,7 +673,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Super.EndPlay` |  | ready | Not needed. |
 | `Super.SetupPlayerInputComponent` |  | ready | Not needed. |
 | `Super.Tick` |  | ready | Not needed: drop Super calls. |
-| `SweepSingleByChannel` |  | gap | Shape sweeps from scripts: SCR-1 adds `engine.shapeCast` (the `observe_shape_cast` operation does it today). |
+| `SweepSingleByChannel` | `engine.shapeCast` | script | `engine.shapeCast(shape, from, direction, max, options)`. |
 | `TActorIterator` | `engine.query("<Component>")` | script |  |
 | `TArray` | `array` | script |  |
 | `TMap` | `Map (iterate in insertion order) or a sorted array` | rewrite | TMap iteration order is not stable across runs; never let order affect game state. |
@@ -690,11 +690,11 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `UGameplayStatics.GetPlayerController` |  | rewrite | No controllers; input actions are global. |
 | `UGameplayStatics.GetPlayerPawn` | `engine.find("player")` | script |  |
 | `UGameplayStatics.GetTimeSeconds` | `engine.tick * engine.dt` | script |  |
-| `UGameplayStatics.LoadGameFromSlot` | `save_load, SaveFormat` | rewrite | The save operations load a slot and migrate old saves. A script cannot trigger one yet: SCR-1. |
-| `UGameplayStatics.OpenLevel` | `SceneChange resource` | rewrite | Set `SceneChange { path }` from a game module or the `resource_set` operation. A script cannot write a resource yet: SCR-1. |
+| `UGameplayStatics.LoadGameFromSlot` | `save_load, SaveFormat` | rewrite | The save operations load a slot and migrate old saves. A script cannot trigger one yet. |
+| `UGameplayStatics.OpenLevel` | `engine.setResource` | script | `engine.setResource("SceneChange", { path })`; the scene is replaced after the tick. |
 | `UGameplayStatics.PlaySound2D` | `AudioSource trigger` | rewrite | Sounds are triggered by data; any sound from a script: AUD-3. |
 | `UGameplayStatics.PlaySoundAtLocation` | `AudioSource trigger` | rewrite | Sounds are triggered by data; any sound from a script: AUD-3. |
-| `UGameplayStatics.SaveGameToSlot` | `save_write, SaveFormat` | rewrite | The save operations write the whole world to a slot (crash-safe, with a backup); game values live in `self.state`. A script cannot trigger one yet: SCR-1. |
+| `UGameplayStatics.SaveGameToSlot` | `save_write, SaveFormat` | rewrite | The save operations write the whole world to a slot (crash-safe, with a backup); game values live in `self.state`. A script cannot trigger one yet. |
 | `UGameplayStatics.SetGlobalTimeDilation` |  | gap | No time scale yet: CORE-1. |
 | `UGameplayStatics.SpawnEmitterAtLocation` | `engine.spawn({ ParticleEmitter, Transform }), engine.destroy` | rewrite | Spawn an entity with a `ParticleEmitter` and remove it after the lifetime with `engine.destroy(e, seconds)`. |
 | `UInputAction` | `an action name` | ready |  |
