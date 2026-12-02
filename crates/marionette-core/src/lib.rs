@@ -8,7 +8,10 @@
 #![deny(clippy::clone_on_ref_ptr)]
 
 pub mod actions;
+pub mod active;
 pub mod builtin;
+pub mod compat;
+pub mod copy;
 pub mod error;
 pub mod hierarchy;
 pub mod image;
@@ -17,7 +20,9 @@ pub mod json_span;
 pub mod mesh;
 pub mod module;
 pub mod person_only;
+pub mod prefab;
 pub mod registry;
+pub mod reload;
 pub mod rng;
 pub mod scene;
 pub mod scene_index;
@@ -26,6 +31,7 @@ pub mod shader;
 pub mod shots;
 pub mod sim;
 pub mod spatial;
+pub mod state_diff;
 pub mod ui;
 pub mod vmath;
 

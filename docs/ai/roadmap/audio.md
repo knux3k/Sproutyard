@@ -1,0 +1,204 @@
+# Roadmap: audio (AUD)
+
+Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
+your package only. Decision numbers for this area: 0495 to 0509 (spare: 0505 to 0509).
+
+## Area rules
+
+- What the game decides about sound is simulation state (which sound, when, how loud, which
+  bus): components, resources and `EventLog` entries, deterministic and hashed. What a
+  machine does with it (the device, voices, a player's volume sliders) is presentation and
+  stays in the player (`crates/marionette-audio/src/player.rs`).
+- Every audio feature must be checkable without ears: as numbers from `audio_mix`, from
+  `synth_render`, or from the offline mixdown in AUD-1. "It sounds right" is an owner
+  check listed in [owner.md](owner.md), never the only proof.
+- The audio thread never allocates or blocks (the test
+  `crates/marionette-synth/tests/realtime.rs` shows the pattern). Sample banks and queues are
+  bounded (`crates/marionette-audio/src/bank.rs`).
+- New data on a sound is a new optional component beside `AudioSource`, `SoundSpatial` or
+  `Music`; do not add fields to those.
+- Playing sound on a user's machine needs the owner (RULES.md rule 3); tests never open a
+  device.
+
+## AUD-1 Offline mixdown: hear a scene as numbers
+
+- Status (AUD-1): done 2026-12-02, PR 124, level usable
+- Proof (AUD-1): `cargo test -p marionette-cli --test mixdown`: blend-and-sound renders to
+  hash `d885e8c7b233c2d2` (600 ticks, seed 1, 48 kHz), left/right energy, no click at the
+  loop point, session rendered ahead unchanged, scenario `audio` assertions. Linux x86_64.
+- Unchecked (AUD-1): the same hash on Windows is first checked by the main CI run after
+  merge. The device path (a track per voice, decision 0495) has not played on a device.
+- Tier: Opus. Size: M. Wave: 0.
+- Needs: none. Unlocks: every other audio package's proof, A11Y-1.
+- Decisions: 0495.
+- Touches: `crates/marionette-audio/src/player.rs`, `crates/marionette-agent/src/audio.rs`.
+
+**Why.** Nobody has listened to the engine's game audio, and an agent never can. Today a
+test can check `hear` numbers and music levels, but not what the mixed output contains. Every
+later audio feature (buses, reverb, ducking) needs a proof an agent can read.
+
+**Today.** `audio_mix` reports per-source gain, pan and low-pass as numbers. `synth_render`
+renders a synth score offline and reports level, clipping, clicks, pitch and timing. The
+whole mix only exists on a real device (`marionette audio-check`).
+
+**Build.**
+1. Operation `audio_render`: run a scene or session for `ticks`, drive the same player code
+   through a backend that renders to memory instead of a device, and return a WAV path plus
+   numbers: peak and RMS per channel, RMS in a few frequency bands, clipping count, clicks,
+   and a list of onsets (time and level). Reuse the analysis in
+   `crates/marionette-synth/src/analyze.rs`.
+2. Same input, same bytes: the render is a pure function of the scene, seed, ticks and
+   input, so its hash can be pinned in a test.
+3. Scenario tests may assert on these numbers (for example, "an onset within 2 ticks of
+   tick 120").
+
+**Done when.** The example scene `examples/blend-and-sound.scene.json` renders to a pinned
+hash on Linux and Windows CI; a left-side source shows more energy in the left channel; a
+looping sound shows no click at its loop point; the skill `marionette-synth-audio` (or a new
+audio skill within the size limits) explains the operation; UNVERIFIED.md keeps "never
+listened to" until the owner session.
+
+## AUD-2 Mixer: buses, filters, ducking, pause
+
+- Status (AUD-2): done 2026-12-02, PR 141, level usable, pause pending
+- Proof (AUD-2): `cargo test -p marionette-cli --test mixdown`: a muted bus is silent; a
+  1 kHz low-pass on master cuts the band above 6 kHz by over 20 dB; speech on `voice` lowers
+  `music` by 6 dB (ratio 0.501 within 0.02) after a 0.2 s attack; 64 loud sounds stay under
+  0.99 with no clipped sample; a reverb send adds energy; AUD-1's pinned hash unchanged.
+  Linux x86_64.
+- Unchecked (AUD-2): pause with the game waits for CORE-1 (`TimeControl`).
+  `Player::set_bus_volume` has no test through operations; nothing has played on a device.
+- Tier: Opus. Size: M. Wave: 0.
+- Needs: AUD-1 (for proof). Unlocks: SHP-1 volume settings, AUD-4, CORE-1 pause of sound.
+- Decisions: 0496, 0497.
+- Touches: `crates/marionette-audio/src/lib.rs`, `crates/marionette-audio/src/player.rs`,
+  `crates/marionette-agent/src/audio.rs`.
+
+**Why.** Every shipped game has separate music, effects and voice volumes, lowers music
+under speech, and muffles everything under water or in a menu. None of that can be said
+today.
+
+**Today.** Every voice plays on the main track. One sub-track with a low-pass exists per
+voice for rear muffling only. `AudioListener.volume` and `Music.volume` are the only gains.
+
+**Build.**
+1. Resource `AudioMix { buses }`: each bus has a name, a parent, volume, mute, low-pass and
+   high-pass hertz, a reverb send, `pause_with_game`, and an optional duck rule (lower this
+   bus by some decibels while another bus has active voices, with attack and release
+   times). Absent resource: one `master` bus, today's behaviour.
+2. New optional component `SoundBus { bus }` on an entity with `AudioSource` or `Music`.
+3. The player maps buses to tracks, applies changes with short glides, and pauses and
+   resumes `pause_with_game` buses with `TimeControl.paused` (CORE-1) when that exists.
+4. A limiter on `master` so stacked sounds do not clip.
+5. A per-user volume per bus multiplies in the player only (SHP-1 supplies the values); the
+   simulation never sees it.
+6. `audio_mix` reports bus gains and the duck amount; `audio_render` proves the result.
+
+**Done when.** Mixdown tests: muting a bus removes its energy; a low-pass on `master` cuts
+the high band by a stated amount; speech on `voice` lowers `music` by the set decibels within
+the attack time; 64 loud sounds stay under full scale. Old scenes render the same bytes as
+before. Reference docs regenerated; skill text.
+
+## AUD-3 One-shot sounds, variations and voice limits
+
+- Status (AUD-3): open
+- Tier: Sonnet. Size: M. Wave: 0.
+- Needs: AUD-2 merged (same files), SCR-1 merged (script files).
+- Decisions: 0498.
+- Touches: the audio crate, script prelude and typings, `crates/marionette-agent/src/audio.rs`.
+
+**Why.** A sound today needs an entity with an `AudioSource` and one of four triggers. A
+script cannot simply play "hit" at a point; the porting table lists `PlayClipAtPoint` as a
+gap.
+
+**Build.**
+1. `engine.playSound(sound, options)` (position or entity to follow, volume, pitch, bus) and
+   `engine.stopSound(entity, fade)`. A call writes an `EventLog` entry the player acts on,
+   like the existing triggers; a Rust function does the same.
+2. Triggers `OnDestroy` and `OnEvent { kind }` in a new optional component, so most sounds
+   need no script.
+3. New optional component `SoundVariants { sounds, pitch_range, volume_range }`: the
+   simulation RNG picks at trigger time, so replays sound the same.
+4. Voice limits in the player: a cap per sound and in total, oldest and quietest stolen
+   first; `audio_mix` reports stolen counts.
+
+**Done when.** Script tests for each call; a mixdown shows 100 one-shots in one tick stay
+under the voice cap without clipping; two runs with one seed pick the same variants;
+typings, reference docs and the script skill updated.
+
+## AUD-4 Space: reverb zones and occlusion
+
+- Status (AUD-4): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: AUD-2.
+- Decisions: 0499, 0500.
+- Touches: the audio crate; reads physics through the query hooks in core.
+
+**Build.** `ReverbZone` volumes (size, decay, wet level) blended by listener position into
+the reverb bus; new optional component `SoundOcclusion` on a spatial source: a ray from
+listener to source against colliders adds attenuation and a low-pass, with a cap on rays
+per tick and results in `audio_mix`.
+
+**Done when.** A mixdown in a "hall" zone has a measurably longer tail than outside it; a
+wall between listener and source lowers the high band by a stated amount; costs are
+budgeted for 64 occluded sources.
+
+## AUD-5 Sound effects without assets
+
+- Status (AUD-5): open
+- Tier: Sonnet. Size: M. Wave: 1.
+- Needs: none.
+- Decisions: 0501.
+- Touches: `crates/marionette-synth/src/` (presets), `crates/marionette-agent/src/synth.rs`,
+  `crates/marionette-starter/src/template.rs`.
+
+**Why.** A made game is silent unless someone finds or buys sounds. The engine already has a
+synth; common game sounds can be recipes.
+
+**Build.** Operation `sfx_make`: named recipes (coin, jump, land, hit, hurt, explosion,
+laser, click, hover, power-up, door, footstep, error, win, lose) with a seed and a few
+knobs, written as WAV files with provenance into the project. The game starter uses them by
+default.
+
+**Done when.** Every recipe renders within a stated length and level with no clipping
+(`synth_render` numbers in a test); two seeds differ and one seed repeats; both starter
+templates make games with sounds for their main events; the skill `marionette-synth-audio`
+lists the recipes.
+
+## AUD-6 More formats and a loudness check
+
+- Status (AUD-6): open
+- Tier: Sonnet. Size: S. Wave: 2.
+- Needs: TLS-13 if a new dependency's licence is in doubt.
+- Decisions: 0502.
+- Touches: the audio crate's manifest and loader, an agent operation.
+
+**Today.** WAV and OGG only (kira features in the audio crate's manifest); no OGG file has
+ever been decoded in a test (UNVERIFIED.md).
+
+**Build.** A small CC0 OGG test file with its source recorded, decoded and streamed in a
+test; MP3 and FLAC decoding; operation `audio_check` for a file or folder: peak, loudness,
+silence at the ends, a click at the loop point, sample rate, and a suggested gain. A device
+buffer size option in the player.
+
+**Done when.** Tests decode each format to pinned sample counts; `audio_check` flags a
+clipped file and a bad loop in fixtures; the UNVERIFIED lines for OGG are removed.
+
+## AUD-7 Music flow
+
+- Status (AUD-7): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: AUD-2, CORE-5.
+- Decisions: 0503, 0504.
+- Touches: `crates/marionette-audio/src/music.rs`, `crates/marionette-audio/src/player.rs`.
+
+**Build.** Music that continues across a `SceneChange` when the next scene names the same
+stems; new optional component `MusicCues { bpm, beats_per_bar, sections }` so changes of
+section or intensity land on a bar; stingers; cross-fade between two `Music` entities.
+
+**Done when.** A mixdown across a scene change shows no gap or restart; a section change
+requested mid-bar starts within one tick of the next bar line; `audio_music` steers
+sections.
+
+**Later.** Spoken lines with captions (A11Y-1 supplies captions), mouth shapes, voice chat,
+and head-related (binaural) rendering for headsets.

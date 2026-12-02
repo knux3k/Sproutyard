@@ -1,6 +1,6 @@
 ---
 name: engine-add-skill
-description: Add or update an agent skill that ships with the engine. Use when an engine feature, operation group or workflow lands, a skill is out of date or fails its test, or when deciding whether knowledge belongs in a skill or in docs/ai.
+description: Add or update an agent skill or skill page that ships with the engine. Use when an engine feature or workflow lands, a skill is out of date or fails its test, or when deciding whether knowledge belongs in a skill or in docs/ai.
 ---
 
 # Add or update a skill (engine work)
@@ -25,6 +25,14 @@ permanent cost and bodies are free until used (decision 0160).
   path in the engine repository (it would not exist there).
 - `engine-*`: for work on the engine itself. May name repository paths and doc sections.
 
+## A new feature adds a page or a line, not a description
+
+All descriptions together are capped (below), so a new feature normally goes into a skill
+that exists. Put the core loop in its `SKILL.md` and anything longer in a page: a file
+beside `SKILL.md` (`steam.md`). `SKILL.md` names each page in backticks with one line on
+when to read it; an agent reads it with `skills_get` and `page`. A new skill is for a task
+no existing description would match.
+
 ## Steps
 
 1. Create `.claude/skills/<name>/SKILL.md`. Front matter: `name` (the folder name) and a
@@ -33,7 +41,8 @@ permanent cost and bodies are free until used (decision 0160).
 2. Body: the shortest path through the task, the traps, and the checks that prove it worked.
    Imperative steps, real commands. Point at reference instead of repeating it.
 3. Register it in `crates/marionette-agent/src/skills.rs` (one line; name the cargo feature
-   it needs, if any).
+   it needs, if any, and its pages: `skill!("name", None, ["page.md"])`). A page has no
+   front matter and is installed with its skill.
 4. Add it to the index in `AGENTS.md`.
 5. `cargo test -p marionette-cli --test skills`. It checks every operation, CLI command and
    flag, component type, repository path and quoted doc heading the skill names, the size
@@ -41,8 +50,9 @@ permanent cost and bodies are free until used (decision 0160).
 
 ## Limits (tested)
 
-Description at most 400 characters; body at most 4,000 bytes; all descriptions together at
-most 6,000 bytes. A skill that needs more is two skills.
+Description at most 400 characters; body at most 4,000 bytes; each page at most 4,000 bytes
+and named in its `SKILL.md`; all descriptions together at most 6,000 bytes. A skill that
+needs more has pages; a task that no description matches is a new skill.
 
 ## Writing rules
 

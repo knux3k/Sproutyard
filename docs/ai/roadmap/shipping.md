@@ -1,0 +1,211 @@
+# Roadmap: shipping a game to players (SHP)
+
+Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
+your package only. Decision numbers for this area: 0610 to 0629 (spare: 0623 to 0629).
+
+## Area rules
+
+- A shipped game is the `marionette` game binary beside `game.package.json`
+  (`crates/marionette-cli/src/packaged.rs`, decision 0140). Keep that binary lean: what it
+  needs at run time lives in the CLI or host crates, not in the packaging crate.
+- Player data (saves, settings, bindings, crash folders, caches) goes under the per-user
+  folder the packaged game already uses for saves, each kind in its own bounded
+  sub-folder. Nothing is written beside the executable.
+- Settings and other per-player choices are presentation. They never enter the state hash
+  and the simulation never reads them; what changes the game itself (difficulty, rules) is
+  game state and belongs in `GameState` (CORE-5).
+- Nothing leaves the player's machine. No telemetry is planned. A crash report is a file
+  the player may choose to send. Reports hold no user name, no absolute path and no
+  machine name.
+- Uploading to a store, signing with a certificate and anything with an account or a fee
+  are person-only steps (RULES.md rule 3). Build the files and the exact commands, mark the
+  step as the owner's, and stop.
+- Earlier packaging proofs are in the packaging proof file under `docs/ai/proofs/`; device
+  runs are owner sessions ([owner.md](owner.md)).
+
+## SHP-1 Player settings and quality presets
+
+- Status (SHP-1): open
+- Tier: Opus. Size: M. Wave: 1.
+- Needs: AUD-2 (volume per bus). Unlocks: UI-6 (settings screens), FRM-8, L10N-1, A11Y-3,
+  SHP-7, SHP-9. It waits for no menu or binding package: those use it later.
+- Decisions: 0610, 0611.
+- Touches: a new crate `marionette-settings`, the window and render set-up
+  (`crates/marionette-cli/src/render.rs`), extraction for quality overrides.
+
+**Why.** Every shipped game has an options screen: resolution, full screen, quality,
+volumes, controls, language. Today none of it exists, and a game cannot offer what stores
+and players expect.
+
+**Build.**
+1. A settings file per player and game (`marionette.settings`, version 1) with built-in
+   keys (window mode and size, sync mode, frame cap, quality preset, render scale,
+   brightness, volume per bus, UI scale, language, accessibility options) and keys a game
+   declares in `marionette.json` with type, default and range.
+2. Quality presets: a table from preset name to overrides of the opt-in look resources
+   (shadow size, render scale, anti-aliasing, ambient occlusion, level of detail, and so
+   on), applied during extraction. The world is not changed, so hashes are equal on every
+   preset.
+3. Changes: the game asks through a request resource or a bound widget; the host applies it
+   only for the local player, writes the file safely (the crash-safe writer in the save
+   crate is the pattern) and reports the new value as an input event the UI can read.
+4. Operations `settings_get` and `settings_set` for tests and agents. Headless runs use
+   defaults in memory unless a file is named.
+
+**Done when.** A scripted test changes quality and volume through a settings UI and the
+values survive a restart of the packaged smoke game; the same recording gives the same
+`state_hash` on lowest and highest preset; an unknown or out-of-range value in the file is
+replaced by its default with one log line; reference images for two presets differ while
+their hashes match.
+
+## SHP-2 Crash reports that replay
+
+- Status (SHP-2): open
+- Tier: Opus. Size: M. Wave: 1.
+- Needs: none. Unlocks: NET-6, NET-8. `state_diff` (TLS-5) reads its folders.
+- Decisions: 0612, 0613.
+- Touches: `crates/marionette-cli/src/packaged.rs`, `crates/marionette-host/src/` (logs and
+  folders), a new CLI command and operation.
+
+**Why.** When a shipped game crashes, nothing is kept (the panic hook exists only in the
+stability suite). Because the simulation is deterministic, a crash can be made exactly
+repeatable from a small file: the last snapshot and the inputs since. That turns "it
+crashed for a player" into a test an agent can run.
+
+**Build.**
+1. While a packaged game runs, keep a rolling snapshot (every N seconds, written off the
+   tick as save capture does) and the inputs since it, bounded in size.
+2. On a panic or a fatal error: write a crash folder with engine and game version, content
+   hash, platform and GPU names, the last log lines, the snapshot and the inputs; show the
+   existing error box with the folder's location; keep only the newest few folders.
+3. A rolling log file with a size bound for every packaged run.
+4. `marionette replay <folder>` and the operation `crash_replay`: load the snapshot, feed
+   the inputs headless, and return the tick, the error and the last events.
+5. A lost GPU device is not a crash: rebuild the device and continue, or exit with a clear
+   message.
+
+**Done when.** A test game that panics on a chosen input produces a folder; `crash_replay`
+reproduces the same error at the same tick on another platform in CI; folders and logs
+respect their bounds after 1,000 runs; no absolute path or user name appears in a folder
+(test); MEMORY-AND-CRASHES.md describes the folder.
+
+## SHP-3 The game's own face: icon, version, splash
+
+- Status (SHP-3): open
+- Tier: Sonnet. Size: M. Wave: 2. Escalate if embedding needs `unsafe` or a C tool.
+- Needs: none.
+- Decisions: 0614.
+- Touches: `crates/marionette-package/src/lib.rs`, the window set-up.
+
+**Build.** From `marionette.json`: an icon for the executable, the window and the task bar;
+version and product name in the executable's properties on Windows; a desktop entry and
+icon on Linux; a splash image shown until the first frame is ready.
+
+**Done when.** `package_build` output carries the icon and version (checked by reading the
+files back in a test); the window icon is set in a windowed test; packages without these
+settings are unchanged.
+
+## SHP-4 Store delivery files
+
+- Status (SHP-4): open
+- Tier: Sonnet. Size: M. Wave: 2.
+- Needs: SHP-3; owner for every upload and signature.
+- Decisions: 0615, 0616.
+- Touches: the package crate, PACKAGING.md.
+
+**Build.** From a package folder, write the description files and the exact command lines
+for the store's upload tool and for a second common storefront's tool; hooks for signing on
+Windows and macOS that run a command the owner configures; a pre-flight check list as an
+operation (`package_check`): controller support, text size on a handheld screen (through
+`ui_layout`), save location, licence notices, crash folder, size.
+
+**Done when.** The files validate against the tools' documented formats in tests;
+`package_check` flags planted problems; the skill `marionette-package-game` lists the
+person-only steps separately.
+
+## SHP-5 CI for game repositories
+
+- Status (SHP-5): open
+- Tier: Sonnet. Size: S. Wave: 1.
+- Needs: none.
+- Decisions: 0617.
+- Touches: `crates/marionette-agent/src/project.rs` or `handoff.rs` (templates), a template file.
+
+**Why.** Games live in their own repositories. Each should check itself on every change
+without anyone writing a workflow by hand.
+
+**Build.** Operation `project_ci` writes a workflow for a game repository: build against a
+pinned engine revision, run `project_validate`, the game's scenario tests and its fast
+stability modes on Linux and Windows, and build packages on a tag. Cached, with the
+software GPU set up as the engine's own CI does.
+
+**Done when.** The template passes on both starter templates in the engine's CI (a job that
+generates a game, writes the workflow and runs its steps locally); the handoff skill
+mentions it.
+
+## SHP-6 Build variants
+
+- Status (SHP-6): open
+- Tier: Sonnet. Size: S. Wave: 2.
+- Needs: none.
+- Decisions: 0618.
+- Touches: the package crate's game settings.
+
+**Build.** Named variants under `package` in `marionette.json` (release, demo, dev): each
+with its own entry scene, exclude list and a constant the game can read. The variant name
+is part of the content hash that lockstep peers compare.
+
+**Done when.** A demo variant of a proof game ships fewer files and reads its constant;
+peers of different variants refuse to connect with a clear message.
+
+## SHP-7 Mods
+
+- Status (SHP-7): open
+- Tier: Opus. Size: L. Wave: 3.
+- Needs: AST-12 (file layer), SHP-1, SCR-2.
+- Decisions: 0619, 0620.
+- Touches: the file layer, packaged start-up, session handshake.
+
+**Why.** Scripts are already sandboxed (no files, no clock, bounded run time), so player
+mods can be safe by construction, which few engines can say.
+
+**Build.** A mod is a folder or pack with a manifest, layered over the game's files in a
+set order: new scenes, prefabs, scripts, art, and replacements where the game allows.
+Enabled per player in settings; the active set is part of the content hash for sessions.
+
+**Done when.** A sample mod adds a level and replaces a texture in a proof game; a mod
+cannot read outside its files or stall a tick (tests); two peers with different mod sets
+are refused.
+
+## SHP-8 Credits and notices from the records
+
+- Status (SHP-8): open
+- Tier: Sonnet. Size: S. Wave: 1.
+- Needs: none. The credits screen itself is part of UI-6.
+- Decisions: 0621.
+- Touches: `crates/marionette-package/src/licenses.rs`.
+
+**Build.** `package_build` writes a credits file from what the project already records:
+pool assets and their authors, generated assets and their providers, fonts, imported assets'
+declarations, the engine and its dependencies. It fails when an asset in the package has no
+licence record.
+
+**Done when.** The six proof games produce credits with every asset accounted for; a
+planted asset without a record fails the build with its path.
+
+## SHP-9 First-run hardware check
+
+- Status (SHP-9): open
+- Tier: Sonnet. Size: S. Wave: 2.
+- Needs: SHP-1.
+- Decisions: 0622.
+- Touches: packaged start-up.
+
+**Build.** On first start, draw a fixed offscreen test for about two seconds, pick the
+quality preset that holds the target frame time, store it, and let the player change it.
+
+**Done when.** Supplied timings pick the expected preset in a test; the check is skipped
+after the first run and in headless runs.
+
+**Later, not planned now.** Self-updating outside a store, analytics, storefront software
+kits other than the one optional crate that exists.

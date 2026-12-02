@@ -18,6 +18,10 @@
 //! `self.state` (saved as the [`ScriptState`] component, part of the state hash) or in
 //! components.
 //!
+//! Imports: a script may import another `.ts` file of the project with a relative path
+//! (`import { f } from "./lib/f"`); see [`imports`] (decision 0361). Each file is one module
+//! per world, and errors name the TypeScript file and line.
+//!
 //! Errors are data: a script that fails to load fails the scene load with a `script.*`
 //! diagnostic (file, line, column); an exception during a tick becomes a `script_error`
 //! event and the tick goes on.
@@ -25,21 +29,32 @@
 #![deny(clippy::clone_on_ref_ptr)]
 
 pub mod convert;
+mod cost;
+mod imports;
 pub mod strip;
+mod switch;
 pub mod typings;
 
+pub use cost::FileCost;
+
 use bevy_ecs::prelude::*;
-use bevy_reflect::Reflect;
+use bevy_reflect::{FromReflect, Reflect};
 use marionette_core::actions::ActionState;
+use marionette_core::active::Inactive;
 use marionette_core::builtin::{DEFAULT_DT, FixedStep, SimClock};
 use marionette_core::jobdata::{JobArgMode, JobCall, JobCallArg, JobData, JobRunner, JobValues};
-use marionette_core::module::{EventLog, Module, RayCaster, RayFilter, SceneDir, Stage};
+use marionette_core::module::{
+    EventLog, Module, OverlapQuery, Pose, QueryFilter, QueryShape, RayAllQuery, RayCaster, RayFilter,
+    SceneDir, ShapeCastQuery, Stage,
+};
 use marionette_core::rng::SimRng;
 use marionette_core::scene::{SceneId, SceneName};
-use marionette_core::{Diagnostic, Errors, Kind, Registry};
+use marionette_core::{Diagnostic, Errors, Kind, Registry, Severity};
 use rquickjs::function::Opt;
+/// A script string argument read in place (no Rust copy): `.as_str()` borrows it.
+type JsStr<'js> = rquickjs::CString<'js>;
 use rquickjs::{Context, Ctx, Exception, Function, Module as JsModule, Object, Runtime, TypedArray, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -59,6 +74,18 @@ pub mod codes {
     /// One script call ran longer than [`STEP_BUDGET`](super::STEP_BUDGET) allows (an
     /// endless loop, usually). The call is stopped; the tick goes on.
     pub const BUDGET: &str = "script.budget";
+    /// An imported file does not exist or cannot be read. The diagnostic names the importing
+    /// file and line.
+    pub const IMPORT_MISSING: &str = "script.import_missing";
+    /// An import leaves the project folder (the folder with `marionette.json`, or the
+    /// scene's folder when there is none).
+    pub const IMPORT_OUTSIDE: &str = "script.import_outside";
+    /// An import names a package or an absolute path; only `./` and `../` paths work.
+    pub const IMPORT_BARE: &str = "script.import_bare";
+    /// A script calls `import()`; only static imports work.
+    pub const IMPORT_DYNAMIC: &str = "script.import_dynamic";
+    /// Warning: a top-level `let` or `var` is module state, which a save does not keep.
+    pub const MODULE_STATE: &str = "script.module_state";
 }
 
 /// Most memory the script heap of one world may use. Past it, allocations throw inside the
@@ -88,6 +115,13 @@ pub struct ScriptState {
     pub data: String,
 }
 
+/// Starting state given when a script spawned the entity (`engine.spawn(.., .., state)`), as
+/// JSON text. The entity's first turn reads it as `self.state` for `start`, then removes it.
+#[derive(Component, Reflect, Debug, Clone, PartialEq)]
+pub struct ScriptInit {
+    pub data: String,
+}
+
 /// Pending timers of one entity (`engine.after`, `engine.every`), as JSON text. Written by
 /// the engine; present only on entities that ever scheduled a timer. Part of the state hash
 /// and of snapshots, so timers survive save and restore.
@@ -113,13 +147,9 @@ pub struct DestroyAt {
     pub tick: u64,
 }
 
-/// The next scene id for entities that scripts spawn. Added the first time a script spawns
-/// or destroys an entity; ids are never reused, so an id kept in `self.state` can never
-/// point at a newer entity.
-#[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq)]
-pub struct SpawnIds {
-    pub next: u64,
-}
+/// The next scene id for spawned entities: now a core resource shared with prefab spawning
+/// (decision 0346), kept under this path for code that names it here.
+pub use marionette_core::copy::SpawnIds;
 
 /// Most `onDestroy` rounds per tick (an `onDestroy` may destroy more entities). Entities
 /// still marked after this many rounds are handled in the next tick.
@@ -151,13 +181,18 @@ impl Module for ScriptModule {
     fn register(&self, r: &mut Registry) {
         r.register_component::<Script>();
         r.register_component::<ScriptState>();
+        r.register_component::<ScriptInit>();
         r.register_component::<ScriptTimers>();
         r.register_component::<ScriptInbox>();
         r.register_component::<DestroyAt>();
-        r.register_resource::<SpawnIds>();
     }
     fn add_systems(&self, schedule: &mut Schedule) {
         schedule.add_systems(run_scripts.in_set(Stage::Script));
+        schedule.add_systems(
+            switch::after_scripts
+                .after(marionette_core::active::OffUpdate::AfterScripts)
+                .before(Stage::Logic),
+        );
     }
     fn init(&self, world: &mut World) -> marionette_core::Result<()> {
         let host = ScriptHost::build(world, self.registry())?;
@@ -171,28 +206,81 @@ impl Module for ScriptModule {
     }
 }
 
-/// Re-reads every script file of `world` and replaces the running scripts (hot reload).
-/// Components, `ScriptState`, the tick and the RNG are untouched. On error the old scripts
-/// keep running. Returns the script paths now loaded.
-pub fn reload(world: &mut World) -> marionette_core::Result<Vec<String>> {
-    let Some(registry) = world
-        .get_resource::<ScriptHost>()
-        .map(|h| Arc::clone(&h.registry))
-    else {
+/// What a hot reload did.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Reloaded {
+    /// Script paths now loaded (`Script.path` values).
+    pub scripts: Vec<String>,
+    /// Module files whose code changed, appeared or went away (module names: paths from the
+    /// scene's folder).
+    pub changed: Vec<String>,
+    /// Scripts that reach a changed file, themselves included, through their imports.
+    pub reached: Vec<String>,
+    /// `script.module_state` warnings of the new code.
+    pub warnings: Vec<Diagnostic>,
+}
+
+/// Re-reads every script file of `world`, and every file they import, and replaces the
+/// running scripts (hot reload). Components, `ScriptState`, the tick and the RNG are
+/// untouched. On error the old scripts keep running.
+pub fn reload(world: &mut World) -> marionette_core::Result<Reloaded> {
+    let Some((registry, before)) = world.get_resource::<ScriptHost>().map(|h| {
+        let store = imports::lock(&h.store);
+        // Copied because the old host (and its store) is replaced by the new one below.
+        let code: BTreeMap<String, String> = store
+            .units
+            .iter()
+            .map(|(n, u)| (n.clone(), u.js.clone()))
+            .collect();
+        (Arc::clone(&h.registry), code)
+    }) else {
         // No scripts were loaded before; nothing in this world can have changed meaning.
-        return Ok(Vec::new());
+        return Ok(Reloaded::default());
     };
     match ScriptHost::build(world, registry)? {
         Some(h) => {
-            let paths = h.scripts.iter().cloned().collect();
+            let mut out = Reloaded {
+                scripts: h.scripts.iter().cloned().collect(),
+                warnings: h.warnings.clone(),
+                ..Reloaded::default()
+            };
+            {
+                let store = imports::lock(&h.store);
+                let now: BTreeSet<&String> = store.units.keys().collect();
+                let mut changed: BTreeSet<String> = before
+                    .iter()
+                    .filter(|(n, js)| store.units.get(*n).is_none_or(|u| &u.js != *js))
+                    .map(|(n, _)| n.clone())
+                    .collect();
+                changed.extend(now.into_iter().filter(|n| !before.contains_key(*n)).cloned());
+                out.reached = h
+                    .scripts
+                    .iter()
+                    .filter(|p| {
+                        let name = h.project.entry_name(p);
+                        store.reach(&name).iter().any(|m| changed.contains(m))
+                    })
+                    .cloned()
+                    .collect();
+                out.changed = changed.into_iter().collect();
+            }
             world.insert_resource(h);
-            Ok(paths)
+            Ok(out)
         }
         None => {
             world.remove_resource::<ScriptHost>();
-            Ok(Vec::new())
+            Ok(Reloaded::default())
         }
     }
+}
+
+/// The `script.module_state` warnings of the scripts loaded in `world` (also logged as
+/// `script_warning` events when the scripts load).
+pub fn warnings(world: &World) -> Vec<Diagnostic> {
+    world
+        .get_resource::<ScriptHost>()
+        .map(|h| h.warnings.clone())
+        .unwrap_or_default()
 }
 
 /// What a script call may touch, set only while `run_scripts` calls into JavaScript. The
@@ -235,6 +323,14 @@ pub struct ScriptHost {
     registry: Arc<Registry>,
     /// Interrupt checks used by the current call; reset before each call.
     fuel: Arc<AtomicU64>,
+    /// Every prepared module (entry scripts and what they import), shared with the module
+    /// loader on `rt`.
+    store: imports::SharedStore,
+    project: imports::Project,
+    /// `script.module_state` warnings from loading.
+    warnings: Vec<Diagnostic>,
+    /// What the stage keeps between ticks: the id and name maps, queries, costs, repeats.
+    stage: cost::Stage,
     ctx: Context,
     rt: Runtime,
 }
@@ -265,43 +361,25 @@ fn exception_text(ctx: &Ctx<'_>, e: rquickjs::Error) -> String {
         .unwrap_or_else(|| "unknown exception".into())
 }
 
-/// Reads a script file and removes its types.
-fn source(dir: &std::path::Path, p: &str) -> marionette_core::Result<String> {
-    let text = std::fs::read_to_string(dir.join(p)).map_err(|e| {
-        Errors::from(
-            Diagnostic::error(codes::READ, format!("cannot read script `{p}`: {e}"))
-                .component("Script")
-                .fix("check `Script.path`; it is relative to the scene file"),
-        )
-    })?;
-    strip::strip(&text, p).map_err(|e| {
-        Errors::from(
-            Diagnostic::error(codes::SYNTAX, e.message)
-                .file(p.to_string())
-                .at(e.line, e.column),
-        )
-    })
-}
-
-/// Evaluates one script module and returns its namespace.
-fn declare<'js>(
+/// Loads one entry script (and everything it imports, through the module loader) and
+/// returns its namespace. Helpers' top levels run inside the same work budget.
+fn import_entry<'js>(
     ctx: &Ctx<'js>,
     fuel: &AtomicU64,
+    store: &imports::SharedStore,
     path: &str,
-    js: String,
+    name: &str,
 ) -> marionette_core::Result<Object<'js>> {
-    let load_err =
-        |msg: String| -> Errors { Diagnostic::error(codes::LOAD, msg).file(path.to_string()).into() };
-    let declared =
-        JsModule::declare(ctx.clone(), path.to_string(), js).map_err(|e| load_err(exception_text(ctx, e)))?;
+    let load_err = |msg: String| -> Errors {
+        let msg = imports::lock(store).remap(&msg);
+        Diagnostic::error(codes::LOAD, msg).file(path.to_string()).into()
+    };
     fuel.store(0, Ordering::Relaxed);
-    let module = guarded(ctx, fuel, || {
-        let (module, promise) = declared.eval()?;
-        promise.finish::<()>()?;
-        Ok(module)
+    let ns = guarded(ctx, fuel, || {
+        let promise = JsModule::import(ctx, name)?;
+        promise.finish::<Object>()
     })
     .map_err(load_err)?;
-    let ns: Object = module.namespace().map_err(|e| load_err(exception_text(ctx, e)))?;
     let update: Option<Function> = ns.get("update").ok();
     if update.is_none() {
         return Err(
@@ -312,6 +390,22 @@ fn declare<'js>(
         );
     }
     Ok(ns)
+}
+
+/// Logs load warnings as `script_warning` events, so a session shows them.
+fn log_warnings(world: &mut World, warnings: &[Diagnostic]) {
+    let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+    if let Some(mut log) = world.get_resource_mut::<EventLog>() {
+        for w in warnings.iter().filter(|w| w.severity == Severity::Warning) {
+            log.push(
+                tick,
+                "script_warning",
+                None,
+                None,
+                serde_json::json!({ "code": w.code, "file": w.file, "line": w.line, "message": w.message }),
+            );
+        }
+    }
 }
 
 fn scene_dir(world: &World) -> std::path::PathBuf {
@@ -325,21 +419,29 @@ impl ScriptHost {
     /// Builds a host for every distinct `Script.path` in `world`; `None` if there are none.
     fn build(world: &mut World, registry: Arc<Registry>) -> marionette_core::Result<Option<Self>> {
         let mut q = world.query::<&Script>();
-        let paths: std::collections::BTreeSet<String> = q.iter(world).map(|s| s.path.clone()).collect();
+        let paths: BTreeSet<String> = q.iter(world).map(|s| s.path.clone()).collect();
         if paths.is_empty() {
             return Ok(None);
         }
         let dir = scene_dir(world);
-        let mut sources = Vec::new();
-        for p in &paths {
-            sources.push((p.clone(), source(&dir, p)?));
-        }
+        let project = imports::Project::find(&dir);
+        let entries: Vec<(String, String)> =
+            paths.iter().map(|p| (p.clone(), project.entry_name(p))).collect();
+        // Every file is read, stripped and resolved before any JavaScript runs, so a bad
+        // import fails here with its own code.
+        let mut prepared = imports::Store::default();
+        let loaded = imports::load(&project, &dir, &entries, &mut prepared)?;
+        let store: imports::SharedStore = Arc::new(Mutex::new(prepared));
 
         let rt = Runtime::new().map_err(engine_error)?;
         // Runaway scripts fail as data instead of taking the engine down (decision 0032):
         // bounded heap, bounded stack, bounded work per call.
         rt.set_memory_limit(MEMORY_LIMIT);
         rt.set_max_stack_size(STACK_LIMIT);
+        rt.set_loader(
+            imports::StoreResolver(Arc::clone(&store)),
+            imports::StoreLoader(Arc::clone(&store)),
+        );
         let fuel = Arc::new(AtomicU64::new(0));
         let f = Arc::clone(&fuel);
         rt.set_interrupt_handler(Some(Box::new(move || {
@@ -358,14 +460,23 @@ impl ScriptHost {
             ctx.globals()
                 .set(MODULES, modules.clone())
                 .map_err(engine_error)?;
-            let mut scripts = std::collections::BTreeSet::new();
-            for (path, js) in sources {
-                let ns = declare(&ctx, &fuel, &path, js)?;
+            let mut scripts = BTreeSet::new();
+            for (path, name) in entries {
+                let ns = import_entry(&ctx, &fuel, &store, &path, &name)?;
                 modules.set(path.as_str(), ns).map_err(engine_error)?;
                 scripts.insert(path);
             }
             Ok(scripts)
         })?;
+        log_warnings(world, &loaded.warnings);
+        // The paths are copied: the cost table is keyed apart from the loaded set.
+        let stage = cost::Stage {
+            costs: scripts
+                .iter()
+                .map(|p| (p.clone(), cost::FileCost::default()))
+                .collect(),
+            ..Default::default()
+        };
         Ok(Some(Self {
             scripts,
             failed: Default::default(),
@@ -373,6 +484,10 @@ impl ScriptHost {
             spare: Mutex::new(None),
             registry,
             fuel,
+            store,
+            project,
+            warnings: loaded.warnings,
+            stage,
             ctx,
             rt,
         }))
@@ -382,8 +497,8 @@ impl ScriptHost {
     /// fails is reported once as a `script_error` event; its entities do nothing until the
     /// next reload.
     fn load_new(&mut self, world: &mut World, tick: u64) {
-        let mut q = world.query::<&Script>();
-        let missing: std::collections::BTreeSet<String> = q
+        let q = self.stage.scripts.get(world);
+        let missing: BTreeSet<String> = q
             .iter(world)
             .filter(|s| !self.scripts.contains(&s.path) && !self.failed.contains(&s.path))
             .map(|s| s.path.clone())
@@ -393,26 +508,41 @@ impl ScriptHost {
         }
         let dir = scene_dir(world);
         for path in missing {
-            let loaded = source(&dir, &path).and_then(|js| {
+            let name = self.project.entry_name(&path);
+            let entry = [(path.clone(), name.clone())];
+            let prepared = imports::load(&self.project, &dir, &entry, &mut imports::lock(&self.store));
+            let loaded = prepared.and_then(|loaded| {
                 self.ctx.with(|ctx| {
-                    let ns = declare(&ctx, &self.fuel, &path, js)?;
+                    let ns = import_entry(&ctx, &self.fuel, &self.store, &path, &name)?;
                     let modules: Object = ctx.globals().get(MODULES).map_err(engine_error)?;
                     modules.set(path.as_str(), ns).map_err(engine_error)
-                })
+                })?;
+                Ok(loaded)
             });
             match loaded {
-                Ok(()) => {
+                Ok(loaded) => {
+                    log_warnings(world, &loaded.warnings);
+                    self.warnings.extend(loaded.warnings);
+                    self.stage.costs.insert(path.clone(), cost::FileCost::default());
                     self.scripts.insert(path);
                 }
                 Err(errs) => {
-                    let message = errs.0.first().map(|d| format!("{}: {}", d.code, d.message));
-                    world.resource_mut::<EventLog>().push(
-                        tick,
-                        "script_error",
-                        None,
-                        None,
-                        serde_json::json!({ "script": path, "message": message.unwrap_or_default() }),
-                    );
+                    let first = errs.0.first();
+                    let message = first.map(|d| format!("{}: {}", d.code, d.message));
+                    let mut detail = serde_json::json!({ "script": path, "message": message.unwrap_or_default(), "count": 1 });
+                    // A load error names its file and line itself (decision 0361).
+                    if let Some(d) = first {
+                        detail["file"] = d.file.clone().unwrap_or_else(|| path.clone()).into();
+                        if let Some(line) = d.line {
+                            detail["line"] = line.into();
+                        }
+                        if let Some(column) = d.column {
+                            detail["column"] = column.into();
+                        }
+                    }
+                    world
+                        .resource_mut::<EventLog>()
+                        .push(tick, "script_error", None, None, detail);
                     self.failed.insert(path);
                 }
             }
@@ -455,6 +585,13 @@ impl ScriptHost {
     pub fn heap_bytes(&self) -> u64 {
         self.rt.memory_usage().memory_used_size.max(0) as u64
     }
+}
+
+/// Cost of every loaded script file of `world` since its scripts were loaded (a reload or a
+/// restore starts again from zero), by `Script.path`; `None` if it runs no scripts. Wall
+/// time of this machine: never read by a simulation, never hashed (decision 0364).
+pub fn costs(world: &World) -> Option<&BTreeMap<String, FileCost>> {
+    world.get_resource::<ScriptHost>().map(|h| &h.stage.costs)
 }
 
 /// Bytes the script heap of `world` uses, or `None` if it runs no scripts.
@@ -633,7 +770,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         "get",
         Function::new(
             ctx.clone(),
-            move |ctx: Ctx<'_>, id: f64, name: String| -> rquickjs::Result<Option<String>> {
+            move |ctx: Ctx<'js>, id: f64, name: JsStr<'js>| -> rquickjs::Result<Option<String>> {
                 try_world(&ctx, &b, |world, br| {
                     let entry = component(&ctx, &br.registry, &name)?;
                     let Some(&e) = br.ids.get(&(id as u64)) else {
@@ -656,7 +793,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         "plan",
         Function::new(
             ctx.clone(),
-            move |ctx: Ctx<'js>, name: String| -> rquickjs::Result<Value<'js>> {
+            move |ctx: Ctx<'js>, name: JsStr<'js>| -> rquickjs::Result<Value<'js>> {
                 try_world(&ctx, &b, |_, br| {
                     // Null: not a component (not remembered by the caller). False: no plan.
                     let Some(entry) = br.registry.get(&name).filter(|e| e.kind == Kind::Component) else {
@@ -718,7 +855,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         "get_value",
         Function::new(
             ctx.clone(),
-            move |ctx: Ctx<'js>, id: f64, name: String| -> rquickjs::Result<Value<'js>> {
+            move |ctx: Ctx<'js>, id: f64, name: JsStr<'js>| -> rquickjs::Result<Value<'js>> {
                 try_world(&ctx, &b, |world, br| {
                     let entry = component(&ctx, &br.registry, &name)?;
                     let value = br.ids.get(&(id as u64)).and_then(|&e| entry.get(world, Some(e)));
@@ -743,7 +880,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             ctx.clone(),
             move |ctx: Ctx<'_>,
                   id: f64,
-                  name: String,
+                  name: JsStr<'js>,
                   value: Value<'js>,
                   plain: Object<'js>|
                   -> rquickjs::Result<bool> {
@@ -811,10 +948,17 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         "inbox",
         Function::new(
             ctx.clone(),
-            move |ctx: Ctx<'_>, id: f64| -> rquickjs::Result<Option<String>> {
-                in_world(&ctx, &b, |world, br| {
-                    let e = *br.ids.get(&(id as u64))?;
-                    world.get::<ScriptInbox>(e).map(|i| i.data.clone())
+            move |ctx: Ctx<'js>, id: f64| -> rquickjs::Result<Option<rquickjs::String<'js>>> {
+                // Made as a script string straight from the component: no Rust copy.
+                try_world(&ctx, &b, |world, br| {
+                    let Some(i) = br
+                        .ids
+                        .get(&(id as u64))
+                        .and_then(|&e| world.get::<ScriptInbox>(e))
+                    else {
+                        return Ok(None);
+                    };
+                    rquickjs::String::from_str(ctx.clone(), &i.data).map(Some)
                 })
             },
         )?,
@@ -824,7 +968,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         "has",
         Function::new(
             ctx.clone(),
-            move |ctx: Ctx<'_>, id: f64, name: String| -> rquickjs::Result<bool> {
+            move |ctx: Ctx<'js>, id: f64, name: JsStr<'js>| -> rquickjs::Result<bool> {
                 try_world(&ctx, &b, |world, br| {
                     let entry = component(&ctx, &br.registry, &name)?;
                     Ok(br
@@ -860,21 +1004,60 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             in_world(&ctx, &b, |_, br| br.ids.contains_key(&(id as u64)))
         })?,
     )?;
+    // Inactive entities (decision 0342): `active` is true when the entity is not off;
+    // `set_active` adds or removes `Inactive`, which takes effect after the script stage.
     let b = Arc::clone(bridge);
     h.set(
-        "name",
+        "active",
         Function::new(ctx.clone(), move |ctx: Ctx<'_>, id: f64| {
             in_world(&ctx, &b, |world, br| {
-                let e = *br.ids.get(&(id as u64))?;
-                world.get::<SceneName>(e).map(|n| n.0.clone())
+                br.ids
+                    .get(&(id as u64))
+                    .is_some_and(|&e| !marionette_core::active::is_off(world, e))
             })
         })?,
     )?;
     let b = Arc::clone(bridge);
     h.set(
+        "set_active",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>, id: f64, on: bool| {
+            try_world(&ctx, &b, |world, br| {
+                let Some(&e) = br.ids.get(&(id as u64)) else {
+                    return Err(throw(
+                        &ctx,
+                        format!("script.no_entity: entity {id} does not exist"),
+                    ));
+                };
+                let has = world.get::<Inactive>(e).is_some();
+                if on && has {
+                    world.entity_mut(e).remove::<Inactive>();
+                } else if !on && !has {
+                    world.entity_mut(e).insert(Inactive);
+                }
+                Ok(())
+            })
+        })?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "name",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, id: f64| -> rquickjs::Result<Option<rquickjs::String<'js>>> {
+                try_world(&ctx, &b, |world, br| {
+                    let Some(n) = br.ids.get(&(id as u64)).and_then(|&e| world.get::<SceneName>(e)) else {
+                        return Ok(None);
+                    };
+                    rquickjs::String::from_str(ctx.clone(), &n.0).map(Some)
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
         "find",
-        Function::new(ctx.clone(), move |ctx: Ctx<'_>, name: String| {
-            in_world(&ctx, &b, |_, br| br.names.get(&name).map(|id| *id as f64))
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, name: JsStr<'js>| {
+            in_world(&ctx, &b, |_, br| br.names.get(name.as_str()).map(|id| *id as f64))
         })?,
     )?;
     let b = Arc::clone(bridge);
@@ -882,7 +1065,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         "query",
         Function::new(
             ctx.clone(),
-            move |ctx: Ctx<'_>, name: String| -> rquickjs::Result<Vec<f64>> {
+            move |ctx: Ctx<'js>, name: JsStr<'js>| -> rquickjs::Result<Vec<f64>> {
                 try_world(&ctx, &b, |world, br| {
                     let entry = component(&ctx, &br.registry, &name)?;
                     Ok(br
@@ -900,7 +1083,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         "resource",
         Function::new(
             ctx.clone(),
-            move |ctx: Ctx<'_>, name: String| -> rquickjs::Result<Option<String>> {
+            move |ctx: Ctx<'js>, name: JsStr<'js>| -> rquickjs::Result<Option<String>> {
                 try_world(&ctx, &b, |world, br| {
                     let entry = br
                         .registry
@@ -909,7 +1092,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                         .ok_or_else(|| {
                             throw(
                                 &ctx,
-                                format!("script.unknown_resource: `{name}` is not a resource"),
+                                format!("script.unknown_resource: `{}` is not a resource", name.as_str()),
                             )
                         })?;
                     Ok(entry
@@ -950,21 +1133,21 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
     let b = Arc::clone(bridge);
     h.set(
         "action",
-        Function::new(ctx.clone(), move |ctx: Ctx<'_>, name: String| {
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, name: JsStr<'js>| {
             action(&ctx, &b, &name, |a, n| a.value(n) as f64)
         })?,
     )?;
     let b = Arc::clone(bridge);
     h.set(
         "pressed",
-        Function::new(ctx.clone(), move |ctx: Ctx<'_>, name: String| {
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, name: JsStr<'js>| {
             action(&ctx, &b, &name, |a, n| a.pressed(n))
         })?,
     )?;
     let b = Arc::clone(bridge);
     h.set(
         "just_pressed",
-        Function::new(ctx.clone(), move |ctx: Ctx<'_>, name: String| {
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, name: JsStr<'js>| {
             action(&ctx, &b, &name, |a, n| a.just_pressed(n))
         })?,
     )?;
@@ -973,7 +1156,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         "emit",
         Function::new(
             ctx.clone(),
-            move |ctx: Ctx<'_>, kind: String, detail: Opt<String>| {
+            move |ctx: Ctx<'js>, kind: JsStr<'js>, detail: Opt<String>| {
                 event(
                     &ctx,
                     &b,
@@ -998,7 +1181,11 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         "spawn",
         Function::new(
             ctx.clone(),
-            move |ctx: Ctx<'_>, json: String, name: Option<String>| -> rquickjs::Result<f64> {
+            move |ctx: Ctx<'_>,
+                  json: String,
+                  name: Option<String>,
+                  state: Option<String>|
+                  -> rquickjs::Result<f64> {
                 try_world(&ctx, &b, |world, br| {
                     let comps: serde_json::Value = serde_json::from_str(&json)
                         .map_err(|err| throw(&ctx, format!("script.bad_value: {err}")))?;
@@ -1008,7 +1195,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                             "script.bad_value: spawn takes an object of components".into(),
                         ));
                     };
-                    spawn(&ctx, world, br, comps, name).map(|id| id as f64)
+                    spawn(&ctx, world, br, comps, name, state).map(|id| id as f64)
                 })
             },
         )?,
@@ -1018,7 +1205,12 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         "clone",
         Function::new(
             ctx.clone(),
-            move |ctx: Ctx<'_>, source: f64, json: String, name: Option<String>| -> rquickjs::Result<f64> {
+            move |ctx: Ctx<'_>,
+                  source: f64,
+                  json: String,
+                  name: Option<String>,
+                  state: Option<String>|
+                  -> rquickjs::Result<f64> {
                 try_world(&ctx, &b, |world, br| {
                     let Some(&e) = br.ids.get(&(source as u64)) else {
                         return Err(throw(
@@ -1049,7 +1241,25 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                     }
                     comps.extend(overrides);
                     let name = name.or_else(|| world.get::<SceneName>(e).map(|n| n.0.clone()));
-                    spawn(&ctx, world, br, comps, name).map(|id| id as f64)
+                    spawn(&ctx, world, br, comps, name, state).map(|id| id as f64)
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "spawn_prefab",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>,
+                  file: String,
+                  at: String,
+                  overrides: String,
+                  name: Option<String>,
+                  state: Option<String>|
+                  -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, br| {
+                    spawn_prefab(&ctx, world, br, &file, &at, &overrides, name, state).map(|id| id as f64)
                 })
             },
         )?,
@@ -1110,9 +1320,241 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             },
         )?,
     )?;
+    // `engine.setResource`: the registry checks the value as the `resource_set` operation
+    // does; the new value is what later reads in this tick see.
+    let b = Arc::clone(bridge);
+    h.set(
+        "set_resource",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, name: String, json: String| -> rquickjs::Result<()> {
+                try_world(&ctx, &b, |world, br| {
+                    let entry = br
+                        .registry
+                        .get(&name)
+                        .filter(|e| e.kind == Kind::Resource)
+                        .ok_or_else(|| {
+                            throw(
+                                &ctx,
+                                format!("script.unknown_resource: `{name}` is not a resource"),
+                            )
+                        })?;
+                    let value: serde_json::Value = serde_json::from_str(&json)
+                        .map_err(|err| throw(&ctx, format!("script.bad_value: {err}")))?;
+                    let boxed = br.registry.from_json(entry, &value).map_err(|err| {
+                        throw(
+                            &ctx,
+                            format!("script.bad_value: `{name}` does not accept {value}: {err}"),
+                        )
+                    })?;
+                    entry
+                        .insert(world, None, boxed)
+                        .map_err(|err| throw(&ctx, format!("script.bad_value: {err}")))
+                })
+            },
+        )?,
+    )?;
+    // Shape and ray queries: text in, text out (a call is rare next to `get` and `set`).
+    let b = Arc::clone(bridge);
+    h.set(
+        "overlap",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, json: String| -> rquickjs::Result<String> {
+                try_world(&ctx, &b, |world, _| {
+                    let q = query_args(&ctx, &json)?;
+                    let hook = world
+                        .get_resource::<OverlapQuery>()
+                        .copied()
+                        .ok_or_else(|| throw(&ctx, NO_PHYSICS.into()))?;
+                    let shape = q.shape(&ctx)?;
+                    let ids = (hook.0)(world, shape, q.pose(), q.filter())
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))?;
+                    Ok(serde_json::json!(ids).to_string())
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "shape_cast",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, json: String| -> rquickjs::Result<String> {
+                try_world(&ctx, &b, |world, _| {
+                    let q = query_args(&ctx, &json)?;
+                    let hook = world
+                        .get_resource::<ShapeCastQuery>()
+                        .copied()
+                        .ok_or_else(|| throw(&ctx, NO_PHYSICS.into()))?;
+                    let shape = q.shape(&ctx)?;
+                    let hit = (hook.0)(world, shape, q.pose(), q.direction(), q.max, q.filter())
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))?;
+                    Ok(serde_json::json!(hit.map(hit_json)).to_string())
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "ray_all",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, json: String| -> rquickjs::Result<String> {
+                try_world(&ctx, &b, |world, _| {
+                    let q = query_args(&ctx, &json)?;
+                    let hook = world
+                        .get_resource::<RayAllQuery>()
+                        .copied()
+                        .ok_or_else(|| throw(&ctx, NO_PHYSICS.into()))?;
+                    let hits = (hook.0)(world, q.origin(), q.direction(), q.max, q.filter());
+                    let hits: Vec<_> = hits.into_iter().map(hit_json).collect();
+                    Ok(serde_json::json!(hits).to_string())
+                })
+            },
+        )?,
+    )?;
     install_jobs(ctx, &h, bridge)?;
     g.set("__host", h)?;
     Ok(())
+}
+
+const NO_PHYSICS: &str =
+    "script.no_physics: the scene has no physics to query (add the PhysicsSettings resource)";
+
+/// The arguments of a shape or ray query, as the prelude packs them.
+#[derive(serde::Deserialize)]
+struct QueryArgs {
+    #[serde(default)]
+    shape: serde_json::Value,
+    #[serde(default)]
+    at: [f32; 3],
+    #[serde(default = "upright")]
+    rotation: [f32; 4],
+    #[serde(default)]
+    dir: [f32; 3],
+    #[serde(default = "far")]
+    max: f32,
+    #[serde(default)]
+    layers: u32,
+    exclude: Option<u64>,
+    #[serde(default)]
+    skip_sensors: bool,
+}
+
+fn upright() -> [f32; 4] {
+    [0.0, 0.0, 0.0, 1.0]
+}
+
+fn far() -> f32 {
+    1000.0
+}
+
+fn query_args(ctx: &Ctx<'_>, json: &str) -> rquickjs::Result<QueryArgs> {
+    let q: QueryArgs = serde_json::from_str(json)
+        .map_err(|err| throw(ctx, format!("script.bad_value: query options: {err}")))?;
+    let finite =
+        q.at.iter()
+            .chain(&q.rotation)
+            .chain(&q.dir)
+            .all(|v| v.is_finite())
+            && q.max >= 0.0;
+    if !finite {
+        return Err(throw(
+            ctx,
+            "script.bad_value: query numbers must be finite and the distance >= 0".into(),
+        ));
+    }
+    Ok(q)
+}
+
+impl QueryArgs {
+    fn shape(&self, ctx: &Ctx<'_>) -> rquickjs::Result<QueryShape> {
+        let bad = || {
+            throw(
+                ctx,
+                format!(
+                    "script.bad_value: shape {} is not one of {{Ball: {{radius}}}}, {{Cuboid: {{half_extents}}}}, {{Capsule: {{half_height, radius}}}}, {{Cylinder: {{half_height, radius}}}}",
+                    self.shape
+                ),
+            )
+        };
+        let num = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_f64()).map(|x| x as f32);
+        let obj = self.shape.as_object().filter(|o| o.len() == 1).ok_or_else(bad)?;
+        let (kind, v) = obj.iter().next().ok_or_else(bad)?;
+        let shape = match kind.as_str() {
+            "Ball" => QueryShape::Ball {
+                radius: num(v, "radius").ok_or_else(bad)?,
+            },
+            "Cuboid" => {
+                let h = v.get("half_extents").and_then(|a| a.as_array()).ok_or_else(bad)?;
+                let c = |i: usize| h.get(i).and_then(|x| x.as_f64()).map(|x| x as f32);
+                QueryShape::Cuboid {
+                    half_extents: [
+                        c(0).ok_or_else(bad)?,
+                        c(1).ok_or_else(bad)?,
+                        c(2).ok_or_else(bad)?,
+                    ],
+                }
+            }
+            "Capsule" | "Cylinder" => {
+                let (half_height, radius) = (
+                    num(v, "half_height").ok_or_else(bad)?,
+                    num(v, "radius").ok_or_else(bad)?,
+                );
+                if kind == "Capsule" {
+                    QueryShape::Capsule { half_height, radius }
+                } else {
+                    QueryShape::Cylinder { half_height, radius }
+                }
+            }
+            _ => return Err(bad()),
+        };
+        let sizes_ok = match shape {
+            QueryShape::Ball { radius } => radius > 0.0,
+            QueryShape::Cuboid { half_extents: h } => h.iter().all(|v| *v > 0.0),
+            QueryShape::Capsule { half_height, radius } | QueryShape::Cylinder { half_height, radius } => {
+                half_height >= 0.0 && radius > 0.0
+            }
+        };
+        if sizes_ok {
+            Ok(shape)
+        } else {
+            Err(throw(
+                ctx,
+                "script.bad_value: shape sizes must be positive".into(),
+            ))
+        }
+    }
+    fn pose(&self) -> Pose {
+        Pose {
+            position: self.at,
+            rotation: self.rotation,
+        }
+    }
+    fn origin(&self) -> [f32; 3] {
+        self.at
+    }
+    fn direction(&self) -> [f32; 3] {
+        self.dir
+    }
+    fn filter(&self) -> QueryFilter {
+        QueryFilter {
+            exclude: self.exclude,
+            skip_sensors: self.skip_sensors,
+            layers: self.layers,
+        }
+    }
+}
+
+fn hit_json(h: marionette_core::module::RayHit) -> serde_json::Value {
+    let p = |a: [f32; 3]| serde_json::json!({ "x": a[0], "y": a[1], "z": a[2] });
+    serde_json::json!({
+        "entity": h.entity,
+        "distance": h.distance,
+        "point": p(h.point),
+        "normal": p(h.normal),
+    })
 }
 
 /// The entity a job function means: `-1` is the entity whose hook runs.
@@ -1357,15 +1799,18 @@ fn install_jobs<'js>(ctx: &Ctx<'js>, h: &Object<'js>, bridge: &Shared) -> rquick
 }
 
 /// Components a clone does not copy from its source.
-const NOT_CLONED: [&str; 4] = ["ScriptState", "ScriptTimers", "ScriptInbox", "DestroyAt"];
+const NOT_CLONED: [&str; 5] = [
+    "ScriptState",
+    "ScriptInit",
+    "ScriptTimers",
+    "ScriptInbox",
+    "DestroyAt",
+];
 
 /// The next unused scene id; ids are never reused (see [`SpawnIds`]).
 fn next_id(world: &mut World, ids: &BTreeMap<u64, Entity>) -> u64 {
     let max_live = ids.keys().next_back().copied().unwrap_or(0);
-    let next = world.get_resource::<SpawnIds>().map_or(0, |s| s.next);
-    let id = next.max(max_live + 1);
-    world.insert_resource(SpawnIds { next: id + 1 });
-    id
+    marionette_core::copy::take_ids(world, 1, max_live)
 }
 
 /// Spawns a scene entity now, after checking every component value first (nothing is
@@ -1376,6 +1821,7 @@ fn spawn(
     br: &mut Bridge,
     comps: serde_json::Map<String, serde_json::Value>,
     name: Option<String>,
+    state: Option<String>,
 ) -> rquickjs::Result<u64> {
     let mut values = Vec::new();
     for (k, v) in &comps {
@@ -1392,6 +1838,9 @@ fn spawn(
         ent.insert(SceneName(n.clone()));
     }
     let e = ent.id();
+    if let Some(data) = state {
+        ent.insert(ScriptInit { data });
+    }
     for (entry, boxed) in values {
         entry
             .insert(world, Some(e), boxed)
@@ -1402,6 +1851,68 @@ fn spawn(
         br.names.entry(n).or_insert(id);
     }
     Ok(id)
+}
+
+/// `engine.spawnPrefab`: a copy of a prefab named in the scene's `PrefabSet` (decision 0346).
+/// `at` is a `Transform` or `null`; `overrides` an object of components for the root. Returns
+/// the root's id; the copy's other entities follow it in id order.
+#[allow(clippy::too_many_arguments)]
+fn spawn_prefab(
+    ctx: &Ctx<'_>,
+    world: &mut World,
+    br: &mut Bridge,
+    file: &str,
+    at: &str,
+    overrides: &str,
+    name: Option<String>,
+    state: Option<String>,
+) -> rquickjs::Result<u64> {
+    let bad = |err: String| throw(ctx, format!("script.bad_value: {err}"));
+    let at: serde_json::Value = serde_json::from_str(at).map_err(|e| bad(e.to_string()))?;
+    let at = match at {
+        serde_json::Value::Null => None,
+        v => {
+            let entry = component(ctx, &br.registry, "Transform")?;
+            let boxed = br
+                .registry
+                .from_json(entry, &v)
+                .map_err(|e| bad(format!("`at` is not a Transform: {e}")))?;
+            let t = marionette_core::spatial::Transform::from_reflect(boxed.as_partial_reflect())
+                .ok_or_else(|| bad("`at` is not a Transform".into()))?;
+            Some(t)
+        }
+    };
+    let overrides: serde_json::Value = serde_json::from_str(overrides).map_err(|e| bad(e.to_string()))?;
+    let serde_json::Value::Object(overrides) = overrides else {
+        return Err(bad("spawnPrefab overrides must be an object of components".into()));
+    };
+    let max_live = br.ids.keys().next_back().copied().unwrap_or(0);
+    let req = marionette_core::prefab::SpawnRequest {
+        file,
+        at,
+        overrides: Some(&overrides),
+        name: name.as_deref(),
+    };
+    let placed = marionette_core::prefab::spawn(world, &br.registry, &req, max_live).map_err(|e| {
+        throw(
+            ctx,
+            e.0.first()
+                .map_or_else(String::new, |d| format!("{}: {}", d.code, d.message)),
+        )
+    })?;
+    let Some(&(root, root_entity)) = placed.first() else {
+        return Err(bad(format!("prefab `{file}` has no entities")));
+    };
+    if let Some(data) = state {
+        world.entity_mut(root_entity).insert(ScriptInit { data });
+    }
+    for (id, e) in placed {
+        br.ids.insert(id, e);
+        if let Some(n) = world.get::<SceneName>(e) {
+            br.names.entry(n.0.clone()).or_insert(id);
+        }
+    }
+    Ok(root)
 }
 
 fn action<R: Default>(
@@ -1515,33 +2026,15 @@ fn contacts(
     out
 }
 
-/// Scene ids and names of every scene entity; the lowest id wins when a name repeats.
-fn index(world: &mut World) -> (BTreeMap<u64, Entity>, BTreeMap<String, u64>) {
-    let mut q = world.query::<(Entity, &SceneId, Option<&SceneName>)>();
-    let mut ids = BTreeMap::new();
-    let mut names = BTreeMap::new();
-    for (e, id, name) in q.iter(world) {
-        ids.insert(id.0, e);
-        if let Some(n) = name {
-            names
-                .entry(n.0.clone())
-                .and_modify(|v: &mut u64| *v = (*v).min(id.0))
-                .or_insert(id.0);
-        }
-    }
-    (ids, names)
-}
-
-/// What one script call returned: state text (absent after an error), timers text (absent
-/// when the entity never used timers) and the error text, if the call threw.
+/// What one script call returned: state text, timers text and the error text, each only
+/// when there is something to save (the state or timers differ from what the entity held
+/// before the call, or the call threw). A turn with nothing to save returns nothing at all.
 struct Outcome {
     state: Option<String>,
     timers: Option<String>,
     error: Option<String>,
 }
 
-/// A turn that changed nothing to save (same state text, no timers, no error) returns
-/// nothing at all, which reads as "no state, no timers, no error" here: nothing is written.
 fn outcome(r: Result<Option<rquickjs::Array<'_>>, String>) -> Outcome {
     match r {
         Ok(None) => Outcome {
@@ -1562,17 +2055,61 @@ fn outcome(r: Result<Option<rquickjs::Array<'_>>, String>) -> Outcome {
     }
 }
 
-/// One entity's finished turn: id, entity, state and timers before, outcome, script path.
-type Turn = (u64, Entity, Option<String>, Option<String>, Outcome, String);
-
-fn script_error(world: &mut World, tick: u64, id: Option<u64>, path: &str, message: String) {
-    world.resource_mut::<EventLog>().push(
-        tick,
-        "script_error",
-        id,
-        None,
-        serde_json::json!({ "script": path, "message": message }),
-    );
+/// A `script_error` event: the script, the error text with TypeScript positions, and where it
+/// points (file, line, column of the innermost frame in a project file) and which entity
+/// (id, name) it ran for. An entity whose turn fails again with the same text is not logged
+/// again: its first event's `count` and `last_tick` change instead, while the event log
+/// still holds it, so a script that fails every tick costs one event (MEMORY-AND-CRASHES.md,
+/// bounded logs).
+fn script_error(
+    world: &mut World,
+    stage: &mut cost::Stage,
+    store: &imports::SharedStore,
+    tick: u64,
+    id: Option<u64>,
+    path: &str,
+    message: &str,
+) {
+    let store = imports::lock(store);
+    let message = store.remap(message);
+    if let Some(id) = id
+        && let Some(r) = stage.repeats.get_mut(&id)
+        && r.message == message
+        && let Some(mut log) = world.get_resource_mut::<EventLog>()
+        && let Some(held) = r.event.checked_sub(log.dropped)
+        && let Some(ev) = log.events.get_mut(held as usize)
+    {
+        r.count += 1;
+        ev.detail["count"] = r.count.into();
+        ev.detail["last_tick"] = tick.into();
+        return;
+    }
+    let mut detail = serde_json::json!({ "script": path, "message": message, "count": 1, "last_tick": tick });
+    if let Some(name) = id
+        .and_then(|id| stage.index.ids.get(&id))
+        .and_then(|&e| world.get::<SceneName>(e))
+    {
+        detail["name"] = name.0.as_str().into();
+    }
+    if let Some((file, line, column)) = store.origin(&message) {
+        detail["file"] = file.into();
+        detail["line"] = line.into();
+        detail["column"] = column.into();
+    }
+    drop(store);
+    let mut log = world.resource_mut::<EventLog>();
+    let event = log.end();
+    log.push(tick, "script_error", id, None, detail);
+    if let Some(id) = id {
+        stage.repeats.insert(
+            id,
+            cost::Repeat {
+                message,
+                event,
+                count: 1,
+            },
+        );
+    }
 }
 
 /// The `Stage::Script` system: calls every script's hooks for its entities, by id; then
@@ -1581,193 +2118,317 @@ fn script_error(world: &mut World, tick: u64, id: Option<u64>, path: &str, messa
 fn run_scripts(world: &mut World) {
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
     let mut host = world.remove_resource::<ScriptHost>();
-    if let Some(host) = &host {
+    if let Some(host) = &mut host {
+        // Switches made between ticks and at the tick's start (decision 0343).
+        switch::hooks(world, host, tick);
         turns(world, host, tick);
     }
-    destroy_marked(world, host.as_ref(), tick);
+    destroy_marked(world, host.as_mut(), tick);
     if let Some(mut host) = host.take() {
         host.load_new(world, tick);
         world.insert_resource(host);
     }
 }
 
-/// Moves the world into the bridge for script calls, leaving the host's spare empty world
-/// in its place (a move of the `World` struct, no allocation).
-fn lend(host: &ScriptHost, world: &mut World, ids: BTreeMap<u64, Entity>, names: BTreeMap<String, u64>) {
-    // Made once, on the first tick; afterwards the same empty world goes back and forth.
-    let spare = host
-        .spare
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .take()
-        .unwrap_or_default();
-    *bridge_lock(&host.bridge) = Some(Lent {
-        world: std::mem::replace(world, spare),
-        bridge: Bridge {
-            registry: Arc::clone(&host.registry),
-            ids,
-            names,
-            current: 0,
-        },
-    });
+/// The parts of a host that lending the world needs.
+struct Lender<'h> {
+    spare: &'h Mutex<Option<World>>,
+    bridge: &'h Shared,
+    registry: &'h Arc<Registry>,
 }
 
-/// Moves the world back out of the bridge after script calls.
-fn take_back(host: &ScriptHost, world: &mut World) {
-    if let Some(lent) = bridge_lock(&host.bridge).take() {
-        let spare = std::mem::replace(world, lent.world);
-        *host.spare.lock().unwrap_or_else(|p| p.into_inner()) = Some(spare);
+impl Lender<'_> {
+    /// Moves the world into the bridge for script calls, leaving the host's spare empty
+    /// world in its place, and the id and name maps with it (moves of the structs, no
+    /// allocation).
+    fn lend(&self, world: &mut World, index: &mut cost::Index) {
+        // Made once, on the first tick; afterwards the same empty world goes back and forth.
+        let spare = self
+            .spare
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .take()
+            .unwrap_or_default();
+        *bridge_lock(self.bridge) = Some(Lent {
+            world: std::mem::replace(world, spare),
+            bridge: Bridge {
+                registry: Arc::clone(self.registry),
+                ids: std::mem::take(&mut index.ids),
+                names: std::mem::take(&mut index.names),
+                current: 0,
+            },
+        });
+    }
+
+    /// Moves the world back out of the bridge after script calls, and the maps with it (they
+    /// now hold the entities spawned meanwhile, so the next tick's check finds them current).
+    fn take_back(&self, world: &mut World, index: &mut cost::Index) {
+        if let Some(lent) = bridge_lock(self.bridge).take() {
+            let spare = std::mem::replace(world, lent.world);
+            *self.spare.lock().unwrap_or_else(|p| p.into_inner()) = Some(spare);
+            index.ids = lent.bridge.ids;
+            index.names = lent.bridge.names;
+        }
+    }
+
+    /// Tells engine calls which entity's turn it is.
+    fn current(&self, id: u64) {
+        if let Some(lent) = bridge_lock(self.bridge).as_mut() {
+            lent.bridge.current = id;
+        }
     }
 }
 
-fn turns(world: &mut World, host: &ScriptHost, tick: u64) {
-    let (ids, names) = index(world);
-    let mut q = world.query::<(&SceneId, &Script, Option<&ScriptState>, Option<&ScriptTimers>)>();
-    let mut work: Vec<_> = q
-        .iter(world)
-        .map(|(id, s, state, timers)| {
-            (
-                id.0,
-                s.path.clone(),
-                state.map(|s| s.data.clone()),
-                timers.map(|t| t.data.clone()),
-            )
-        })
-        .collect();
-    work.sort_by_key(|w| w.0);
+/// One entity's turn this tick. The texts it starts from are made into script strings
+/// before the world is lent, so no Rust copy of them is needed; they are what the entity
+/// held at the start of the stage, as before.
+struct Turn<'h, 'js> {
+    /// Position in the query, which orders repeated ids as before.
+    pos: usize,
+    id: u64,
+    entity: Entity,
+    /// The script, borrowed from the host's list of loaded scripts.
+    path: &'h str,
+    state: Option<rquickjs::String<'js>>,
+    timers: Option<rquickjs::String<'js>>,
+    init: Option<rquickjs::String<'js>>,
+    out: Option<Outcome>,
+}
+
+fn js_text<'js>(ctx: &Ctx<'js>, text: Option<&str>) -> Option<rquickjs::String<'js>> {
+    text.and_then(|t| rquickjs::String::from_str(ctx.clone(), t).ok())
+}
+
+/// Wall time since `started` in whole nanoseconds.
+fn nanos_since(started: std::time::Instant) -> u64 {
+    u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX)
+}
+
+fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
+    let ScriptHost {
+        scripts,
+        bridge,
+        spare,
+        registry,
+        fuel,
+        store,
+        stage,
+        ctx,
+        ..
+    } = host;
+    let lender = Lender {
+        spare,
+        bridge,
+        registry,
+    };
+    stage.index.refresh(world);
     // Physics runs after scripts, so contacts reported last tick are delivered now. A
     // contact involving a sensor collider goes to the trigger hooks instead (Unity's split).
-    let contacts = contacts(world, &ids, &host.registry, tick);
-    let entity_of = ids.clone();
-    lend(host, world, ids, names);
-    // Results are applied after all calls, when the world is back.
-    let mut results: Vec<Turn> = Vec::new();
-    host.ctx.with(|ctx| {
+    let mut contacts = contacts(world, &stage.index.ids, registry, tick);
+    ctx.with(|ctx| {
         // Both exist from `build` on; scripts cannot run without them.
-        let (Ok(run), Ok(modules)) = (
+        let (Ok(run), Ok(modules), Ok(empty)) = (
             ctx.globals().get::<_, Function>("__run"),
             ctx.globals().get::<_, Object>(MODULES),
+            rquickjs::String::from_str(ctx.clone(), "{}"),
         ) else {
             return;
         };
-        for (id, path, state, timers) in work {
-            if !host.scripts.contains(&path) {
+        let q = stage.turns.get(world);
+        let mut work: Vec<Turn<'_, '_>> = Vec::with_capacity(q.iter(world).count());
+        for (pos, (e, id, s, state, timers, init, off)) in q.iter(world).enumerate() {
+            // Off entities get no turn (decision 0342); their timers wait (see `switch`).
+            if off {
                 continue;
             }
-            let Ok(module) = modules.get::<_, Object>(path.as_str()) else {
+            // Scripts that failed to load are skipped (reported once when they failed).
+            let Some(path) = scripts.get(s.path.as_str()) else {
+                continue;
+            };
+            work.push(Turn {
+                pos,
+                id: id.0,
+                entity: e,
+                path: path.as_str(),
+                state: js_text(&ctx, state.map(|s| s.data.as_str())),
+                timers: js_text(&ctx, timers.map(|t| t.data.as_str())),
+                init: js_text(&ctx, init.map(|i| i.data.as_str())),
+                out: None,
+            });
+        }
+        // By id; the query position keeps the old (stable) order of repeated ids without the
+        // buffer a stable sort allocates.
+        work.sort_unstable_by_key(|t| (t.id, t.pos));
+        lender.lend(world, &mut stage.index);
+        for t in &mut work {
+            let Ok(module) = modules.get::<_, Object>(t.path) else {
                 continue;
             };
             // No contacts is the usual case: nothing is built for it.
-            let c = contacts.get(&id).cloned();
-            if let Some(lent) = bridge_lock(&host.bridge).as_mut() {
-                lent.bridge.current = id;
-            }
+            let c = contacts.remove(&t.id);
+            lender.current(t.id);
             // No `ScriptState` yet means `start` has not run for this entity.
-            let is_new = state.is_none();
-            let state_in = state.as_deref().unwrap_or("{}");
-            host.fuel.store(0, Ordering::Relaxed);
-            let out = outcome(guarded(&ctx, &host.fuel, || {
-                let a = run.call((module, id as f64, state_in, is_new, c, timers.as_deref()))?;
+            let is_new = t.state.is_none();
+            // Starting state from a spawn call, read by the first turn only. The clones are
+            // reference counts of script strings.
+            let state_in = t
+                .state
+                .clone()
+                .or_else(|| t.init.clone())
+                .unwrap_or_else(|| empty.clone());
+            fuel.store(0, Ordering::Relaxed);
+            let started = std::time::Instant::now();
+            let out = outcome(guarded(&ctx, fuel, || {
+                let a = run.call((module, t.id as f64, state_in, is_new, c, t.timers.clone()))?;
                 while ctx.execute_pending_job() {}
                 Ok(a)
             }));
-            results.push((id, entity_of[&id], state, timers, out, path));
+            if let Some(cost) = stage.costs.get_mut(t.path) {
+                cost.add(nanos_since(started), out.error.is_some());
+            }
+            t.out = Some(out);
         }
-    });
-    take_back(host, world);
-    for (id, e, state_before, timers_before, out, path) in results {
-        // Timers are saved even when the turn threw: a one-shot timer that fired is gone,
-        // so a failing callback is not called again every tick.
-        if let Some(t) = out.timers
-            && timers_before.as_ref() != Some(&t)
-        {
-            world.entity_mut(e).insert(ScriptTimers { data: t });
-        }
-        if let Some(after) = out.state {
-            // Always written the first time, so its presence records that `start` ran.
-            if state_before.as_ref() != Some(&after) {
-                world.entity_mut(e).insert(ScriptState { data: after });
+        lender.take_back(world, &mut stage.index);
+        // Results are applied after all calls, when the world is back.
+        for t in work {
+            let Some(out) = t.out else { continue };
+            // Timers are saved even when the turn threw: a one-shot timer that fired is gone,
+            // so a failing callback is not called again every tick.
+            if let Some(data) = out.timers {
+                world.entity_mut(t.entity).insert(ScriptTimers { data });
+            }
+            if let Some(data) = out.state {
+                // Always written the first time, so its presence records that `start` ran.
+                world.entity_mut(t.entity).insert(ScriptState { data });
+                world.entity_mut(t.entity).remove::<ScriptInit>();
+            }
+            match out.error {
+                Some(message) => script_error(world, stage, store, tick, Some(t.id), t.path, &message),
+                None => {
+                    stage.repeats.remove(&t.id);
+                }
             }
         }
-        if let Some(message) = out.error {
-            script_error(world, tick, Some(id), &path, message);
-        }
-    }
+    });
 }
 
 /// Removes entities whose [`DestroyAt`] tick has come, in id order, calling `onDestroy`
 /// first. An `onDestroy` may mark more entities; they go in the next round, up to
 /// [`MAX_DESTROY_ROUNDS`] rounds per tick.
-fn destroy_marked(world: &mut World, host: Option<&ScriptHost>, tick: u64) {
+fn destroy_marked(world: &mut World, mut host: Option<&mut ScriptHost>, tick: u64) {
+    // A world without scripts has no host to keep the query in; it makes one per tick.
+    let mut own = cost::Kept::<cost::DestroyData>::default();
     for _ in 0..MAX_DESTROY_ROUNDS {
-        let mut q = world.query::<(
-            Entity,
-            &SceneId,
-            &DestroyAt,
-            Option<&Script>,
-            Option<&ScriptState>,
-        )>();
+        let q = match host.as_deref_mut() {
+            Some(h) => h.stage.destroy.get(world),
+            None => own.get(world),
+        };
         let mut due: Vec<_> = q
             .iter(world)
-            .filter(|(_, _, d, _, _)| d.tick <= tick)
-            .map(|(e, id, _, s, st)| (id.0, e, s.map(|s| s.path.clone()), st.map(|s| s.data.clone())))
+            .enumerate()
+            .filter(|(_, (_, _, d, _, _))| d.tick <= tick)
+            .map(|(pos, (e, id, _, s, _))| (id.0, pos, e, s.map(|s| s.path.as_str())))
             .collect();
         if due.is_empty() {
             return;
         }
-        due.sort_by_key(|d| d.0);
-        if let Some(host) = host
+        // Same order as a stable sort by id, without its buffer.
+        due.sort_unstable_by_key(|d| (d.0, d.1));
+        // The paths are copied (one per destroyed scripted entity) because the world is lent
+        // to the script calls below.
+        let due: Vec<(u64, Entity, Option<String>)> = due
+            .into_iter()
+            .map(|(id, _, e, path)| (id, e, path.map(str::to_string)))
+            .collect();
+        if let Some(host) = host.as_deref_mut()
             && due.iter().any(|d| d.2.is_some())
         {
-            let (ids, names) = index(world);
-            lend(host, world, ids, names);
-            let mut errors = Vec::new();
-            host.ctx.with(|ctx| {
-                let (Ok(destroy), Ok(modules)) = (
-                    ctx.globals().get::<_, Function>("__destroy"),
-                    ctx.globals().get::<_, Object>(MODULES),
-                ) else {
-                    return;
-                };
-                for (id, _, path, state) in &due {
-                    let Some(path) = path.as_ref().filter(|p| host.scripts.contains(*p)) else {
-                        continue;
-                    };
-                    let Ok(module) = modules.get::<_, Object>(path.as_str()) else {
-                        continue;
-                    };
-                    if let Some(lent) = bridge_lock(&host.bridge).as_mut() {
-                        lent.bridge.current = *id;
-                    }
-                    let state_in = state.clone().unwrap_or_else(|| "{}".into());
-                    host.fuel.store(0, Ordering::Relaxed);
-                    let out = outcome(guarded(&ctx, &host.fuel, || {
-                        let a = destroy.call((module, *id as f64, state_in))?;
-                        while ctx.execute_pending_job() {}
-                        Ok(a)
-                    }));
-                    if let Some(message) = out.error {
-                        errors.push((*id, path.clone(), message));
-                    }
-                }
-            });
-            take_back(host, world);
-            for (id, path, message) in errors {
-                script_error(world, tick, Some(id), &path, message);
-            }
+            destroy_calls(world, host, tick, &due);
         }
         let mut highest = 0;
-        for (id, e, _, _) in due {
+        for (id, e, _) in due {
             world.despawn(e);
             highest = highest.max(id);
             world
                 .resource_mut::<EventLog>()
                 .push(tick, "destroyed", Some(id), None, serde_json::Value::Null);
+            if let Some(host) = host.as_deref_mut() {
+                host.stage.repeats.remove(&id);
+            }
         }
         // Ids are never reused, also for entities from the scene file.
         let next = world.get_resource::<SpawnIds>().map_or(0, |s| s.next);
         world.insert_resource(SpawnIds {
             next: next.max(highest + 1),
         });
+    }
+}
+
+/// `onDestroy` of the scripted entities in `due`, in order.
+fn destroy_calls(world: &mut World, host: &mut ScriptHost, tick: u64, due: &[(u64, Entity, Option<String>)]) {
+    let ScriptHost {
+        scripts,
+        bridge,
+        spare,
+        registry,
+        fuel,
+        store,
+        stage,
+        ctx,
+        ..
+    } = host;
+    let lender = Lender {
+        spare,
+        bridge,
+        registry,
+    };
+    stage.index.refresh(world);
+    let mut errors = Vec::new();
+    ctx.with(|ctx| {
+        let (Ok(destroy), Ok(modules)) = (
+            ctx.globals().get::<_, Function>("__destroy"),
+            ctx.globals().get::<_, Object>(MODULES),
+        ) else {
+            return;
+        };
+        // The state each entity held, as script strings, before the world is lent.
+        let states: Vec<Option<rquickjs::String<'_>>> = due
+            .iter()
+            .map(|(_, e, _)| js_text(&ctx, world.get::<ScriptState>(*e).map(|s| s.data.as_str())))
+            .collect();
+        lender.lend(world, &mut stage.index);
+        for ((id, _, path), state) in due.iter().zip(states) {
+            let Some(path) = path.as_deref().and_then(|p| scripts.get(p)) else {
+                continue;
+            };
+            let Ok(module) = modules.get::<_, Object>(path.as_str()) else {
+                continue;
+            };
+            lender.current(*id);
+            let state_in = match state {
+                Some(s) => s,
+                None => match rquickjs::String::from_str(ctx.clone(), "{}") {
+                    Ok(s) => s,
+                    Err(_) => continue,
+                },
+            };
+            fuel.store(0, Ordering::Relaxed);
+            let started = std::time::Instant::now();
+            let out = outcome(guarded(&ctx, fuel, || {
+                let a = destroy.call((module, *id as f64, state_in))?;
+                while ctx.execute_pending_job() {}
+                Ok(a)
+            }));
+            if let Some(cost) = stage.costs.get_mut(path.as_str()) {
+                cost.add(nanos_since(started), out.error.is_some());
+            }
+            if let Some(message) = out.error {
+                errors.push((*id, path.as_str(), message));
+            }
+        }
+        lender.take_back(world, &mut stage.index);
+    });
+    for (id, path, message) in errors {
+        script_error(world, stage, store, tick, Some(id), path, &message);
     }
 }

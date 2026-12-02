@@ -47,7 +47,24 @@ tokio = { version = "1", features = ["rt"] }
 # Optional engine parts (decision 0062). A game that does not use one builds without it:
 # `default-features = false, features = ["script"]`. Each feature adds its operations (and
 # for `script`, the script module).
-default = ["physics", "audio", "anim", "xr", "script", "import", "pool", "generate", "port", "jobs-ts", "package", "netplay", "nav", "starter", "save", "editor"]
+default = [
+    "anim",
+    "audio",
+    "editor",
+    "generate",
+    "import",
+    "jobs-ts",
+    "nav",
+    "netplay",
+    "package",
+    "physics",
+    "pool",
+    "port",
+    "save",
+    "script",
+    "starter",
+    "xr",
+]
 # Rigid bodies, colliders, character controllers and raycasts (Rapier; decision 0290).
 physics = ["dep:marionette-physics"]
 # Sound playback, spatial audio and the synth (kira; audio_*, synth_* operations).

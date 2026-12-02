@@ -1,0 +1,333 @@
+# Roadmap: input and user interface (INP, UI)
+
+Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
+your package only. Decision numbers: INP 0510 to 0519 (spare 0517 to 0519); UI 0520 to 0539
+(spare 0534 to 0539).
+
+## Area rules
+
+- Recordings hold action changes, not keys (`crates/marionette-input/src/lib.rs`). Anything the
+  simulation reads from a device must arrive as a recorded input event, so a replay and a
+  lockstep peer see the same thing. That includes pointer position, window shape and typed
+  text.
+- What differs per player machine never enters the state hash: key bindings, the language,
+  the UI scale a player chose, which device was used last. The simulation asks through a
+  resource the host reads (the pattern of `WindowControl`, decision 0174), and text shows such
+  values through tokens resolved at draw time: `{bind:jump}`, `{t:menu.start}`, `{set:audio.music}`.
+- `UiNode`, `UiText`, `UiImage`, `UiButton` and the action map format keep their fields. New
+  behaviour is a new optional component or resource; a scene without it draws the same
+  pixels (`examples/reference/ui.png` must not change).
+- Screen UI and world UI share one model after UI-3. Do not add a widget to only one of them.
+- Every UI feature has a check that needs no eyes: resolved rectangles from `ui_layout`
+  (UI-2), a pixel test, or a reference image. Text that does not fit is a reported warning.
+- Hardware checks (real pads, rumble, touch screens) are owner sessions
+  ([owner.md](owner.md)): name the check in your `Unchecked` line and the session in your
+  status line.
+
+## INP-1 Rebinding and per-player bindings
+
+- Status (INP-1): open
+- Tier: Opus. Size: M. Wave: 1.
+- Needs: none. Unlocks: UI-6 controls menu, A11Y-3, SHP-1.
+- Decisions: 0510, 0511.
+- Touches: `crates/marionette-input/src/lib.rs`, `crates/marionette-render/src/window.rs`
+  (device events), `crates/marionette-cli/src/packaged.rs`. Collides with: the editor
+  workstream if it changes window event handling; FRM-1 and CORE-1 in the window loop.
+
+**Why.** Players expect to change controls, and many need to. Store pages and platform
+checks ask for it. On-screen prompts must show the key the player really has.
+
+**Today.** Bindings are the shipped action map (`*.actions.json`, named by `InputConfig`). A
+player cannot change them. Text cannot show a binding.
+
+**Build.**
+1. A per-user file in the game's user data folder (`marionette.input-bindings`, version 1)
+   that replaces bindings per action. The host applies it over the shipped map when a
+   person plays; headless runs and tests ignore it unless asked.
+2. Rebinding: the game sets a request resource (action and binding slot); the host takes the
+   next key, button or axis, checks conflicts inside the active action set (swap or refuse,
+   a setting), writes the file, updates the live map and reports back as an input event the
+   UI can read. Reset to defaults per action and for all.
+3. Tokens: `{bind:<action>}` in any UI text draws the current binding as a key name or a pad
+   glyph, following the device used last. Glyph images come from a CC0 prompt set in the
+   assets pool (AST-10).
+4. Bindings can combine: a modifier plus a key, and hold or double-tap as binding options.
+
+**Done when.** A scripted device test rebinds jump and the next run uses the new key; a
+recording made before rebinding replays to the same hash after it; two prompts in a
+reference image change with the binding; conflicts give a stable code; the packaged smoke
+test keeps bindings across runs.
+
+## INP-2 Pointer position and clicks in the world
+
+- Status (INP-2): open
+- Tier: Sonnet. Size: M. Wave: 1. Escalate if a value would have to bypass recorded input.
+- Needs: SCR-1 merged (script files).
+- Decisions: 0512.
+- Touches: `crates/marionette-render/src/window.rs`, `crates/marionette-input/src/lib.rs`,
+  script host and typings.
+
+**Why.** Scripts cannot read where the cursor is, so there is no clicking on the world:
+strategy games, point-and-click, aiming with a mouse cursor, drag and drop. The porting
+table lists `Input.mousePosition` and `Screen.width` as gaps.
+
+**Today.** The window feeds mouse movement (`axis:MouseX`, `axis:MouseY`) and buttons, and
+presses `UiButton`s itself. No position reaches the simulation.
+
+**Build.**
+1. Inputs `axis:PointerX` and `axis:PointerY` (0 to 1 across the game view) and
+   `window:Aspect` (width over height), fed by the window and recorded like any input.
+2. Scripts: `engine.pointer` (`x`, `y`, `inside`), `engine.screenRay(x, y, camera)` and
+   `engine.worldToScreen(position, camera)`, computed from the recorded values and the
+   camera's components only.
+3. Hover: the entity under the pointer for `UiButton` and widgets is derived from the same
+   recorded values (UI-4 uses it).
+
+**Done when.** A scripted-input test clicks a cube in a scene through `screenRay` and
+`engine.raycast`; the same recording at another window size gives the same hash; typings,
+reference docs and the script skill updated.
+
+**Not in this package.** Touch contacts and gestures (with PLT-3).
+
+## INP-3 Text entry
+
+- Status (INP-3): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: UI-3.
+- Decisions: 0513, 0514.
+- Touches: the input crate (event format), window, the widget code.
+
+**Build.** A text variant of `InputEvent` (committed strings from the operating system,
+including composed characters), recorded and replayed; a `TextField` widget with a caret,
+selection and a length limit; paste as a text event and copy as a host request. Old event
+files still load.
+
+**Done when.** A recording that types a name with composed characters replays to the same
+hash; the field wraps and clips per UI-1 and UI-2; an on-screen keyboard is listed as later.
+
+## INP-4 Gamepads done properly
+
+- Status (INP-4): open
+- Tier: Sonnet. Size: M. Wave: 1.
+- Needs: none.
+- Decisions: 0515.
+- Touches: `crates/marionette-gamepad/src/lib.rs`, the window's pad polling, the action map
+  parser.
+
+**Today.** All pads feed the same names (one local player); `poll_by_pad` exists for games
+that read pads themselves. No dead zones or curves, no rumble.
+
+**Build.**
+1. Optional `dead_zone` and `curve` on an axis binding in the action map (radial dead zone
+   for stick pairs).
+2. Local players: a per-user or per-run mapping from pad to player slot feeding
+   `p<slot>.<action>` (the naming of decision 0211), with join on first button press.
+3. Rumble: the game writes a request (player, low and high strength, seconds); the host
+   applies it through the pad library; headless runs ignore it.
+4. Pads that connect or disconnect while playing release held inputs and report an input
+   event the game can show.
+
+**Done when.** Unit tests cover dead zones and curves with pinned values; a two-pad scripted
+test drives two characters; rumble requests appear in the event log; hardware checks wait
+for an owner session (`OWN-8 pending`).
+
+## INP-5 Action sets
+
+- Status (INP-5): open
+- Tier: Sonnet. Size: S. Wave: 2.
+- Needs: INP-1.
+- Decisions: 0516.
+- Touches: the input crate.
+
+**Build.** Named sets of actions in the map (gameplay, menu, vehicle) and a resource that
+says which are active, so one key can mean different things and a menu can swallow gameplay
+input. Rebinding conflicts are checked inside a set.
+
+**Done when.** A test shows the same key driving two actions in two sets, one at a time;
+switching sets mid-press releases the old action.
+
+## UI-1 Real fonts for screen text
+
+- Status (UI-1): open
+- Tier: Opus. Size: M. Wave: 1.
+- Needs: none. Unlocks: every UI package, L10N-1.
+- Decisions: 0520, 0521.
+- Touches: `crates/marionette-core/src/ui.rs`, the UI part of
+  `crates/marionette-render/src/renderer.rs` (move new code to a new file),
+  `crates/marionette-ui3d/src/font.rs` (shared atlas code moves to the assets crate).
+
+**Why.** Screen text is a 5 by 7 pixel font with capitals only
+(`crates/marionette-assets/src/font.rs`). No shipped game can use it for more than a debug
+readout, and no language beyond basic English fits.
+
+**Today.** `UiText { text, size, color }` draws that font. The optional world UI module
+bakes a distance-field atlas from a font file (`UiFontConfig`), but ships no font and is off
+by default.
+
+**Build.**
+1. New optional component `UiTextStyle { font, align, wrap, line_height, outline, shadow }`
+   beside `UiText`, and a resource `UiFontDefault { font }` that styles every `UiText`
+   without one. Absent both: the bitmap font, unchanged.
+2. Fonts are TrueType or OpenType files beside the scene, or `builtin:sans` and
+   `builtin:mono`: two fonts with a licence that allows embedding (CC0 or the open font
+   licence; record it in the decision and in the licence list the packager writes).
+3. A distance-field glyph atlas shared by screen and world text, baked on demand per font
+   and character range, bounded in size, with kerning. Lower case, Latin with accents,
+   Greek and Cyrillic at least; a missing glyph falls back to the next font, then a box.
+4. Wrapping to the node width, alignment, and a measured size the layout can use.
+
+**Done when.** Reference images at three text sizes (crisp at each); wrapped and aligned
+paragraphs match pinned line breaks; `examples/reference/ui.png` is unchanged; drawing 2,000
+glyphs meets a stated budget; the font licence is in packaged games' notices; the scene
+skill updated.
+
+## UI-2 UI that fits any window
+
+- Status (UI-2): open
+- Tier: Opus. Size: M. Wave: 1.
+- Needs: decision 0322 on main (pull request 120, outside the roadmap). Better after UI-1.
+- Decisions: 0522, 0523.
+- Touches: `crates/marionette-core/src/ui.rs` (`layout`, `hit`), UI extraction, the window's
+  click test, a new agent operation.
+
+**Why.** `UiNode` is placed in screen pixels. A layout made at one window size is tiny on a
+large screen and cut off on a small one. Scaling from a reference size was being added
+outside the roadmap when this was written: resource `ScreenUiScale { reference, mode,
+match_height }`, decision 0322, pull request 120. This package builds on it and adds no
+second scale resource. If that pull request is dropped, building the resource is this
+package's first step again.
+
+**Build.**
+1. A player's own UI scale that multiplies the factor of `ScreenUiScale`, with a lower and
+   an upper limit so text stays readable. It is presentation: never in the state hash,
+   filled by the host (SHP-1 stores it).
+2. New optional component `UiRotate { degrees, pivot }`.
+3. Operation `ui_layout`: for a scene or session and a list of window sizes, the resolved
+   rectangle of every node (paged), plus warnings: text that overflows its node, a node
+   outside the window, two buttons that overlap. It lays out with the public helpers of
+   decision 0322, so it reports what the renderer draws.
+
+**Done when.** One example UI gives the same relative layout in reference images at three
+window sizes, with and without a player's scale; clicks hit the scaled and rotated
+rectangles; `ui_layout` reports a planted overflow and overlap; scenes without
+`ScreenUiScale` are unchanged.
+
+## UI-3 Panels and widgets on the screen
+
+- Status (UI-3): open
+- Tier: Opus. Size: M. Wave: 1.
+- Needs: UI-1, UI-2.
+- Decisions: 0524, 0525.
+- Touches: `crates/marionette-ui3d/src/` (`components.rs`, `layout.rs`, `module.rs`), the
+  agent's default features, core UI.
+
+**Why.** Labels, buttons, toggles, sliders, bars and lists exist, but only as panels in the
+3D world, in a module that is off by default. A screen menu is hand-placed rectangles.
+
+**Today.** `UiPanel` and `UiContent` with `UiWidget::{Label, Button, Toggle, Slider, Progress,
+List, Spacer}` are laid out by `crates/marionette-ui3d/src/layout.rs`. `UiOnCanvas` already
+lets screen nodes draw on a world canvas (decision 0202).
+
+**Build.** One widget model for both: a panel placed by a `UiNode` draws on the screen with
+the same layout, values and events as in the world. The widget module becomes part of the
+default build (keep a cargo feature to leave it out); world placement stays an optional
+part. Pointer presses on screen panels come from the recorded pointer (INP-2) or, until
+then, from the window's click test.
+
+**Done when.** The same panel data gives matching layouts on screen and on a world panel
+(pinned rectangles); slider and list values are saved and hashed in both; the generated
+reference docs list the widget types; a lean build without the feature still passes CI.
+
+## UI-4 Focus and navigation without a mouse
+
+- Status (UI-4): open
+- Tier: Opus. Size: M. Wave: 1.
+- Needs: UI-3.
+- Decisions: 0526, 0527.
+- Touches: the widget module, input actions.
+
+**Why.** A menu must work with a gamepad or keyboard alone: handhelds, living-room play
+and accessibility all need it.
+
+**Build.** Focus is simulation state (per player slot): one focused widget, moved by named
+actions (up, down, left, right, accept, cancel, next and previous tab; names set in a
+resource), with neighbours found from geometry and explicit overrides. Hover from the
+pointer moves focus. Panels can trap focus (a dialog) and restore it when closed. Held
+directions repeat at a set rate.
+
+**Done when.** A scripted-input test walks a settings screen with only pad actions and
+changes a slider; focus survives save and restore; a dialog returns focus where it was.
+
+## UI-5 Text tokens, value binding and UI preview
+
+- Status (UI-5): open
+- Tier: Sonnet. Size: M. Wave: 2.
+- Needs: UI-3, CORE-4, CORE-5 (`GameState`).
+- Decisions: 0528, 0529.
+- Touches: the widget module, UI extraction, an agent operation.
+
+**Build.**
+1. Tokens in any UI text, resolved at draw: `{state:<key>}` from `GameState`,
+   `{c:<entity>.<Component>.<field>}`, and the presentation tokens of the area rules. Number
+   formats (`{state:score|000000}`).
+2. New optional component `UiBind` ties a widget's value to a `GameState` key, a component
+   field or a player setting, both ways.
+3. A menu or HUD is a prefab of UI entities (CORE-4). Operation `ui_preview` draws a UI
+   prefab alone at given window sizes to PNG files and returns `ui_layout` numbers.
+
+**Done when.** A HUD shows score and health with no script; a bound slider changes a
+`GameState` value in a scenario test; `ui_preview` output is deterministic.
+
+## UI-6 Menus kit
+
+- Status (UI-6): open
+- Tier: Sonnet. Size: M. Wave: 1.
+- Needs: UI-3, UI-4, CORE-1, CORE-4, SCR-1, SCR-2, AI-5; settings screens need SHP-1 and
+  INP-1.
+- Decisions: 0530.
+- Touches: the kits folder defined by AI-5.
+
+**Build.** Ready prefabs and scripts: title screen, pause menu, settings (video, sound,
+controls with rebinding, language, accessibility), save slots, confirm dialog, credits, and
+a loading card. Themed in one place, usable with pad, keyboard or mouse, each with a
+scenario test.
+
+**Done when.** `kit_add` puts each into a fresh project and its test passes; both starter
+templates use the title and pause menus; a full pass by pad only is a scripted test.
+
+## UI-7 Motion and HUD helpers
+
+- Status (UI-7): open
+- Tier: Sonnet. Size: M. Wave: 2.
+- Needs: UI-3, CORE-7.
+- Decisions: 0531.
+- Touches: the widget module, UI extraction.
+
+**Build.** Show and hide transitions (fade, slide, scale) from tweens; drag and drop
+between slots; tooltips; `UiFollow { target, offset }` that keeps a screen node over a world
+entity at draw time; a facing option for world panels around a local up axis; scrolling by
+wheel and stick.
+
+**Done when.** Each has a pixel or rectangle test; a dragged item changes slots in a
+scripted test; a followed health bar stays over its entity in reference images from two
+camera positions.
+
+## UI-8 Containers, more widgets and themes
+
+- Status (UI-8): open
+- Tier: Opus. Size: M. Wave: 1.
+- Needs: UI-3; TWO-2 for nine-slice images in the theme.
+- Decisions: 0532, 0533.
+- Touches: the widget module.
+
+**Build.** Row, column and grid containers with padding, gap, alignment and stretch; a
+scroll area; widgets `Dropdown`, `Tabs`, `Radio`, `Image`, `Icon`; a `UiTheme` resource
+(colours, fonts, corner radius, nine-slice images from TWO-2, focus look) applied to all
+widgets, so an agent styles a game in one place. Long lists draw only visible rows.
+
+**Done when.** A settings screen built only from containers passes `ui_layout` at three
+sizes with no warnings; changing `UiTheme` restyles it in a reference image; a 10,000-row
+list meets a budget.
+
+**Later.** Inline styles and icons inside one text, right-to-left and joined scripts (with
+L10N-2), an on-screen keyboard.

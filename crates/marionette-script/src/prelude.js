@@ -23,10 +23,56 @@
     return p;
   };
 
+  const isPlain = (v) => v !== null && typeof v === "object" && Object.getPrototypeOf(v) === plain;
+  const merge = (a, b) => {
+    if (!isPlain(a) || !isPlain(b)) return b;
+    const out = { ...a };
+    for (const k of Object.keys(b)) out[k] = k in a ? merge(a[k], b[k]) : b[k];
+    return out;
+  };
+  // A view that refuses every write. The copy under it is never shared, so nothing else can
+  // change it.
+  const refuse = () => {
+    throw new Error("script.read_only_state: only self.state can be written; this is another entity's state");
+  };
+  const views = new WeakMap();
+  const readOnlyHandler = {
+    get: (t, k, r) => {
+      const v = Reflect.get(t, k, r);
+      return v !== null && typeof v === "object" ? readOnly(v) : v;
+    },
+    set: refuse,
+    defineProperty: refuse,
+    deleteProperty: refuse,
+    setPrototypeOf: refuse,
+    preventExtensions: refuse,
+  };
+  const readOnly = (v) => {
+    let p = views.get(v);
+    if (p === undefined) {
+      p = new Proxy(v, readOnlyHandler);
+      views.set(v, p);
+    }
+    return p;
+  };
+  const others = new WeakMap();
+  // The writable state of the entity whose turn it is.
+  const own = (self, value) => Object.defineProperty(self, "state", { value, writable: true, enumerable: true, configurable: true });
+
   class Entity {
     constructor(id) {
       this.id = id;
-      this.state = {};
+    }
+    // Another entity's state: a read-only copy as of its last finished turn, parsed on first
+    // use. The entity whose turn it is gets its own writable `state` (see `own`).
+    get state() {
+      let v = others.get(this);
+      if (v === undefined) {
+        const comp = parse(h.get(this.id, "ScriptState"));
+        v = readOnly(comp && comp.data ? JSON.parse(comp.data) : {});
+        others.set(this, v);
+      }
+      return v;
     }
     // Reading: the type's plan (numbers through `leaves`, then an object literal), else the
     // direct conversion. Writing: the direct conversion, else JSON text, which also words
@@ -39,6 +85,12 @@
         if (r === 0) return undefined;
       }
       return h.get_value(this.id, name);
+    }
+    // Plain objects merge field by field; arrays and other values replace. Checked like `set`.
+    patch(name, partial) {
+      const now = this.get(name);
+      if (now === undefined) throw new Error(`script.no_component: entity ${this.id} has no ${String(name)} to patch`);
+      this.set(name, merge(now, partial));
     }
     set(name, value) {
       if (!h.set_value(this.id, name, value, plain)) h.set(this.id, name, JSON.stringify(value));
@@ -67,6 +119,14 @@
     get name() {
       return h.name(this.id) ?? null;
     }
+    // False while the entity or one of its parents is switched off (decision 0342).
+    get active() {
+      return h.active(this.id);
+    }
+    // Takes effect after the script stage: `onDisable` / `onEnable` run then.
+    setActive(on) {
+      h.set_active(this.id, Boolean(on));
+    }
     destroy(seconds) {
       engine.destroy(this, seconds);
     }
@@ -81,6 +141,23 @@
     return t < 1 ? 1 : t;
   };
   const idOf = (e) => (typeof e === "number" ? e : e && typeof e.id === "number" ? e.id : NaN);
+  const vec = (a) => (a && typeof a === "object" ? [a.x ?? a[0], a.y ?? a[1], a.z ?? a[2] ?? 0] : a);
+  const query = (q, o) => {
+    const opts = o ?? {};
+    const quat = opts.rotation;
+    return JSON.stringify({
+      shape: q.shape,
+      at: vec(q.at),
+      dir: vec(q.dir),
+      max: q.max === undefined ? undefined : q.max,
+      rotation: quat && typeof quat === "object" ? [quat.x ?? quat[0], quat.y ?? quat[1], quat.z ?? quat[2], quat.w ?? quat[3]] : undefined,
+      layers: opts.layers,
+      exclude: opts.exclude === undefined || opts.exclude === null ? undefined : idOf(opts.exclude),
+      skip_sensors: opts.skipSensors,
+    });
+  };
+  const hitOf = (hit) => (hit ? { ...hit, entity: new Entity(hit.entity) } : null);
+  const startState = (state) => (state === undefined ? undefined : JSON.stringify(state));
   const json = (v) => JSON.stringify(v === undefined ? {} : v);
 
   // Timers of the entity whose turn it is: { next, list: [{ id, at, every, call, arg }] }.
@@ -154,9 +231,26 @@
       if (hit) hit.entity = new Entity(hit.entity);
       return hit ?? null;
     },
-    spawn: (components, name) => new Entity(h.spawn(json(components), name === undefined ? undefined : String(name))),
-    clone: (source, overrides, name) =>
-      new Entity(h.clone(idOf(source), json(overrides), name === undefined ? undefined : String(name))),
+    // `state` is what the new entity's first `start` sees as `self.state`.
+    spawn: (components, name, state) =>
+      new Entity(h.spawn(json(components), name === undefined ? undefined : String(name), startState(state))),
+    clone: (source, overrides, name, state) =>
+      new Entity(h.clone(idOf(source), json(overrides), name === undefined ? undefined : String(name), startState(state))),
+    // A copy of a prefab listed in the scene's PrefabSet; `options`: { at, overrides, state }.
+    spawnPrefab: (file, options, name) => {
+      const o = options ?? {};
+      return new Entity(
+        h.spawn_prefab(String(file), JSON.stringify(o.at ?? null), json(o.overrides), name === undefined ? undefined : String(name), startState(o.state)),
+      );
+    },
+    setResource: (name, value) => h.set_resource(String(name), JSON.stringify(value === undefined ? null : value)),
+    // Shapes: { Ball: { radius } }, { Cuboid: { half_extents } }, { Capsule: { half_height, radius } },
+    // { Cylinder: { half_height, radius } }. Options: rotation, layers, exclude, skipSensors.
+    overlap: (shape, at, options) => parse(h.overlap(query({ shape, at }, options))).map((id) => new Entity(id)),
+    shapeCast: (shape, from, direction, max, options) =>
+      hitOf(parse(h.shape_cast(query({ shape, at: from, dir: direction, max }, options)))),
+    raycastAll: (origin, direction, max, options) =>
+      parse(h.ray_all(query({ at: origin, dir: direction, max }, options))).map(hitOf),
     destroy: (e, seconds) => h.destroy(idOf(e), seconds === undefined || seconds === 0 ? 0 : ticksOf(seconds, "destroy delay")),
     after: (seconds, fn, arg) => schedule(ticksOf(seconds, "after"), 0, fn, arg),
     afterTicks: (ticks, fn, arg) => {
@@ -213,10 +307,11 @@
       f(self, t.arg);
     }
   };
-  // Returns [state text | null, timers text | null, error text | null], or nothing when there
-  // is nothing to save: the state text is the same, and no timers and no error. `c` is absent
-  // when the entity had no contacts; timers are made on first use (`turn.timers` stays null
-  // for an entity that never set one).
+  // Returns [state text | null, timers text | null, error text | null], each only when there
+  // is something to save: a state text that differs from the one the turn started from (or
+  // the first one), a timers text that differs from the entity's, an error. Nothing at all
+  // when none of these. `c` is absent when the entity had no contacts; timers are made on
+  // first use (`turn.timers` stays null for an entity that never set one).
   define("__run", (mod, id, stateText, isNew, c, timersText) => {
     const hadTimers = timersText !== undefined && timersText !== null;
     turn = { mod, id, used: hadTimers, timers: hadTimers ? (timersText ? JSON.parse(timersText) : { next: 1, list: [] }) : null };
@@ -224,7 +319,7 @@
     let error = null;
     try {
       const self = new Entity(id);
-      self.state = stateText === "{}" ? {} : JSON.parse(stateText);
+      own(self, stateText === "{}" ? {} : JSON.parse(stateText));
       if (isNew && typeof mod.start === "function") mod.start(self);
       if (c) {
         each(mod.onCollisionEnter, self, c.collisionEnter);
@@ -246,7 +341,44 @@
     }
     const timers = turn.used ? JSON.stringify(turn.timers) : null;
     turn = null;
-    if (error === null && timers === null && !isNew && state === stateText) return undefined;
+    const saveState = state !== null && (isNew || state !== stateText) ? state : null;
+    const saveTimers = timers !== null && timers !== timersText ? timers : null;
+    if (error === null && saveTimers === null && saveState === null) return undefined;
+    return [saveState, saveTimers, error];
+  });
+  // `onEnable` / `onDisable` when the entity was switched on or off (decision 0342). Going
+  // off writes the tick into the timers (`off`); coming on moves every timer later by the
+  // ticks spent off, so each keeps the time it had left.
+  define("__switch", (mod, id, stateText, on, timersText) => {
+    const hadTimers = timersText !== undefined && timersText !== null;
+    turn = { mod, id, used: false, timers: hadTimers ? JSON.parse(timersText) : null };
+    let state = null;
+    let error = null;
+    try {
+      const now = h.tick();
+      const t = turn.timers;
+      if (t && on && typeof t.off === "number") {
+        for (const x of t.list) x.at += now - t.off;
+        delete t.off;
+        turn.used = true;
+      }
+      const self = new Entity(id);
+      own(self, JSON.parse(stateText));
+      const f = on ? mod.onEnable : mod.onDisable;
+      if (typeof f === "function") f(self);
+      // After the hook, so timers it set wait too.
+      const after = turn.timers;
+      if (!on && after && after.list.length && typeof after.off !== "number") {
+        after.off = now;
+        turn.used = true;
+      }
+      state = JSON.stringify(self.state ?? {});
+    } catch (e) {
+      error = errorText(e);
+    }
+    const timers = turn.used ? JSON.stringify(turn.timers) : null;
+    turn = null;
+    if (error === null && timers === null && state === stateText) return undefined;
     return [state, timers, error];
   });
   // `onDestroy` before the entity is removed. Timers set here are dropped with the entity.
@@ -255,7 +387,7 @@
     let error = null;
     try {
       const self = new Entity(id);
-      self.state = JSON.parse(stateText);
+      own(self, JSON.parse(stateText));
       if (typeof mod.onDestroy === "function") mod.onDestroy(self);
     } catch (e) {
       error = errorText(e);

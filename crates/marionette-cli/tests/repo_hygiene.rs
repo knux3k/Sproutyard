@@ -2,8 +2,12 @@
 //! - no absolute user paths, links to private chats/artifacts, or other patterns listed in
 //!   `docs/ai/forbidden-patterns.txt`;
 //! - no email addresses;
-//! - every relative link and backticked repo path in `docs/ai/*.md` exists.
+//! - every relative link and backticked repo path in `docs/ai/*.md` and in the roadmap pages
+//!   exists;
+//! - roadmap packages and decision records keep the shape that parallel work relies on
+//!   (decision 0330).
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -122,13 +126,12 @@ fn email_detector_works() {
 #[test]
 fn every_path_in_ai_docs_exists() {
     let root = repo();
-    let dir = root.join("docs/ai");
+    let mut pages: Vec<PathBuf> = Vec::new();
+    for folder in ["docs/ai", ROADMAP_DIR] {
+        pages.extend(markdown_files(&root.join(folder)));
+    }
     let mut missing = Vec::new();
-    for e in std::fs::read_dir(&dir).unwrap().flatten() {
-        let p = e.path();
-        if p.extension().is_none_or(|x| x != "md") {
-            continue;
-        }
+    for p in pages {
         let text = std::fs::read_to_string(&p).unwrap();
         let mut candidates: Vec<(String, PathBuf)> = Vec::new();
         for part in text.split("](").skip(1) {
@@ -168,6 +171,273 @@ fn every_path_in_ai_docs_exists() {
         "paths in docs/ai that do not exist:\n{}",
         missing.join("\n")
     );
+}
+
+/// The roadmap's pages (decision 0330).
+const ROADMAP_DIR: &str = "docs/ai/roadmap";
+/// Roadmap pages that hold no packages: the owner's sessions and the first queue.
+const PAGES_WITHOUT_PACKAGES: &[&str] = &["owner.md", "queue.md"];
+/// Headings with an ID that are not packages (a headset check only a person can make).
+const NOT_PACKAGES: &[&str] = &["XR-1"];
+/// Decision numbers set aside for roadmap packages. Below: earlier work and the plan itself;
+/// above: other new work (`docs/ai/DECISIONS.md`).
+const PACKAGE_DECISIONS: std::ops::RangeInclusive<u32> = 340..=704;
+
+/// The `.md` files directly in `dir`, sorted so failures list in a stable order.
+fn markdown_files(dir: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "md"))
+        .collect();
+    found.sort();
+    found
+}
+
+/// The package ID that starts a `##` or `###` heading: capitals and digits, a dash, a number
+/// (`CORE-1`, `A11Y-2`). `None` for any other line.
+fn heading_id(line: &str) -> Option<&str> {
+    let rest = line.strip_prefix("### ").or_else(|| line.strip_prefix("## "))?;
+    let id = rest.split(' ').next()?;
+    let (prefix, number) = id.split_once('-')?;
+    let shaped = !prefix.is_empty()
+        && prefix
+            .bytes()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        && !number.is_empty()
+        && number.bytes().all(|c| c.is_ascii_digit());
+    shaped.then_some(id)
+}
+
+/// `YYYY-MM-DD`.
+fn is_date(text: &str) -> bool {
+    let b = text.as_bytes();
+    b.len() == 10
+        && b.iter().enumerate().all(|(i, c)| {
+            if i == 4 || i == 7 {
+                *c == b'-'
+            } else {
+                c.is_ascii_digit()
+            }
+        })
+}
+
+/// What may follow `- Status (ID): `. The status board is a `grep` over these lines, so only
+/// the forms `docs/ai/ROADMAP.md` ("Status board") names are allowed.
+fn status_is_well_formed(value: &str) -> bool {
+    if value == "open" || value.starts_with("open; ") {
+        return true;
+    }
+    for word in ["blocked: ", "dropped: "] {
+        if let Some(reason) = value.strip_prefix(word) {
+            return !reason.trim().is_empty();
+        }
+    }
+    let Some(done) = value.strip_prefix("done ") else {
+        return false;
+    };
+    let parts: Vec<&str> = done.split(", ").collect();
+    let [date, pr, level, rest @ ..] = parts.as_slice() else {
+        return false;
+    };
+    is_date(date)
+        && pr
+            .strip_prefix("PR ")
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
+        && ["level slice", "level usable", "level proven"].contains(level)
+        && rest.iter().all(|r| r.ends_with(" pending"))
+}
+
+#[test]
+fn status_forms() {
+    for good in [
+        "open",
+        "open; waits for the owner",
+        "blocked: needs CORE-4",
+        "dropped: covered by REN-1 (decision 0331)",
+        "done 2026-12-05, PR 130, level usable",
+        "done 2026-12-05, PR 130, level slice, OWN-3 pending",
+        "done 2026-12-05, PR 130, level usable, script example pending, OWN-2 pending",
+    ] {
+        assert!(status_is_well_formed(good), "{good}");
+    }
+    for bad in [
+        "",
+        "Open",
+        "done",
+        "done 2026-12-05",
+        "done 2026-12-05, PR x, level slice",
+        "done 2026-12-05, PR 130, level slice, and more",
+        "blocked: ",
+    ] {
+        assert!(!status_is_well_formed(bad), "{bad}");
+    }
+}
+
+/// The package whose lines the scanner is reading, and which record lines it has seen. `id`
+/// points into the page text, so a `Package` cannot outlive the page it was read from.
+struct Package<'a> {
+    id: &'a str,
+    /// False for the few headings with an ID that are not packages.
+    needs_status: bool,
+    statuses: u32,
+    done: bool,
+    has_proof: bool,
+}
+
+/// Called when a package's section ends: reports the record lines it lacks.
+fn close_package(package: Option<Package>, page: &str, problems: &mut Vec<String>) {
+    let Some(p) = package else { return };
+    let id = p.id;
+    if p.needs_status && p.statuses != 1 {
+        problems.push(format!(
+            "{page}: {id} needs exactly one `- Status ({id}): ...` line, found {}",
+            p.statuses
+        ));
+    }
+    if p.done && !p.has_proof {
+        problems.push(format!(
+            "{page}: {id} is done without a `- Proof ({id}): ...` line"
+        ));
+    }
+}
+
+/// `rest` is what follows `- Status (`, `- Proof (` or `- Unchecked (`. Returns the text after
+/// `ID): ` when the ID is the package being read. A record line under another package's
+/// heading returns `None`, which the caller reports.
+fn own_record<'a>(rest: &'a str, current: Option<&str>) -> Option<&'a str> {
+    let (id, value) = rest.split_once("): ")?;
+    (current == Some(id)).then_some(value)
+}
+
+#[test]
+fn record_lines_belong_to_their_package() {
+    assert_eq!(own_record("CORE-1): open", Some("CORE-1")), Some("open"));
+    assert_eq!(own_record("CORE-1): open", Some("CORE-2")), None);
+    assert_eq!(own_record("CORE-1) open", Some("CORE-1")), None);
+    assert_eq!(own_record("CORE-1): open", None), None);
+}
+
+/// Decision 0330: many threads edit the roadmap at once, each only under its own package. This
+/// holds what they all rely on: every package has one status line in a known form (the status
+/// board is a `grep`), a finished package names its proof, record lines sit under the package
+/// they name, IDs are unique, and no decision number is set aside twice.
+#[test]
+fn roadmap_packages_are_well_formed() {
+    let root = repo();
+    let mut problems: Vec<String> = Vec::new();
+    let mut ids: BTreeSet<String> = BTreeSet::new();
+    // Decision number -> the package it is set aside for.
+    let mut numbers: BTreeMap<u32, String> = BTreeMap::new();
+    for page in markdown_files(&root.join(ROADMAP_DIR)) {
+        let name = page.file_name().unwrap().to_string_lossy().into_owned();
+        if PAGES_WITHOUT_PACKAGES.contains(&name.as_str()) {
+            continue;
+        }
+        let text = std::fs::read_to_string(&page).unwrap();
+        let mut package: Option<Package> = None;
+        for line in text.lines() {
+            if line.starts_with("## ") || line.starts_with("### ") {
+                close_package(package.take(), &name, &mut problems);
+                if let Some(id) = heading_id(line) {
+                    if !ids.insert(id.to_string()) {
+                        problems.push(format!("{name}: {id} is the ID of two packages"));
+                    }
+                    package = Some(Package {
+                        id,
+                        needs_status: !NOT_PACKAGES.contains(&id),
+                        statuses: 0,
+                        done: false,
+                        has_proof: false,
+                    });
+                }
+                continue;
+            }
+            // Copied out of `package` (it is a pointer into `text`), so `package` can be
+            // borrowed mutably below.
+            let current = package.as_ref().map(|p| p.id);
+            if let Some(rest) = line.strip_prefix("- Status (") {
+                match (own_record(rest, current), package.as_mut()) {
+                    (Some(value), Some(p)) => {
+                        p.statuses += 1;
+                        p.done = value.starts_with("done ");
+                        if !status_is_well_formed(value) {
+                            problems.push(format!(
+                                "{name}: {} has a status the board cannot read: {value}",
+                                p.id
+                            ));
+                        }
+                    }
+                    _ => problems.push(format!("{name}: status line not under its own package: {line}")),
+                }
+            } else if let Some(rest) = line
+                .strip_prefix("- Proof (")
+                .or_else(|| line.strip_prefix("- Unchecked ("))
+            {
+                match (own_record(rest, current), package.as_mut()) {
+                    (Some(value), Some(p)) if !value.trim().is_empty() => {
+                        p.has_proof |= line.starts_with("- Proof (");
+                    }
+                    _ => problems.push(format!(
+                        "{name}: record line empty or not under its own package: {line}"
+                    )),
+                }
+            } else if let Some(rest) = line.strip_prefix("- Decisions: ") {
+                let owner = current.unwrap_or("no package");
+                for item in rest.trim_end_matches('.').split(", ") {
+                    match item.parse::<u32>() {
+                        Ok(n) if item.len() == 4 && PACKAGE_DECISIONS.contains(&n) => {
+                            if let Some(other) = numbers.insert(n, owner.to_string()) {
+                                problems.push(format!(
+                                    "{name}: decision {item} is set aside for {other} and {owner}"
+                                ));
+                            }
+                        }
+                        _ => problems.push(format!(
+                            "{name}: {owner} lists `{item}`, not a roadmap decision number"
+                        )),
+                    }
+                }
+            }
+        }
+        close_package(package.take(), &name, &mut problems);
+    }
+    assert!(
+        ids.len() > 100,
+        "found only {} packages under {ROADMAP_DIR}",
+        ids.len()
+    );
+
+    // Decision records: one per number, titled as the index expects, and inside the roadmap's
+    // range only when a package set the number aside.
+    let mut seen: BTreeMap<u32, String> = BTreeMap::new();
+    for record in markdown_files(&root.join("docs/decisions")) {
+        let name = record.file_name().unwrap().to_string_lossy().into_owned();
+        let digits = name.get(..4).unwrap_or("");
+        let Ok(n) = digits.parse::<u32>() else {
+            problems.push(format!(
+                "docs/decisions/{name}: the name must start with four digits"
+            ));
+            continue;
+        };
+        if let Some(other) = seen.get(&n) {
+            problems.push(format!("decision {digits} has two records: {other} and {name}"));
+        }
+        let text = std::fs::read_to_string(&record).unwrap();
+        if !text.starts_with(&format!("# {digits}: ")) {
+            problems.push(format!(
+                "docs/decisions/{name}: the first line must be `# {digits}: Title`"
+            ));
+        }
+        if PACKAGE_DECISIONS.contains(&n) && !numbers.contains_key(&n) {
+            problems.push(format!(
+                "docs/decisions/{name}: {digits} is a roadmap number on no package's `- Decisions:` line"
+            ));
+        }
+        seen.insert(n, name);
+    }
+    assert!(problems.is_empty(), "roadmap problems:\n{}", problems.join("\n"));
 }
 
 #[test]

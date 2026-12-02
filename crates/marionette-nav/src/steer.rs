@@ -11,6 +11,8 @@ use marionette_core::vmath::*;
 pub struct Body {
     pub pos: [f32; 3],
     pub vel: [f32; 3],
+    /// Up at `pos` (away from a round world's centre, or the flat area's normal).
+    pub up: [f32; 3],
     pub radius: f32,
     pub surface: u64,
 }
@@ -125,11 +127,11 @@ pub struct Params {
     pub dt: f32,
 }
 
-/// The new velocity of agent `i` (tangent to the surface at its position).
+/// The new velocity of agent `i` (tangent to the surface at its position, against `up`).
 pub fn velocity(i: usize, bodies: &[Body], wants: &[Want], buckets: &Buckets, p: &Params) -> [f32; 3] {
     let me = bodies[i];
     let w = wants[i];
-    let up = norm(me.pos).unwrap_or([0.0, 1.0, 0.0]);
+    let up = me.up;
     let tangent = |v: [f32; 3]| sub(v, scale(up, dot(v, up)));
     let mut desired = [0.0; 3];
     if let Some(t) = w.target {

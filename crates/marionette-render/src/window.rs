@@ -209,7 +209,11 @@ pub fn button_at(world: &mut bevy_ecs::world::World, x: f32, y: f32, w: f32, h: 
         h,
     );
     let (x, y, w, h) = (x / k, y / k, w / k, h / k);
-    let mut q = world.query_filtered::<(&SceneId, &UiNode, &UiButton, Option<&UiClip>), bevy_ecs::query::Without<UiOnCanvas>>();
+    // Off buttons take no clicks (decision 0342).
+    let mut q = world.query_filtered::<(&SceneId, &UiNode, &UiButton, Option<&UiClip>), (
+        bevy_ecs::query::Without<UiOnCanvas>,
+        bevy_ecs::query::Without<marionette_core::active::Off>,
+    )>();
     q.iter(world)
         .filter(|(_, n, _, _)| marionette_core::ui::ScreenUiCutoff::shows(cutoff.as_ref(), n.layer))
         .filter(|(_, n, _, clip)| hit(n, *clip, x, y, w, h))
