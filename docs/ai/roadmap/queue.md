@@ -16,6 +16,18 @@ because the pages carry the rest:
 Use the tier in the package. A package marked Sonnet that turns out to need design says so
 under "Open question" and stops; do not raise the tier in advance.
 
+## How many at once
+
+The hosting plan runs 20 jobs at a time. A push to a pull request starts four jobs of 11 to
+15 minutes, and a merge about a dozen on main. By estimate, checks start without a wait
+for up to about eight active threads; beyond that they wait in line and nothing breaks.
+
+Main turning red is the other shared cost: the Windows tests, the stability suite and the
+budgets run only after a merge. The thread whose merge is in the first red run after a
+green one fixes it (ROADMAP.md, "Take a package", step 8). When reports say main is red
+and no open pull request is fixing it, send that run's failing job to the thread that
+merged in it before handing out more work.
+
 ## In flight when this was written
 
 - Pull request 118, the chat-first window (decision 0131): a new crate, a new CLI command,

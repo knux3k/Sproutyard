@@ -4,14 +4,22 @@ name: Package
 # target, the zips kept as workflow artifacts, the Steam Frame package started on a real
 # ARM64 machine, and the full test suite on ARM64.
 
+# Decision 0260 holds here too (its update of 2026-12-02): a pushed branch does not run a
+# second copy beside its pull request, and a newer push to a pull request cancels the older
+# run. Other runs are grouped by commit, so a run on main is never cancelled or replaced.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
       game:
         description: Game folder to package
         default: games/cloudstep
+
+concurrency:
+  group: package-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always

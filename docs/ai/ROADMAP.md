@@ -35,8 +35,11 @@ five sections here, then one area page: its "Area rules" and its own package. No
    - `- Unchecked (ID): ...`: what was not checked, when there is something.
    Keep them under 800 bytes together; detail belongs in the pull request. Add nothing to
    the shared lists ("Shared files" below).
-8. Merge when CI passes (RULES.md rule 3). The full suite then runs on main: if your change
-   turns it red, fixing that comes before anything else.
+8. Merge when CI passes (RULES.md rule 3). The full suite and the package jobs then run on
+   main. One run can cover several merges, and a run shown as cancelled was replaced by a
+   later one: leave it. Read the first run that finishes with your merge in it. A failure
+   the run before did not have, in what you changed, is yours: fixing it comes before
+   anything else. Any other failure goes in your report with the name of the failing job.
 9. Report in under ten plain lines: what a game can do now, and what is still unchecked.
 
 ## Rules every package follows
@@ -85,6 +88,11 @@ Many threads work at once. These rules keep their pull requests from meeting in 
 
 When your pull request conflicts: fetch main, merge it into your branch (do not rebase a
 pushed branch), run the docs command, rerun what failed, push.
+
+Runners are shared too. A push to a pull request starts four jobs of 11 to 15 minutes and
+cancels those of the push before it, so push when there is something to check, not after
+every edit. A failed `CI gate` on a commit that is no longer your newest is that cancelled
+run, not a fault.
 
 ## Tiers and when to stop
 
