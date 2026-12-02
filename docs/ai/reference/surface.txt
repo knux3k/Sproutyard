@@ -1237,12 +1237,16 @@ op observe_shape_cast in.ticks?: integer
 op observe_shape_cast out.hit: ShapeCastHit | null
 op observe_shape_cast out.tick: integer
 op observe_shape_cast: read-only
+op observe_stats in.limit?: integer | null
+op observe_stats in.offset?: integer
+op observe_stats in.scripts?: boolean
 op observe_stats in.session: string
 op observe_stats out.entities: integer
 op observe_stats out.events_held: integer
 op observe_stats out.process_heap_bytes: integer | null
 op observe_stats out.render_ms_last: number | null
 op observe_stats out.script_heap_bytes: integer | null
+op observe_stats out.scripts: ScriptStatsPage | null
 op observe_stats out.session: string
 op observe_stats out.step_ms_avg: number
 op observe_stats out.step_ms_last: number
@@ -1308,6 +1312,7 @@ op perf_sim in.seed?: integer
 op perf_sim in.threads?: integer | null
 op perf_sim in.ticks?: integer
 op perf_sim in.warmup?: integer
+op perf_sim out.allocs_per_tick: number | null
 op perf_sim out.avg_ms: number
 op perf_sim out.load_ms: number
 op perf_sim out.max_ms: number

@@ -34,7 +34,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `observe_entity` | no | All components of one entity. |
 | `observe_screenshot` | no | Render the world from a camera with no window and save a PNG; returns its path (not the pixels). |
 | `observe_logs` | no | Session log entries since `cursor`; returns `next_cursor`. |
-| `observe_stats` | no | Tick, entity count and step / render timings of a session. |
+| `observe_stats` | no | Tick, entity count and step / render timings of a session. With `scripts: true`, also time and turns per script file since the scripts loaded, slowest first, paged. |
 | `observe_raycast` | no | Cast a ray through the physics scene; returns the first entity hit, distance, point and normal. |
 | `observe_overlap` | no | Every entity and game body overlapping a shape (Ball, Cuboid, Capsule, Cylinder) at a pose, sorted; optional layer mask. |
 | `observe_shape_cast` | no | Sweep a shape along a direction; returns the first entity or game body hit, distance, point and normal. |
@@ -51,7 +51,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `library_get` | no | Reads one owned asset's full record (license, source, files, notes). |
 | `license_check_text` | no | Checks license text a person pasted in for phrases that limit use to one engine. Finding none never grants permission; a declaration is still required. |
 | `pool_admission_check` | no | The owned-asset gate the CC0 pool must pass: refuses anything inside the owned library, carrying an owned record or declaration, or with the same content as an owned file. |
-| `perf_sim` | no | Time the simulation tick of a scene: run `warmup` ticks, then `ticks` timed ticks; returns per-tick milliseconds (avg, p50, p99, max), the worker thread count and the state hash. |
+| `perf_sim` | no | Time the simulation tick of a scene: run `warmup` ticks, then `ticks` timed ticks; returns per-tick milliseconds (avg, p50, p99, max), the worker thread count, the state hash and, when the binary counts them, heap allocations per timed tick. |
 | `perf_realistic_scene` | yes | (experimental) Write the realistic render benchmark: 32 models with 8 materials each and their own 2K texture set, a textured ground, about 380 large static models and 3,200 moving ones (about 18 million triangles at scale 1), sun with cascaded shadows, BC7 textures. Also writes a manifest and plain mesh files so another engine can build the same scene. |
 | `perf_suite` | yes | Run the shared performance suite (decision 0100): fixed sim, render and startup cases; per case load time, tick and frame percentiles (CPU phases and GPU wait), heap, allocations per tick, state hash and image hash. Writes the full report as JSON (default .marionette/perf/<label>.json) and returns a one-line summary per case. Compare two reports with `perf_compare`. |
 | `perf_compare` | no | (experimental) Compare two `perf_suite` reports: first whether outputs are identical (state hashes; image hashes when the GPU is the same), then the timing and memory changes beyond `threshold_pct`, largest first. |
@@ -758,7 +758,7 @@ Output:
 
 ## `observe_stats`
 
-Tick, entity count and step / render timings of a session.
+Tick, entity count and step / render timings of a session. With `scripts: true`, also time and turns per script file since the scripts loaded, slowest first, paged.
 
 Mutating: no.
 
@@ -766,6 +766,9 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `limit` | integer \| null |  | Script files per page (default 50, max 500). |
+| `offset` | integer |  | First script file of the page (with `scripts`). |
+| `scripts` | boolean |  | Also report time and turns per script file (`scripts`), slowest first. |
 | `session` | string | yes |  |
 
 Output:
@@ -777,6 +780,7 @@ Output:
 | `process_heap_bytes` | integer \| null |  | Live Rust heap bytes of the whole process, when the binary counts allocations (the `marionette` CLI and MCP server do); absent otherwise. |
 | `render_ms_last` | number \| null |  |  |
 | `script_heap_bytes` | integer \| null |  | Bytes the session's script heap uses (QuickJS's count); absent without scripts. |
+| `scripts` | ScriptStatsPage \| null |  | Per script file, with `scripts: true`. |
 | `session` | string | yes |  |
 | `step_ms_avg` | number | yes |  |
 | `step_ms_last` | number | yes |  |
@@ -1233,7 +1237,7 @@ Output:
 
 ## `perf_sim`
 
-Time the simulation tick of a scene: run `warmup` ticks, then `ticks` timed ticks; returns per-tick milliseconds (avg, p50, p99, max), the worker thread count and the state hash.
+Time the simulation tick of a scene: run `warmup` ticks, then `ticks` timed ticks; returns per-tick milliseconds (avg, p50, p99, max), the worker thread count, the state hash and, when the binary counts them, heap allocations per timed tick.
 
 Mutating: no.
 
@@ -1251,6 +1255,7 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `allocs_per_tick` | number \| null |  | Rust heap allocations per timed tick (memory the script engine and C libraries take with their own `malloc` is not seen); absent when the binary does not count them (the `marionette` CLI and MCP server do). |
 | `avg_ms` | number | yes |  |
 | `load_ms` | number | yes | Load time of the scene (parse, validate, build module state), milliseconds. |
 | `max_ms` | number | yes |  |
