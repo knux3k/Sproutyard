@@ -344,7 +344,7 @@ with a refused licence fails; the nightly job reports to the same `nightly` issu
 
 ## TLS-14 Script typings checked in the pull request gate
 
-- Status (TLS-14): done 2026-12-02, PR 0, level usable
+- Status (TLS-14): done 2026-12-02, PR 165, level usable
 - Proof (TLS-14): `cargo test -p marionette-script --test typings_check` (with `tsc` 5.9.3 and 6.0.2): the scripts of all games, the examples, the starter templates and one sample per `engine` call, entity member, job call and hook pass `--strict`; a planted wrong parameter type fails; no typings fault found. Gate cost: an npm install plus about 1 s. Linux cloud machine. Packages checked: SCR-1, CORE-2, CORE-3, CORE-4, AUD-3 typings among all.
 - Unchecked (TLS-14): the job's own install step (first seen on this pull request's run).
 - Tier: Sonnet. Size: S. Wave: 1.
