@@ -57,6 +57,16 @@ pub enum Assertion {
     },
     /// The exact state hash after `ticks`.
     StateHash(String),
+    /// The offline mixdown of the run (decision 0495; needs the `audio` feature): an onset
+    /// within `within` ticks (default 2) of `onset_tick`, peak at most `peak_at_most`, at most
+    /// `clicks_at_most` clicks and `clipped_at_most` clipped samples. Any of them may be left out.
+    Audio {
+        onset_tick: Option<u64>,
+        within: Option<u64>,
+        peak_at_most: Option<f32>,
+        clicks_at_most: Option<usize>,
+        clipped_at_most: Option<usize>,
+    },
     /// An engine event happened (`kind` such as `sound`, `jump`, `collision_started`, or a
     /// script's `engine.emit` kind), optionally at `tick`, for `entity`, and for sounds with
     /// this `sound`; `at_least` / `at_most` bound how many times.
@@ -212,10 +222,74 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
 
 type Outcome = (String, Vec<AssertionResult>, Option<ImageResult>);
 
+/// What the run sounds like, for `Audio` assertions.
+#[cfg(feature = "audio")]
+type Heard = marionette_audio::MixReport;
+#[cfg(not(feature = "audio"))]
+type Heard = ();
+
+#[cfg(feature = "audio")]
+fn mixdown(sim: &mut marionette_core::Sim, ticks: u64) -> Result<Heard, String> {
+    let mix = marionette_audio::render(sim, ticks, 48_000)?;
+    Ok(marionette_audio::analyze_mix(&mix.frames, mix.rate, mix.dt, 64))
+}
+
+#[cfg(not(feature = "audio"))]
+fn mixdown(sim: &mut marionette_core::Sim, ticks: u64) -> Result<Heard, String> {
+    sim.run(ticks);
+    Err("this build leaves out audio (cargo feature `audio`)".into())
+}
+
+#[cfg(feature = "audio")]
+fn audio_holds(
+    r: &Heard,
+    onset_tick: Option<u64>,
+    within: u64,
+    peak_at_most: Option<f32>,
+    clicks_at_most: Option<usize>,
+    clipped_at_most: Option<usize>,
+) -> (bool, String) {
+    let peak = r.left.peak.max(r.right.peak);
+    let near = onset_tick.map(|t| r.onsets.iter().find(|o| o.tick.abs_diff(t) <= within));
+    let ok = near.is_none_or(|n| n.is_some())
+        && peak_at_most.is_none_or(|p| peak <= p)
+        && clicks_at_most.is_none_or(|c| r.clicks <= c)
+        && clipped_at_most.is_none_or(|c| r.clipped <= c);
+    let ticks: Vec<u64> = r.onsets.iter().map(|o| o.tick).collect();
+    (
+        ok,
+        format!(
+            "onsets at ticks {ticks:?}, peak {peak}, {} clicks, {} clipped",
+            r.clicks, r.clipped
+        ),
+    )
+}
+
+#[cfg(not(feature = "audio"))]
+fn audio_holds(
+    _: &Heard,
+    _: Option<u64>,
+    _: u64,
+    _: Option<f32>,
+    _: Option<usize>,
+    _: Option<usize>,
+) -> (bool, String) {
+    (
+        false,
+        "this build leaves out audio (cargo feature `audio`)".into(),
+    )
+}
+
 fn run_one(agent: &mut Agent, s: &Scenario) -> Result<Outcome, Errors> {
     let mut sim = crate::project::load_sim(agent, &s.scene, s.seed)?;
     crate::engine::feed(agent, &mut sim, s.input.as_deref(), &[])?;
-    sim.run(s.ticks);
+    // With an audio assertion the ticks run inside the mixdown (the same steps, plus sound).
+    let heard = if s.assertions.iter().any(|a| matches!(a, Assertion::Audio { .. })) {
+        mixdown(&mut sim, s.ticks)
+    } else {
+        sim.run(s.ticks);
+        Err(String::new())
+    };
     let hash = sim.state_hash();
     let scene = sim.snapshot();
     let mut results = Vec::new();
@@ -276,6 +350,23 @@ fn run_one(agent: &mut Agent, s: &Scenario) -> Result<Outcome, Errors> {
                 &hash == expected,
                 format!("state hash {hash}; expected {expected}"),
             ),
+            Assertion::Audio {
+                onset_tick,
+                within,
+                peak_at_most,
+                clicks_at_most,
+                clipped_at_most,
+            } => match &heard {
+                Ok(r) => audio_holds(
+                    r,
+                    *onset_tick,
+                    within.unwrap_or(2),
+                    *peak_at_most,
+                    *clicks_at_most,
+                    *clipped_at_most,
+                ),
+                Err(m) => (false, m.clone()),
+            },
         };
         results.push(AssertionResult {
             index,

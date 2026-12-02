@@ -72,6 +72,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `anim_pose` | no | World position and rotation of an animated entity's nodes (bones) after `ticks` (scene) or now (session). `nodes` limits the list. |
 | `audio_music` | yes | Steer an entity's layered Music: set `intensity` (layers whose `at` is at most it fade in), `playing`, `volume` or `fade` seconds. Target: `scene` or `session`. |
 | `audio_mix` | no | What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is behind; per Music layer its level and gain. Sorted loudest first, paged by `limit`. |
+| `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level) and a hash; optionally write a WAV. |
 | `nav_path` | no | Route over a NavSurface between two world points: ground corners, length, and whether it reaches `to`. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
@@ -1780,6 +1781,36 @@ Output:
 | `music` | array of HeardLayer | yes |  |
 | `sources` | array of HeardSource | yes |  |
 | `tick` | integer | yes |  |
+
+## `audio_render`
+
+Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level) and a hash; optionally write a WAV.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `onsets` | integer \| null |  | Most onsets to list (default 16, at most 64). |
+| `rate` | integer \| null |  | Sample rate, 8000 to 96000 (default 48000). |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+| `wav` | string \| null |  | Write the render here as a 16-bit stereo WAV (relative to the project). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `from_tick` | integer | yes | Tick the render started after (0 for a scene). |
+| `hash` | string | yes | Hash of the rendered samples: the same scene, seed, ticks and input give the same hash on every platform. |
+| `problems` | array of string | yes | Problems the player met (a missing sound file, too many tracks), at most 20. |
+| `report` | any | yes |  |
+| `ticks` | integer | yes |  |
+| `wav` | string \| null |  |  |
 
 ## `nav_path`
 
