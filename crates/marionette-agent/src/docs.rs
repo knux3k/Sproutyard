@@ -363,6 +363,65 @@ pub fn declarations(out: &mut Vec<String>, kind: &str, dts: &str, skip: &[&str])
     }
 }
 
+/// True when `new` is the declaration `old` with optional parameters added at the end of
+/// its first parameter list (`f(a: number): void` to `f(a: number, b?: string): void`):
+/// every old call still type-checks, so it is an addition, not a break.
+fn adds_optional_params(old: &str, new: &str) -> bool {
+    let Some(open) = old.find('(') else { return false };
+    // The `)` that closes the first `(`.
+    let mut depth = 0usize;
+    let mut close = None;
+    for (i, c) in old.char_indices().skip_while(|(i, _)| *i < open) {
+        match c {
+            '(' => depth += 1,
+            ')' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    close = Some(i);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some(close) = close else { return false };
+    let (head, tail) = old.split_at(close);
+    if new.len() <= old.len() || !new.starts_with(head) || !new.ends_with(tail) {
+        return false;
+    }
+    let added = &new[head.len()..new.len() - tail.len()];
+    let added = if head.ends_with('(') {
+        added
+    } else {
+        match added.strip_prefix(", ") {
+            Some(a) => a,
+            None => return false,
+        }
+    };
+    // Split the added text at top-level commas; each part must be an optional parameter.
+    let mut depth = 0i32;
+    let mut start = 0;
+    let mut parts = Vec::new();
+    for (i, c) in added.char_indices() {
+        match c {
+            '(' | '<' | '{' | '[' => depth += 1,
+            ')' | '>' | '}' | ']' => depth -= 1,
+            ',' if depth == 0 => {
+                parts.push(&added[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&added[start..]);
+    parts.iter().all(|p| {
+        let p = p.trim();
+        p.split_once("?:").is_some_and(|(name, _)| {
+            !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        })
+    })
+}
+
 /// One parsed surface line.
 struct Entry<'a> {
     key: &'a str,
@@ -448,7 +507,7 @@ pub fn surface_breaks(old: &str, new: &str, migrations: &str) -> Vec<String> {
         match new.get(key) {
             None => breaks.push(format!("`{key}` is gone")),
             Some((_, _, true)) => breaks.push(format!("`{key}` became experimental")),
-            Some((_, new_shape, _)) if new_shape != shape => {
+            Some((_, new_shape, _)) if new_shape != shape && !adds_optional_params(shape, new_shape) => {
                 breaks.push(format!("`{key}` changed from `{shape}` to `{new_shape}`"))
             }
             Some((false, _, _)) if *optional && is_input(key) => {
@@ -506,6 +565,22 @@ mod surface_tests {
         assert_eq!(
             surface_breaks(OLD, &gone, ""),
             vec!["`error scene.version` is gone"]
+        );
+    }
+
+    #[test]
+    fn an_added_optional_parameter_is_an_addition() {
+        let old = "script engine.spawn: spawn(components: Partial<Components>, name?: string): Entity\n";
+        let new = "script engine.spawn: spawn(components: Partial<Components>, name?: string, \
+                   state?: Record<string, any>): Entity\n";
+        assert!(surface_breaks(old, new, "").is_empty());
+        let required = new.replace("state?:", "state:");
+        assert_eq!(surface_breaks(old, &required, "").len(), 1);
+        let empty = "script engine.rand: rand(): number\n";
+        assert!(surface_breaks(empty, "script engine.rand: rand(max?: number): number\n", "").is_empty());
+        assert_eq!(
+            surface_breaks(empty, "script engine.rand: rand(max: number): number\n", "").len(),
+            1
         );
     }
 
