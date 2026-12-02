@@ -103,6 +103,25 @@ pub struct RayCaster(pub RayFn);
 /// The signature of a [`RayCaster`]: world, origin, direction, maximum distance, filter.
 pub type RayFn = fn(&World, [f32; 3], [f32; 3], f32, RayFilter) -> Option<RayHit>;
 
+/// Cell reads and writes offered by the tile map module to code that must not depend on it
+/// (scripts' `engine.tile` and `engine.setTile`, decision 0440). The module inserts it in its
+/// `init`; not simulation state. Arguments: the map's entity, layer index, column, row (row 0
+/// is the top text row).
+#[derive(Resource, Clone, Copy)]
+pub struct TileAccess {
+    /// The character in a cell; `None` outside the map, for a missing layer, or when the
+    /// entity has no tile map. An empty cell is its space or other unlisted character.
+    pub get: TileGetFn,
+    /// Writes one cell; the error text says why it was refused. The map's drawing and
+    /// colliders follow before the next physics step.
+    pub set: TileSetFn,
+}
+
+/// [`TileAccess::get`]: world, map entity, layer, column, row.
+pub type TileGetFn = fn(&World, Entity, usize, i64, i64) -> Option<char>;
+/// [`TileAccess::set`]: world, map entity, layer, column, row, character.
+pub type TileSetFn = fn(&mut World, Entity, usize, i64, i64, char) -> std::result::Result<(), String>;
+
 /// A shape for a script's overlap or sweep query, in metres. The names are those of the
 /// `observe_overlap` and `observe_shape_cast` operations; capsules and cylinders lie along Y.
 #[derive(Debug, Clone, Copy, PartialEq)]

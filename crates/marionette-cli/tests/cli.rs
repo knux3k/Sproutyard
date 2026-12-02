@@ -95,6 +95,7 @@ fn every_example_is_valid_and_canonical() {
         "nav-room",
         "nav-topdown2d",
         "nav-flat-crowd",
+        "tile-keeper",
         "primitives",
         "particles",
     ] {

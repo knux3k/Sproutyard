@@ -156,6 +156,13 @@ declare const engine: {
  *  Sees the physics world as the last physics step left it. Null without a hit or without
  *  physics. 2D ignores z. */
   raycast(origin: Vec3, direction: Vec3, maxDistance?: number, exclude?: Entity | number): RayHit | null;
+  /** The character in a cell of a `TileMap` (column `x`, row `y`, row 0 at the top; layer
+   *  default 0), or "" outside the map or without one. */
+  tile(map: Entity | number, x: number, y: number, layer?: number): string;
+  /** Writes one cell of a `TileMap` (one printable ASCII character). Its drawing and
+   *  colliders follow before this tick's physics step; only the cell's chunk is rebuilt.
+   *  Throws `script.bad_value` outside the map. */
+  setTile(map: Entity | number, x: number, y: number, symbol: string, layer?: number): void;
   /** Adds an entity now, with a new id that is never reused (Unity `Instantiate`, Unreal
    *  `SpawnActor`). Throws `script.bad_value` and spawns nothing if a component does not
    *  fit. Its script's `start` and `update` first run on the next tick; physics gives it a
@@ -1381,6 +1388,49 @@ type TextureCompression = {
   normal_maps: boolean;
 };
 
+/** A grid level on one entity. Cell (column 0, row 0) is the top-left corner at the entity's position; columns go along local +X and rows along local -Y, each cell `cell_size` world units. The map lies in the entity's XY plane like a `Sprite` (turn the entity -90 degrees about X for a floor in a 3D world). */
+type TileMap = {
+  /** One cell in world units. */
+  cell_size: {
+    x: number;
+    y: number;
+  };
+  /** Multiplies every tile's color. */
+  color: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Collider thickness along local +Z in 3D physics (0: `cell_size.x`). Unused in 2D. */
+  depth: number;
+  /** Layers of cells, all the same size, drawn by their own `layer` value. */
+  layers: Array<{
+    layer: number;
+    rows: Array<string>;
+  }>;
+  /** What each character means. Characters not listed are empty cells ('.' or ' ' by habit). */
+  palette: Array<{
+    flip_x: boolean;
+    flip_y: boolean;
+    /** Lets bodies pass from below and land from above. Kept in the map; collides once one-way colliders exist (PHY-2): until then such cells get no collider. */
+    one_way: boolean;
+    /** Blocks bodies and characters. */
+    solid: boolean;
+    /** One printable ASCII character other than space. */
+    symbol: string;
+    /** Tile number in the tileset. */
+    tile: number;
+  }>;
+  /** One tile in pixels. */
+  tile_size: {
+    height: number;
+    width: number;
+  };
+  /** The tileset: an image (as `Sprite.image`) cut into a grid of `tile_size` tiles, numbered left to right, then top to bottom, from 0. */
+  tileset: string;
+};
+
 /** Turns on filmic tone mapping: lit colors are multiplied by `exposure`, then mapped so bright light rolls off smoothly instead of clipping at white. Without it, colors clamp at 1.0. */
 type ToneMapping = {
   exposure: number;
@@ -1693,6 +1743,7 @@ interface Components {
   SpotLight: SpotLight;
   Sprite: Sprite;
   SpriteRegion: SpriteRegion;
+  TileMap: TileMap;
   Transform: Transform;
   UiButton: UiButton;
   UiClip: UiClip;
