@@ -28,6 +28,11 @@ green one fixes it (ROADMAP.md, "Take a package", step 8). When reports say main
 and no open pull request is fixing it, send that run's failing job to the thread that
 merged in it before handing out more work.
 
+A red main is cheapest when it is short: start no new threads until its next full run is
+green. When the failing test is one that pull requests run too, every pull request fails
+it once it has merged main, and nothing merges until the fix lands. Answer a thread that
+asks about that test with the number of the pull request that fixes it.
+
 ## In flight when this was written
 
 - Pull request 118, the chat-first window (decision 0131): a new crate, a new CLI command,
