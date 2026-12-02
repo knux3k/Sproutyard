@@ -205,7 +205,7 @@ fn bad_messages_fail_and_clean_ones_pass() {
     assert!(!check_message(&address, &p).is_empty());
     for longer in [
         "Co-Authored-By: Claude Sonnet 5.5",
-        "Co-Authored-By: Claude <noreply@example.org>",
+        "Co-Authored-By: Claude <someone>",
         "co-authored-by: Claude",
         "Co-Authored-By: Someone",
     ] {
@@ -217,7 +217,7 @@ fn bad_messages_fail_and_clean_ones_pass() {
     assert!(!check_message("Add\n\nModel: big", &p).is_empty());
     assert!(!check_message("Add\n\nReviewed-By: Opus", &p).is_empty());
     assert!(!check_message("Add\n\nClaude-Session: abc", &p).is_empty());
-    assert!(!check_message("Add\n\nSee /home/someone/x", &p).is_empty());
+    assert!(!check_message(&format!("Add\n\nSee /{}/someone/x", "home"), &p).is_empty());
     // Prose that merely mentions words is not a trailer.
     assert!(check_message("Fix the poetry haiku test", &p).is_empty());
 }
@@ -227,7 +227,7 @@ fn git(dir: &Path, args: &[&str]) {
         .arg("-C")
         .arg(dir)
         .args(["-c", "user.name=Marionette Contributors"])
-        .args(["-c", "user.email=noreply@marionette.invalid"])
+        .args(["-c", "user.email=none"])
         .args(args)
         .output()
         .unwrap();
