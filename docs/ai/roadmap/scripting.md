@@ -117,7 +117,9 @@ is a separate compiler; open a follow-up). JSON imports.
 
 ## SCR-3 Script cost and script errors
 
-- Status (SCR-3): open
+- Status (SCR-3): done 2026-12-02, PR 136, level usable
+- Proof (SCR-3): allocations per tick in the six proof games 383-646 to 101-285 (crystal-ward -46%, rest physics, decision 0363); 1,000 moving scripts 19,526 to 2,091; hashes unchanged; `script_budgets` allocation budget; two `script_e2e` tests (error file/line/column/entity and repeat count; `observe_stats` `scripts: true`); 4-core cloud VM.
+- Unchecked (SCR-3): Windows run (CI after merge); tick time change (container noise too high).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: SCR-1 and SCR-2 merged (same files).
 - Decisions: 0363, 0364.
