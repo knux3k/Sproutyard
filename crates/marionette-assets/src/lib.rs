@@ -12,6 +12,10 @@ pub mod font;
 pub mod hdr;
 pub mod mips;
 pub mod rig;
+#[cfg(feature = "text")]
+pub mod sdf;
+#[cfg(feature = "text")]
+pub mod text;
 use glam::{Mat4, Vec2, Vec3};
 pub use hdr::{HdrImage, is_hdr_name, load_hdr_image};
 pub use rig::{Rig, load_rig};
