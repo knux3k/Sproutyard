@@ -62,7 +62,7 @@ line is satisfied on main.
 | Kits | AI-5 (after CORE-4, SCR-1, SCR-2; it also builds KIT-1 and KIT-2), then AI-6, then UI-6 | Opus, Opus, Sonnet |
 | Scripts | SCR-3, then SCR-4 | Opus, Sonnet |
 | Small core | CORE-3 (after SCR-1), CORE-9 | Sonnet |
-| Renderer | REN-0 first; then side by side REN-12, REN-5, REN-2, REN-8, REN-1, REN-3, REN-10 | Opus; REN-3 and REN-10 Sonnet |
+| Renderer | REN-0 first. Then three chains side by side, one thread at a time in each: the lit shader (REN-1, REN-12, REN-3, REN-10), the post chain (REN-5, REN-2), the sky (REN-8) | Opus; REN-3 and REN-10 Sonnet |
 | Frame | FRM-1, FRM-2, FRM-3; FRM-7 after REN-0 | Opus; FRM-7 Sonnet |
 | Screen UI | UI-1, UI-2, UI-3, UI-4, UI-8 | Opus |
 | Input and settings | INP-1, then SHP-1; INP-2 (after SCR-1) and INP-4 beside them | Opus; INP-2 and INP-4 Sonnet |

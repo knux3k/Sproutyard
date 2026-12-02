@@ -95,7 +95,7 @@ run is an owner session; frame budgets for one named device class are recorded.
 
 - Status (PLT-4): open
 - Tier: Sonnet. Size: S. Wave: 1.
-- Needs: owner sessions for the devices.
+- Needs: none. The runs on real devices are owner session OWN-8, after this lands.
 - Decisions: 0594.
 - Touches: PACKAGING.md, `docs/ai/proofs/` (the packaging proof file), check scripts.
 
@@ -106,8 +106,9 @@ built in CI (decision 0140); none has run on the real device.
 its scenario test and a short stability run and writes one report file a person can send
 back; fix what the reports show.
 
-**Done when.** The command exists and is tested on CI machines; reports from the owner's
-devices are recorded as proofs and the UNVERIFIED lines are narrowed.
+**Done when.** The command exists and is tested on CI machines, and the status line ends
+`OWN-8 pending`. When the owner's reports come back, whoever relays them records them in
+the packaging proof file and narrows the UNVERIFIED lines.
 
 ## PLT-5 Seams for closed platforms
 
@@ -165,7 +166,8 @@ climbing; richer haptic patterns; a passthrough background where the runtime off
 recentring and seated or standing modes as player settings.
 
 **Done when.** Each interaction has a scripted-pose test in the simulated headset; the
-skill `marionette-make-vr` covers them; worn checks are listed for an owner session.
+skill `marionette-make-vr` covers them; worn checks wait for an owner session
+(`OWN-3 pending`).
 
 ## XR-4 Standalone headsets
 
