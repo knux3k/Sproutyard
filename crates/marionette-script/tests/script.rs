@@ -222,7 +222,7 @@ fn reload_swaps_behavior_fast_and_keeps_state() {
     let t = std::time::Instant::now();
     let loaded = marionette_script::reload(&mut s.world).unwrap();
     let elapsed = t.elapsed();
-    assert_eq!(loaded, vec!["r.ts".to_string()]);
+    assert_eq!(loaded.scripts, vec!["r.ts".to_string()]);
     assert!(elapsed.as_secs_f64() < 1.0, "reload took {elapsed:?}");
     s.step();
     let text = s.snapshot().to_text();
