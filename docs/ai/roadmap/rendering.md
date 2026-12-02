@@ -32,7 +32,7 @@ numbers for this area: 0380 to 0409 (spare: 0406 to 0409).
 
 ## REN-0 One file per pass
 
-- Status (REN-0): done 2026-12-02, PR 153, usable, OWN-1 pending
+- Status (REN-0): done 2026-12-02, PR 153, level usable, OWN-1 pending
 - Proof (REN-0): every render crate GPU test and reference image passes on lavapipe (cloud,
   4 cores); perf_suite quick on main and branch: `outputs_identical: true`, the 7 render image
   hashes equal, record time within noise; largest render file 754 lines (was 4,347); unit
