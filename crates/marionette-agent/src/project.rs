@@ -51,7 +51,8 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "scene_run",
-            "Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Nothing is written.",
+            "Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Writes only \
+             `record`, and with `bindings` the player's bindings file when the scene asks for a rebind.",
             false,
             run,
         ),
@@ -468,6 +469,10 @@ pub struct RunInput {
     pub events: Vec<marionette_input::InputEvent>,
     /// Write the recording of every action change to this file.
     pub record: Option<String>,
+    /// A player's bindings file (`marionette.input-bindings`, decision 0510), laid over the
+    /// action map. Device events then pass through the host's rebind capture, as in a window,
+    /// so a script can rebind; the file is written when a rebind or reset happens.
+    pub bindings: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -479,6 +484,12 @@ pub struct RunOutput {
     /// Number of action changes recorded (only with `record`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recorded_events: Option<usize>,
+    /// The last rebind or reset (only with `bindings`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rebind: Option<crate::input_bind::RebindOutput>,
+    /// Problems with the bindings file (only with `bindings`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub problems: Vec<String>,
 }
 
 pub(crate) fn load_sim(agent: &Agent, scene: &str, seed: u64) -> Result<Sim, Errors> {
@@ -487,8 +498,19 @@ pub(crate) fn load_sim(agent: &Agent, scene: &str, seed: u64) -> Result<Sim, Err
 
 fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
     let mut sim = load_sim(agent, &input.scene, input.seed)?;
-    crate::engine::feed(agent, &mut sim, input.input.as_deref(), &input.events)?;
-    sim.run(input.ticks);
+    let mut rebind = None;
+    let mut problems = Vec::new();
+    match &input.bindings {
+        None => {
+            crate::engine::feed(agent, &mut sim, input.input.as_deref(), &input.events)?;
+            sim.run(input.ticks);
+        }
+        Some(b) => {
+            let host = crate::input_bind::run_with_bindings(agent, &mut sim, &input, &agent.resolve(b)?)?;
+            rebind = host.last.as_ref().map(crate::input_bind::RebindOutput::from);
+            problems = host.problems;
+        }
+    }
     let recorded_events = match &input.record {
         Some(out) => Some(crate::engine::write_recording(agent, &sim, out)?),
         None => None,
@@ -499,5 +521,7 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
         ticks: input.ticks,
         state_hash: sim.state_hash(),
         recorded_events,
+        rebind,
+        problems,
     })
 }
