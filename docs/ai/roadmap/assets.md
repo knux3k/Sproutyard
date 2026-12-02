@@ -1,0 +1,307 @@
+# Roadmap: assets, import and generation (AST)
+
+Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
+your package only. Decision numbers for this area: 0540 to 0564 (spare: 0562 to 0564).
+
+## Area rules
+
+- ASSETS-AND-LICENSES.md is normative. The lookup order stays: project files, owned
+  library, CC0 pool, online CC0 sources, generation last. An asset with an unknown licence is
+  refused until a person declares it; a licence that forbids use in other engines is
+  refused. Nothing from an owned library, a paid pack or a private project may enter this
+  repository, the assets pool, a test fixture, a log or a pull request: not files, names,
+  hashes or paths.
+- Test fixtures are files this project made or CC0 files with their source recorded in
+  `examples/assets/LICENSE.md` (or the pool's own records). Keep them small.
+- Spending rules are in GENERATION.md: caps set by the project owner, cached results never
+  paid twice. A new paid provider needs the owner. Local model generation is not planned
+  now (owner's choice).
+- Loaders live in `crates/marionette-assets/src/lib.rs` (`load_model`, `load_gltf`,
+  `load_image`), importers in `crates/marionette-import/src/`, generation in
+  `crates/marionette-generate/src/`, the pool in `crates/marionette-pool/src/`.
+- Parsers of outside files never panic and never allocate without a bound taken from the
+  file size (TLS-8 fuzzes them). A new decoder dependency needs a licence check (TLS-13) and
+  must be safe Rust; a C library needs the owner's review first.
+- Loading must not change what a tick computes: a model that arrives late changes pixels,
+  never the state hash.
+
+## AST-1 Asset hot reload
+
+- Status (AST-1): open
+- Tier: Opus. Size: M. Wave: 1.
+- Needs: none. Unlocks: fast iteration in the editor application and for agents.
+- Decisions: 0540, 0541.
+- Touches: caches in the assets crate and the renderer, `crates/marionette-audio/src/bank.rs`,
+  `crates/marionette-agent/src/session.rs`, a new operation.
+
+**Why.** After changing a texture, model or sound, the only way to see it is to restart the
+run. Only scripts (`script_reload`) and jobs (`jobs_reload`) reload today.
+
+**Build.** Operation `assets_reload` for a live session: given paths, or "everything that
+changed on disk", re-read images, models (meshes, skins, clips), sounds, fonts, action maps
+and shader files, and re-resolve every user (GPU textures, mesh buffers, colliders built
+from a model, animation rigs). `marionette run` and `marionette edit` get a watch option
+that calls it. The world state is kept; a file that fails to load keeps the old version and
+reports the error. Not available in packaged games.
+
+**Done when.** A session test swaps a texture and a model on disk, reloads, and the next
+screenshot hash changes while `state_hash` does not; a broken file leaves the session
+drawing the old asset; a `TriMesh` collider follows its reloaded model; memory after 100
+reloads is flat (stability mode).
+
+## AST-2 Importers against real-world files
+
+- Status (AST-2): open
+- Tier: Sonnet. Size: M. Wave: 1. Escalate importer bugs that need a design change.
+- Needs: none.
+- Decisions: 0542.
+- Touches: tests and fixtures for `crates/marionette-import/src/fbx/mod.rs`, a nightly job.
+
+**Why.** UNVERIFIED.md: FBX conversion has only seen files written by two tools; the Unity
+prefab reader only hand-written files; the Unreal path nothing real.
+
+**Build.** A corpus of CC0 files from different authors and exporters, fetched by a script
+from the CC0 sources the pool already uses (not committed when large; cached by hash): FBX
+in binary and text form with skins, blend shapes and several animation takes; glTF with
+each feature the loader claims. A nightly job imports every file and checks invariants: no
+panic, finite bounds, normalised skin weights, clip lengths, material slots. Each failure
+becomes a small committed fixture plus a fix or an UNVERIFIED line.
+
+**Done when.** The corpus has at least 100 files from at least five sources; the job is
+green or every red file has an issue line in the proofs file; the UNVERIFIED lines about
+FBX sources are rewritten to say exactly which exporters are covered.
+
+**Not in this package.** Owned or paid packs (owner session, results reported as counts
+only).
+
+## AST-3 Unity content: more of a project
+
+- Status (AST-3): open
+- Tier: Opus. Size: L. Wave: 2.
+- Needs: CORE-4 (prefabs), CORE-3 (children), ANI-2 for controllers.
+- Decisions: 0543, 0544, 0545.
+- Touches: `crates/marionette-import/src/unity.rs`, `prefab.rs`, `unity_yaml.rs`.
+
+**Today.** Packages and project folders import without the other engine installed: models
+(FBX to glTF with skins, blend shapes and the first animation layer), textures, text
+materials for the built-in and both scriptable pipelines, prefabs flattened to entities.
+Not read: animation clip files, animator controllers, scene files, audio, layered image
+formats, binary-serialised assets.
+
+**Build.** Prefabs keep their hierarchy (`ChildOf`) and become native prefab files; scene
+files become scene JSON (placement, models, colliders, lights, cameras; scripts are listed
+for `port_scan`); transform-curve animation clips become glTF clips; controllers become
+animation graphs; audio is copied with its settings; layered and floating-point images are
+decoded. Each unsupported thing is reported once per kind with a count.
+
+**Done when.** A project made for the test (with content of the project's own making) round
+trips: its scene draws within tolerance of a reference image, its prefabs keep parents and
+overrides, a controller drives the same states. The skill `marionette-port-unity-unreal`
+and PORTING.md say what is and is not read.
+
+## AST-4 Unreal content through its own exporter
+
+- Status (AST-4): open; waits for the owner to choose this route
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: an owner session (the other engine must be installed on a person's machine).
+- Decisions: 0546, 0547.
+- Touches: `crates/marionette-import/src/unreal.rs`, a helper script shipped as a text file.
+
+**Today.** Plain FBX, glTF, images and exported material text are read. The engine's binary
+package files are recognised and reported, never read. Writing a reader for them is not
+planned: the format is large, changes between versions and is not documented for this use.
+
+**Build.** A helper the person runs in that editor's command-line mode: it exports meshes,
+skeletal meshes and animations to FBX or glTF, textures to image files, materials to a JSON
+description (parameters and texture slots) and levels to a JSON list of placed actors.
+`library_import` reads that folder and builds library assets and prefabs, with the licence
+declaration rules unchanged.
+
+**Done when.** The helper and importer pass tests on a hand-made export folder; a real run
+is an owner session and its result is recorded as counts only.
+
+## AST-5 glTF files as scenes
+
+- Status (AST-5): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: CORE-4; PHY-4 for child colliders.
+- Decisions: 0548, 0549.
+- Touches: `crates/marionette-assets/src/lib.rs`, a new operation in the agent crate.
+
+**Why.** A level laid out in a modelling tool arrives as one `Model`: one entity, no
+separate objects, lights or colliders. Kit files with many pieces in one file cannot be
+used piece by piece.
+
+**Build.** `Model.asset` accepts a node name after `#` to draw one piece of a file.
+Operation `gltf_instantiate` turns a file's node tree into entities or a prefab: one entity
+per node with `ChildOf`, lights and cameras from the standard extensions, and colliders
+from a naming rule or node extras (box, convex, mesh, sensor). The rule is documented in
+one table.
+
+**Done when.** A sample level file becomes a scene that passes a walk-through scenario;
+re-running after the file changed updates the prefab and keeps overrides; pieces of a kit
+file draw alone.
+
+## AST-6 More file formats
+
+- Status (AST-6): open
+- Tier: Sonnet. Size: M. Wave: 1.
+- Needs: TLS-13 for any new dependency.
+- Decisions: 0550.
+- Touches: `crates/marionette-assets/src/lib.rs` (`load_image`), manifests.
+
+**Today.** `load_image` decodes PNG only (plus `.hdr` and `.exr` for environments). Model
+loading enables one glTF extension.
+
+**Build.** JPEG and WebP for sprites, UI and scene-named textures, detected by content;
+KTX2 containers with GPU block formats; mesh quantisation in glTF. Compressed-mesh
+extensions only if a safe-Rust decoder exists; otherwise list them as not supported with a
+clear error. Every format is a cargo feature.
+
+**Done when.** A pinned-pixel test per format; a lean build without the features passes CI;
+errors for unsupported files name the format and the feature.
+
+## AST-7 Asset list, checks and import settings
+
+- Status (AST-7): open
+- Tier: Sonnet. Size: M. Wave: 1.
+- Needs: none.
+- Decisions: 0551.
+- Touches: a new file in the agent crate; loaders read the settings file.
+
+**Why.** An agent cannot ask "what art does this project have, and what is wrong with it"
+without opening files. Projects ship unused files and oversized textures.
+
+**Build.** `asset_list` (kind, size on disk, pixel size or triangle count, who uses it;
+paged), `asset_info` (one asset in depth), `asset_check` (missing files, unused files,
+textures larger than a limit, sizes that cannot be block-compressed, meshes without
+normals, sounds that clip, missing provenance or licence). A sidecar
+`<file>.import.json` sets per-asset options the loaders honour: colour space, maximum size,
+filtering, compression, model scale and up axis, sound streaming.
+
+**Done when.** Fixtures trigger each check with a stable code; outputs stay under 2 KB by
+default; the six proof games report no errors; `project_validate` runs the cheap checks;
+skill `marionette-find-assets` names the operations.
+
+## AST-8 Loading without freezing
+
+- Status (AST-8): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: CORE-5, FRM-2.
+- Decisions: 0552, 0553.
+- Touches: `crates/marionette-core/src/sim.rs` (scene change), the window loop, asset caches.
+
+**Build.** When a scene change needs assets that are not loaded, the host shows a loading
+card (an image, a bar, tips: plain data in a resource) and prepares the next scene on worker
+threads, with GPU uploads under a per-frame cap. The simulation does not tick while
+loading, so the change still happens "after the tick that asked", on every machine. Asset
+caches get memory caps and drop what the new scene does not use. `observe_stats` reports
+asset memory.
+
+**Done when.** A scene with 500 MB of assets changes without a frame longer than a stated
+limit on the software renderer; the same input gives the same hash whether loading took one
+frame or a hundred (supplied-clock test); memory after ten changes is flat.
+
+## AST-9 Generation that needs no hand measuring
+
+- Status (AST-9): open
+- Tier: Opus. Size: M. Wave: 1.
+- Needs: none; rigging depends on what the chosen provider offers.
+- Decisions: 0554, 0555.
+- Touches: `crates/marionette-generate/src/` (`texture.rs`, `model.rs`, `recipe.rs`).
+
+**Today.** Every generated sprite needs a hand-measured `SpriteRegion` and every model a
+hand-measured `ModelPlacement` (gap G6).
+
+**Build.** `generate_run` reports each sprite's opaque bounds and each model's size, ground
+contact and facing, and can write the matching `SpriteRegion` or `ModelPlacement`. New
+recipe kinds: an environment image for `Environment`; a texture set (base colour, normal,
+roughness) that tiles; reduced-detail meshes and a collider for a model. A recipe step for
+a rigged model when the provider supports it, feeding ANI-5. A per-project style line that
+every recipe inherits.
+
+**Done when.** With the mock provider, a recipe yields a sprite and a model that sit
+correctly on the ground in a reference image with no hand-written numbers; live provider
+runs are listed for an owner session; row G6 in PROOF-SCENES.md says fixed.
+
+## AST-10 Fonts, input glyphs and icons in the pool
+
+- Status (AST-10): open
+- Tier: Sonnet. Size: S. Wave: 1.
+- Needs: access to the assets repository.
+- Decisions: 0556.
+- Touches: the assets repository (through `pool_add` and `pool_ingest`), pool index.
+
+**Build.** Add fonts whose licence allows embedding (sans, serif, mono, pixel, display),
+key and gamepad prompt images, and a UI icon set, each with source and licence, tagged for
+`asset_search`. UI-1 takes its built-in fonts from here and INP-1 its prompts.
+
+**Done when.** `asset_search` finds each by kind; `pool_verify` passes; licences are in the
+pool records.
+
+## AST-11 Bring the porting tables up to date
+
+- Status (AST-11): open
+- Tier: Sonnet. Size: M. Wave: 0.
+- Needs: none.
+- Decisions: 0557.
+- Touches: `crates/marionette-port/data/unity.json`, `crates/marionette-port/data/unreal.json`,
+  the generated porting map in `docs/ai/reference/`.
+
+**Why.** The tables say what an outside API becomes here. About a hundred entries are
+marked `gap`, and many of those features have since landed: skeletal animation, particles,
+joints, collision layers, point and spot lights, scene change, save data, forces from
+scripts, world text, ray casts in scripts, cursor lock. An agent porting a game is told to
+work around things that exist.
+
+**Build.** Go through every `gap` and `rewrite` entry in both files against the reference
+docs (`docs/ai/reference/components.md`, `operations.md`, `marionette.d.ts`). Fix the status,
+the target and the note. Where a real gap remains, name the roadmap package that closes it
+(for example `Time.timeScale`: CORE-1). Regenerate the porting map.
+
+**Done when.** No entry says a feature is missing when the reference docs list it (a test
+checks that every component or call named in a `marionette` field exists); the porting
+tests in `crates/marionette-cli/tests/port_e2e.rs` pass; a count of remaining gaps per
+package is in the pull request.
+
+## AST-12 Packed, prepared game data
+
+- Status (AST-12): open
+- Tier: Opus. Size: L. Wave: 2.
+- Needs: AST-6, AST-7. Unlocks: PLT-2, PLT-3, faster starts, smaller patches.
+- Decisions: 0558, 0559, 0560.
+- Touches: `crates/marionette-package/src/`, `crates/marionette-host/src/file.rs`, every loader's
+  file access.
+
+**Today.** A packaged game is a zip of the game folder: scenes as JSON, PNG, GLB, script
+source. At start the game decodes, builds mip levels and compresses textures itself.
+
+**Build.**
+1. One file-access layer in the host crate that every loader uses: loose files in
+   development, pack files when shipped, memory where there is no disk.
+2. A pack format of the project's own: a header, a sorted table, content-hashed blobs,
+   optional compression; stable ordering so store patches stay small; an integrity check.
+3. A build step that prepares assets per target: textures compressed with mip levels,
+   meshes in the renderer's layout with their reduced-detail versions, scripts stripped to
+   JavaScript, scenes validated. `package_build` uses it; a `--loose` option keeps today's
+   layout.
+
+**Done when.** A packed game gives the same `state_hash` and screenshots as the loose one;
+cold start of the showcase scene is at least twice as fast, with numbers; changing one
+texture changes one blob; a corrupted pack is detected and reported, not crashed on.
+
+## AST-13 A fuller pool and live sources
+
+- Status (AST-13): open
+- Tier: Sonnet. Size: M. Wave: 2.
+- Needs: a machine that can reach the CC0 sources.
+- Decisions: 0561.
+- Touches: `crates/marionette-pool/src/sources/`, the assets repository.
+
+**Build.** Run the online adapters against the real sites once and fix what differs from
+the scripted answers (UNVERIFIED.md); a coverage report per category (rigged characters,
+environment kits, props, textures, sky images, sounds, music, fonts) with targets; fill the
+thinnest categories.
+
+**Done when.** The UNVERIFIED lines about live adapters are removed or narrowed; the
+coverage report is a pool operation; each category meets its target.

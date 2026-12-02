@@ -1,0 +1,196 @@
+# Roadmap: networking and platform services (NET)
+
+Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
+your package only. Decision numbers for this area: 0565 to 0584 (spare: 0578 to 0584).
+
+## Area rules
+
+- Nothing in `crates/marionette-net/src/` reads the clock: callers pass `now` in microseconds,
+  so every protocol is testable in one process (`simulate`, the `net_simulate` operation).
+  Keep it that way; a test that needs a real socket or a second machine is extra, never the
+  only proof.
+- The simulation stays deterministic and unaware of the network: frames become per-player
+  actions `p<slot>.<action>` (decision 0211) and `NetPlayers`. A feature that needs the
+  simulation to know about latency, peers or addresses is a design smell: escalate.
+- Bytes from the network are hostile. Every decoder has a size limit, never panics, and is
+  fuzzed (TLS-8). Limits such as `DEFAULT_MAX_MESSAGE` are part of the protocol.
+- A protocol change bumps a version that both sides check, with a clear refusal message.
+- Store libraries are optional crates behind the traits in
+  `crates/marionette-platform/src/lib.rs` (the offline backend is the default and the test
+  backend). C calls need the owner's review (the Steam crate was reviewed that way).
+- Real-network and store checks are owner sessions ([owner.md](owner.md)); state plainly in
+  UNVERIFIED.md what has only run in one process.
+
+## NET-1 Two processes, real sockets, bad network
+
+- Status (NET-1): open
+- Tier: Sonnet. Size: M. Wave: 1.
+- Needs: none.
+- Decisions: 0565.
+- Touches: `crates/marionette-cli/tests/netplay_e2e.rs`, a CI job, `crates/marionette-net/src/udp.rs`.
+
+**Why.** UNVERIFIED.md: networking has run over an in-process link and loopback UDP only. The
+first step that needs no second machine is two operating-system processes with real
+sockets and injected trouble.
+
+**Build.** A test that starts a host and two clients as separate processes of the
+`marionette` binary over UDP on one machine, with the link conditions wrapper (delay,
+jitter, loss, duplicates) on each socket, plays the co-op example for ten minutes of game
+time with a late join and a dropped client, and compares final hashes. A longer run in the
+nightly workflow.
+
+**Done when.** The test is green on Linux and Windows CI under 5% loss and 150 ms delay;
+logs are bounded; UNVERIFIED.md is narrowed to "two machines" and "a store client".
+
+## NET-2 Rollback play for fast action
+
+- Status (NET-2): open
+- Tier: Opus. Size: L. Wave: 2.
+- Needs: TLS-12 (the determinism matrix), SCR-2 (the module state warning).
+- Decisions: 0566, 0567, 0568.
+- Touches: a new file beside `crates/marionette-net/src/lockstep.rs`,
+  `crates/marionette-core/src/sim.rs` (cheap snapshots), `crates/marionette-net/src/simulate.rs`.
+
+**Why.** Lockstep waits for every player's input, so each player feels the slowest link.
+Fighting, sports and fast platform games need to act at once and correct later.
+
+**Build.** A session mode that runs the local player's input immediately, guesses remote
+input (repeat the last), keeps snapshots of the last ticks, and on a wrong guess restores
+and re-runs. Effects from re-run ticks are not presented twice: only confirmed ticks feed
+sound and one-shot visuals, or predicted ones are cancelled by id. Settings for input delay
+and the largest rollback. `net_simulate` gains the mode and reports rollbacks per second,
+depth and re-run cost.
+
+**Done when.** With 120 ms delay and 2% loss, local input shows on the next tick and all
+peers agree on confirmed hashes for ten minutes; snapshot plus restore of a 1,000-entity
+scene meets a stated budget; a script with hidden module state is reported; a small
+two-player example and a stability mode exist.
+
+## NET-3 Server-authoritative play: design first
+
+- Status (NET-3): open
+- Tier: Opus (design record only). Size: M. Wave: 3.
+- Needs: NET-1.
+- Decisions: 0569.
+- Touches: `docs/decisions/` only.
+
+**Why.** Shooters and larger worlds cannot use lockstep: one slow or cheating peer spoils
+it, and every peer simulates everything. The host-owned mode in
+`crates/marionette-net/src/hosted.rs` (the host runs the world and streams it; guests send
+poses and requests) is the seed of the alternative.
+
+**Build.** A decision record, not code: what is replicated and how it is chosen per
+entity; delta encoding; prediction and correction for the local character; drawing remote
+entities slightly in the past; hit checks that allow for delay; bandwidth budgets; how
+scripts stay the same in single-player. It ends with a list of packages (each at most L)
+for the next plan refresh.
+
+**Done when.** The record is merged and the roadmap index lists the new packages.
+
+## NET-4 Connecting without a store
+
+- Status (NET-4): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: TLS-13 (licence and safety check of a crypto dependency).
+- Decisions: 0570, 0571.
+- Touches: a new transport file, a new small binary crate for the relay.
+
+**Today.** Players meet on a local network (beacon and browser), by typing an address, or
+through the optional Steam crate. Home routers block the second; not every game is on a
+store.
+
+**Build.** A small relay and meeting-point program a game maker can run: rooms by join
+code, datagram forwarding, rate limits, bounded memory. Clients try a direct path first and
+fall back to the relay. Sessions are encrypted and authenticated with an audited
+safe-Rust library. Nothing here is a service the project runs.
+
+**Done when.** A one-process test with a simulated address-translating link connects two
+peers by code, directly where possible and by relay otherwise; a tampered packet is
+dropped; the relay holds 1,000 idle rooms within a stated memory bound.
+
+## NET-5 Dedicated server build
+
+- Status (NET-5): open
+- Tier: Sonnet. Size: M. Wave: 2.
+- Needs: none.
+- Decisions: 0572.
+- Touches: `crates/marionette-package/src/lib.rs` (targets), `crates/marionette-cli/src/lib.rs`
+  (a new command).
+
+**Build.** A package target without renderer, audio or window (the lean feature set of
+decision 0290) and a `serve` command: hosts a session from a config file (scene, port,
+players, relay), logs with bounds, clean shutdown on a signal, a status line as JSON.
+
+**Done when.** The server target builds in CI, runs the co-op example with two test
+clients, and exits cleanly; its size and idle memory are recorded.
+
+## NET-6 Replays, ghosts and spectators
+
+- Status (NET-6): open
+- Tier: Sonnet. Size: M. Wave: 1.
+- Needs: SHP-2 (the replay bundle format) if it has landed; otherwise define it here.
+- Decisions: 0573.
+- Touches: `crates/marionette-agent/src/session.rs` (recordings), a new component file.
+
+**Why.** Input recordings already reproduce a run exactly. Players want to watch a run
+again, race their best lap and watch friends; a maker wants bug reports that replay.
+
+**Build.** A replay file: scene, seed, engine and content versions, input events. Playing
+one in the game binary. `GhostTrack`: a component that records one entity's placement per
+tick into a bounded file and plays it back on another entity (a race ghost). A lockstep
+peer that only watches (no inputs, joins by snapshot).
+
+**Done when.** A recorded proof-game run replays to the same hash from the packaged binary;
+a ghost follows a recorded lap within 1 mm; a watching peer stays in step for ten minutes
+in `net_simulate`.
+
+## NET-7 Achievements, boards and cloud saves without a store
+
+- Status (NET-7): open
+- Tier: Sonnet. Size: M. Wave: 3.
+- Needs: none.
+- Decisions: 0574.
+- Touches: a new backend beside `crates/marionette-platform/src/offline.rs`.
+
+**Build.** A backend that speaks a small documented HTTP interface for achievements,
+leaderboards and save files, for games sold outside stores, plus a reference server for
+tests. Other stores' libraries are not planned; the traits are the seam for them.
+
+**Done when.** The platform test suite passes against the reference server; failures and
+time-outs never block a tick; requests are bounded and retried with back-off.
+
+## NET-8 Desync reports
+
+- Status (NET-8): open
+- Tier: Sonnet. Size: M. Wave: 1.
+- Needs: TLS-5 (`state_diff`).
+- Decisions: 0575.
+- Touches: `crates/marionette-net/src/lockstep.rs`, `crates/marionette-agent/src/netplay.rs`.
+
+**Why.** When two peers' hashes differ, the session resyncs, but nobody learns why. A
+desync is the hardest bug in a deterministic engine and the report should point at a field.
+
+**Build.** On a mismatch each peer keeps its snapshot of the last agreeing tick and its
+inputs since, in a bounded folder. `net_simulate` and a new operation compare two such
+bundles with `state_diff` and name the first tick, entity, component and field that differ.
+
+**Done when.** A test plants a non-deterministic system in one peer and the report names
+its component and the tick; bundles are bounded in count and size.
+
+## NET-9 Host migration and rejoining
+
+- Status (NET-9): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: NET-1.
+- Decisions: 0576, 0577.
+- Touches: `crates/marionette-net/src/lockstep.rs`, lobby code.
+
+**Build.** When the host leaves, the remaining peer with the lowest slot becomes host from
+the last confirmed tick; a dropped player may rejoin its slot within a grace time and is
+resynced by snapshot.
+
+**Done when.** `net_simulate` drops the host mid-session and the rest finish with equal
+hashes; a rejoin within the grace time restores the same slot.
+
+**Later, not planned now.** Voice chat, matchmaking outside stores, anti-cheat, very large
+shared worlds.

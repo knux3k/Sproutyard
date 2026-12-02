@@ -1,6 +1,17 @@
 # Decisions index
 
-Files are in `docs/decisions/`. Add a line here with every new record.
+Files are in `docs/decisions/`; each starts with the line `# NNNN: Title`.
+
+Numbers (decision 0330):
+
+- 0001 to 0329: listed below. A workstream that already has a block keeps using it and adds
+  its rows here (the editor: 0130 to 0139).
+- 0330 to 0339: the roadmap plan and its refreshes; rows below.
+- 0340 to 0704: roadmap packages. Each package's numbers are on its "Decisions" line in
+  its page under `docs/ai/roadmap/` (blocks per area: [ROADMAP.md](ROADMAP.md), "Areas").
+  They get no row here, so parallel packages never edit this file. Their index is the
+  title lines: `grep -h "^# 03[4-9]\|^# 0[4-7]" docs/decisions/*.md`.
+- 0705 and up: other new work. Take the next free number and add a row below.
 
 | # | Decision | Status |
 | --- | --- | --- |
@@ -147,3 +158,4 @@ Files are in `docs/decisions/`. Add a line here with every new record.
 | 0272 | Parent and child transforms: `ChildOf` (local placement, `Transform` stays world), placed at load and before and after physics, cycles refused, `entity_attach` | accepted |
 | 0273 | Tests that pin what a value means (job operators against the interpreter, normal and metallic-roughness textures on pixels, grab reach, physics behaviour); normal maps were inverted and are fixed | accepted |
 | 0274 | Status by feature in three levels with evidence (slice, usable, proven) in `STATUS.md`; `STATE.md` says "Landed" and points to it | accepted |
+| 0330 | Roadmap to a full engine: packages with model tiers in `docs/ai/roadmap/`, numbers set aside per package, status lines instead of shared-file edits, UNVERIFIED.md by area | accepted |
