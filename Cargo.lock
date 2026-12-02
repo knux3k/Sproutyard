@@ -2431,6 +2431,7 @@ dependencies = [
  "bevy_ecs",
  "bevy_reflect",
  "kira",
+ "libm",
  "marionette-core",
  "marionette-synth",
  "serde",
