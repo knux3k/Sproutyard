@@ -111,6 +111,34 @@ fn grab_and_throw_a_block() {
     );
 }
 
+/// Decision 0342: an off block cannot be grabbed; once on, it is back where it was.
+#[test]
+fn an_off_block_is_not_grabbed() {
+    let mut sim = load();
+    let block = sim
+        .world
+        .iter_entities()
+        .find(|e| e.get::<SceneId>().is_some_and(|s| s.0 == 12))
+        .expect("block")
+        .id();
+    sim.world
+        .entity_mut(block)
+        .insert(marionette_core::active::Inactive);
+    let start = transform(&mut sim, 12);
+    feed(&mut sim, throw_inputs());
+    run_to(&mut sim, 20);
+    assert_eq!(transform(&mut sim, 12), start, "the hand closes on nothing");
+    sim.world
+        .entity_mut(block)
+        .remove::<marionette_core::active::Inactive>();
+    run_to(&mut sim, 240);
+    let after = transform(&mut sim, 12);
+    assert!(
+        (after.translation.z - start.translation.z).abs() < 0.05,
+        "it stayed put: {after:?}"
+    );
+}
+
 #[test]
 fn a_pinching_hand_grabs_and_throws_without_a_controller() {
     let mut sim = load();

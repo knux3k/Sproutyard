@@ -183,7 +183,10 @@ fn rotate(q: [f32; 4], v: [f32; 3]) -> [f32; 3] {
 
 /// The bulk draw hook for [`JobDraw`] (added to every world by [`crate::Sim`]).
 pub fn draw_job_data(world: &World, _frame: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
-    let Some(mut q) = world.try_query::<(&JobDraw, &JobData, Option<&Transform>)>() else {
+    // Off entities are not drawn (decision 0342).
+    let Some(mut q) =
+        world.try_query_filtered::<(&JobDraw, &JobData, Option<&Transform>), Without<crate::active::Off>>()
+    else {
         return;
     };
     for (draw, data, t) in q.iter(world) {

@@ -23,7 +23,8 @@ pub use game::{
     set_body_velocity, shape_cast,
 };
 use marionette_core::actions::ActionState;
-use marionette_core::builtin::{DEFAULT_DT, FixedStep, SimClock};
+use marionette_core::active::Off;
+use marionette_core::builtin::{DEFAULT_DT, FixedStep, SimClock, Velocity};
 use marionette_core::module::{EventLog, Module, PhysicsPlane, RayCaster, SceneDir, Stage};
 pub use marionette_core::module::{RayFilter, RayHit};
 use marionette_core::scene::SceneId;
@@ -113,9 +114,35 @@ fn gather(world: &mut World) -> (Vec<(u64, Joint)>, Pushes) {
     (joints, p)
 }
 
+/// The entities physics sees: every scene entity that is not off (decision 0342). An entity
+/// that goes off leaves this map, so `sync` removes its body like a despawned one's, and puts
+/// it back when the entity comes on again.
 fn scene_ids(world: &mut World) -> BTreeMap<u64, Entity> {
-    let mut q = world.query::<(Entity, &SceneId)>();
+    let mut q = world.query_filtered::<(Entity, &SceneId), Without<Off>>();
     q.iter(world).map(|(e, id)| (id.0, e)).collect()
+}
+
+/// Entities whose body is about to be removed because they went off: their `Velocity` and
+/// `AngularVelocity` are set to zero first, so the body comes back at rest (decision 0342).
+fn rest_switched_off(world: &mut World, built: impl Iterator<Item = u64>, ids: &BTreeMap<u64, Entity>) {
+    let off: Vec<u64> = built.filter(|id| !ids.contains_key(id)).collect();
+    if off.is_empty() {
+        return;
+    }
+    let mut q = world.query_filtered::<(Entity, &SceneId), With<Off>>();
+    let gone: Vec<Entity> = q
+        .iter(world)
+        .filter(|(_, id)| off.binary_search(&id.0).is_ok())
+        .map(|(e, _)| e)
+        .collect();
+    for e in gone {
+        if let Some(mut v) = world.get_mut::<Velocity>(e) {
+            *v = Velocity::default();
+        }
+        if let Some(mut w) = world.get_mut::<AngularVelocity>(e) {
+            *w = AngularVelocity::default();
+        }
+    }
 }
 
 impl Module for PhysicsModule {
@@ -234,6 +261,10 @@ fn physics_tick(world: &mut World) {
         .map(|d| d.0.clone())
         .unwrap_or_default();
     let mut track = world.remove_resource::<BodyTracking>().unwrap_or_default();
+    match &physics {
+        Physics::D3(s) => rest_switched_off(world, s.entities.keys().copied(), &ids),
+        Physics::D2(s) => rest_switched_off(world, s.entities.keys().copied(), &ids),
+    }
     let errors = match &mut physics {
         Physics::D3(s) => dims::d3::sync(s, world, &ids, &dir, &mut track),
         Physics::D2(s) => dims::d2::sync(s, world, &ids, &dir, &mut track),
@@ -270,6 +301,17 @@ fn physics_tick(world: &mut World) {
         Physics::D2(s) => dims::d2::tick(s, world, &ids, &actions, dt, g, tick),
     }
     world.insert_resource(physics);
+}
+
+/// Bodies in the physics world (scene entities, game bodies and the fixed anchor of world
+/// joints); 0 without physics. For tests and diagnostics: an entity switched off and on
+/// (decision 0342) must not leave a body behind.
+pub fn body_count(world: &World) -> usize {
+    match world.get_resource::<Physics>() {
+        Some(Physics::D3(s)) => s.world.bodies.len(),
+        Some(Physics::D2(s)) => s.world.bodies.len(),
+        None => 0,
+    }
 }
 
 /// Casts a ray in the world's physics scene (2D ignores z). `None` if nothing is hit or the
