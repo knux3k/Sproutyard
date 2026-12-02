@@ -80,7 +80,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `generate_plan` | no | Shows what generate_run would do, without calling any provider or writing anything: per recipe the provider and model, cache hit or call, estimated cost, whether a person must approve the reference image, and why a step would be refused (spend cap, key, network, approval). |
 | `generate_run` | yes | Builds recipes into engine-ready assets (PNG images and textures, normalized GLB models) with a provenance record each. Cached provider outputs are reused, so the same request is never paid twice; `offline` refuses any call that is not cached. Paid calls need a spend cap set by the project owner, and a model made from an image needs that image approved by a person. |
 | `generate_list` | no | Lists generation recipes and the state of their outputs (built, stale, missing), provider, model, approval and pool status (always blocked). |
-| `script_reload` | yes | Re-read every script file of a live session and swap the running scripts (hot reload). Components, script state, tick and RNG are kept; on error the old scripts keep running. |
+| `script_reload` | yes | Re-read every script file of a live session, and every file they import, and swap the running scripts (hot reload). Lists changed files and the scripts that reach them. Components, script state, tick and RNG are kept; on error the old scripts keep running. |
 | `script_types` | yes | Write `marionette.d.ts` (TypeScript declarations for scripts, generated from the schema) into the project. |
 | `stability_run` | no | Run the stability suite (default `stability/suite.json`): every game mode for `fast` or `long` length with seeded random input. Checks no panic, no hang, same hash on replay and after a snapshot/restore, time budgets and memory growth. Failures come back as data with seed, tick, backtrace and a reproduce command. |
 | `asset_search` | no | Finds an asset in the required order: (1) project files, (2) the owned library, (3) the CC0 pool, (4) online CC0 libraries (Poly Haven, ambientCG; only with `online: true`), (5) generation (a pointer to generate_plan). Stops at the first step with results unless `all_steps` is set. Read-only. |
@@ -112,7 +112,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `achievements_check` | no | Validate an achievements and stats definitions file (format marionette.achievements): ids are store-safe and unique, stat-driven achievements name a defined stat. Returns the counts and ids. |
 | `batch_run` | yes | Run a list of operations in order, from a `*.ops.json` file (`file`) or inline (`ops`). Stops at the first error and reports which step failed; earlier steps stay applied. |
 | `skills_list` | no | List the task skills: name and when to use each. Read the matching one with skills_get before a task. |
-| `skills_get` | no | One skill's instructions: the tested procedure, traps and checks for a kind of task. |
+| `skills_get` | no | One skill's instructions: the tested procedure, traps and checks for a kind of task. With `page`, one of the longer pages the skill's instructions name. |
 | `skills_install` | yes | Write or refresh the game skills in a project (`.claude/skills`, `.agents/skills`) so skill-aware agents load them by themselves. The project's own skills are left alone. |
 | `handoff_init` | yes | Add the handoff files (docs/ai, docs/decisions) to a project, with the game's title, summary and notes in a new START-HERE.md. Never overwrites. |
 | `handoff_status` | no | Start of every session: what to read first, claimed work, latest session notes, next free decision number, problems. |
@@ -1979,7 +1979,7 @@ Output:
 
 ## `script_reload`
 
-Re-read every script file of a live session and swap the running scripts (hot reload). Components, script state, tick and RNG are kept; on error the old scripts keep running.
+Re-read every script file of a live session, and every file they import, and swap the running scripts (hot reload). Lists changed files and the scripts that reach them. Components, script state, tick and RNG are kept; on error the old scripts keep running.
 
 Mutating: yes.
 
@@ -1993,11 +1993,14 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `changed` | array of string | yes | Files whose code changed since the last load, imported helpers included (relative to the scene). |
 | `ms` | number | yes | Wall-clock time of the reload in milliseconds (read, strip, compile, swap). |
+| `reached` | array of string | yes | Scripts that use a changed file, directly or through imports. |
 | `scripts` | array of string | yes | Script files now running (relative to the scene). |
 | `session` | string | yes |  |
 | `state_hash` | string | yes |  |
 | `tick` | integer | yes |  |
+| `warnings` | array of any | yes | Warnings of the new code, e.g. `script.module_state` for a top-level `let`. |
 
 ## `script_types`
 
@@ -2808,7 +2811,7 @@ Output:
 
 ## `skills_get`
 
-One skill's instructions: the tested procedure, traps and checks for a kind of task.
+One skill's instructions: the tested procedure, traps and checks for a kind of task. With `page`, one of the longer pages the skill's instructions name.
 
 Mutating: no.
 
@@ -2817,13 +2820,15 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `name` | string | yes | Skill name from skills_list. |
+| `page` | string \| null |  | A page the skill's instructions name (such as `steam.md`). Default: the instructions. |
 
 Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `instructions` | string | yes | The instructions, without the front matter. |
+| `instructions` | string | yes | The instructions (or the page), without the front matter. |
 | `name` | string | yes |  |
+| `pages` | array of string | yes | Pages this skill has, readable with `page`. |
 
 ## `skills_install`
 

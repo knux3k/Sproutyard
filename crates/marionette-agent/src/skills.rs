@@ -18,17 +18,35 @@ pub struct Skill {
     /// Cargo feature the skill's operations need; skills of parts left out of a build are
     /// not listed or installed.
     pub feature: Option<&'static str>,
+    /// Pages beside `SKILL.md` (decision 0667): longer material one line of `SKILL.md`
+    /// points at, read with `skills_get` and `page`, so a skill can grow without a new
+    /// description in every agent's context.
+    pub pages: &'static [Page],
+}
+
+/// One page of a skill: a Markdown file beside its `SKILL.md`.
+pub struct Page {
+    /// File name, such as `steam.md`.
+    pub name: &'static str,
+    pub text: &'static str,
 }
 
 macro_rules! skill {
     ($name:literal) => {
-        skill!($name, None)
+        skill!($name, None, [])
     };
     ($name:literal, $feature:expr) => {
+        skill!($name, $feature, [])
+    };
+    ($name:literal, $feature:expr, [$($page:literal),*]) => {
         Skill {
             name: $name,
             text: include_str!(concat!("../../../.claude/skills/", $name, "/SKILL.md")),
             feature: $feature,
+            pages: &[$(Page {
+                name: $page,
+                text: include_str!(concat!("../../../.claude/skills/", $name, "/", $page)),
+            }),*],
         }
     };
 }
@@ -40,7 +58,7 @@ pub const ALL: &[Skill] = &[
     skill!("engine-add-scene-or-mode"),
     skill!("engine-add-skill"),
     skill!("engine-finish-change"),
-    skill!("marionette-add-rust-code"),
+    skill!("marionette-add-rust-code", None, ["meshes-shaders.md"]),
     skill!("marionette-animate-model"),
     skill!("marionette-build-scene"),
     skill!("marionette-find-assets", Some("pool")),
@@ -51,7 +69,7 @@ pub const ALL: &[Skill] = &[
     skill!("marionette-light-scene"),
     skill!("marionette-make-game", Some("starter")),
     skill!("marionette-make-vr"),
-    skill!("marionette-multiplayer", Some("netplay")),
+    skill!("marionette-multiplayer", Some("netplay"), ["platform.md"]),
     skill!("marionette-package-game", Some("package")),
     skill!("marionette-port-unity-unreal", Some("port")),
     skill!("marionette-round-worlds", Some("nav")),
@@ -122,7 +140,8 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "skills_get",
-            "One skill's instructions: the tested procedure, traps and checks for a kind of task.",
+            "One skill's instructions: the tested procedure, traps and checks for a kind of task. \
+             With `page`, one of the longer pages the skill's instructions name.",
             false,
             get,
         ),
@@ -176,13 +195,17 @@ fn list(_: &mut Agent, input: ListInput) -> Result<ListOutput, Errors> {
 pub struct GetInput {
     /// Skill name from skills_list.
     pub name: String,
+    /// A page the skill's instructions name (such as `steam.md`). Default: the instructions.
+    pub page: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
 pub struct GetOutput {
     pub name: String,
-    /// The instructions, without the front matter.
+    /// The instructions (or the page), without the front matter.
     pub instructions: String,
+    /// Pages this skill has, readable with `page`.
+    pub pages: Vec<String>,
 }
 
 fn get(_: &mut Agent, input: GetInput) -> Result<GetOutput, Errors> {
@@ -193,9 +216,25 @@ fn get(_: &mut Agent, input: GetInput) -> Result<GetOutput, Errors> {
                 .into(),
         );
     };
+    let pages = skill.pages.iter().map(|p| p.name.to_string()).collect();
+    let instructions = match &input.page {
+        None => body(skill.text),
+        Some(page) => match skill.pages.iter().find(|p| p.name == *page) {
+            Some(p) => p.text,
+            None => {
+                return Err(Diagnostic::error(
+                    codes::NOT_FOUND,
+                    format!("skill `{}` has no page `{page}`", skill.name),
+                )
+                .fix("the pages are listed in `pages` of the skill's own instructions")
+                .into());
+            }
+        },
+    };
     Ok(GetOutput {
         name: skill.name.into(),
-        instructions: body(skill.text).into(),
+        instructions: instructions.into(),
+        pages,
     })
 }
 
@@ -269,6 +308,13 @@ pub(crate) fn install_into(agent: &Agent, folders: &[String]) -> Result<usize, E
                 skill.text.as_bytes(),
             )?;
             files += 1;
+            for page in skill.pages {
+                agent.write_file(
+                    &format!("{folder}/{}/{}", skill.name, page.name),
+                    page.text.as_bytes(),
+                )?;
+                files += 1;
+            }
         }
     }
     Ok(files)
