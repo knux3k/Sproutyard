@@ -9,6 +9,7 @@
 
 pub mod actions;
 pub mod builtin;
+pub mod copy;
 pub mod error;
 pub mod hierarchy;
 pub mod image;
@@ -17,6 +18,7 @@ pub mod json_span;
 pub mod mesh;
 pub mod module;
 pub mod person_only;
+pub mod prefab;
 pub mod registry;
 pub mod rng;
 pub mod scene;

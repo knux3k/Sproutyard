@@ -15,6 +15,10 @@ const SCRIPTED_HASH: &str = "4450bc3cb97805f59584f11c13b999a13f8ac42ca67752dc7d1
 /// repeating timer; each crate removes itself after three seconds.
 const SPAWNER_HASH: &str = "a04911705b0d9f1ce6b8ebc66858c7054c72aa081cff416e227d881650c4aaa8";
 
+/// `examples/prefab-spawner.scene.json`, 1,000 ticks, seed 1: a script spawns prefab copies
+/// (decision 0346) and removes the oldest whole copy once twelve stand.
+const PREFAB_SPAWNER_HASH: &str = "9b910ee6c54561d6324319ea3f3b006505ee78059b0de3b08cffe5949cf5b7c8";
+
 fn examples() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
 }
@@ -53,6 +57,76 @@ fn scripted_example_gives_the_same_hash_twice_and_matches_the_recorded_hash() {
     let first = run(&mut a);
     assert_eq!(first, run(&mut a));
     assert_eq!(first, SCRIPTED_HASH);
+}
+
+#[test]
+fn prefab_spawning_by_script_is_deterministic_and_refuses_files_outside_the_set() {
+    let mut a = Agent::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."), false);
+    let run = |a: &mut Agent| {
+        call(
+            a,
+            "scene_run",
+            json!({ "scene": "examples/prefab-spawner.scene.json", "seed": 1, "ticks": 1000 }),
+        )["state_hash"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let first = run(&mut a);
+    assert_eq!(first, run(&mut a));
+    assert_eq!(first, PREFAB_SPAWNER_HASH);
+    // Twelve copies stand (two from the file, twelve spawned), each with its lamp.
+    let t = call(
+        &mut a,
+        "observe_tree",
+        json!({ "scene": "examples/prefab-spawner.scene.json", "seed": 1, "ticks": 1000, "expand": true }),
+    );
+    let links = t["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| {
+            e["components"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c == "PrefabLink")
+        })
+        .count();
+    assert_eq!(links, 2 * (2 + 12));
+
+    // A file the scene's PrefabSet does not list is refused with the fix in the message.
+    let d = project(
+        "prefab-set",
+        &[
+            "prefab-spawner.scene.json",
+            "prefabs/beacon.prefab.json",
+            "scripts/prefab-spawner.ts",
+        ],
+    );
+    let script = d.join("scripts/prefab-spawner.ts");
+    let text = std::fs::read_to_string(&script).unwrap();
+    std::fs::write(
+        &script,
+        text.replace(
+            "engine.spawnPrefab(BEACON",
+            "engine.spawnPrefab(\"other.prefab.json\"",
+        ),
+    )
+    .unwrap();
+    let mut b = Agent::new(&d, false);
+    let start = call(
+        &mut b,
+        "session_start",
+        json!({ "scene": "prefab-spawner.scene.json", "seed": 1, "ticks": 30 }),
+    );
+    let s = start["session"].as_str().unwrap().to_string();
+    let l = call(
+        &mut b,
+        "observe_events",
+        json!({ "session": s, "kind": "script_error" }),
+    );
+    assert!(l.to_string().contains("prefab.not_in_set"), "{l}");
 }
 
 #[test]
