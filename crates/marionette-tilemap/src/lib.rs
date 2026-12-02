@@ -8,7 +8,8 @@
 //!   The renderer skips chunks outside every view.
 //! - Collision: the solid cells of a chunk are merged into as few rectangles as a greedy
 //!   cover finds, each a fixed physics game body (decision 0311) keyed by map, layer, chunk
-//!   and number, in 2D and in 3D physics.
+//!   and number, in 2D and in 3D physics. One-way cells are merged apart from the others
+//!   into one-way bodies (decision 0472).
 //! - Edits: the `tilemap_set`, `tilemap_fill` and `tilemap_get` operations, scripts'
 //!   `engine.tile` and `engine.setTile`, and [`set_cell`] from Rust. Before the next physics
 //!   step only chunks whose cells changed are rebuilt.
@@ -95,8 +96,8 @@ pub struct TileKind {
     pub tile: u32,
     /// Blocks bodies and characters.
     pub solid: bool,
-    /// Lets bodies pass from below and land from above. Kept in the map; collides once
-    /// one-way colliders exist (PHY-2): until then such cells get no collider.
+    /// With `solid`: bodies and characters pass from below and land from above (map local
+    /// +Y; decision 0472). Characters with `OneWayDrop` can drop through.
     pub one_way: bool,
     pub flip_x: bool,
     pub flip_y: bool,
@@ -334,7 +335,7 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
     let mut errors = Vec::new();
     // Phase 1, reading the world: what each changed map should have now.
     let mut seen: Vec<u64> = Vec::new();
-    let mut adds: Vec<(u64, GameBody)> = Vec::new();
+    let mut adds: Vec<(u64, GameBody, bool)> = Vec::new();
     let mut removes: Vec<u64> = Vec::new();
     let mut q = world.query::<(Entity, &SceneId, &TileMap, Option<&Transform>, Has<Off>)>();
     let mut maps: Vec<(Entity, u64, &TileMap, Transform, bool)> = q
@@ -410,9 +411,13 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
         for key in removes {
             marionette_physics::remove_body(world, key);
         }
-        for (key, body) in adds {
+        for (key, body, one_way) in adds {
             if let Err(msg) = marionette_physics::add_body(world, key, &body) {
                 errors.push(Diagnostic::error(codes::MAP, msg).component("TileMap"));
+            } else if one_way {
+                // Passed from below, landed on from above: the map's local +Y, turning
+                // with the map (decision 0472).
+                marionette_physics::set_body_one_way(world, key, Some([0.0, 1.0, 0.0]));
             }
         }
     }
@@ -422,7 +427,8 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
 }
 
 struct Work {
-    adds: Vec<(u64, GameBody)>,
+    /// Body key, body, one-way.
+    adds: Vec<(u64, GameBody, bool)>,
     removes: Vec<u64>,
 }
 
@@ -523,11 +529,17 @@ fn build_map(
                     work.removes.extend(old.keys);
                 }
                 let rects = build::chunk_rects(map, &layer.rows, &look_up, size, cx, cy);
-                let mut keys = Vec::with_capacity(rects.len());
-                for (n, r) in rects.iter().enumerate() {
+                let one_way = build::chunk_one_way_rects(map, &layer.rows, &look_up, size, cx, cy);
+                let mut keys = Vec::with_capacity(rects.len() + one_way.len());
+                // Solid boxes first, then one-way boxes, numbered on from them.
+                let all = rects
+                    .iter()
+                    .map(|r| (r, false))
+                    .chain(one_way.iter().map(|r| (r, true)));
+                for (n, (r, one_way)) in all.enumerate() {
                     let k = KEY_BIT | (id << 40) | ((li as u64) << 32) | ((chunk as u64) << 16) | n as u64;
                     keys.push(k);
-                    work.adds.push((k, body(map, &at, r, two_d)));
+                    work.adds.push((k, body(map, &at, r, two_d), one_way));
                 }
                 tw.bodies.insert(key, BodyChunk { hash, look, keys });
             }

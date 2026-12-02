@@ -52,6 +52,7 @@ builds a live world once (10,000 creates take about a second), so batch session 
 | Overlap and sweep checks | `observe_overlap`, `observe_shape_cast` (decision 0311) |
 | A player | `CharacterController` plus the actions it names |
 | Ride platforms, climb steps | `CharacterOptions` (reports `CharacterGround`) |
+| Jump-through ledge, drop down | `OneWay` on the ledge, `OneWayDrop` on the character |
 | Controls | resource `InputConfig` naming an action map (`*.actions.json`); scripts read actions, never keys; pads, rebinding, prompts: page `controls.md` |
 | Sound | `AudioSource` (heard through an `AudioListener`) |
 | Screen UI | `UiNode` with `UiRect`, `UiText`, `UiImage`, `UiButton`; `UiClip` clips; fonts, scaling, `ui_layout`: page `fonts.md` |

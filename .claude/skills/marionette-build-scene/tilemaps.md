@@ -15,8 +15,9 @@ sprite per wall (decision 0440). The level is text: one ASCII character per cell
   character). On a `session` only the touched 32 x 32 chunks are rebuilt.
 - Read with `tilemap_get`: size, palette symbols, then a page of rows (`y`, `count`, `x`,
   `width`; `next_y` for more). On a live world it also gives `chunks` drawn and `boxes`.
-- Solid cells collide in 2D and 3D physics as merged fixed boxes (no entity each). One-way
-  cells are kept in the map but do not collide yet.
+- Solid cells collide in 2D and 3D physics as merged fixed boxes (no entity each). Cells
+  with `solid` and `one_way` are jump-through ledges (passed from below, landed on from
+  above); a character with `OneWayDrop` drops through them.
 - Scripts: `engine.tile(map, x, y, layer?)` returns the character ("" outside);
   `engine.setTile(map, x, y, "#", layer?)` changes a cell, colliding from this tick.
 - Errors: `tilemap.map` (rows of different widths, a bad palette symbol), `tilemap.tileset`

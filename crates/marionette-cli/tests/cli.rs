@@ -88,6 +88,7 @@ fn every_example_is_valid_and_canonical() {
         "sprites",
         "scripted",
         "moving-platforms",
+        "one-way-platforms",
         "lighting",
         "looks",
         "game-shader",

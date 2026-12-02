@@ -36,6 +36,39 @@ pub(crate) fn target(user_data: u128) -> Target {
     }
 }
 
+/// One-way colliders (decision 0472) carry their front direction in the same user data, so
+/// it is saved with the collider in snapshots and read without a side table: bit 65 marks
+/// one, bits 72 to 95 hold the direction in the collider's own space as three signed bytes
+/// (x, y, z; a unit vector times 127). Scene ids and game keys use bits 0 to 64 only.
+pub(crate) const ONE_WAY_BIT: u128 = 1 << 65;
+const ONE_WAY_SHIFT: u32 = 72;
+
+/// The user data bits of a one-way collider facing `d`. A direction without length faces +Y.
+pub(crate) fn one_way_bits(d: [f32; 3]) -> u128 {
+    let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    let d = if len > 1e-6 && len.is_finite() {
+        d.map(|c| c / len)
+    } else {
+        [0.0, 1.0, 0.0]
+    };
+    let mut bits = ONE_WAY_BIT;
+    for (i, c) in d.iter().enumerate() {
+        // In -127..=127 after rounding a unit component, so the cast cannot wrap.
+        let b = (c * 127.0).round() as i8 as u8;
+        bits |= (b as u128) << (ONE_WAY_SHIFT + 8 * i as u32);
+    }
+    bits
+}
+
+/// The front direction (collider space, not normalized) of a one-way collider, else `None`.
+pub(crate) fn one_way_dir(user_data: u128) -> Option<[f32; 3]> {
+    if user_data & ONE_WAY_BIT == 0 {
+        return None;
+    }
+    let c = |i: u32| f32::from((user_data >> (ONE_WAY_SHIFT + 8 * i)) as u8 as i8) / 127.0;
+    Some([c(0), c(1), c(2)])
+}
+
 /// A game body to add. `Default` is a 1 kg-per-m³ dynamic unit cube at the origin.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameBody {
@@ -195,6 +228,13 @@ pub fn set_body_velocity(
 /// Moves a body (a teleport for a dynamic body; the next target for a kinematic one).
 pub fn set_body_pose(world: &mut World, key: u64, position: [f32; 3], rotation: [f32; 4]) -> bool {
     dispatch!(mut world, set_game_pose(key, position, rotation)).unwrap_or(false)
+}
+
+/// Makes a game body one-way (decision 0472, as the `OneWay` component does for an entity):
+/// passed through from behind, landed on from the front. `direction` is in the body's own
+/// space; `None` makes it solid again. False if there is no such body.
+pub fn set_body_one_way(world: &mut World, key: u64, direction: Option<[f32; 3]>) -> bool {
+    dispatch!(mut world, set_game_one_way(key, direction)).unwrap_or(false)
 }
 
 /// Turns gravity on a body up or down (0 = Unity's `useGravity = false`).
