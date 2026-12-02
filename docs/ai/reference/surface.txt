@@ -440,6 +440,13 @@ component UiText.color: object {a, b, g, r}
 component UiText.size: number
 component UiText.text: string
 component UiText: fields
+component UiTextStyle.align: "Left" | "Center" | "Right"
+component UiTextStyle.font: string
+component UiTextStyle.line_height: number
+component UiTextStyle.outline: object {color, width}
+component UiTextStyle.shadow: object {color, offset}
+component UiTextStyle.wrap: boolean
+component UiTextStyle: fields
 component Velocity.x: number
 component Velocity.y: number
 component Velocity.z: number
@@ -1347,6 +1354,25 @@ op observe_stats out.step_ms_max: number
 op observe_stats out.steps: integer
 op observe_stats out.tick: integer
 op observe_stats: read-only
+op observe_text in.id: integer
+op observe_text in.input?: string | null
+op observe_text in.scene?: string | null
+op observe_text in.seed?: integer
+op observe_text in.session?: string | null
+op observe_text in.ticks?: integer
+op observe_text out.font: string
+op observe_text out.font_errors: array of string
+op observe_text out.height: number
+op observe_text out.id: integer
+op observe_text out.line_count: integer
+op observe_text out.lines: array of TextLineOutput
+op observe_text out.missing: integer
+op observe_text out.node_height: number
+op observe_text out.node_width: number
+op observe_text out.overflow: boolean
+op observe_text out.tick: integer
+op observe_text out.width: number
+op observe_text: read-only
 op observe_tree in.expand?: boolean
 op observe_tree in.input?: string | null
 op observe_tree in.limit?: integer | null
@@ -2109,6 +2135,8 @@ resource TextureCompression.normal_maps: boolean
 resource TextureCompression: fields
 resource ToneMapping.exposure: number
 resource ToneMapping: fields
+resource UiFontDefault.font: string
+resource UiFontDefault: fields
 resource WindowControl.close: boolean
 resource WindowControl.lock_cursor: boolean
 resource WindowControl: fields

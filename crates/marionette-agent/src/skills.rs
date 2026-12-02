@@ -63,7 +63,7 @@ pub const ALL: &[Skill] = &[
     skill!(
         "marionette-build-scene",
         None,
-        ["levels.md", "prefabs.md", "tilemaps.md"]
+        ["levels.md", "prefabs.md", "fonts.md", "tilemaps.md"]
     ),
     skill!("marionette-find-assets", Some("pool")),
     skill!("marionette-find-slowdown"),
