@@ -320,7 +320,9 @@ system fails the source check; a mismatch report names the first different tick 
 
 ## TLS-13 Dependencies: licences and advisories
 
-- Status (TLS-13): open
+- Status (TLS-13): done 2026-12-02, PR 149, level usable, first scheduled audit pending
+- Proof (TLS-13): `cargo test -p marionette-cli --test dependency_licenses` (4 pass, cloud Linux): today's tree passes; MPL-2.0 exceptions (symphonia, triple_buffer) explained and checked as used; a planted GPL crate, a blank licence and a GPL side under AND fail. `cargo audit` 0.23.0 run by hand: 8 wasmtime advisories, fixed by 48.0.8 -> 48.0.10; now 0 vulnerabilities, 30 notices. Decision 0648.
+- Unchecked (TLS-13): the nightly job on a runner and its issue comment; heapless unsound notices (no direct use).
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none. Unlocks: AST-6, AUD-6, NET-4.
 - Decisions: 0648.

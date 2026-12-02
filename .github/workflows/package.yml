@@ -96,6 +96,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: System libraries (ALSA, software Vulkan)
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libudev-dev pkg-config
+      # The licence test (decision 0648) reads `cargo metadata --offline` for every platform,
+      # so the crates of other platforms must be on disk before the tests run.
+      - name: Fetch every platform's crates
+        run: cargo fetch --locked
       - name: State hash of the example scene (must equal x86-64)
         run: |
           hash=$(cargo run --locked -q -p marionette-cli -- run examples/drift.scene.json --headless --ticks 1000 --seed 1)
