@@ -262,4 +262,34 @@ mod tests {
         assert!(!glob_match("**/.*", "assets/hero.glb"));
         assert!(glob_match("a?c", "abc"));
     }
+
+    /// Prefab files ship with the game, and so do the assets only a prefab names (decision
+    /// 0346: what `PrefabSet` lists must be there at run time).
+    #[test]
+    fn prefab_files_and_the_assets_they_name_are_shipped() {
+        let d = std::env::temp_dir().join(format!("marionette-package-prefab-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        for (f, text) in [
+            (
+                "scenes/main.scene.json",
+                r#"{"resources":{"PrefabSet":{"files":["../prefabs/tree.prefab.json"]}}}"#,
+            ),
+            (
+                "prefabs/tree.prefab.json",
+                r#"{"entities":[{"components":{"Model":{"asset":"../assets/tree.glb"}}}]}"#,
+            ),
+            ("assets/tree.glb", "glb"),
+            ("assets/unused.glb", "glb"),
+        ] {
+            let p = d.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+        let mut files = runtime_files(&d, &[], false).unwrap();
+        assert!(files.contains(&"prefabs/tree.prefab.json".to_string()));
+        let gone = drop_unreferenced(&d, &mut files);
+        assert_eq!(gone, ["assets/unused.glb"]);
+        assert!(files.contains(&"assets/tree.glb".to_string()));
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }
