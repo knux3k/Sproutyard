@@ -32,6 +32,9 @@ pub struct FrameData {
     pub bulk: Vec<marionette_core::spatial::BulkDraw>,
     /// World-space quads from modules (see `QuadDrawHooks`), in hook order.
     pub quads: Vec<marionette_core::spatial::WorldQuads>,
+    /// Sprite batches from modules (see `SpriteDrawHooks`, decision 0441), sorted by layer
+    /// and order; drawn with `sprites` in one sequence (`spritebatch::merge`).
+    pub sprite_batches: Vec<marionette_core::spatial::SpriteBatch>,
     /// Point and spot lights, sorted by entity id (decision 0063).
     pub local_lights: Vec<LocalLightData>,
     /// Opt-in looks; `None` (the default) keeps the plain look.
@@ -705,6 +708,21 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
         for hook in &hooks.0 {
             hook(world, &ctx, &mut frame.quads);
         }
+    }
+    if let Some(hooks) = world.get_resource::<marionette_core::spatial::SpriteDrawHooks>() {
+        let eye = frame
+            .cameras
+            .first()
+            .map_or([0.0; 3], |c| c.world.w_axis.truncate().to_array());
+        let ctx = marionette_core::spatial::QuadContext {
+            alpha: alpha.clamp(0.0, 1.0),
+            eye,
+        };
+        for hook in &hooks.0 {
+            hook(world, &ctx, &mut frame.sprite_batches);
+        }
+        // Stable: equal keys keep hook order.
+        frame.sprite_batches.sort_by_key(|b| (b.layer, b.order));
     }
     // Stable draw order for sprites: layer, then entity id.
     frame.sprites.sort_by_key(|s| (s.layer, s.entity));

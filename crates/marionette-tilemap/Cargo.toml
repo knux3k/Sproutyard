@@ -1,0 +1,24 @@
+[package]
+name = "marionette-tilemap"
+description = "Marionette tile maps: one component of text rows per map, drawn as sprite batches per chunk and collided as merged fixed boxes, with cell edits that rebuild only the touched chunk."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+marionette-core.workspace = true
+bevy_ecs.workspace = true
+bevy_reflect.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+postcard = { version = "1.1", features = ["use-std"] }
+marionette-assets = { path = "../marionette-assets" }
+marionette-physics = { path = "../marionette-physics" }
+
+[dev-dependencies]
+marionette-input = { path = "../marionette-input" }
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -88,7 +88,7 @@ the `core` listing's size is pinned; a client started with `core` can find and c
 
 ## AI-3 Orientation: know a project in four calls
 
-- Status (AI-3): done 2026-12-02, PR 128, level usable
+- Status (AI-3): done 2026-12-02, PR 128, level usable, prefab copies pending
 - Proof (AI-3): `cargo test -p marionette-agent --test orient` (5 tests, headless, no GPU, cloud Linux): all four answers under 2,048 bytes and byte-equal on repeat for the showcase scene and a 10,000-entity scene; describe fixtures for in view, out of view, behind a wall, no camera. Skill `marionette-inspect-scene` starts with them. Decision 0658.
 - Unchecked (AI-3): that a fresh agent finds its way faster (AI-1); prefab copies collapse only after CORE-4; hidden share uses model boxes, not exact shapes; no real model or headset check.
 - Tier: Sonnet. Size: M. Wave: 0.

@@ -13,8 +13,12 @@ pub(crate) const FORMAT: &str = "marionette.package";
 
 pub(crate) struct Packaged {
     dir: PathBuf,
-    /// Folder name for the player's saves.
+    /// Folder name for the player's data (saves, logs, crash folders).
     name: String,
+    game_version: Option<u64>,
+    /// The manifest's text: its hash names the content in crash folders (it lists every
+    /// file's own hash).
+    manifest: String,
     title: String,
     entry: String,
     window: String,
@@ -37,10 +41,12 @@ pub(crate) fn read(dir: &Path) -> Option<Packaged> {
     Some(Packaged {
         dir: dir.to_path_buf(),
         name: v["game"].as_str().unwrap_or("marionette-game").to_string(),
+        game_version: v["game_version"].as_u64(),
         title: v["title"].as_str().unwrap_or("Marionette").to_string(),
         entry: v["entry"].as_str()?.to_string(),
         window: v["window"].as_str().unwrap_or("1280x720").to_string(),
         vr: v["vr"] == true,
+        manifest: text,
     })
 }
 
@@ -63,32 +69,70 @@ pub(crate) fn play(engine: &Engine, game: &Packaged) -> ExitCode {
             .display()
             .to_string()
     });
-    let result = crate::render::windowed(crate::render::WindowedRun {
-        engine,
-        path: &scene,
-        ticks: None,
-        seed: 0,
-        camera: None,
-        size: &game.window,
-        input: None,
-        record: None,
-        mute: false,
-        title: Some(&game.title),
-        saves: saves.as_deref(),
-        bindings: bindings.as_deref(),
-        window: crate::render::WindowFlags {
-            present: "vsync".into(),
-            frame_latency: 2,
-            ..Default::default()
-        },
-    });
-    marionette_host::shutdown();
-    match result {
-        Ok(_) => ExitCode::SUCCESS,
-        Err(e) => {
-            report(&game.title, &e.to_string());
+    let crash = data.as_deref().and_then(|d| keeper(engine, game, d));
+    let reporter = crash.as_ref().map(Crash::reporter);
+    catch_panics();
+    // A panic in the game unwinds out of the window run to here (decision 0612): the panic
+    // hook has noted it, the folder is written on this thread after the unwind.
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        crate::render::windowed(crate::render::WindowedRun {
+            engine,
+            path: &scene,
+            ticks: None,
+            seed: 0,
+            camera: None,
+            size: &game.window,
+            input: None,
+            record: None,
+            mute: false,
+            title: Some(&game.title),
+            saves: saves.as_deref(),
+            bindings: bindings.as_deref(),
+            crash,
+            window: crate::render::WindowFlags {
+                present: "vsync".into(),
+                frame_latency: 2,
+                ..Default::default()
+            },
+        })
+    }));
+    let code = match result {
+        Ok(Ok(_)) => {
+            if let Some(r) = &reporter {
+                r.log("end: the window closed");
+            }
+            ExitCode::SUCCESS
+        }
+        Ok(Err(e)) => {
+            let message = e.to_string();
+            let folder = reporter
+                .as_ref()
+                .and_then(|r| r.write("error", &message, None).ok());
+            report(&game.title, &with_folder(&message, folder.as_deref()));
             ExitCode::FAILURE
         }
+        Err(payload) => {
+            let (message, place) = panic_note(&*payload);
+            let folder = reporter
+                .as_ref()
+                .and_then(|r| r.write("panic", &message, place.as_deref()).ok());
+            let text = format!("the game stopped on an error: {message}");
+            report(&game.title, &with_folder(&text, folder.as_deref()));
+            ExitCode::FAILURE
+        }
+    };
+    marionette_host::shutdown();
+    code
+}
+
+/// The message for the player, naming the crash folder when one was written.
+fn with_folder(message: &str, folder: Option<&Path>) -> String {
+    match folder {
+        Some(f) => format!(
+            "{message}\n\nA crash report was saved in {}. It holds no personal data; you may send it to the game's makers.",
+            f.display()
+        ),
+        None => message.to_string(),
     }
 }
 
@@ -104,6 +148,90 @@ pub(crate) fn data_dir(name: &str) -> Option<PathBuf> {
         var("XDG_DATA_HOME").or_else(|| var("HOME").map(|h| h.join(".local/share")))?
     };
     Some(base.join(name))
+}
+
+// Crash folders need the save format (decision 0612); a build without saves keeps none.
+
+#[cfg(feature = "save")]
+pub(crate) use marionette_agent::crash::CrashKeeper as Crash;
+
+#[cfg(feature = "save")]
+fn keeper(engine: &Engine, game: &Packaged, data: &Path) -> Option<Crash> {
+    let info = marionette_agent::crash::CrashInfo::new(
+        &game.name,
+        game.game_version,
+        game.manifest.as_bytes(),
+        &game.entry,
+        0,
+    );
+    // A keeper that cannot start (a full disk) must not stop the game from playing.
+    Crash::new(engine, &data.join("crashes"), &data.join("logs"), info).ok()
+}
+
+#[cfg(feature = "save")]
+fn catch_panics() {
+    marionette_agent::crash::catch_panics();
+}
+
+/// The panic's message and source place (the hook noted the place; the payload is the
+/// fallback for the message).
+#[cfg(feature = "save")]
+fn panic_note(payload: &(dyn std::any::Any + Send)) -> (String, Option<String>) {
+    match marionette_agent::crash::take_panic() {
+        Some(n) => (n.message, n.location),
+        None => (marionette_agent::crash::payload_text(payload), None),
+    }
+}
+
+/// Without the `save` feature there is no keeper: this type has no values.
+#[cfg(not(feature = "save"))]
+pub(crate) enum Crash {}
+
+#[cfg(not(feature = "save"))]
+pub(crate) struct NoReporter;
+
+#[cfg(not(feature = "save"))]
+impl NoReporter {
+    fn log(&self, _: &str) {}
+    fn write(&self, _: &str, _: &str, _: Option<&str>) -> std::io::Result<PathBuf> {
+        Err(std::io::Error::other("built without the `save` feature"))
+    }
+}
+
+#[cfg(not(feature = "save"))]
+impl Crash {
+    fn reporter(&self) -> NoReporter {
+        match *self {}
+    }
+    pub(crate) fn input(&mut self, _: u64, _: &str, _: bool, _: f32) {
+        match *self {}
+    }
+    pub(crate) fn set_gpu(&mut self, _: &str) {
+        match *self {}
+    }
+    pub(crate) fn after_ticks(&mut self, _: &mut marionette_core::Sim, _: &[String]) {
+        match *self {}
+    }
+}
+
+#[cfg(not(feature = "save"))]
+fn keeper(_: &Engine, game: &Packaged, _: &Path) -> Option<Crash> {
+    // Read only by the crash keeper.
+    let _ = (game.game_version, &game.manifest);
+    None
+}
+
+#[cfg(not(feature = "save"))]
+fn catch_panics() {}
+
+#[cfg(not(feature = "save"))]
+fn panic_note(payload: &(dyn std::any::Any + Send)) -> (String, Option<String>) {
+    let text = payload
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "non-text panic payload".into());
+    (text, None)
 }
 
 /// A VR game plays in the headset when an OpenXR runtime and headset are there; `None` means
