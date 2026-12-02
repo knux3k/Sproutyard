@@ -60,7 +60,7 @@ pub const ALL: &[Skill] = &[
     skill!("engine-finish-change"),
     skill!("marionette-add-rust-code", None, ["meshes-shaders.md"]),
     skill!("marionette-animate-model"),
-    skill!("marionette-build-scene", None, ["fonts.md"]),
+    skill!("marionette-build-scene", None, ["prefabs.md", "fonts.md"]),
     skill!("marionette-find-assets", Some("pool")),
     skill!("marionette-find-slowdown"),
     skill!("marionette-generate-assets", Some("generate")),

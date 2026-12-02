@@ -137,6 +137,10 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_resource::<ui::WindowControl>();
     registry.register_resource::<ui::ScreenUiCutoff>();
     registry.register_resource::<crate::module::SceneChange>();
+    // Prefabs (decisions 0345 to 0347) and the ids of entities spawned while a game runs.
+    registry.register_component::<crate::prefab::PrefabLink>();
+    registry.register_resource::<crate::prefab::PrefabSet>();
+    registry.register_resource::<crate::copy::SpawnIds>();
 }
 
 /// Adds the built-in systems to `schedule`, in a fixed order.

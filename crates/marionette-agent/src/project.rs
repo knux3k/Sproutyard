@@ -20,7 +20,7 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "project_validate",
-            "Validate every *.scene.json and *.test.json under the project. Read-only.",
+            "Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies). Read-only.",
             false,
             validate_all,
         ),
@@ -243,10 +243,25 @@ pub(crate) fn validate_all(agent: &mut Agent, _: Empty) -> Result<ValidateAllOut
     let mut files = Vec::new();
     for p in find_files(&root, ".scene.json") {
         let shown = rel(agent, &p);
-        let diagnostics = match check_scene(agent, &p, &shown) {
+        let mut diagnostics = match check_scene(agent, &p, &shown) {
             Ok((_, _, warnings)) => Errors(warnings),
             Err(e) => e,
         };
+        // Prefab copies and the prefab set (decision 0345): missing files, stale copies.
+        if let Ok(scene) = read_text(&p, &shown).and_then(|t| scene::parse(&t)) {
+            diagnostics
+                .0
+                .extend(crate::prefab::scene_problems(agent, &shown, &scene));
+        }
+        files.push(FileReport {
+            ok: !diagnostics.has_errors(),
+            path: shown,
+            diagnostics,
+        });
+    }
+    for p in find_files(&root, marionette_core::prefab::EXT) {
+        let shown = rel(agent, &p);
+        let diagnostics = crate::prefab::file_problems(agent, &p, &shown);
         files.push(FileReport {
             ok: !diagnostics.has_errors(),
             path: shown,

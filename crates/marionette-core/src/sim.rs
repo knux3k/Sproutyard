@@ -108,6 +108,11 @@ impl Sim {
         world.insert_resource(clock);
         world.insert_resource(SceneDir(self.scene_dir.clone()));
         world.insert_resource(EventLog::default());
+        // Prefab files the scene may spawn (decision 0346), read before modules start.
+        crate::prefab::load_set(&mut world, &self.registry).map_err(|e| match file {
+            Some(f) => e.with_file(f),
+            None => e,
+        })?;
         // `JobDraw` is core data; its drawing hook is present in every world.
         crate::spatial::BulkDrawHooks::add(&mut world, crate::jobdata::draw_job_data);
         for m in self.modules.iter() {
@@ -241,17 +246,19 @@ impl Sim {
                 self.scene_dir.join(p)
             }
         };
+        // The new scene's folder is the base for its relative paths while it loads (its
+        // prefab files are read then); the old one comes back if the load fails.
+        let old_dir = self.scene_dir.clone();
+        if let Some(dir) = file.parent() {
+            self.scene_dir = dir.to_path_buf();
+        }
         let loaded = std::fs::read_to_string(&file)
             .map_err(|e| e.to_string())
             .and_then(|text| self.reload(&text).map_err(|e| e.to_string()));
         match loaded {
-            Ok(()) => {
-                if let Some(dir) = file.parent() {
-                    self.scene_dir = dir.to_path_buf();
-                    self.world.insert_resource(SceneDir(self.scene_dir.clone()));
-                }
-            }
+            Ok(()) => {}
             Err(error) => {
+                self.scene_dir = old_dir;
                 let tick = self.tick();
                 self.world.resource_mut::<EventLog>().push(
                     tick,

@@ -342,6 +342,11 @@ component Position.x: number
 component Position.y: number
 component Position.z: number
 component Position: fields
+component PrefabLink.key: integer
+component PrefabLink.overrides: array of string
+component PrefabLink.prefab: string
+component PrefabLink.root: integer
+component PrefabLink: fields
 component RandomImpulse.strength: number
 component RandomImpulse: fields
 component ReflectionProbe.extent: object {x, y, z}
@@ -594,6 +599,14 @@ error port.bad_value
 error port.exists
 error port.nothing_found
 error port.source
+error prefab.cycle
+error prefab.missing_file
+error prefab.missing_key
+error prefab.not_in_set
+error prefab.outside_ref
+error prefab.parse
+error prefab.shape
+error prefab.stale
 error provider.bad_config
 error provider.bad_request
 error provider.bad_response
@@ -1250,12 +1263,16 @@ op observe_shape_cast in.ticks?: integer
 op observe_shape_cast out.hit: ShapeCastHit | null
 op observe_shape_cast out.tick: integer
 op observe_shape_cast: read-only
+op observe_stats in.limit?: integer | null
+op observe_stats in.offset?: integer
+op observe_stats in.scripts?: boolean
 op observe_stats in.session: string
 op observe_stats out.entities: integer
 op observe_stats out.events_held: integer
 op observe_stats out.process_heap_bytes: integer | null
 op observe_stats out.render_ms_last: number | null
 op observe_stats out.script_heap_bytes: integer | null
+op observe_stats out.scripts: ScriptStatsPage | null
 op observe_stats out.session: string
 op observe_stats out.step_ms_avg: number
 op observe_stats out.step_ms_last: number
@@ -1282,6 +1299,7 @@ op observe_text out.overflow: boolean
 op observe_text out.tick: integer
 op observe_text out.width: number
 op observe_text: read-only
+op observe_tree in.expand?: boolean
 op observe_tree in.input?: string | null
 op observe_tree in.limit?: integer | null
 op observe_tree in.offset?: integer
@@ -1340,6 +1358,7 @@ op perf_sim in.seed?: integer
 op perf_sim in.threads?: integer | null
 op perf_sim in.ticks?: integer
 op perf_sim in.warmup?: integer
+op perf_sim out.allocs_per_tick: number | null
 op perf_sim out.avg_ms: number
 op perf_sim out.load_ms: number
 op perf_sim out.max_ms: number
@@ -1523,12 +1542,29 @@ op port_serde out.rust: string | null [experimental]
 op port_serde out.types: array of TypeInfo [experimental]
 op port_serde out.written: boolean [experimental]
 op port_serde: mutating [experimental]
+op prefab_apply in.root: integer
+op prefab_apply in.scene: string
+op prefab_apply out.entities: integer
+op prefab_apply out.file: string
+op prefab_apply out.other_copies_stale: integer
+op prefab_apply out.scene: string
+op prefab_apply: mutating
+op prefab_create in.file: string
+op prefab_create in.root: integer
+op prefab_create in.scene: string
+op prefab_create out.diff: Diff
+op prefab_create out.entities: integer
+op prefab_create out.file: string
+op prefab_create out.root: integer
+op prefab_create out.scene: string
+op prefab_create: mutating
 op prefab_instantiate in.assets_dir?: string | null
 op prefab_instantiate in.at?: any
+op prefab_instantiate in.file?: string | null
 op prefab_instantiate in.include_inactive?: boolean
 op prefab_instantiate in.library?: string | null
 op prefab_instantiate in.name?: string | null
-op prefab_instantiate in.prefab: string
+op prefab_instantiate in.prefab?: string
 op prefab_instantiate in.scene: string
 op prefab_instantiate out.copied: array of string
 op prefab_instantiate out.diff: Diff
@@ -1537,6 +1573,26 @@ op prefab_instantiate out.inactive_left_out: integer
 op prefab_instantiate out.notes: array of string
 op prefab_instantiate out.scene: string
 op prefab_instantiate: mutating
+op prefab_status in.limit?: integer | null
+op prefab_status in.offset?: integer
+op prefab_status in.scene: string
+op prefab_status out.copies: array of CopyStatus
+op prefab_status out.missing: integer
+op prefab_status out.next_offset: integer | null
+op prefab_status out.scene: string
+op prefab_status out.stale: integer
+op prefab_status out.total: integer
+op prefab_status: read-only
+op prefab_sync in.file?: string | null
+op prefab_sync in.root?: integer | null
+op prefab_sync in.scene: string
+op prefab_sync out.added: integer
+op prefab_sync out.changed: integer
+op prefab_sync out.copies: integer
+op prefab_sync out.removed: integer
+op prefab_sync out.scene: string
+op prefab_sync out.synced: integer
+op prefab_sync: mutating
 op project_init in.name?: string | null
 op project_init in.path: string
 op project_init out.files: array of string
@@ -1907,6 +1963,8 @@ resource NetPlayers: fields
 resource PhysicsSettings.gravity: object {x, y, z}
 resource PhysicsSettings.mode: "Dim3" | "Dim2"
 resource PhysicsSettings: fields
+resource PrefabSet.files: array of string
+resource PrefabSet: fields
 resource RayTracing.max_roughness: number
 resource RayTracing.reflections: boolean
 resource RayTracing.shadows: boolean
@@ -2023,4 +2081,5 @@ script engine.send: send(target: Entity | number, kind: string, detail?: unknown
 script engine.setResource: setResource<K extends keyof Resources>(name: K, value: Resources[K]): void
 script engine.shapeCast: shapeCast(shape: QueryShape, from: Vec3, direction: Vec3, max?: number, options?: QueryOptions): RayHit | null
 script engine.spawn: spawn(components: Partial<Components>, name?: string, state?: Record<string, any>): Entity
+script engine.spawnPrefab: spawnPrefab(file: string, options?: { at?: Transform; overrides?: Partial<Components>; state?: Record<string, any> }, name?: string): Entity
 script engine.tick: readonly tick: number
