@@ -43,7 +43,8 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "observe_stats",
-            "Tick, entity count and step / render timings of a session.",
+            "Tick, entity count and step / render timings of a session. With `scripts: true`, also \
+             time and turns per script file since the scripts loaded, slowest first, paged.",
             false,
             stats,
         ),
@@ -560,9 +561,87 @@ pub struct StatsOutput {
     /// `marionette` CLI and MCP server do); absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub process_heap_bytes: Option<u64>,
+    /// Per script file, with `scripts: true`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scripts: Option<ScriptStatsPage>,
 }
 
-fn stats(agent: &mut Agent, input: crate::session::SessionInput) -> Result<StatsOutput, Errors> {
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsInput {
+    pub session: String,
+    /// Also report time and turns per script file (`scripts`), slowest first.
+    #[serde(default)]
+    pub scripts: bool,
+    /// First script file of the page (with `scripts`).
+    #[serde(default)]
+    pub offset: usize,
+    /// Script files per page (default 50, max 500).
+    pub limit: Option<usize>,
+}
+
+/// Cost of one script file since its world's scripts were loaded (decision 0364). Time is
+/// wall time of this machine; turns are one per entity per tick plus `onDestroy` calls.
+#[derive(Serialize, JsonSchema, Clone)]
+pub struct ScriptFileStats {
+    /// `Script.path` as the scene names it. Time in files it imports counts here.
+    pub file: String,
+    pub turns: u64,
+    pub ms_total: f64,
+    pub ms_per_turn: f64,
+    pub ms_max: f64,
+    /// Turns that threw (`script_error`).
+    pub errors: u64,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct ScriptStatsPage {
+    /// Script files loaded.
+    pub total: usize,
+    pub files: Vec<ScriptFileStats>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_offset: Option<usize>,
+}
+
+#[cfg(feature = "script")]
+fn script_stats(world: &bevy_ecs::world::World, offset: usize, limit: Option<usize>) -> ScriptStatsPage {
+    let ms = |nanos: u64| (nanos as f64 / 1e3).round() / 1e3;
+    let mut all: Vec<ScriptFileStats> = marionette_script::costs(world)
+        .into_iter()
+        .flatten()
+        .map(|(file, c)| ScriptFileStats {
+            file: file.clone(),
+            turns: c.turns,
+            ms_total: ms(c.nanos),
+            ms_per_turn: ms(c.nanos.checked_div(c.turns).unwrap_or(0)),
+            ms_max: ms(c.max_nanos),
+            errors: c.errors,
+        })
+        .collect();
+    // Slowest first; the file name keeps the order fixed between equal times.
+    all.sort_by(|a, b| {
+        b.ms_total
+            .total_cmp(&a.ms_total)
+            .then_with(|| a.file.cmp(&b.file))
+    });
+    let (files, next_offset) = crate::page(&all, offset, limit);
+    ScriptStatsPage {
+        total: all.len(),
+        files,
+        next_offset,
+    }
+}
+
+#[cfg(not(feature = "script"))]
+fn script_stats(_: &bevy_ecs::world::World, _: usize, _: Option<usize>) -> ScriptStatsPage {
+    ScriptStatsPage {
+        total: 0,
+        files: Vec::new(),
+        next_offset: None,
+    }
+}
+
+fn stats(agent: &mut Agent, input: StatsInput) -> Result<StatsOutput, Errors> {
     let s = crate::session::get_mut(agent, &input.session)?;
     let r = |x: f64| (x * 1000.0).round() / 1000.0;
     let st = s.stats;
@@ -585,6 +664,9 @@ fn stats(agent: &mut Agent, input: crate::session::SessionInput) -> Result<Stats
         script_heap_bytes: None,
         events_held: s.sim.events().events.len(),
         process_heap_bytes: Some(marionette_host::alloc::stats().live_bytes).filter(|b| *b > 0),
+        scripts: input
+            .scripts
+            .then(|| script_stats(&s.sim.world, input.offset, input.limit)),
     })
 }
 

@@ -16,17 +16,30 @@ use marionette_core::active::OffChanges;
 
 /// The system after the core's `AfterScripts` update.
 pub(crate) fn after_scripts(world: &mut World) {
-    let Some(host) = world.remove_resource::<ScriptHost>() else {
+    let Some(mut host) = world.remove_resource::<ScriptHost>() else {
         return;
     };
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
-    hooks(world, &host, tick);
+    hooks(world, &mut host, tick);
     world.insert_resource(host);
+}
+
+/// One hook call: the entity, which way it switched, its script and the texts it starts from
+/// (script strings made before the world is lent, as for a turn).
+struct Call<'h, 'js> {
+    id: u64,
+    entity: Entity,
+    on: bool,
+    path: &'h str,
+    state: Option<rquickjs::String<'js>>,
+    timers: Option<rquickjs::String<'js>>,
+    out: Option<Outcome>,
 }
 
 /// Calls the hooks for switches not handled yet. Costs one resource lookup when nothing
 /// switched.
-pub(crate) fn hooks(world: &mut World, host: &ScriptHost, tick: u64) {
+pub(crate) fn hooks(world: &mut World, host: &mut ScriptHost, tick: u64) {
+    // Copied out because the world is lent to the calls below; a tick switches few entities.
     let switched: Vec<(u64, bool)> = match world.get_resource_mut::<OffChanges>() {
         Some(mut c) if c.hooked < c.switched.len() => {
             let new = c.switched[c.hooked..].to_vec();
@@ -35,50 +48,85 @@ pub(crate) fn hooks(world: &mut World, host: &ScriptHost, tick: u64) {
         }
         _ => return,
     };
-    let (ids, names) = index(world);
-    // (id, entity, on, path, state, timers): started scripts only, in recorded order.
-    let mut work = Vec::with_capacity(switched.len());
-    for (id, on) in switched {
-        let Some(&e) = ids.get(&id) else {
-            continue;
-        };
-        let (Some(script), Some(state)) = (world.get::<Script>(e), world.get::<ScriptState>(e)) else {
-            continue;
-        };
-        if !host.scripts.contains(&script.path) {
-            continue;
-        }
-        let timers = world.get::<ScriptTimers>(e).map(|t| t.data.clone());
-        work.push((id, e, on, script.path.clone(), state.data.clone(), timers));
-    }
-    if work.is_empty() {
-        return;
-    }
-    lend(host, world, ids, names);
-    let mut results: Vec<Turn> = Vec::with_capacity(work.len());
-    host.ctx.with(|ctx| {
+    let ScriptHost {
+        scripts,
+        bridge,
+        spare,
+        registry,
+        fuel,
+        store,
+        stage,
+        ctx,
+        ..
+    } = host;
+    let lender = Lender {
+        spare,
+        bridge,
+        registry,
+    };
+    stage.index.refresh(world);
+    ctx.with(|ctx| {
         let (Ok(switch), Ok(modules)) = (
             ctx.globals().get::<_, Function>("__switch"),
             ctx.globals().get::<_, Object>(MODULES),
         ) else {
             return;
         };
-        for (id, e, on, path, state, timers) in work {
-            let Ok(module) = modules.get::<_, Object>(path.as_str()) else {
+        // Started scripts only (they have `ScriptState`), in recorded order.
+        let mut work: Vec<Call<'_, '_>> = Vec::with_capacity(switched.len());
+        for (id, on) in switched {
+            let Some(&e) = stage.index.ids.get(&id) else {
                 continue;
             };
-            if let Some(lent) = bridge_lock(&host.bridge).as_mut() {
-                lent.bridge.current = id;
-            }
-            host.fuel.store(0, Ordering::Relaxed);
-            let out = outcome(guarded(&ctx, &host.fuel, || {
-                let a = switch.call((module, id as f64, state.as_str(), on, timers.as_deref()))?;
+            let (Some(script), Some(state)) = (world.get::<Script>(e), world.get::<ScriptState>(e)) else {
+                continue;
+            };
+            let Some(path) = scripts.get(script.path.as_str()) else {
+                continue;
+            };
+            work.push(Call {
+                id,
+                entity: e,
+                on,
+                path: path.as_str(),
+                state: js_text(&ctx, Some(state.data.as_str())),
+                timers: js_text(&ctx, world.get::<ScriptTimers>(e).map(|t| t.data.as_str())),
+                out: None,
+            });
+        }
+        if work.is_empty() {
+            return;
+        }
+        lender.lend(world, &mut stage.index);
+        for c in &mut work {
+            let (Ok(module), Some(state)) = (modules.get::<_, Object>(c.path), c.state.take()) else {
+                continue;
+            };
+            lender.current(c.id);
+            fuel.store(0, Ordering::Relaxed);
+            let started = std::time::Instant::now();
+            let out = outcome(guarded(&ctx, fuel, || {
+                let a = switch.call((module, c.id as f64, state, c.on, c.timers.take()))?;
                 while ctx.execute_pending_job() {}
                 Ok(a)
             }));
-            results.push((id, e, Some(state), timers, out, path));
+            if let Some(cost) = stage.costs.get_mut(c.path) {
+                cost.add(nanos_since(started), out.error.is_some());
+            }
+            c.out = Some(out);
+        }
+        lender.take_back(world, &mut stage.index);
+        for c in work {
+            let Some(out) = c.out else { continue };
+            if let Some(data) = out.timers {
+                world.entity_mut(c.entity).insert(ScriptTimers { data });
+            }
+            if let Some(data) = out.state {
+                world.entity_mut(c.entity).insert(ScriptState { data });
+            }
+            if let Some(message) = out.error {
+                script_error(world, stage, store, tick, Some(c.id), c.path, &message);
+            }
         }
     });
-    take_back(host, world);
-    apply(world, host, tick, results);
 }

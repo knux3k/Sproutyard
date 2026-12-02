@@ -13,7 +13,8 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![op(
         "perf_sim",
         "Time the simulation tick of a scene: run `warmup` ticks, then `ticks` timed ticks; \
-             returns per-tick milliseconds (avg, p50, p99, max), the worker thread count and the state hash.",
+             returns per-tick milliseconds (avg, p50, p99, max), the worker thread count, the state hash \
+             and, when the binary counts them, heap allocations per timed tick.",
         false,
         sim,
     )]
@@ -54,6 +55,11 @@ pub struct SimOutput {
     /// Load time of the scene (parse, validate, build module state), milliseconds.
     pub load_ms: f64,
     pub state_hash: String,
+    /// Rust heap allocations per timed tick (memory the script engine and C libraries take
+    /// with their own `malloc` is not seen); absent when the binary does not count them (the
+    /// `marionette` CLI and MCP server do).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub allocs_per_tick: Option<f64>,
 }
 
 fn sim(agent: &mut Agent, input: SimInput) -> Result<SimOutput, Errors> {
@@ -68,11 +74,13 @@ fn sim(agent: &mut Agent, input: SimInput) -> Result<SimOutput, Errors> {
     sim.world.insert_resource(jobs);
     sim.run(input.warmup);
     let mut times = Vec::with_capacity(input.ticks as usize);
+    let before = marionette_host::alloc::stats().total_allocs;
     for _ in 0..input.ticks {
         let t = Instant::now();
         sim.step();
         times.push(t.elapsed().as_secs_f64() * 1000.0);
     }
+    let allocs = marionette_host::alloc::stats().total_allocs - before;
     let round = |x: f64| (x * 1000.0).round() / 1000.0;
     let avg = if times.is_empty() {
         0.0
@@ -96,5 +104,6 @@ fn sim(agent: &mut Agent, input: SimInput) -> Result<SimOutput, Errors> {
         max_ms: round(times.last().copied().unwrap_or(0.0)),
         load_ms: round(load_ms),
         state_hash: sim.state_hash(),
+        allocs_per_tick: (allocs > 0 && input.ticks > 0).then(|| round(allocs as f64 / input.ticks as f64)),
     })
 }
