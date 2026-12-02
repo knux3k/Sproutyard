@@ -19,8 +19,10 @@ five sections here, then one area page: its "Area rules" and its own package. No
 4. Claim it: make your branch, push a first commit, open a draft pull request titled
    `ID: package title`. The open pull request is the claim.
 5. Build what "Build" says and meet every line of "Done when". The package is the
-   specification. Where it is wrong or cannot be met, see "Tiers and when to stop". A
-   rename, removal or changed shape of anything promised follows
+   specification. Where it is wrong or cannot be met, see "Tiers and when to stop". Main
+   moves while you work, and work outside the roadmap lands on it too: where main already
+   has a part of your package, build on that, never a second copy, and correct your
+   package's text. A rename, removal or changed shape of anything promised follows
    [COMPATIBILITY.md](COMPATIBILITY.md); `marionette docs` refuses it otherwise.
 6. Decisions: one record per real choice, using the numbers on your "Decisions" line (a
    file `NNNN-short-title.md` in `docs/decisions/`, first line `# NNNN: Title`). Unused
@@ -215,6 +217,12 @@ The editor workstream (decisions 0130 to 0139): the editor view has landed, and 
 chat-first window was in review as pull request 118 when this was written. It owns the
 window loop's editor parts and the editor overlay. Roadmap packages serve it with
 operations (see "The editor" in the tools page) and do not add panels.
+
+Game projects built on the engine fix the gaps they meet in pull requests of their own.
+One was open when this was written: pull request 120, screen UI scaled from a reference
+size (decision 0322), which is the first part of UI-2 (see there). Such work looks in the
+roadmap first, as START-HERE.md says, so that a package and a fix do not build the same
+thing twice.
 
 ## Keeping the plan true
 

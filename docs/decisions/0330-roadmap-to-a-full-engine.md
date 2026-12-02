@@ -55,6 +55,10 @@ Option 2.
 - Tests: the doc budget and the path check cover `docs/ai/roadmap/`; a new test holds every
   package's status line well formed, a proof line on every finished package, record lines
   under their own package, and every decision number with one package.
+- Work outside the roadmap goes on (the editor, fixes from game projects). It looks in the
+  roadmap first (START-HERE.md), and a package builds on what main already has. The first
+  case arrived while this was in review: pull request 120 (decision 0322) builds the
+  first part of UI-2, so UI-2 now starts after it.
 - Runners and main are shared as well. The package workflow ran twice per push and never
   cancelled an older run; it now follows decision 0260 (see the update there). Step 8 of
   "Take a package" says which run on main a thread reads after its merge and when a red
@@ -62,9 +66,9 @@ Option 2.
 
 ## Why
 
-- Focus 2: a thread loads the index's first five sections (8.7 KB), one area's rules (1.4 KB
+- Focus 2: a thread loads the index's first five sections (8.9 KB), one area's rules (1.4 KB
   on average) and one package (1 KB on average, 3.1 KB at most): about 11 KB, instead of
-  a plan of 249 KB.
+  a plan of 250 KB.
 - Parallel work is the point of the plan, so the plan removes the places where parallel
   work collides instead of asking threads to be careful.
 - A written tier per package follows the owner's rule to use the cheapest model a task
