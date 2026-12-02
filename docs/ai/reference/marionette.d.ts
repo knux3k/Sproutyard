@@ -320,6 +320,36 @@ type AudioListener = {
   volume: number;
 };
 
+/** The mixer: buses by name. Without this resource every sound plays on one master, as before decision 0496. */
+type AudioMix = {
+  buses: Array<{
+    duck: {
+      /** Seconds to reach the full amount once a sound starts. */
+      attack: number;
+      /** How far to lower, in decibels (positive: 6 halves the level). */
+      db: number;
+      /** Seconds to come back once the last sound ends. */
+      release: number;
+      /** The bus whose sounds trigger it (for example `voice`). */
+      when: string;
+    } | null;
+    /** High-pass cutoff in hertz; 0 is open. */
+    highpass_hz: number;
+    /** Low-pass cutoff in hertz; 20000 or more is open. */
+    lowpass_hz: number;
+    mute: boolean;
+    name: string;
+    /** Parent bus name (empty or `master` for the root's children). */
+    parent: string;
+    /** Pause and resume this bus with the game's pause (CORE-1; no effect until it exists). */
+    pause_with_game: boolean;
+    /** Level sent to this bus's own reverb, 0..1. A send exists only when it is above 0 the first time the player sees the bus. */
+    reverb_send: number;
+    /** Linear gain (1 = unchanged). */
+    volume: number;
+  }>;
+};
+
 /** A sound attached to an entity. `sound` is a WAV/OGG file relative to the scene or a built-in sound (`builtin:beep`, `builtin:jump`, `builtin:thud`; music stems in `Music`). Add `SoundSpatial` for 3D distance, rear muffling and Doppler. */
 type AudioSource = {
   looping: boolean;
@@ -1259,6 +1289,11 @@ type SkyLight = {
   };
 };
 
+/** Puts the `AudioSource` or `Music` on this entity on a bus of the [`AudioMix`]. */
+type SoundBus = {
+  bus: string;
+};
+
 /** Playback rate of the `AudioSource` on the same entity (1 = as recorded, 2 = an octave up), multiplied with any Doppler shift. Changed every tick, a looping sound follows it. */
 type SoundPitch = {
   rate: number;
@@ -1651,6 +1686,7 @@ interface Components {
   ScriptState: ScriptState;
   ScriptTimers: ScriptTimers;
   ShaderMaterial: ShaderMaterial;
+  SoundBus: SoundBus;
   SoundPitch: SoundPitch;
   SoundSpatial: SoundSpatial;
   SphereFluid: SphereFluid;
@@ -1680,6 +1716,7 @@ interface Components {
 interface Resources {
   ActionState: ActionState;
   AmbientLight: AmbientLight;
+  AudioMix: AudioMix;
   Bloom: Bloom;
   Environment: Environment;
   FixedStep: FixedStep;
