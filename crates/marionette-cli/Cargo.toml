@@ -32,6 +32,7 @@ default = [
     "save",
     "script",
     "starter",
+    "tilemap",
     "xr",
 ]
 # Physics, sound and the synth, skeletal animation (decision 0290).
@@ -58,6 +59,8 @@ ui3d = ["marionette-agent/ui3d"]
 # Scene editor window (`marionette edit`) and the `editor_view` operation (decision 0130).
 editor = ["marionette-agent/editor", "dep:marionette-editor"]
 nav = ["marionette-agent/nav"]
+# Tile maps (decision 0440).
+tilemap = ["marionette-agent/tilemap"]
 # Network transport for paid providers (off by default; decision 0045).
 net = ["generate", "marionette-agent/net"]
 

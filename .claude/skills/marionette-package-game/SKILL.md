@@ -38,4 +38,8 @@ seen by the reference check: list it in a scene or set `keep_unreferenced`.
   `openxr_loader.dll` in the game folder.
 - Packages always carry gamepad input (Linux sysroots hold libudev for it) and saving; saves go
   to the player's data folder (`%APPDATA%` or `~/.local/share`), not the game folder.
+- A player's crash leaves `crashes/crash-<time>-<n>/` in the same data folder (newest five;
+  log in `logs/marionette.log`, 2 MiB at most). Replay it from the game folder:
+  `marionette replay <folder> --json` (operation `crash_replay`): `reproduced`, `tick`, `error`.
+  `state_diff` reads its `snapshot` slot with `dir` set to the folder.
 - Uploading to Steam, signing, or sending a package to anyone is the owner's call: ask first.

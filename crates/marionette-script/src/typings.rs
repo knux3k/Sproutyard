@@ -253,6 +253,13 @@ declare const engine: {
  *  Sees the physics world as the last physics step left it. Null without a hit or without
  *  physics. 2D ignores z. */
   raycast(origin: Vec3, direction: Vec3, maxDistance?: number, exclude?: Entity | number): RayHit | null;
+  /** The character in a cell of a `TileMap` (column `x`, row `y`, row 0 at the top; layer
+   *  default 0), or "" outside the map or without one. */
+  tile(map: Entity | number, x: number, y: number, layer?: number): string;
+  /** Writes one cell of a `TileMap` (one printable ASCII character). Its drawing and
+   *  colliders follow before this tick's physics step; only the cell's chunk is rebuilt.
+   *  Throws `script.bad_value` outside the map. */
+  setTile(map: Entity | number, x: number, y: number, symbol: string, layer?: number): void;
   /** Adds an entity now, with a new id that is never reused (Unity `Instantiate`, Unreal
    *  `SpawnActor`). Throws `script.bad_value` and spawns nothing if a component does not
    *  fit. Its script's `start` and `update` first run on the next tick; physics gives it a
