@@ -238,7 +238,7 @@ pub(crate) fn rel(agent: &Agent, p: &Path) -> String {
         .replace('\\', "/")
 }
 
-fn validate_all(agent: &mut Agent, _: Empty) -> Result<ValidateAllOutput, Errors> {
+pub(crate) fn validate_all(agent: &mut Agent, _: Empty) -> Result<ValidateAllOutput, Errors> {
     let root = agent.root().to_path_buf();
     let mut files = Vec::new();
     for p in find_files(&root, ".scene.json") {
