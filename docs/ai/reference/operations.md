@@ -94,7 +94,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `generate_run` | yes | Builds recipes into engine-ready assets (PNG images and textures, normalized GLB models) with a provenance record each. Cached provider outputs are reused, so the same request is never paid twice; `offline` refuses any call that is not cached. Paid calls need a spend cap set by the project owner, and a model made from an image needs that image approved by a person. |
 | `generate_list` | no | Lists generation recipes and the state of their outputs (built, stale, missing), provider, model, approval and pool status (always blocked). |
 | `script_reload` | yes | Re-read every script file of a live session, and every file they import, and swap the running scripts (hot reload). Lists changed files and the scripts that reach them. Components, script state, tick and RNG are kept; on error the old scripts keep running. |
-| `script_check` | no | Check script files without running the game: syntax, a component or resource name that does not exist (with the nearest name), a member of `engine` that does not exist, an entry script without `update`, `script.module_state`. Whole project (scripts named by scenes, and their imports) or `files`; paged. `types: true` adds `tsc` errors when `tsc` is installed. Read-only. |
+| `script_check` | no | Check scripts without running: syntax, unknown component, resource or `engine` names, missing `update`. `types: true` adds tsc. Paged. |
 | `script_types` | yes | Write `marionette.d.ts` (TypeScript declarations for scripts, generated from the schema) into the project. |
 | `stability_run` | no | Run the stability suite (default `stability/suite.json`): every game mode for `fast` or `long` length with seeded random input. Checks no panic, no hang, same hash on replay and after a snapshot/restore, time budgets and memory growth. Failures come back as data with seed, tick, backtrace and a reproduce command. |
 | `state_hashes` | no | A hash per component and resource type of a state (live session, session snapshot, save slot or scene file), so a diff can start from the types that differ. |
@@ -2412,7 +2412,7 @@ Output:
 
 ## `script_check`
 
-Check script files without running the game: syntax, a component or resource name that does not exist (with the nearest name), a member of `engine` that does not exist, an entry script without `update`, `script.module_state`. Whole project (scripts named by scenes, and their imports) or `files`; paged. `types: true` adds `tsc` errors when `tsc` is installed. Read-only.
+Check scripts without running: syntax, unknown component, resource or `engine` names, missing `update`. `types: true` adds tsc. Paged.
 
 Mutating: no.
 
