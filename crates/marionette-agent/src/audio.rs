@@ -6,7 +6,9 @@
 use crate::edit::{EditOutput, EditTarget, apply};
 use crate::observe::{WorldTarget, with_world};
 use crate::{Agent, Op, codes, op, write_atomic};
-use marionette_audio::{AudioSource, MixReport, Music, SoundSpatial, analyze_mix, hear, listener_ear};
+use marionette_audio::{
+    AudioMix, AudioSource, BusLevel, MixReport, Music, SoundSpatial, analyze_mix, hear, listener_ear,
+};
 use marionette_core::scene::SceneId;
 use marionette_core::{Diagnostic, Errors};
 use schemars::JsonSchema;
@@ -25,7 +27,8 @@ pub(crate) fn ops() -> Vec<Op> {
             "audio_mix",
             "What the listener hears now (session) or after `ticks` (scene), as numbers: per \
              AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is \
-             behind; per Music layer its level and gain. Sorted loudest first, paged by `limit`.",
+             behind; per Music layer its level and gain; per AudioMix bus its gain through \
+             parents and duck rule. Sorted loudest first, paged by `limit`.",
             false,
             mix,
         ),
@@ -33,7 +36,7 @@ pub(crate) fn ops() -> Vec<Op> {
             "audio_render",
             "Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound \
              player into memory; report peak and RMS per channel, band RMS, clipping, clicks, \
-             onsets (tick, level) and a hash; optionally write a WAV.",
+             onsets (tick, level), mixer bus gains and ducking, and a hash; optionally a WAV.",
             false,
             render,
         ),
@@ -131,6 +134,25 @@ pub struct MixOutput {
     /// Sources left out by `limit`.
     pub more: usize,
     pub music: Vec<HeardLayer>,
+    /// The `AudioMix` buses (empty without one): gain through parents and the duck rule.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub buses: Vec<MixBus>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct MixBus {
+    pub name: String,
+    pub parent: String,
+    /// Volume times mute, through the parents. Ducking and a player's own volume come on top
+    /// in the player (`audio_render` reports the duck).
+    pub gain: f32,
+    pub lowpass_hz: f32,
+    pub highpass_hz: f32,
+    /// The bus whose sounds duck this one, and by how many decibels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duck_when: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duck_db: Option<f32>,
 }
 
 fn mix(agent: &mut Agent, input: MixInput) -> Result<MixOutput, Errors> {
@@ -200,12 +222,27 @@ fn mix(agent: &mut Agent, input: MixInput) -> Result<MixOutput, Errors> {
             })
             .collect();
         music.sort_by_key(|l| (l.id, l.layer));
+        let buses = world.get_resource::<AudioMix>().map_or_else(Vec::new, |mix| {
+            mix.buses
+                .iter()
+                .map(|b| MixBus {
+                    name: b.name.clone(),
+                    parent: b.parent.clone(),
+                    gain: mix.chain_gain(&b.name),
+                    lowpass_hz: b.lowpass_hz,
+                    highpass_hz: b.highpass_hz,
+                    duck_when: b.duck.as_ref().map(|d| d.when.clone()),
+                    duck_db: b.duck.as_ref().map(|d| d.db),
+                })
+                .collect()
+        });
         Ok(MixOutput {
             tick: sim.tick(),
             listener: ear.is_some(),
             sources,
             more,
             music,
+            buses,
         })
     })
 }
@@ -238,6 +275,10 @@ pub struct RenderOutput {
     /// Problems the player met (a missing sound file, too many tracks), at most 20.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub problems: Vec<String>,
+    /// Mixer buses at the end: gain, duck now and the most it ducked (with an `AudioMix`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(with = "Vec<serde_json::Value>")]
+    pub buses: Vec<BusLevel>,
 }
 
 fn render(agent: &mut Agent, input: RenderInput) -> Result<RenderOutput, Errors> {
@@ -287,5 +328,6 @@ fn render(agent: &mut Agent, input: RenderInput) -> Result<RenderOutput, Errors>
         hash: marionette_synth::hash_frames(&mix.frames),
         wav: input.wav,
         problems: mix.problems,
+        buses: mix.buses,
     })
 }

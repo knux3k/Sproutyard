@@ -176,3 +176,173 @@ fn renders_are_bounded() {
     assert!(err.to_string().contains("rate"), "{err}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+// Mixer buses (decisions 0496, 0497, roadmap AUD-2).
+
+/// A bus as JSON, open and at full volume.
+fn bus(name: &str, parent: &str) -> Value {
+    json!({ "name": name, "parent": parent, "volume": 1.0, "mute": false,
+        "lowpass_hz": 20000.0, "highpass_hz": 0.0, "reverb_send": 0.0,
+        "pause_with_game": false, "duck": null })
+}
+
+/// A listener at the origin and, per `(sound, volume, bus)`, a looping source on it.
+fn mixer_project(tag: &str, sources: &[(&str, f32, Option<&str>)], buses: Option<Value>) -> (Agent, PathBuf) {
+    let (mut a, dir) = beep_at(tag, 0.0);
+    call(
+        &mut a,
+        "entity_delete",
+        json!({ "scene": "s.scene.json", "id": 2 }),
+    );
+    for (sound, volume, b) in sources {
+        let mut c = json!({
+            "AudioSource": { "sound": sound, "volume": volume, "looping": true, "trigger": "OnStart" },
+            "Transform": { "translation": { "x": 0.0, "y": 0.0, "z": 0.0 },
+                "rotation": { "x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0 },
+                "scale": { "x": 1.0, "y": 1.0, "z": 1.0 } } });
+        if let Some(b) = b {
+            c["SoundBus"] = json!({ "bus": b });
+        }
+        call(
+            &mut a,
+            "entity_create",
+            json!({ "scene": "s.scene.json", "components": c }),
+        );
+    }
+    if let Some(buses) = buses {
+        call(
+            &mut a,
+            "resource_set",
+            json!({ "scene": "s.scene.json", "resource": "AudioMix", "value": { "buses": buses } }),
+        );
+    }
+    (a, dir)
+}
+
+fn render(a: &mut Agent, ticks: u64) -> Value {
+    call(
+        a,
+        "audio_render",
+        json!({ "scene": "s.scene.json", "ticks": ticks }),
+    )
+}
+
+/// RMS of frames `from..to` (seconds) of a 48 kHz render written as WAV.
+fn window_rms(a: &mut Agent, dir: &Path, ticks: u64, from: f64, to: f64) -> f64 {
+    call(
+        a,
+        "audio_render",
+        json!({ "scene": "s.scene.json", "ticks": ticks, "wav": "w.wav" }),
+    );
+    let bytes = std::fs::read(dir.join("w.wav")).unwrap();
+    let samples: Vec<f64> = bytes[44..]
+        .chunks_exact(2)
+        .map(|c| f64::from(i16::from_le_bytes([c[0], c[1]])) / 32767.0)
+        .collect();
+    let (a0, a1) = ((from * 48_000.0) as usize * 2, (to * 48_000.0) as usize * 2);
+    let w = &samples[a0..a1];
+    (w.iter().map(|x| x * x).sum::<f64>() / w.len() as f64).sqrt()
+}
+
+#[test]
+fn muting_a_bus_removes_its_sound() {
+    let open = json!([bus("master", ""), bus("sfx", "")]);
+    let (mut a, dir) = mixer_project("mute", &[("builtin:music_drums", 1.0, Some("sfx"))], Some(open));
+    let loud = render(&mut a, 60);
+    assert!(f(&loud["report"]["left"]["rms"]) > 0.01, "{loud}");
+    let mut muted = bus("sfx", "");
+    muted["mute"] = json!(true);
+    call(
+        &mut a,
+        "resource_set",
+        json!({ "scene": "s.scene.json", "resource": "AudioMix",
+            "value": { "buses": [bus("master", ""), muted] } }),
+    );
+    let quiet = render(&mut a, 60);
+    assert_eq!(f(&quiet["report"]["left"]["peak"]), 0.0, "{quiet}");
+    // audio_mix shows the mute through the bus chain.
+    let m = call(&mut a, "audio_mix", json!({ "scene": "s.scene.json" }));
+    assert_eq!(m["buses"][1]["name"], "sfx");
+    assert_eq!(m["buses"][1]["gain"], 0.0, "{m}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_low_pass_on_master_cuts_the_high_band() {
+    let (mut a, dir) = mixer_project(
+        "lowpass",
+        &[("builtin:music_drums", 1.0, None)],
+        Some(json!([bus("master", "")])),
+    );
+    let open = render(&mut a, 120);
+    let mut master = bus("master", "");
+    master["lowpass_hz"] = json!(1000.0);
+    call(
+        &mut a,
+        "resource_set",
+        json!({ "scene": "s.scene.json", "resource": "AudioMix", "value": { "buses": [master] } }),
+    );
+    let cut = render(&mut a, 120);
+    let high = |r: &Value| f(&r["report"]["bands"][3]["rms"]);
+    let low = |r: &Value| f(&r["report"]["bands"][0]["rms"]);
+    // At least 20 dB off the band above 6 kHz; the kick below 250 Hz stays within 1 dB.
+    assert!(
+        high(&cut) < 0.1 * high(&open),
+        "{} vs {}",
+        high(&cut),
+        high(&open)
+    );
+    assert!(low(&cut) > 0.89 * low(&open), "{} vs {}", low(&cut), low(&open));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn speech_on_voice_ducks_music_within_the_attack_time() {
+    let mut music = bus("music", "");
+    music["duck"] = json!({ "when": "voice", "db": 6.0, "attack": 0.2, "release": 0.5 });
+    // The voice bus is muted so the music alone is measured; its voice still sounds.
+    let mut voice = bus("voice", "");
+    voice["mute"] = json!(true);
+    let buses = json!([bus("master", ""), music, voice]);
+    let pad = ("builtin:music_pad", 0.5, Some("music"));
+    let (mut a, dir) = mixer_project("duck-off", &[pad], Some(buses.clone()));
+    let (mut b, dir_b) = mixer_project(
+        "duck-on",
+        &[pad, ("builtin:beep", 1.0, Some("voice"))],
+        Some(buses),
+    );
+    // Just after the attack time (0.2 s, plus the 30 ms glide): 6 dB down, half the level.
+    let ratio = window_rms(&mut b, &dir_b, 90, 0.25, 0.75) / window_rms(&mut a, &dir, 90, 0.25, 0.75);
+    assert!((ratio - 0.501).abs() < 0.02, "ratio {ratio}");
+    // In the first 20 ms it has barely started.
+    let early = window_rms(&mut b, &dir_b, 90, 0.0, 0.02) / window_rms(&mut a, &dir, 90, 0.0, 0.02);
+    assert!(early > 0.9, "early ratio {early}");
+    let r = render(&mut b, 90);
+    let music_bus = &r["buses"][1];
+    assert_eq!(music_bus["name"], "music");
+    assert!((f(&music_bus["duck_db_max"]) - 6.0).abs() < 1e-4, "{r}");
+    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(dir_b);
+}
+
+#[test]
+fn sixty_four_loud_sounds_stay_under_full_scale_with_the_limiter() {
+    let many = vec![("builtin:beep", 1.0, None); 64];
+    let (mut a, dir) = mixer_project("limit", &many, None);
+    let raw = render(&mut a, 30);
+    assert!(
+        f(&raw["report"]["clipped"]) > 0.0,
+        "without a mixer it clips: {raw}"
+    );
+    call(
+        &mut a,
+        "resource_set",
+        json!({ "scene": "s.scene.json", "resource": "AudioMix", "value": { "buses": [] } }),
+    );
+    let limited = render(&mut a, 30);
+    let rep = &limited["report"];
+    assert_eq!(rep["clipped"], 0, "{rep}");
+    assert!(f(&rep["left"]["peak"]) < 0.99, "{rep}");
+    assert!(f(&rep["left"]["rms"]) > 0.3, "still loud: {rep}");
+    let _ = std::fs::remove_dir_all(dir);
+}

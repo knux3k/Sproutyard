@@ -4,6 +4,7 @@
 //! heads between fixed ticks. Music stems start on one clock tick, so they stay in sync.
 
 use crate::fx::{FxBuilder, FxHandle};
+use crate::mixer::{AudioMix, BusLevel, Mixer, SoundBus};
 use crate::music::Music;
 use crate::synth_host::SynthHost;
 use crate::{
@@ -85,6 +86,8 @@ struct Voice {
     fx: FxHandle,
     _track: TrackHandle,
     filtered: bool,
+    /// Its mixer bus (meaningful while the mixer is active).
+    bus: usize,
     last_position: Option<[f32; 3]>,
 }
 
@@ -96,6 +99,7 @@ struct Stem {
 
 struct MusicVoice {
     sounds: Vec<String>,
+    bus: usize,
     stems: Vec<Stem>,
     _clock: ClockHandle,
 }
@@ -117,6 +121,8 @@ pub struct Player<B: Backend = DefaultBackend> {
     bank_version: Option<u64>,
     /// The synth started for the world's `SynthOutbox` (decision 0221).
     synth: Option<SynthHost>,
+    /// Buses, once the world has an `AudioMix` (decision 0496).
+    mixer: Mixer,
 }
 
 impl Player<DefaultBackend> {
@@ -141,7 +147,31 @@ impl<B: Backend> Player<B> {
             bank_seen: BTreeMap::new(),
             bank_version: None,
             synth: None,
+            mixer: Mixer::default(),
         }
+    }
+
+    /// A player's own volume for a bus (settings menu; decision 0497). It multiplies in the
+    /// player only and never reaches the simulation or its hash.
+    pub fn set_bus_volume(&mut self, bus: &str, volume: f32) {
+        self.mixer.set_user_volume(bus, volume);
+    }
+
+    /// Every bus as last applied: gain, and how far its duck rule lowers it.
+    pub fn buses(&self) -> Vec<BusLevel> {
+        self.mixer.levels()
+    }
+
+    /// A sub-track for one voice: under its bus while the mixer is active, else on main.
+    fn voice_track(&mut self, bus: Option<&str>, b: TrackBuilder) -> Result<(TrackHandle, usize), String> {
+        if self.mixer.active() {
+            let i = self.mixer.index(bus);
+            return self.mixer.add_voice_track(i, b).map(|t| (t, i));
+        }
+        self.manager
+            .add_sub_track(b)
+            .map(|t| (t, 0))
+            .map_err(|e| e.to_string())
     }
 
     pub(crate) fn backend_mut(&mut self) -> &mut B {
@@ -215,20 +245,24 @@ impl<B: Backend> Player<B> {
             }
             let follow = entity.is_some() && self.voices.len() < MAX_VOICES;
             let filtered = detail.get("lowpass_hz").is_some();
-            let fx = FxBuilder {
-                gain: heard.gain,
-                cutoff: filtered.then_some(heard.lowpass_hz),
-            };
+            let fx = FxBuilder::voice(heard.gain, filtered.then_some(heard.lowpass_hz));
             let mut b = TrackBuilder::new().persist_until_sounds_finish(true);
             let fx = b.add_effect(fx);
             let result = self
-                .manager
-                .add_sub_track(b)
-                .map_err(|e| e.to_string())
-                .and_then(|mut track| track.play(data).map(|h| (h, track)).map_err(|e| e.to_string()));
+                .voice_track(detail["bus"].as_str(), b)
+                .and_then(|(mut track, bus)| {
+                    track
+                        .play(data)
+                        .map(|h| (h, track, bus))
+                        .map_err(|e| e.to_string())
+                });
             match result {
-                Ok((handle, track)) => {
-                    if follow && let Some(id) = entity {
+                Ok((handle, track, bus)) => {
+                    if !follow {
+                        if self.mixer.active() {
+                            self.mixer.remember(bus, handle);
+                        }
+                    } else if let Some(id) = entity {
                         self.voices.push(Voice {
                             id,
                             sound: sound.to_string(),
@@ -237,6 +271,7 @@ impl<B: Backend> Player<B> {
                             fx,
                             _track: track,
                             filtered,
+                            bus,
                             last_position: None,
                         });
                     }
@@ -319,6 +354,13 @@ impl<B: Backend> Player<B> {
         }
         self.voices = keep;
         self.update_music(world, &mut problems);
+        let sounding: Vec<usize> = self
+            .voices
+            .iter()
+            .map(|v| v.bus)
+            .chain(self.music.values().map(|m| m.bus))
+            .collect();
+        self.mixer.update(&sounding, dt);
         problems
     }
 
@@ -327,10 +369,12 @@ impl<B: Backend> Player<B> {
     /// `SynthOutbox` to a synth it starts on first use. Problems are returned, not fatal.
     pub fn frame(&mut self, world: &mut World, dt: f32) -> Vec<String> {
         self.sync_bank(world);
-        let mut problems = match world.get_resource::<EventLog>() {
-            Some(log) => self.play_new(log),
-            None => Vec::new(),
-        };
+        let mut problems = Vec::new();
+        self.mixer
+            .sync(&mut self.manager, world.get_resource::<AudioMix>(), &mut problems);
+        if let Some(log) = world.get_resource::<EventLog>() {
+            problems.extend(self.play_new(log));
+        }
         problems.extend(self.update(world, dt));
         self.drain_outbox(world, &mut problems);
         problems
@@ -399,14 +443,18 @@ impl<B: Backend> Player<B> {
     }
 
     fn update_music(&mut self, world: &mut World, problems: &mut Vec<String>) {
-        let mut q = world.query::<(&SceneId, &Music)>();
-        let all: BTreeMap<u64, Music> = q.iter(world).map(|(id, m)| (id.0, m.clone())).collect();
+        let mut q = world.query::<(&SceneId, &Music, Option<&SoundBus>)>();
+        // Owned copies: the player keeps them while the world is borrowed again below.
+        let all: BTreeMap<u64, (Music, Option<String>)> = q
+            .iter(world)
+            .map(|(id, m, b)| (id.0, (m.clone(), b.map(|b| b.bus.clone()))))
+            .collect();
         // Stop music whose entity is gone, whose stems changed, or that fell silent.
         let ids: Vec<u64> = self.music.keys().copied().collect();
         for id in ids {
             let stop = match all.get(&id) {
                 None => true,
-                Some(m) => {
+                Some((m, _)) => {
                     let sounds: Vec<&String> = m.layers.iter().map(|l| &l.sound).collect();
                     sounds != self.music[&id].sounds.iter().collect::<Vec<_>>()
                         || (!m.playing && m.layers.iter().all(|l| l.level == 0.0))
@@ -418,7 +466,7 @@ impl<B: Backend> Player<B> {
                 }
             }
         }
-        for (id, m) in &all {
+        for (id, (m, bus)) in &all {
             if let Some(mv) = self.music.get_mut(id) {
                 for (i, s) in mv.stems.iter().enumerate() {
                     s.fx.set_gain(m.gain(i));
@@ -428,7 +476,7 @@ impl<B: Backend> Player<B> {
             if !m.playing || self.music.len() >= MAX_MUSIC {
                 continue;
             }
-            match self.start_music(m) {
+            match self.start_music(m, bus.as_deref()) {
                 Ok(mv) => {
                     self.music.insert(*id, mv);
                 }
@@ -441,7 +489,7 @@ impl<B: Backend> Player<B> {
         }
     }
 
-    fn start_music(&mut self, m: &Music) -> Result<MusicVoice, String> {
+    fn start_music(&mut self, m: &Music, bus: Option<&str>) -> Result<MusicVoice, String> {
         let mut clock = self
             .manager
             .add_clock(ClockSpeed::TicksPerSecond(100.0))
@@ -452,17 +500,15 @@ impl<B: Backend> Player<B> {
             fraction: 0.0,
         });
         let mut stems = Vec::new();
+        let mut on_bus = 0;
         for (i, l) in m.layers.iter().enumerate() {
             let data = self.data(&l.sound)?.loop_region(..).start_time(start);
             let mut b = TrackBuilder::new().persist_until_sounds_finish(true);
-            let fx = b.add_effect(FxBuilder {
-                gain: m.gain(i),
-                cutoff: None,
-            });
-            let mut track = self
-                .manager
-                .add_sub_track(b)
+            let fx = b.add_effect(FxBuilder::voice(m.gain(i), None));
+            let (mut track, at) = self
+                .voice_track(bus, b)
                 .map_err(|e| format!("cannot start music: {e}"))?;
+            on_bus = at;
             let handle = track
                 .play(data)
                 .map_err(|e| format!("cannot play {}: {e}", l.sound))?;
@@ -475,6 +521,7 @@ impl<B: Backend> Player<B> {
         clock.start();
         Ok(MusicVoice {
             sounds: m.layers.iter().map(|l| l.sound.clone()).collect(),
+            bus: on_bus,
             stems,
             _clock: clock,
         })
