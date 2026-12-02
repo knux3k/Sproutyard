@@ -1,0 +1,48 @@
+# 0630: A nightly soak in shards that always leaves a report
+
+Date: 2026-12-02. Status: accepted. Focuses 1 (modularity), 2 (limited context), 3 (performance).
+
+## Context
+
+The nightly long soak ran every mode (44) at long length, 3 seeds, on two systems in one job
+with a 120-minute limit. All 19 scheduled runs were cancelled at the limit, and
+`report.json` was written once at the end, so a cancelled run kept nothing. Nobody was told.
+
+## Options
+
+1. Raise the limit. Jobs are capped at six hours and the work is longer than that.
+2. Cut the suite into shards that run side by side, stop starting new runs near a time limit,
+   write the report after every run, and join the shards in one job that alarms.
+3. Shorten the long length. That weakens what the soak is for.
+
+## Decision
+
+Option 2.
+
+- `stability_run` and `marionette stability` take `shard` (`k/n`: modes in suite order,
+  every n-th from the k-th), `time_limit_s` (`--time-limit-min`), `rotate` and
+  `progress_file`. No run starts after the limit, and a later seed of a mode starts only if
+  the earlier seed's time says it would fit. What did not start is `skipped` (with its
+  reproduce command) and the report says `complete: false`.
+- The report file is rewritten crash-safely (`write_replacing`) after every run with
+  `finished: false`, and the last write says `finished: true`. A cancelled job's upload
+  therefore holds every finished run, and `finished: false` tells the joiner it was cut.
+- Rotation: the shard's list starts `rotate` modes further on, the nightly job passes its run
+  number. A mode that does not fit in one night is first on a later one: with m modes in a
+  shard, every mode runs long at least once in m nights.
+- The workflow runs 6 shards on each of two systems, each with a 50-minute start limit and a
+  75-minute job limit. The join job always runs: `marionette stability-join` makes the table
+  for the job summary and is red for a failed run, a report with `finished: false`, an
+  unreadable report, or a missing one (12 expected). Rotated-out runs are listed, not red.
+- A red night opens one issue labelled `nightly` or updates the open one (and comments).
+  The text holds mode names, seeds, runner labels and the reproduce commands, no machine names.
+- A dispatch with `plant_fault` plants a panic in shard 1, which must turn the run red and
+  prints the issue text without making an issue.
+
+## Consequences
+
+Cost per night is about the same compute as before, but it now ends and reports. Hash and
+scenes are untouched. An incomplete night is shown in the summary as rotated out; if it ever
+shows the same mode skipped on many nights, the shard count should go up. Failed runs'
+input files are written only when a run ends normally (the progress report holds the
+reproduce command).
