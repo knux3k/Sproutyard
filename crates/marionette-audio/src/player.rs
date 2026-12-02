@@ -121,6 +121,8 @@ pub struct Player<B: Backend = DefaultBackend> {
     bank_version: Option<u64>,
     /// The synth started for the world's `SynthOutbox` (decision 0221).
     synth: Option<SynthHost>,
+    /// Generation of the last asset reload batch followed (decision 0540).
+    reload_generation: Option<u64>,
     /// Buses, once the world has an `AudioMix` (decision 0496).
     mixer: Mixer,
 }
@@ -147,6 +149,7 @@ impl<B: Backend> Player<B> {
             bank_seen: BTreeMap::new(),
             bank_version: None,
             synth: None,
+            reload_generation: None,
             mixer: Mixer::default(),
         }
     }
@@ -370,7 +373,7 @@ impl<B: Backend> Player<B> {
     /// `SynthOutbox` to a synth it starts on first use. Problems are returned, not fatal.
     pub fn frame(&mut self, world: &mut World, dt: f32) -> Vec<String> {
         self.sync_bank(world);
-        let mut problems = Vec::new();
+        let mut problems = self.follow_reloads(world);
         self.mixer
             .sync(&mut self.manager, world.get_resource::<AudioMix>(), &mut problems);
         if let Some(log) = world.get_resource::<EventLog>() {
@@ -378,6 +381,36 @@ impl<B: Backend> Player<B> {
         }
         problems.extend(self.update(world, dt));
         self.drain_outbox(world, &mut problems);
+        problems
+    }
+
+    /// Asset hot reload (decision 0540): decoded sound files that changed are decoded again
+    /// once per reload batch; a file that fails keeps the old sound. Voices already playing
+    /// finish with the sound they started with.
+    fn follow_reloads(&mut self, world: &World) -> Vec<String> {
+        let Some(batch) = world.get_resource::<marionette_core::reload::AssetReloads>() else {
+            return Vec::new();
+        };
+        if self.reload_generation == Some(batch.generation) {
+            return Vec::new();
+        }
+        self.reload_generation = Some(batch.generation);
+        let changes = batch.changes();
+        let keys: Vec<String> = self
+            .cache
+            .keys()
+            .filter(|k| changes.touches(k))
+            .cloned()
+            .collect();
+        let mut problems = Vec::new();
+        for key in keys {
+            match load_sound(&key, &self.base_dir) {
+                Ok(d) => {
+                    self.cache.insert(key, d);
+                }
+                Err(m) => problems.push(format!("{m} (the old sound stays in use)")),
+            }
+        }
         problems
     }
 

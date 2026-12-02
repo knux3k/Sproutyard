@@ -50,6 +50,12 @@ pub trait Module: Send + Sync + 'static {
     fn load(&self, _world: &mut World, _bytes: &[u8]) -> Result<()> {
         Ok(())
     }
+    /// Files the module read at [`Module::init`] changed on disk (asset hot reload, decision
+    /// 0540). Read again only what `changed` touches; when a file fails, keep the old
+    /// version and return the error. Never called during a tick, and not in packaged games.
+    fn reload_assets(&self, _world: &mut World, _changed: &crate::reload::AssetChanges) -> Result<()> {
+        Ok(())
+    }
 }
 
 /// The set of modules a simulation runs with.

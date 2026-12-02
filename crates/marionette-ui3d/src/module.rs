@@ -91,6 +91,41 @@ impl Module for Ui3dModule {
             Err(Errors(errors))
         }
     }
+
+    /// The panel font file is read again when it changed (decision 0540); a file that fails
+    /// keeps the old font.
+    fn reload_assets(
+        &self,
+        world: &mut World,
+        changed: &marionette_core::reload::AssetChanges,
+    ) -> Result<()> {
+        let Some(font) = world.get_resource::<UiFontConfig>().map(|c| c.font.clone()) else {
+            return Ok(());
+        };
+        if font.is_empty() || !changed.touches(&font) {
+            return Ok(());
+        }
+        let dir = world
+            .get_resource::<SceneDir>()
+            .map(|d| d.0.clone())
+            .unwrap_or_default();
+        let loaded = std::fs::read(dir.join(&font))
+            .map_err(|e| format!("cannot read {font}: {e}"))
+            .and_then(|bytes| FontData::from_ttf(&bytes));
+        match loaded {
+            Ok(f) => {
+                if let Some(mut rt) = world.get_resource_mut::<UiRuntime>() {
+                    rt.set_font(f);
+                }
+                Ok(())
+            }
+            Err(msg) => Err(Diagnostic::error(codes::FONT, msg)
+                .component("UiFontConfig")
+                .field("font")
+                .fix("fix the font file; the old font stays in use")
+                .into()),
+        }
+    }
 }
 
 /// A panel's world pose: centre and rotation (its +Z faces the front).
