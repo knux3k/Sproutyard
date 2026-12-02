@@ -36,6 +36,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `observe_tree` | no | List entities (id, name, component names), paged. A prefab copy is one line (its root, with `prefab` and `copy_entities`) unless `expand` is set. |
 | `observe_query` | no | Find entities that have all `with` components and match every `where` predicate (path like `Position.x`, op eq\|ne\|lt\|le\|gt\|ge\|exists). `select` picks component values to return. |
 | `observe_entity` | no | All components of one entity. |
+| `observe_text` | no | Lay out one screen `UiText` as the renderer does: lines (text and width), measured size, whether it overflows its node, characters no font has (decision 0521). |
 | `observe_screenshot` | no | Render the world from a camera with no window and save a PNG; returns its path (not the pixels). |
 | `observe_logs` | no | Session log entries since `cursor`; returns `next_cursor`. |
 | `observe_stats` | no | Tick, entity count and step / render timings of a session. With `scripts: true`, also time and turns per script file since the scripts loaded, slowest first, paged. |
@@ -826,6 +827,40 @@ Output:
 | `id` | integer | yes |  |
 | `name` | string \| null |  |  |
 | `tick` | integer | yes |  |
+
+## `observe_text`
+
+Lay out one screen `UiText` as the renderer does: lines (text and width), measured size, whether it overflows its node, characters no font has (decision 0521).
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | integer | yes | Entity with `UiNode` and `UiText`. |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `font` | string | yes | `bitmap` for the 5x7 font, else the font chain as written (decision 0521). |
+| `font_errors` | array of string | yes | Fonts that could not be read. |
+| `height` | number | yes |  |
+| `id` | integer | yes |  |
+| `line_count` | integer | yes |  |
+| `lines` | array of TextLineOutput | yes | The first lines (long lines shortened). |
+| `missing` | integer | yes | Characters drawn as a box because no font in the chain has them. |
+| `node_height` | number | yes |  |
+| `node_width` | number | yes | The node's size, in pixels. |
+| `overflow` | boolean | yes | The text needs more room than its node has: it is drawn past the node's edges. |
+| `tick` | integer | yes |  |
+| `width` | number | yes | Size the text needs, in pixels. |
 
 ## `observe_screenshot`
 
