@@ -190,17 +190,15 @@ skill updated.
 
 - Status (UI-2): open
 - Tier: Opus. Size: M. Wave: 1.
-- Needs: decision 0322 on main (pull request 120, outside the roadmap). Better after UI-1.
+- Needs: none now: decision 0322 (pull request 120, `ScreenUiScale`) and UI-1 are on main.
 - Decisions: 0522, 0523.
 - Touches: `crates/marionette-core/src/ui.rs` (`layout`, `hit`), UI extraction, the window's
   click test, a new agent operation.
 
 **Why.** `UiNode` is placed in screen pixels. A layout made at one window size is tiny on a
-large screen and cut off on a small one. Scaling from a reference size was being added
-outside the roadmap when this was written: resource `ScreenUiScale { reference, mode,
-match_height }`, decision 0322, pull request 120. This package builds on it and adds no
-second scale resource. If that pull request is dropped, building the resource is this
-package's first step again.
+large screen and cut off on a small one. Scaling from a reference size is on main, added
+outside the roadmap: resource `ScreenUiScale { reference, mode, match_height }`, decision
+0322, pull request 120. This package builds on it and adds no second scale resource.
 
 **Build.**
 1. A player's own UI scale that multiplies the factor of `ScreenUiScale`, with a lower and

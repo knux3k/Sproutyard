@@ -62,6 +62,7 @@ pub(crate) use models::{
 pub(crate) use pipelines::{LitPipelines, depth_fragment, depth_pipeline, depth_targets, lit_pipelines};
 pub(crate) use shadows::shadow_depth_state;
 pub(crate) use shared::write_growable;
+pub(crate) use sprites::SpriteVertex;
 
 /// Anisotropic filtering of model textures (decision 0280).
 pub const MATERIAL_ANISOTROPY: u16 = 16;
@@ -81,6 +82,8 @@ pub mod codes {
     pub const NO_CAMERA: &str = "render.no_camera";
     pub const NO_ADAPTER: &str = "render.no_adapter";
     pub const DEVICE: &str = "render.device";
+    /// The GPU device was lost and no new one could be opened (decision 0613).
+    pub const DEVICE_LOST: &str = "render.device_lost";
     pub const SURFACE: &str = "render.surface";
     /// A game shader failed to load or compile, or its material is wrong (decision 0181).
     pub const SHADER: &str = "render.shader";
@@ -426,6 +429,7 @@ impl Renderer {
             .map(|s| s.image.as_str())
             .chain(frame.ui.iter().map(|u| u.look.image()))
             .chain(crate::worldquads::WorldQuadPass::images(&frame.quads))
+            .chain(frame.sprite_batches.iter().map(|b| b.image.as_str()))
             .chain(crate::particles::Particles::images(&frame.particles))
             .collect();
         let before = self.cached_assets();
@@ -517,6 +521,13 @@ impl Renderer {
                         .component("ParticleEmitter")
                         .fix("check the PNG path (relative to the scene file) or use builtin:circle"),
                 );
+            }
+        }
+        for b in &frame.sprite_batches {
+            if let Some(msg) = self.ensure_texture(&b.image) {
+                errors.push(Diagnostic::error(codes::ASSET, msg.clone()).entity(b.order).fix(
+                    "a module draws sprite batches (a TileMap's tileset) with an image that is missing",
+                ));
             }
         }
         for q in &frame.quads {
@@ -659,7 +670,13 @@ impl Renderer {
         let skinned = meshes::prepare_skinned(&mut self.skinning, &self.shared, frame, models, &mut stats);
         let skinned_game =
             meshes::skinned_game(&self.skinning, self.game.as_ref(), &self.shared, &skinned.calls);
-        let sprites = sprites::prepare(&mut self.sprites, &self.shared, &self.sprite_textures, frame);
+        let sprites = sprites::prepare(
+            &mut self.sprites,
+            &self.shared,
+            &self.sprite_textures,
+            frame,
+            views,
+        );
         let textures = (&self.sprite_textures, self.base_dir.as_path());
         let ui = ui::prepare(&mut self.ui, &self.shared, textures, frame, (views, ui_views));
         self.world_quads

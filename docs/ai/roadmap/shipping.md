@@ -60,7 +60,9 @@ their hashes match.
 
 ## SHP-2 Crash reports that replay
 
-- Status (SHP-2): open
+- Status (SHP-2): done 2026-12-02, PR 148, level usable, OWN-4 pending
+- Proof (SHP-2): `cargo test -p marionette-agent --test crash_replay` (4 pass, cloud Linux): a test game panicking on a chosen input leaves a folder that `crash_replay` brings back to the same panic at tick 237; a folder made on Linux (`tests/fixtures/crash-fuse/`) replays on each CI platform; no name or absolute path in a folder; 5 folders and a 2 MiB log after 1,000 runs. Host `report` tests; render `device_lost` test (lavapipe). Decisions 0612, 0613.
+- Unchecked (SHP-2): a panic in a real packaged window (error box text, folder on Windows); a real driver reset; VR play in a headset keeps no folder yet.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: NET-6, NET-8. `state_diff` (TLS-5) reads its folders.
 - Decisions: 0612, 0613.

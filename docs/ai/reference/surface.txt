@@ -78,6 +78,10 @@ cli provider use <kind>: value
 cli provider use <provider>: value
 cli provider use: command
 cli provider: command
+cli replay --scene?: value
+cli replay --ticks?: value
+cli replay <folder>: value
+cli replay: command
 cli run --bindings?: value
 cli run --camera?: value
 cli run --fps-cap?: value
@@ -409,6 +413,14 @@ component SpriteRegion.y: integer
 component SpriteRegion: fields
 component Tags.tags: array of string
 component Tags: fields
+component TileMap.cell_size: object {x, y}
+component TileMap.color: object {a, b, g, r}
+component TileMap.depth: number
+component TileMap.layers: array of object {layer, rows}
+component TileMap.palette: array of object {flip_x, flip_y, one_way, solid, symbol, tile}
+component TileMap.tile_size: object {height, width}
+component TileMap.tileset: string
+component TileMap: fields
 component Transform.rotation: object {w, x, y, z}
 component Transform.scale: object {x, y, z}
 component Transform.translation: object {x, y, z}
@@ -636,6 +648,7 @@ error provider.unknown
 error registry.duplicate
 error render.asset
 error render.device
+error render.device_lost
 error render.no_adapter
 error render.no_camera
 error render.shader
@@ -685,6 +698,9 @@ error steam.call
 error steam.init
 error steam.library
 error synth.bad_score
+error tilemap.map
+error tilemap.snapshot
+error tilemap.tileset
 error ui3d.font
 error xr.no_headset
 error xr.no_runtime
@@ -884,6 +900,20 @@ op component_set out.diff: Diff
 op component_set out.id: integer
 op component_set out.target: string
 op component_set: mutating
+op crash_replay in.folder: string
+op crash_replay in.scene?: string | null
+op crash_replay in.ticks?: integer | null
+op crash_replay out.error: string | null
+op crash_replay out.events: array of string
+op crash_replay out.expected: Expected
+op crash_replay out.inputs: integer
+op crash_replay out.location: string | null
+op crash_replay out.notes: array of string
+op crash_replay out.reproduced: boolean
+op crash_replay out.snapshot_tick: integer
+op crash_replay out.state_hash: string | null
+op crash_replay out.tick: integer
+op crash_replay: read-only
 op editor_view in.eye?: array | null
 op editor_view in.frame?: boolean
 op editor_view in.grid?: boolean | null
@@ -2043,6 +2073,52 @@ op test_run out.failed: integer
 op test_run out.passed: integer
 op test_run out.results: array of ScenarioResult
 op test_run: read-only
+op tilemap_fill in.entity: integer
+op tilemap_fill in.height: integer
+op tilemap_fill in.layer?: integer
+op tilemap_fill in.scene?: string | null
+op tilemap_fill in.session?: string | null
+op tilemap_fill in.symbol: string
+op tilemap_fill in.width: integer
+op tilemap_fill in.x?: integer
+op tilemap_fill in.y?: integer
+op tilemap_fill out.changed: integer
+op tilemap_fill out.target: string
+op tilemap_fill: mutating
+op tilemap_get in.count?: integer | null
+op tilemap_get in.entity: integer
+op tilemap_get in.input?: string | null
+op tilemap_get in.layer?: integer
+op tilemap_get in.scene?: string | null
+op tilemap_get in.seed?: integer
+op tilemap_get in.session?: string | null
+op tilemap_get in.ticks?: integer
+op tilemap_get in.width?: integer | null
+op tilemap_get in.x?: integer
+op tilemap_get in.y?: integer
+op tilemap_get out.boxes: integer | null
+op tilemap_get out.chunks: integer | null
+op tilemap_get out.draw_layer: integer
+op tilemap_get out.error: string | null
+op tilemap_get out.height: integer
+op tilemap_get out.layers: integer
+op tilemap_get out.next_y: integer | null
+op tilemap_get out.rows: array of string
+op tilemap_get out.solid: string
+op tilemap_get out.symbols: string
+op tilemap_get out.tileset: string
+op tilemap_get out.width: integer
+op tilemap_get: read-only
+op tilemap_set in.entity: integer
+op tilemap_set in.layer?: integer
+op tilemap_set in.rows: array of string
+op tilemap_set in.scene?: string | null
+op tilemap_set in.session?: string | null
+op tilemap_set in.x?: integer
+op tilemap_set in.y?: integer
+op tilemap_set out.changed: integer
+op tilemap_set out.target: string
+op tilemap_set: mutating
 resource ActionState.previous: object
 resource ActionState.values: object
 resource ActionState: fields
@@ -2213,8 +2289,10 @@ script engine.raycastAll: raycastAll(origin: Vec3, direction: Vec3, max?: number
 script engine.resource: resource<K extends keyof Resources>(name: K): Resources[K] | undefined
 script engine.send: send(target: Entity | number, kind: string, detail?: unknown): void
 script engine.setResource: setResource<K extends keyof Resources>(name: K, value: Resources[K]): void
+script engine.setTile: setTile(map: Entity | number, x: number, y: number, symbol: string, layer?: number): void
 script engine.shapeCast: shapeCast(shape: QueryShape, from: Vec3, direction: Vec3, max?: number, options?: QueryOptions): RayHit | null
 script engine.spawn: spawn(components: Partial<Components>, name?: string, state?: Record<string, any>): Entity
 script engine.spawnPrefab: spawnPrefab(file: string, options?: { at?: Transform; overrides?: Partial<Components>; state?: Record<string, any> }, name?: string): Entity
 script engine.tagged: tagged(tag: string): Entity[]
 script engine.tick: readonly tick: number
+script engine.tile: tile(map: Entity | number, x: number, y: number, layer?: number): string

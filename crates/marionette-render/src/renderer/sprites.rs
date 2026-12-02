@@ -6,16 +6,15 @@
 
 use super::images::GpuTexture;
 use super::shared::{Shared, write_growable};
-use super::{At, FramePlan, RenderStats, Renderer};
+use super::{At, FramePlan, RenderStats, Renderer, Target, View};
 use crate::extract::FrameData;
 use bytemuck::{Pod, Zeroable};
-use glam::Vec3;
 use std::collections::BTreeMap;
 
 /// Vertex of sprites and screen UI.
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
-pub(super) struct SpriteVertex {
+pub(crate) struct SpriteVertex {
     pub position: [f32; 3],
     pub uv: [f32; 2],
     pub color: [f32; 4],
@@ -130,49 +129,19 @@ pub(super) fn prepare<'a>(
     shared: &Shared,
     textures: &BTreeMap<String, Result<GpuTexture, String>>,
     frame: &'a FrameData,
+    views: &[(View, &Target)],
 ) -> SpriteBatches<'a> {
-    // Sprites: build one vertex/index buffer, batch consecutive sprites by image.
+    // Sprites and sprite batches (decision 0441): one vertex/index buffer, consecutive
+    // quads batched by image.
     let mut sv: Vec<SpriteVertex> = Vec::new();
     let mut si: Vec<u32> = Vec::new();
     let mut batches: Vec<(&str, std::ops::Range<u32>)> = Vec::new();
-    for s in &frame.sprites {
-        let Some(Ok(tex)) = textures.get(&s.image) else {
-            continue;
-        };
-        let (u0, v0, u1, v1) = match s.region {
-            Some(r) => {
-                let (w, h) = (tex.width as f32, tex.height as f32);
-                (
-                    (r.x as f32 + 0.5) / w,
-                    (r.y as f32 + 0.5) / h,
-                    ((r.x + r.width) as f32 - 0.5) / w,
-                    ((r.y + r.height) as f32 - 0.5) / h,
-                )
-            }
-            None => (0.0, 0.0, 1.0, 1.0),
-        };
-        let base = sv.len() as u32;
-        let (hx, hy) = (s.size.x * 0.5, s.size.y * 0.5);
-        for (x, y, u, v) in [
-            (-hx, -hy, u0, v1),
-            (hx, -hy, u1, v1),
-            (hx, hy, u1, v0),
-            (-hx, hy, u0, v0),
-        ] {
-            let p = s.world.transform_point3(Vec3::new(x, y, 0.0));
-            sv.push(SpriteVertex {
-                position: p.to_array(),
-                uv: [u, v],
-                color: s.color,
-            });
-        }
-        let start = si.len() as u32;
-        si.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
-        match batches.last_mut() {
-            Some((img, range)) if *img == s.image => range.end = si.len() as u32,
-            _ => batches.push((&s.image, start..si.len() as u32)),
-        }
-    }
+    let view_projs: Vec<glam::Mat4> = views.iter().map(|(v, _)| v.proj * v.view).collect();
+    let size = |image: &str| match textures.get(image) {
+        Some(Ok(t)) => Some((t.width, t.height)),
+        _ => None,
+    };
+    crate::spritebatch::build(frame, size, &view_projs, &mut sv, &mut si, &mut batches);
     if !sv.is_empty() {
         write_growable(
             &shared.device,

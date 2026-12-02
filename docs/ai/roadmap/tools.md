@@ -1,7 +1,7 @@
 # Roadmap: tools for finding out what is wrong (TLS)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0630 to 0654 (spare: 0649 to 0654).
+your package only. Decision numbers for this area: 0630 to 0654 (spare: 0651 to 0654).
 
 ## Area rules
 
@@ -341,6 +341,77 @@ default.
 
 **Done when.** Today's tree passes with every exception explained; a planted dependency
 with a refused licence fails; the nightly job reports to the same `nightly` issue as TLS-1.
+
+## TLS-14 Script typings checked in the pull request gate
+
+- Status (TLS-14): open
+- Tier: Sonnet. Size: S. Wave: 1.
+- Needs: none.
+- Decisions: 0649.
+- Touches: the Linux job in `.github/workflows/ci.yml`, the tests that call `tsc`
+  (`skeletons_type_check_with_tsc` in `crates/marionette-port/tests/port.rs` is the
+  pattern), a new test beside the script tests.
+
+**Why.** The generated typings (`docs/ai/reference/marionette.d.ts`) are how an agent learns
+the script API. The tests that type-check against them skip where `tsc` is missing, and it
+is missing in CI, so SCR-1, CORE-3 and CORE-4 landed with the `tsc` check of their
+typings unchecked. A wrong typing misleads every script written after it (first plan refresh,
+decision 0331).
+
+**Build.**
+1. The Linux pull request job installs one pinned TypeScript version, named in one place.
+   It is a tool of the job only: nothing shipped depends on it.
+2. An environment variable set in that job turns a missing or unusable `tsc` into a failure
+   of those tests; without it they skip as today.
+3. A test type-checks with `--strict` against the generated typings: the scripts of the six
+   proof games, the script examples, and one sample for each `engine` call and entity
+   method (SCR-1's calls, `spawnPrefab` and an import among them).
+4. Fix what it finds in the typings generator, never in a sample.
+5. The test reads files from every area, so add it to "Right before merging" in the skill
+   `engine-finish-change`; it runs there where `tsc` is present.
+
+**Done when.** The gate runs the type checks and says what they add to its time; a planted
+wrong parameter type in the typings fails the job; your proof line names the packages whose
+typings are now checked.
+
+## TLS-15 Commit messages are checked
+
+- Status (TLS-15): open
+- Tier: Sonnet. Size: S. Wave: 1.
+- Needs: none.
+- Decisions: 0650.
+- Touches: a new test beside `crates/marionette-cli/tests/repo_hygiene.rs`,
+  `docs/ai/forbidden-patterns.txt`, the history depth of the pull request job in
+  `.github/workflows/ci.yml`, a new `commit-msg` hook in a tracked folder, the skill
+  `engine-finish-change`.
+
+**Why.** RULES.md rule 9 (decision 0016) wants commit messages without names, addresses or
+links, and the AI credit as the plain trailer and nothing more. The hygiene test reads
+files only. On the first day of parallel packages 26 of the 61 commits that reached main
+(merge commits aside) carried a session link, a model name or an address, and a message
+cannot be corrected once it is on main (decision 0331).
+
+**Build.**
+1. One check, used twice. It reads commit messages and fails on a forbidden pattern, on any
+   address, on a link to a chat or a session, on a `Co-Authored-By` line that is not exactly
+   `Co-Authored-By: Claude`, and on any other trailer that names a session or a model. It
+   names the commit and the line.
+2. A test runs it over the commits of the branch that are not on main, merges from main left
+   out; the pull request job fetches the history that needs. Commits made before this
+   package landed are not judged (by committer date), so an open branch is not failed by
+   what it already holds.
+3. A `commit-msg` hook runs the same check on one message. "Checks" in the skill
+   `engine-finish-change` gains the one line that turns the hook on.
+4. The failure text gives the remedy: do not rewrite a pushed branch. Start a new branch
+   from main, bring the work over as one commit with a clean message, open a new pull
+   request under the same title, and close the old one with a line that names the new one.
+
+**Done when.** Planted commits with a session link, with an address, and with a longer
+`Co-Authored-By` line each fail with the commit named; a clean branch passes; the hook
+refuses the same three messages; the time the job gains is stated.
+
+**Not in this package.** The messages already on main. Removing them rewrites history,
+which only the owner decides.
 
 ## The editor
 
