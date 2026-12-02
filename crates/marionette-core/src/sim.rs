@@ -104,6 +104,8 @@ impl Sim {
             Some(f) => e.with_file(f),
             None => e,
         })?;
+        // Before modules build their state, so off entities get no body, sound or turn.
+        crate::active::refresh_loaded(&mut world);
         world.insert_resource(rng);
         world.insert_resource(clock);
         world.insert_resource(SceneDir(self.scene_dir.clone()));
