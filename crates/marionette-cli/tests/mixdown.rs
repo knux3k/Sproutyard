@@ -236,8 +236,10 @@ fn window_rms(a: &mut Agent, dir: &Path, ticks: u64, from: f64, to: f64) -> f64 
     );
     let bytes = std::fs::read(dir.join("w.wav")).unwrap();
     let samples: Vec<f64> = bytes[44..]
-        .chunks_exact(2)
-        .map(|c| f64::from(i16::from_le_bytes([c[0], c[1]])) / 32767.0)
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| f64::from(i16::from_le_bytes(*c)) / 32767.0)
         .collect();
     let (a0, a1) = ((from * 48_000.0) as usize * 2, (to * 48_000.0) as usize * 2);
     let w = &samples[a0..a1];
