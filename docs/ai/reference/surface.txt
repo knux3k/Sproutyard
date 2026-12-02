@@ -372,6 +372,8 @@ component ShaderMaterial.params: array of number
 component ShaderMaterial.shader: string
 component ShaderMaterial.textures: array of string
 component ShaderMaterial: fields
+component SoundBus.bus: string
+component SoundBus: fields
 component SoundPitch.rate: number
 component SoundPitch: fields
 component SoundSpatial.doppler: number
@@ -778,6 +780,7 @@ op audio_mix in.scene?: string | null
 op audio_mix in.seed?: integer
 op audio_mix in.session?: string | null
 op audio_mix in.ticks?: integer
+op audio_mix out.buses: array of MixBus
 op audio_mix out.listener: boolean
 op audio_mix out.more: integer
 op audio_mix out.music: array of HeardLayer
@@ -803,6 +806,7 @@ op audio_render in.seed?: integer
 op audio_render in.session?: string | null
 op audio_render in.ticks?: integer
 op audio_render in.wav?: string | null
+op audio_render out.buses: array of any
 op audio_render out.from_tick: integer
 op audio_render out.hash: string
 op audio_render out.problems: array of string
@@ -1907,6 +1911,8 @@ resource ActionState: fields
 resource AmbientLight.color: object {a, b, g, r}
 resource AmbientLight.intensity: number
 resource AmbientLight: fields
+resource AudioMix.buses: array of object {duck, highpass_hz, lowpass_hz, mute, name, parent, pause_with_game, reverb_send, volume}
+resource AudioMix: fields
 resource Bloom.intensity: number
 resource Bloom.threshold: number
 resource Bloom: fields
