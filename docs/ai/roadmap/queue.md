@@ -35,6 +35,11 @@ merged in it before handing out more work.
   ARCHITECTURE.md, and the regenerated CLI reference. Nothing in batch 1 depends on it.
   Whichever of it and a batch 1 package merges second merges main first and regenerates the
   reference pages.
+- Pull request 120, screen UI scaled from a reference size (decision 0322), from a game
+  project: `crates/marionette-core/src/ui.rs`, three renderer files (the window's click test
+  among them), one line each in DECISIONS.md, SESSION-LOG.md, STATE.md and STATUS.md, and
+  regenerated reference pages. It is the first part of UI-2, which starts after it. Batch 1
+  stays out of its files.
 - The editor workstream owns the window loop and `overlay.rs`. Batch 1 does not touch them.
 
 ## Batch 1: can all run at the same time
@@ -76,7 +81,7 @@ line is satisfied on main.
 | Small core | CORE-3 (after SCR-1), CORE-9 | Sonnet |
 | Renderer | REN-0 first. Then three chains side by side, one thread at a time in each: the lit shader (REN-1, REN-12, REN-3, REN-10), the post chain (REN-5, REN-2), the sky (REN-8) | Opus; REN-3 and REN-10 Sonnet |
 | Frame | FRM-1, FRM-2, FRM-3; FRM-7 after REN-0 | Opus; FRM-7 Sonnet |
-| Screen UI | UI-1, UI-2, UI-3, UI-4, UI-8 | Opus |
+| Screen UI | UI-1, UI-2 (after pull request 120), UI-3, UI-4, UI-8 | Opus |
 | Input and settings | INP-1, then SHP-1; INP-2 (after SCR-1) and INP-4 beside them | Opus; INP-2 and INP-4 Sonnet |
 | Shipping | SHP-2; SHP-5 and SHP-8 beside it | Opus; Sonnet |
 | Finding faults | TLS-5, then TLS-12; TLS-4 (after WLD-1); TLS-3; TLS-2 (after FRM-7 and AI-3) | TLS-12 and TLS-4 Opus; rest Sonnet |

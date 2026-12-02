@@ -16,7 +16,10 @@ when the task calls for it, and then only the section that matters.
 Before building on a feature, look up its level (slice, usable, proven) in [STATUS.md](STATUS.md).
 
 Planned work is in [ROADMAP.md](ROADMAP.md) (decision 0330): packages with a model tier each.
-To do one, read its first five sections and your package in one area page.
+To do one, read its first five sections and your package in one area page. Before other
+engine work, search `docs/ai/roadmap/` for it: if a package covers it, take the package as
+ROADMAP.md says; if you build only a part of one, start your pull request's title with the
+package ID and say under the package what main now has.
 
 ## Skills first
 
