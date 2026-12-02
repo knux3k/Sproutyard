@@ -88,10 +88,9 @@ pub struct Session {
     /// own, so an asset reload replaces GPU copies in place and a file that fails to reload
     /// keeps drawing the old version (decision 0540). Made at the first screenshot.
     pub(crate) view: Option<marionette_render::Offscreen>,
-    /// Files seen on disk for `assets_reload` without paths (decision 0540).
+    /// Files of the scene folder as last seen, for `assets_reload` without paths (decision
+    /// 0540). The baseline is taken when the session starts.
     pub(crate) watch: Option<crate::assets_reload::AssetWatch>,
-    /// Wall-clock start, the baseline for "changed on disk" before the first scan.
-    pub(crate) started: std::time::SystemTime,
 }
 
 /// Log entries a session keeps after trimming.
@@ -180,6 +179,11 @@ pub struct StepOutput {
 fn start(agent: &mut Agent, input: StartInput) -> Result<StepOutput, Errors> {
     let mut sim = crate::project::load_sim(agent, &input.scene, input.seed)?;
     crate::engine::feed(agent, &mut sim, input.input.as_deref(), &[])?;
+    let dir = agent
+        .resolve(&input.scene)?
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_default();
     let id = format!("s{}", agent.next_session);
     agent.next_session += 1;
     let mut session = Session {
@@ -192,8 +196,7 @@ fn start(agent: &mut Agent, input: StartInput) -> Result<StepOutput, Errors> {
         stats: Stats::default(),
         edits: None,
         view: None,
-        watch: None,
-        started: std::time::SystemTime::now(),
+        watch: Some(crate::assets_reload::AssetWatch::new(dir)),
     };
     session.log(
         "start",

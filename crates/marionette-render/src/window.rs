@@ -198,12 +198,19 @@ pub fn mouse_name(button: MouseButton) -> Option<&'static str> {
 }
 
 /// The action of the top-most `UiButton` under screen point (`x`, `y`) on a `w` x `h` screen.
-/// Ties on layer go to the higher scene id (drawn later, so on top).
+/// Ties on layer go to the higher scene id (drawn later, so on top). With `ScreenUiScale` the
+/// point is mapped to layout pixels first (decision 0322), as the nodes are drawn.
 pub fn button_at(world: &mut bevy_ecs::world::World, x: f32, y: f32, w: f32, h: f32) -> Option<String> {
     // Buttons on a world canvas take world pointers, not the mouse.
     let cutoff = world
         .get_resource::<marionette_core::ui::ScreenUiCutoff>()
         .copied();
+    let k = marionette_core::ui::ScreenUiScale::factor(
+        world.get_resource::<marionette_core::ui::ScreenUiScale>(),
+        w,
+        h,
+    );
+    let (x, y, w, h) = (x / k, y / k, w / k, h / k);
     // Off buttons take no clicks (decision 0342).
     let mut q = world.query_filtered::<(&SceneId, &UiNode, &UiButton, Option<&UiClip>), (
         bevy_ecs::query::Without<UiOnCanvas>,
@@ -1131,6 +1138,26 @@ mod tests {
             button_at(&mut world, 80.0, 20.0, 800.0, 600.0).as_deref(),
             Some("card")
         );
+    }
+
+    #[test]
+    fn clicks_follow_the_ui_scale() {
+        let mut world = World::new();
+        // 100 x 40 at (10, 10) in an 800 x 600 layout.
+        button(&mut world, 1, (10.0, 10.0), 0, "start");
+        world.insert_resource(marionette_core::ui::ScreenUiScale {
+            reference: Vec2 { x: 800.0, y: 600.0 },
+            mode: marionette_core::ui::UiScaleMode::Expand,
+            match_height: 0.0,
+        });
+        // On a window twice as big the button covers (20, 20) to (220, 100).
+        assert_eq!(
+            button_at(&mut world, 200.0, 90.0, 1600.0, 1200.0).as_deref(),
+            Some("start")
+        );
+        assert_eq!(button_at(&mut world, 200.0, 110.0, 1600.0, 1200.0), None);
+        assert_eq!(button_at(&mut world, 15.0, 15.0, 1600.0, 1200.0), None);
+        assert_eq!(button_at(&mut world, 230.0, 30.0, 1600.0, 1200.0), None);
     }
 
     #[test]
