@@ -55,7 +55,7 @@ pub mod bench_codes {
 pub(crate) fn ops() -> Vec<Op> {
     vec![op(
         "agent_bench",
-        "Run the agent benchmark: each *.task.json under `tasks` (default `bench`) is prepared in a temporary folder, the agent runs there (`command` with {request}, {request_file}, {workspace}, {mcp_config}, {marionette} filled in; or `standin`, a scripted list of operations; or nothing), then the task's behaviour checks run. Reports per task pass or fail, calls, errors by code, bytes returned, seconds, files changed and tokens when reported. `report` writes the full detail to a file.",
+        "Run the agent benchmark (bench/README.md): each *.task.json under `tasks` (default `bench`) runs in a temporary folder with `command`, the scripted `standin` or no agent, then its hidden checks. Per task: pass, calls, errors, bytes, seconds, files changed, tokens. `report` writes the detail.",
         true,
         bench_op,
     )]
