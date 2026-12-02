@@ -2416,12 +2416,14 @@ name = "marionette-assets"
 version = "0.1.0"
 dependencies = [
  "exr",
+ "fontdue",
  "glam 0.34.3",
  "gltf",
  "intel_tex_2",
  "marionette-host",
  "png",
  "sha2 0.11.1",
+ "ttf-parser",
 ]
 
 [[package]]
@@ -2816,7 +2818,6 @@ version = "0.1.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
- "fontdue",
  "glam 0.34.3",
  "marionette-agent",
  "marionette-assets",
@@ -2825,7 +2826,6 @@ dependencies = [
  "marionette-render",
  "serde",
  "serde_json",
- "sha2 0.11.1",
 ]
 
 [[package]]
