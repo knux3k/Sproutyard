@@ -162,7 +162,8 @@ report with file, line and code
   `engine.resource` or `engine.setResource` that is not a registered type (with the nearest
   name as the fix);
 - a member of `engine` that does not exist;
-- a script file with no exported `update`;
+- a file that a `Script` component names with no exported `update` (a helper that is only
+  imported needs none);
 - the `script.module_state` warning from SCR-2;
 - when `tsc` is on the machine and `types: true` is passed, its errors too (run through
   `marionette_host::spawn`); otherwise the output says types were not checked.

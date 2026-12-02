@@ -49,7 +49,7 @@ one short list of calls in one place: plain function calls, no trait objects
 (CODE-RULES.md). Asset caches move out too. Nothing else changes.
 
 **Done when.** Every reference image and every image hash in `perf_suite` is identical;
-frame times are within noise on the software GPU (hardware check added to OWN-1); no file
+frame times are within noise on the software GPU (hardware check: `OWN-1 pending`); no file
 in the render crate is over 1,500 lines; adding a pass touches its own file and one line
 of the list (shown by a small test pass behind a test-only flag).
 

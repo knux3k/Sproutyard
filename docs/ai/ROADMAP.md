@@ -13,7 +13,9 @@ five sections here, then one area page: its "Area rules" and its own package. No
    that starts with its ID.
 3. Check every package on its "Needs" line is `done` on main. If one is not, stop and say
    so. A need with a condition ("for the drawing part", "optional", "if ...") holds back
-   only that part: build the rest and name the part in your status line (step 7).
+   only that part: build the rest and name the part in your status line (step 7). A need
+   that names the owner (a review, a choice, a session) is asked as an open question
+   ("Tiers and when to stop") while you build what does not depend on it.
 4. Claim it: make your branch, push a first commit, open a draft pull request titled
    `ID: package title`. The open pull request is the claim.
 5. Build what "Build" says and meet every line of "Done when". The package is the

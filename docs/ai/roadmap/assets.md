@@ -221,8 +221,9 @@ a rigged model when the provider supports it, feeding ANI-5. A per-project style
 every recipe inherits.
 
 **Done when.** With the mock provider, a recipe yields a sprite and a model that sit
-correctly on the ground in a reference image with no hand-written numbers; live provider
-runs are listed for an owner session. Closes the rest of gap G6 (PROOF-SCENES.md).
+correctly on the ground in a reference image with no hand-written numbers; runs against a
+live provider need a machine that holds the owner's keys (say so in your `Unchecked`
+line). Closes the rest of gap G6 (PROOF-SCENES.md).
 
 ## AST-10 Fonts, input glyphs and icons in the pool
 

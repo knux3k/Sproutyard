@@ -128,8 +128,8 @@ that read pads themselves. No dead zones or curves, no rumble.
    event the game can show.
 
 **Done when.** Unit tests cover dead zones and curves with pinned values; a two-pad scripted
-test drives two characters; rumble requests appear in the event log; hardware checks are
-listed for an owner session.
+test drives two characters; rumble requests appear in the event log; hardware checks wait
+for an owner session (`OWN-8 pending`).
 
 ## INP-5 Action sets
 
@@ -310,7 +310,7 @@ camera positions.
 
 - Status (UI-8): open
 - Tier: Opus. Size: M. Wave: 1.
-- Needs: UI-3.
+- Needs: UI-3; TWO-2 for nine-slice images in the theme.
 - Decisions: 0532, 0533.
 - Touches: the widget module.
 
