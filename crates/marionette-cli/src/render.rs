@@ -209,6 +209,8 @@ struct Live {
     /// `--watch`: reloads changed asset files (decision 0540).
     watch: Option<marionette_agent::assets_reload::LiveWatch>,
     player: Option<engine::SoundPlayer>,
+    /// The player's bindings and rebind captures (decision 0510).
+    bindings: marionette_input::host::HostBindings,
     problems: Vec<String>,
     /// When the player last followed the world (real time, for Doppler velocities).
     last_audio: Option<std::time::Instant>,
@@ -307,7 +309,8 @@ impl WindowHooks for Live {
             self.note(r);
         }
         let tick = sim.tick();
-        let r = engine::queue_live(sim, tick, input, false, value);
+        let events = self.bindings.device(&mut sim.world, tick, input, value);
+        let r = marionette_input::feed(&mut sim.world, &events);
         self.note(r);
     }
     fn action(&mut self, sim: &mut Sim, tick: u64, action: &str, value: f32) {
@@ -342,6 +345,12 @@ impl WindowHooks for Live {
         }
     }
     fn after_ticks(&mut self, sim: &mut Sim) {
+        let tick = sim.tick();
+        let answers = self.bindings.poll(&mut sim.world, tick);
+        if !answers.is_empty() {
+            let r = marionette_input::feed(&mut sim.world, &answers);
+            self.note(r);
+        }
         #[cfg(feature = "save")]
         if let Some(saves) = self.saves.as_mut() {
             for m in saves.after_ticks(sim) {
@@ -418,6 +427,8 @@ pub struct WindowedRun<'a> {
     pub title: Option<&'a str>,
     /// Save folder (autosave, F5 and F9); `None` saves nothing.
     pub saves: Option<&'a str>,
+    /// The player's bindings file (decision 0510); `None` keeps rebinds for this run only.
+    pub bindings: Option<&'a str>,
     pub window: WindowFlags,
 }
 
@@ -434,6 +445,7 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
         mute,
         title,
         saves,
+        bindings,
         window: flags,
     } = run;
     let present = Present::parse(&flags.present).ok_or_else(|| {
@@ -450,7 +462,10 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     if let Some(f) = input {
         engine::feed_file(&mut sim, Path::new(f), f)?;
     }
+    let mut host = marionette_input::host::HostBindings::new(bindings.map(std::path::PathBuf::from));
+    host.attach(&mut sim.world);
     let mut live = Live {
+        bindings: host,
         watch: flags
             .watch
             .then(|| marionette_agent::assets_reload::LiveWatch::new(Path::new(path))),
@@ -537,5 +552,11 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     if let Some(s) = saved {
         out["saves"] = s;
     }
+    if let Some(r) = &live.bindings.last {
+        out["last_rebind"] =
+            json!({ "action": r.action, "answer": r.answer, "input": r.input, "other": r.other });
+    }
+    live.problems.append(&mut live.bindings.problems);
+    out["problems"] = json!(live.problems);
     Ok(out)
 }

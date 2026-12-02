@@ -1,0 +1,40 @@
+{
+  "format": "marionette.input-map",
+  "version": 1,
+  "actions": {
+    "jump": {
+      "bindings": [
+        { "input": "key:Space" },
+        { "input": "pad:South" }
+      ]
+    },
+    "fire": {
+      "bindings": [
+        { "input": "mouse:Left" },
+        { "input": "pad:RightTrigger2" }
+      ]
+    },
+    "use": {
+      "bindings": [
+        { "input": "key:KeyE", "hold_ticks": 15 },
+        { "input": "pad:West", "hold_ticks": 15 }
+      ]
+    },
+    "dash": {
+      "bindings": [
+        { "input": "key:KeyW", "double_tap_ticks": 12 }
+      ]
+    },
+    "quick_save": {
+      "bindings": [
+        { "input": "key:KeyS", "modifiers": ["key:ControlLeft"] }
+      ]
+    },
+    "menu_back": {
+      "set": "menu",
+      "bindings": [
+        { "input": "key:Space" }
+      ]
+    }
+  }
+}

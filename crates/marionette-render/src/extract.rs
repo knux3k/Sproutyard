@@ -509,6 +509,7 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
         bevy_ecs::query::Without<Off>,
     )>() {
         let cutoff = world.get_resource::<marionette_core::ui::ScreenUiCutoff>();
+        let labels = world.get_resource::<marionette_core::tokens::BindingLabels>();
         for (id, node, r, t, i, clip) in q.iter(world) {
             if !marionette_core::ui::ScreenUiCutoff::shows(cutoff, node.layer) {
                 continue;
@@ -517,7 +518,7 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
                 Some(UiLook::Rect { color: rgba(r.color) })
             } else if let Some(t) = t {
                 Some(UiLook::Text {
-                    text: t.text.clone(),
+                    text: marionette_core::tokens::resolve(&t.text, labels).into_owned(),
                     size: t.size,
                     color: rgba(t.color),
                 })

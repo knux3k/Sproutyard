@@ -97,6 +97,7 @@ fn every_example_is_valid_and_canonical() {
         "nav-flat-crowd",
         "primitives",
         "particles",
+        "rebind",
     ] {
         let path = format!("{EXAMPLES}/{name}.scene.json");
         let (ok, v) = marionette(&["scene", "fmt", "--check", &path, "--json"]);

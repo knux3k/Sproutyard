@@ -26,7 +26,9 @@ your package only. Decision numbers: INP 0510 to 0519 (spare 0517 to 0519); UI 0
 
 ## INP-1 Rebinding and per-player bindings
 
-- Status (INP-1): open
+- Status (INP-1): done 2026-12-02, PR 146, level usable, OWN-4 pending, OWN-8 pending, AST-10 pad glyphs pending
+- Proof (INP-1): `cargo test -p marionette-cli --test rebind` (device-script rebind, next run via `--bindings`, replay hash, conflict/swap/reset ops, packaged smoke keeps bindings, reference images `rebind.png` and `rebind-rebound.png`); unit tests in `marionette-input`; stability mode `input-rebind`. Linux x64 cloud VM, software GPU.
+- Unchecked (INP-1): key capture in a real window and real pads (OWN-8), a person rebinding in a packaged game across launches (OWN-4); headset runs do not read the bindings file.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: UI-6 controls menu, A11Y-3, SHP-1.
 - Decisions: 0510, 0511.
