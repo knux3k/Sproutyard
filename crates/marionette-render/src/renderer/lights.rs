@@ -1,0 +1,446 @@
+//! The lights uniform and group 1 (decision 0405): directional and local lights, sky, fog,
+//! exposure, the environment texture (decision 0066), and the bind group that holds them with
+//! the shadow maps and probe pictures.
+//!
+//! `prepare` starts the frame's [`LightsUniform`] on the stack, `shadows::prepare` and
+//! `finish` add to it, and `write` copies it to the uniform buffer once per frame.
+
+use super::shared::{Shared, buffer_resource, sampler_entry, texture_entry, uniform_entry};
+use super::{MAX_CASCADES, MAX_LOCAL_LIGHTS, MAX_LOCAL_SHADOW_LAYERS, Renderer, Target, View};
+use crate::assets;
+use crate::extract::FrameData;
+use bytemuck::{Pod, Zeroable};
+use glam::Vec3;
+
+pub(super) const MAX_LIGHTS: usize = 4;
+/// Flags in `LightsUniform::count[2]` (match `pbr.wgsl`).
+pub(super) const FLAG_SHADOWS: u32 = 1;
+const FLAG_TONEMAP: u32 = 2;
+pub(super) const FLAG_FOG: u32 = 4;
+const FLAG_SKY: u32 = 8;
+pub(super) const FLAG_HDR: u32 = 16;
+const FLAG_ENV: u32 = 32;
+/// Ray-traced shadows and reflections (decision 0093).
+const FLAG_RT_SHADOWS: u32 = 64;
+const FLAG_RT_REFLECT: u32 = 128;
+/// Reflection probes (decision 0092).
+const FLAG_PROBES: u32 = 256;
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub(crate) struct LightsUniform {
+    pub direction: [[f32; 4]; MAX_LIGHTS],
+    pub radiance: [[f32; 4]; MAX_LIGHTS],
+    pub ambient: [f32; 4],
+    /// Directional lights, local lights, flags, sun shadow cascades.
+    pub count: [u32; 4],
+    pub ground: [f32; 4],
+    pub fog: [f32; 4],
+    /// Exposure, shadow texel size (uv), softness (texels), normal offset (m).
+    pub post: [f32; 4],
+    pub shadow_view_proj: [[f32; 4]; 4],
+    pub local_pos: [[f32; 4]; MAX_LOCAL_LIGHTS],
+    pub local_rad: [[f32; 4]; MAX_LOCAL_LIGHTS],
+    pub local_dir: [[f32; 4]; MAX_LOCAL_LIGHTS],
+    /// First shadow layer (< 0: none), normal offset per meter, texel size (uv), softness.
+    pub local_shadow: [[f32; 4]; MAX_LOCAL_LIGHTS],
+    pub shadow_mats: [[[f32; 4]; 4]; MAX_LOCAL_SHADOW_LAYERS],
+    /// Environment intensity, last mip level.
+    pub env: [f32; 4],
+    pub sh: [[f32; 4]; 9],
+    /// Cascades 1 to 3 of the sun's shadow (cascade 0 is `shadow_view_proj`).
+    pub cascade_mats: [[[f32; 4]; 4]; MAX_CASCADES - 1],
+    /// Normal offset (m) per cascade.
+    pub cascade_offsets: [f32; 4],
+    /// Ray tracing: reflection roughness limit, tangent of the sun disc's radius.
+    pub rt: [f32; 4],
+    /// Reflection probes: center (w = 1 when captured) and box half size.
+    pub probe_pos: [[f32; 4]; crate::extract::MAX_PROBES],
+    pub probe_ext: [[f32; 4]; crate::extract::MAX_PROBES],
+}
+
+/// The environment texture (prefiltered mips) and its irradiance.
+pub(super) struct GpuEnvironment {
+    source: crate::environment::Source,
+    view: wgpu::TextureView,
+    sh: [[f32; 4]; 9],
+}
+
+/// Group 1 and the environment it binds.
+pub(super) struct Lighting {
+    pub group: wgpu::BindGroup,
+    /// Environment (decision 0066), built in `prepare`; `None` while no scene asks.
+    pub environment: Option<GpuEnvironment>,
+    /// Stand-in environment texture (1x1 black).
+    pub no_environment: wgpu::TextureView,
+    pub env_sampler: wgpu::Sampler,
+}
+
+impl Lighting {
+    pub fn new(shared: &Shared, shadows: &super::shadows::Shadows, probes: &wgpu::TextureView) -> Self {
+        let env_sampler = shared.device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("environment"),
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            ..Default::default()
+        });
+        let no_environment = env_texture(
+            &shared.device,
+            &shared.queue,
+            &[crate::environment::EnvImage {
+                w: 1,
+                h: 1,
+                px: vec![Vec3::ZERO],
+            }],
+        );
+        let group = lights_bind_group(
+            shared,
+            [&shadows.sun.array, &shadows.local.array, &no_environment, probes],
+            [&shadows.sampler, &env_sampler],
+        );
+        Self {
+            group,
+            environment: None,
+            no_environment,
+            env_sampler,
+        }
+    }
+
+    /// The environment texture, or the black stand-in.
+    pub fn environment_view(&self) -> &wgpu::TextureView {
+        self.environment
+            .as_ref()
+            .map_or(&self.no_environment, |g| &g.view)
+    }
+}
+
+/// The frame's lights that need nothing from other passes: directional and local lights,
+/// sky, exposure and fog.
+pub(super) fn prepare(frame: &FrameData) -> LightsUniform {
+    let mut lu = LightsUniform::zeroed();
+    for (i, l) in frame.lights.iter().take(MAX_LIGHTS).enumerate() {
+        lu.direction[i] = l.direction.extend(0.0).to_array();
+        lu.radiance[i] = l.radiance.extend(0.0).to_array();
+    }
+    lu.ambient = frame.ambient.extend(0.0).to_array();
+    lu.count[0] = frame.lights.len().min(MAX_LIGHTS) as u32;
+    for (i, l) in frame.local_lights.iter().take(MAX_LOCAL_LIGHTS).enumerate() {
+        lu.local_pos[i] = l.position.extend(l.range).to_array();
+        lu.local_rad[i] = l.radiance.extend(l.cos_outer).to_array();
+        lu.local_dir[i] = l.direction.extend(l.cos_inner).to_array();
+    }
+    lu.count[1] = frame.local_lights.len().min(MAX_LOCAL_LIGHTS) as u32;
+    if let Some((sky, ground)) = frame.sky {
+        lu.count[2] |= FLAG_SKY;
+        lu.ambient = sky.extend(0.0).to_array();
+        lu.ground = ground.extend(0.0).to_array();
+    }
+    if let Some(exposure) = frame.exposure {
+        lu.count[2] |= FLAG_TONEMAP;
+        lu.post[0] = exposure;
+    }
+    if let Some((color, density)) = frame.fog {
+        lu.count[2] |= FLAG_FOG;
+        lu.fog = color.extend(density).to_array();
+    }
+    lu
+}
+
+/// Ray tracing, environment and reflection probes. Returns whether the environment is drawn
+/// as the background (the sky pass).
+pub(super) fn finish(
+    r: &Renderer,
+    frame: &FrameData,
+    rt_cfg: Option<marionette_core::spatial::RayTracing>,
+    lu: &mut LightsUniform,
+) -> bool {
+    if let Some(rt) = rt_cfg {
+        if rt.shadows {
+            lu.count[2] |= FLAG_RT_SHADOWS;
+        }
+        if rt.reflections {
+            lu.count[2] |= FLAG_RT_REFLECT;
+        }
+        let sun_radius = (rt.sun_size_degrees.clamp(0.0, 10.0) * 0.5).to_radians().tan();
+        lu.rt = [rt.max_roughness.clamp(0.0, 1.0), sun_radius, 0.0, 0.0];
+    }
+    // Environment (built in `prepare`).
+    let env = match (&frame.environment, &r.lighting.environment) {
+        (Some(e), Some(g)) => {
+            lu.count[2] |= FLAG_ENV;
+            lu.env = [e.intensity, (crate::environment::LEVELS - 1) as f32, 0.0, 0.0];
+            lu.sh = g.sh;
+            e.background
+        }
+        _ => false,
+    };
+    // Reflection probes (decision 0092): not while capturing them.
+    if !frame.probes.is_empty() && !r.capturing && !r.probes.is_stand_in() {
+        lu.count[2] |= FLAG_PROBES;
+        (lu.probe_pos, lu.probe_ext) = crate::probes::uniform(&frame.probes, &r.probes.held);
+    }
+    env
+}
+
+/// Copies the finished uniform to the GPU.
+pub(super) fn write(shared: &Shared, lu: &LightsUniform) {
+    shared
+        .queue
+        .write_buffer(&shared.lights_buffer, 0, bytemuck::bytes_of(lu));
+}
+
+impl Renderer {
+    /// Builds the environment texture when the scene's source changed (decision 0066).
+    pub(super) fn ensure_environment(&mut self, env: &crate::extract::EnvironmentData) -> Result<(), String> {
+        use crate::environment::{self as e, Source};
+        let source = if env.image.is_empty() {
+            Source::Sky {
+                sky: env.sky.to_array(),
+                ground: env.ground.to_array(),
+            }
+        } else {
+            Source::Image(env.image.clone())
+        };
+        if self
+            .lighting
+            .environment
+            .as_ref()
+            .is_some_and(|g| g.source == source)
+        {
+            return Ok(());
+        }
+        let base = match &source {
+            Source::Sky { sky, ground } => e::sky_image(Vec3::from(*sky), Vec3::from(*ground)),
+            Source::Image(path) if assets::is_hdr_name(path) => {
+                let img = assets::load_hdr_image(path, &self.base_dir)?;
+                e::from_linear(img.width, img.height, &img.rgb)
+            }
+            Source::Image(path) => {
+                let img = assets::load_image(path, &self.base_dir)?;
+                e::from_rgba8(img.width, img.height, &img.rgba, true)
+            }
+        };
+        let filtered = e::prefilter(base);
+        let view = env_texture(&self.shared.device, &self.shared.queue, &filtered.levels);
+        self.lighting.environment = Some(GpuEnvironment {
+            source,
+            view,
+            sh: filtered.sh,
+        });
+        self.rebuild_lights_group();
+        Ok(())
+    }
+
+    /// Builds group 1 again after the shadow maps, environment or probe pictures it holds
+    /// were replaced.
+    pub(super) fn rebuild_lights_group(&mut self) {
+        self.lighting.group = lights_bind_group(
+            &self.shared,
+            [
+                &self.shadows.sun.array,
+                &self.shadows.local.array,
+                self.lighting.environment_view(),
+                &self.probes.view,
+            ],
+            [&self.shadows.sampler, &self.lighting.env_sampler],
+        );
+    }
+}
+
+/// Bindings of the lights group (group 1); the ray tracing variant adds its own after these.
+pub(crate) fn lights_layout_entries() -> Vec<wgpu::BindGroupLayoutEntry> {
+    let depth_array = |binding| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Depth,
+            view_dimension: wgpu::TextureViewDimension::D2Array,
+            multisampled: false,
+        },
+        count: None,
+    };
+    vec![
+        uniform_entry(
+            0,
+            wgpu::ShaderStages::FRAGMENT,
+            false,
+            size_of::<LightsUniform>() as u64,
+        ),
+        depth_array(1),
+        wgpu::BindGroupLayoutEntry {
+            binding: 2,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
+            count: None,
+        },
+        depth_array(3),
+        texture_entry(4),
+        sampler_entry(5),
+        wgpu::BindGroupLayoutEntry {
+            binding: 10,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2Array,
+                multisampled: false,
+            },
+            count: None,
+        },
+    ]
+}
+
+/// Lights group: uniform, sun shadow map, comparison sampler, local shadow maps,
+/// environment texture and its sampler.
+fn lights_bind_group(
+    shared: &Shared,
+    [shadow, local, env, probes]: [&wgpu::TextureView; 4],
+    [compare, env_sampler]: [&wgpu::Sampler; 2],
+) -> wgpu::BindGroup {
+    let view = |binding, view| wgpu::BindGroupEntry {
+        binding,
+        resource: wgpu::BindingResource::TextureView(view),
+    };
+    let sampler = |binding, sampler| wgpu::BindGroupEntry {
+        binding,
+        resource: wgpu::BindingResource::Sampler(sampler),
+    };
+    shared.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("lights"),
+        layout: &shared.lights_layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: buffer_resource(&shared.lights_buffer, size_of::<LightsUniform>() as u64),
+            },
+            view(1, shadow),
+            sampler(2, compare),
+            view(3, local),
+            view(4, env),
+            sampler(5, env_sampler),
+            view(10, probes),
+        ],
+    })
+}
+
+/// Uploads prefiltered environment levels (finest first) as one half-float texture.
+fn env_texture(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    levels: &[crate::environment::EnvImage],
+) -> wgpu::TextureView {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("environment"),
+        size: wgpu::Extent3d {
+            width: levels[0].w as u32,
+            height: levels[0].h as u32,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: levels.len() as u32,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba16Float,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    for (mip, level) in levels.iter().enumerate() {
+        let data: Vec<u16> = level
+            .px
+            .iter()
+            .flat_map(|c| {
+                use crate::environment::f16_bits;
+                [f16_bits(c.x), f16_bits(c.y), f16_bits(c.z), f16_bits(1.0)]
+            })
+            .collect();
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: mip as u32,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            bytemuck::cast_slice(&data),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(8 * level.w as u32),
+                rows_per_image: Some(level.h as u32),
+            },
+            wgpu::Extent3d {
+                width: level.w as u32,
+                height: level.h as u32,
+                depth_or_array_layers: 1,
+            },
+        );
+    }
+    texture.create_view(&Default::default())
+}
+
+impl Renderer {
+    /// Captures probes that are new, moved or changed (decision 0092); frees the pictures when
+    /// no probe is left. Blocks for the GPU once per capture.
+    pub(super) fn update_probes(&mut self, frame: &FrameData) -> Result<(), String> {
+        if frame.probes.is_empty() {
+            if !self.probes.is_stand_in() {
+                self.probes = crate::probes::Probes::new(&self.shared.device, 1);
+                self.rebuild_lights_group();
+            }
+            return Ok(());
+        }
+        if self.models_loading() > 0 {
+            // Models still decoding would be missing from the picture: capture once they are in.
+            return Ok(());
+        }
+        if self.probes.is_stand_in() {
+            self.probes = crate::probes::Probes::new(&self.shared.device, crate::extract::MAX_PROBES as u32);
+            self.rebuild_lights_group();
+        }
+        let far = frame
+            .cameras
+            .first()
+            .map_or(200.0, |c| match c.camera.projection {
+                marionette_core::spatial::Projection::Perspective { far, .. } => far,
+                _ => 200.0,
+            });
+        for (i, probe) in frame.probes.iter().enumerate() {
+            if self.probes.held[i] == Some(*probe) {
+                continue;
+            }
+            let size = crate::probes::face_size(probe.resolution);
+            let views = crate::probes::face_views(probe.position, far);
+            let mut encoder = self
+                .shared
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("probe capture"),
+                });
+            // Draw the six faces with this frame's lights, minus probe reflections.
+            let t = self.probes.targets(&self.shared.device, size, self.sample_count);
+            let (msaa, depth, faces) = (t.msaa.clone(), t.depth.clone(), t.face_views.clone());
+            let targets: Vec<Target> = faces
+                .iter()
+                .map(|f| Target {
+                    color: msaa.as_ref().unwrap_or(f),
+                    resolve: msaa.as_ref().map(|_| f),
+                    depth: &depth,
+                    width: size,
+                    height: size,
+                })
+                .collect();
+            let pairs: Vec<(View, &Target)> = views.iter().copied().zip(targets.iter()).collect();
+            self.capturing = true;
+            self.render_views(frame, &pairs, &mut encoder);
+            self.capturing = false;
+            drop(pairs);
+            drop(targets);
+            self.probes
+                .finish_capture(&self.shared.device, &self.shared.queue, encoder, i, &views)?;
+            self.probes.held[i] = Some(*probe);
+        }
+        for held in self.probes.held.iter_mut().skip(frame.probes.len()) {
+            *held = None;
+        }
+        Ok(())
+    }
+}
