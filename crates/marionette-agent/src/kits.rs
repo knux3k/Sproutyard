@@ -134,28 +134,21 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "kit_list",
-            "Kits (tested gameplay parts: health, pickups, ...): name, version, purpose, \
-             version added here.",
+            "Kits (tested gameplay parts) and the version added here.",
             false,
             list,
         ),
-        op(
-            "kit_info",
-            "One kit's kit.json and the files kit_add writes.",
-            false,
-            info,
-        ),
+        op("kit_info", "A kit's kit.json and its files.", false, info),
         op(
             "kit_add",
-            "Copy a kit into the project (`scenes/kits/<name>/`, a test scene, tests) and record \
-             file hashes in marionette.json. Again: updates untouched files; an edit stays and \
-             the new file goes beside it (`.kit-new`).",
+            "Copy a kit into the project. Again: updates untouched files, keeps edits (new \
+             file beside, `.kit-new`).",
             true,
             add,
         ),
         op(
             "kit_status",
-            "Added kits: versions, each file untouched, edited or missing.",
+            "Added kits: files untouched, edited or missing.",
             false,
             status,
         ),
