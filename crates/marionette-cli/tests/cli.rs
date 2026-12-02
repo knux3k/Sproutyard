@@ -98,6 +98,7 @@ fn every_example_is_valid_and_canonical() {
         "tile-keeper",
         "primitives",
         "particles",
+        "ui-fonts",
     ] {
         let path = format!("{EXAMPLES}/{name}.scene.json");
         let (ok, v) = marionette(&["scene", "fmt", "--check", &path, "--json"]);

@@ -9,7 +9,7 @@ rust-version.workspace = true
 [dependencies]
 rayon = "1.12"
 marionette-core.workspace = true
-marionette-assets = { path = "../marionette-assets" }
+marionette-assets = { path = "../marionette-assets", features = ["text"] }
 bevy_ecs.workspace = true
 wgpu = "30.0.1"
 winit = "0.30.13"
