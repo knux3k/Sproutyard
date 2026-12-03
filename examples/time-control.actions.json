@@ -1,0 +1,13 @@
+{
+  "format": "marionette.input-map",
+  "version": 1,
+  "actions": {
+    "pause": {
+      "bindings": [
+        { "input": "key:Escape" },
+        { "input": "key:KeyP" },
+        { "input": "pad:Start" }
+      ]
+    }
+  }
+}

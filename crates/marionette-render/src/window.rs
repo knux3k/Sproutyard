@@ -492,7 +492,9 @@ impl App<'_> {
             {
                 elapsed = snap_to_refresh(elapsed, r.refresh);
             }
-            self.accumulator = (self.accumulator + elapsed).min(dt * 8.0);
+            // Real time times `TimeControl.scale` (decision 0340); capped at 8 ticks.
+            self.accumulator =
+                marionette_core::time::accumulate(self.accumulator, elapsed, dt, &self.sim.world);
         }
         self.last = Some(now);
         let mut ran = 0;

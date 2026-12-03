@@ -590,7 +590,9 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
 
         // Catch the simulation up with display time, in fixed ticks.
         if let Some(prev) = last_display {
-            accumulator = (accumulator + (t.as_nanos() - prev) as f64 * 1e-9).min(dt * 8.0);
+            // Scaled by `TimeControl.scale` (decision 0340); capped at 8 ticks.
+            let elapsed = (t.as_nanos() - prev) as f64 * 1e-9;
+            accumulator = marionette_core::time::accumulate(accumulator, elapsed, dt, &sim.world);
         }
         last_display = Some(t.as_nanos());
         while accumulator >= dt && !opts.max_ticks.is_some_and(|m| sim.tick() >= m) {

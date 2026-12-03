@@ -988,6 +988,15 @@ Rust type: `marionette_core::builtin::Velocity`.
 | `y` | number | yes |  |
 | `z` | number | yes |  |
 
+### `WhilePaused`
+
+Put on an entity whose script keeps running while the game is paused (a pause menu). Its `engine.tick` and timers count every tick (the tick counter), not game time. Animation and particles on it stay frozen with the rest of the game.
+
+Rust type: `marionette_core::time::WhilePaused`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+
 ### `XrCharacter`
 
 Put on a rig with [`XrLocomotion`] to ride a character body instead of moving the play space freely (decision 0191). The body is an entity with a `CharacterController` (flat worlds) or a `CharacterController` and `PlanetCharacter` (round worlds, up follows gravity): physics then decides where the player can go, so walls, slopes, stairs and gravity apply in VR as on a flat screen. Each tick the stick and the room-scale step (the head walking away from the body) become a `MoveIntent` on the body; turning turns the rig and the body about the body's up through the head; teleport moves the body. After physics the rig follows how the body moved and tilted, so the play space stays upright on the body's ground wherever up points. Jumping and jetpacks stay the body's own (its actions or the game's code).
@@ -1395,6 +1404,18 @@ Rust type: `marionette_core::spatial::TextureCompression`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `normal_maps` | boolean | yes | Also compress normal maps (false keeps them exact, for smooth mirror-like surfaces). |
+
+### `TimeControl`
+
+Pause, slow motion and fast forward for the whole game (decision 0340). Opt-in: add it to the scene (`{"paused": false, "scale": 1.0, "paused_ticks": 0}`), then scripts pause with `engine.setResource("TimeControl", {...engine.resource("TimeControl"), paused: true})`. - `paused`: logic, physics and effects stop from the next tick; only scripts on [`WhilePaused`] entities (a pause menu) run. - `scale`: ticks per real second relative to normal (0.5 is half speed), 0.05 to 8. Changes how often the window loop steps, never `dt`. - `paused_ticks`: written by the engine (one per paused tick). Game time is `tick - paused_ticks`; keep it as read when writing the resource.
+
+Rust type: `marionette_core::time::TimeControl`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `paused` | boolean | yes |  |
+| `paused_ticks` | integer | yes |  |
+| `scale` | number | yes |  |
 
 ### `ToneMapping`
 

@@ -90,7 +90,7 @@ pub const ALL: &[Skill] = &[
     skill!("marionette-tune-render-cost"),
     skill!("marionette-world-ui", Some("ui3d")),
     skill!("marionette-write-job", Some("jobs-ts")),
-    skill!("marionette-write-script", Some("script")),
+    skill!("marionette-write-script", Some("script"), ["shared-code.md"]),
 ];
 
 /// Folders a skill-aware agent reads project skills from: `.claude/skills` (Claude Code and
