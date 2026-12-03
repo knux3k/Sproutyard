@@ -1584,9 +1584,40 @@ type Transform = {
   };
 };
 
+/** Places the panel relative to another entity each tick (a wrist panel, a panel that follows the head). `offset` is in the target's own axes when `relative`, else in world axes. `smoothing` is a time constant in seconds (0: no lag). */
+type UiAnchor = {
+  offset: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  relative: boolean;
+  smoothing: number;
+  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  target: number;
+};
+
 /** Clicking the node sets input `action` to 1 for one tick. */
 type UiButton = {
   action: string;
+};
+
+/** A world canvas (decision 0202): a flat rectangle in the world that screen UI nodes are drawn on instead of the screen. Nodes join it with `marionette_core::ui::UiOnCanvas`; their anchors and offsets are measured in `pixels`, so a menu built for a screen of that size is drawn here unchanged. A world pointer on the canvas presses the top-most `UiButton` under it. The entity's `Transform` (or `Position`) places the centre; the front faces local +Z. */
+type UiCanvas = {
+  /** Pointers can press its buttons. */
+  interactive: boolean;
+  /** Beyond this distance from the viewer it is not drawn (0: always drawn). */
+  max_distance: number;
+  /** The screen size its nodes are laid out for, in pixels. */
+  pixels: {
+    x: number;
+    y: number;
+  };
+  /** Width and height in meters. */
+  size: {
+    x: number;
+    y: number;
+  };
 };
 
 /** Clips a node to a screen rectangle placed like a [`UiNode`] (decision 0175): the parts of the node outside it are not drawn and take no clicks. A scrolling list or a panned map puts the same clip on every node inside its view. */
@@ -1601,6 +1632,61 @@ type UiClip = {
     x: number;
     y: number;
   };
+};
+
+/** The items of a panel, in flow order. */
+type UiContent = {
+  /** Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Spacer`. */
+  items: Array<{
+    /** Height in meters; 0 picks one from the content. */
+    height: number;
+    /** Name given in events (empty for items nobody listens to). */
+    id: string;
+    /** Columns taken (at least 1). */
+    span: number;
+    /** What an item is. Values live in the item, so they are part of the scene state: a slider the pointer moved is saved, hashed and replayed like any other component data. */
+    widget: {
+      Label: {
+        align: "Left" | "Center" | "Right";
+        size: number;
+        text: string;
+      };
+    } | {
+      Button: {
+        action: string;
+        text: string;
+      };
+    } | {
+      Toggle: {
+        on: boolean;
+        text: string;
+      };
+    } | {
+      Slider: {
+        max: number;
+        min: number;
+        text: string;
+        value: number;
+      };
+    } | {
+      Progress: {
+        text: string;
+        value: number;
+      };
+    } | {
+      List: {
+        rows: Array<string>;
+        scroll: number;
+        selected: number;
+        visible: number;
+      };
+    } | "Spacer";
+  }>;
+};
+
+/** Which font draws panel text. A scene resource; without it the small built-in font is used (capital letters only). `font` is a TrueType or OpenType file relative to the scene. */
+type UiFontConfig = {
+  font: string;
 };
 
 /** Every screen [`UiText`] without a [`UiTextStyle`] is drawn in `font` (same names as `UiTextStyle::font`) with [`UiTextStyle::plain`]. Without this resource such text keeps the bitmap font. */
@@ -1638,6 +1724,63 @@ type UiNode = {
 /** Draws the node on a world canvas instead of the screen (decision 0202): the canvas entity with scene id `canvas` (a `UiCanvas` of the `ui3d` module) gives the pixel size the node's anchor and offset are measured in, and a world pointer on the canvas presses its [`UiButton`]. The screen renderer and the window's mouse leave such nodes alone, so the same HUD or menu code can draw on a screen or, unchanged, in the world (a VR menu). */
 type UiOnCanvas = {
   canvas: number;
+};
+
+/** A panel placed in the world. */
+type UiPanel = {
+  /** Linear RGBA color, each channel 0..1. */
+  accent: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Linear RGBA color, each channel 0..1. */
+  background: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Equal columns across the panel (at least 1). */
+  columns: number;
+  /** How a panel turns toward the viewer (the first camera). Done in the simulation each tick, so pointer hits agree with what is drawn. */
+  face: "Fixed" | "Yaw" | "Camera";
+  gap: number;
+  /** Linear RGBA color, each channel 0..1. */
+  hover: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Pointers can use it. */
+  interactive: boolean;
+  /** Beyond this distance from the viewer the panel is not drawn (0: always drawn). */
+  max_distance: number;
+  /** Space between the edge and the items, and between items, in meters. */
+  padding: number;
+  /** Width and height in meters. */
+  size: {
+    x: number;
+    y: number;
+  };
+  /** Linear RGBA color, each channel 0..1. */
+  text_color: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Text height (the "em") in meters for labels that give no size. 0.04 is readable at arm's length (0.6 m), about 3.8 degrees. */
+  text_size: number;
+  /** Fill of widgets (buttons, slider tracks, list rows) and their highlight colors. */
+  widget: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
 };
 
 /** A filled rectangle. */
@@ -1930,11 +2073,15 @@ interface Components {
   Tags: Tags;
   TileMap: TileMap;
   Transform: Transform;
+  UiAnchor: UiAnchor;
   UiButton: UiButton;
+  UiCanvas: UiCanvas;
   UiClip: UiClip;
+  UiContent: UiContent;
   UiImage: UiImage;
   UiNode: UiNode;
   UiOnCanvas: UiOnCanvas;
+  UiPanel: UiPanel;
   UiRect: UiRect;
   UiRotate: UiRotate;
   UiText: UiText;
@@ -1983,6 +2130,7 @@ interface Resources {
   TextureCompression: TextureCompression;
   TimeControl: TimeControl;
   ToneMapping: ToneMapping;
+  UiFontConfig: UiFontConfig;
   UiFontDefault: UiFontDefault;
   WindowControl: WindowControl;
 }

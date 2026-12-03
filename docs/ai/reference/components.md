@@ -904,6 +904,19 @@ Rust type: `marionette_core::spatial::Transform`.
 | `scale` | object {x, y, z} | yes |  |
 | `translation` | object {x, y, z} | yes |  |
 
+### `UiAnchor`
+
+Places the panel relative to another entity each tick (a wrist panel, a panel that follows the head). `offset` is in the target's own axes when `relative`, else in world axes. `smoothing` is a time constant in seconds (0: no lag).
+
+Rust type: `marionette_ui3d::components::UiAnchor`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `offset` | object {x, y, z} | yes |  |
+| `relative` | boolean | yes |  |
+| `smoothing` | number | yes |  |
+| `target` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+
 ### `UiButton`
 
 Clicking the node sets input `action` to 1 for one tick.
@@ -913,6 +926,19 @@ Rust type: `marionette_core::ui::UiButton`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `action` | string | yes |  |
+
+### `UiCanvas`
+
+A world canvas (decision 0202): a flat rectangle in the world that screen UI nodes are drawn on instead of the screen. Nodes join it with `marionette_core::ui::UiOnCanvas`; their anchors and offsets are measured in `pixels`, so a menu built for a screen of that size is drawn here unchanged. A world pointer on the canvas presses the top-most `UiButton` under it. The entity's `Transform` (or `Position`) places the centre; the front faces local +Z.
+
+Rust type: `marionette_ui3d::components::UiCanvas`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `interactive` | boolean | yes | Pointers can press its buttons. |
+| `max_distance` | number | yes | Beyond this distance from the viewer it is not drawn (0: always drawn). |
+| `pixels` | object {x, y} | yes | The screen size its nodes are laid out for, in pixels. |
+| `size` | object {x, y} | yes | Width and height in meters. |
 
 ### `UiClip`
 
@@ -925,6 +951,16 @@ Rust type: `marionette_core::ui::UiClip`.
 | `anchor` | "TopLeft" \| "Top" \| "TopRight" \| "Left" \| "Center" \| "Right" \| "BottomLeft" \| "Bottom" \| "BottomRight" | yes | The screen point a node is placed relative to. |
 | `offset` | object {x, y} | yes |  |
 | `size` | object {x, y} | yes |  |
+
+### `UiContent`
+
+The items of a panel, in flow order.
+
+Rust type: `marionette_ui3d::components::UiContent`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `items` | array of object {height, id, span, widget} | yes | Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Spacer`. |
 
 ### `UiImage`
 
@@ -959,6 +995,28 @@ Rust type: `marionette_core::ui::UiOnCanvas`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `canvas` | integer | yes |  |
+
+### `UiPanel`
+
+A panel placed in the world.
+
+Rust type: `marionette_ui3d::components::UiPanel`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `accent` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `background` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `columns` | integer | yes | Equal columns across the panel (at least 1). |
+| `face` | "Fixed" \| "Yaw" \| "Camera" | yes | How a panel turns toward the viewer (the first camera). Done in the simulation each tick, so pointer hits agree with what is drawn. |
+| `gap` | number | yes |  |
+| `hover` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `interactive` | boolean | yes | Pointers can use it. |
+| `max_distance` | number | yes | Beyond this distance from the viewer the panel is not drawn (0: always drawn). |
+| `padding` | number | yes | Space between the edge and the items, and between items, in meters. |
+| `size` | object {x, y} | yes | Width and height in meters. |
+| `text_color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `text_size` | number | yes | Text height (the "em") in meters for labels that give no size. 0.04 is readable at arm's length (0.6 m), about 3.8 degrees. |
+| `widget` | object {a, b, g, r} | yes | Fill of widgets (buttons, slider tracks, list rows) and their highlight colors. |
 
 ### `UiRect`
 
@@ -1469,6 +1527,16 @@ Rust type: `marionette_core::spatial::ToneMapping`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `exposure` | number | yes |  |
+
+### `UiFontConfig`
+
+Which font draws panel text. A scene resource; without it the small built-in font is used (capital letters only). `font` is a TrueType or OpenType file relative to the scene.
+
+Rust type: `marionette_ui3d::components::UiFontConfig`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `font` | string | yes |  |
 
 ### `UiFontDefault`
 

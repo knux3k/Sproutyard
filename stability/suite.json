@@ -316,6 +316,15 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-ui-panels",
+      "description": "Widget panels on the screen and in the world from the same panel data (decisions 0524, 0525): labels, buttons, toggle, slider, bar and list.",
+      "kind": "render",
+      "scene": "examples/ui-panels.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "input-rebind",
       "description": "Controls screen with {bind:...} prompts and an action map with modifier, hold and double-tap bindings and two action sets, random player input (decisions 0510, 0511).",
       "kind": "sim",
