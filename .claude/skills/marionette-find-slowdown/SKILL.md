@@ -34,7 +34,7 @@ Read p99 and max, not only the average: one stalled frame is a visible hitch.
 | Draw calls grow with object count | many different models or materials | reuse one model and material so copies batch into one instanced draw; many copies of one thing: `JobDraw` |
 | GPU wait dominates | resolution, shadows, bloom, shadow-casting local lights, far detail | skill `marionette-light-scene`, section Cost; skill `marionette-tune-render-cost` |
 | One long frame when something first appears | a pipeline compile (`late_pipelines` above 0 in `observe_stats`, stability or `--frame-stats`), or a large model upload | at a loading pause call `Renderer::warm_up` (0412); slim the model |
-| One long tick when a new thing is first met (a mesh grown, a texture baked) | one-off work the drawing needs, done inside the tick | `jobs.later(work)` returns a `Later`; `take()` it on a later tick and draw the thing once it is there (decision 0716; inline in headless runs, so tests and pictures do not change) |
+| One long tick when a new thing shows | one-off work in the tick | `Jobs::later` |
 | Slow save | building the whole scene text on the tick | save from a copy off the tick (a Rust module can; skill `marionette-add-rust-code`) |
 | Result changes with thread count | a job writing outside its chunk | fix the job; run `perf_sim` with `threads` 1 and 4 and compare hashes |
 
