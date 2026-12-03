@@ -329,6 +329,13 @@ component OneWayDrop.action: string
 component OneWayDrop.drop: boolean
 component OneWayDrop.dropping: boolean
 component OneWayDrop: fields
+component ParticleBursts.bursts: array of object {count, offset, tick}
+component ParticleBursts: fields
+component ParticleCurves.colors: array of object {at, color}
+component ParticleCurves.sizes: array of object {at, size}
+component ParticleCurves: fields
+component ParticleDensity.share: number
+component ParticleDensity: fields
 component ParticleEmitter.blend: "Additive" | "Alpha"
 component ParticleEmitter.end_color: object {a, b, g, r}
 component ParticleEmitter.end_size: number
@@ -343,6 +350,31 @@ component ParticleEmitter.spread_degrees: number
 component ParticleEmitter.start_color: object {a, b, g, r}
 component ParticleEmitter.start_size: number
 component ParticleEmitter: fields
+component ParticleFrames.columns: integer
+component ParticleFrames.fps: number
+component ParticleFrames.random_start: boolean
+component ParticleFrames.rows: integer
+component ParticleFrames: fields
+component ParticleLit.amount: number
+component ParticleLit: fields
+component ParticleMotion.drag: number
+component ParticleMotion.gravity_along_emitter: boolean
+component ParticleMotion.noise: number
+component ParticleMotion.noise_frequency: number
+component ParticleMotion: fields
+component ParticleShape.kind: "Ball" | "Sphere" | "Box" | "Ring"
+component ParticleShape.size: object {x, y, z}
+component ParticleShape.wrap: boolean
+component ParticleShape: fields
+component ParticleSizeRange.max: number
+component ParticleSizeRange.min: number
+component ParticleSizeRange: fields
+component ParticleStretch.seconds: number
+component ParticleStretch: fields
+component ParticleTrail.end_width: number
+component ParticleTrail.seconds: number
+component ParticleTrail.segments: integer
+component ParticleTrail: fields
 component PlanetCharacter.align_speed: number
 component PlanetCharacter.climb_speed: number
 component PlanetCharacter.face_movement: boolean

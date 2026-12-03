@@ -30,6 +30,7 @@ look, then add the next. Use `project_schema` with the type name for exact field
 6. Glow: `Emissive` on screens, lava, lit windows (it does not light other objects), then
    resource `Bloom` so light above `threshold` spills. Bloom needs `ToneMapping` to look right.
 7. Resource `Fog` for depth; set the camera's `clear_color` to the fog colour.
+   Fire, smoke, sparks, rain and snow: `ParticleEmitter` and its parts (page `particles.md`).
 8. Optional, top quality: resource `RayTracing` (`shadows`, `reflections`, `max_roughness`,
    `sun_size_degrees` for soft sun edges). Exact shadows from every light without shadow
    maps and true mirror reflections. Cards without ray queries (and DX12) draw the fallback

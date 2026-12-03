@@ -139,7 +139,9 @@ pub struct ParticleBursts {
 /// One burst of [`ParticleBursts`].
 #[derive(Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct ParticleBurst {
-    /// Simulation tick it starts at (the tick counter, `SimClock.tick`).
+    /// Simulation tick it starts at: the value of `SimClock.tick` that a system reads while
+    /// that tick runs, so "now" is the current tick (`engine.tick` in a script that never
+    /// pauses: game time stops during a pause, the tick counter does not).
     pub tick: u64,
     /// Particles it starts.
     pub count: u32,

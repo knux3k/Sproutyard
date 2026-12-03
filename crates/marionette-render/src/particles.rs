@@ -411,7 +411,9 @@ impl Particles {
                     .bursts
                     .iter()
                     .filter_map(|b| {
-                        let age = time - b.tick as f64 * frame.step_seconds;
+                        // A system that runs during tick k reads `SimClock.tick == k`; the
+                        // state after that tick is at game time (k + 1) * step.
+                        let age = time - (b.tick as f64 + 1.0) * frame.step_seconds;
                         (b.count > 0 && age >= 0.0 && age < life).then_some((b, age))
                     })
                     .collect::<Vec<_>>();
