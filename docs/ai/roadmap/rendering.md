@@ -275,7 +275,7 @@ reference images; bake output is the same bytes twice; cost per frame recorded.
 
 ## REN-12 Materials on entities: tint, textures, world-space tiling
 
-- Status (REN-12): open
+- Status (REN-12): open; claimed by an open pull request
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: WLD-6 blockouts with textures, kits that tint models.
 - Decisions: 0401, 0402.
