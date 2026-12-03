@@ -69,6 +69,7 @@ net = ["generate", "marionette-agent/net"]
 glam = "0.34"
 marionette-core.workspace = true
 marionette-host.workspace = true
+marionette-jobs.workspace = true
 marionette-input = { path = "../marionette-input" }
 marionette-render = { path = "../marionette-render" }
 marionette-settings = { path = "../marionette-settings" }
@@ -88,7 +89,6 @@ windows-sys = { version = "0.61", features = ["Win32_System_Console", "Win32_UI_
 
 [dev-dependencies]
 marionette-xr = { path = "../marionette-xr" }
-marionette-jobs.workspace = true
 marionette-net = { path = "../marionette-net" }
 marionette-providers = { path = "../marionette-providers" }
 
