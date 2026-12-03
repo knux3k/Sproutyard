@@ -190,11 +190,58 @@ fn packages() -> BTreeSet<String> {
     out
 }
 
+/// Package ids whose status line on the roadmap pages says `done`.
+fn done_packages() -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let Ok(dir) = std::fs::read_dir(repo("docs/ai/roadmap")) else {
+        return out;
+    };
+    for f in dir.flatten() {
+        let text = std::fs::read_to_string(f.path()).unwrap_or_default();
+        for l in text.lines().filter_map(|l| l.strip_prefix("- Status (")) {
+            if let Some((id, rest)) = l.split_once("): ")
+                && rest.starts_with("done ")
+            {
+                out.insert(id.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// Packages named by a gap's note that exist on the roadmap pages, and the ones among them
+/// that are done (decision 0562).
+fn named_packages<'a>(
+    note: &str,
+    known: &'a BTreeSet<String>,
+    done: &BTreeSet<String>,
+) -> (Vec<&'a str>, Vec<&'a str>) {
+    let named: Vec<&str> = known
+        .iter()
+        .map(String::as_str)
+        .filter(|id| words(note).iter().any(|w| w == id))
+        .collect();
+    let finished = named.iter().copied().filter(|id| done.contains(*id)).collect();
+    (named, finished)
+}
+
+#[test]
+fn a_gap_whose_packages_are_all_done_is_flagged() {
+    let known: BTreeSet<String> = ["CORE-2", "NAV-1"].map(String::from).into();
+    let done: BTreeSet<String> = ["CORE-2"].map(String::from).into();
+    let (named, finished) = named_packages("Inactive entities: CORE-2. Until then ...", &known, &done);
+    assert_eq!((named.len(), finished.len()), (1, 1));
+    let (named, finished) = named_packages("CORE-2 and NAV-1 close this", &known, &done);
+    assert_eq!((named.len(), finished.len()), (2, 1));
+}
+
 #[test]
 fn every_gap_names_a_package_or_says_not_planned() {
     let known = packages();
+    let done = done_packages();
     assert!(known.contains("AST-11"), "roadmap pages not found");
     let mut bad = Vec::new();
+    let mut stale = Vec::new();
     for which in [Engine::Unity, Engine::Unreal] {
         for s in Section::ALL {
             for e in table(which).section(s) {
@@ -206,6 +253,16 @@ fn every_gap_names_a_package_or_says_not_planned() {
                 if !named {
                     bad.push(format!("{} {}", which.as_str(), e.name));
                 }
+                // A package that landed turns its rows over in its own pull request.
+                let (listed, finished) = named_packages(&e.note, &known, &done);
+                if !listed.is_empty() && listed.len() == finished.len() {
+                    stale.push(format!(
+                        "{} {}: {} done",
+                        which.as_str(),
+                        e.name,
+                        finished.join(", ")
+                    ));
+                }
             }
         }
     }
@@ -213,5 +270,11 @@ fn every_gap_names_a_package_or_says_not_planned() {
         bad.is_empty(),
         "gaps with no package and no 'Not planned':\n{}",
         bad.join("\n")
+    );
+    assert!(
+        stale.is_empty(),
+        "gaps whose packages are all done: turn the row over (status, note, names from the \
+         reference docs) and run `marionette docs`:\n{}",
+        stale.join("\n")
     );
 }
