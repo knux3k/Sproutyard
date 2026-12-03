@@ -326,6 +326,15 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "knight",
+      "description": "A third-party CC0 rigged character (41 bones): a speed blend space with an upper-body overlay, a walk and a jump, GPU skinned, rendered every tick.",
+      "kind": "render",
+      "scene": "examples/knight.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "blend-and-sound",
       "description": "Blend spaces with phase sync, a masked additive overlay, an orbiting 3D sound and layered music driven by scripts, rendered every tick.",
       "kind": "render",
