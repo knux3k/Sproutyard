@@ -30,6 +30,8 @@ pub mod handoff;
 pub mod input_bind;
 #[cfg(feature = "jobs-ts")]
 pub mod jobs_ts;
+#[cfg(feature = "script")]
+pub mod kits;
 #[cfg(feature = "import")]
 pub mod library;
 pub mod lint;
@@ -278,6 +280,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         #[cfg(feature = "save")]
         crash::ops(),
         prefab::ops(),
+        #[cfg(feature = "script")]
+        kits::ops(),
         #[cfg(feature = "package")]
         package::ops(),
         #[cfg(feature = "starter")]

@@ -144,6 +144,24 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-health",
+      "description": "Health kit: a box with health and a bar falls on a hazard, takes three hits and is removed.",
+      "kind": "sim",
+      "scene": "kits/health/scenes/kit-health.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-pickups",
+      "description": "Pickups kit: a falling collector takes two coins and a key, the key opens a locked door, a HUD counts coins.",
+      "kind": "sim",
+      "scene": "kits/pickups/scenes/kit-pickups.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "inactive-toggle",
       "description": "Entities switched off and on every few ticks: dynamic bodies, a parent with a light, a scripted child with timers, and sounds (decision 0342).",
       "kind": "sim",
