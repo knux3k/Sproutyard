@@ -597,7 +597,12 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     opts.grab_cursor = flags.grab_cursor;
     opts.run_in_background = flags.run_in_background;
     opts.max_seconds = flags.seconds;
-    let done = run_windowed(sim, opts, &mut live).map_err(|e| e.with_file(path))?;
+    // Saves made while frames are drawn go to the writer thread; the queue is flushed before
+    // the run returns, so the frame that closes the window still saves (decision 0707).
+    marionette_host::set_background_writes(true);
+    let done = run_windowed(sim, opts, &mut live);
+    marionette_host::set_background_writes(false);
+    let done = done.map_err(|e| e.with_file(path))?;
     let mut sim = done.sim;
     let frames = done.stats.summary();
     if let Some(out) = &flags.frame_stats {
