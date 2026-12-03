@@ -31,7 +31,7 @@ const KERN_CACHE_LIMIT: usize = 16_384;
 /// Code points per baked block.
 const BLOCK_SHIFT: u32 = 7;
 /// Blocks [`Fonts::ready`] bakes: Basic Latin and Latin-1 (U+0000 to U+00FF), where common
-/// signs such as the middle dot, the degree sign and accented letters live (decision 0714).
+/// signs such as the middle dot, the degree sign and accented letters live (decision 0715).
 const READY_BLOCKS: [u32; 2] = [0, 1];
 /// Load errors kept for reporting.
 const ERROR_LIMIT: usize = 32;
@@ -448,7 +448,7 @@ impl Fonts {
     }
 
     /// Loads each comma-separated font of `fonts` and bakes its Basic Latin and Latin-1
-    /// letters now (decisions 0713, 0714), so the first text drawn in it costs no load.
+    /// letters now (decisions 0713, 0715), so the first text drawn in it costs no load.
     /// `builtin:sans`, the end of every chain, is loaded too. Cheap once done.
     pub fn ready(&mut self, fonts: &str, base_dir: &Path) {
         for name in fonts.split(',').filter(|n| !n.trim().is_empty()) {
@@ -779,7 +779,7 @@ mod tests {
         );
     }
 
-    /// Decisions 0713 and 0714: a font made ready ahead costs nothing when its first text
+    /// Decisions 0713 and 0715: a font made ready ahead costs nothing when its first text
     /// (Latin-1 signs and accents included) is laid out.
     #[test]
     fn a_font_made_ready_loads_nothing_when_first_drawn() {

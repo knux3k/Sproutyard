@@ -1,4 +1,4 @@
-# 0714: A font made ready bakes Latin-1 too
+# 0715: A font made ready bakes Latin-1 too
 
 Status: accepted
 
