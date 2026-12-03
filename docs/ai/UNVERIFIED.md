@@ -43,10 +43,10 @@ Read your area before building on it.
 
 ## Animation (ANI)
 
-- Blend spaces and overlays (decision 0074): poses checked as numbers on the generated
-  puppet only. (ANI-1)
-- Skinned and morphed characters: drawn only on the software GPU; never with a real rigged
-  character or a real FBX export. (ANI-1, OWN-1)
+- Blend spaces, overlays, skinned drawing: now also checked on a real third-party rig (the
+  knight, decision 0450: pose numbers, vertex bounds, one image). Still unchecked: a
+  hardware GPU, a rig from a paid tool, a real FBX export of a rigged character, morph
+  targets on a real character. (ANI-1, OWN-1)
 
 ## Audio (AUD)
 

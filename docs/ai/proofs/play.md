@@ -34,6 +34,11 @@ Line 6 (input, physics, audio, UI):
 - Test character `examples/assets/puppet.glb` (CC0, made by
   `cargo run -p marionette-anim --example make_puppet -- examples/assets/puppet.glb`,
   byte-identical every run).
+- Real character (decision 0450, `examples/knight.scene.json`, CC0 `examples/assets/knight.glb`):
+  `cargo run -q -p marionette-cli -- run examples/knight.scene.json --headless --ticks 600 --seed 1`
+  prints `a2be908140314c47a0a214ee731fa412dce2c9df5b93197ed6b6ec2b52f7cfe8`; reference image
+  `examples/reference/knight.png` (sha256 996203ee...da2ac, 320x180, 15 ticks); tests in
+  `animation.rs` named `knight_*`. Software GPU only.
 - Not yet: root motion, animation events, IK, state machines; FBX blend shapes (additive
   layers and bone masks: decision 0074, next section)
   (the FBX converter of the FBX branch writes skins and clips; blend shapes not yet).
