@@ -35,8 +35,8 @@ evaluates; nothing is stored or simulated.
   at `fps` or once per life, with a random start frame.
 - Lighting is one value per emitter per frame, worked out on the CPU from the frame's suns,
   ambient or sky light and point and spot lights at the emitter, with a half-wrapped Lambert
-  term for a card facing the camera. Per-particle lighting would bind the lights group into
-  the particle pipelines while the light lists are being rebuilt (REN-1); per emitter is
+  term for a card facing the camera. Per-particle lighting would bind the lights group and
+  the clustered light lists (REN-1) into the particle pipelines; one value per emitter is
   right for the smoke and dust it is meant for.
 - The uniform per emitter grows from 256 to 768 bytes; random numbers for new parts are
   drawn after the five decision 0282 draws, so an emitter without parts keeps its exact
