@@ -170,3 +170,4 @@ Numbers (decision 0330):
 | 0711 | Game shaders: `// @cull front` draws only back faces (inverted-hull outlines); `view.viewport` holds the target size in pixels (width, height, reciprocals) in both stages | accepted |
 | 0712 | `write_made_later` takes a function that makes a background write's bytes on the writer thread (inline when background writes are off); its error or panic fails only that write | accepted |
 | 0713 | `UiFontsReady` lists fonts the renderer loads (with their Basic Latin block and the sans fallback) while the first frame is prepared; the `UiFontDefault` font always; later loads counted as `late_fonts` | accepted |
+| 0714 | Game shaders: `// @backdrop` puts an opaque shader's draws after every other opaque draw, so a sky dome's shader runs only where nothing covers it | accepted |
