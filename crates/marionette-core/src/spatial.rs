@@ -391,6 +391,33 @@ pub struct Foveation {
     pub inner_radius: f32,
 }
 
+/// Smooth motion between ticks (decision 0410): the window and headset loops draw each frame
+/// part of the way from the tick before to the latest tick, so motion is even on screens
+/// faster or slower than the tick rate and in slow motion. Adds up to one tick of display
+/// delay (16.7 ms at 60 ticks per second). Presentation only: what a tick computes and the
+/// state hash do not change, and headless screenshots draw the exact tick.
+///
+/// - `on`: false draws the latest tick, as without the resource.
+/// - `snap_distance`: an entity that moved farther than this in one tick (a teleport) is drawn
+///   at its new place at once; 0 or less never snaps by distance. 5 suits most games.
+///
+/// New entities, entities that were off and entities whose `MotionSnap` changed are not
+/// blended either.
+#[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct FrameInterpolation {
+    pub on: bool,
+    pub snap_distance: f32,
+}
+
+/// Draws this entity at its latest place with no blend from the tick before, under
+/// `FrameInterpolation` (decision 0410). Adding it, or adding 1 to `count`, snaps for one
+/// tick: a script that moves something on purpose (respawn, portal) does
+/// `self.set("MotionSnap", {count: (self.get("MotionSnap")?.count ?? 0) + 1})`.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MotionSnap {
+    pub count: u32,
+}
+
 /// Put on an entity to stop drawing it without removing it: its model, sprite, particles and
 /// lights are skipped until the component is taken off again (decision 0320). Physics,
 /// scripts and children are untouched; a child is hidden only if it has its own `Hidden`.
@@ -485,7 +512,9 @@ pub struct BulkDraw {
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct BulkDrawContext {
     /// How far (0..1) the frame is between the last tick and the next, for smooth motion
-    /// at display rate.
+    /// at display rate. Under `FrameInterpolation` (decision 0410) entities are drawn this far
+    /// from the tick before to the latest tick; a hook that keeps its copies' previous places
+    /// blends them the same way. Without it frames draw the latest tick and `alpha` is 1.
     pub alpha: f32,
     /// World position of the camera the frame is drawn from (the first camera by scene id;
     /// the head for a headset), or `None` without a camera. Lets a hook skip far copies,

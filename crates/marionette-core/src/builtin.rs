@@ -125,6 +125,9 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_resource::<spatial::TextureCompression>();
     registry.register_resource::<spatial::RenderScale>();
     registry.register_resource::<spatial::Foveation>();
+    // Smooth motion between ticks (decision 0410): presentation only.
+    registry.register_resource::<spatial::FrameInterpolation>();
+    registry.register_component::<spatial::MotionSnap>();
     // Remaining lighting (decisions 0090 to 0093).
     registry.register_resource::<spatial::ShadowCascades>();
     registry.register_component::<spatial::ReflectionProbe>();
