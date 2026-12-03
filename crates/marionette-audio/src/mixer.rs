@@ -158,6 +158,11 @@ impl Mixer {
         self.user.insert(bus.to_string(), volume.max(0.0));
     }
 
+    /// A player's own volume for a bus (1 when never set).
+    pub(crate) fn user_volume(&self, bus: &str) -> f32 {
+        self.user.get(bus).copied().unwrap_or(1.0)
+    }
+
     /// The bus index a sound named for `bus` plays on (`master` for unknown or none).
     pub(crate) fn index(&self, bus: Option<&str>) -> usize {
         bus.and_then(|n| self.buses.iter().position(|b| b.name == n))

@@ -99,6 +99,7 @@ cli run --run-in-background?: switch
 cli run --saves?: value
 cli run --seconds?: value
 cli run --seed?: value
+cli run --settings?: value
 cli run --size?: value
 cli run --ticks?: value
 cli run --title?: value
@@ -378,6 +379,9 @@ component ScriptState.data: string
 component ScriptState: fields
 component ScriptTimers.data: string
 component ScriptTimers: fields
+component SettingButton.key: string
+component SettingButton.value: string
+component SettingButton: fields
 component ShaderMaterial.params: array of number
 component ShaderMaterial.shader: string
 component ShaderMaterial.textures: array of string
@@ -703,6 +707,10 @@ error script.type
 error script.unknown_component
 error script.unknown_engine_member
 error script.unknown_resource
+error settings.bad_value
+error settings.file
+error settings.game_key
+error settings.unknown_key
 error starter.bad_answer
 error starter.bad_brief
 error starter.config_edited
@@ -877,6 +885,7 @@ op audio_render in.rate?: integer | null
 op audio_render in.scene?: string | null
 op audio_render in.seed?: integer
 op audio_render in.session?: string | null
+op audio_render in.settings?: string | null
 op audio_render in.ticks?: integer
 op audio_render in.wav?: string | null
 op audio_render out.buses: array of any
@@ -1923,12 +1932,14 @@ op scene_run in.input?: string | null
 op scene_run in.record?: string | null
 op scene_run in.scene: string
 op scene_run in.seed?: integer
+op scene_run in.settings?: string | null
 op scene_run in.ticks?: integer
 op scene_run out.problems: array of string
 op scene_run out.rebind: RebindOutput | null
 op scene_run out.recorded_events: integer | null
 op scene_run out.scene: string
 op scene_run out.seed: integer
+op scene_run out.setting: any
 op scene_run out.state_hash: string
 op scene_run out.ticks: integer
 op scene_run: read-only
@@ -2028,6 +2039,17 @@ op session_stop in.session: string
 op session_stop out.session: string
 op session_stop out.stopped: boolean
 op session_stop: mutating
+op settings_get in.keys?: array of string
+op settings_get in.settings?: string | null
+op settings_get out.keys: array of any
+op settings_get out.problems: array of string
+op settings_get out.values: any
+op settings_get: read-only
+op settings_set in.settings: string
+op settings_set in.values: any
+op settings_set out.settings: string
+op settings_set out.values: any
+op settings_set: mutating
 op skills_get in.name: string
 op skills_get in.page?: string | null
 op skills_get out.instructions: string
@@ -2246,6 +2268,9 @@ resource ScreenUiScale.match_height: number
 resource ScreenUiScale.mode: "MatchWidthOrHeight" | "Expand" | "Shrink"
 resource ScreenUiScale.reference: object {x, y}
 resource ScreenUiScale: fields
+resource SettingsRequest.key: string
+resource SettingsRequest.value: string
+resource SettingsRequest: fields
 resource ShadowCascades.count: integer
 resource ShadowCascades.far: number
 resource ShadowCascades: fields

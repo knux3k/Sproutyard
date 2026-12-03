@@ -70,6 +70,7 @@ marionette-core.workspace = true
 marionette-host.workspace = true
 marionette-input = { path = "../marionette-input" }
 marionette-render = { path = "../marionette-render" }
+marionette-settings = { path = "../marionette-settings" }
 marionette-agent = { path = "../marionette-agent", default-features = false }
 marionette-generate = { path = "../marionette-generate", optional = true }
 marionette-package = { path = "../marionette-package", optional = true }

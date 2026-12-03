@@ -5,7 +5,8 @@
 //! fails leaves the old picture on screen and reports the error once. Ownership: the renderer
 //! owns every GPU copy; a replaced one is dropped here, which gives its buffers back to wgpu.
 
-use super::{Renderer, codes, decode_model};
+use super::models::decode_model;
+use super::{Renderer, codes};
 use crate::extract::FrameData;
 use marionette_core::Diagnostic;
 use marionette_core::reload::{AssetChanges, AssetReloads};
@@ -37,11 +38,11 @@ impl Renderer {
         if let Some(env) = &frame.environment
             && changes.touches(&env.image)
         {
-            let old = self.environment.take();
+            let old = self.lighting.environment.take();
             match self.ensure_environment(env) {
                 Ok(()) => touched = true,
                 Err(msg) => {
-                    self.environment = old;
+                    self.lighting.environment = old;
                     errors.push(
                         Diagnostic::error(codes::ASSET, msg)
                             .component("Environment")
@@ -158,7 +159,7 @@ impl Renderer {
         for name in textures {
             match crate::assets::load_image(&name, &self.base_dir) {
                 Ok(img) => {
-                    let view = super::create_texture_view(&self.device, &self.queue, &img);
+                    let view = super::create_texture_view(&self.shared.device, &self.shared.queue, &img);
                     if let Some(g) = self.game.as_mut() {
                         g.textures.insert(name, Ok(view));
                     }

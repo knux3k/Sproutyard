@@ -12,7 +12,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `scene_create` | yes | Create a new scene file (empty, or `basic` with camera, light and ground). |
 | `scene_validate` | no | Validate one scene file. Also reports whether it is in canonical form. |
 | `scene_format` | yes | Rewrite one scene file in canonical form. |
-| `scene_run` | no | Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Writes only `record`, and with `bindings` the player's bindings file when the scene asks for a rebind. |
+| `scene_run` | no | Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Writes only `record`, and with `bindings` or `settings` the player's file when the scene asks to change it. |
 | `entity_create` | yes | Add an entity (id defaults to the next free id) with optional name and components. Target: `scene` (file) or `session` (live world). |
 | `entity_update` | yes | Rename an entity and/or set and remove several components in one validated edit. |
 | `entity_delete` | yes | Remove an entity and its children (through `ChildOf`, all levels); `diff.removed` lists every id removed. `keep_children: true` removes only the entity and leaves its children where they are, detached. Fails if other entities still refer to a removed entity. |
@@ -56,6 +56,8 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `input_bindings` | no | A scene's action bindings with a player's bindings file laid over them, and the `{bind:<action>}` prompt label of each action. |
 | `input_rebind` | yes | Bind an input to slot `slot` of an action in a player's bindings file, with the conflict rules of a rebind (refused, or `swap`). |
 | `input_bindings_reset` | yes | Put an action (`*`: every action) back to the shipped bindings in a player's bindings file. |
+| `settings_get` | no | Read a player settings file. |
+| `settings_set` | yes | Change a player settings file. |
 | `library_info` | no | Where the user's owned library is (operation input, MARIONETTE_LIBRARY, or the user config file) and how many assets it holds. |
 | `library_import` | yes | Imports owned assets from a .unitypackage, a Unity project folder, an Unreal project/plugin/content folder (exported FBX, glTF, images and T3D materials; .uasset packages are diagnosed, not read) or a plain file/folder into the owned library. Every asset needs a person-written declaration (*.license.json); engine content and undeclared or engine-locked licenses are refused, each listed in the report with its reason. |
 | `library_list` | no | Lists owned library assets (id, kind, name, license, engine readiness), sorted by id, paged. |
@@ -264,7 +266,7 @@ Output:
 
 ## `scene_run`
 
-Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Writes only `record`, and with `bindings` the player's bindings file when the scene asks for a rebind.
+Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Writes only `record`, and with `bindings` or `settings` the player's file when the scene asks to change it.
 
 Mutating: no.
 
@@ -278,17 +280,19 @@ Input:
 | `record` | string \| null |  | Write the recording of every action change to this file. |
 | `scene` | string | yes |  |
 | `seed` | integer |  |  |
+| `settings` | string \| null |  | A player's settings file (`marionette.settings`, decision 0611): the game's `SettingsRequest` is answered and the file written, as in a window. |
 | `ticks` | integer |  |  |
 
 Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `problems` | array of string | yes | Problems with the bindings file (only with `bindings`). |
+| `problems` | array of string | yes | Problems with the bindings or settings file (only with `bindings` or `settings`). |
 | `rebind` | RebindOutput \| null |  | The last rebind or reset (only with `bindings`). |
 | `recorded_events` | integer \| null |  | Number of action changes recorded (only with `record`). |
 | `scene` | string | yes |  |
 | `seed` | integer | yes |  |
+| `setting` | any |  | The last settings change the scene asked for (only with `settings`): key, value and answer (1 applied, -1 unknown key, -2 bad value, -3 not saved). |
 | `state_hash` | string | yes |  |
 | `ticks` | integer | yes |  |
 
@@ -1428,6 +1432,47 @@ Output:
 | `input` | string | yes |  |
 | `other` | string \| null |  | The other action of a swap or conflict. |
 
+## `settings_get`
+
+Read a player settings file.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `keys` | array of string |  | Also describe these keys: type, default, range or choices (`*`: every key). |
+| `settings` | string \| null |  | The settings file (`marionette.settings`), relative to the project root. Missing file or none given: the defaults. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `keys` | array of any | yes | The asked keys' descriptions. |
+| `problems` | array of string | yes | What was wrong in the file (each bad value is replaced by its default). |
+| `values` | any | yes | Every key's value (set or default), built-in and the game's. |
+
+## `settings_set`
+
+Change a player settings file.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `settings` | string | yes | The settings file to change (made when missing), relative to the project root. |
+| `values` | any | yes | Keys and new values, e.g. `{"quality": "low", "volume.music": 0.5}`. All are checked before anything is written. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `settings` | string | yes |  |
+| `values` | any | yes | The changed keys' values as stored. |
+
 ## `library_info`
 
 Where the user's owned library is (operation input, MARIONETTE_LIBRARY, or the user config file) and how many assets it holds.
@@ -2145,6 +2190,7 @@ Input:
 | `scene` | string \| null |  |  |
 | `seed` | integer |  |  |
 | `session` | string \| null |  |  |
+| `settings` | string \| null |  | A player's settings file: its `volume.<bus>` values apply, as in a window. |
 | `ticks` | integer |  |  |
 | `wav` | string \| null |  | Write the render here as a 16-bit stereo WAV (relative to the project). |
 
