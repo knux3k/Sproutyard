@@ -31,12 +31,20 @@ fn gpu() -> Option<Gpu> {
 /// animation scene's `Animator` and `Script`) are dropped, so skinned models stand in their
 /// rest pose.
 fn sim(scene: &str, ticks: u64) -> Sim {
+    sim_with(scene, ticks, None)
+}
+
+/// [`sim`], with `shader` (a `ShaderMaterial` value) put on every model when given.
+fn sim_with(scene: &str, ticks: u64, shader: Option<&serde_json::Value>) -> Sim {
     let text = std::fs::read_to_string(repo().join("examples").join(scene)).unwrap();
     let mut json: serde_json::Value = serde_json::from_str(&text).unwrap();
     for e in json["entities"].as_array_mut().unwrap() {
         if let Some(c) = e["components"].as_object_mut() {
             c.remove("Animator");
             c.remove("Script");
+            if let (Some(s), true) = (shader, c.contains_key("Model")) {
+                c.insert("ShaderMaterial".into(), s.clone());
+            }
         }
     }
     let text = json.to_string();
@@ -60,8 +68,11 @@ fn eyes(gpu: &Gpu, sim: &Sim, single_pass: bool) -> Option<(Vec<u8>, RenderStats
 }
 
 fn compare(scene: &str, ticks: u64) -> Option<(RenderStats, RenderStats)> {
+    compare_sim(scene, sim(scene, ticks))
+}
+
+fn compare_sim(scene: &str, sim: Sim) -> Option<(RenderStats, RenderStats)> {
     let gpu = gpu()?;
-    let sim = sim(scene, ticks);
     let (two, two_stats) = eyes(&gpu, &sim, false).unwrap();
     let Some((one, one_stats)) = eyes(&gpu, &sim, true) else {
         eprintln!("skipping: no multiview on {}", gpu.describe());
@@ -107,4 +118,33 @@ fn bloom_falls_back_to_a_pass_per_eye() {
         return;
     };
     assert_eq!(one.views, 2);
+}
+
+/// Game shaders (decision 0710) draw both eyes in one pass through their multiview form,
+/// with the same pictures as a pass per eye.
+#[test]
+fn game_shaders_draw_in_one_pass() {
+    let Some((two, one)) = compare("game-shader.scene.json", 30) else {
+        return;
+    };
+    assert_eq!(two.views, 2);
+    assert_eq!(one.views, 1);
+    assert!(
+        one.draw_calls < two.draw_calls,
+        "{} vs {}",
+        one.draw_calls,
+        two.draw_calls
+    );
+}
+
+/// Skinned models with a game shader in one pass (decision 0710).
+#[test]
+fn skinned_game_shaders_draw_in_one_pass() {
+    let shader = serde_json::json!({"params": [0.9, 0.75, 0.55, 3.0],
+        "shader": "shaders/checker-tint.wgsl", "textures": ["builtin:checker"]});
+    let sim = sim_with("animation.scene.json", 30, Some(&shader));
+    let Some((two, one)) = compare_sim("animation.scene.json + game shader", sim) else {
+        return;
+    };
+    assert_eq!((two.views, one.views), (2, 1));
 }

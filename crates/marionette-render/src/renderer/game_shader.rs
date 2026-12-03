@@ -57,6 +57,200 @@ pub(crate) struct GameShaderGpu {
     /// `None` when the skinned variant does not compile (skinned draws then use the standard
     /// skinned shader).
     pub skinned: Option<[wgpu::RenderPipeline; 2]>,
+    /// What the one-pass stereo pipelines are made from (decision 0710); `None` on a device
+    /// without multiview.
+    stereo: Option<StereoRecipe>,
+}
+
+impl GameShaderGpu {
+    /// The lit pipeline that draws both eyes in one pass (decision 0710), made on first use;
+    /// `None` when the device cannot or the stereo form does not compile (the frame then
+    /// draws each eye in its own pass).
+    pub fn stereo(&self) -> Option<&wgpu::RenderPipeline> {
+        let r = self.stereo.as_ref()?;
+        r.made[0].get_or_init(|| r.build(&self.options, false)).as_ref()
+    }
+
+    /// The same for skinned meshes; `None` also when the skinned variant does not compile.
+    pub fn skinned_stereo(&self) -> Option<&wgpu::RenderPipeline> {
+        let r = self.stereo.as_ref()?;
+        r.made[1].get_or_init(|| r.build(&self.options, true)).as_ref()
+    }
+}
+
+/// Everything a game shader's stereo pipelines are made from. The device, layouts and
+/// pipeline maker are reference-counted handles in wgpu, so these clones copy pointers, not
+/// GPU objects; the sources are the multiview forms of the composed shader.
+struct StereoRecipe {
+    device: wgpu::Device,
+    pipes: crate::pipeline_maker::PipelineMaker,
+    rigid: (wgpu::PipelineLayout, String),
+    skinned: Option<(wgpu::PipelineLayout, String)>,
+    blend: Option<wgpu::BlendState>,
+    samples: u32,
+    format: wgpu::TextureFormat,
+    /// [rigid, skinned], each made once (`None` inside: it did not compile).
+    made: [std::sync::OnceLock<Option<wgpu::RenderPipeline>>; 2],
+}
+
+impl StereoRecipe {
+    fn build(&self, options: &ShaderOptions, skinned: bool) -> Option<wgpu::RenderPipeline> {
+        let (layout, source) = if skinned {
+            self.skinned.as_ref()?
+        } else {
+            &self.rigid
+        };
+        let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let module = self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("game shader (stereo)"),
+            source: wgpu::ShaderSource::Wgsl(source.as_str().into()),
+        });
+        let spec = LitSpec {
+            layout,
+            options,
+            blend: self.blend,
+            samples: self.samples,
+        };
+        let mask = super::multiview::MASK;
+        let pipeline = if skinned {
+            spec.pipeline(
+                &self.pipes,
+                &module,
+                "vs_skinned_hooked",
+                &skinned_buffers(),
+                self.format,
+                mask,
+            )
+        } else {
+            spec.pipeline(
+                &self.pipes,
+                &module,
+                "vs_hooked",
+                &rigid_buffers(),
+                self.format,
+                mask,
+            )
+        };
+        match pollster::block_on(scope.pop()) {
+            Some(_) => None,
+            None => Some(pipeline),
+        }
+    }
+}
+
+/// Vertex buffers of a rigid game-shader draw: mesh vertices, then instances.
+fn rigid_buffers() -> [Option<wgpu::VertexBufferLayout<'static>>; 2] {
+    [
+        Some(wgpu::VertexBufferLayout {
+            array_stride: size_of::<MeshVertex>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &MESH_ATTRS,
+        }),
+        Some(wgpu::VertexBufferLayout {
+            array_stride: size_of::<InstanceData>() as u64,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &INSTANCE_ATTRS,
+        }),
+    ]
+}
+
+/// Vertex buffers of a skinned game-shader draw: mesh vertices, instances, skin weights.
+fn skinned_buffers() -> [Option<wgpu::VertexBufferLayout<'static>>; 3] {
+    [
+        Some(wgpu::VertexBufferLayout {
+            array_stride: size_of::<MeshVertex>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &MESH_ATTRS,
+        }),
+        Some(wgpu::VertexBufferLayout {
+            array_stride: size_of::<crate::skinning::SkinnedInstance>() as u64,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &crate::skinning::INSTANCE_ATTRS,
+        }),
+        Some(wgpu::VertexBufferLayout {
+            array_stride: size_of::<crate::skinning::SkinVertex>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &crate::skinning::SKIN_ATTRS,
+        }),
+    ]
+}
+
+fn blend_state(blend: ShaderBlend) -> Option<wgpu::BlendState> {
+    match blend {
+        ShaderBlend::Opaque => None,
+        ShaderBlend::Alpha => Some(wgpu::BlendState::ALPHA_BLENDING),
+        ShaderBlend::Additive => Some(wgpu::BlendState {
+            color: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::SrcAlpha,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::Add,
+            },
+            alpha: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::Zero,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::Add,
+            },
+        }),
+    }
+}
+
+/// What every lit game-shader pipeline shares; one per shader and mesh kind.
+struct LitSpec<'a> {
+    layout: &'a wgpu::PipelineLayout,
+    options: &'a ShaderOptions,
+    blend: Option<wgpu::BlendState>,
+    samples: u32,
+}
+
+impl LitSpec<'_> {
+    fn pipeline(
+        &self,
+        pipes: &crate::pipeline_maker::PipelineMaker,
+        module: &wgpu::ShaderModule,
+        entry: &str,
+        buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
+        format: wgpu::TextureFormat,
+        multiview_mask: Option<std::num::NonZeroU32>,
+    ) -> wgpu::RenderPipeline {
+        pipes.render(&wgpu::RenderPipelineDescriptor {
+            label: Some("game shader"),
+            layout: Some(self.layout),
+            vertex: wgpu::VertexState {
+                module,
+                entry_point: Some(entry),
+                compilation_options: Default::default(),
+                buffers,
+            },
+            primitive: wgpu::PrimitiveState {
+                cull_mode: cull_mode(self.options),
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH_FORMAT,
+                depth_write_enabled: Some(self.options.blend == ShaderBlend::Opaque),
+                depth_compare: Some(wgpu::CompareFunction::LessEqual),
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: wgpu::MultisampleState {
+                count: self.samples,
+                mask: !0,
+                alpha_to_coverage_enabled: false,
+            },
+            fragment: Some(wgpu::FragmentState {
+                module,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: self.blend,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask,
+            cache: None,
+        })
+    }
 }
 
 /// What a draw with a game shader needs: the shader and its material's group 3.
@@ -438,77 +632,27 @@ impl Renderer {
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("game shader"),
-            source: wgpu::ShaderSource::Wgsl(wgsl.into()),
+            source: wgpu::ShaderSource::Wgsl(wgsl.as_str().into()),
         });
-        let buffers = [
-            Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<MeshVertex>() as u64,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &MESH_ATTRS,
-            }),
-            Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<InstanceData>() as u64,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &INSTANCE_ATTRS,
-            }),
+        let buffers = rigid_buffers();
+        let blend = blend_state(options.blend);
+        let spec = LitSpec {
+            layout: &game.lit_layout,
+            options: &options,
+            blend,
+            samples: self.sample_count,
+        };
+        let lit = [
+            spec.pipeline(pipes, &module, "vs_hooked", &buffers, self.color_format, None),
+            spec.pipeline(
+                pipes,
+                &module,
+                "vs_hooked",
+                &buffers,
+                crate::post::HDR_FORMAT,
+                None,
+            ),
         ];
-        let blend = match options.blend {
-            ShaderBlend::Opaque => None,
-            ShaderBlend::Alpha => Some(wgpu::BlendState::ALPHA_BLENDING),
-            ShaderBlend::Additive => Some(wgpu::BlendState {
-                color: wgpu::BlendComponent {
-                    src_factor: wgpu::BlendFactor::SrcAlpha,
-                    dst_factor: wgpu::BlendFactor::One,
-                    operation: wgpu::BlendOperation::Add,
-                },
-                alpha: wgpu::BlendComponent {
-                    src_factor: wgpu::BlendFactor::Zero,
-                    dst_factor: wgpu::BlendFactor::One,
-                    operation: wgpu::BlendOperation::Add,
-                },
-            }),
-        };
-        let lit_for = |format: wgpu::TextureFormat| {
-            pipes.render(&wgpu::RenderPipelineDescriptor {
-                label: Some("game shader"),
-                layout: Some(&game.lit_layout),
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some("vs_hooked"),
-                    compilation_options: Default::default(),
-                    buffers: &buffers,
-                },
-                primitive: wgpu::PrimitiveState {
-                    cull_mode: cull_mode(&options),
-                    ..Default::default()
-                },
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: DEPTH_FORMAT,
-                    depth_write_enabled: Some(options.blend == ShaderBlend::Opaque),
-                    depth_compare: Some(wgpu::CompareFunction::LessEqual),
-                    stencil: wgpu::StencilState::default(),
-                    bias: wgpu::DepthBiasState::default(),
-                }),
-                multisample: wgpu::MultisampleState {
-                    count: self.sample_count,
-                    mask: !0,
-                    alpha_to_coverage_enabled: false,
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some("fs_main"),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
-        };
-        let lit = [lit_for(self.color_format), lit_for(crate::post::HDR_FORMAT)];
         let shadow = (options.has_vertex && options.casts_shadows()).then(|| {
             pipes.render(&wgpu::RenderPipelineDescriptor {
                 label: Some("game shader depth"),
@@ -532,12 +676,31 @@ impl Renderer {
                 "{err} (the game source starts at line {line} of the composed shader)"
             ));
         }
-        let skinned = self.build_skinned_game_shader(&options, source, blend);
+        let skinned_wgsl = crate::skinning::skinned_game_source(&wgsl);
+        let skinned = self.build_skinned_game_shader(&options, &skinned_wgsl, blend);
+        // Only devices that can draw both eyes in one pass keep what the stereo form needs
+        // (decision 0710); the stereo pipelines are made the first time a stereo frame asks.
+        let stereo = self.shared.multiview.then(|| StereoRecipe {
+            device: device.clone(),
+            pipes: pipes.clone(),
+            rigid: (game.lit_layout.clone(), super::multiview::source(&wgsl)),
+            skinned: skinned.is_some().then(|| {
+                (
+                    game.skinned_lit_layout.clone(),
+                    super::multiview::source(&skinned_wgsl),
+                )
+            }),
+            blend,
+            samples: self.sample_count,
+            format: self.color_format,
+            made: Default::default(),
+        });
         Ok(GameShaderGpu {
             options,
             lit,
             shadow,
             skinned,
+            stereo,
         })
     }
 
@@ -546,75 +709,28 @@ impl Renderer {
     fn build_skinned_game_shader(
         &self,
         options: &ShaderOptions,
-        source: &str,
+        skinned_wgsl: &str,
         blend: Option<wgpu::BlendState>,
     ) -> Option<[wgpu::RenderPipeline; 2]> {
-        let (composed, _) = compose(source, options).ok()?;
         let game = self.game.as_ref()?;
         let (device, pipes) = (&self.shared.device, &self.shared.pipes);
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("skinned game shader"),
-            source: wgpu::ShaderSource::Wgsl(crate::skinning::skinned_game_source(&composed).into()),
+            source: wgpu::ShaderSource::Wgsl(skinned_wgsl.into()),
         });
-        let buffers = [
-            Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<MeshVertex>() as u64,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &MESH_ATTRS,
-            }),
-            Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<crate::skinning::SkinnedInstance>() as u64,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &crate::skinning::INSTANCE_ATTRS,
-            }),
-            Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<crate::skinning::SkinVertex>() as u64,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &crate::skinning::SKIN_ATTRS,
-            }),
-        ];
-        let lit_for = |format: wgpu::TextureFormat| {
-            pipes.render(&wgpu::RenderPipelineDescriptor {
-                label: Some("skinned game shader"),
-                layout: Some(&game.skinned_lit_layout),
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some("vs_skinned_hooked"),
-                    compilation_options: Default::default(),
-                    buffers: &buffers,
-                },
-                primitive: wgpu::PrimitiveState {
-                    cull_mode: cull_mode(options),
-                    ..Default::default()
-                },
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: DEPTH_FORMAT,
-                    depth_write_enabled: Some(options.blend == ShaderBlend::Opaque),
-                    depth_compare: Some(wgpu::CompareFunction::LessEqual),
-                    stencil: wgpu::StencilState::default(),
-                    bias: wgpu::DepthBiasState::default(),
-                }),
-                multisample: wgpu::MultisampleState {
-                    count: self.sample_count,
-                    mask: !0,
-                    alpha_to_coverage_enabled: false,
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some("fs_main"),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
+        let buffers = skinned_buffers();
+        let spec = LitSpec {
+            layout: &game.skinned_lit_layout,
+            options,
+            blend,
+            samples: self.sample_count,
         };
-        let lit = [lit_for(self.color_format), lit_for(crate::post::HDR_FORMAT)];
+        let entry = "vs_skinned_hooked";
+        let lit = [
+            spec.pipeline(pipes, &module, entry, &buffers, self.color_format, None),
+            spec.pipeline(pipes, &module, entry, &buffers, crate::post::HDR_FORMAT, None),
+        ];
         match pollster::block_on(scope.pop()) {
             Some(_) => None,
             None => Some(lit),
@@ -699,7 +815,7 @@ fn tex(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
 }
 
 /// The faces a game shader's draws drop: none when double sided, the front ones under
-/// `// @cull front` (decision 0710), else the back ones.
+/// `// @cull front` (decision 0711), else the back ones.
 fn cull_mode(options: &ShaderOptions) -> Option<wgpu::Face> {
     if options.double_sided {
         None
