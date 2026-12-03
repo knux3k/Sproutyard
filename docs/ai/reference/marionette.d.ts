@@ -370,7 +370,7 @@ type AudioMix = {
     name: string;
     /** Parent bus name (empty or `master` for the root's children). */
     parent: string;
-    /** Pause and resume this bus with the game's pause (CORE-1; no effect until it exists). */
+    /** Pause and resume this bus, and the buses under it, with the game's pause (`TimeControl.paused`, decision 0505): sounds on it hold and carry on afterwards. */
     pause_with_game: boolean;
     /** Level sent to this bus's own reverb, 0..1. A send exists only when it is above 0 the first time the player sees the bus. */
     reverb_send: number;
