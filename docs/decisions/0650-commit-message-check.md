@@ -35,3 +35,8 @@ pushed branch; bring the work to a new branch as one clean commit and close the 
 Messages already on main stay: removing them rewrites history, which only the owner decides.
 Cost: a full clone in the job instead of a depth-one one (a few seconds for this history)
 and one test that runs `git log` once; the hook compiles the test crate once per clone.
+
+## Update, 2026-12-03
+
+The messages from before the cutoff were cleaned by the one history clean-up (decision 0702),
+so "Messages already on main stay" no longer describes them. The cutoff itself stays.

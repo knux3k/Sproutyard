@@ -599,9 +599,9 @@
     },
     {
       "pattern": "UGameplayStatics.SetGlobalTimeDilation",
-      "marionette": "",
-      "status": "gap",
-      "note": "No time scale yet: CORE-1."
+      "marionette": "engine.setResource",
+      "status": "script",
+      "note": "`TimeControl.scale` (0.05 to 8) sets ticks per real second; `paused` stops play while `WhilePaused` scripts run; `dt` never changes."
     },
     {
       "pattern": "GetTimerManager.SetTimer",

@@ -1297,6 +1297,20 @@ type ScriptTimers = {
   data: string;
 };
 
+/** Makes this entity's `UiButton` ask for `key` = `value` when its action is pressed. */
+type SettingButton = {
+  key: string;
+  value: string;
+};
+
+/** A game asks the host to change one setting for the local player (decision 0611). The host applies it, writes the player's file and answers with [`ANSWER_ACTION`]; the input stage then empties `key`. Headless runs without a host never answer. */
+type SettingsRequest = {
+  /** The key (`quality`, `volume.music`, `game.fov`); empty means no request. */
+  key: string;
+  /** The new value as text: `low`, `0.5`, `true`. */
+  value: string;
+};
+
 /** Draws the entity's `Model` with a game shader. `Material` (if present) still sets the base color, metallic and roughness the shader starts from. */
 type ShaderMaterial = {
   /** Up to 16 numbers, read in the shader as `game.params[i / 4][i % 4]`; missing ones are zero. */
@@ -1510,6 +1524,13 @@ type TileMap = {
   tileset: string;
 };
 
+/** Pause, slow motion and fast forward for the whole game (decision 0340). Opt-in: add it to the scene (`{"paused": false, "scale": 1.0, "paused_ticks": 0}`), then scripts pause with `engine.setResource("TimeControl", {...engine.resource("TimeControl"), paused: true})`. - `paused`: logic, physics and effects stop from the next tick; only scripts on [`WhilePaused`] entities (a pause menu) run. - `scale`: ticks per real second relative to normal (0.5 is half speed), 0.05 to 8. Changes how often the window loop steps, never `dt`. - `paused_ticks`: written by the engine (one per paused tick). Game time is `tick - paused_ticks`; keep it as read when writing the resource. */
+type TimeControl = {
+  paused: boolean;
+  paused_ticks: number;
+  scale: number;
+};
+
 /** Turns on filmic tone mapping: lit colors are multiplied by `exposure`, then mapped so bright light rolls off smoothly instead of clipping at white. Without it, colors clamp at 1.0. */
 type ToneMapping = {
   exposure: number;
@@ -1665,6 +1686,9 @@ type Velocity = {
   y: number;
   z: number;
 };
+
+/** Put on an entity whose script keeps running while the game is paused (a pause menu). Its `engine.tick` and timers count every tick (the tick counter), not game time. Animation and particles on it stay frozen with the rest of the game. */
+type WhilePaused = Record<string, never>;
 
 /** What a game asks of the window it runs in (decision 0174). The window reads it after every frame's ticks; without it the window's own options decide. Headless runs ignore it, so it never changes what a tick computes. */
 type WindowControl = {
@@ -1862,6 +1886,7 @@ interface Components {
   ScriptInit: ScriptInit;
   ScriptState: ScriptState;
   ScriptTimers: ScriptTimers;
+  SettingButton: SettingButton;
   ShaderMaterial: ShaderMaterial;
   SoundBus: SoundBus;
   SoundCues: SoundCues;
@@ -1885,6 +1910,7 @@ interface Components {
   UiText: UiText;
   UiTextStyle: UiTextStyle;
   Velocity: Velocity;
+  WhilePaused: WhilePaused;
   XrCharacter: XrCharacter;
   XrCharacterState: XrCharacterState;
   XrHand: XrHand;
@@ -1918,11 +1944,13 @@ interface Resources {
   SceneChange: SceneChange;
   ScreenUiCutoff: ScreenUiCutoff;
   ScreenUiScale: ScreenUiScale;
+  SettingsRequest: SettingsRequest;
   ShadowCascades: ShadowCascades;
   Shadows: Shadows;
   SkyLight: SkyLight;
   SpawnIds: SpawnIds;
   TextureCompression: TextureCompression;
+  TimeControl: TimeControl;
   ToneMapping: ToneMapping;
   UiFontDefault: UiFontDefault;
   WindowControl: WindowControl;

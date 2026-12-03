@@ -164,7 +164,9 @@ impl App<'_> {
                 .world
                 .get_resource::<FixedStep>()
                 .map_or(DEFAULT_DT, |s| s.dt) as f64;
-            self.accumulator = (self.accumulator + dt_real).min(dt * 8.0);
+            // Real time times `TimeControl.scale` (decision 0340), as in the game window.
+            self.accumulator =
+                marionette_core::time::accumulate(self.accumulator, dt_real, dt, &self.editor.sim.world);
             let before = self.editor.entities().len();
             while self.accumulator >= dt {
                 self.editor.sim.step();

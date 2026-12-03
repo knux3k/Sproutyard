@@ -8,7 +8,7 @@ Date: 2026-11-14. Status: accepted. Focuses 1 (modularity) and 3 (performance), 
 The owner set rules for engine code: no `unsafe` without their review (C FFI only), no
 `unwrap`/`expect` outside tests, no lazy `.clone()`, flat concrete types before generics and
 `Box<dyn>`, data structures only as complex as needed, clippy-clean. A survey of main at
-`cbbdfbe` found about 100 `unsafe` sites in 13 files and no crate forbidding it; 177
+`94e053c` found about 100 `unsafe` sites in 13 files and no crate forbidding it; 177
 `expect`, 16 `unwrap` and 3 `panic!` in non-test code; 66 reference-count clones written as
 `.clone()`; 41 `Box<dyn>` (13 in the module and operation registry).
 

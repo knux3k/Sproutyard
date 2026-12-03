@@ -99,7 +99,7 @@ tick; the rest is physics and other stages (decision 0363). Error positions and 
 
 ## Realistic scene against Unity (decision 0284)
 
-First run, 2026-11-14, main at `223fbc6`, 8-core desktop CPU, RTX 2080, `--profile dist`; Unity
+First run, 2026-11-14, main at `afb832a`, 8-core desktop CPU, RTX 2080, `--profile dist`; Unity
 6000.3.4f1, URP 17.3.0, an empty project built by `tools/unity-bench` (no script changes
 needed). 1920x1080, 4x MSAA, 1,000 timed frames after warm-up. Marionette on Vulkan, offscreen;
 Unity on Direct3D 12, a window, vertical sync off.
@@ -124,7 +124,7 @@ Unity on Direct3D 12, a window, vertical sync off.
 
 ### After the optimization pass (decisions 0102-0109, 0300)
 
-2026-11-15, main at `bd5e0fd`, same PC, scene and settings (driver 595.97). Marionette 1,000
+2026-11-15, main at `81e9ba2`, same PC, scene and settings (driver 595.97). Marionette 1,000
 frames after 30 warm-up; Unity players unchanged, rerun the same way.
 
 | | Frame p50 / p99 ms | Where the time goes (p50 ms) |
@@ -144,7 +144,7 @@ frames after 30 warm-up; Unity players unchanged, rerun the same way.
 
 ### Windowed, after 0301-0303
 
-2026-11-15, main at `dafb741`, same PC; both present to a 1920x1080 window, vsync off
+2026-11-15, main at `ed594cd`, same PC; both present to a 1920x1080 window, vsync off
 (`run --present immediate --frame-latency 2 --frame-stats`), MSAA 4, three runs each.
 
 | | Frame p50 / p99 ms |

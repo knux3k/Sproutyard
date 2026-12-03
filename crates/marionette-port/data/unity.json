@@ -673,9 +673,9 @@
     },
     {
       "pattern": "Time.timeScale",
-      "marionette": "",
-      "status": "gap",
-      "note": "No time scale yet: CORE-1. Until then keep a `paused` flag in self.state."
+      "marionette": "engine.setResource",
+      "status": "script",
+      "note": "`TimeControl` resource: `paused` for timeScale 0 (scripts on `WhilePaused` entities keep running), `scale` 0.05 to 8 for slow motion; `dt` never changes."
     },
     {
       "pattern": "Time.realtimeSinceStartup",

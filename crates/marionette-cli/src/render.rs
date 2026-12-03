@@ -211,8 +211,10 @@ struct Live {
     player: Option<engine::SoundPlayer>,
     /// The player's bindings and rebind captures (decision 0510).
     bindings: marionette_input::host::HostBindings,
-    /// `--ui-scale` (decision 0522), put back after a scene change drops it.
-    ui_scale: Option<marionette_core::ui::UiPlayerScale>,
+    /// The player's settings (decision 0611): quality, UI scale, labels, volumes, requests.
+    settings: marionette_settings::HostSettings,
+    /// The settings generation whose volumes the sound player has.
+    volumes_at: Option<u64>,
     problems: Vec<String>,
     /// When the player last followed the world (real time, for Doppler velocities).
     last_audio: Option<std::time::Instant>,
@@ -370,15 +372,9 @@ impl WindowHooks for Live {
         }
     }
     fn after_ticks(&mut self, sim: &mut Sim) {
-        if let Some(scale) = self.ui_scale
-            && !sim
-                .world
-                .contains_resource::<marionette_core::ui::UiPlayerScale>()
-        {
-            sim.world.insert_resource(scale);
-        }
         let tick = sim.tick();
-        let answers = self.bindings.poll(&mut sim.world, tick);
+        let mut answers = self.bindings.poll(&mut sim.world, tick);
+        answers.extend(self.settings.poll(&mut sim.world, tick));
         if !answers.is_empty() {
             let r = marionette_input::feed(&mut sim.world, &answers);
             self.note(r);
@@ -392,6 +388,12 @@ impl WindowHooks for Live {
             }
         }
         if let Some(p) = self.player.as_mut() {
+            if self.volumes_at != Some(self.settings.generation) {
+                self.volumes_at = Some(self.settings.generation);
+                for (bus, volume) in self.settings.volumes() {
+                    p.set_bus_volume(&bus, volume);
+                }
+            }
             let now = std::time::Instant::now();
             let dt = self.last_audio.map_or(0.0, |t| (now - t).as_secs_f32());
             self.last_audio = Some(now);
@@ -470,7 +472,19 @@ pub struct WindowedRun<'a> {
     pub crash: Option<crate::packaged::Crash>,
     /// The player's bindings file (decision 0510); `None` keeps rebinds for this run only.
     pub bindings: Option<&'a str>,
+    /// The player's settings file (decision 0611); `None` uses the defaults and keeps changes
+    /// for this run only.
+    pub settings: Option<&'a str>,
     pub window: WindowFlags,
+}
+
+/// The folder of the game a scene belongs to: the nearest folder above it with a
+/// `marionette.json` (its `"settings"` declares the game's own keys), else the scene's folder.
+fn project_of(scene: &str) -> PathBuf {
+    let dir = scene_dir(scene);
+    dir.ancestors()
+        .find(|d| d.join("marionette.json").is_file())
+        .map_or(dir.clone(), Path::to_path_buf)
 }
 
 pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
@@ -488,33 +502,50 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
         saves,
         crash,
         bindings,
+        settings,
         window: flags,
     } = run;
-    let present = Present::parse(&flags.present).ok_or_else(|| {
+    let mut settings_host =
+        marionette_settings::HostSettings::for_project(settings.map(PathBuf::from), &project_of(path));
+    // `--ui-scale` wins over the file for this run (kept in its range, not written).
+    if let Some(scale) = flags.ui_scale {
+        let scale = scale.clamp(
+            marionette_core::ui::UiPlayerScale::MIN,
+            marionette_core::ui::UiPlayerScale::MAX,
+        );
+        let _ = settings_host.settings.set("ui_scale", &json!(scale));
+    }
+    // With a settings file, the window opens as the player left it (decision 0611);
+    // `--fullscreen` still forces full screen.
+    let choice = settings.map(|_| settings_host.window());
+    let present_name = choice
+        .as_ref()
+        .map_or(flags.present.as_str(), |c| c.present.as_str());
+    let present = Present::parse(present_name).ok_or_else(|| {
         Errors::from(Diagnostic::error(
             "cli.bad_present",
-            format!(
-                "--present must be vsync, mailbox or immediate, not {}",
-                flags.present
-            ),
+            format!("--present must be vsync, mailbox or immediate, not {present_name}"),
         ))
     })?;
-    let (width, height) = parse_size(size)?;
+    let (width, height) = match choice.as_ref().and_then(|c| c.size) {
+        Some(s) => s,
+        None => parse_size(size)?,
+    };
     let mut sim = load(o_engine, path, seed)?;
     if let Some(f) = input {
         engine::feed_file(&mut sim, Path::new(f), f)?;
     }
     let mut host = marionette_input::host::HostBindings::new(bindings.map(std::path::PathBuf::from));
     host.attach(&mut sim.world);
+    settings_host.attach(&mut sim.world);
     let mut live = Live {
         bindings: host,
+        settings: settings_host,
+        volumes_at: None,
         watch: flags
             .watch
             .then(|| marionette_agent::assets_reload::LiveWatch::new(Path::new(path))),
         player: None,
-        ui_scale: flags
-            .ui_scale
-            .map(|scale| marionette_core::ui::UiPlayerScale { scale }),
         problems: Vec::new(),
         last_audio: None,
         #[cfg(feature = "gamepad")]
@@ -557,6 +588,11 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     opts.frame_latency = flags.frame_latency;
     opts.fps_cap = flags.fps_cap;
     opts.fullscreen = flags.fullscreen;
+    if let Some(c) = &choice {
+        opts.fps_cap = c.fps_cap.or(flags.fps_cap);
+        opts.fullscreen |= c.fullscreen;
+        opts.sample_count = c.msaa;
+    }
     opts.escape_exits = !flags.keep_escape;
     opts.grab_cursor = flags.grab_cursor;
     opts.run_in_background = flags.run_in_background;
@@ -602,7 +638,11 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
         out["last_rebind"] =
             json!({ "action": r.action, "answer": r.answer, "input": r.input, "other": r.other });
     }
+    if let Some(c) = &live.settings.last {
+        out["last_setting"] = json!({ "key": c.key, "value": c.value, "answer": c.answer });
+    }
     live.problems.append(&mut live.bindings.problems);
+    live.problems.append(&mut live.settings.problems);
     out["problems"] = json!(live.problems);
     Ok(out)
 }

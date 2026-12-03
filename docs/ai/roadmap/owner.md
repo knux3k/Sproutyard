@@ -79,6 +79,8 @@ so the owner is asked rarely and for a short, exact thing.
 
 ### OWN-9 Publishing, accounts and money
 - Tagging and publishing releases and crates (DOC-5 lists the commands).
+- After the history clean-up of 2026-12-03 (DOC-7): ask the host to remove the old
+  commits, which old pull request refs keep reachable, and say when that is done.
 - Store accounts, uploads and signing certificates (SHP-4).
 - Paid CI minutes for macOS runners (PLT-1) and developer accounts for phones (PLT-3).
 - Any new paid provider. Generation spending follows the caps the owner already set.

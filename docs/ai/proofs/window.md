@@ -38,7 +38,7 @@ Commit before the warm-up and minimize fixes (start-up frames still counted). 10
 - Not covered: gamepads (none connected), high-refresh displays, the editor and quick
   save/load keys (not on `main` yet).
 
-## Second run: same machine, engine `1ea3ca4`
+## Second run: same machine, engine `ecbac59`
 
 Warm-up frames now left out (`warmup_ms` 430 to 730 ms for vsync runs, about 30 ms for the
 others). All six windows exited with code 0.
@@ -61,7 +61,7 @@ others). All six windows exited with code 0.
   16.5 ms fullscreen vsync), but not the first two windows (vsync, queue depth 1) in either of
   two tries. The script's `foreground` flag did not match delivery, so it now also records
   `recorded_events`. CPU while minimized read 62 and 172 ms per 2 s on two tries.
-- Minimized-CPU trace at `a72d4c4` (per-thread CPU over 10 s, starting 2 s after minimizing,
+- Minimized-CPU trace at `2cc7e9f` (per-thread CPU over 10 s, starting 2 s after minimizing,
   three runs each of the standard build and a build without `gamepad`): runs 2 and 3 of each
   build used 0 ms, with no thread above 1 ms; the first 2 s straight after minimizing also used
   0 ms. The loop sleeps when minimized; gamepad polling costs nothing there. The first run of each

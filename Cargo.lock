@@ -2388,6 +2388,7 @@ dependencies = [
  "marionette-render",
  "marionette-save",
  "marionette-script",
+ "marionette-settings",
  "marionette-starter",
  "marionette-synth",
  "marionette-tilemap",
@@ -2460,6 +2461,7 @@ dependencies = [
  "marionette-package",
  "marionette-render",
  "marionette-save",
+ "marionette-settings",
  "marionette-xr",
  "serde",
  "serde_json",
@@ -2781,6 +2783,18 @@ dependencies = [
  "oxc",
  "rquickjs",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "marionette-settings"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "marionette-core",
+ "marionette-host",
+ "marionette-input",
  "serde_json",
 ]
 
