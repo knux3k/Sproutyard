@@ -163,3 +163,4 @@ Numbers (decision 0330):
 | 0331 | First plan refresh, after Wave 0: a package's record stays under its package (nothing is copied into the shared files), pending parts are claimed as `ID: <part>`, seven packages added from what the finished ones found, queue page rewritten | accepted |
 | 0705 | Command line parsed on a 16 MB thread (clap's debug frame is near 900 KB, Windows main stack 1 MB); `stack_budget` test runs the binary under a 1 MB stack | accepted |
 | 0706 | Game shaders get per-frame values (`GameShaderFrame`, 16 vec4s, group 3 binding 9, both stages) and named light functions (`main_light_direction`, `main_light_color`, `main_light_shadow`, `sky_light`, `local_light_diffuse`) so a custom lighting model never reads `LightsU` | accepted |
+| 0707 | The headset report counts frames the runtime showed late (its predicted display time skipped a period) and `--frame-list` lists each frame's interval, drawing time and display periods (bounded) | accepted |

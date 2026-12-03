@@ -25,6 +25,8 @@ const FLAG_RT_SHADOWS: u32 = 64;
 const FLAG_RT_REFLECT: u32 = 128;
 /// Reflection probes (decision 0092).
 const FLAG_PROBES: u32 = 256;
+/// Point and spot lights come from the clustered lists (decision 0380), not the arrays.
+pub(super) const FLAG_CLUSTERS: u32 = 512;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -57,6 +59,10 @@ pub(crate) struct LightsUniform {
     /// Reflection probes: center (w = 1 when captured) and box half size.
     pub probe_pos: [[f32; 4]; crate::extract::MAX_PROBES],
     pub probe_ext: [[f32; 4]; crate::extract::MAX_PROBES],
+    /// Shadow strength of the 16 uniform-path lights, four per vector (decision 0381).
+    pub local_fade: [[f32; 4]; MAX_LOCAL_LIGHTS / 4],
+    /// Clustered path (decision 0380): lights in the light buffer.
+    pub clusters: [u32; 4],
 }
 
 /// The environment texture (prefiltered mips) and its irradiance.
@@ -74,6 +80,8 @@ pub(super) struct Lighting {
     /// Stand-in environment texture (1x1 black).
     pub no_environment: wgpu::TextureView,
     pub env_sampler: wgpu::Sampler,
+    /// The clustered light lists' storage buffers (decision 0380).
+    pub lists: super::light_lists::LightBuffers,
 }
 
 impl Lighting {
@@ -96,16 +104,19 @@ impl Lighting {
                 px: vec![Vec3::ZERO],
             }],
         );
+        let lists = super::light_lists::LightBuffers::new(&shared.device);
         let group = lights_bind_group(
             shared,
             [&shadows.sun.array, &shadows.local.array, &no_environment, probes],
             [&shadows.sampler, &env_sampler],
+            &lists,
         );
         Self {
             group,
             environment: None,
             no_environment,
             env_sampler,
+            lists,
         }
     }
 
@@ -133,6 +144,7 @@ pub(super) fn prepare(frame: &FrameData) -> LightsUniform {
         lu.local_dir[i] = l.direction.extend(l.cos_inner).to_array();
     }
     lu.count[1] = frame.local_lights.len().min(MAX_LOCAL_LIGHTS) as u32;
+    lu.local_fade = [[1.0; 4]; MAX_LOCAL_LIGHTS / 4];
     if let Some((sky, ground)) = frame.sky {
         lu.count[2] |= FLAG_SKY;
         lu.ambient = sky.extend(0.0).to_array();
@@ -246,6 +258,7 @@ impl Renderer {
                 &self.probes.view,
             ],
             [&self.shadows.sampler, &self.lighting.env_sampler],
+            &self.lighting.lists,
         );
     }
 }
@@ -289,15 +302,32 @@ pub(crate) fn lights_layout_entries() -> Vec<wgpu::BindGroupLayoutEntry> {
             },
             count: None,
         },
+        storage_entry(11),
+        storage_entry(12),
     ]
 }
 
+/// A read-only storage buffer of the fragment stage (the light lists, decision 0380).
+fn storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Storage { read_only: true },
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
+        count: None,
+    }
+}
+
 /// Lights group: uniform, sun shadow map, comparison sampler, local shadow maps,
-/// environment texture and its sampler.
+/// environment texture and its sampler, probe pictures, light lists.
 fn lights_bind_group(
     shared: &Shared,
     [shadow, local, env, probes]: [&wgpu::TextureView; 4],
     [compare, env_sampler]: [&wgpu::Sampler; 2],
+    lists: &super::light_lists::LightBuffers,
 ) -> wgpu::BindGroup {
     let view = |binding, view| wgpu::BindGroupEntry {
         binding,
@@ -321,6 +351,14 @@ fn lights_bind_group(
             view(4, env),
             sampler(5, env_sampler),
             view(10, probes),
+            wgpu::BindGroupEntry {
+                binding: 11,
+                resource: lists.lights.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 12,
+                resource: lists.words.as_entire_binding(),
+            },
         ],
     })
 }

@@ -33,6 +33,7 @@ default = [
     "script",
     "starter",
     "tilemap",
+    "ui3d",
     "xr",
 ]
 # Physics, sound and the synth, skeletal animation (decision 0290).
@@ -54,7 +55,7 @@ xr = ["marionette-agent/xr", "dep:marionette-openxr"]
 gamepad = ["dep:marionette-gamepad"]
 netplay = ["marionette-agent/netplay"]
 starter = ["marionette-agent/starter"]
-# World-space UI (off by default; decision 0200).
+# Widget panels on the screen and in the world (default since decision 0524).
 ui3d = ["marionette-agent/ui3d"]
 # Scene editor window (`marionette edit`) and the `editor_view` operation (decision 0130).
 editor = ["marionette-agent/editor", "dep:marionette-editor"]

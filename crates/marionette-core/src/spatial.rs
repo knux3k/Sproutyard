@@ -200,7 +200,8 @@ pub struct AmbientLight {
 
 /// A light at the entity's position shining in every direction (a lamp, a torch, a glowing
 /// crystal). Brightness falls off with the square of the distance and reaches zero at
-/// `range`. The renderer uses the first 16 point and spot lights by entity id.
+/// `range`. Any number of point and spot lights may be lit: each pixel adds only the lights
+/// that reach it (decision 0380). Keep `range` as small as looks right; it sets the cost.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct PointLight {
     pub color: Color,
@@ -212,7 +213,7 @@ pub struct PointLight {
 
 /// A cone of light from the entity's position along `direction` (a flashlight, a street
 /// lamp). Full brightness inside `inner_angle_degrees` from the axis, fading to zero at
-/// `outer_angle_degrees`. Shares the 16-light limit with `PointLight`.
+/// `outer_angle_degrees`. Costs like a `PointLight` whose range covers only the cone.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct SpotLight {
     pub direction: Vec3,

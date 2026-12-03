@@ -3,10 +3,10 @@ name: marionette-world-ui
 description: Put panels, buttons, sliders, lists and text in the 3D world (VR menus, wrist panels) with `UiPanel` and `UiContent`, driven by pointers or touch. Use when UI must live in the scene, not on the screen.
 ---
 
-# World-space UI
+# Widget panels (world and screen)
 
-Opt-in: add the cargo feature `ui3d` (or `Engine::builder().module(marionette_ui3d::Ui3dModule)`).
-Games that do not use it carry none of it. The 2D screen UI (`UiNode`) stays for HUDs.
+In the default build (feature `ui3d`; a lean game leaves it out). Plain `UiNode` rects and
+text stay for HUDs.
 
 ## A panel is one entity
 
@@ -20,6 +20,15 @@ Place it with `Transform` (centre, front faces local +Z). `face`: Fixed, Yaw (up
 turns toward the viewer) or `Camera`. `UiAnchor` follows another entity by SceneRef
 (`relative` to its axes, `smoothing` seconds of lag), e.g. a panel on a wrist or in front of
 the head.
+
+## The same panel on the screen
+
+Add a `UiNode` to a panel entity (no `Transform` needed): it is drawn on the screen with the
+same layout, widgets and values, scaled to fit the node whole and centred (decision 0524).
+`UiClip`, `UiRotate`, `layer` and the UI scales work as for any node. Mouse presses, drags
+and the wheel arrive as the recorded `ui.screen.*` actions, so they replay (0525). Agents
+press it with `ui3d_point` `screen: {node, at: [x, y] panel meters, pressed}`.
+The engine repository has an example scene, `ui-panels`.
 
 ## A screen menu in the world: `UiCanvas`
 
@@ -57,7 +66,8 @@ a script or an operation works the same.
 - `ui3d_point` sets pointers, steps, and returns the events: press in one call, release in
   the next to click.
 - `marionette screenshot` shows the panel; `overflow: true` in `ui3d_panels` means content
-  below the panel edge is not drawn: make the panel taller or use a List.
+  below the panel edge is not drawn: make the panel taller or use a List. `on_screen` says
+  which panels have a `UiNode`.
 
 ## Traps
 

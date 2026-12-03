@@ -18,6 +18,8 @@ use std::path::Path;
 pub(super) enum UiBatch<'a> {
     Image(&'a str, std::ops::Range<u32>),
     Text(std::ops::Range<u32>),
+    /// A module's distance-field drawing (decision 0524) from the screen quad pass.
+    Quads(&'a str, std::ops::Range<u32>),
 }
 
 pub(super) struct ScreenUi {
@@ -25,6 +27,8 @@ pub(super) struct ScreenUi {
     output_pipeline: wgpu::RenderPipeline,
     /// Screen text in real fonts (decision 0521).
     text: crate::ui_text::UiTextPass,
+    /// Widget panels on the screen (decision 0524).
+    quads: crate::screen_quads::ScreenQuadPass,
     vertices: Option<wgpu::Buffer>,
     indices: Option<wgpu::Buffer>,
 }
@@ -45,6 +49,14 @@ impl ScreenUi {
         // UI in the output pass of render scale and foveation: single-sampled, no depth
         // (decision 0081). UI quads are pixel-aligned, so multisampling adds nothing there.
         let output_pipeline = shader.pipeline("ui output", None, wgpu::MultisampleState::default());
+        let quads = crate::screen_quads::ScreenQuadPass::new(
+            &shared.device,
+            &shared.view_layout,
+            &shared.sprite_tex_layout,
+            color_format,
+            over.clone(),
+            multisample,
+        );
         let text = crate::ui_text::UiTextPass::new(
             &shared.device,
             &shared.view_layout,
@@ -56,6 +68,7 @@ impl ScreenUi {
             pipeline,
             output_pipeline,
             text,
+            quads,
             vertices: None,
             indices: None,
         }
@@ -78,6 +91,7 @@ pub(super) fn prepare<'a>(
     let mut ui_batches: Vec<Vec<UiBatch>> = Vec::with_capacity(views.len());
     ui.text.scratch_v.clear();
     ui.text.scratch_i.clear();
+    ui.quads.clear();
     for (vi, (_, target)) in views.iter().enumerate() {
         let (sw, sh) = (target.width as f32, target.height as f32);
         // Layout pixels to target pixels (decisions 0322, 0522); 1 without `ScreenUiScale`
@@ -156,6 +170,25 @@ pub(super) fn prepare<'a>(
                     }
                     continue;
                 }
+                crate::extract::UiLook::Quads { units, quads, .. } => {
+                    let (s, ox, oy) = marionette_core::ui_screen::fit(
+                        marionette_core::spatial::Vec2 {
+                            x: units[0],
+                            y: units[1],
+                        },
+                        w,
+                        h,
+                    );
+                    let range = ui.quads.push(&crate::screen_quads::Placed {
+                        quads,
+                        origin: [x + ox, y + oy],
+                        scale: s,
+                        clip,
+                        turn,
+                    });
+                    view_batches.push(UiBatch::Quads(image, range));
+                    continue;
+                }
                 crate::extract::UiLook::Text { text, size, color } => {
                     use assets::font::{CELL_H, CELL_W, cell};
                     let k = size * k / CELL_H as f32;
@@ -220,6 +253,7 @@ pub(super) fn prepare<'a>(
     }
 
     ui.text.upload(&shared.device, &shared.queue);
+    ui.quads.upload(&shared.device, &shared.queue);
     ui_batches
 }
 
@@ -257,6 +291,18 @@ pub(super) fn draw(
                 pass.set_bind_group(1, group, &[]);
                 pass.draw_indexed(range.clone(), 0, 0..1);
                 stats.draw_calls += 1;
+            }
+            UiBatch::Quads(image, range) => {
+                if let Some(group) = r.image_group(image) {
+                    stats.draw_calls += ui.quads.draw(
+                        pass,
+                        (&r.shared.view_group, ui_offset),
+                        group,
+                        range.clone(),
+                        output,
+                    );
+                }
+                bound = false;
             }
             UiBatch::Text(range) => {
                 stats.draw_calls +=

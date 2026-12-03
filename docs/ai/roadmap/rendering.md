@@ -61,7 +61,15 @@ of the list (shown by a small test pass behind a test-only flag).
 
 ## REN-1 Many lights
 
-- Status (REN-1): open
+- Status (REN-1): done 2026-12-03, PR 174, level usable, OWN-1 pending
+- Proof (REN-1): `examples/many-lights.scene.json` (256 colored lamps, 5 shadow lamps over the
+  map budget) has reference `many-lights.png`; tests `many_lights` (each lamp lit in its color,
+  clustered = uniform path pixel for pixel, half render scale, both eyes in one pass); every
+  older reference image byte-identical to main; drift hash unchanged. Software GPU (cloud,
+  4 cores), 1920x1080, `bench` p50: 16 lamps 51.0 ms vs 49.9 ms on main (noise), 64 lamps
+  45 ms, 256 lamps 55 ms; light binning 0.03 to 0.08 ms record time.
+- Unchecked (REN-1): hardware GPU and headset frame times; game shaders' `local_light_diffuse`
+  with more than 16 lamps (shares the tested code, no own test).
 - Tier: Opus. Size: L. Wave: 1.
 - Needs: none. Unlocks: REN-7, night and indoor scenes.
 - Decisions: 0380, 0381, 0382.
