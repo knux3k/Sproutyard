@@ -6,9 +6,10 @@
 //!   ground from downward box casts against colliders; 2D physics: the XY plane, cells
 //!   blocked by colliders). Everything below works the same on it.
 //! - [`NavSurface`] on a world's entity (centre and turn = its `Transform`) builds a
-//!   cube-sphere cell grid ([`grid::Grid`]). At load each cell probes the ground with the
-//!   physics ray cast (when the scene has physics) for its height and slope; a game with its
-//!   own terrain function calls [`bake_with`] instead, and [`rebake`] after it edits terrain.
+//!   cube-sphere cell grid ([`grid::Grid`]). After the first physics step (decision 0489)
+//!   each cell probes the ground with the physics ray cast for its height and slope; a game
+//!   with its own terrain function calls [`bake_with`] instead, and [`rebake`] after it
+//!   edits terrain.
 //! - [`NavObstacle`] blocks the cells around it. Moving, adding or removing one updates only
 //!   the cells it covers, and only agents whose route crosses a changed cell plan again.
 //! - [`NavAgent`] walks to `goal`. Agents with the same goal cell share one search; route
@@ -204,9 +205,11 @@ struct Surface {
     own_rot: [f32; 4],
     /// Cells changed this tick (any change makes agents check their routes).
     dirty: bool,
-    /// Flat 3D areas: cells blocked for being near a step (stamped once into `grid.blocks`).
+    /// Cells blocked for being near a step (flat 3D areas) or near ground the probe found
+    /// unwalkable (round surfaces baked after the physics step), stamped once into
+    /// `grid.blocks`. Empty: the surface has no such ring.
     ledge: Vec<bool>,
-    /// A flat area waiting for its first probe: physics queries only see colliders after
+    /// A surface waiting for its first probe: physics queries only see colliders after
     /// the first physics step, so the probe runs after it (`nav_bake`, Stage::Effects).
     /// Agents on it wait.
     pending: bool,
@@ -390,6 +393,7 @@ impl Module for NavModule {
                 if !surf.ledge.is_empty() {
                     surf.ledge.fill(false);
                     update_ledges(surf, None);
+                    update_walls(surf, None);
                 }
             }
         }
@@ -461,6 +465,9 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
         };
         let ledge = match kind {
             Kind::Flat { two_d: false, .. } => vec![false; grid.cells()],
+            Kind::Round(spec) if spec.probe > 0.0 && world.contains_resource::<PhysicsPlane>() => {
+                vec![false; grid.cells()]
+            }
             _ => Vec::new(),
         };
         let mut s = Surface {
@@ -474,6 +481,11 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
             pending: false,
         };
         match kind {
+            // With physics, the ray casts see colliders only after the first physics step
+            // (decision 0489): baked then, by `nav_bake`, like a flat area.
+            Kind::Round(spec) if spec.probe > 0.0 && world.contains_resource::<PhysicsPlane>() => {
+                s.pending = true;
+            }
             Kind::Round(spec) if spec.probe > 0.0 => {
                 let all: Vec<u32> = (0..s.grid.cells() as u32).collect();
                 probe_cells(world, &mut s, &all);
@@ -639,16 +651,18 @@ fn probe_flat(world: &World, s: &mut Surface, cells: &[u32]) {
     }
 }
 
-/// Probes flat areas built this tick, after the physics step (Stage::Effects): only then do
-/// physics queries see the scene's colliders.
+/// Probes surfaces built this tick (flat areas, and round ones that probe in a physics scene),
+/// after the physics step (Stage::Effects): only then do physics queries see the scene's
+/// colliders.
 fn nav_bake(world: &mut World) {
     let Some(mut nav) = world.remove_resource::<NavWorld>() else {
         return;
     };
     for s in nav.surfaces.values_mut().filter(|s| s.pending) {
         let all: Vec<u32> = (0..s.grid.cells() as u32).collect();
-        probe_flat(world, s, &all);
+        probe_cells(world, s, &all);
         update_ledges(s, None);
+        update_walls(s, None);
         s.pending = false;
     }
     world.insert_resource(nav);
@@ -712,6 +726,57 @@ fn update_ledges(s: &mut Surface, rect: Option<[u32; 4]>) {
     }
 }
 
+/// Round surfaces baked after the physics step (decision 0489): blocks the cells within the
+/// clearance of a cell the probe found unwalkable (a wall, a cliff, water), as flat areas do
+/// next to steps, so agents keep their bodies off walls. One stamp per cell in `grid.blocks`,
+/// remembered in `ledge`. `around`: re-check only near a local direction and radius in metres
+/// (a rebake); `None`: every cell.
+fn update_walls(s: &mut Surface, around: Option<([f32; 3], f32)>) {
+    if s.ledge.is_empty() || s.grid.is_flat() {
+        return;
+    }
+    let clearance = s.clearance();
+    let g = &s.grid;
+    // Mean cell edge in metres (a cube face's quarter circle over n cells).
+    let edge = g.radius * std::f32::consts::FRAC_PI_2 / g.n.max(1) as f32;
+    // The wall may stand anywhere in its cell: measure from the cell's near side, not its
+    // centre (with a clearance under a cell, the next cells are still kept off it).
+    let reach = clearance + 0.5 * edge;
+    let margin = 2.0 * edge;
+    // Cells whose ring may change (`None`: the same as `sources`), and the unwalkable cells
+    // that can reach them.
+    let (check, sources): (Option<Vec<u32>>, Vec<u32>) = match around {
+        None => (None, (0..g.cells() as u32).collect()),
+        Some((d, r)) => (
+            Some(g.cells_within(d, r + reach + margin)),
+            g.cells_within(d, r + 2.0 * (reach + margin)),
+        ),
+    };
+    let check = check.as_deref().unwrap_or(&sources);
+    // One flag per cell of the grid: a bake or rebake is rare, and this keeps it a plain array.
+    let mut near = vec![false; g.cells()];
+    for &b in sources.iter().filter(|&&b| g.base[b as usize] == 0) {
+        for o in g.cells_within(g.centre[b as usize], reach) {
+            near[o as usize] = true;
+        }
+    }
+    let changes: Vec<(u32, bool)> = check
+        .iter()
+        .map(|&c| (c, near[c as usize] && g.base[c as usize] != 0))
+        .filter(|&(c, want)| want != s.ledge[c as usize])
+        .collect();
+    for (c, want) in changes {
+        let b = &mut s.grid.blocks[c as usize];
+        *b = if want {
+            b.saturating_add(1)
+        } else {
+            b.saturating_sub(1)
+        };
+        s.ledge[c as usize] = want;
+        s.dirty = true;
+    }
+}
+
 /// Probes the ground again around a world point (after terrain or colliders changed):
 /// cells within `radius` metres on a round surface; on a flat area every cell of the tiles
 /// (16 × 16 cells) within `radius` plus the clearance, and the step-clearance ring round them.
@@ -728,8 +793,10 @@ pub fn rebake(world: &mut World, surface: u64, centre: [f32; 3], radius: f32) ->
             Ok(())
         }
         Some(s) => {
-            let cells = s.grid.cells_within(s.to_local(centre), radius);
+            let local = s.to_local(centre);
+            let cells = s.grid.cells_within(local, radius);
             probe_cells(world, s, &cells);
+            update_walls(s, Some((local, radius)));
             Ok(())
         }
         None => Err(no_surface(surface)),
@@ -784,6 +851,8 @@ pub fn bake_with(world: &mut World, surface: u64, f: impl Fn([f32; 3]) -> (f32, 
                 s.grid.base[c] = w;
             }
             s.dirty = true;
+            // The game's own terrain wins over a probe still waiting for the physics step.
+            s.pending = false;
             update_ledges(s, None);
             Ok(())
         }

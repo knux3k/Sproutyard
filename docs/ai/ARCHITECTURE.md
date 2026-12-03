@@ -65,8 +65,9 @@ Planned crates (not created yet): marionette-ai-runtime (line 10).
 5. `Stage::Effects`: `play_sounds` then `advance_music` (`crates/marionette-audio`): sound
    events, music layer levels (decision 0075); `animate` (`crates/marionette-anim/src/lib.rs`):
    advance `Animator` layers, blend spaces and overlays, write `Pose` (decisions 0028, 0074).
-   `nav_bake` (`crates/marionette-nav/src/lib.rs`) probes new flat navigation areas here,
-   because physics queries see colliders only after a step (decision 0485). The three systems
+   `nav_bake` (`crates/marionette-nav/src/lib.rs`) probes new flat navigation areas and
+   round surfaces here, because physics queries see colliders only after a step (decisions
+   0485, 0489). The three systems
    touch disjoint data, so their order inside the stage does not matter.
 6. `Stage::End`: `advance_clock` increments `SimClock.tick`.
 

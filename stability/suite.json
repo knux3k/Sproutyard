@@ -52,6 +52,15 @@
       "tick_budget_ms": 8.0
     },
     {
+      "name": "planet-wall",
+      "description": "Round world baked after the first physics step: walkers route round a wall that is only a collider in the scene file.",
+      "kind": "sim",
+      "scene": "examples/planet-wall.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "nav-room",
       "description": "Flat 3D navigation: agents cross a room round a sliding wall; one goal is in a sealed room.",
       "kind": "sim",

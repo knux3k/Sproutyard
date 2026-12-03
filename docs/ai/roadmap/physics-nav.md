@@ -227,7 +227,9 @@ capped by `NavSettings`.
 
 ## NAV-3 Round worlds see the scene's obstacles
 
-- Status (NAV-3): open
+- Status (NAV-3): done 2026-12-02, PR 163, level usable
+- Proof (NAV-3): `examples/planet-wall.test.json` (`--test planet_wall`: first routes go round a wall that is only a collider; fails on main, corners 1) and `nav` test `walkers_route_round_a_wall...` (closest 0.30 m, all arrive); modes planet-3d, planet-crowd, planet-wall pass short and long; `navigation_budgets` hold; planet and planet-crowd hashes changed, listed in decision 0489; drift unchanged. Cloud Linux, 4 cores.
+- Unchecked (NAV-3): Windows hashes (CI); walls thinner than a cell or lower than `probe` on round worlds.
 - Tier: Opus. Size: S. Wave: 1.
 - Needs: NAV-1.
 - Decisions: 0489.
