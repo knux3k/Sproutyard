@@ -193,7 +193,9 @@ pub(crate) struct TickEvents {
 }
 
 impl TickEvents {
-    pub(crate) fn read(world: &World, tick: u64) -> Self {
+    /// `want_others` false skips the other events (nothing will look at them), so a quiet
+    /// scene allocates nothing here.
+    pub(crate) fn read(world: &World, tick: u64, want_others: bool) -> Self {
         let mut out = Self {
             others: Vec::new(),
             requests: Vec::new(),
@@ -210,7 +212,7 @@ impl TickEvents {
                     // Copied out: the log is borrowed again below to write the answers.
                     out.requests.push(r);
                 }
-            } else if e.kind != STOP {
+            } else if want_others && e.kind != STOP {
                 out.others.push((e.kind.clone(), e.entity, e.other));
             }
         }
@@ -236,9 +238,9 @@ pub(crate) struct Serve<'a> {
 }
 
 /// Turns the tick's cues and requests into `sound` events.
-pub(crate) fn serve(world: &mut World, s: &Serve, events: &TickEvents) {
+pub(crate) fn serve(world: &mut World, s: &Serve, events: &TickEvents, cued: Vec<(u64, SoundCues)>) {
     let mut wanted: Vec<SoundRequest> = Vec::new();
-    cue_requests(world, events, &mut wanted);
+    cue_requests(events, cued, &mut wanted);
     wanted.extend(events.requests.iter().cloned());
     if events.dropped > 0 {
         let mut log = world.resource_mut::<EventLog>();
@@ -270,15 +272,19 @@ pub(crate) fn serve(world: &mut World, s: &Serve, events: &TickEvents) {
     }
 }
 
-/// `OnEvent` cues that fire this tick, in entity id order.
-fn cue_requests(world: &mut World, events: &TickEvents, out: &mut Vec<SoundRequest>) {
-    let mut q = world.query_filtered::<(&SceneId, &SoundCues), Without<Off>>();
-    let mut cued: Vec<(u64, SoundCues)> = q
-        .iter(world)
-        // Owned: the entity lookup below borrows the world again.
-        .map(|(id, c)| (id.0, c.clone()))
-        .collect();
+/// The query of entities with cues, kept between ticks by the caller.
+pub(crate) type CueQuery = QueryState<(&'static SceneId, &'static SoundCues), Without<Off>>;
+
+/// Entities with `SoundCues` that are on, in id order (owned copies: the world is borrowed
+/// again when the cues are served).
+pub(crate) fn cued(world: &mut World, q: &mut CueQuery) -> Vec<(u64, SoundCues)> {
+    let mut cued: Vec<(u64, SoundCues)> = q.iter(world).map(|(id, c)| (id.0, c.clone())).collect();
     cued.sort_by_key(|(id, _)| *id);
+    cued
+}
+
+/// `OnEvent` cues that fire this tick, in entity id order.
+fn cue_requests(events: &TickEvents, cued: Vec<(u64, SoundCues)>, out: &mut Vec<SoundRequest>) {
     for (id, c) in cued {
         for cue in c.cues.iter().take(MAX_CUES) {
             let SoundWhen::OnEvent { kind, anywhere } = &cue.when else {

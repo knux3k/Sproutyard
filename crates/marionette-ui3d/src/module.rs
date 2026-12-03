@@ -361,6 +361,7 @@ fn canvas_nodes(world: &World, id: u64) -> Vec<canvas::CanvasNode> {
     };
     // Presentation only: `{bind:...}` labels differ per player and never reach a system.
     let labels = world.get_resource::<marionette_core::tokens::BindingLabels>();
+    let settings = world.get_resource::<marionette_core::tokens::SettingLabels>();
     let mut out: Vec<canvas::CanvasNode> = q
         .iter(world)
         .filter(|(_, on, ..)| on.canvas == id)
@@ -370,7 +371,7 @@ fn canvas_nodes(world: &World, id: u64) -> Vec<canvas::CanvasNode> {
             look: match (r, t) {
                 (Some(r), _) => canvas::CanvasLook::Rect(r.color),
                 (None, Some(t)) => canvas::CanvasLook::Text {
-                    text: marionette_core::tokens::resolve(&t.text, labels).into_owned(),
+                    text: marionette_core::tokens::resolve_all(&t.text, labels, settings).into_owned(),
                     size: t.size,
                     color: t.color,
                 },

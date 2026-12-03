@@ -47,6 +47,7 @@ pub use bank::{BANK_SAMPLES, BankSound, OUTBOX, SoundBank, SynthOutbox};
 pub use marionette_synth as synth;
 pub use mixdown::{
     Band, Channel, MAX_RENDER_SECONDS, MemoryBackend, MixReport, Mixdown, Onset, analyze_mix, render,
+    render_with,
 };
 pub use mixer::{AudioMix, Bus, BusLevel, Duck, MAX_BUSES, SoundBus};
 pub use music::{Music, MusicLayer};
@@ -344,35 +345,29 @@ pub fn listener_ear(world: &mut World) -> Option<Ear> {
     })
 }
 
-fn play_sounds(world: &mut World) {
-    let tick = world.resource::<SimClock>().tick;
-    let events = oneshot::TickEvents::read(world, tick);
-    let ear = listener_ear(world);
-    play_sources(world, tick, ear.as_ref(), &events);
-    oneshot::serve(
-        world,
-        &oneshot::Serve {
-            tick,
-            ear: ear.as_ref(),
-        },
-        &events,
-    );
-}
-
-/// The `AudioSource` triggers of this tick.
-fn play_sources(world: &mut World, tick: u64, ear: Option<&Ear>, events: &oneshot::TickEvents) {
-    // Off entities make no sound (decision 0342).
-    let mut q = world.query_filtered::<(
+type SourceQuery = QueryState<
+    (
         Entity,
-        &SceneId,
-        &AudioSource,
-        Option<&SoundSpatial>,
-        Option<&SoundPitch>,
-        Option<&SoundBus>,
-        Option<&SoundVariants>,
-    ), Without<Off>>();
+        &'static SceneId,
+        &'static AudioSource,
+        Option<&'static SoundSpatial>,
+        Option<&'static SoundPitch>,
+        Option<&'static SoundBus>,
+        Option<&'static SoundVariants>,
+    ),
+    Without<Off>,
+>;
+
+/// `Local` query states, kept between ticks: a scene with no sounds pays no allocation per
+/// tick (the script budgets count them, decision 0363).
+fn play_sounds(
+    world: &mut World,
+    mut source_query: Local<SourceQuery>,
+    mut cue_query: Local<oneshot::CueQuery>,
+) {
+    let tick = world.resource::<SimClock>().tick;
     #[allow(clippy::type_complexity)]
-    let mut sources: Vec<(
+    let sources: Vec<(
         u64,
         Entity,
         AudioSource,
@@ -380,7 +375,7 @@ fn play_sources(world: &mut World, tick: u64, ear: Option<&Ear>, events: &onesho
         Option<SoundPitch>,
         Option<String>,
         Option<SoundVariants>,
-    )> = q
+    )> = source_query
         .iter(world)
         // Owned copies: the world is borrowed again below to read places and the log.
         .map(|(e, id, s, sp, pi, b, v)| {
@@ -395,6 +390,41 @@ fn play_sources(world: &mut World, tick: u64, ear: Option<&Ear>, events: &onesho
             )
         })
         .collect();
+    let cued = oneshot::cued(world, &mut cue_query);
+    let events = oneshot::TickEvents::read(world, tick, !sources.is_empty() || !cued.is_empty());
+    if sources.is_empty() && cued.is_empty() && events.requests.is_empty() {
+        return;
+    }
+    let ear = listener_ear(world);
+    play_sources(world, tick, ear.as_ref(), &events, sources);
+    oneshot::serve(
+        world,
+        &oneshot::Serve {
+            tick,
+            ear: ear.as_ref(),
+        },
+        &events,
+        cued,
+    );
+}
+
+/// The `AudioSource` triggers of this tick.
+#[allow(clippy::type_complexity)]
+fn play_sources(
+    world: &mut World,
+    tick: u64,
+    ear: Option<&Ear>,
+    events: &oneshot::TickEvents,
+    mut sources: Vec<(
+        u64,
+        Entity,
+        AudioSource,
+        Option<SoundSpatial>,
+        Option<SoundPitch>,
+        Option<String>,
+        Option<SoundVariants>,
+    )>,
+) {
     if sources.is_empty() {
         return;
     }
@@ -528,6 +558,7 @@ pub fn load_sound(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy_ecs::system::RunSystemOnce;
 
     #[test]
     fn builtin_sounds_decode_through_kira_without_a_device() {
@@ -671,7 +702,7 @@ mod tests {
             },
             SoundPitch { rate: 1.25 },
         ));
-        play_sounds(&mut world);
+        world.run_system_once(play_sounds).unwrap();
         let log = world.resource::<EventLog>();
         let e = log.since(0).find(|e| e.kind == "sound").unwrap();
         assert_eq!(e.detail["sound"], "bank:wind");

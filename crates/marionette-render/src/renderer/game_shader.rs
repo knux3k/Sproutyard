@@ -85,7 +85,7 @@ pub(crate) fn bulk_slot(frame: &FrameData, bulk: usize) -> u32 {
 
 impl GameShading {
     fn new(r: &Renderer) -> Self {
-        let device = &r.device;
+        let device = &r.shared.device;
         let tex = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
@@ -150,9 +150,9 @@ impl GameShading {
         let lit_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("game shader"),
             bind_group_layouts: &[
-                Some(&r.view_layout),
-                Some(&r.lights_layout),
-                Some(&r.material_layout),
+                Some(&r.shared.view_layout),
+                Some(&r.shared.lights_layout),
+                Some(&r.shared.material_layout),
                 Some(&game_layout),
             ],
             immediate_size: 0,
@@ -160,9 +160,9 @@ impl GameShading {
         let skinned_lit_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("skinned game shader"),
             bind_group_layouts: &[
-                Some(&r.view_layout),
-                Some(&r.lights_layout),
-                Some(&r.material_layout),
+                Some(&r.shared.view_layout),
+                Some(&r.shared.lights_layout),
+                Some(&r.shared.material_layout),
                 Some(&skinned_layout),
             ],
             immediate_size: 0,
@@ -170,7 +170,7 @@ impl GameShading {
         let shadow_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("game shader depth"),
             bind_group_layouts: &[
-                Some(&r.view_layout),
+                Some(&r.shared.view_layout),
                 Some(&empty_layout),
                 Some(&empty_layout),
                 Some(&game_layout),
@@ -186,8 +186,11 @@ impl GameShading {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let white =
-            super::create_texture_view(device, &r.queue, &crate::assets::Image::solid([255; 4], true));
+        let white = super::create_texture_view(
+            device,
+            &r.shared.queue,
+            &crate::assets::Image::solid([255; 4], true),
+        );
         Self {
             game_layout,
             lit_layout,
@@ -389,7 +392,7 @@ impl Renderer {
         let options = ShaderOptions::parse(source)?;
         let (wgsl, line) = compose(source, &options)?;
         let game = self.game.as_ref().ok_or(NOT_SET_UP)?;
-        let device = &self.device;
+        let device = &self.shared.device;
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("game shader"),
@@ -510,7 +513,7 @@ impl Renderer {
     ) -> Option<[wgpu::RenderPipeline; 2]> {
         let (composed, _) = compose(source, options).ok()?;
         let game = self.game.as_ref()?;
-        let device = &self.device;
+        let device = &self.shared.device;
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("skinned game shader"),
@@ -593,7 +596,7 @@ impl Renderer {
                 let view = match self.game_image_view(t) {
                     Some(found) => found.map(|(view, ..)| view),
                     None => crate::assets::load_image(t, &self.base_dir)
-                        .map(|img| super::create_texture_view(&self.device, &self.queue, &img)),
+                        .map(|img| super::create_texture_view(&self.shared.device, &self.shared.queue, &img)),
                 };
                 if let Some(g) = self.game.as_mut() {
                     g.textures.insert(t.clone(), view);
@@ -615,12 +618,15 @@ impl Renderer {
         for (p, v) in params.iter_mut().zip(&m.params) {
             *p = *v;
         }
-        let uniform = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("game shader params"),
-            contents: bytemuck::cast_slice(&params),
-            usage: wgpu::BufferUsages::UNIFORM,
-        });
-        let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        let uniform = self
+            .shared
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("game shader params"),
+                contents: bytemuck::cast_slice(&params),
+                usage: wgpu::BufferUsages::UNIFORM,
+            });
+        let group = self.shared.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("game shader material"),
             layout: &game.game_layout,
             entries: &[

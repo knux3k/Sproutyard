@@ -25,7 +25,9 @@ your package only. Decision numbers for this area: 0610 to 0629 (spare: 0623 to 
 
 ## SHP-1 Player settings and quality presets
 
-- Status (SHP-1): open
+- Status (SHP-1): done 2026-12-02, PR 161, level usable, OWN-4 pending
+- Proof (SHP-1): `cargo test -p marionette-cli --test settings` (5 pass, Linux, lavapipe): `examples/settings.scene.json`'s buttons set quality low and music 0.5, the file keeps both, a second process reads them; its recording replays to the same hash without a file; a bad value gives its default and one log line; low and high hash the same and match `settings-{low,high}.png` (0.47% of pixels differ); `volume.master` 0.5 halves the `audio_render` RMS; packaged smoke keeps settings. Decisions 0610, 0611.
+- Unchecked (SHP-1): a real window opening full screen or at the saved size; volumes heard on a device; window keys apply at the next start (live change waits for UI-6); brightness needs tone mapping until REN-5.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: AUD-2 (volume per bus). Unlocks: UI-6 (settings screens), FRM-8, L10N-1, A11Y-3,
   SHP-7, SHP-9. It waits for no menu or binding package: those use it later.
