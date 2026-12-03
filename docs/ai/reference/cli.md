@@ -427,6 +427,9 @@ Options:
       --mute
           Do not open the audio device
 
+      --frame-list
+          List every frame (interval, render CPU time, display periods) in the JSON report
+
   -h, --help
           Print help
 

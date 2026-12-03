@@ -142,6 +142,7 @@ cli stability: command
 cli validate <scene>: value
 cli validate: command
 cli xr --camera?: value
+cli xr --frame-list?: switch
 cli xr --frames?: value
 cli xr --input?: value
 cli xr --msaa?: value
