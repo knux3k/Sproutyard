@@ -847,7 +847,8 @@ fn smoke(dir: &Path, bin: &str, game: &Game, target: &Target) -> Result<String, 
     })?;
     let v: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
     if out.status.success() && v["ok"] == true {
-        smoke_bindings(dir, bin, &game.entry)
+        smoke_bindings(dir, bin, &game.entry)?;
+        smoke_settings(dir, bin)
     } else {
         Err(Diagnostic::error(
             codes::SMOKE,
@@ -866,6 +867,50 @@ fn smoke(dir: &Path, bin: &str, game: &Game, target: &Target) -> Result<String, 
         )
         .fix("run the same command in the package folder to see the full error")
         .into())
+    }
+}
+
+/// The third part of the smoke run (decision 0611): a player's settings survive two runs of
+/// the packaged binary. One run sets the lowest quality and half music volume in a settings
+/// file outside the package; a second run reads them back.
+pub fn smoke_settings(dir: &Path, bin: &str) -> Result<String, Errors> {
+    let tmp = marionette_host::temp_dir("package-smoke-settings").map_err(|e| {
+        Errors::from(Diagnostic::error(
+            codes::SMOKE,
+            format!("cannot make a temp folder: {e}"),
+        ))
+    })?;
+    let file = tmp.path().join("settings.json").display().to_string();
+    let op = |name: &str, input: Value| -> Result<Value, String> {
+        let mut cmd = Command::new(dir.join(bin));
+        cmd.current_dir(dir)
+            .args(["--json", "op", name, &input.to_string()]);
+        let out = marionette_host::output(cmd).map_err(|e| e.to_string())?;
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
+        if v["ok"] == true {
+            Ok(v["result"].clone())
+        } else {
+            Err(String::from_utf8_lossy(&out.stdout).chars().take(800).collect())
+        }
+    };
+    let fail = |m: String| -> Errors {
+        Diagnostic::error(
+            codes::SMOKE,
+            format!("the packaged game did not keep a player's settings: {m}"),
+        )
+        .fix("run `settings_set` and `settings_get` with the packaged binary to see the error")
+        .into()
+    };
+    op(
+        "settings_set",
+        json!({ "settings": file, "values": { "quality": "low", "volume.music": 0.5 } }),
+    )
+    .map_err(fail)?;
+    let back = op("settings_get", json!({ "settings": file })).map_err(fail)?;
+    if back["values"]["quality"] == "low" && back["values"]["volume.music"] == 0.5 {
+        Ok("passed".into())
+    } else {
+        Err(fail(format!("the second run read {}", back["values"])))
     }
 }
 

@@ -344,7 +344,9 @@ with a refused licence fails; the nightly job reports to the same `nightly` issu
 
 ## TLS-14 Script typings checked in the pull request gate
 
-- Status (TLS-14): open
+- Status (TLS-14): done 2026-12-02, PR 165, level usable
+- Proof (TLS-14): `cargo test -p marionette-script --test typings_check` (with `tsc` 5.9.3 and 6.0.2): the scripts of all games, the examples, the starter templates and one sample per `engine` call, entity member, job call and hook pass `--strict`; a planted wrong parameter type fails; no typings fault found. Gate cost: an npm install plus about 1 s. Linux cloud machine. Packages checked: SCR-1, CORE-2, CORE-3, CORE-4, AUD-3 typings among all.
+- Unchecked (TLS-14): the job's own install step (first seen on this pull request's run).
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none.
 - Decisions: 0649.
@@ -376,7 +378,9 @@ typings are now checked.
 
 ## TLS-15 Commit messages are checked
 
-- Status (TLS-15): open
+- Status (TLS-15): done 2026-12-02, PR 158, level usable
+- Proof (TLS-15): `cargo test -p marionette-cli --test commit_messages`: planted commits (session link, address, longer credit) each fail naming the commit, a clean one passes, merges and commits before the cutoff are skipped; the hook refuses the same messages (run by hand). Job adds a full clone, a few seconds. Linux cloud machine.
+- Unchecked (TLS-15): the pull request job's fetch of full history (first seen on this pull request's own run).
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none.
 - Decisions: 0650.
@@ -410,8 +414,8 @@ cannot be corrected once it is on main (decision 0331).
 `Co-Authored-By` line each fail with the commit named; a clean branch passes; the hook
 refuses the same three messages; the time the job gains is stated.
 
-**Not in this package.** The messages already on main. Removing them rewrites history,
-which only the owner decides.
+**Not in this package.** The messages already on main: the clean-up of 2026-12-03
+rewrote them (DOC-7, decision 0702).
 
 ## The editor
 

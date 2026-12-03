@@ -60,6 +60,7 @@ pub mod scenario;
 #[cfg(feature = "script")]
 pub mod script;
 pub mod session;
+pub mod settings;
 pub mod skills;
 pub mod stability;
 #[cfg(feature = "starter")]
@@ -237,6 +238,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         scenario::ops(),
         bench::ops(),
         input_bind::ops(),
+        settings::ops(),
         #[cfg(feature = "import")]
         library::ops(),
         perf::ops(),

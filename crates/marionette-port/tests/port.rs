@@ -280,12 +280,18 @@ fn skeletons_keep_every_original_line_and_annotate_calls() {
 /// not installed.
 #[test]
 fn skeletons_type_check_with_tsc() {
-    let Ok(out) = std::process::Command::new("tsc").arg("--version").output() else {
-        eprintln!("tsc not installed; skipping");
-        return;
-    };
-    if !out.status.success() {
-        eprintln!("tsc not usable; skipping");
+    // The pull request job sets this (decision 0649): a missing `tsc` then fails the test.
+    let required = std::env::var_os("MARIONETTE_REQUIRE_TSC").is_some_and(|v| !v.is_empty());
+    let usable = std::process::Command::new("tsc")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success());
+    assert!(
+        usable || !required,
+        "MARIONETTE_REQUIRE_TSC is set but `tsc` is missing or unusable"
+    );
+    if !usable {
+        eprintln!("tsc not installed or not usable; skipping");
         return;
     }
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("port-tsc");

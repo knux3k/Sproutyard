@@ -16,6 +16,7 @@ cargo run -q -p marionette-cli -- run examples/drift.scene.json --headless --tic
 
 The last line must print the drift hash in `CLAUDE.md`. If operations, components or CLI
 flags changed: `cargo run -q -p marionette-cli -- docs`, and commit `docs/ai/reference/`.
+Once per clone, check messages as you commit: `git config core.hooksPath scripts/git-hooks`.
 
 ## Records
 
@@ -58,6 +59,7 @@ without pushing:
 ```bash
 git fetch origin main && git merge --no-commit --no-ff "$(git ls-remote origin refs/heads/main | cut -f1)"
 cargo test -p marionette-cli --test compat --test doc_budget --test repo_hygiene --test skills
+cargo test -p marionette-script --test typings_check   # needs tsc; else it skips
 ```
 
 Already up to date, or all pass: `git merge --abort` if a merge is open, then merge the

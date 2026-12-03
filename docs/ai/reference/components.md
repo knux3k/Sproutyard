@@ -702,6 +702,17 @@ Rust type: `marionette_script::ScriptTimers`.
 | --- | --- | --- | --- |
 | `data` | string | yes |  |
 
+### `SettingButton`
+
+Makes this entity's `UiButton` ask for `key` = `value` when its action is pressed.
+
+Rust type: `marionette_settings::SettingButton`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `key` | string | yes |  |
+| `value` | string | yes |  |
+
 ### `ShaderMaterial`
 
 Draws the entity's `Model` with a game shader. `Material` (if present) still sets the base color, metallic and roughness the shader starts from.
@@ -976,6 +987,15 @@ Rust type: `marionette_core::builtin::Velocity`.
 | `x` | number | yes |  |
 | `y` | number | yes |  |
 | `z` | number | yes |  |
+
+### `WhilePaused`
+
+Put on an entity whose script keeps running while the game is paused (a pause menu). Its `engine.tick` and timers count every tick (the tick counter), not game time. Animation and particles on it stay frozen with the rest of the game.
+
+Rust type: `marionette_core::time::WhilePaused`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
 
 ### `XrCharacter`
 
@@ -1319,6 +1339,17 @@ Rust type: `marionette_core::ui::ScreenUiScale`.
 | `mode` | "MatchWidthOrHeight" \| "Expand" \| "Shrink" | yes | How [`ScreenUiScale`] turns the window size into a scale factor (Unity's CanvasScaler "Scale With Screen Size" match modes). |
 | `reference` | object {x, y} | yes | The screen size, in pixels, the layout was made for. |
 
+### `SettingsRequest`
+
+A game asks the host to change one setting for the local player (decision 0611). The host applies it, writes the player's file and answers with [`ANSWER_ACTION`]; the input stage then empties `key`. Headless runs without a host never answer.
+
+Rust type: `marionette_settings::SettingsRequest`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `key` | string | yes | The key (`quality`, `volume.music`, `game.fov`); empty means no request. |
+| `value` | string | yes | The new value as text: `low`, `0.5`, `true`. |
+
 ### `ShadowCascades`
 
 Splits the sun's shadow (`Shadows`) into `count` cascades (2 to 4) reaching `far` meters from the camera: near cascades are small and sharp, far ones large, so shadows stay crisp up close and still reach the horizon (decision 0090). Each cascade is a `Shadows.resolution` map; `Shadows.distance` is ignored while cascades are on. Perspective cameras only (an orthographic camera keeps one map).
@@ -1373,6 +1404,18 @@ Rust type: `marionette_core::spatial::TextureCompression`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `normal_maps` | boolean | yes | Also compress normal maps (false keeps them exact, for smooth mirror-like surfaces). |
+
+### `TimeControl`
+
+Pause, slow motion and fast forward for the whole game (decision 0340). Opt-in: add it to the scene (`{"paused": false, "scale": 1.0, "paused_ticks": 0}`), then scripts pause with `engine.setResource("TimeControl", {...engine.resource("TimeControl"), paused: true})`. - `paused`: logic, physics and effects stop from the next tick; only scripts on [`WhilePaused`] entities (a pause menu) run. - `scale`: ticks per real second relative to normal (0.5 is half speed), 0.05 to 8. Changes how often the window loop steps, never `dt`. - `paused_ticks`: written by the engine (one per paused tick). Game time is `tick - paused_ticks`; keep it as read when writing the resource.
+
+Rust type: `marionette_core::time::TimeControl`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `paused` | boolean | yes |  |
+| `paused_ticks` | integer | yes |  |
+| `scale` | number | yes |  |
 
 ### `ToneMapping`
 

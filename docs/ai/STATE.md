@@ -26,7 +26,7 @@ check a feature there before building on it, and update its row when your work m
 | 10 | Later | OpenXR (0190), inspector (0130), co-op networking, achievements, cloud saves, Steam (0210 to 0213) landed; rest not started. |
 | - | Game packages | Landed (0140): Windows, Linux, Steam Deck, Steam Frame (ARM64). |
 | - | Public release | 0.1.0 ready, untagged (0141, 0142). |
-| - | Roadmap to a full engine | In progress (0330, refreshed by 0331): [ROADMAP.md](ROADMAP.md), 193 packages on 18 area pages. Wave 0 landed on 2026-12-02 except AUD-3. Status per package: the grep under "Status board" there. |
+| - | Roadmap to a full engine | In progress (0330, refreshed by 0331): [ROADMAP.md](ROADMAP.md), 194 packages on 18 area pages. Wave 0 landed on 2026-12-02 except AUD-3. Status per package: the grep under "Status board" there. |
 
 ## UNVERIFIED
 

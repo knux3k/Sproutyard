@@ -364,12 +364,18 @@ export function update(self: Entity): void {
 /// Skipped when `tsc` is not installed.
 #[test]
 fn imports_type_check_with_tsc() {
-    let Ok(out) = std::process::Command::new("tsc").arg("--version").output() else {
-        eprintln!("tsc not installed; skipping");
-        return;
-    };
-    if !out.status.success() {
-        eprintln!("tsc not usable; skipping");
+    // The pull request job sets this (decision 0649): a missing `tsc` then fails the test.
+    let required = std::env::var_os("MARIONETTE_REQUIRE_TSC").is_some_and(|v| !v.is_empty());
+    let usable = std::process::Command::new("tsc")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success());
+    assert!(
+        usable || !required,
+        "MARIONETTE_REQUIRE_TSC is set but `tsc` is missing or unusable"
+    );
+    if !usable {
+        eprintln!("tsc not installed or not usable; skipping");
         return;
     }
     let d = shared_project("tsc");

@@ -6,7 +6,7 @@ Date: 2026-12-02. Status: accepted. Focuses 1 (modularity), 2 (limited context),
 ## Context
 
 The first plan (`docs/DESIGN.md`, lines 1 to 10, and WORKSTREAMS.md) has landed. A survey of
-main at `d5a080d`, crate by crate, against what a full game engine offers found gaps in
+main at `f552035`, crate by crate, against what a full game engine offers found gaps in
 every area: scripts that cannot set a resource or import each other, no prefab files, no
 pause, a capitals-only screen font, no audio mixer, no player settings, no crash reports,
 animation without graphs, and more. The owner asked for the missing work to be written down

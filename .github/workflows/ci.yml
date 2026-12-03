@@ -25,8 +25,17 @@ jobs:
         exclude:
           - os: ${{ github.event_name == 'pull_request' && 'windows-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
+    env:
+      # Decision 0650: the commit message test needs origin/main and the branch's commits.
+      MARIONETTE_REQUIRE_COMMIT_HISTORY: "1"
+      # Decision 0649: the one TypeScript version of the gate, a tool of the Linux job only
+      # (nothing shipped depends on it). It turns the `tsc` tests from skipped to required.
+      TYPESCRIPT_VERSION: "5.9.3"
+      MARIONETTE_REQUIRE_TSC: ${{ matrix.os == 'ubuntu-latest' && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
@@ -36,6 +45,9 @@ jobs:
       - name: System libraries on Linux (ALSA for audio, software Vulkan for GPU tests)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libudev-dev pkg-config
+      - name: TypeScript for the script typing checks (decision 0649)
+        if: runner.os == 'Linux'
+        run: sudo npm install --global typescript@${{ env.TYPESCRIPT_VERSION }} && tsc --version
       # The licence test (decision 0648) reads `cargo metadata --offline` for every platform,
       # so the crates of other platforms must be on disk before the tests run.
       - name: Fetch every platform's crates
@@ -199,6 +211,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Commit identities name nobody (decision 0702)
+        run: scripts/check-commit-identities.sh
       - name: Install gitleaks 8.28.0 (checksum pinned)
         run: |
           curl -fsSL -o gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz

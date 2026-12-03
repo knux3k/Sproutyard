@@ -29,23 +29,18 @@ body, sound or drawing; timers wait) after the script stage; `e.active` reads it
 
 ## Shared code
 
-Put code several scripts use in a helper file and import it with a relative path:
-`import { clamp } from "../lib/math";` (`.ts` optional). Imports stay inside the project
-(the folder with `marionette.json`); no packages, no `import()`. Each file loads once per
-world, so a top-level `let` in a helper is shared by every script and is not saved: it is
-reported as `script.module_state`. Refusals: `script.import_missing`,
-`script.import_outside`, `script.import_bare`, `script.import_dynamic`. `script_reload`
-lists the `changed` files and the scripts they `reached`.
+Helper files and `import` rules: page `shared-code.md`.
 
 ## Rules
 
-- State lives in `self.state` or components, never in module-level variables (those reset
-  on reload and restore, and are not saved).
+- State lives in `self.state` or components, never in module-level variables (not saved).
 - `self.get(...)` returns a copy: change it, then `self.set(...)`, or change a few fields
   with `self.patch("Transform", { translation: { y: 2 } })`.
 - Resources: `engine.resource(n)` reads, `engine.setResource(n, v)` writes (change scene
   with `SceneChange`, quit with `WindowControl`). Another entity's `state` is read-only.
 - Time is `engine.dt` and `engine.tick`. No wall clock.
+- Pause: set `paused` in the scene's `TimeControl` (keep the other fields); from the next
+  tick only `WhilePaused` entities' scripts run. `scale: 0.5` is half speed.
 - Random numbers come from `engine.rand()`. `Math.random` does not exist.
 - Input is actions: `engine.action(name)`, `engine.pressed(name)`, `engine.justPressed(name)`.
 - Timers: `engine.after(seconds, fn, arg)`, `engine.every(...)`, `engine.cancel(...)`; `fn` is

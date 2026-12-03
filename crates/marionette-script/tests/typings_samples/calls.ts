@@ -1,0 +1,87 @@
+// One use of every `engine` call and entity method of the generated typings, checked with
+// `tsc --strict` by `typings_check.rs`. The test fails when a call has no line here.
+export function update(self: Entity): void {
+  const t: number = engine.tick + engine.dt + engine.rand();
+  const a: number = engine.action("move");
+  const down: boolean = engine.pressed("fire") || engine.justPressed("jump");
+  engine.emit("sample", { t, a, down });
+  engine.log("sample", t);
+  const byId: Entity | null = engine.entity(1);
+  const byName: Entity | null = engine.find("player");
+  const withTransform: Entity[] = engine.query("Transform");
+  const tagged: Entity[] = engine.tagged("enemy");
+  const mix = engine.resource("AudioMix");
+  engine.setResource("AudioMix", mix as NonNullable<typeof mix>);
+  engine.playSound("builtin:click", { at: { x: 0, y: 1, z: 0 }, volume: 0.5, pitch: 1 });
+  engine.playSound("builtin:click", { follow: self, bus: "sfx" });
+  engine.stopSound(self, 0.1);
+  const at = { x: 0, y: 0, z: 0 };
+  const hits: Entity[] = engine.overlap({ Ball: { radius: 1 } }, at, { skipSensors: true });
+  const cast = engine.shapeCast({ Cuboid: { half_extents: [1, 1, 1] } }, at, { x: 0, y: -1, z: 0 }, 10, { exclude: self });
+  const all = engine.raycastAll(at, { x: 0, y: -1, z: 0 }, 5, { layers: 1 });
+  const ray = engine.raycast(at, { x: 0, y: -1, z: 0 }, 5, self);
+  if (ray) {
+    const d: number = ray.distance + ray.point.x + ray.normal.y;
+    engine.log(d, ray.entity.id);
+  }
+  const map = engine.find("map");
+  if (map) {
+    const cell: string = engine.tile(map, 1, 2, 0);
+    engine.setTile(map, 1, 2, cell, 0);
+  }
+  const spawned: Entity = engine.spawn({ Transform: self.get("Transform") as Transform }, "copy", { n: 1 });
+  const cloned: Entity = engine.clone(self, {}, "twin", { n: 2 });
+  const prefab: Entity = engine.spawnPrefab("prefabs/crate.prefab.json", { at: self.get("Transform") as Transform, state: { n: 3 } }, "crate");
+  engine.destroy(spawned, 1);
+  engine.destroy(cloned);
+  const timer: number = engine.after(1, "done", { n: 1 });
+  engine.afterTicks(2, (me: Entity, arg: any) => me.setActive(arg === null));
+  const every: number = engine.every(1, "done", null, 0.5);
+  const cancelled: number = engine.cancel(timer) + engine.cancel("done") + engine.cancel();
+  const waiting: number = engine.pending(every) + engine.pending("done") + engine.pending();
+  engine.send(self, "ping", { n: 1 });
+  const jobs: number[] = engine.jobs.run("jobs/swarm.job.ts", "step", [1, "x", true, engine.jobs.read("pos")], { chunk: 64 });
+  const total: number = engine.jobs.sum("jobs/swarm.job.ts", "energy", [engine.jobs.whole("pos"), engine.jobs.write("vel", self), engine.jobs.chunkStart]);
+  const arr = engine.jobs.get("pos", self);
+  if (arr) engine.jobs.set("pos", arr, self);
+  engine.log(byId, byName, withTransform, tagged, hits, cast, all, prefab, cancelled, waiting, jobs, total);
+
+  const id: number = self.id;
+  const name: string | null = self.name;
+  self.state.count = (self.state.count ?? 0) + 1;
+  const transform: Transform | undefined = self.get("Transform");
+  if (transform) self.set("Transform", transform);
+  self.patch("Transform", { translation: { x: 1 } });
+  const has: boolean = self.has("Transform") && self.hasTag("enemy");
+  self.playClip("walk", { fade: 0.2, speed: 1, looping: true });
+  self.blendClip("run", 0.3, { fade: 0.1 });
+  self.setBlend("move", 0.5, 0.5, { rate: 2 });
+  self.playOverlay("wave", "wave", { weight: 1, mask: ["arm"], additive: true });
+  self.stopOverlay("wave", { fade: 0.1 });
+  self.stopClip("walk", { fade: 0.1 });
+  self.stopClip();
+  const parent: Entity | null = self.parent;
+  const kids: Entity[] = self.children;
+  const active: boolean = self.active;
+  self.setActive(active);
+  self.destroy(2);
+  engine.log(id, name, has, parent, kids);
+}
+
+export function done(self: Entity, arg: any): void {
+  engine.log(self.id, arg);
+}
+
+// Every hook of `ScriptHooks`, with the argument types the typings promise.
+export const hooks: ScriptHooks = {
+  start(self) { engine.log(self.id); },
+  update(self) { engine.log(self.id); },
+  onCollisionEnter(self, other) { engine.log(self.id, other.id); },
+  onCollisionExit(self, other) { engine.log(self.id, other.id); },
+  onTriggerEnter(self, other) { engine.log(self.id, other.id); },
+  onTriggerExit(self, other) { engine.log(self.id, other.id); },
+  onMessage(self, message) { engine.log(self.id, message.from, message.kind, message.detail); },
+  onDestroy(self) { engine.log(self.id); },
+  onEnable(self) { engine.log(self.id); },
+  onDisable(self) { engine.log(self.id); },
+};

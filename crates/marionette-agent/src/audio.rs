@@ -259,6 +259,8 @@ pub struct RenderInput {
     pub wav: Option<String>,
     /// Most onsets to list (default 16, at most 64).
     pub onsets: Option<usize>,
+    /// A player's settings file: its `volume.<bus>` values apply, as in a window.
+    pub settings: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -295,6 +297,12 @@ fn render(agent: &mut Agent, input: RenderInput) -> Result<RenderOutput, Errors>
     }
     let ticks = input.target.ticks;
     let limit = input.onsets.unwrap_or(16).min(64);
+    let volumes = match &input.settings {
+        Some(f) => {
+            marionette_settings::HostSettings::for_project(Some(agent.resolve(f)?), agent.root()).volumes()
+        }
+        None => Vec::new(),
+    };
     let is_session = input.target.session.is_some();
     // The world is loaded at tick 0 (scene) or as it is (session); the render steps it.
     let target = WorldTarget {
@@ -311,7 +319,7 @@ fn render(agent: &mut Agent, input: RenderInput) -> Result<RenderOutput, Errors>
                 sim.world.resource::<marionette_core::EventLog>().clone(),
             )
         });
-        let mix = marionette_audio::render(sim, ticks, rate);
+        let mix = marionette_audio::render_with(sim, ticks, rate, &volumes);
         if let Some((snap, log)) = saved {
             sim.restore(&snap)?;
             sim.world.insert_resource(log);

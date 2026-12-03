@@ -157,6 +157,9 @@ Options:
       --bindings <BINDINGS>
           The player's bindings file (`marionette.input-bindings`, decision 0510): laid over the action map, and written when the game asks for a rebind. Headless runs pass device events of --input through it, so a script can rebind
 
+      --settings <SETTINGS>
+          The player's settings file (`marionette.settings`, decision 0611): window, quality, volumes and UI scale come from it, and it is written when the game asks for a change
+
       --present <PRESENT>
           Windowed mode: vsync (default), mailbox or immediate; falls back when unsupported
           

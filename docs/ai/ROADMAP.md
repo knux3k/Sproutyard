@@ -1,6 +1,6 @@
 # Roadmap: from here to a full engine
 
-Written 2026-12-02 against main at `d5a080d` (decision 0330); refreshed the same day, after
+Written 2026-12-02 against main at `f552035` (decision 0330); refreshed the same day, after
 Wave 0 landed (decision 0331). It lists what a full game engine still needs, cut into
 packages one session-sized thread can take, each with the model tier that fits it. This
 page is the index. A thread doing a package reads the first five sections here, then one
