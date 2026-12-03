@@ -269,6 +269,24 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-particles-weather",
+      "description": "Particle parts (REN-13): rain in a wrapping box drawn as streaks, thinned snow with drift and a size range, lit dust falling along its own axis.",
+      "kind": "render",
+      "scene": "examples/particles-weather.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-3d-particles-effects",
+      "description": "Particle parts (REN-13): bursts at ticks with a colour curve, a ring with a size curve, trails, sprite-sheet frames and lit smoke, with bloom.",
+      "kind": "render",
+      "scene": "examples/particles-effects.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-play",
       "description": "3D game played with random input and rendered every tick (the windowed loop without a window).",
       "kind": "render",
@@ -320,6 +338,15 @@
       "description": "Screen UI that fits any window (decisions 0322, 0522, 0523): scaled HUD, menu buttons, a turned badge, a clipped log.",
       "kind": "render",
       "scene": "examples/ui-scale.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-ui-panels",
+      "description": "Widget panels on the screen and in the world from the same panel data (decisions 0524, 0525): labels, buttons, toggle, slider, bar and list.",
+      "kind": "render",
+      "scene": "examples/ui-panels.scene.json",
       "fast_ticks": 120,
       "long_ticks": 54000,
       "frame_budget_ms": 11.1

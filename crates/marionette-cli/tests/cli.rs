@@ -101,8 +101,11 @@ fn every_example_is_valid_and_canonical() {
         "primitives",
         "particles",
         "surfaces",
+        "particles-weather",
+        "particles-effects",
         "ui-fonts",
         "ui-scale",
+        "ui-panels",
         "rebind",
         "knight",
     ] {

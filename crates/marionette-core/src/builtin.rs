@@ -115,6 +115,20 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<spatial::SpotLight>();
     registry.register_component::<spatial::Emissive>();
     registry.register_component::<spatial::ParticleEmitter>();
+    // Optional parts of an emitter (REN-13, decisions 0403, 0404, 0406).
+    registry.register_component::<crate::particles::ParticleShape>();
+    registry.register_component::<crate::particles::ParticleMotion>();
+    registry.register_component::<crate::particles::ParticleSizeRange>();
+    registry.register_component::<crate::particles::ParticleCurves>();
+    registry.set_check("ParticleCurves", crate::particles::check_curves);
+    registry.register_component::<crate::particles::ParticleStretch>();
+    registry.register_component::<crate::particles::ParticleTrail>();
+    registry.set_check("ParticleTrail", crate::particles::check_trail);
+    registry.register_component::<crate::particles::ParticleFrames>();
+    registry.set_check("ParticleFrames", crate::particles::check_frames);
+    registry.register_component::<crate::particles::ParticleBursts>();
+    registry.register_component::<crate::particles::ParticleDensity>();
+    registry.register_component::<crate::particles::ParticleLit>();
     registry.register_resource::<spatial::Shadows>();
     registry.register_resource::<spatial::ToneMapping>();
     registry.register_resource::<spatial::Fog>();

@@ -580,6 +580,37 @@ Rust type: `marionette_physics::components::OneWayDrop`.
 | `drop` | boolean | yes |  |
 | `dropping` | boolean | yes |  |
 
+### `ParticleBursts`
+
+Particles started all at once at chosen ticks, besides (or instead of) the emitter's `rate`: a splash, a spark, a puff. Each burst uses the emitter's shape, speed and look. A burst ends when its particles die; remove old bursts when convenient (only the newest [`MAX_BURSTS`] are drawn).
+
+Rust type: `marionette_core::particles::ParticleBursts`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bursts` | array of object {count, offset, tick} | yes |  |
+
+### `ParticleCurves`
+
+Colour and size over a particle's life, replacing the emitter's start and end values. An empty list keeps the emitter's own. At most [`MAX_CURVE_KEYS`] keys each; keys are sorted by `at`, and a life before the first or after the last key holds that key.
+
+Rust type: `marionette_core::particles::ParticleCurves`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `colors` | array of object {at, color} | yes |  |
+| `sizes` | array of object {at, size} | yes |  |
+
+### `ParticleDensity`
+
+Draws only a share of the particles (0 to 1). Each particle is kept or skipped by a hash of its number, so changing `share` adds or removes particles without moving the ones already in the air: weather that thickens, an effect a quality setting thins. Skipped particles still cost their slot in the vertex stage, so keep `rate` near the most needed.
+
+Rust type: `marionette_core::particles::ParticleDensity`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `share` | number | yes |  |
+
 ### `ParticleEmitter`
 
 Camera-facing particles (fire, sparks, smoke, dust, magic), computed on the GPU from game time alone (decision 0282): no particle state is stored or simulated, so they cost no tick time, never change the state hash, and the same tick always draws the same picture. Particles leave from the entity within `radius`, along its +Y within `spread_degrees`, and stay attached to it (they move when it moves). At most [`ParticleEmitter::MAX`] are alive.
@@ -601,6 +632,87 @@ Rust type: `marionette_core::spatial::ParticleEmitter`.
 | `spread_degrees` | number | yes | Half-angle of the cone around the entity's +Y they leave in (180 = every direction). |
 | `start_color` | object {a, b, g, r} | yes | Linear color and opacity at birth and at death. Above 1 glows with `Bloom`. |
 | `start_size` | number | yes | Size in meters at birth and at death. |
+
+### `ParticleFrames`
+
+The image is a sheet of `columns` by `rows` frames, read left to right and top to bottom. `fps` above 0 plays them at that speed; 0 plays the sheet once over each life. `random_start` starts each particle at a random frame.
+
+Rust type: `marionette_core::particles::ParticleFrames`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `columns` | integer | yes |  |
+| `fps` | number | yes |  |
+| `random_start` | boolean | yes |  |
+| `rows` | integer | yes |  |
+
+### `ParticleLit`
+
+Lights the particles by the scene's lights: the sun, the ambient or sky light and the point and spot lights, as seen at the emitter (one light value per emitter per frame). `amount` 0 is unlit (the default look), 1 fully lit. For smoke and dust; leave glowing effects unlit.
+
+Rust type: `marionette_core::particles::ParticleLit`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `amount` | number | yes |  |
+
+### `ParticleMotion`
+
+How particles move besides their start speed.
+
+Rust type: `marionette_core::particles::ParticleMotion`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `drag` | number | yes | Slowing per second (0 = none; 2 loses most of the start speed in a second). Gravity then gives a top speed of `gravity / drag`. |
+| `gravity_along_emitter` | boolean | yes | `true`: the emitter's `gravity` pulls along the entity's own -Y instead of the world's -Y, so "down" follows the entity on a round world. |
+| `noise` | number | yes | Size of the slow wander each particle adds, in meters (0 = none). |
+| `noise_frequency` | number | yes | Wanders per second, roughly (0.5 is a slow drift, 3 a flutter). |
+
+### `ParticleShape`
+
+What a particle starts in. Without it particles start in a ball of the emitter's `radius`. Directions stay the emitter's cone (`spread_degrees` around +Y), except on a `Sphere`, where the cone is around the outward normal.
+
+Rust type: `marionette_core::particles::ParticleShape`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `kind` | "Ball" \| "Sphere" \| "Box" \| "Ring" | yes | The kinds of [`ParticleShape`]. |
+| `size` | object {x, y, z} | yes | `Ball` and `Sphere`: `x` is the radius. `Box`: half the size on each axis. `Ring`: `x` is the radius, `y` the thickness across the ring. In the entity's own axes. |
+| `wrap` | boolean | yes | `Box` only: particles are kept in the box by wrapping round its faces, and the field stays still in the world while the box moves (rain or snow round a moving viewer). They fade out near the faces, so none pops. |
+
+### `ParticleSizeRange`
+
+A random size for each particle: its size is multiplied by a number between `min` and `max`, chosen once per particle.
+
+Rust type: `marionette_core::particles::ParticleSizeRange`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `max` | number | yes |  |
+| `min` | number | yes |  |
+
+### `ParticleStretch`
+
+Particles drawn as streaks along the way they move (rain, sparks): a particle is as long as its size plus the distance it moves in `seconds`. Ignored with a [`ParticleTrail`].
+
+Rust type: `marionette_core::particles::ParticleStretch`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `seconds` | number | yes |  |
+
+### `ParticleTrail`
+
+Each particle draws a ribbon along the path it took over the last `seconds`, in `segments` pieces (1 to [`MAX_TRAIL_SEGMENTS`]). The path is worked out from the same formula, so a trail costs vertices, not state. The ribbon narrows to `end_width` times the particle's size and fades out at its tail.
+
+Rust type: `marionette_core::particles::ParticleTrail`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `end_width` | number | yes |  |
+| `seconds` | number | yes |  |
+| `segments` | integer | yes |  |
 
 ### `PlanetCharacter`
 
@@ -930,6 +1042,19 @@ Rust type: `marionette_core::spatial::Transform`.
 | `scale` | object {x, y, z} | yes |  |
 | `translation` | object {x, y, z} | yes |  |
 
+### `UiAnchor`
+
+Places the panel relative to another entity each tick (a wrist panel, a panel that follows the head). `offset` is in the target's own axes when `relative`, else in world axes. `smoothing` is a time constant in seconds (0: no lag).
+
+Rust type: `marionette_ui3d::components::UiAnchor`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `offset` | object {x, y, z} | yes |  |
+| `relative` | boolean | yes |  |
+| `smoothing` | number | yes |  |
+| `target` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+
 ### `UiButton`
 
 Clicking the node sets input `action` to 1 for one tick.
@@ -939,6 +1064,19 @@ Rust type: `marionette_core::ui::UiButton`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `action` | string | yes |  |
+
+### `UiCanvas`
+
+A world canvas (decision 0202): a flat rectangle in the world that screen UI nodes are drawn on instead of the screen. Nodes join it with `marionette_core::ui::UiOnCanvas`; their anchors and offsets are measured in `pixels`, so a menu built for a screen of that size is drawn here unchanged. A world pointer on the canvas presses the top-most `UiButton` under it. The entity's `Transform` (or `Position`) places the centre; the front faces local +Z.
+
+Rust type: `marionette_ui3d::components::UiCanvas`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `interactive` | boolean | yes | Pointers can press its buttons. |
+| `max_distance` | number | yes | Beyond this distance from the viewer it is not drawn (0: always drawn). |
+| `pixels` | object {x, y} | yes | The screen size its nodes are laid out for, in pixels. |
+| `size` | object {x, y} | yes | Width and height in meters. |
 
 ### `UiClip`
 
@@ -951,6 +1089,16 @@ Rust type: `marionette_core::ui::UiClip`.
 | `anchor` | "TopLeft" \| "Top" \| "TopRight" \| "Left" \| "Center" \| "Right" \| "BottomLeft" \| "Bottom" \| "BottomRight" | yes | The screen point a node is placed relative to. |
 | `offset` | object {x, y} | yes |  |
 | `size` | object {x, y} | yes |  |
+
+### `UiContent`
+
+The items of a panel, in flow order.
+
+Rust type: `marionette_ui3d::components::UiContent`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `items` | array of object {height, id, span, widget} | yes | Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Spacer`. |
 
 ### `UiImage`
 
@@ -985,6 +1133,28 @@ Rust type: `marionette_core::ui::UiOnCanvas`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `canvas` | integer | yes |  |
+
+### `UiPanel`
+
+A panel placed in the world.
+
+Rust type: `marionette_ui3d::components::UiPanel`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `accent` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `background` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `columns` | integer | yes | Equal columns across the panel (at least 1). |
+| `face` | "Fixed" \| "Yaw" \| "Camera" | yes | How a panel turns toward the viewer (the first camera). Done in the simulation each tick, so pointer hits agree with what is drawn. |
+| `gap` | number | yes |  |
+| `hover` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `interactive` | boolean | yes | Pointers can use it. |
+| `max_distance` | number | yes | Beyond this distance from the viewer the panel is not drawn (0: always drawn). |
+| `padding` | number | yes | Space between the edge and the items, and between items, in meters. |
+| `size` | object {x, y} | yes | Width and height in meters. |
+| `text_color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `text_size` | number | yes | Text height (the "em") in meters for labels that give no size. 0.04 is readable at arm's length (0.6 m), about 3.8 degrees. |
+| `widget` | object {a, b, g, r} | yes | Fill of widgets (buttons, slider tracks, list rows) and their highlight colors. |
 
 ### `UiRect`
 
@@ -1505,6 +1675,16 @@ Rust type: `marionette_core::spatial::ToneMapping`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `exposure` | number | yes |  |
+
+### `UiFontConfig`
+
+Which font draws panel text. A scene resource; without it the small built-in font is used (capital letters only). `font` is a TrueType or OpenType file relative to the scene.
+
+Rust type: `marionette_ui3d::components::UiFontConfig`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `font` | string | yes |  |
 
 ### `UiFontDefault`
 

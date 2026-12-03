@@ -1111,6 +1111,48 @@ type OneWayDrop = {
   dropping: boolean;
 };
 
+/** Particles started all at once at chosen ticks, besides (or instead of) the emitter's `rate`: a splash, a spark, a puff. Each burst uses the emitter's shape, speed and look. A burst ends when its particles die; remove old bursts when convenient (only the newest [`MAX_BURSTS`] are drawn). */
+type ParticleBursts = {
+  bursts: Array<{
+    /** Particles it starts. */
+    count: number;
+    /** Where it starts, from the entity, in the entity's own axes (meters). */
+    offset: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** Simulation tick it starts at: the value of `SimClock.tick` that a system reads while that tick runs, so "now" is the current tick (`engine.tick` in a script that never pauses: game time stops during a pause, the tick counter does not). */
+    tick: number;
+  }>;
+};
+
+/** Colour and size over a particle's life, replacing the emitter's start and end values. An empty list keeps the emitter's own. At most [`MAX_CURVE_KEYS`] keys each; keys are sorted by `at`, and a life before the first or after the last key holds that key. */
+type ParticleCurves = {
+  colors: Array<{
+    /** Share of the life, 0 (birth) to 1 (death). */
+    at: number;
+    /** Linear colour and opacity; above 1 glows with `Bloom`. */
+    color: {
+      a: number;
+      b: number;
+      g: number;
+      r: number;
+    };
+  }>;
+  sizes: Array<{
+    /** Share of the life, 0 (birth) to 1 (death). */
+    at: number;
+    /** Size in meters. */
+    size: number;
+  }>;
+};
+
+/** Draws only a share of the particles (0 to 1). Each particle is kept or skipped by a hash of its number, so changing `share` adds or removes particles without moving the ones already in the air: weather that thickens, an effect a quality setting thins. Skipped particles still cost their slot in the vertex stage, so keep `rate` near the most needed. */
+type ParticleDensity = {
+  share: number;
+};
+
 /** Camera-facing particles (fire, sparks, smoke, dust, magic), computed on the GPU from game time alone (decision 0282): no particle state is stored or simulated, so they cost no tick time, never change the state hash, and the same tick always draws the same picture. Particles leave from the entity within `radius`, along its +Y within `spread_degrees`, and stay attached to it (they move when it moves). At most [`ParticleEmitter::MAX`] are alive. */
 type ParticleEmitter = {
   /** How particles combine with what is behind them. */
@@ -1148,6 +1190,63 @@ type ParticleEmitter = {
   };
   /** Size in meters at birth and at death. */
   start_size: number;
+};
+
+/** The image is a sheet of `columns` by `rows` frames, read left to right and top to bottom. `fps` above 0 plays them at that speed; 0 plays the sheet once over each life. `random_start` starts each particle at a random frame. */
+type ParticleFrames = {
+  columns: number;
+  fps: number;
+  random_start: boolean;
+  rows: number;
+};
+
+/** Lights the particles by the scene's lights: the sun, the ambient or sky light and the point and spot lights, as seen at the emitter (one light value per emitter per frame). `amount` 0 is unlit (the default look), 1 fully lit. For smoke and dust; leave glowing effects unlit. */
+type ParticleLit = {
+  amount: number;
+};
+
+/** How particles move besides their start speed. */
+type ParticleMotion = {
+  /** Slowing per second (0 = none; 2 loses most of the start speed in a second). Gravity then gives a top speed of `gravity / drag`. */
+  drag: number;
+  /** `true`: the emitter's `gravity` pulls along the entity's own -Y instead of the world's -Y, so "down" follows the entity on a round world. */
+  gravity_along_emitter: boolean;
+  /** Size of the slow wander each particle adds, in meters (0 = none). */
+  noise: number;
+  /** Wanders per second, roughly (0.5 is a slow drift, 3 a flutter). */
+  noise_frequency: number;
+};
+
+/** What a particle starts in. Without it particles start in a ball of the emitter's `radius`. Directions stay the emitter's cone (`spread_degrees` around +Y), except on a `Sphere`, where the cone is around the outward normal. */
+type ParticleShape = {
+  /** The kinds of [`ParticleShape`]. */
+  kind: "Ball" | "Sphere" | "Box" | "Ring";
+  /** `Ball` and `Sphere`: `x` is the radius. `Box`: half the size on each axis. `Ring`: `x` is the radius, `y` the thickness across the ring. In the entity's own axes. */
+  size: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** `Box` only: particles are kept in the box by wrapping round its faces, and the field stays still in the world while the box moves (rain or snow round a moving viewer). They fade out near the faces, so none pops. */
+  wrap: boolean;
+};
+
+/** A random size for each particle: its size is multiplied by a number between `min` and `max`, chosen once per particle. */
+type ParticleSizeRange = {
+  max: number;
+  min: number;
+};
+
+/** Particles drawn as streaks along the way they move (rain, sparks): a particle is as long as its size plus the distance it moves in `seconds`. Ignored with a [`ParticleTrail`]. */
+type ParticleStretch = {
+  seconds: number;
+};
+
+/** Each particle draws a ribbon along the path it took over the last `seconds`, in `segments` pieces (1 to [`MAX_TRAIL_SEGMENTS`]). The path is worked out from the same formula, so a trail costs vertices, not state. The ribbon narrows to `end_width` times the particle's size and fades out at its tail. */
+type ParticleTrail = {
+  end_width: number;
+  seconds: number;
+  segments: number;
 };
 
 /** Turns physics on for the scene and picks 3D or 2D. */
@@ -1619,9 +1718,40 @@ type Transform = {
   };
 };
 
+/** Places the panel relative to another entity each tick (a wrist panel, a panel that follows the head). `offset` is in the target's own axes when `relative`, else in world axes. `smoothing` is a time constant in seconds (0: no lag). */
+type UiAnchor = {
+  offset: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  relative: boolean;
+  smoothing: number;
+  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  target: number;
+};
+
 /** Clicking the node sets input `action` to 1 for one tick. */
 type UiButton = {
   action: string;
+};
+
+/** A world canvas (decision 0202): a flat rectangle in the world that screen UI nodes are drawn on instead of the screen. Nodes join it with `marionette_core::ui::UiOnCanvas`; their anchors and offsets are measured in `pixels`, so a menu built for a screen of that size is drawn here unchanged. A world pointer on the canvas presses the top-most `UiButton` under it. The entity's `Transform` (or `Position`) places the centre; the front faces local +Z. */
+type UiCanvas = {
+  /** Pointers can press its buttons. */
+  interactive: boolean;
+  /** Beyond this distance from the viewer it is not drawn (0: always drawn). */
+  max_distance: number;
+  /** The screen size its nodes are laid out for, in pixels. */
+  pixels: {
+    x: number;
+    y: number;
+  };
+  /** Width and height in meters. */
+  size: {
+    x: number;
+    y: number;
+  };
 };
 
 /** Clips a node to a screen rectangle placed like a [`UiNode`] (decision 0175): the parts of the node outside it are not drawn and take no clicks. A scrolling list or a panned map puts the same clip on every node inside its view. */
@@ -1636,6 +1766,61 @@ type UiClip = {
     x: number;
     y: number;
   };
+};
+
+/** The items of a panel, in flow order. */
+type UiContent = {
+  /** Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Spacer`. */
+  items: Array<{
+    /** Height in meters; 0 picks one from the content. */
+    height: number;
+    /** Name given in events (empty for items nobody listens to). */
+    id: string;
+    /** Columns taken (at least 1). */
+    span: number;
+    /** What an item is. Values live in the item, so they are part of the scene state: a slider the pointer moved is saved, hashed and replayed like any other component data. */
+    widget: {
+      Label: {
+        align: "Left" | "Center" | "Right";
+        size: number;
+        text: string;
+      };
+    } | {
+      Button: {
+        action: string;
+        text: string;
+      };
+    } | {
+      Toggle: {
+        on: boolean;
+        text: string;
+      };
+    } | {
+      Slider: {
+        max: number;
+        min: number;
+        text: string;
+        value: number;
+      };
+    } | {
+      Progress: {
+        text: string;
+        value: number;
+      };
+    } | {
+      List: {
+        rows: Array<string>;
+        scroll: number;
+        selected: number;
+        visible: number;
+      };
+    } | "Spacer";
+  }>;
+};
+
+/** Which font draws panel text. A scene resource; without it the small built-in font is used (capital letters only). `font` is a TrueType or OpenType file relative to the scene. */
+type UiFontConfig = {
+  font: string;
 };
 
 /** Every screen [`UiText`] without a [`UiTextStyle`] is drawn in `font` (same names as `UiTextStyle::font`) with [`UiTextStyle::plain`]. Without this resource such text keeps the bitmap font. */
@@ -1673,6 +1858,63 @@ type UiNode = {
 /** Draws the node on a world canvas instead of the screen (decision 0202): the canvas entity with scene id `canvas` (a `UiCanvas` of the `ui3d` module) gives the pixel size the node's anchor and offset are measured in, and a world pointer on the canvas presses its [`UiButton`]. The screen renderer and the window's mouse leave such nodes alone, so the same HUD or menu code can draw on a screen or, unchanged, in the world (a VR menu). */
 type UiOnCanvas = {
   canvas: number;
+};
+
+/** A panel placed in the world. */
+type UiPanel = {
+  /** Linear RGBA color, each channel 0..1. */
+  accent: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Linear RGBA color, each channel 0..1. */
+  background: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Equal columns across the panel (at least 1). */
+  columns: number;
+  /** How a panel turns toward the viewer (the first camera). Done in the simulation each tick, so pointer hits agree with what is drawn. */
+  face: "Fixed" | "Yaw" | "Camera";
+  gap: number;
+  /** Linear RGBA color, each channel 0..1. */
+  hover: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Pointers can use it. */
+  interactive: boolean;
+  /** Beyond this distance from the viewer the panel is not drawn (0: always drawn). */
+  max_distance: number;
+  /** Space between the edge and the items, and between items, in meters. */
+  padding: number;
+  /** Width and height in meters. */
+  size: {
+    x: number;
+    y: number;
+  };
+  /** Linear RGBA color, each channel 0..1. */
+  text_color: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Text height (the "em") in meters for labels that give no size. 0.04 is readable at arm's length (0.6 m), about 3.8 degrees. */
+  text_size: number;
+  /** Fill of widgets (buttons, slider tracks, list rows) and their highlight colors. */
+  widget: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
 };
 
 /** A filled rectangle. */
@@ -1944,7 +2186,17 @@ interface Components {
   NavSurface: NavSurface;
   OneWay: OneWay;
   OneWayDrop: OneWayDrop;
+  ParticleBursts: ParticleBursts;
+  ParticleCurves: ParticleCurves;
+  ParticleDensity: ParticleDensity;
   ParticleEmitter: ParticleEmitter;
+  ParticleFrames: ParticleFrames;
+  ParticleLit: ParticleLit;
+  ParticleMotion: ParticleMotion;
+  ParticleShape: ParticleShape;
+  ParticleSizeRange: ParticleSizeRange;
+  ParticleStretch: ParticleStretch;
+  ParticleTrail: ParticleTrail;
   PlanetCharacter: PlanetCharacter;
   PlanetState: PlanetState;
   PointLight: PointLight;
@@ -1973,11 +2225,15 @@ interface Components {
   TileMap: TileMap;
   Tint: Tint;
   Transform: Transform;
+  UiAnchor: UiAnchor;
   UiButton: UiButton;
+  UiCanvas: UiCanvas;
   UiClip: UiClip;
+  UiContent: UiContent;
   UiImage: UiImage;
   UiNode: UiNode;
   UiOnCanvas: UiOnCanvas;
+  UiPanel: UiPanel;
   UiRect: UiRect;
   UiRotate: UiRotate;
   UiText: UiText;
@@ -2027,6 +2283,7 @@ interface Resources {
   TextureCompression: TextureCompression;
   TimeControl: TimeControl;
   ToneMapping: ToneMapping;
+  UiFontConfig: UiFontConfig;
   UiFontDefault: UiFontDefault;
   WindowControl: WindowControl;
 }
