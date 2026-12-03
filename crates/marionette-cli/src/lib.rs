@@ -1086,7 +1086,7 @@ fn ops(agent: &Agent, brief: bool, tools: &[String]) -> Result<Value, Errors> {
         .filter(|o| selected.contains(&o.name))
         .map(|o| {
             if brief {
-                json!({ "name": o.name, "mutating": o.mutating, "description": o.description })
+                json!({ "name": o.name, "mutating": o.mutating, "description": marionette_agent::budget::summary(o.description) })
             } else {
                 json!(o)
             }

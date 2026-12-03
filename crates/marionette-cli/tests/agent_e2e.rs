@@ -427,7 +427,8 @@ fn mcp_read_only_refuses_mutations_with_structured_error() {
 #[test]
 fn mcp_tool_groups_and_lean_listing_shrink_the_context() {
     let root = init_project("mcp-lean");
-    let full = Mcp::start(&root, false).request("tools/list", json!({}));
+    // The default listing is `core` (decision 0657); `--tools all` is the full one.
+    let full = Mcp::start_with(&root, false, &["--tools", "all"]).request("tools/list", json!({}));
     let mut m = Mcp::start_with(&root, false, &["--tools", "core", "--lean"]);
     let lean = m.request("tools/list", json!({}));
     let names: Vec<&str> = lean["tools"]
@@ -448,6 +449,7 @@ fn mcp_tool_groups_and_lean_listing_shrink_the_context() {
         "batch",
         "skills",
         "handoff",
+        "ops",
     ];
     assert!(
         names.contains(&"entity_create") && names.contains(&"observe_query"),

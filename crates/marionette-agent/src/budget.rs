@@ -239,7 +239,8 @@ pub struct FindOutput {
     pub input_schema: Option<Value>,
 }
 
-fn summary(description: &str) -> String {
+/// The first sentence of an operation description, at most 120 characters: its one line.
+pub fn summary(description: &str) -> String {
     let first = description.split(". ").next().unwrap_or(description);
     cut_to(first.trim_end_matches('.'), 120)
 }
