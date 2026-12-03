@@ -50,6 +50,7 @@ mod stereo;
 mod traced;
 mod ui;
 mod views;
+mod warm;
 
 pub use images::{create_texture_view, create_texture_view_mips};
 pub(crate) use lights::lights_layout_entries;
@@ -190,6 +191,8 @@ pub struct Renderer {
     bc_supported: bool,
     /// Generation of the last asset reload batch followed (decision 0540).
     reload_generation: Option<u64>,
+    /// Pipeline variants made ahead of drawing, and the late-pipeline count (decision 0412).
+    warm: warm::Warm,
     /// The test-only pass that shows how a pass is added (decision 0405).
     #[cfg(test)]
     test_pass: test_pass::TestPass,
@@ -267,16 +270,16 @@ impl Renderer {
             &shared.material_layout,
         ];
         let lit = lit_pipelines(
-            device,
+            &shared.pipes,
             (&pbr_shader, include_str!("shaders/pbr.wgsl")),
             layouts,
             color_format,
             multisample,
         );
-        let post = crate::post::Post::new(device, color_format, sample_count, depth_stencil(false));
-        let scale = crate::scale::Scale::new(device, color_format, sample_count);
+        let post = crate::post::Post::new(&shared.pipes, color_format, sample_count, depth_stencil(false));
+        let scale = crate::scale::Scale::new(&shared.pipes, color_format, sample_count);
         let skinning = crate::skinning::Skinning::new(
-            device,
+            &shared.pipes,
             layouts,
             color_format,
             depth_stencil(true),
@@ -288,7 +291,7 @@ impl Renderer {
         let ui = ui::ScreenUi::new(&shared, &sprite_shader, color_format, multisample);
         drop(sprite_shader);
         let world_quads = crate::worldquads::WorldQuadPass::new(
-            device,
+            &shared.pipes,
             &shared.view_layout,
             &shared.sprite_tex_layout,
             color_format,
@@ -296,7 +299,7 @@ impl Renderer {
             multisample,
         );
         let particles = crate::particles::Particles::new(
-            device,
+            &shared.pipes,
             &shared.view_layout,
             &shared.sprite_tex_layout,
             color_format,
@@ -389,6 +392,7 @@ impl Renderer {
             compress_wanted: None,
             bc_supported: device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC),
             reload_generation: None,
+            warm: Default::default(),
             pass_timer: None,
             shared,
             #[cfg(test)]
@@ -564,6 +568,7 @@ impl Renderer {
         if let Err(msg) = self.update_probes(frame) {
             errors.push(Diagnostic::error(codes::DEVICE, msg).component("ReflectionProbe"));
         }
+        self.warm_pipelines(frame);
         self.prepared_once = true;
         errors
     }
@@ -745,11 +750,8 @@ impl Renderer {
             traced,
         };
         shadows::draw(r, &plan, encoder, &mut stats);
-        let views = if stereo::draw(r, &plan, encoder, (views, both), &mut stats) {
-            &views[..0]
-        } else {
-            views
-        };
+        let one_pass = stereo::draw(r, &plan, encoder, (views, both), &mut stats);
+        let views = if one_pass { &views[..0] } else { views };
         for (i, (view, output)) in views.iter().enumerate() {
             post_chain::draw_view(r, &plan, encoder, i, (view, output), &mut stats);
         }
@@ -760,9 +762,14 @@ impl Renderer {
         if traced {
             crate::raytrace::RayTracer::built(&mut self.models);
         }
+        if one_pass {
+            // Later frames' warm-up makes every wanted variant for both eyes too.
+            self.warm.use_target(variants::STEREO);
+        }
         if let Some(t) = &self.pass_timer {
             t.resolve(encoder);
         }
+        self.end_first_frame();
         stats
     }
 }

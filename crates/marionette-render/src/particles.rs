@@ -72,13 +72,14 @@ pub struct Particles {
 
 impl Particles {
     pub(crate) fn new(
-        device: &wgpu::Device,
+        pipes: &crate::pipeline_maker::PipelineMaker,
         view_layout: &wgpu::BindGroupLayout,
         texture_layout: &wgpu::BindGroupLayout,
         color_format: wgpu::TextureFormat,
         depth_format: wgpu::TextureFormat,
         multisample: wgpu::MultisampleState,
     ) -> Self {
+        let device = &pipes.device;
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("particle emitter"),
             entries: &[wgpu::BindGroupLayoutEntry {
@@ -101,7 +102,8 @@ impl Particles {
             label: Some("particles"),
             source: wgpu::ShaderSource::Wgsl(include_str!("shaders/particles.wgsl").into()),
         });
-        let dev = device.clone();
+        // The lazy builder keeps its own maker handle (a shared counter, not a copy of state).
+        let dev = pipes.clone();
         let formats = [color_format, crate::post::HDR_FORMAT, color_format];
         let stereo = crate::renderer::multiview::LazyModule::new(
             include_str!("shaders/particles.wgsl"),
@@ -135,11 +137,11 @@ impl Particles {
                 }
             };
             let shader = if target == crate::renderer::variants::STEREO {
-                stereo.get(&dev)
+                stereo.get(&dev.device)
             } else {
                 &shader
             };
-            dev.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            dev.render(&wgpu::RenderPipelineDescriptor {
                 label: Some("particles"),
                 layout: Some(&pipeline_layout),
                 vertex: wgpu::VertexState {
@@ -265,6 +267,13 @@ impl Particles {
     }
 
     /// Draws every emitter (after see-through models); returns the draw calls made.
+    /// The pipeline of blend mode `blend` (0 additive, 1 alpha) into `target`, made now if
+    /// it is not yet (decision 0412: warm-up asks for it before any frame draws it).
+    pub(crate) fn pipeline(&self, blend: usize, target: usize) -> &wgpu::RenderPipeline {
+        let (b, t) = (blend.min(1), target.min(2));
+        self.pipelines[b][t].get_or_init(|| (self.make)(b, t))
+    }
+
     pub(crate) fn draw<'t>(
         &self,
         pass: &mut wgpu::RenderPass,
@@ -282,9 +291,7 @@ impl Particles {
             let Some(tex) = texture(image) else {
                 continue;
             };
-            let b = usize::from(*blend == ParticleBlend::Alpha);
-            let t = target.min(2);
-            let pipeline = self.pipelines[b][t].get_or_init(|| (self.make)(b, t));
+            let pipeline = self.pipeline(usize::from(*blend == ParticleBlend::Alpha), target);
             if !std::ptr::eq(current, pipeline) {
                 pass.set_pipeline(pipeline);
                 pass.set_bind_group(0, view_group, &[view_offset]);

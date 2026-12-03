@@ -85,14 +85,14 @@ fn sprite_pipeline(
     depth: Option<wgpu::DepthStencilState>,
     multisample: wgpu::MultisampleState,
 ) -> wgpu::RenderPipeline {
-    let (device, sprite_shader, sprite_layout, color_format) = (
-        &shader.shared.device,
+    let (pipes, sprite_shader, sprite_layout, color_format) = (
+        &shader.shared.pipes,
         &shader.module,
         &shader.layout,
         shader.color_format,
     );
     let sprite_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Float32x4];
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+    pipes.render(&wgpu::RenderPipelineDescriptor {
         label: Some(label),
         layout: Some(sprite_layout),
         vertex: wgpu::VertexState {

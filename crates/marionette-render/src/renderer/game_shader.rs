@@ -431,7 +431,7 @@ impl Renderer {
         let options = ShaderOptions::parse(source)?;
         let (wgsl, line) = compose(source, &options)?;
         let game = self.game.as_ref().ok_or(NOT_SET_UP)?;
-        let device = &self.shared.device;
+        let (device, pipes) = (&self.shared.device, &self.shared.pipes);
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("game shader"),
@@ -466,7 +466,7 @@ impl Renderer {
             }),
         };
         let lit_for = |format: wgpu::TextureFormat| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            pipes.render(&wgpu::RenderPipelineDescriptor {
                 label: Some("game shader"),
                 layout: Some(&game.lit_layout),
                 vertex: wgpu::VertexState {
@@ -511,7 +511,7 @@ impl Renderer {
         };
         let lit = [lit_for(self.color_format), lit_for(crate::post::HDR_FORMAT)];
         let shadow = (options.has_vertex && options.casts_shadows()).then(|| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            pipes.render(&wgpu::RenderPipelineDescriptor {
                 label: Some("game shader depth"),
                 layout: Some(&game.shadow_layout),
                 vertex: wgpu::VertexState {
@@ -552,7 +552,7 @@ impl Renderer {
     ) -> Option<[wgpu::RenderPipeline; 2]> {
         let (composed, _) = compose(source, options).ok()?;
         let game = self.game.as_ref()?;
-        let device = &self.shared.device;
+        let (device, pipes) = (&self.shared.device, &self.shared.pipes);
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("skinned game shader"),
@@ -576,7 +576,7 @@ impl Renderer {
             }),
         ];
         let lit_for = |format: wgpu::TextureFormat| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            pipes.render(&wgpu::RenderPipelineDescriptor {
                 label: Some("skinned game shader"),
                 layout: Some(&game.skinned_lit_layout),
                 vertex: wgpu::VertexState {

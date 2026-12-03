@@ -21,7 +21,7 @@ pub(super) fn prepare(r: &mut Renderer, frame: &FrameData) -> Option<RayTracing>
     });
     if rt_cfg.is_some() && r.rt.is_none() {
         r.rt = Some(crate::raytrace::RayTracer::new(
-            &r.shared.device,
+            &r.shared.pipes,
             crate::raytrace::Setup {
                 view_layout: &r.shared.view_layout,
                 material_layout: &r.shared.material_layout,
