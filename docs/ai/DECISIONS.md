@@ -171,3 +171,4 @@ Numbers (decision 0330):
 | 0712 | `write_made_later` takes a function that makes a background write's bytes on the writer thread (inline when background writes are off); its error or panic fails only that write | accepted |
 | 0713 | `UiFontsReady` lists fonts the renderer loads (with their Basic Latin block and the sans fallback) while the first frame is prepared; the `UiFontDefault` font always; later loads counted as `late_fonts` | accepted |
 | 0714 | Game shaders: `// @backdrop` puts an opaque shader's draws after every other opaque draw, so a sky dome's shader runs only where nothing covers it | accepted |
+| 0716 | `Jobs::later` hands one piece of work to the pool and returns a `Later` taken on a later tick; it runs in the background only while frames are drawn (windowed and headset runs), inline everywhere else | accepted |

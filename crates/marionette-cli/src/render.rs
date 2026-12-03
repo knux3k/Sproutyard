@@ -599,9 +599,8 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     opts.max_seconds = flags.seconds;
     // Saves made while frames are drawn go to the writer thread; the queue is flushed before
     // the run returns, so the frame that closes the window still saves (decision 0708).
-    marionette_host::set_background_writes(true);
-    let done = run_windowed(sim, opts, &mut live);
-    marionette_host::set_background_writes(false);
+    // `Jobs::later` work goes to the background as well (decision 0716).
+    let done = while_drawn(|| run_windowed(sim, opts, &mut live));
     let done = done.map_err(|e| e.with_file(path))?;
     let mut sim = done.sim;
     let frames = done.stats.summary();
@@ -650,4 +649,15 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     live.problems.append(&mut live.settings.problems);
     out["problems"] = json!(live.problems);
     Ok(out)
+}
+
+/// Runs `f` (a run that draws frames) with background writes and background `Jobs::later`
+/// work on, and turns both off again after (decisions 0708, 0716).
+pub fn while_drawn<T>(f: impl FnOnce() -> T) -> T {
+    marionette_host::set_background_writes(true);
+    marionette_jobs::set_background_work(true);
+    let out = f();
+    marionette_jobs::set_background_work(false);
+    marionette_host::set_background_writes(false);
+    out
 }

@@ -14,8 +14,15 @@
 //!
 //! With one thread every call runs inline on the caller's thread (no pool), which is also
 //! what headless tests and the state hash use by default; see [`Jobs::from_env`].
+//!
+//! [`Jobs::later`] is the one exception to the rules above: a single piece of work that ends
+//! in the background, for results outside the state hash ([`Later`]).
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
+
+mod later;
+
+pub use later::{Later, background_work, set_background_work};
 
 use bevy_ecs::prelude::Resource;
 use rayon::prelude::*;
