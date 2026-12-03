@@ -32,7 +32,7 @@ Every voice played on kira's main track; the only gains were `AudioListener.volu
   uses only arithmetic and `sqrt`, so renders still hash the same everywhere. Reverb zones
   are AUD-4.
 - **Pause.** `pause_with_game` is stored; it pauses and resumes the bus with
-  `TimeControl.paused` once CORE-1 exists (not yet on main).
+  `TimeControl.paused` once CORE-1 exists; done in decision 0505.
 
 ## Alternatives
 

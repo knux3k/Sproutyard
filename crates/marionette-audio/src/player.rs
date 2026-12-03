@@ -615,7 +615,8 @@ impl<B: Backend> Player<B> {
             .map(|v| v.bus)
             .chain(self.music.values().map(|m| m.bus))
             .collect();
-        self.mixer.update(&sounding, dt);
+        self.mixer
+            .update(&sounding, dt, marionette_core::time::paused_now(world));
         problems
     }
 

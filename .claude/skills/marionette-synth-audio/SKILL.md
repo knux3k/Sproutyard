@@ -5,8 +5,8 @@ description: Make sound in code and check it without speakers - synth voices, fi
 
 # Procedural and streamed audio
 
-The synth runs on the audio thread. The game sends it commands through a lock-free queue and
-never blocks it. Nothing in the callback allocates or locks (a test counts allocations).
+The synth runs on the audio thread; the game sends commands through a lock-free queue. The
+callback never allocates, locks or blocks (a test counts allocations).
 
 ## Check a sound with numbers first
 
@@ -16,7 +16,7 @@ never blocks it. Nothing in the callback allocates or locks (a test counts alloc
    `velocity`, `patch`; `streams` with `file`, `at`, `gain`, `looping`; `master` gain changes.
 3. `marionette op synth_render '{"file":"x.score.json","wav":"out/x.wav","envelope_ms":250}'`
    gives `report` (peak, rms, dc, clipped, max_step, dominant_hz, first_sound_frame), `stats`
-   (stolen, dropped, late, underruns) and `hash`. A score is a few lines of JSON.
+   (stolen, dropped, late, underruns) and `hash`.
 4. Read it: pitch matches `dominant_hz`; `clipped` is 0; `max_step` far above the signal slope
    is a click; `first_sound_frame` is the exact start; `envelope` shows when it is loud.
    Do not pin this `hash` across platforms; pin tolerances.
@@ -34,8 +34,9 @@ real sound player into memory (`session` instead: rendered ahead, left unchanged
 `resource_set` `AudioMix {buses:[{name, parent, volume, mute, lowpass_hz, highpass_hz,
 reverb_send, pause_with_game, duck:{when, db, attack, release} or null}]}`; put a source or
 `Music` on one with `SoundBus {bus}`. `master` limits peaks to 0.98. Check with `audio_mix`
-(`buses`) and `audio_render` (`buses`: gain, `duck_db`, `duck_db_max`). Players' own volumes:
-`Player::set_bus_volume`, never in the scene.
+(`buses`) and `audio_render` (`buses`: gain, `duck_db`, `duck_db_max`, `paused`).
+`pause_with_game` buses hold while `TimeControl` pauses. Own volumes:
+`Player::set_bus_volume` (not in scenes).
 
 ## One-shots, cues, variants, limits
 

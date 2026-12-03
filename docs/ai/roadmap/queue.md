@@ -124,7 +124,6 @@ when what it waits for is on main.
 | --- | --- | --- |
 | AI-3: prefab copies (one line with a count in the orientation answers) | nothing | Sonnet |
 | NAV-1: TWO-1 tiles (solid tiles block cells) | TWO-1 | Opus |
-| AUD-2: pause (buses marked `pause_with_game` follow `TimeControl`) | CORE-1 | Opus |
 | INP-1: AST-10 pad glyphs (a `{bind:...}` prompt draws the pad button's picture) | AST-10 | Opus |
 | TLS-1 and TLS-13: first scheduled result | the nightly runs; the threads that built them look | Sonnet |
 
