@@ -34,8 +34,9 @@ real sound player into memory (`session` instead: rendered ahead, left unchanged
 `resource_set` `AudioMix {buses:[{name, parent, volume, mute, lowpass_hz, highpass_hz,
 reverb_send, pause_with_game, duck:{when, db, attack, release} or null}]}`; put a source or
 `Music` on one with `SoundBus {bus}`. `master` limits peaks to 0.98. Check with `audio_mix`
-(`buses`) and `audio_render` (`buses`: gain, `duck_db`, `duck_db_max`). Players' own volumes:
-`Player::set_bus_volume`, never in the scene.
+(`buses`) and `audio_render` (`buses`: gain, `duck_db`, `duck_db_max`, `paused`). With
+`TimeControl`, a `pause_with_game` bus and those under it hold while paused and carry on after
+(0.1 s fades). Players' own volumes: `Player::set_bus_volume`, never in the scene.
 
 ## One-shots, cues, variants, limits
 

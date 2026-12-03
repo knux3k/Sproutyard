@@ -1,7 +1,7 @@
 # Roadmap: audio (AUD)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0495 to 0509 (spare: 0505 to 0509).
+your package only. Decision numbers for this area: 0495 to 0509 (spare: 0506 to 0509).
 
 ## Area rules
 
@@ -70,7 +70,7 @@ listened to" until the owner session.
   `Player::set_bus_volume` has no test through operations; nothing has played on a device.
 - Tier: Opus. Size: M. Wave: 0.
 - Needs: AUD-1 (for proof). Unlocks: SHP-1 volume settings, AUD-4, CORE-1 pause of sound.
-- Decisions: 0496, 0497.
+- Decisions: 0496, 0497, 0505.
 - Touches: `crates/marionette-audio/src/lib.rs`, `crates/marionette-audio/src/player.rs`,
   `crates/marionette-agent/src/audio.rs`.
 
