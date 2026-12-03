@@ -444,6 +444,26 @@ impl Fonts {
         }
     }
 
+    /// Loads each comma-separated font of `fonts` and bakes its Basic Latin letters now
+    /// (decision 0713), so the first text drawn in it costs no load. `builtin:sans`, the end
+    /// of every chain, is loaded too. Cheap once done.
+    pub fn ready(&mut self, fonts: &str, base_dir: &Path) {
+        for name in fonts.split(',').filter(|n| !n.trim().is_empty()) {
+            if let Some(id) = self.face(name, base_dir)
+                && self.blocks.insert((id, 0))
+            {
+                self.bake_block(id, 0);
+            }
+        }
+        self.face(BUILTIN_SANS, base_dir);
+    }
+
+    /// Fonts loaded and glyph blocks baked so far: each one was a pause of the frame it
+    /// happened in.
+    pub fn loads(&self) -> u32 {
+        (self.faces.len() + self.blocks.len()) as u32
+    }
+
     /// Lays out `text` with the fonts of `chain` (first font sets the line spacing).
     pub fn layout(&mut self, text: &str, chain: &[FaceId], p: &TextParams) -> TextLayout {
         let mut out = TextLayout::default();
@@ -750,6 +770,29 @@ mod tests {
                 .layout(t, &mono, &params(24.0, 0.0, false, Align::Left))
                 .missing,
             0
+        );
+    }
+
+    /// Decision 0713: a font made ready ahead costs nothing when its first text is laid out.
+    #[test]
+    fn a_font_made_ready_loads_nothing_when_first_drawn() {
+        let mut fonts = Fonts::new();
+        fonts.ready(&format!("{BUILTIN_MONO}, missing.ttf"), Path::new("."));
+        let after_ready = fonts.loads();
+        assert_eq!(
+            after_ready, 3,
+            "the face, its Basic Latin block and the sans fallback"
+        );
+        assert_eq!(fonts.errors.len(), 1, "a font that cannot be read is reported");
+        fonts.ready(BUILTIN_MONO, Path::new("."));
+        assert_eq!(fonts.loads(), after_ready, "asking again does nothing");
+        let chain = fonts.chain(BUILTIN_MONO, "", Path::new("."));
+        let l = fonts.layout("Assembler 42!", &chain, &params(18.0, 0.0, false, Align::Left));
+        assert_eq!(l.missing, 0);
+        assert_eq!(
+            fonts.loads(),
+            after_ready,
+            "nothing loads when the text is laid out"
         );
     }
 

@@ -1828,6 +1828,11 @@ type UiFontDefault = {
   font: string;
 };
 
+/** Fonts the renderer loads, with their Basic Latin letters baked, while the scene's first frame is prepared (decision 0713), instead of on the first frame that draws text in them. Same names as [`UiTextStyle::font`]; commas separate several. The [`UiFontDefault`] font is always made ready. Presentation only: no system reads it. */
+type UiFontsReady = {
+  fonts: Array<string>;
+};
+
 /** An image (PNG relative to the scene, or a `builtin:` image) stretched over the node. */
 type UiImage = {
   /** Linear RGBA color, each channel 0..1. */
@@ -2285,5 +2290,6 @@ interface Resources {
   ToneMapping: ToneMapping;
   UiFontConfig: UiFontConfig;
   UiFontDefault: UiFontDefault;
+  UiFontsReady: UiFontsReady;
   WindowControl: WindowControl;
 }

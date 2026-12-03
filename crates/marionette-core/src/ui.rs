@@ -446,6 +446,15 @@ pub struct UiFontDefault {
     pub font: String,
 }
 
+/// Fonts the renderer loads, with their Basic Latin letters baked, while the scene's first
+/// frame is prepared (decision 0713), instead of on the first frame that draws text in them.
+/// Same names as [`UiTextStyle::font`]; commas separate several. The [`UiFontDefault`] font is
+/// always made ready. Presentation only: no system reads it.
+#[derive(Resource, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct UiFontsReady {
+    pub fonts: Vec<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -156,6 +156,7 @@ pub fn register_builtins(registry: &mut Registry) {
     // Real fonts for screen text (decision 0521).
     registry.register_component::<ui::UiTextStyle>();
     registry.register_resource::<ui::UiFontDefault>();
+    registry.register_resource::<ui::UiFontsReady>();
     registry.register_component::<ui::UiImage>();
     registry.register_component::<ui::UiButton>();
     registry.register_component::<ui::UiClip>();

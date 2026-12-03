@@ -202,3 +202,46 @@ fn every_render_pipeline_is_made_through_the_counting_maker() {
         "make pipelines with `PipelineMaker::render`: {outside:?}"
     );
 }
+
+const LABEL: &str = r#"{"id": 4, "name": "label", "components": {
+    "UiNode": {"anchor": "TopLeft", "layer": 1, "offset": {"x": 2.0, "y": 2.0}, "size": {"x": 60.0, "y": 16.0}}}}"#;
+
+const TEXT: &str = r#"{"id": 5, "name": "source", "components": {
+    "UiNode": {"anchor": "TopLeft", "layer": 1, "offset": {"x": 2.0, "y": 2.0}, "size": {"x": 60.0, "y": 16.0}},
+    "UiText": {"color": {"a": 1.0, "b": 1.0, "g": 1.0, "r": 1.0}, "size": 14.0, "text": "Assembler"},
+    "UiTextStyle": {"font": "builtin:mono", "align": "Left", "wrap": false, "line_height": 1.0,
+      "outline": {"width": 0.0, "color": {"r": 0, "g": 0, "b": 0, "a": 0}},
+      "shadow": {"offset": {"x": 0, "y": 0}, "color": {"r": 0, "g": 0, "b": 0, "a": 0}}}}}"#;
+
+/// Decision 0713: text in a font first drawn in play loads the font in that frame (counted);
+/// a scene that names the font in `UiFontsReady` loads it with its first frame instead.
+#[test]
+fn a_font_first_drawn_in_play_is_counted_and_fonts_ready_avoids_it() {
+    use marionette_core::ui::{UiFontsReady, UiText, UiTextStyle};
+    let Some(gpu) = gpu() else { return };
+    let mut source = scene(&[TEXT]);
+    let s = entity(&mut source, 5);
+    let text = source.world.get::<UiText>(s).unwrap().clone();
+    let style = source.world.get::<UiTextStyle>(s).unwrap().clone();
+
+    for ready in [false, true] {
+        let mut sim = scene(&[CUBE, LABEL]);
+        if ready {
+            sim.world.insert_resource(UiFontsReady {
+                fonts: vec!["builtin:mono".into()],
+            });
+        }
+        let mut off = offscreen(&gpu);
+        off.render(&gpu, &extract(&sim.world), None).unwrap();
+        let label = entity(&mut sim, 4);
+        sim.world.entity_mut(label).insert((text.clone(), style.clone()));
+        sim.step();
+        off.render(&gpu, &extract(&sim.world), None).unwrap();
+        if ready {
+            assert_eq!(off.late_fonts(), 0, "made ready with the first frame");
+        } else {
+            assert!(off.late_fonts() >= 2, "the face and its block loaded in play");
+        }
+        assert_eq!(off.late_pipelines(), 0);
+    }
+}
