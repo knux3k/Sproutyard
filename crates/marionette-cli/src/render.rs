@@ -598,7 +598,7 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     opts.run_in_background = flags.run_in_background;
     opts.max_seconds = flags.seconds;
     // Saves made while frames are drawn go to the writer thread; the queue is flushed before
-    // the run returns, so the frame that closes the window still saves (decision 0707).
+    // the run returns, so the frame that closes the window still saves (decision 0708).
     marionette_host::set_background_writes(true);
     let done = run_windowed(sim, opts, &mut live);
     marionette_host::set_background_writes(false);

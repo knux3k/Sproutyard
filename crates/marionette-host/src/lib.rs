@@ -19,7 +19,7 @@
 //!
 //! Files a crash must never leave half-written (saves, settings) are replaced with
 //! [`write_replacing`]: temporary file beside the target, flush, optional backup, rename.
-//! [`write_replacing_later`] does the same off the frame in a windowed run (decision 0707).
+//! [`write_replacing_later`] does the same off the frame in a windowed run (decision 0708).
 //!
 //! A shipped game's log and crash folders stay bounded and hold no names or absolute paths:
 //! [`RollingLog`], [`keep_newest`], [`scrub`] (decision 0612).

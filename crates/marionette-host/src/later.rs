@@ -1,4 +1,4 @@
-//! Crash-safe file replacements off the frame (decision 0707).
+//! Crash-safe file replacements off the frame (decision 0708).
 //!
 //! [`write_replacing`](crate::write_replacing) flushes the new file to disk before it renames
 //! it, which can take tens of milliseconds on a desktop disk: too long for one frame of a
