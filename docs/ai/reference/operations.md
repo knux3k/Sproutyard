@@ -25,6 +25,9 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `entity_array` | yes | Copy an entity along a line (`Line`: offset, count), over a grid (`Grid`: counts, spacing; the source is cell 0,0,0) or around a circle in the XZ plane (`Circle`: centre, radius, count). Copies get the next free ids and the name `<name>_<n>`. `dry_run` reports only. |
 | `entity_align` | yes | Place entities: `Ground` drops each straight down onto the nearest fixed collider below its bottom, `Grid` snaps positions to a cell size (0 leaves an axis alone), `Spread` puts them evenly on the line from one point to another, in the order given. `dry_run` reports only. |
 | `scene_measure` | no | Measure scene data without running it: `Entity` bounds, `Scene` bounds, `Distance` between two entities (centres and the gap between their boxes), or `Near` a point (entities whose box is within a radius, nearest first, paged). Boxes are axis-aligned and come from the Collider or the built-in Model; other entities count as points. |
+| `ops_find` | no | Find operations by words in their name or description: names with one line each. With `name`, one operation's full description and input schema, which is what `ops_call` needs for an operation this server does not list. |
+| `ops_call` | yes | Call any operation by name with its input, listed by this server or not (find it with ops_find). Returns what the operation returns under `result`, or its errors unchanged. |
+| `ops_stats` | no | What calls to this server have cost so far: calls, failures by error code and bytes returned, per operation, biggest first. Counts since the server started; empty for a one-shot CLI call. |
 | `session_start` | yes | Load a scene into a live headless world (optionally pre-stepped). Returns the session id. |
 | `session_step` | yes | Advance a live session by `ticks` fixed ticks. Returns the state hash. |
 | `session_stop` | yes | Discard a live session. |
@@ -92,7 +95,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `tilemap_fill` | yes | Fill a rectangle of a TileMap layer with one character (`symbol`; '.' or ' ' clears). The rectangle must fit inside the map. |
 | `tilemap_get` | no | Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
-| `synth_patches` | no | Synth presets and every Patch field with its default. |
+| `synth_patches` | no | Synth preset names and every Patch field with its default; `preset` or `all` adds presets in full. |
 | `generate_recipe` | yes | Writes a generation recipe (<name>.recipe.json in assets/generated/ by default): an image, a texture or a 3D model to generate, with post-processing options. Generation is the LAST step of the asset lookup order: search the project, the owned library and CC0 sources first. |
 | `generate_plan` | no | Shows what generate_run would do, without calling any provider or writing anything: per recipe the provider and model, cache hit or call, estimated cost, whether a person must approve the reference image, and why a step would be refused (spend cap, key, network, approval). |
 | `generate_run` | yes | Builds recipes into engine-ready assets (PNG images and textures, normalized GLB models) with a provenance record each. Cached provider outputs are reused, so the same request is never paid twice; `offline` refuses any call that is not cached. Paid calls need a spend cap set by the project owner, and a model made from an image needs that image approved by a person. |
@@ -137,7 +140,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `net_simulate` | no | Run a co-op lockstep session in one process: a host and `players`-1 clients, each with its own copy of `scene`, over a simulated network (`link`: latency_ms, jitter_ms, loss, duplicate), seeded random input on the scene's actions, optional `late_join_at` and `drop_slot`/`drop_at`. Reports `all_equal` (every peer ended in the host's state), desyncs the session caught by hash checks, stalls, lag in ticks and bytes. |
 | `achievements_check` | no | Validate an achievements and stats definitions file (format marionette.achievements): ids are store-safe and unique, stat-driven achievements name a defined stat. Returns the counts and ids. |
 | `batch_run` | yes | Run a list of operations in order, from a `*.ops.json` file (`file`) or inline (`ops`). Stops at the first error and reports which step failed; earlier steps stay applied. |
-| `skills_list` | no | List the task skills: name and when to use each. Read the matching one with skills_get before a task. |
+| `skills_list` | no | List the task skills: name and when to use each, a page at a time (`next_offset`); `query` filters by word. Read the matching one with skills_get before a task. |
 | `skills_get` | no | One skill's instructions: the tested procedure, traps and checks for a kind of task. With `page`, one of the longer pages the skill's instructions name. |
 | `skills_install` | yes | Write or refresh the game skills in a project (`.claude/skills`, `.agents/skills`) so skill-aware agents load them by themselves. The project's own skills are left alone. |
 | `handoff_init` | yes | Add the handoff files (docs/ai, docs/decisions) to a project, with the game's title, summary and notes in a new START-HERE.md. Never overwrites. |
@@ -598,6 +601,71 @@ Output:
 | `sized` | integer \| null |  | `Scene`: entities with a known size. |
 | `total` | integer \| null |  | `Near`: matches in all. |
 
+## `ops_find`
+
+Find operations by words in their name or description: names with one line each. With `name`, one operation's full description and input schema, which is what `ops_call` needs for an operation this server does not list.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `limit` | integer \| null |  | Rows to return (default 8, at most 30). |
+| `name` | string \| null |  | One operation by exact name: its full description and input schema. |
+| `query` | string \| null |  | Words to look for (all are optional; more matches rank higher): `pose animation`. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `description` | string \| null |  | With `name`: the full description. |
+| `input_schema` | any |  | With `name`: what the operation takes (JSON Schema). |
+| `operations` | array of Found | yes | Best matches first. |
+| `total` | integer | yes | Operations that match, so a cut list is visible. |
+
+## `ops_call`
+
+Call any operation by name with its input, listed by this server or not (find it with ops_find). Returns what the operation returns under `result`, or its errors unchanged.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `input` | any |  | Its input object (default `{}`). |
+| `name` | string | yes | Operation name (from ops_find). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `result` | any | yes | What the operation returned. |
+
+## `ops_stats`
+
+What calls to this server have cost so far: calls, failures by error code and bytes returned, per operation, biggest first. Counts since the server started; empty for a one-shot CLI call.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `limit` | integer \| null |  | Rows to return (default 8, at most 30). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bytes` | integer | yes |  |
+| `calls` | integer | yes |  |
+| `failed` | integer | yes |  |
+| `more` | integer | yes | Operations left out of `ops`. |
+| `ops` | array of OpStats | yes | The operations that returned the most bytes, biggest first. |
+| `recording` | boolean | yes | False when this process does not record calls (`marionette op`). |
+
 ## `session_start`
 
 Load a scene into a live headless world (optionally pre-stepped). Returns the session id.
@@ -774,7 +842,7 @@ Input:
 | --- | --- | --- | --- |
 | `expand` | boolean |  | List every entity of prefab copies too (default: one line per copy). |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
-| `limit` | integer \| null |  | Page size (default 50, max 500). |
+| `limit` | integer \| null |  | Page size (default: what fits in about 1.4 KB, at most 50; max 500). |
 | `nest` | boolean |  | Order as a tree: each child (`ChildOf`) right after its parent, children in id order, with `parent` set on children (default: id order, no `parent`). |
 | `offset` | integer |  |  |
 | `scene` | string \| null |  |  |
@@ -947,7 +1015,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `limit` | integer \| null |  | Script files per page (default 50, max 500). |
+| `limit` | integer \| null |  | Script files per page (default: what fits in about 1.4 KB, at most 50; max 500). |
 | `offset` | integer |  | First script file of the page (with `scripts`). |
 | `scripts` | boolean |  | Also report time and turns per script file (`scripts`), slowest first. |
 | `session` | string | yes |  |
@@ -2379,20 +2447,23 @@ Output:
 
 ## `synth_patches`
 
-Synth presets and every Patch field with its default.
+Synth preset names and every Patch field with its default; `preset` or `all` adds presets in full.
 
 Mutating: no.
 
 Input:
 
-No fields.
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `all` | boolean |  | Return every preset in full (about 3 KB). |
+| `preset` | string \| null |  | Return this preset in full under `patches` (names are in `presets`). Without it, `patches` is empty: all seven presets in full are about 3 KB. |
 
 Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `default` | any | yes | Every Patch field at its default. |
-| `patches` | object | yes | The presets in full. |
+| `patches` | object | yes | The presets asked for (`preset` or `all`) in full. |
 | `presets` | array of string | yes |  |
 
 ## `generate_recipe`
@@ -2924,7 +2995,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `limit` | integer \| null |  | Classes per page, default 50, at most 500. |
+| `limit` | integer \| null |  | Classes per page, default what fits in about 1.4 KB (at most 50), at most 500. |
 | `max_locations` | integer \| null |  | Places listed per API use, default 5. |
 | `offset` | integer |  | First class to list (classes are paged; API uses are always complete). |
 | `source` | string | yes | A Unity project or Assets folder, an Unreal project or Source folder, or one .cs/.h/.cpp/.t3d file. Relative to the project root, or absolute. |
@@ -3532,7 +3603,7 @@ Output:
 
 ## `skills_list`
 
-List the task skills: name and when to use each. Read the matching one with skills_get before a task.
+List the task skills: name and when to use each, a page at a time (`next_offset`); `query` filters by word. Read the matching one with skills_get before a task.
 
 Mutating: no.
 
@@ -3541,12 +3612,17 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `engine` | boolean |  | Also list the skills for work on the engine itself (default: game skills only). |
+| `limit` | integer \| null |  | Skills per page. Default: what fits in about 1.4 KB. |
+| `offset` | integer |  | First skill of the page (default 0). |
+| `query` | string \| null |  | Only skills whose name or description has this word (case ignored). |
 
 Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `next_offset` | integer \| null |  | Offset of the next page; absent on the last page. |
 | `skills` | array of SkillSummary | yes |  |
+| `total` | integer | yes | All skills that match, so a cut page is visible. |
 
 ## `skills_get`
 

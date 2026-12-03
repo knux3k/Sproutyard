@@ -524,6 +524,7 @@ error agent.asset_reload
 error agent.bad_input
 error agent.bad_name
 error agent.duplicate
+error agent.errors_truncated
 error agent.exists
 error agent.internal
 error agent.no_entity
@@ -1489,6 +1490,26 @@ op observe_tree out.next_offset: integer | null
 op observe_tree out.tick: integer
 op observe_tree out.total: integer
 op observe_tree: read-only
+op ops_call in.input?: any
+op ops_call in.name: string
+op ops_call out.result: any
+op ops_call: mutating
+op ops_find in.limit?: integer | null
+op ops_find in.name?: string | null
+op ops_find in.query?: string | null
+op ops_find out.description: string | null
+op ops_find out.input_schema: any
+op ops_find out.operations: array of Found
+op ops_find out.total: integer
+op ops_find: read-only
+op ops_stats in.limit?: integer | null
+op ops_stats out.bytes: integer
+op ops_stats out.calls: integer
+op ops_stats out.failed: integer
+op ops_stats out.more: integer
+op ops_stats out.ops: array of OpStats
+op ops_stats out.recording: boolean
+op ops_stats: read-only
 op package_build in.archive?: boolean
 op package_build in.debug?: boolean
 op package_build in.game: string
@@ -2070,7 +2091,12 @@ op skills_install out.folders: array of string
 op skills_install out.skills: array of string
 op skills_install: mutating
 op skills_list in.engine?: boolean
+op skills_list in.limit?: integer | null
+op skills_list in.offset?: integer
+op skills_list in.query?: string | null
+op skills_list out.next_offset: integer | null
 op skills_list out.skills: array of SkillSummary
+op skills_list out.total: integer
 op skills_list: read-only
 op stability_run in.budget_scale?: number | null
 op stability_run in.enforce_timing?: boolean | null
@@ -2122,6 +2148,8 @@ op state_hashes in.snapshot?: string | null
 op state_hashes out.tick: integer
 op state_hashes out.types: any
 op state_hashes: read-only
+op synth_patches in.all?: boolean
+op synth_patches in.preset?: string | null
 op synth_patches out.default: any
 op synth_patches out.patches: object
 op synth_patches out.presets: array of string

@@ -346,10 +346,11 @@ enum Command {
         #[arg(long, short = 'y')]
         yes: bool,
     },
-    /// Serve operations as MCP tools over stdio (all of them unless `--tools` says otherwise).
+    /// Serve operations as MCP tools over stdio (the `core` groups unless `--tools` says
+    /// otherwise; every other operation stays callable through `ops_call`).
     Mcp {
         /// Comma-separated operation groups or names to list: `core` (edit, run, observe,
-        /// test), a group such as `pool` or `anim`, an operation name, or `all` (default).
+        /// test), a group such as `pool` or `anim`, an operation name, or `all`. Default: `core`.
         #[arg(long, value_delimiter = ',')]
         tools: Vec<String>,
         /// Leave output schemas out of the tool listing (smaller context for the client).
