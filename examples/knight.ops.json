@@ -1,0 +1,300 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/knight.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/knight.scene.json",
+    "resource": "AmbientLight",
+    "value": {
+     "color": {
+      "r": 0.6,
+      "g": 0.7,
+      "b": 1.0,
+      "a": 1.0
+     },
+     "intensity": 0.35
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.55,
+       "g": 0.68,
+       "b": 0.85,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 100.0,
+        "fov_y_degrees": 40.0,
+        "near": 0.1
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0,
+       "y": 1.0,
+       "z": 0
+      },
+      "up": {
+       "x": 0.0,
+       "y": 1.0,
+       "z": 0.0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 1.7,
+       "z": 7.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 1.0,
+       "g": 0.96,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "direction": {
+       "x": -0.5,
+       "y": -1.0,
+       "z": -0.6
+      },
+      "illuminance": 1.1
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight.scene.json",
+    "name": "ground",
+    "components": {
+     "Model": {
+      "asset": "primitive:plane"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.4,
+       "g": 0.5,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 12.0,
+       "y": 1.0,
+       "z": 12.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight.scene.json",
+    "name": "runner",
+    "components": {
+     "Model": {
+      "asset": "assets/knight.glb"
+     },
+     "Transform": {
+      "translation": {
+       "x": -1.8,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.258819,
+       "z": 0,
+       "w": 0.965926
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "anim_space",
+   "input": {
+    "scene": "examples/knight.scene.json",
+    "id": 4,
+    "name": "move",
+    "points": [
+     {
+      "clip": "Idle",
+      "x": 0.0
+     },
+     {
+      "clip": "Walking_A",
+      "x": 1.5
+     },
+     {
+      "clip": "Running_A",
+      "x": 4.0
+     }
+    ],
+    "sync": true,
+    "x": 2.75
+   }
+  },
+  {
+   "op": "anim_play",
+   "input": {
+    "scene": "examples/knight.scene.json",
+    "id": 4,
+    "clip": "move",
+    "fade": 0.0
+   }
+  },
+  {
+   "op": "anim_overlay",
+   "input": {
+    "scene": "examples/knight.scene.json",
+    "id": 4,
+    "name": "arms",
+    "clip": "1H_Melee_Attack_Chop",
+    "mask": [
+     "chest"
+    ],
+    "weight": 1.0,
+    "fade": 0.0
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight.scene.json",
+    "name": "walker",
+    "components": {
+     "Model": {
+      "asset": "assets/knight.glb"
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.258819,
+       "z": 0,
+       "w": 0.965926
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "anim_play",
+   "input": {
+    "scene": "examples/knight.scene.json",
+    "id": 5,
+    "clip": "Walking_A",
+    "fade": 0.0
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight.scene.json",
+    "name": "jumper",
+    "components": {
+     "Model": {
+      "asset": "assets/knight.glb"
+     },
+     "Transform": {
+      "translation": {
+       "x": 1.8,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.258819,
+       "z": 0,
+       "w": 0.965926
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "anim_play",
+   "input": {
+    "scene": "examples/knight.scene.json",
+    "id": 6,
+    "clip": "Jump_Idle",
+    "fade": 0.0
+   }
+  }
+ ]
+}

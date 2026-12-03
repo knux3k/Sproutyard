@@ -355,3 +355,86 @@ fn a_200_entity_level_in_under_20_calls() {
     assert!(all["sized"].as_u64().unwrap() >= 200, "{all}");
     assert!(calls < 20, "{calls} calls");
 }
+
+/// A glTF with one triangle fan over the box x -0.2..0.2, y 0..1.8, z -0.3..0.3, the mesh node
+/// moved 0.1 m along x; its vertex data is in a side file, so nothing here is a pixel.
+fn write_model(root: &std::path::Path) {
+    let corners: [[f32; 3]; 8] = [
+        [-0.2, 0.0, -0.3],
+        [0.2, 0.0, -0.3],
+        [0.2, 1.8, -0.3],
+        [-0.2, 1.8, 0.3],
+        [-0.2, 0.0, 0.3],
+        [0.2, 0.0, 0.3],
+        [0.2, 1.8, 0.3],
+        [-0.2, 1.8, -0.3],
+    ];
+    let bin: Vec<u8> = corners.iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
+    let index: [u16; 9] = [0, 1, 2, 3, 4, 5, 6, 7, 0];
+    let mut bin = bin;
+    let index_at = bin.len();
+    bin.extend(index.iter().flat_map(|i| i.to_le_bytes()));
+    std::fs::create_dir_all(root.join("scenes/assets")).unwrap();
+    std::fs::write(root.join("scenes/assets/person.bin"), &bin).unwrap();
+    let gltf = json!({
+        "asset": { "version": "2.0" },
+        "scene": 0,
+        "scenes": [{ "nodes": [0] }],
+        "nodes": [{ "mesh": 0, "translation": [0.1, 0, 0] }],
+        "meshes": [{ "primitives": [{ "attributes": { "POSITION": 0 }, "indices": 1 }] }],
+        "accessors": [
+            { "bufferView": 0, "componentType": 5126, "count": 8, "type": "VEC3",
+              "min": [-0.2, 0.0, -0.3], "max": [0.2, 1.8, 0.3] },
+            { "bufferView": 1, "componentType": 5123, "count": 9, "type": "SCALAR" }
+        ],
+        "bufferViews": [
+            { "buffer": 0, "byteOffset": 0, "byteLength": 96 },
+            { "buffer": 0, "byteOffset": index_at, "byteLength": 18 }
+        ],
+        "buffers": [{ "uri": "person.bin", "byteLength": bin.len() }]
+    });
+    std::fs::write(root.join("scenes/assets/person.gltf"), gltf.to_string()).unwrap();
+}
+
+/// WLD-8: a glTF model is measured by its meshes' bounds under its transform, and dropped
+/// onto a ramp it rests on the highest ground under its footprint.
+#[test]
+fn models_are_measured_and_rest_on_a_ramp() {
+    let mut agent = start("model");
+    // `start` made the project dir; find it again for the model file.
+    let root = std::env::temp_dir().join(format!("marionette-blockout-{}-model", std::process::id()));
+    write_model(&root);
+    let made = call(
+        &mut agent,
+        "entity_create",
+        json!({ "scene": SCENE, "name": "person", "components": {
+            "Transform": { "translation": { "x": 0, "y": 5, "z": 0 }, "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 2, "y": 2, "z": 2 } },
+            "Model": { "asset": "assets/person.gltf" } } }),
+    );
+    let id = made["id"].as_u64().unwrap();
+    let m = call(
+        &mut agent,
+        "scene_measure",
+        json!({ "scene": SCENE, "measure": { "Entity": { "id": id } } }),
+    );
+    // Node move 0.1, then scale 2: x -0.2..0.6, y 5..8.6, z -0.6..0.6.
+    near(&m["bounds"]["min"], &[-0.2, 5.0, -0.6]);
+    near(&m["bounds"]["max"], &[0.6, 8.6, 0.6]);
+    assert_eq!(m["has_size"], json!(true));
+    assert_eq!(m["pose"], json!("rest"));
+
+    call(
+        &mut agent,
+        "blockout_add",
+        json!({ "scene": SCENE, "kind": "Ramp", "position": [0, 0, 0], "size": [4, 1, 4] }),
+    );
+    let moved = call(
+        &mut agent,
+        "entity_align",
+        json!({ "scene": SCENE, "ids": [id], "mode": { "Ground": {} } }),
+    );
+    // Footprint z -0.6..0.6 on a slope of 0.25 per metre from 0.5 at z 0: the box bottom meets
+    // the surface at its uphill edge, 0.5 + 0.25 * 0.6 = 0.65.
+    let y = moved["first"][0]["to"][1].as_f64().unwrap();
+    assert!((y - 0.65).abs() < 1e-2, "rests at {y}, want 0.65");
+}
