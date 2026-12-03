@@ -118,7 +118,7 @@
           }
         },
         "WorldTiling": {
-          "metres": 4.0
+          "metres": 8.0
         }
       },
       "id": 3,
@@ -171,7 +171,7 @@
           }
         },
         "WorldTiling": {
-          "metres": 2.0
+          "metres": 4.0
         }
       },
       "id": 4,
@@ -216,7 +216,7 @@
           }
         },
         "WorldTiling": {
-          "metres": 2.0
+          "metres": 4.0
         }
       },
       "id": 5,
