@@ -753,6 +753,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     let eye_sizes: Vec<Value> = eyes.iter().map(|e| json!([e.width, e.height])).collect();
     // Pipelines made after the first frame (decision 0412): each one stalled a frame.
     let late_pipelines = renderer.late_pipelines();
+    let late_fonts = renderer.late_fonts();
     drop(eyes);
     drop(spaces);
     drop(space);
@@ -781,6 +782,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         "display_period_ms": median_ms(&mut period_ns),
         "frames_late": frames_late,
         "late_pipelines": late_pipelines,
+        "late_fonts": late_fonts,
         "display_periods_missed": periods_missed,
         "problems": problems,
     });

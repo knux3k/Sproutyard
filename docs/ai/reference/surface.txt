@@ -2448,6 +2448,8 @@ resource UiFontConfig.font: string
 resource UiFontConfig: fields
 resource UiFontDefault.font: string
 resource UiFontDefault: fields
+resource UiFontsReady.fonts: array of string
+resource UiFontsReady: fields
 resource WindowControl.close: boolean
 resource WindowControl.lock_cursor: boolean
 resource WindowControl: fields

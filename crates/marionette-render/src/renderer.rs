@@ -469,6 +469,7 @@ impl Renderer {
     /// Loads (once) every asset the frame needs. Returns a diagnostic per asset that failed.
     pub fn prepare(&mut self, frame: &FrameData) -> Vec<Diagnostic> {
         self.receive_models();
+        self.ui.fonts_ready(&frame.fonts_ready, &self.base_dir);
         let mut errors = self.follow_reloads(frame);
         if frame.lod.is_some() && !self.lod_wanted {
             // Reduced levels are built at upload: upload loaded models again (once).
