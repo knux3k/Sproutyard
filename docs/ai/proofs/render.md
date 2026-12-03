@@ -69,7 +69,7 @@ More looks (decisions 0064 to 0067):
 ## Render cost on a desktop GPU (decisions 0080 to 0082)
 
 RTX 2080, Vulkan, offscreen, release, 4x MSAA, `bench --headset` (two 2160x2160 eyes), 600
-frames after 60 warmup, commit aabe416. p50 frame ms (GPU wait p50 in brackets). b = scale
+frames after 60 warmup, commit a93eb55. p50 frame ms (GPU wait p50 in brackets). b = scale
 0.75 sharpness 0.3, c = 0.5, d = foveation 0.6, e = b with d, f = scale 1.5.
 
 | Scene | plain | b | c | d | e | f |
@@ -96,7 +96,7 @@ Remaining lighting (decisions 0090 to 0093):
   determinism tests, `cull.rs` `ray_traced_frames_keep_everything_for_rays`, unit tests in
   `hdr.rs`, `probes.rs`, `raytrace.rs`. Stability mode `render-3d-raytracing` (two eyes).
 - Desktop GPU (RTX 2080 class, Vulkan, the default backend there, 1920x1080, MSAA 4, 2,000
-  frames, release, at 393b663): ray tracing on 1.78 ms avg (p99 2.23; two runs within
+  frames, release, at 242c749): ray tracing on 1.78 ms avg (p99 2.23; two runs within
   0.02 ms), two eyes 3.25 ms (p99 3.83); same scene with `MARIONETTE_RAY_TRACING=0`
   (cascades, shadow maps, probe) 1.09 ms (p99 1.34-1.37). So tracing costs about 0.7 ms per
   1080p view, nearly all GPU (wait 1.38 vs 0.64 ms), with 21 draw calls instead of 53.
