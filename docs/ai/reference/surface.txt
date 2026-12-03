@@ -1930,6 +1930,7 @@ op scene_measure out.gap: number | null
 op scene_measure out.has_size: boolean | null
 op scene_measure out.near: array of NearRow
 op scene_measure out.next_offset: integer | null
+op scene_measure out.pose: string | null
 op scene_measure out.sized: integer | null
 op scene_measure out.total: integer | null
 op scene_measure: read-only
