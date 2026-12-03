@@ -39,7 +39,7 @@ struct GameU {
 @group(3) @binding(5) var game_samp: sampler;
 // Values the game sets once per frame (`GameShaderFrame`, decision 0706).
 struct GameFrameU {
-    values: array<vec4<f32>, 16>,
+    values: array<vec4<f32>, 64>,
 };
 @group(3) @binding(9) var<uniform> game_frame: GameFrameU;
 // ---- game source ----
@@ -331,13 +331,16 @@ impl Renderer {
         if self.game.is_none() {
             self.game = Some(GameShading::new(self));
         }
+        let values = frame
+            .game_frame
+            .unwrap_or([[0.0; 4]; marionette_core::shader::MAX_FRAME_VALUES]);
         if let Some(g) = self.game.as_mut()
-            && g.frame_written != Some(frame.game_frame)
+            && g.frame_written != Some(values)
         {
             self.shared
                 .queue
-                .write_buffer(&g.frame_values, 0, bytemuck::cast_slice(&frame.game_frame));
-            g.frame_written = Some(frame.game_frame);
+                .write_buffer(&g.frame_values, 0, bytemuck::cast_slice(&values));
+            g.frame_written = Some(values);
         }
         let mut problems = Vec::new();
         let materials: Vec<Option<&ShaderMaterial>> = frame
@@ -431,7 +434,7 @@ impl Renderer {
         let options = ShaderOptions::parse(source)?;
         let (wgsl, line) = compose(source, &options)?;
         let game = self.game.as_ref().ok_or(NOT_SET_UP)?;
-        let device = &self.shared.device;
+        let (device, pipes) = (&self.shared.device, &self.shared.pipes);
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("game shader"),
@@ -466,7 +469,7 @@ impl Renderer {
             }),
         };
         let lit_for = |format: wgpu::TextureFormat| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            pipes.render(&wgpu::RenderPipelineDescriptor {
                 label: Some("game shader"),
                 layout: Some(&game.lit_layout),
                 vertex: wgpu::VertexState {
@@ -511,7 +514,7 @@ impl Renderer {
         };
         let lit = [lit_for(self.color_format), lit_for(crate::post::HDR_FORMAT)];
         let shadow = (options.has_vertex && options.casts_shadows()).then(|| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            pipes.render(&wgpu::RenderPipelineDescriptor {
                 label: Some("game shader depth"),
                 layout: Some(&game.shadow_layout),
                 vertex: wgpu::VertexState {
@@ -552,7 +555,7 @@ impl Renderer {
     ) -> Option<[wgpu::RenderPipeline; 2]> {
         let (composed, _) = compose(source, options).ok()?;
         let game = self.game.as_ref()?;
-        let device = &self.shared.device;
+        let (device, pipes) = (&self.shared.device, &self.shared.pipes);
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("skinned game shader"),
@@ -576,7 +579,7 @@ impl Renderer {
             }),
         ];
         let lit_for = |format: wgpu::TextureFormat| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            pipes.render(&wgpu::RenderPipelineDescriptor {
                 label: Some("skinned game shader"),
                 layout: Some(&game.skinned_lit_layout),
                 vertex: wgpu::VertexState {
@@ -700,5 +703,15 @@ fn tex(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
     wgpu::BindGroupEntry {
         binding,
         resource: wgpu::BindingResource::TextureView(view),
+    }
+}
+
+#[cfg(test)]
+mod frame_value_tests {
+    #[test]
+    fn the_shader_array_holds_every_frame_value() {
+        let n = marionette_core::shader::MAX_FRAME_VALUES;
+        assert!(super::PRELUDE.contains(&format!("values: array<vec4<f32>, {n}>")));
+        assert_eq!(n, 64, "decision 0709");
     }
 }

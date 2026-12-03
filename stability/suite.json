@@ -269,6 +269,15 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-surfaces",
+      "description": "Entity surfaces (decision 0401): checker textures on built-in shapes, a stretched wall and a pillar tiled by world size with square squares, tints over a textured model and over textures.",
+      "kind": "render",
+      "scene": "examples/surfaces.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-particles",
       "description": "Particles (decision 0282): additive fire and sparks, alpha smoke, with bloom; computed on the GPU from game time.",
       "kind": "render",

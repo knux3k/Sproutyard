@@ -357,8 +357,17 @@ pub struct ModeResult {
     pub ticks_done: u64,
     pub state_hash: String,
     pub tick: Percentiles,
+    /// Whole frames after warm-up (the first fifth of the run is left out); `max_ms` is the
+    /// worst frame after warm-up.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frame: Option<Percentiles>,
+    /// The first frame of a render mode: models load and pipelines are made (decision 0412).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_frame_ms: Option<f64>,
+    /// Pipelines made after the first frame of a render mode (decision 0412). Each one
+    /// stopped a frame for a driver compile, so the worst frame after warm-up is often one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub late_pipelines: Option<u32>,
     /// The GPU adapter of a render mode.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gpu: Option<String>,
@@ -1080,6 +1089,7 @@ impl Meter {
             && job.mode.frame_budget_ms.is_some()
             && frame.is_some()
             && !self.software_gpu;
+        r.first_frame_ms = self.frames.first().map(|f| (f * 1000.0).round() / 1000.0);
         r.tick = tick;
         r.frame = frame;
         drop(self.leak);
@@ -1194,6 +1204,9 @@ fn work_sim(job: &Job, progress: &Progress, out: &Mutex<ModeResult>) -> Result<(
                 backtrace: None,
             });
         }
+    }
+    if let Some((_, off)) = &render {
+        out.lock().unwrap_or_else(|e| e.into_inner()).late_pipelines = Some(off.late_pipelines());
     }
     meter.finish(job, out);
     drop(render);

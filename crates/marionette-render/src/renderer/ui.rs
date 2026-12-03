@@ -50,7 +50,7 @@ impl ScreenUi {
         // (decision 0081). UI quads are pixel-aligned, so multisampling adds nothing there.
         let output_pipeline = shader.pipeline("ui output", None, wgpu::MultisampleState::default());
         let quads = crate::screen_quads::ScreenQuadPass::new(
-            &shared.device,
+            &shared.pipes,
             &shared.view_layout,
             &shared.sprite_tex_layout,
             color_format,
@@ -58,7 +58,7 @@ impl ScreenUi {
             multisample,
         );
         let text = crate::ui_text::UiTextPass::new(
-            &shared.device,
+            &shared.pipes,
             &shared.view_layout,
             color_format,
             over,

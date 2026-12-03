@@ -751,6 +751,8 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     }
     let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
     let eye_sizes: Vec<Value> = eyes.iter().map(|e| json!([e.width, e.height])).collect();
+    // Pipelines made after the first frame (decision 0412): each one stalled a frame.
+    let late_pipelines = renderer.late_pipelines();
     drop(eyes);
     drop(spaces);
     drop(space);
@@ -778,6 +780,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         "frame_interval_ms": stats(&mut loop_ms),
         "display_period_ms": median_ms(&mut period_ns),
         "frames_late": frames_late,
+        "late_pipelines": late_pipelines,
         "display_periods_missed": periods_missed,
         "problems": problems,
     });

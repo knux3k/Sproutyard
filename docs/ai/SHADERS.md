@@ -11,7 +11,9 @@ How a game draws a model with its own shader code (decision 0181). Read only for
    `shader` is the stored name or the file path (relative to the scene file); `params` up to 16
    numbers; `textures` up to 4 images (PNG paths or `builtin:` images). `Material`, if
    present, still sets the starting color, metallic and roughness. Bulk draws take
-   `BulkDraw::shader`.
+   `BulkDraw::shader`, and `BulkDraw::values` gives each copy its own `vec4` (decision 0402):
+   a colour, a glow, a state or a phase, read as `value` below; copies past the end read
+   zero.
 4. Errors (unknown name, compile error, bad option) are `render.shader` diagnostics; the
    message gives the line where the game source starts in the composed shader.
 
@@ -31,8 +33,8 @@ fn vertex(v: ptr<function, Vertex>) { ... }                    // optional
 | Type | Fields |
 | --- | --- |
 | `Surface` (read and write) | `base_color: vec4` (linear rgb, alpha), `metallic: f32`, `roughness: f32`, `normal: vec3` (world, normalized, facing the viewer), `emissive: vec3` (added after lighting), `unlit: f32` (> 0.5: result is `base_color.rgb + emissive`) |
-| `SurfaceIn` | `world_pos: vec3`, `normal: vec3` (geometric), `uv: vec2`, `color: vec4` (vertex color, white if none), `eye: vec3`, `time: f32` (game seconds) |
-| `Vertex` (read and write, world space) | `position: vec3`, `normal: vec3` (need not be normalized), `uv`, `color`, `base_color`, `params` (instance values), `time: f32` |
+| `SurfaceIn` | `world_pos: vec3`, `normal: vec3` (geometric), `uv: vec2`, `color: vec4` (vertex color, white if none), `eye: vec3`, `time: f32` (game seconds), `value: vec4` (the bulk copy's value as `vertex` left it; zero for other draws) |
+| `Vertex` (read and write, world space) | `position: vec3`, `normal: vec3` (need not be normalized), `uv`, `color`, `base_color`, `params` (instance values), `time: f32`, `value: vec4` (the bulk copy's `BulkDraw::values` entry; zero for other draws) |
 
 Bindings available to both functions: `game.params[k]` (`vec4`, `k` 0 to 3: material numbers
 `4k` to `4k+3`), `game_frame.values[i]` (`vec4`, `i` 0 to 15, set once per frame by the game), `tex0` to `tex3` (`texture_2d<f32>`, white when not given, sampled as sRGB
@@ -56,7 +58,7 @@ because the engine will change how it stores lights:
 | `local_light_diffuse(p, n, n_geo)` | every point and spot light as plain Lambert, with falloff, cone and shadows |
 
 Values that change once per frame and that every shader needs (time of day, a planet's centre,
-a lamp) go in the resource `GameShaderFrame { values: [[f32; 4]; 16] }`; read them as
+a lamp) go in the resource `GameShaderFrame { values: [[f32; 4]; 64] }` (decision 0709); read them as
 `game_frame.values[i]` in `vertex` and `surface` alike. Missing, they are zero.
 
 Options are comment lines anywhere in the source:

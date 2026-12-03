@@ -102,6 +102,7 @@ fn matches_reference_images() {
         ("materials", "materials"),
         ("primitives", "primitives"),
         ("particles", "particles"),
+        ("surfaces", "surfaces"),
         ("particles-weather", "particles-weather"),
         ("particles-effects", "particles-effects"),
     ] {

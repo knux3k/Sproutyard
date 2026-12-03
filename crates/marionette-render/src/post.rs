@@ -72,11 +72,12 @@ fn texture(device: &wgpu::Device, label: &str, size: (u32, u32), samples: u32, m
 
 impl Post {
     pub fn new(
-        device: &wgpu::Device,
+        pipes: &crate::pipeline_maker::PipelineMaker,
         color_format: wgpu::TextureFormat,
         sample_count: u32,
         depth: wgpu::DepthStencilState,
     ) -> Self {
+        let device = &pipes.device;
         let tex = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -120,7 +121,7 @@ impl Post {
             immediate_size: 0,
         });
         let pipeline = |label, entry, format, blend, depth: Option<wgpu::DepthStencilState>, samples| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            pipes.render(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(&pipeline_layout),
                 vertex: wgpu::VertexState {

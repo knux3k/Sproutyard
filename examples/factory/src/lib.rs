@@ -640,6 +640,7 @@ fn draw_items(world: &World, frame: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
             transforms,
             shader: None,
             palettes: Vec::new(),
+            values: Vec::new(),
         });
     }
 }

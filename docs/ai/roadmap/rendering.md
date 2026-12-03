@@ -275,7 +275,14 @@ reference images; bake output is the same bytes twice; cost per frame recorded.
 
 ## REN-12 Materials on entities: tint, textures, world-space tiling
 
-- Status (REN-12): open
+- Status (REN-12): done 2026-12-03, PR 183, level usable, OWN-1 pending
+- Proof (REN-12): tests `surfaces` (tint keeps texture, textured cube, tiling, occlusion,
+  normal map, square world tiling) and `game_shader::bulk_copies_read_their_own_value`;
+  reference `surfaces.png` (c40113662e69); every other reference byte-identical to main; stability
+  `render-3d-surfaces`; drift hash unchanged. Cost at 1920x1080, software GPU (cloud, 4
+  cores): scene p50 54 to 57.5 ms, +3.3 ms with textures on, record +0.02 ms.
+- Unchecked (REN-12): hardware GPU and headset cost (software only); skinned parts keep their
+  own textures; ray-traced reflections show the model's own textures.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: WLD-6 blockouts with textures, kits that tint models.
 - Decisions: 0401, 0402.
