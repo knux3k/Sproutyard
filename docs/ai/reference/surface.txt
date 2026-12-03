@@ -282,6 +282,8 @@ component ModelPlacement.offset: object {x, y, z}
 component ModelPlacement.rotation: object {w, x, y, z}
 component ModelPlacement.scale: object {x, y, z}
 component ModelPlacement: fields
+component MotionSnap.count: integer
+component MotionSnap: fields
 component MoveIntent.jump: boolean
 component MoveIntent.velocity: object {x, y, z}
 component MoveIntent: fields
@@ -2229,6 +2231,9 @@ resource Fog.density: number
 resource Fog: fields
 resource Foveation.inner_radius: number
 resource Foveation: fields
+resource FrameInterpolation.on: boolean
+resource FrameInterpolation.snap_distance: number
+resource FrameInterpolation: fields
 resource InputConfig.action_map: string
 resource InputConfig: fields
 resource LevelOfDetail.hide_below: number

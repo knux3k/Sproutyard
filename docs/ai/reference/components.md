@@ -437,6 +437,16 @@ Rust type: `marionette_core::spatial::ModelPlacement`.
 | `rotation` | object {w, x, y, z} | yes | Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). |
 | `scale` | object {x, y, z} | yes |  |
 
+### `MotionSnap`
+
+Draws this entity at its latest place with no blend from the tick before, under `FrameInterpolation` (decision 0410). Adding it, or adding 1 to `count`, snaps for one tick: a script that moves something on purpose (respawn, portal) does `self.set("MotionSnap", {count: (self.get("MotionSnap")?.count ?? 0) + 1})`.
+
+Rust type: `marionette_core::spatial::MotionSnap`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `count` | integer | yes |  |
+
 ### `MoveIntent`
 
 A movement request in world space, written by one system and read by another without either depending on the other (decision 0232): navigation writes it, a character controller (`PlanetCharacter` in physics) or a game's own system reads it. `velocity` is in m/s; a reader uses the part along the ground and caps it at its own speed. `jump` asks for one jump; the reader sets it back to false.
@@ -1210,6 +1220,17 @@ Rust type: `marionette_core::spatial::Foveation`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `inner_radius` | number | yes |  |
+
+### `FrameInterpolation`
+
+Smooth motion between ticks (decision 0410): the window and headset loops draw each frame part of the way from the tick before to the latest tick, so motion is even on screens faster or slower than the tick rate and in slow motion. Adds up to one tick of display delay (16.7 ms at 60 ticks per second). Presentation only: what a tick computes and the state hash do not change, and headless screenshots draw the exact tick. - `on`: false draws the latest tick, as without the resource. - `snap_distance`: an entity that moved farther than this in one tick (a teleport) is drawn at its new place at once; 0 or less never snaps by distance. 5 suits most games. New entities, entities that were off and entities whose `MotionSnap` changed are not blended either.
+
+Rust type: `marionette_core::spatial::FrameInterpolation`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `on` | boolean | yes |  |
+| `snap_distance` | number | yes |  |
 
 ### `InputConfig`
 

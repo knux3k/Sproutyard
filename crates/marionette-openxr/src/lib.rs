@@ -16,12 +16,12 @@
 #![deny(clippy::clone_on_ref_ptr)]
 
 use bevy_ecs::prelude::*;
-use marionette_core::builtin::{DEFAULT_DT, FixedStep};
 use marionette_core::scene::SceneId;
 use marionette_core::spatial::Transform;
 use marionette_core::{Diagnostic, Errors, Sim};
 use marionette_render::extract::{FrameData, View};
 use marionette_render::gpu::pick_camera;
+use marionette_render::pace::Pacer;
 use marionette_render::renderer::{DEPTH_FORMAT, Renderer, Target};
 use marionette_xr::{XrComfort, XrHaptics, XrRig, XrTracked};
 use openxr as xr;
@@ -379,22 +379,35 @@ fn mat(t: marionette_core::spatial::Vec3, q: marionette_core::spatial::Quat) -> 
 
 /// Where the play space is in the world: the camera's rig (with its height offset), or the
 /// camera itself when it is not tracked.
-fn play_space(sim: &mut Sim, camera: u64) -> glam::Mat4 {
+fn play_space(sim: &mut Sim, camera: u64, pace: &Pacer) -> glam::Mat4 {
     let world = &mut sim.world;
     let mut q = world.query::<(Entity, &SceneId)>();
     let ids: BTreeMap<u64, Entity> = q.iter(world).map(|(e, id)| (id.0, e)).collect();
     let Some(&cam) = ids.get(&camera) else {
         return glam::Mat4::IDENTITY;
     };
+    // Rig or camera, blended between the last two ticks under `FrameInterpolation` (0410).
+    let placed = |world: &bevy_ecs::world::World, e: Entity, id: u64| {
+        let t = world.get::<Transform>(e).copied().unwrap_or_default();
+        if marionette_render::pace::settings(world).is_none() {
+            return mat(t.translation, t.rotation);
+        }
+        let (tr, r) = pace.blend_placement(
+            world,
+            e,
+            id,
+            glam::Vec3::new(t.translation.x, t.translation.y, t.translation.z),
+            glam::Quat::from_xyzw(t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w),
+        );
+        glam::Mat4::from_rotation_translation(r, tr)
+    };
     if let Some(t) = world.get::<XrTracked>(cam).copied()
         && let Some(&rig) = ids.get(&t.rig.0)
     {
-        let rt = world.get::<Transform>(rig).copied().unwrap_or_default();
         let h = world.get::<XrRig>(rig).map_or(0.0, |r| r.height_offset);
-        return mat(rt.translation, rt.rotation) * glam::Mat4::from_translation(glam::Vec3::new(0.0, h, 0.0));
+        return placed(world, rig, t.rig.0) * glam::Mat4::from_translation(glam::Vec3::new(0.0, h, 0.0));
     }
-    let ct = world.get::<Transform>(cam).copied().unwrap_or_default();
-    mat(ct.translation, ct.rotation)
+    placed(world, cam, camera)
 }
 
 fn feed(sim: &mut Sim, events: &[marionette_input::InputEvent]) -> Result<(), Errors> {
@@ -507,8 +520,8 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     renderer.set_streaming(true);
     let vignette = vignette::Vignette::new(&gpu.device, format);
 
-    let dt = sim.world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt) as f64;
-    let mut accumulator = 0.0f64;
+    // Tick accumulator and the placements of the tick before (decision 0410).
+    let mut pace = Pacer::new();
     let mut last_display: Option<i64> = None;
     let mut last_inputs = BTreeMap::new();
     let mut event_buf = xr::EventDataBuffer::new();
@@ -592,12 +605,11 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         if let Some(prev) = last_display {
             // Scaled by `TimeControl.scale` (decision 0340); capped at 8 ticks.
             let elapsed = (t.as_nanos() - prev) as f64 * 1e-9;
-            accumulator = marionette_core::time::accumulate(accumulator, elapsed, dt, &sim.world);
+            pace.add(elapsed, &sim.world);
         }
         last_display = Some(t.as_nanos());
-        while accumulator >= dt && !opts.max_ticks.is_some_and(|m| sim.tick() >= m) {
-            sim.step();
-            accumulator -= dt;
+        while pace.due(&sim.world) && !opts.max_ticks.is_some_and(|m| sim.tick() >= m) {
+            pace.step(&mut sim);
         }
         hooks.after_ticks(&mut sim);
         if let Some(mut h) = sim.world.get_resource_mut::<XrHaptics>() {
@@ -619,6 +631,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                 &space,
                 t,
                 &mut eyes,
+                &pace,
             ) {
                 Ok((v, head)) => {
                     layers_views = v;
@@ -721,11 +734,12 @@ fn render_eyes(
     space: &xr::Space,
     t: xr::Time,
     eyes: &mut [Eye],
+    pace: &Pacer,
 ) -> Result<(Vec<xr::View>, glam::Mat4), Errors> {
     let (_, views) = session
         .locate_views(xr::ViewConfigurationType::PRIMARY_STEREO, t, space)
         .map_err(session_err("eye poses"))?;
-    let frame: FrameData = marionette_render::extract(&sim.world);
+    let frame: FrameData = pace.extract(&sim.world);
     let cam = pick_camera(&frame, opts.camera)?;
     let errors = renderer.prepare(&frame);
     if !errors.is_empty() {
@@ -735,7 +749,7 @@ fn render_eyes(
         marionette_core::spatial::Projection::Perspective { near, far, .. } => (near, far),
         marionette_core::spatial::Projection::Orthographic { near, far, .. } => (near.max(0.01), far),
     };
-    let space_m = play_space(sim, cam.entity);
+    let space_m = play_space(sim, cam.entity, pace);
     let clear = cam.camera.clear_color;
     let mut indices = Vec::new();
     for eye in eyes.iter_mut() {

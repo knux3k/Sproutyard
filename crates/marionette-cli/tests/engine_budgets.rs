@@ -564,3 +564,62 @@ fn font_text_budgets() {
         FONT_TEXT_2000_MS,
     );
 }
+
+/// Decision 0410 (FRM-1): smooth motion between ticks for 10,000 moving models, median of 100
+/// frames. The capture runs once per frame (before the frame's last tick); the blended extract
+/// replaces the plain one, so its cost over the plain extract is what interpolation adds.
+const INTERP_CAPTURE_10K_MS: f64 = 1.5;
+const INTERP_EXTRA_10K_MS: f64 = 1.5;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn frame_interpolation_budgets() {
+    use marionette_render::pace::MotionHistory;
+    let mut entities = Vec::with_capacity(10_000);
+    for i in 0..10_000u32 {
+        entities.push(json!({ "id": i + 1, "components": {
+            "Model": { "asset": "primitive:cube" },
+            "Position": { "x": i % 100, "y": 0, "z": i / 100 },
+            "Velocity": { "x": 1, "y": 0, "z": 0 },
+            "Transform": { "translation": { "x": 0, "y": 0, "z": 0 },
+                "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } } } }));
+    }
+    let scene = json!({ "format": "marionette.scene", "version": 1,
+        "resources": { "FrameInterpolation": { "on": true, "snap_distance": 5.0 } },
+        "entities": entities });
+    let mut sim =
+        marionette_core::Sim::from_text(&scene.to_string(), None, marionette_core::default_registry(), 1)
+            .unwrap_or_else(|e| panic!("{e}"));
+    let mut history = MotionHistory::default();
+    let median = |mut v: Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    let (mut capture, mut plain, mut blended) = (Vec::new(), Vec::new(), Vec::new());
+    for _ in 0..100 {
+        let t = Instant::now();
+        history.capture(&sim.world);
+        capture.push(t.elapsed().as_secs_f64() * 1000.0);
+        sim.step();
+        let t = Instant::now();
+        std::hint::black_box(marionette_render::extract::extract(&sim.world));
+        plain.push(t.elapsed().as_secs_f64() * 1000.0);
+        let t = Instant::now();
+        let f = marionette_render::extract::extract_blended(&sim.world, 0.5, &history);
+        blended.push(t.elapsed().as_secs_f64() * 1000.0);
+        assert_eq!(f.meshes.len(), 10_000);
+    }
+    assert_eq!(history.len(), 10_000);
+    let (plain, blended) = (median(plain), median(blended));
+    println!("extract 10,000 models: plain {plain:.3} ms, blended {blended:.3} ms");
+    check(
+        "recording 10,000 moving models for smooth motion",
+        median(capture),
+        INTERP_CAPTURE_10K_MS,
+    );
+    check(
+        "blending 10,000 moving models (over the plain extract)",
+        (blended - plain).max(0.0),
+        INTERP_EXTRA_10K_MS,
+    );
+}

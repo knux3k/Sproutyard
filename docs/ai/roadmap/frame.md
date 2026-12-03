@@ -22,7 +22,9 @@ numbers for this area: 0410 to 0424 (spare: 0423, 0424).
 
 ## FRM-1 Smooth motion between ticks
 
-- Status (FRM-1): open
+- Status (FRM-1): done 2026-12-03, PR 173, level usable, OWN-4 pending, OWN-3 pending
+- Proof (FRM-1): `cargo test -p marionette-render --test frame_interpolation` (144 fps over 60 ticks even within 1%, slow motion, teleport, spawn, `MotionSnap`, off-then-on, cameras with `LookAt`, poses, equal `state_hash`, `extract` unchanged); `engine_budgets::frame_interpolation_budgets` release: record 0.65 ms, blend +1.0 ms for 10,000 models; drift hash unchanged; Linux cloud container, no GPU.
+- Unchecked (FRM-1): never watched in a real window at high refresh (OWN-4) or a headset (OWN-3); editor play mode and draw hooks still draw the latest tick (0411).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: smooth slow motion (CORE-1), high-refresh screens.
 - Decisions: 0410, 0411.

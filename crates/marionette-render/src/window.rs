@@ -13,10 +13,10 @@
 //! every held key and button; a minimized or hidden window sleeps instead of spinning; every run
 //! measures its frame pacing and input latency into a [`FrameStats`].
 
-use crate::extract::extract;
 use crate::extract::{FrameData, View};
 use crate::frame_stats::FrameStats;
 use crate::gpu::{Gpu, pick_camera};
+use crate::pace::Pacer;
 use crate::renderer::{self, DEPTH_FORMAT, RenderStats, Renderer, Target};
 use marionette_core::builtin::{DEFAULT_DT, FixedStep};
 use marionette_core::scene::SceneId;
@@ -265,7 +265,8 @@ struct App<'h> {
     running: Option<Running>,
     error: Option<Errors>,
     last: Option<Instant>,
-    accumulator: f64,
+    /// Tick accumulator and the placements of the tick before (decision 0410).
+    pace: Pacer,
     started: Instant,
     last_present: Option<Instant>,
     /// When the oldest input not yet simulated reached the window.
@@ -304,7 +305,7 @@ pub fn run_windowed(sim: Sim, opts: WindowOptions, hooks: &mut dyn WindowHooks) 
         running: None,
         error: None,
         last: None,
-        accumulator: 0.0,
+        pace: Pacer::new(),
         started: Instant::now(),
         last_present: None,
         pending_input: None,
@@ -479,11 +480,6 @@ impl App<'_> {
     /// Runs the fixed ticks that real time owes; returns how many ran, or `None` when the run
     /// is over (`max_ticks`).
     fn advance(&mut self, now: Instant) -> Option<u32> {
-        let dt = self
-            .sim
-            .world
-            .get_resource::<FixedStep>()
-            .map_or(DEFAULT_DT, |s| s.dt) as f64;
         if let Some(last) = self.last {
             let mut elapsed = (now - last).as_secs_f64();
             if let Some(r) = self.running.as_ref()
@@ -493,13 +489,12 @@ impl App<'_> {
                 elapsed = snap_to_refresh(elapsed, r.refresh);
             }
             // Real time times `TimeControl.scale` (decision 0340); capped at 8 ticks.
-            self.accumulator =
-                marionette_core::time::accumulate(self.accumulator, elapsed, dt, &self.sim.world);
+            self.pace.add(elapsed, &self.sim.world);
         }
         self.last = Some(now);
         let mut ran = 0;
         let mut moved = false;
-        while self.accumulator >= dt {
+        while self.pace.due(&self.sim.world) {
             if self.opts.max_ticks.is_some_and(|m| self.sim.tick() >= m) {
                 return None;
             }
@@ -518,9 +513,8 @@ impl App<'_> {
                     .device(&mut self.sim, "axis:MouseWheel", wheel_axis(self.wheel));
                 self.wheel = 0.0;
             }
-            self.sim.step();
+            self.pace.step(&mut self.sim);
             ran += 1;
-            self.accumulator -= dt;
             if moved {
                 self.hooks.device(&mut self.sim, "axis:MouseX", 0.0);
                 self.hooks.device(&mut self.sim, "axis:MouseY", 0.0);
@@ -560,7 +554,8 @@ impl App<'_> {
             return;
         }
 
-        let frame = extract(&self.sim.world);
+        // Blended between the last two ticks under `FrameInterpolation` (decision 0410).
+        let frame = self.pace.extract(&self.sim.world);
         let Some(r) = self.running.as_mut() else { return };
         let cam = match pick_camera(&frame, self.opts.camera) {
             Ok(c) => c,
@@ -711,7 +706,7 @@ impl App<'_> {
             if !self.opts.run_in_background {
                 // Paused while hidden: do not owe the hidden time on return.
                 self.last = None;
-                self.accumulator = 0.0;
+                self.pace.reset();
             }
         }
     }

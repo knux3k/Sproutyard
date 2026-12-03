@@ -14,6 +14,7 @@ mod environment;
 pub mod extract;
 pub mod frame_stats;
 pub mod gpu;
+pub mod pace;
 pub mod particles;
 mod pass_timer;
 mod post;
@@ -29,7 +30,8 @@ mod ui_text;
 pub mod window;
 mod worldquads;
 
-pub use extract::{EnvironmentData, FrameData, ProbeData, View, extract, extract_at};
+pub use extract::{EnvironmentData, FrameData, ProbeData, View, extract, extract_at, extract_blended};
 pub use gpu::{FrameTiming, Gpu, GpuObjects, Offscreen};
+pub use pace::{MotionHistory, Pacer};
 pub use renderer::{MAX_VIEWS, RenderStats, Renderer};
 pub use shots::ShotDraws;

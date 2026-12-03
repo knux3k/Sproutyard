@@ -705,6 +705,12 @@ type Foveation = {
   inner_radius: number;
 };
 
+/** Smooth motion between ticks (decision 0410): the window and headset loops draw each frame part of the way from the tick before to the latest tick, so motion is even on screens faster or slower than the tick rate and in slow motion. Adds up to one tick of display delay (16.7 ms at 60 ticks per second). Presentation only: what a tick computes and the state hash do not change, and headless screenshots draw the exact tick. - `on`: false draws the latest tick, as without the resource. - `snap_distance`: an entity that moved farther than this in one tick (a teleport) is drawn at its new place at once; 0 or less never snaps by distance. 5 suits most games. New entities, entities that were off and entities whose `MotionSnap` changed are not blended either. */
+type FrameInterpolation = {
+  on: boolean;
+  snap_distance: number;
+};
+
 /** Can be picked up by an [`XrHand`]. With a dynamic `RigidBody` the object is moved by velocity while held, so it still collides (it cannot pass through walls); without one its `Transform` follows the hand exactly. */
 type Grabbable = {
   /** Snap the object's origin and rotation to the grip (tools, guns); otherwise keep the offset it had when grabbed (boxes, loose items). */
@@ -930,6 +936,11 @@ type ModelPlacement = {
     y: number;
     z: number;
   };
+};
+
+/** Draws this entity at its latest place with no blend from the tick before, under `FrameInterpolation` (decision 0410). Adding it, or adding 1 to `count`, snaps for one tick: a script that moves something on purpose (respawn, portal) does `self.set("MotionSnap", {count: (self.get("MotionSnap")?.count ?? 0) + 1})`. */
+type MotionSnap = {
+  count: number;
 };
 
 /** A movement request in world space, written by one system and read by another without either depending on the other (decision 0232): navigation writes it, a character controller (`PlanetCharacter` in physics) or a game's own system reads it. `velocity` is in m/s; a reader uses the part along the ground and caps it at its own speed. `jump` asks for one jump; the reader sets it back to false. */
@@ -1881,6 +1892,7 @@ interface Components {
   Material: Material;
   Model: Model;
   ModelPlacement: ModelPlacement;
+  MotionSnap: MotionSnap;
   MoveIntent: MoveIntent;
   Music: Music;
   NavAgent: NavAgent;
@@ -1949,6 +1961,7 @@ interface Resources {
   FixedStep: FixedStep;
   Fog: Fog;
   Foveation: Foveation;
+  FrameInterpolation: FrameInterpolation;
   InputConfig: InputConfig;
   LevelOfDetail: LevelOfDetail;
   NavSettings: NavSettings;
