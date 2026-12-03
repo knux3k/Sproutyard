@@ -25,6 +25,8 @@ mod interview;
 mod packaged;
 mod render;
 mod stability;
+#[cfg(feature = "studio")]
+mod studio;
 mod surface;
 #[cfg(feature = "xr")]
 mod xr;
@@ -116,6 +118,15 @@ enum Command {
         #[arg(long)]
         watch: bool,
     },
+    /// Open Marionette Studio (decision 0131): chat with a coding AI on the left, the scene
+    /// running on the right. Each AI change shows what moved, the test result, Keep and Undo.
+    /// The AI is Claude Code over `marionette mcp` unless MARIONETTE_STUDIO_AI names another.
+    // The flags live in their own struct: clap's derive builds every subcommand's arguments
+    // in one function, whose debug-build stack frame grows with each inline flag and came
+    // within a few KB of the 1 MB Windows main-thread stack. A flattened struct builds its
+    // flags in a frame of its own that is gone before the next subcommand.
+    #[cfg(feature = "studio")]
+    Studio(studio::StudioArgs),
     /// Simulate N ticks, then render one image with no window and save it as PNG.
     Screenshot {
         scene: String,
@@ -693,6 +704,49 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                     mute,
                     frames,
                     watch,
+                },
+            )
+        }),
+        #[cfg(feature = "studio")]
+        Command::Studio(studio::StudioArgs {
+            scene,
+            seed,
+            size,
+            mute,
+            frames,
+            dark,
+            light,
+            no_live,
+            focus,
+            tab,
+            shot,
+            scale,
+            ticks,
+            demo,
+        }) => render::parse_size(&size).and_then(|(width, height)| {
+            studio::studio(
+                &mut agent,
+                studio::StudioRun {
+                    scene: &scene,
+                    seed,
+                    width,
+                    height,
+                    mute,
+                    frames,
+                    dark: if dark {
+                        Some(true)
+                    } else if light {
+                        Some(false)
+                    } else {
+                        None
+                    },
+                    live: no_live.then_some(false),
+                    focus,
+                    tab: tab.as_deref(),
+                    shot: shot.as_deref(),
+                    scale,
+                    ticks,
+                    demo: demo.as_deref(),
                 },
             )
         }),

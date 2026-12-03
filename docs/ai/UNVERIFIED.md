@@ -138,6 +138,8 @@ Read your area before building on it.
 - The nightly soak was cancelled at its time limit on all 19 scheduled runs so far
   (2026-11-13 to 2026-12-02) and leaves no report when cancelled: the long soak has never
   produced a result in CI. (TLS-1)
+- Studio (0131): drawn offscreen on a software GPU only; the window and a real Claude Code turn
+  have not run on a desktop. A person opening `marionette studio` on the PC and asking for one change checks it.
 
 ## Agents (AI)
 
