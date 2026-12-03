@@ -73,6 +73,7 @@ Options are comment lines anywhere in the source:
 | `// @cull front` | only back faces drawn (inverted-hull outlines; decision 0711); not with `double_sided` |
 | `// @no_shadows` | an opaque shader that casts no shadow |
 | `// @no_fog` | distance fog leaves it alone (sky domes, far backdrops that paint their own horizon; decision 0182) |
+| `// @backdrop` | an opaque backdrop (sky dome, far scenery): its draws come after every other opaque draw, so its shader runs only where nothing covers it (decision 0714). Same picture, less cost |
 
 A `vertex` function also runs in shadow passes, so moved vertices cast moved shadows.
 
@@ -83,6 +84,6 @@ A `vertex` function also runs in shadow passes, so moved vertices cast moved sha
   in shadow passes.
 - Blended draws are not sorted back to front between objects.
 - Alpha-cutout (discarding pixels) does not cut shadows.
-- No full-screen or sky shaders yet (draw a sky as an inverted dome with `// @no_fog`, unlit); textures are 8-bit color images.
+- No full-screen or sky shaders yet (draw a sky as an inverted dome with `// @no_fog` and `// @backdrop`, unlit); textures are 8-bit color images.
 - In ray-traced frames (decision 0090) game-shaded draws use the standard shadow maps, not
   ray-traced shadows, and game meshes are left out of the ray-traced scene.

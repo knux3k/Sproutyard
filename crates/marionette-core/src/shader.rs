@@ -115,6 +115,10 @@ pub struct ShaderOptions {
     /// `// @no_fog`: distance fog leaves it alone (sky domes and far backdrops that paint
     /// their own horizon, decision 0182).
     pub no_fog: bool,
+    /// `// @backdrop`: an opaque backdrop (a sky dome, far scenery) whose draws come after
+    /// every other opaque draw, so the depth test drops its hidden pixels before the shader
+    /// runs (decision 0714). The picture is the same; only the cost changes.
+    pub backdrop: bool,
     /// The source has a `vertex` function (found by name).
     pub has_vertex: bool,
     /// The source has a `surface` function.
@@ -138,11 +142,12 @@ impl ShaderOptions {
                 (Some("double_sided"), None) => o.double_sided = true,
                 (Some("no_shadows"), None) => o.no_shadows = true,
                 (Some("no_fog"), None) => o.no_fog = true,
+                (Some("backdrop"), None) => o.backdrop = true,
                 (Some("cull"), Some("front")) => o.cull_front = true,
                 (Some("cull"), Some("back")) => o.cull_front = false,
                 _ => {
                     return Err(format!(
-                        "line {}: unknown option `// @{rest}` (use blend opaque|alpha|additive, double_sided, cull front|back, no_shadows, no_fog)",
+                        "line {}: unknown option `// @{rest}` (use blend opaque|alpha|additive, double_sided, cull front|back, no_shadows, no_fog, backdrop)",
                         n + 1
                     ));
                 }
@@ -202,7 +207,9 @@ mod tests {
         let v = ShaderOptions::parse("fn vertex (v: ptr<function, Vertex>) {}").unwrap();
         assert!(v.has_vertex && v.casts_shadows() && !v.no_fog);
         let f = ShaderOptions::parse("// @no_fog\nfn surface() {}").unwrap();
-        assert!(f.no_fog && f.casts_shadows());
+        assert!(f.no_fog && f.casts_shadows() && !f.backdrop);
+        let b = ShaderOptions::parse("// @backdrop\n// @no_fog\nfn surface() {}").unwrap();
+        assert!(b.backdrop && b.no_fog);
         assert!(!has_fn("// fn surface(\nfn my_surface() {}", "surface"));
         let c = ShaderOptions::parse("// @cull front\nfn vertex() {}").unwrap();
         assert!(c.cull_front && !c.double_sided);

@@ -438,8 +438,16 @@ pub(super) fn prepare<'a>(
     let mut shadow_start_of = vec![0u32; group_of.len()];
     let mut calls = Vec::with_capacity(group_of.len());
     let mut at = 0u32;
-    let mut order: Vec<u32> = (0..keys.len() as u32).collect();
-    order.sort_unstable_by(|&a, &b| keys[a as usize].cmp(&keys[b as usize]));
+    // Backdrop game shaders (`// @backdrop`, decision 0714) go after every other group, so
+    // the depth test drops their hidden pixels before their shader runs.
+    let backdrop: Vec<bool> = keys
+        .iter()
+        .map(|k| {
+            k.5.and_then(|s| game.and_then(|gs| gs.draw(s)))
+                .is_some_and(|(g, _)| g.options.backdrop)
+        })
+        .collect();
+    let order = draw_order(&keys, &backdrop);
     for g in order {
         let (asset, p, overridden, lamp, level, slot, look, surface) = keys[g as usize];
         let Some(Ok(model)) = models.get(asset) else {
@@ -553,6 +561,16 @@ pub(super) fn prepare<'a>(
     Meshes { calls, first_blended }
 }
 
+/// Group draw order: key order, with backdrop groups after all the others (decision 0714).
+fn draw_order<K: Ord>(keys: &[K], backdrop: &[bool]) -> Vec<u32> {
+    let mut order: Vec<u32> = (0..keys.len() as u32).collect();
+    order.sort_unstable_by(|&a, &b| {
+        let (a, b) = (a as usize, b as usize);
+        (backdrop[a], &keys[a]).cmp(&(backdrop[b], &keys[b]))
+    });
+    order
+}
+
 /// Writes the instances to the instance buffer in buffer order (and, for ray-traced frames,
 /// keeps a gathered copy the tracer reads on the CPU).
 pub(super) fn upload(inst: &mut Instances, shared: &Shared, rt: bool) {
@@ -601,4 +619,16 @@ pub(super) fn draw(
         (at.target, Phase::Opaque),
         stats,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn backdrop_groups_draw_after_every_other_group_in_key_order() {
+        // Names that sort before the others still draw last when they are backdrops.
+        let keys = ["a_sky", "b_ground", "c_far_hills", "d_crate"];
+        let backdrop = [true, false, true, false];
+        assert_eq!(super::draw_order(&keys, &backdrop), vec![1, 3, 0, 2]);
+        assert_eq!(super::draw_order(&keys, &[false; 4]), vec![0, 1, 2, 3]);
+    }
 }
