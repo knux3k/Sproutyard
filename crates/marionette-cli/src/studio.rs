@@ -9,6 +9,7 @@ use marionette_agent::{Agent, engine};
 use marionette_core::{Diagnostic, Errors, Sim};
 use marionette_editor::Editor;
 use marionette_studio::agent::{self, AgentEvent, AgentRun};
+use marionette_studio::settings::{self, Settings};
 use marionette_studio::shot::{ShotOptions, shot};
 use marionette_studio::studio::{Screen, Tab};
 use marionette_studio::window::{StudioOptions, run};
@@ -170,9 +171,12 @@ pub struct StudioArgs {
     /// Close after this many frames (for scripted checks).
     #[arg(long)]
     pub frames: Option<u64>,
-    /// Start in the dark theme.
-    #[arg(long)]
+    /// Start in the dark theme (the default; a choice made in Settings is remembered).
+    #[arg(long, conflicts_with = "light")]
     pub dark: bool,
+    /// Start in the light theme.
+    #[arg(long)]
+    pub light: bool,
     /// Show the AI's changes only when its turn ends, not live as it edits.
     #[arg(long)]
     pub no_live: bool,
@@ -205,8 +209,10 @@ pub struct StudioRun<'a> {
     pub height: u32,
     pub mute: bool,
     pub frames: Option<u64>,
-    pub dark: bool,
-    pub live: bool,
+    /// Theme from a flag (`Some(true)` is dark); `None` uses the saved choice.
+    pub dark: Option<bool>,
+    /// `Some(false)` from `--no-live`; `None` uses the saved choice.
+    pub live: Option<bool>,
     pub focus: bool,
     pub tab: Option<&'a str>,
     /// Save a picture of the studio to this PNG instead of opening a window.
@@ -239,8 +245,16 @@ pub fn studio(agent: &mut Agent, o: StudioRun) -> Result<Value, Errors> {
     };
     let text = host.scene_text()?;
     let mut s = Studio::new(Editor::new(o.scene, sim), &text);
-    s.dark = o.dark;
-    s.live = o.live;
+    // Pictures use the defaults so they look the same on every machine; a window starts
+    // from the person's saved choices.
+    let file = if o.shot.is_some() { None } else { settings::path() };
+    let saved = file.as_deref().map(settings::load).unwrap_or_default();
+    s.dark = o.dark.unwrap_or(saved.dark);
+    s.live = o.live.unwrap_or(saved.live);
+    let start = Settings {
+        dark: s.dark,
+        live: s.live,
+    };
     if o.focus {
         s.screen = Screen::Focus;
     }
@@ -282,12 +296,25 @@ pub fn studio(agent: &mut Agent, o: StudioRun) -> Result<Value, Errors> {
         max_frames: o.frames,
     };
     let s = run(s, opts, &mut host).map_err(|e| e.with_file(o.scene))?;
+    // Only what the person changed in the window is saved, not a one-off flag.
+    let end = Settings {
+        dark: s.dark,
+        live: s.live,
+    };
+    let mut warning = Value::Null;
+    if end != start
+        && let Some(f) = &file
+        && let Err(e) = settings::save(f, end)
+    {
+        warning = json!(first_line(&e));
+    }
     Ok(json!({
         "ok": true,
         "command": "studio",
         "file": o.scene,
         "cards": s.cards().count(),
         "busy": s.busy(),
+        "settings_not_saved": warning,
     }))
 }
 

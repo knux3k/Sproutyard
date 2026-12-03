@@ -143,6 +143,7 @@ cli studio --dark?: switch
 cli studio --demo?: value
 cli studio --focus?: switch
 cli studio --frames?: value
+cli studio --light?: switch
 cli studio --mute?: switch
 cli studio --no-live?: switch
 cli studio --scale?: value

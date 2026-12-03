@@ -51,6 +51,10 @@ window talks to the AI, how a change is shown and undone, and how it stays optio
   undo runs on the scene it was made against. If an undo call is refused part way, the saved
   text is written back whole (`write_replacing`). Keep only marks the card; history stays
   undoable from the list under the header.
+- **Saved choices**: theme and live edits are kept in `studio.json` beside the per-user
+  engine config (never in `config.json`, which holds approvals). Defaults are dark and live
+  (owner's choices); flags (`--dark`, `--light`, `--no-live`) apply to one run and are not
+  saved; `--shot` ignores the file so pictures match on every machine.
 - **Live edits** (owner's choice, on by default; Settings tab or `--no-live` turns them off):
   while the AI works, the studio reads the scene file about four times a second and reloads
   the game when it changed and parses, so each step shows as it lands. The AI writes from

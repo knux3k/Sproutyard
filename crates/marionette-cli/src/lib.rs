@@ -711,6 +711,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             mute,
             frames,
             dark,
+            light,
             no_live,
             focus,
             tab,
@@ -728,8 +729,14 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                     height,
                     mute,
                     frames,
-                    dark,
-                    live: !no_live,
+                    dark: if dark {
+                        Some(true)
+                    } else if light {
+                        Some(false)
+                    } else {
+                        None
+                    },
+                    live: no_live.then_some(false),
                     focus,
                     tab: tab.as_deref(),
                     shot: shot.as_deref(),

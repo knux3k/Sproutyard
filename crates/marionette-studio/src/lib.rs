@@ -15,6 +15,7 @@ pub mod agent;
 pub mod chips;
 pub mod diff;
 pub mod paint;
+pub mod settings;
 pub mod shot;
 pub mod studio;
 pub mod theme;

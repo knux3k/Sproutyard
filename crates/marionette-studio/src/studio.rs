@@ -167,7 +167,7 @@ impl Studio {
             chips,
             screen: Screen::Main,
             tab: Tab::Scene,
-            dark: false,
+            dark: true,
             live: true,
             input: String::new(),
             history_open: false,

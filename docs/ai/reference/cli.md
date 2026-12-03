@@ -289,7 +289,10 @@ Options:
           Close after this many frames (for scripted checks)
 
       --dark
-          Start in the dark theme
+          Start in the dark theme (the default; a choice made in Settings is remembered)
+
+      --light
+          Start in the light theme
 
       --no-live
           Show the AI's changes only when its turn ends, not live as it edits
