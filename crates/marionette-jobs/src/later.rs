@@ -5,6 +5,10 @@
 //! needs: growing a mesh, baking a texture, decoding a file. The caller keeps the [`Later`]
 //! and takes the result on the first tick it is there, so no tick waits for it.
 //!
+//! Background work runs on threads of its own, not the job pool's, so the tick's jobs never
+//! wait behind it. Inside it, use [`Jobs::inline`] for any jobs of its own: the pool is the
+//! tick's.
+//!
 //! The work only goes to the background while frames are drawn: the windowed and headset
 //! runs turn [`set_background_work`] on for their length. Everywhere else (headless runs,
 //! tests, pictures) and on an inline pool ([`Jobs::inline`]) it runs during [`Jobs::later`],
@@ -16,15 +20,30 @@
 
 use crate::Jobs;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::sync::{Mutex, OnceLock};
 
 static BACKGROUND: AtomicBool = AtomicBool::new(false);
 
 /// Lets [`Jobs::later`] work in the background (on while frames are drawn; off by default).
 pub fn set_background_work(on: bool) {
     BACKGROUND.store(on, Ordering::Relaxed);
+}
+
+/// The threads `later` work runs on: their own, not the job pool's, so a tick's jobs never
+/// queue behind it (the system shares the cores between both). `None` if no thread starts.
+fn background_pool() -> Option<&'static rayon::ThreadPool> {
+    static POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
+    POOL.get_or_init(|| {
+        let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
+        rayon::ThreadPoolBuilder::new()
+            .num_threads((cores / 2).clamp(1, 8))
+            .thread_name(|i| format!("marionette-later-{i}"))
+            .build()
+            .ok()
+    })
+    .as_ref()
 }
 
 /// Whether [`Jobs::later`] works in the background now.
@@ -51,8 +70,8 @@ enum State<T> {
 }
 
 impl Jobs {
-    /// Runs `work` on the pool and returns at once while [`background_work`] is on; otherwise
-    /// (or on an inline pool) runs it now. A panic in `work` comes back on the thread that
+    /// Runs `work` on the background threads and returns at once while [`background_work`]
+    /// is on; otherwise (or on an inline pool) runs it now. A panic in `work` comes back on the thread that
     /// takes or waits for the result.
     pub fn later<T, F>(&self, work: F) -> Later<T>
     where
@@ -69,7 +88,7 @@ impl Jobs {
     {
         let run = move || catch_unwind(AssertUnwindSafe(work));
         let state = match &self.pool {
-            Some(pool) if background => {
+            Some(_) if background && let Some(pool) = background_pool() => {
                 let (send, receive) = channel();
                 pool.spawn(move || {
                     // The receiver may be gone (the result was not wanted any more).

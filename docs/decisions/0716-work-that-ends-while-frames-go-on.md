@@ -12,8 +12,11 @@ tick hand work over and take the result on a later tick.
 
 ## Choice
 
-- `Jobs::later(work) -> Later<T>` runs a `FnOnce() -> T + Send + 'static` on the job pool and
-  returns at once. `Later::take` gives the result on the first call after it is there (never
+- `Jobs::later(work) -> Later<T>` runs a `FnOnce() -> T + Send + 'static` on background
+  threads of its own (half the cores, one to eight) and returns at once. Not on the job pool:
+  rayon workers finish what they hold before they take a new job, so a tick's own jobs queued
+  behind half a second of background work (measured: one tick went from 0.2 to 0.5 s). Work
+  inside `later` uses `Jobs::inline` for any jobs of its own. `Later::take` gives the result on the first call after it is there (never
   waits), `Later::wait` waits, `Later::is_done` asks. A panic in `work` comes back on the
   thread that takes or waits.
 - The work goes to the background only while `marionette_jobs::background_work()` is on. The
