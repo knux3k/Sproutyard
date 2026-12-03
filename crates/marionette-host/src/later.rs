@@ -13,6 +13,10 @@
 //!   before it returns, so a save made by the frame that closes the window is on disk before
 //!   the process ends.
 //!
+//! [`write_made_later`] also moves the making of the bytes off the frame (decision 0712): the
+//! caller hands over a function that produces them, such as one that turns a snapshot into
+//! text, and it runs where the write runs. A failure or panic in it fails that write only.
+//!
 //! [`write_result`] answers once a write has finished (and forgets it). Unread results are
 //! bounded: only the newest [`KEPT_RESULTS`] are kept.
 
@@ -28,10 +32,18 @@ pub const KEPT_RESULTS: usize = 64;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct WriteTicket(u64);
 
+/// Makes a write's bytes, where the write runs.
+type Make = Box<dyn FnOnce() -> Result<Vec<u8>, String> + Send>;
+
+enum Bytes {
+    Ready(Vec<u8>),
+    Made(Make),
+}
+
 struct Job {
     ticket: u64,
     target: PathBuf,
-    bytes: Vec<u8>,
+    bytes: Bytes,
     backup: Option<PathBuf>,
 }
 
@@ -81,6 +93,21 @@ pub fn background_writes() -> bool {
 /// the previous file at `backup` when given: at once, or queued on the writer thread when
 /// background writes are on (see the module notes).
 pub fn write_replacing_later(target: &Path, bytes: Vec<u8>, backup: Option<&Path>) -> WriteTicket {
+    queue(target, Bytes::Ready(bytes), backup)
+}
+
+/// As [`write_replacing_later`], with bytes that `make` produces where the write runs: on the
+/// writer thread when background writes are on, otherwise inside this call. An `Err` from
+/// `make`, or a panic in it, is that write's error and leaves `target` as it was.
+pub fn write_made_later(
+    target: &Path,
+    backup: Option<&Path>,
+    make: impl FnOnce() -> Result<Vec<u8>, String> + Send + 'static,
+) -> WriteTicket {
+    queue(target, Bytes::Made(Box::new(make)), backup)
+}
+
+fn queue(target: &Path, bytes: Bytes, backup: Option<&Path>) -> WriteTicket {
     let mut state = lock();
     let ticket = state.next;
     state.next += 1;
@@ -159,8 +186,15 @@ fn start_writer() -> Option<Sender<Job>> {
 
 /// Does one write and keeps its result.
 fn finish(job: Job) {
-    let result = crate::write_replacing(&job.target, &job.bytes, job.backup.as_deref())
-        .map_err(|e| format!("{}: {e}", job.target.display()));
+    let bytes = match job.bytes {
+        Bytes::Ready(b) => Ok(b),
+        Bytes::Made(make) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(make))
+            .unwrap_or_else(|_| Err("making the bytes panicked".to_string())),
+    };
+    let result = bytes.and_then(|b| {
+        crate::write_replacing(&job.target, &b, job.backup.as_deref()).map_err(|e| e.to_string())
+    });
+    let result = result.map_err(|e| format!("{}: {e}", job.target.display()));
     let mut state = lock();
     state.done.push_back((job.ticket, result));
     while state.done.len() > KEPT_RESULTS {
@@ -200,11 +234,26 @@ mod tests {
             assert!(matches!(write_result(t), Some(Ok(_))));
         }
 
+        let made = write_made_later(&file, Some(&backup), || Ok(b"made".to_vec()));
+        let refused = write_made_later(&file, None, || Err("no snapshot".to_string()));
+        let panicked = write_made_later(&file, None, || panic!("test panic"));
+        flush_writes();
+        assert_eq!(std::fs::read(&file)?, b"made", "made on the writer thread");
+        assert_eq!(write_result(made), Some(Ok(4)));
+        assert!(matches!(write_result(refused), Some(Err(e)) if e.contains("no snapshot")));
+        assert!(matches!(write_result(panicked), Some(Err(e)) if e.contains("panicked")));
+        let after = write_replacing_later(&file, b"after".to_vec(), None);
+        flush_writes();
+        assert_eq!(write_result(after), Some(Ok(5)), "the writer outlives a panic");
+
         let bad = dir.path().join("missing-folder").join("x.json");
         let t = write_replacing_later(&bad, b"x".to_vec(), None);
         set_background_writes(false);
         assert!(!background_writes());
         assert!(matches!(write_result(t), Some(Err(e)) if e.contains("x.json")));
+        let inline = write_made_later(&file, None, || Ok(b"inline".to_vec()));
+        assert_eq!(std::fs::read(&file)?, b"inline", "inline: made inside the call");
+        assert_eq!(write_result(inline), Some(Ok(6)));
         Ok(())
     }
 }

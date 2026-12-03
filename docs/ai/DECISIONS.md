@@ -168,3 +168,4 @@ Numbers (decision 0330):
 | 0709 | Game shaders get 64 frame values instead of 16 (room for a list of up to 32 points); `FrameData::game_frame` is an `Option` (`None` draws as zero) | accepted |
 | 0710 | Game shaders (rigid and skinned) draw both eyes in single-pass stereo through a multiview form made on the first stereo frame that needs it; a form that fails to compile falls back to a pass per eye | accepted |
 | 0711 | Game shaders: `// @cull front` draws only back faces (inverted-hull outlines); `view.viewport` holds the target size in pixels (width, height, reciprocals) in both stages | accepted |
+| 0712 | `write_made_later` takes a function that makes a background write's bytes on the writer thread (inline when background writes are off); its error or panic fails only that write | accepted |
