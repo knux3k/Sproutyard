@@ -1,0 +1,5 @@
+{
+  "format": "marionette.owned_library/1",
+  "private": true,
+  "note": "Owned assets of one user. Private: never sync this folder to the public CC0 pool."
+}
