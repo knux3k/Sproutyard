@@ -476,11 +476,7 @@ impl Renderer {
                     buffers: &buffers,
                 },
                 primitive: wgpu::PrimitiveState {
-                    cull_mode: if options.double_sided {
-                        None
-                    } else {
-                        Some(wgpu::Face::Back)
-                    },
+                    cull_mode: cull_mode(&options),
                     ..Default::default()
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
@@ -586,11 +582,7 @@ impl Renderer {
                     buffers: &buffers,
                 },
                 primitive: wgpu::PrimitiveState {
-                    cull_mode: if options.double_sided {
-                        None
-                    } else {
-                        Some(wgpu::Face::Back)
-                    },
+                    cull_mode: cull_mode(options),
                     ..Default::default()
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
@@ -700,5 +692,17 @@ fn tex(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
     wgpu::BindGroupEntry {
         binding,
         resource: wgpu::BindingResource::TextureView(view),
+    }
+}
+
+/// The faces a game shader's draws drop: none when double sided, the front ones under
+/// `// @cull front` (decision 0708), else the back ones.
+fn cull_mode(options: &ShaderOptions) -> Option<wgpu::Face> {
+    if options.double_sided {
+        None
+    } else if options.cull_front {
+        Some(wgpu::Face::Front)
+    } else {
+        Some(wgpu::Face::Back)
     }
 }

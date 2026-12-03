@@ -172,6 +172,41 @@ fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
 }
 
 #[test]
+fn cull_front_draws_only_back_faces() {
+    let Some(gpu) = gpu() else { return };
+    // The floor plane seen from above shows only its front: with `// @cull front` it is gone,
+    // and the box (standard shader) is untouched.
+    let body = "fn surface(s: ptr<function, Surface>, i: SurfaceIn) {\n    (*s).base_color = vec4<f32>(0.5, 0.0, 0.0, 1.0);\n    (*s).unlit = 1.0;\n}\n";
+    let mat = r#"{"shader": "hull", "params": [], "textures": []}"#;
+    let mut plain = stage(Some(mat), "");
+    with_shader(&mut plain, "hull", body);
+    let c = rgb(&render(&gpu, &plain).unwrap(), col(5.0), H / 2);
+    assert!((c[0] - 188).abs() <= 3, "front face drawn by default: {c:?}");
+    let mut culled = stage(Some(mat), "");
+    with_shader(&mut culled, "hull", &format!("// @cull front\n{body}"));
+    let px = render(&gpu, &culled).unwrap();
+    assert_eq!(rgb(&px, col(5.0), H / 2), [0, 0, 0], "front face culled");
+    assert!(rgb(&px, col(-2.0), H / 2)[1] > 40, "box still drawn");
+}
+
+#[test]
+fn shaders_read_the_target_size_in_pixels() {
+    let Some(gpu) = gpu() else { return };
+    // `view.viewport` is (width, height, 1 / width, 1 / height) of the image drawn: green
+    // when it matches, red otherwise.
+    let src = format!(
+        "fn surface(s: ptr<function, Surface>, i: SurfaceIn) {{\n    let ok = abs(view.viewport.x - {W}.0) < 0.5 && abs(view.viewport.y - {H}.0) < 0.5 && abs(view.viewport.z * {W}.0 - 1.0) < 0.001 && abs(view.viewport.w * {H}.0 - 1.0) < 0.001;\n    (*s).base_color = select(vec4<f32>(0.5, 0.0, 0.0, 1.0), vec4<f32>(0.0, 0.5, 0.0, 1.0), ok);\n    (*s).unlit = 1.0;\n}}\n"
+    );
+    let mut sim = stage(Some(r#"{"shader": "size", "params": [], "textures": []}"#), "");
+    with_shader(&mut sim, "size", &src);
+    let c = rgb(&render(&gpu, &sim).unwrap(), col(5.0), H / 2);
+    assert!(
+        c[0] < 10 && (c[1] - 188).abs() <= 3,
+        "viewport matches the image: {c:?}"
+    );
+}
+
+#[test]
 fn no_fog_shaders_keep_their_color_in_thick_fog() {
     let Some(gpu) = gpu() else { return };
     // Thick blue fog: at 12 m everything without `// @no_fog` is the fog color.
