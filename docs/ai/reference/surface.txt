@@ -277,6 +277,14 @@ component Material.base_color: object {a, b, g, r}
 component Material.metallic: number
 component Material.roughness: number
 component Material: fields
+component MaterialTextures.base_color: string
+component MaterialTextures.emissive: string
+component MaterialTextures.metallic_roughness: string
+component MaterialTextures.normal: string
+component MaterialTextures.occlusion: string
+component MaterialTextures.offset: object {x, y}
+component MaterialTextures.tiling: object {x, y}
+component MaterialTextures: fields
 component Model.asset: string
 component Model: fields
 component ModelPlacement.offset: object {x, y, z}
@@ -330,6 +338,13 @@ component OneWayDrop.action: string
 component OneWayDrop.drop: boolean
 component OneWayDrop.dropping: boolean
 component OneWayDrop: fields
+component ParticleBursts.bursts: array of object {count, offset, tick}
+component ParticleBursts: fields
+component ParticleCurves.colors: array of object {at, color}
+component ParticleCurves.sizes: array of object {at, size}
+component ParticleCurves: fields
+component ParticleDensity.share: number
+component ParticleDensity: fields
 component ParticleEmitter.blend: "Additive" | "Alpha"
 component ParticleEmitter.end_color: object {a, b, g, r}
 component ParticleEmitter.end_size: number
@@ -344,6 +359,31 @@ component ParticleEmitter.spread_degrees: number
 component ParticleEmitter.start_color: object {a, b, g, r}
 component ParticleEmitter.start_size: number
 component ParticleEmitter: fields
+component ParticleFrames.columns: integer
+component ParticleFrames.fps: number
+component ParticleFrames.random_start: boolean
+component ParticleFrames.rows: integer
+component ParticleFrames: fields
+component ParticleLit.amount: number
+component ParticleLit: fields
+component ParticleMotion.drag: number
+component ParticleMotion.gravity_along_emitter: boolean
+component ParticleMotion.noise: number
+component ParticleMotion.noise_frequency: number
+component ParticleMotion: fields
+component ParticleShape.kind: "Ball" | "Sphere" | "Box" | "Ring"
+component ParticleShape.size: object {x, y, z}
+component ParticleShape.wrap: boolean
+component ParticleShape: fields
+component ParticleSizeRange.max: number
+component ParticleSizeRange.min: number
+component ParticleSizeRange: fields
+component ParticleStretch.seconds: number
+component ParticleStretch: fields
+component ParticleTrail.end_width: number
+component ParticleTrail.seconds: number
+component ParticleTrail.segments: integer
+component ParticleTrail: fields
 component PlanetCharacter.align_speed: number
 component PlanetCharacter.climb_speed: number
 component PlanetCharacter.face_movement: boolean
@@ -442,6 +482,8 @@ component TileMap.palette: array of object {flip_x, flip_y, one_way, solid, symb
 component TileMap.tile_size: object {height, width}
 component TileMap.tileset: string
 component TileMap: fields
+component Tint.color: object {a, b, g, r}
+component Tint: fields
 component Transform.rotation: object {w, x, y, z}
 component Transform.scale: object {x, y, z}
 component Transform.translation: object {x, y, z}
@@ -509,6 +551,8 @@ component Velocity.y: number
 component Velocity.z: number
 component Velocity: fields
 component WhilePaused: fields
+component WorldTiling.metres: number
+component WorldTiling: fields
 component XrCharacter.body: integer
 component XrCharacter.follow_head: boolean
 component XrCharacter: fields

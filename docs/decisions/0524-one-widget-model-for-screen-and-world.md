@@ -26,7 +26,8 @@ was hand-placed rectangles. Roadmap package UI-3 asks for one widget model on bo
    widget types, so other modules can draw on the screen the same way.
 3. The widget module is in the default build of `marionette-agent` and `marionette-cli`
    (feature `ui3d` stays, so a game leaves it out with `default-features = false`). Its tick
-   returns at once in a scene with no panels and no pointers, and leaves the empty event list
+   returns at once in a scene with no panels, canvases or pointers, checked on archetypes before
+   any query so it allocates nothing (the script budgets caught 64 allocations per tick), and leaves the empty event list
    in place, so other scenes pay nothing measurable and hash as before (drift hash unchanged).
 4. Proof: `examples/ui-panels.scene.json` holds the same panel in the world and on the
    screen; `examples/reference/ui-panels.png`; tests in `crates/marionette-ui3d/tests/screen.rs`

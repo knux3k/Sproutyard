@@ -283,11 +283,97 @@ fn bulk_draws_take_a_game_shader() {
             textures: Vec::new(),
         }),
         palettes: Vec::new(),
+        values: Vec::new(),
     });
     let mut off = Offscreen::new(&gpu, W, H, 4, repo().join("examples"));
     off.render(&gpu, &frame, None).unwrap();
     let c = rgb(&off.read_pixels(&gpu).unwrap(), col(4.0), H / 2);
     assert!(c[1] > 100 && c[0] < 60 && c[0] == c[2], "green bulk cube: {c:?}");
+}
+
+/// Three 1 m cubes at x = 2, 4 and 6 (y = 1) drawn as one bulk draw.
+fn three_cubes(shader: Option<ShaderMaterial>, values: Vec<[f32; 4]>) -> marionette_core::spatial::BulkDraw {
+    let at = |x: f32| [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, x, 1.0, 0.0];
+    marionette_core::spatial::BulkDraw {
+        asset: "primitive:cube".into(),
+        transforms: vec![at(2.0), at(4.0), at(6.0)],
+        shader,
+        values,
+        ..Default::default()
+    }
+}
+
+fn render_bulk(gpu: &Gpu, sim: &Sim, bulk: marionette_core::spatial::BulkDraw) -> Vec<u8> {
+    let mut frame = extract(&sim.world);
+    frame.bulk.push(bulk);
+    let mut off = Offscreen::new(gpu, W, H, 4, repo().join("examples"));
+    off.render(gpu, &frame, None).unwrap();
+    off.read_pixels(gpu).unwrap()
+}
+
+#[test]
+fn bulk_copies_read_their_own_value() {
+    let Some(gpu) = gpu() else { return };
+    let mut sim = stage(None, "");
+    // `surface` shows the copy's value; `vertex` lifts a copy whose value has w = 1.
+    let src = "fn vertex(v: ptr<function, Vertex>) {\n    (*v).position.y = (*v).position.y + 3.0 * (*v).value.w;\n}\n\
+               fn surface(s: ptr<function, Surface>, i: SurfaceIn) {\n    (*s).base_color = vec4<f32>(i.value.rgb, 1.0);\n    (*s).unlit = 1.0;\n}\n";
+    with_shader(&mut sim, "copy", src);
+    let shader = || {
+        Some(ShaderMaterial {
+            shader: "copy".into(),
+            params: Vec::new(),
+            textures: Vec::new(),
+        })
+    };
+    // The third copy has no value: it reads zero (black).
+    let px = render_bulk(
+        &gpu,
+        &sim,
+        three_cubes(shader(), vec![[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]]),
+    );
+    let (a, b, c) = (
+        rgb(&px, col(2.0), H / 2),
+        rgb(&px, col(4.0), H / 2),
+        rgb(&px, col(6.0), H / 2),
+    );
+    assert!(a[0] > 200 && a[1] < 30 && a[2] < 30, "first copy red: {a:?}");
+    assert!(b[1] > 200 && b[0] < 30 && b[2] < 30, "second copy green: {b:?}");
+    assert!(
+        c.iter().all(|&v| v < 30),
+        "a copy past the values reads zero: {c:?}"
+    );
+    // The value is not light: the same copies without a `surface` look like plain cubes.
+    with_shader(&mut sim, "still", "fn vertex(v: ptr<function, Vertex>) {}\n");
+    let still = || {
+        Some(ShaderMaterial {
+            shader: "still".into(),
+            params: Vec::new(),
+            textures: Vec::new(),
+        })
+    };
+    let glowing = render_bulk(&gpu, &sim, three_cubes(still(), vec![[9.0, 9.0, 9.0, 0.0]; 3]));
+    let plain = render_bulk(&gpu, &sim, three_cubes(still(), Vec::new()));
+    assert_eq!(glowing, plain, "values never glow");
+    // Without a game shader the values are ignored.
+    let unshaded = render_bulk(&gpu, &sim, three_cubes(None, vec![[1.0, 0.0, 0.0, 1.0]; 3]));
+    assert_eq!(unshaded, render_bulk(&gpu, &sim, three_cubes(None, Vec::new())));
+    // `vertex` reads it too: a copy with w = 1 moves up toward the camera and looks bigger.
+    let red_cols = |values: Vec<[f32; 4]>| {
+        let px = render_bulk(&gpu, &sim, three_cubes(shader(), values));
+        (0..W)
+            .filter(|&c| {
+                let p = rgb(&px, c, H / 2);
+                p[0] > 200 && p[1] < 60
+            })
+            .count()
+    };
+    let flat = red_cols(vec![[1.0, 0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]]);
+    let lifted = red_cols(vec![[1.0, 0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 1.0]]);
+    assert!(
+        lifted > flat,
+        "the lifted copy is wider on screen: {lifted} vs {flat}"
+    );
 }
 
 #[test]

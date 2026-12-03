@@ -912,6 +912,30 @@ type Material = {
   roughness: number;
 };
 
+/** Textures for a `Model`: on a built-in shape (`primitive:cube`, `primitive:plane`, ...) they give it a look, on a model file they replace its own textures for every part (decision 0401). Each is a PNG path relative to the scene file or a `builtin:` image; an empty string keeps the model's own texture (none on a built-in shape). Texture coordinates are scaled by `tiling` and then moved by `offset` (1, 1 and 0, 0 change nothing). `Material` and `Tint` still set the factors the textures are multiplied by. */
+type MaterialTextures = {
+  /** Color (sRGB, alpha used by see-through and cut-out materials). */
+  base_color: string;
+  /** Light given off (sRGB), times `Emissive` or the model's emissive factor; with neither it glows at full strength. */
+  emissive: string;
+  /** glTF layout: roughness in green, metallic in blue (linear). */
+  metallic_roughness: string;
+  /** Tangent-space normal map (linear). */
+  normal: string;
+  /** Ambient occlusion in red (linear): darkens sky and ambient light only. */
+  occlusion: string;
+  /** Added to texture coordinates after `tiling`. */
+  offset: {
+    x: number;
+    y: number;
+  };
+  /** Repeats per texture coordinate unit (per `WorldTiling::metres` with that component). */
+  tiling: {
+    x: number;
+    y: number;
+  };
+};
+
 /** A 3D model. `asset` is a glTF 2.0 file (`.gltf` or `.glb`) relative to the scene file, or a built-in shape: `primitive:cube` (1 m), `primitive:sphere` (1 m diameter), `primitive:plane` (1 m square, facing +Y), `primitive:grid` (the plane split into 64 x 64 squares, for shaders that move vertices), `primitive:cylinder` and `primitive:cone` (radius 0.5, height 1, along Y), `primitive:capsule` (radius 0.5, straight part 1, total height 2) and `primitive:capsule:<radius>:<half_height>`, the same two numbers as the `Capsule` collider (scale would bend the round ends). Meshes built in game code are `mesh:<name>` (decision 0180). */
 type Model = {
   asset: string;
@@ -1087,6 +1111,48 @@ type OneWayDrop = {
   dropping: boolean;
 };
 
+/** Particles started all at once at chosen ticks, besides (or instead of) the emitter's `rate`: a splash, a spark, a puff. Each burst uses the emitter's shape, speed and look. A burst ends when its particles die; remove old bursts when convenient (only the newest [`MAX_BURSTS`] are drawn). */
+type ParticleBursts = {
+  bursts: Array<{
+    /** Particles it starts. */
+    count: number;
+    /** Where it starts, from the entity, in the entity's own axes (meters). */
+    offset: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** Simulation tick it starts at: the value of `SimClock.tick` that a system reads while that tick runs, so "now" is the current tick (`engine.tick` in a script that never pauses: game time stops during a pause, the tick counter does not). */
+    tick: number;
+  }>;
+};
+
+/** Colour and size over a particle's life, replacing the emitter's start and end values. An empty list keeps the emitter's own. At most [`MAX_CURVE_KEYS`] keys each; keys are sorted by `at`, and a life before the first or after the last key holds that key. */
+type ParticleCurves = {
+  colors: Array<{
+    /** Share of the life, 0 (birth) to 1 (death). */
+    at: number;
+    /** Linear colour and opacity; above 1 glows with `Bloom`. */
+    color: {
+      a: number;
+      b: number;
+      g: number;
+      r: number;
+    };
+  }>;
+  sizes: Array<{
+    /** Share of the life, 0 (birth) to 1 (death). */
+    at: number;
+    /** Size in meters. */
+    size: number;
+  }>;
+};
+
+/** Draws only a share of the particles (0 to 1). Each particle is kept or skipped by a hash of its number, so changing `share` adds or removes particles without moving the ones already in the air: weather that thickens, an effect a quality setting thins. Skipped particles still cost their slot in the vertex stage, so keep `rate` near the most needed. */
+type ParticleDensity = {
+  share: number;
+};
+
 /** Camera-facing particles (fire, sparks, smoke, dust, magic), computed on the GPU from game time alone (decision 0282): no particle state is stored or simulated, so they cost no tick time, never change the state hash, and the same tick always draws the same picture. Particles leave from the entity within `radius`, along its +Y within `spread_degrees`, and stay attached to it (they move when it moves). At most [`ParticleEmitter::MAX`] are alive. */
 type ParticleEmitter = {
   /** How particles combine with what is behind them. */
@@ -1124,6 +1190,63 @@ type ParticleEmitter = {
   };
   /** Size in meters at birth and at death. */
   start_size: number;
+};
+
+/** The image is a sheet of `columns` by `rows` frames, read left to right and top to bottom. `fps` above 0 plays them at that speed; 0 plays the sheet once over each life. `random_start` starts each particle at a random frame. */
+type ParticleFrames = {
+  columns: number;
+  fps: number;
+  random_start: boolean;
+  rows: number;
+};
+
+/** Lights the particles by the scene's lights: the sun, the ambient or sky light and the point and spot lights, as seen at the emitter (one light value per emitter per frame). `amount` 0 is unlit (the default look), 1 fully lit. For smoke and dust; leave glowing effects unlit. */
+type ParticleLit = {
+  amount: number;
+};
+
+/** How particles move besides their start speed. */
+type ParticleMotion = {
+  /** Slowing per second (0 = none; 2 loses most of the start speed in a second). Gravity then gives a top speed of `gravity / drag`. */
+  drag: number;
+  /** `true`: the emitter's `gravity` pulls along the entity's own -Y instead of the world's -Y, so "down" follows the entity on a round world. */
+  gravity_along_emitter: boolean;
+  /** Size of the slow wander each particle adds, in meters (0 = none). */
+  noise: number;
+  /** Wanders per second, roughly (0.5 is a slow drift, 3 a flutter). */
+  noise_frequency: number;
+};
+
+/** What a particle starts in. Without it particles start in a ball of the emitter's `radius`. Directions stay the emitter's cone (`spread_degrees` around +Y), except on a `Sphere`, where the cone is around the outward normal. */
+type ParticleShape = {
+  /** The kinds of [`ParticleShape`]. */
+  kind: "Ball" | "Sphere" | "Box" | "Ring";
+  /** `Ball` and `Sphere`: `x` is the radius. `Box`: half the size on each axis. `Ring`: `x` is the radius, `y` the thickness across the ring. In the entity's own axes. */
+  size: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** `Box` only: particles are kept in the box by wrapping round its faces, and the field stays still in the world while the box moves (rain or snow round a moving viewer). They fade out near the faces, so none pops. */
+  wrap: boolean;
+};
+
+/** A random size for each particle: its size is multiplied by a number between `min` and `max`, chosen once per particle. */
+type ParticleSizeRange = {
+  max: number;
+  min: number;
+};
+
+/** Particles drawn as streaks along the way they move (rain, sparks): a particle is as long as its size plus the distance it moves in `seconds`. Ignored with a [`ParticleTrail`]. */
+type ParticleStretch = {
+  seconds: number;
+};
+
+/** Each particle draws a ribbon along the path it took over the last `seconds`, in `segments` pieces (1 to [`MAX_TRAIL_SEGMENTS`]). The path is worked out from the same formula, so a trail costs vertices, not state. The ribbon narrows to `end_width` times the particle's size and fades out at its tail. */
+type ParticleTrail = {
+  end_width: number;
+  seconds: number;
+  segments: number;
 };
 
 /** Turns physics on for the scene and picks 3D or 2D. */
@@ -1558,6 +1681,17 @@ type TimeControl = {
   scale: number;
 };
 
+/** Multiplies the base color of a `Model` (every part) by `color` and keeps the model's own textures, unlike `Material`, which replaces its whole look (decision 0401). With `Material` the tint multiplies that color. Alpha below 1 draws the model see-through. White changes nothing. */
+type Tint = {
+  /** Linear RGBA factor. */
+  color: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+};
+
 /** Turns on filmic tone mapping: lit colors are multiplied by `exposure`, then mapped so bright light rolls off smoothly instead of clipping at white. Without it, colors clamp at 1.0. */
 type ToneMapping = {
   exposure: number;
@@ -1868,6 +2002,12 @@ type WindowControl = {
   lock_cursor: boolean;
 };
 
+/** Textures repeat by world size instead of the mesh's texture coordinates: one repeat every `metres` along the surface, projected along the world axis the surface faces most (decision 0401). A stretched blockout box keeps square bricks. Works with the model's own textures and with `MaterialTextures` (whose `tiling` and `offset` apply on top). */
+type WorldTiling = {
+  /** Size of one texture repeat in metres (greater than 0). */
+  metres: number;
+};
+
 /** Put on a rig with [`XrLocomotion`] to ride a character body instead of moving the play space freely (decision 0191). The body is an entity with a `CharacterController` (flat worlds) or a `CharacterController` and `PlanetCharacter` (round worlds, up follows gravity): physics then decides where the player can go, so walls, slopes, stairs and gravity apply in VR as on a flat screen. Each tick the stick and the room-scale step (the head walking away from the body) become a `MoveIntent` on the body; turning turns the rig and the body about the body's up through the head; teleport moves the body. After physics the rig follows how the body moved and tilted, so the play space stays upright on the body's ground wherever up points. Jumping and jetpacks stay the body's own (its actions or the game's code). */
 type XrCharacter = {
   /** The body entity. */
@@ -2033,6 +2173,7 @@ interface Components {
   Joint: Joint;
   LookAt: LookAt;
   Material: Material;
+  MaterialTextures: MaterialTextures;
   Model: Model;
   ModelPlacement: ModelPlacement;
   MotionSnap: MotionSnap;
@@ -2045,7 +2186,17 @@ interface Components {
   NavSurface: NavSurface;
   OneWay: OneWay;
   OneWayDrop: OneWayDrop;
+  ParticleBursts: ParticleBursts;
+  ParticleCurves: ParticleCurves;
+  ParticleDensity: ParticleDensity;
   ParticleEmitter: ParticleEmitter;
+  ParticleFrames: ParticleFrames;
+  ParticleLit: ParticleLit;
+  ParticleMotion: ParticleMotion;
+  ParticleShape: ParticleShape;
+  ParticleSizeRange: ParticleSizeRange;
+  ParticleStretch: ParticleStretch;
+  ParticleTrail: ParticleTrail;
   PlanetCharacter: PlanetCharacter;
   PlanetState: PlanetState;
   PointLight: PointLight;
@@ -2072,6 +2223,7 @@ interface Components {
   SpriteRegion: SpriteRegion;
   Tags: Tags;
   TileMap: TileMap;
+  Tint: Tint;
   Transform: Transform;
   UiAnchor: UiAnchor;
   UiButton: UiButton;
@@ -2088,6 +2240,7 @@ interface Components {
   UiTextStyle: UiTextStyle;
   Velocity: Velocity;
   WhilePaused: WhilePaused;
+  WorldTiling: WorldTiling;
   XrCharacter: XrCharacter;
   XrCharacterState: XrCharacterState;
   XrHand: XrHand;

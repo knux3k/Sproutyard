@@ -165,3 +165,4 @@ Numbers (decision 0330):
 | 0706 | Game shaders get per-frame values (`GameShaderFrame`, 16 vec4s, group 3 binding 9, both stages) and named light functions (`main_light_direction`, `main_light_color`, `main_light_shadow`, `sky_light`, `local_light_diffuse`) so a custom lighting model never reads `LightsU` | accepted |
 | 0707 | The headset report counts frames the runtime showed late (its predicted display time skipped a period) and `--frame-list` lists each frame's interval, drawing time and display periods (bounded) | accepted |
 | 0708 | `write_replacing_later`: crash-safe replacements inline by default, on one writer thread in windowed runs (on for the run, flushed before it returns), results read once and bounded | accepted |
+| 0709 | Game shaders get 64 frame values instead of 16 (room for a list of up to 32 points); `FrameData::game_frame` is an `Option` (`None` draws as zero) | accepted |

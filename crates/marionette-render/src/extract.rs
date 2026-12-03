@@ -9,9 +9,9 @@ use marionette_core::builtin::Position;
 use marionette_core::scene::SceneId;
 use marionette_core::spatial::{
     AmbientLight, Bloom, Camera, CastShadows, DirectionalLight, Emissive, Environment, Fog, Foveation,
-    Hidden, LevelOfDetail, LookAt, Material, Model, ModelPlacement, ParticleEmitter, PointLight, Projection,
-    RayTracing, ReflectionProbe, RenderScale, ShadowCascades, Shadows, SkyLight, SpotLight, Sprite,
-    SpriteRegion, TextureCompression, ToneMapping, Transform,
+    Hidden, LevelOfDetail, LookAt, Material, MaterialTextures, Model, ModelPlacement, ParticleEmitter,
+    PointLight, Projection, RayTracing, ReflectionProbe, RenderScale, ShadowCascades, Shadows, SkyLight,
+    SpotLight, Sprite, SpriteRegion, TextureCompression, Tint, ToneMapping, Transform, WorldTiling,
 };
 use marionette_core::spatial::{Color, MotionSnap, Pose, Vec3 as CVec3};
 use std::sync::Arc;
@@ -71,16 +71,23 @@ pub struct FrameData {
     pub game_images: marionette_core::image::ImageMap,
     /// Shader sources stored by game code (decision 0181).
     pub game_shaders: std::sync::Arc<std::collections::BTreeMap<String, std::sync::Arc<str>>>,
-    /// Per-frame values every game shader reads (decision 0706); zero when the game sets none.
-    pub game_frame: [[f32; 4]; marionette_core::shader::MAX_FRAME_VALUES],
+    /// Per-frame values every game shader reads (decision 0706); `None` (all zero) when the
+    /// game sets none.
+    pub game_frame: Option<[[f32; 4]; marionette_core::shader::MAX_FRAME_VALUES]>,
     /// Distinct `ShaderMaterial`s of this frame's meshes (`MeshDraw::shader` indexes this).
     pub shader_materials: Vec<marionette_core::shader::ShaderMaterial>,
+    /// Distinct entity textures and world tilings of this frame's meshes (`MeshDraw::surface`
+    /// indexes this; decision 0401).
+    pub surfaces: Vec<SurfaceLook>,
     /// Game time in seconds (ticks plus `alpha`, times the step), for animated shaders.
     pub time: f32,
     /// The same game time in double precision, for particles (decision 0282).
     pub time_f64: f64,
-    /// Particle emitters, sorted by entity id (decision 0282).
+    /// Particle emitters, sorted by entity id (decision 0282), then those of
+    /// `ParticleDrawHooks` in hook order (decision 0407).
     pub particles: Vec<ParticleDraw>,
+    /// Seconds per simulation tick, for particle bursts that start at a tick (REN-13).
+    pub step_seconds: f64,
     /// The world's last asset reload (decision 0540): the renderer replaces its copies of
     /// these files the first frame it sees a new generation.
     pub asset_reloads: Option<marionette_core::reload::AssetReloads>,
@@ -89,9 +96,12 @@ pub struct FrameData {
 /// One particle emitter and where it is.
 #[derive(Debug, Clone)]
 pub struct ParticleDraw {
+    /// Scene id; 0 for an emitter from a `ParticleDrawHooks` hook (decision 0407).
     pub entity: u64,
     pub world: Mat4,
     pub emitter: ParticleEmitter,
+    /// Its optional parts (REN-13); all `None` draws the plain emitter of decision 0282.
+    pub parts: marionette_core::particles::ParticleParts,
 }
 
 /// A reflection probe: where its picture is taken and the box it applies to.
@@ -246,6 +256,19 @@ pub struct MeshDraw {
     pub lamp: bool,
     /// Index into `FrameData::shader_materials` when the entity has a `ShaderMaterial`.
     pub shader: Option<u32>,
+    /// Linear RGBA factor on the base color, from `Tint` (decision 0401); `None` is white.
+    pub tint: Option<[f32; 4]>,
+    /// Index into `FrameData::surfaces` when the entity has `MaterialTextures` or
+    /// `WorldTiling`.
+    pub surface: Option<u32>,
+}
+
+/// An entity's own textures and world tiling (decision 0401).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SurfaceLook {
+    pub textures: Option<MaterialTextures>,
+    /// `WorldTiling::metres`; 0 without it (mesh texture coordinates).
+    pub world_metres: f32,
 }
 
 #[derive(Debug, Clone)]
@@ -609,6 +632,9 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         let emissives = world.components().component_id::<Emissive>().is_some();
         let placements = world.components().component_id::<ModelPlacement>().is_some();
         let lamps = world.components().component_id::<CastShadows>().is_some();
+        let tints = world.components().component_id::<Tint>().is_some();
+        let surfaces = world.components().component_id::<MaterialTextures>().is_some()
+            || world.components().component_id::<WorldTiling>().is_some();
         let shaders = world
             .components()
             .component_id::<marionette_core::shader::ShaderMaterial>()
@@ -671,6 +697,18 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
                 emissive,
                 lamp: lamps && world.get::<CastShadows>(e).is_some(),
                 shader,
+                tint: if tints {
+                    world
+                        .get::<Tint>(e)
+                        .map(|t| [t.color.r, t.color.g, t.color.b, t.color.a])
+                } else {
+                    None
+                },
+                surface: if surfaces {
+                    surface_index(&mut frame.surfaces, world, e)
+                } else {
+                    None
+                },
             });
         }
         frame.meshes.sort_unstable_by_key(|m| m.entity);
@@ -684,6 +722,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
                 entity: id.0,
                 world: place(world, blend, e, id.0, pl),
                 emitter: emitter.clone(),
+                parts: marionette_core::particles::ParticleParts::of(world, e),
             });
         }
         frame.particles.sort_unstable_by_key(|p| p.entity);
@@ -844,6 +883,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         }
     }
     local.sort_by_key(|(id, _)| *id);
+    view_lights(world, &frame.cameras, alpha, &mut local);
     frame.local_lights = local.into_iter().map(|(_, l)| l).collect();
     if let Some(meshes) = world.get_resource::<marionette_core::mesh::GameMeshes>() {
         frame.game_meshes = meshes.snapshot();
@@ -862,12 +902,14 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         let behind = if blend.is_some() { 1.0 } else { 0.0 };
         frame.time_f64 = (tick as f64 + alpha.clamp(0.0, 1.0) as f64 - behind).max(0.0) * dt as f64;
         frame.time = frame.time_f64 as f32;
+        frame.step_seconds = dt as f64;
     }
+    view_particles(world, &frame.cameras, alpha, &mut frame.particles);
     if let Some(shaders) = world.get_resource::<marionette_core::shader::GameShaders>() {
         frame.game_shaders = shaders.snapshot();
     }
     if let Some(values) = world.get_resource::<marionette_core::shader::GameShaderFrame>() {
-        frame.game_frame = values.values;
+        frame.game_frame = Some(values.values);
     }
     if let Some(hooks) = world.get_resource::<marionette_core::spatial::BulkDrawHooks>() {
         let camera = frame.cameras.first().map(|c| c.world);
@@ -914,6 +956,82 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
     frame
 }
 
+/// Camera context for view-only hooks (decision 0407).
+fn view_context(cameras: &[CameraData], alpha: f32) -> marionette_core::spatial::QuadContext {
+    marionette_core::spatial::QuadContext {
+        alpha: alpha.clamp(0.0, 1.0),
+        eye: cameras
+            .first()
+            .map_or([0.0; 3], |c| c.world.w_axis.truncate().to_array()),
+    }
+}
+
+/// Emitters from `ParticleDrawHooks`, after the scene's own (decision 0407).
+fn view_particles(
+    world: &bevy_ecs::world::World,
+    cameras: &[CameraData],
+    alpha: f32,
+    out: &mut Vec<ParticleDraw>,
+) {
+    let Some(hooks) = world.get_resource::<marionette_core::particles::ParticleDrawHooks>() else {
+        return;
+    };
+    let ctx = view_context(cameras, alpha);
+    let mut list = Vec::new();
+    for hook in &hooks.0 {
+        hook(world, &ctx, &mut list);
+    }
+    out.extend(list.into_iter().map(|v| ParticleDraw {
+        entity: 0,
+        world: Mat4::from_cols_array_2d(&v.world),
+        emitter: v.emitter,
+        parts: v.parts,
+    }));
+}
+
+/// Lights from `LightDrawHooks`, after the scene's own, without shadows (decision 0407).
+fn view_lights(
+    world: &bevy_ecs::world::World,
+    cameras: &[CameraData],
+    alpha: f32,
+    local: &mut Vec<(u64, LocalLightData)>,
+) {
+    let Some(hooks) = world.get_resource::<marionette_core::particles::LightDrawHooks>() else {
+        return;
+    };
+    let ctx = view_context(cameras, alpha);
+    let mut list = Vec::new();
+    for hook in &hooks.0 {
+        hook(world, &ctx, &mut list);
+    }
+    for l in list {
+        let (direction, cos_inner, cos_outer) = match l.spot {
+            Some(s) => {
+                let outer = s.outer_angle_degrees.clamp(0.1, 89.9);
+                let inner = s.inner_angle_degrees.clamp(0.0, outer - 0.05);
+                (
+                    Vec3::from_array(s.direction).normalize_or(Vec3::NEG_Y),
+                    inner.to_radians().cos(),
+                    outer.to_radians().cos(),
+                )
+            }
+            None => (Vec3::NEG_Y, -2.0, -3.0),
+        };
+        local.push((
+            u64::MAX,
+            LocalLightData {
+                position: Vec3::from_array(l.position),
+                radiance: Vec3::from_array(l.radiance),
+                range: l.range.max(1e-3),
+                direction,
+                cos_inner,
+                cos_outer,
+                shadow: None,
+            },
+        ));
+    }
+}
+
 /// Index of `s` in `list`, adding it when new. Materials usually repeat, so the search
 /// starts at the last entry; past 64 distinct materials new ones are added without a
 /// search (the renderer still shares GPU data between equal ones).
@@ -930,13 +1048,43 @@ fn shader_index(
     (list.len() - 1) as u32
 }
 
+/// Index of entity `e`'s textures and world tiling in `list`, adding them when new; `None`
+/// when it has neither. Few entities carry them, so a linear search is enough.
+fn surface_index(
+    list: &mut Vec<SurfaceLook>,
+    world: &bevy_ecs::world::World,
+    e: bevy_ecs::entity::Entity,
+) -> Option<u32> {
+    let textures = world.get::<MaterialTextures>(e);
+    let tiling = world.get::<WorldTiling>(e);
+    if textures.is_none() && tiling.is_none() {
+        return None;
+    }
+    let world_metres = tiling.map_or(0.0, |t| t.metres);
+    if let Some(i) = list
+        .iter()
+        .rposition(|s| s.world_metres == world_metres && s.textures.as_ref() == textures)
+    {
+        return Some(i as u32);
+    }
+    list.push(SurfaceLook {
+        // Cloned once per distinct look per frame: the frame outlives the borrow of the world.
+        textures: textures.cloned(),
+        world_metres,
+    });
+    Some((list.len() - 1) as u32)
+}
+
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 31] = [
+pub const READS: [(&str, Kind); 44] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
     ("Model", Kind::Component),
     ("Material", Kind::Component),
+    ("Tint", Kind::Component),
+    ("MaterialTextures", Kind::Component),
+    ("WorldTiling", Kind::Component),
     ("ModelPlacement", Kind::Component),
     ("Sprite", Kind::Component),
     ("SpriteRegion", Kind::Component),
@@ -963,4 +1111,14 @@ pub const READS: [(&str, Kind); 31] = [
     ("RayTracing", Kind::Resource),
     ("ShaderMaterial", Kind::Component),
     ("ParticleEmitter", Kind::Component),
+    ("ParticleShape", Kind::Component),
+    ("ParticleMotion", Kind::Component),
+    ("ParticleSizeRange", Kind::Component),
+    ("ParticleCurves", Kind::Component),
+    ("ParticleStretch", Kind::Component),
+    ("ParticleTrail", Kind::Component),
+    ("ParticleFrames", Kind::Component),
+    ("ParticleBursts", Kind::Component),
+    ("ParticleDensity", Kind::Component),
+    ("ParticleLit", Kind::Component),
 ];

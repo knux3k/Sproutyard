@@ -251,10 +251,37 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-surfaces",
+      "description": "Entity surfaces (decision 0401): checker textures on built-in shapes, a stretched wall and a pillar tiled by world size with square squares, tints over a textured model and over textures.",
+      "kind": "render",
+      "scene": "examples/surfaces.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-particles",
       "description": "Particles (decision 0282): additive fire and sparks, alpha smoke, with bloom; computed on the GPU from game time.",
       "kind": "render",
       "scene": "examples/particles.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-3d-particles-weather",
+      "description": "Particle parts (REN-13): rain in a wrapping box drawn as streaks, thinned snow with drift and a size range, lit dust falling along its own axis.",
+      "kind": "render",
+      "scene": "examples/particles-weather.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-3d-particles-effects",
+      "description": "Particle parts (REN-13): bursts at ticks with a colour curve, a ring with a size curve, trails, sprite-sheet frames and lit smoke, with bloom.",
+      "kind": "render",
+      "scene": "examples/particles-effects.scene.json",
       "fast_ticks": 120,
       "long_ticks": 54000,
       "frame_budget_ms": 11.1

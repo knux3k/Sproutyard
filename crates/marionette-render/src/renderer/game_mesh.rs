@@ -176,6 +176,8 @@ impl Renderer {
                 .bounds()
                 .map(|(lo, hi)| (glam::Vec3::from(lo), glam::Vec3::from(hi))),
             texture_bytes: 0,
+            views: Vec::new(),
+            serial: super::models::next_serial(),
         }
     }
 }
