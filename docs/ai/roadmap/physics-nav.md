@@ -71,7 +71,7 @@ settings, no snap distance can be set from a scene.
 
 ## PHY-2 One-way platforms
 
-- Status (PHY-2): done 2026-12-02, PR 164, level usable
+- Status (PHY-2): done 2026-12-02, PR 170, level usable
 - Proof (PHY-2): `cargo test -p marionette-physics --test one_way` (2D and 3D: jump up through, stand 120 ticks, drop to the floor; boxes thrown up rest on top; a one-way game body; 100 bodies and characters over 10,000 ticks: two runs and a half-way restore give one hash); `--test one_way_platforms` in marionette-cli runs `examples/one-way-platforms.test.json` (hash pinned); tilemap test `one_way_cells_are_passed_from_below_and_landed_on`. Drift hash and proof games unchanged. Cloud Linux, 4 cores.
 - Unchecked (PHY-2): Windows hash of the new scene (CI); played by hand; tilted or moving one-way platforms.
 - Tier: Opus. Size: S. Wave: 1.
