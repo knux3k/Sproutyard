@@ -64,7 +64,7 @@ fn bad_score_is_a_diagnostic_and_patches_list() {
         )
         .unwrap_err();
     assert!(e.to_string().contains("unknown patch"), "{e}");
-    let p = call(&mut a, "synth_patches", json!({}));
+    let p = call(&mut a, "synth_patches", json!({ "all": true }));
     assert_eq!(p["presets"].as_array().unwrap().len(), 7);
     assert_eq!(p["patches"]["pad"]["wave"], "saw");
 }

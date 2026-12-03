@@ -59,7 +59,7 @@ struct ScanInput {
     /// First class to list (classes are paged; API uses are always complete).
     #[serde(default)]
     offset: usize,
-    /// Classes per page, default 50, at most 500.
+    /// Classes per page, default what fits in about 1.4 KB (at most 50), at most 500.
     #[serde(default)]
     limit: Option<usize>,
     /// Places listed per API use, default 5.

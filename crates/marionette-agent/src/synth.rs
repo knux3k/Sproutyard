@@ -22,7 +22,7 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "synth_patches",
-            "Synth presets and every Patch field with its default.",
+            "Synth preset names and every Patch field with its default; `preset` or `all` adds presets in full.",
             false,
             patches,
         ),
@@ -110,7 +110,14 @@ fn render(agent: &mut Agent, input: RenderInput) -> Result<RenderOutput, Errors>
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct PatchesInput {}
+pub struct PatchesInput {
+    /// Return this preset in full under `patches` (names are in `presets`). Without it,
+    /// `patches` is empty: all seven presets in full are about 3 KB.
+    pub preset: Option<String>,
+    /// Return every preset in full (about 3 KB).
+    #[serde(default)]
+    pub all: bool,
+}
 
 #[derive(Serialize, JsonSchema)]
 pub struct PatchesOutput {
@@ -118,13 +125,16 @@ pub struct PatchesOutput {
     /// Every Patch field at its default.
     #[schemars(with = "Value")]
     pub default: Patch,
-    /// The presets in full.
+    /// The presets asked for (`preset` or `all`) in full.
     pub patches: serde_json::Map<String, Value>,
 }
 
-fn patches(_: &mut Agent, _: PatchesInput) -> Result<PatchesOutput, Errors> {
+fn patches(_: &mut Agent, input: PatchesInput) -> Result<PatchesOutput, Errors> {
     let mut map = serde_json::Map::new();
     for n in PRESETS {
+        if !input.all && input.preset.as_deref() != Some(n) {
+            continue;
+        }
         if let Some(patch) = Patch::preset(n) {
             map.insert(n.into(), serde_json::to_value(patch).unwrap_or_default());
         }

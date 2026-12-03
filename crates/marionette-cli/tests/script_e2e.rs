@@ -79,7 +79,7 @@ fn prefab_spawning_by_script_is_deterministic_and_refuses_files_outside_the_set(
     let t = call(
         &mut a,
         "observe_tree",
-        json!({ "scene": "examples/prefab-spawner.scene.json", "seed": 1, "ticks": 1000, "expand": true }),
+        json!({ "scene": "examples/prefab-spawner.scene.json", "seed": 1, "ticks": 1000, "expand": true, "limit": 500 }),
     );
     let links = t["entities"]
         .as_array()

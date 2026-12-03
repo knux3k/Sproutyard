@@ -142,7 +142,7 @@ pub struct TreeInput {
     pub target: WorldTarget,
     #[serde(default)]
     pub offset: usize,
-    /// Page size (default 50, max 500).
+    /// Page size (default: what fits in about 1.4 KB, at most 50; max 500).
     pub limit: Option<usize>,
     /// List every entity of prefab copies too (default: one line per copy).
     #[serde(default)]
@@ -915,7 +915,7 @@ pub struct StatsInput {
     /// First script file of the page (with `scripts`).
     #[serde(default)]
     pub offset: usize,
-    /// Script files per page (default 50, max 500).
+    /// Script files per page (default: what fits in about 1.4 KB, at most 50; max 500).
     pub limit: Option<usize>,
 }
 
