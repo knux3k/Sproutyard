@@ -8,7 +8,7 @@ struct ViewU {
     eye: vec4<f32>,
     inv_view_proj: mat4x4<f32>,
     cluster: vec4<f32>, // light grid (decision 0380); same layout as pbr.wgsl
-    // Target size in pixels: width, height, 1 / width, 1 / height (decision 0710).
+    // Target size in pixels: width, height, 1 / width, 1 / height (decision 0711).
     viewport: vec4<f32>,
 };
 

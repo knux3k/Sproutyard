@@ -13,7 +13,7 @@ struct ViewU {
     // This view's light grid (decision 0380): first cell, slice scale, slice bias, slices
     // (0: no grid).
     cluster: vec4<f32>,
-    // Target size in pixels: width, height, 1 / width, 1 / height (decision 0710).
+    // Target size in pixels: width, height, 1 / width, 1 / height (decision 0711).
     viewport: vec4<f32>,
 };
 
