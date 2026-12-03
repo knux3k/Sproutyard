@@ -16,7 +16,7 @@ check a feature there before building on it, and update its row when your work m
 | --- | --- | --- |
 | 1 | Workspace, CI | Landed: fast check on PRs, full suite on main, no merge queue on a personal repository (0260); code rules enforced: `unsafe` only in listed FFI files (0104, QuickJS copy reviewed), no `unwrap`/`expect`/`panic!` outside tests (0105). `Arc::clone` for reference counts (0106). |
 | 2 | Core | Landed: save games (0076), indexed edits (0270), parent and child transforms (0272). |
-| 3 | Renderer | Landed: opt-in looks (0063-0067), culling, level of detail (0080), cascades, environments, probes, ray tracing (0090-0093), mipmaps, alpha, particles, BC7, stereo (0280-0285); optimization pass (0102-0109, 0300-0304): realistic scene 6.45 ms vs Unity 13.4 windowed on an RTX 2080 (proofs/performance.md); skinned game meshes (0185). |
+| 3 | Renderer | Landed: opt-in looks (0063-0067), culling, level of detail (0080), cascades, environments, probes, ray tracing (0090-0093), mipmaps, alpha, particles, BC7, stereo (0280-0285); optimization pass (0102-0109, 0300-0304): realistic scene 6.45 ms vs Unity 13.4 windowed on an RTX 2080 (proofs/performance.md); skinned game meshes (0185). Game shaders with their own lighting read per-frame values and named light functions (0706). |
 | 4 | Scripting | Landed: TypeScript (0022, 0271), job TypeScript from scenes and scripts (0070). |
 | 5 | Agent interface (CLI + MCP) | Landed: skills (0160), handoffs and claims (0161), a game's own Rust modules and cargo features (0062, 0290). |
 | 6 | Input, physics, audio, UI | Landed: joints (0310, 0311), windowed play (0170-0175), game-mesh colliders (0183), 3D sound and music (0075), world UI (0200, 0201), screen UI scaling (0322), synth (0220), game-made sounds (0221). |
@@ -35,7 +35,7 @@ person is in [UNVERIFIED.md](UNVERIFIED.md), grouped by area (decision 0330). Re
 area's part before building on it. The short version:
 
 - GPUs: the software GPU and one desktop GPU only; nothing on AMD, Intel or Apple.
-- Headsets: a simulated headset only; never worn.
+- Headsets: a simulated headset only; never worn. The `xr` report counts late frames and can list every frame (0707); no card time in a headset yet (XR-2).
 - Audio: checked as numbers; nobody has listened.
 - Importers and porting tools: little real content has passed through them.
 - Networking: one machine only; the store backend never met a store client.

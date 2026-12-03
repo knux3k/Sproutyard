@@ -16,6 +16,7 @@ pub mod audio;
 pub mod batch;
 pub mod bench;
 pub mod blockout;
+pub mod budget;
 #[cfg(feature = "save")]
 pub mod crash;
 pub mod docs;
@@ -112,6 +113,9 @@ pub mod codes {
     /// An asset file named by an asset reload cannot be read or decoded; its old version
     /// stays in use (decision 0540).
     pub const ASSET_RELOAD: &str = "agent.asset_reload";
+    /// An answer carried more diagnostics than an agent should read; the rest are counted,
+    /// not listed (decision 0657).
+    pub const TRUNCATED: &str = "agent.errors_truncated";
 }
 
 type Handler = Box<dyn Fn(&mut Agent, Value) -> Result<Value, Errors> + Send + Sync>;
@@ -228,6 +232,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         project::ops(),
         edit::ops(),
         blockout::ops(),
+        budget::ops(),
         session::ops(),
         observe::ops(),
         ui_layout::ops(),
@@ -304,6 +309,10 @@ pub struct Agent {
     /// current call is, so a `batch_run` counts once.
     calls: Option<bench::CallLog>,
     depth: u32,
+    /// Per-operation call record, on when the host asks (`record_stats`; the MCP server does).
+    stats: Option<budget::CallStats>,
+    /// The operation `ops_call` is running, so the records name it rather than the wrapper.
+    forwarded: Option<String>,
 }
 
 impl Agent {
@@ -325,6 +334,8 @@ impl Agent {
             gpu: None,
             calls: None,
             depth: 0,
+            stats: None,
+            forwarded: None,
         }
     }
 
@@ -384,17 +395,33 @@ impl Agent {
         self.ops.iter().map(|o| &o.info)
     }
 
-    /// Runs one operation. Errors are data; this never panics on bad input.
+    /// Records calls per operation from now on, read back with `ops_stats` (the MCP server
+    /// turns it on). Bounded by the operation table, not by the number of calls.
+    pub fn record_stats(&mut self) {
+        self.stats.get_or_insert_with(Default::default);
+    }
+
+    /// Runs one operation. Errors are data; this never panics on bad input. An answer's
+    /// diagnostics are capped at the outermost call (decision 0657): a scene with thousands
+    /// of problems reads back as the first few and a count.
     pub fn call(&mut self, name: &str, input: Value) -> Result<Value, Errors> {
-        if self.calls.is_none() || self.depth > 0 {
+        if self.depth > 0 {
             return self.call_inner(name, input);
         }
         let began = std::time::Instant::now();
         self.depth += 1;
-        let result = self.call_inner(name, input);
+        let result = self.call_inner(name, input).map_err(budget::cap_errors);
         self.depth -= 1;
+        let ran = self.forwarded.take();
+        let ran = ran.as_deref().unwrap_or(name);
         if let Some(log) = &self.calls {
-            log.record(name, &result, began.elapsed().as_secs_f64() * 1000.0);
+            log.record(ran, &result, began.elapsed().as_secs_f64() * 1000.0);
+        }
+        if self.stats.is_some() {
+            let known = self.ops.iter().any(|o| o.info.name == ran);
+            if let Some(stats) = self.stats.as_mut() {
+                stats.record(known, ran, &result);
+            }
         }
         result
     }
@@ -553,15 +580,36 @@ pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
 pub(crate) const DEFAULT_LIMIT: usize = 50;
 pub(crate) const MAX_LIMIT: usize = 500;
 
-pub(crate) fn page<T: Clone>(items: &[T], offset: usize, limit: Option<usize>) -> (Vec<T>, Option<usize>) {
-    let limit = limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
-    let end = (offset + limit).min(items.len());
-    let slice = if offset < items.len() {
-        items[offset..end].to_vec()
-    } else {
-        Vec::new()
+/// Bytes of items a page holds when the caller gave no `limit` (decision 0657): with the
+/// fields around the list, an answer stays under the 2 KB an agent is promised by default.
+/// A caller that names a `limit` gets exactly that many items (up to [`MAX_LIMIT`]).
+pub(crate) const DEFAULT_PAGE_BYTES: usize = 1400;
+
+/// One page of `items` from `offset`, and the offset of the next page when there is one.
+/// Without a `limit` the page ends at [`DEFAULT_PAGE_BYTES`] of JSON or [`DEFAULT_LIMIT`]
+/// items, whichever comes first, and holds at least one item.
+pub(crate) fn page<T: Clone + Serialize>(
+    items: &[T],
+    offset: usize,
+    limit: Option<usize>,
+) -> (Vec<T>, Option<usize>) {
+    let start = offset.min(items.len());
+    let end = match limit {
+        Some(n) => (start + n.clamp(1, MAX_LIMIT)).min(items.len()),
+        None => {
+            let mut bytes = 0usize;
+            let mut end = start;
+            while end < items.len() && end - start < DEFAULT_LIMIT {
+                bytes += serde_json::to_string(&items[end]).map_or(0, |s| s.len() + 1);
+                if bytes > DEFAULT_PAGE_BYTES && end > start {
+                    break;
+                }
+                end += 1;
+            }
+            end
+        }
     };
-    (slice, (end < items.len()).then_some(end))
+    (items[start..end].to_vec(), (end < items.len()).then_some(end))
 }
 
 #[cfg(test)]

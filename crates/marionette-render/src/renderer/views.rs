@@ -6,7 +6,14 @@ use super::{Target, View};
 use crate::extract::FrameData;
 
 /// Writes every view's world and UI slots; with `stereo`, also the eyes' packed slots.
-pub(super) fn prepare(shared: &Shared, frame: &FrameData, views: &[(View, &Target)], stereo: bool) {
+/// `grids` has each view's light grid (decision 0380), or is empty on the uniform path.
+pub(super) fn prepare(
+    shared: &Shared,
+    frame: &FrameData,
+    views: &[(View, &Target)],
+    stereo: bool,
+    grids: &[[f32; 4]],
+) {
     // Per-view data: world view in slot 2i, UI (screen pixels) in slot 2i+1.
     let mut view_bytes = vec![0u8; (views.len() * 2) * VIEW_STRIDE as usize];
     for (i, (view, target)) in views.iter().enumerate() {
@@ -16,6 +23,7 @@ pub(super) fn prepare(shared: &Shared, frame: &FrameData, views: &[(View, &Targe
             // w: game time for game shaders (decision 0181); unused by the standard shader.
             eye: view.eye.extend(frame.time).to_array(),
             inv_view_proj: mat(vp.inverse()),
+            cluster: grids.get(i).copied().unwrap_or([0.0; 4]),
         };
         let (sw, sh) = (target.width as f32, target.height as f32);
         let ui_proj = glam::camera::rh::proj::directx::orthographic(0.0, sw, sh, 0.0, -1.0, 1.0);

@@ -1,6 +1,7 @@
 //! Reads what to draw out of the ECS world. Takes `&World`: rendering can never change
 //! simulation state. Everything is sorted by stable scene id so frames are reproducible.
 
+use crate::pace::{MotionHistory, Placement};
 use glam::{Mat4, Quat, Vec2, Vec3};
 use marionette_core::Kind;
 use marionette_core::active::Off;
@@ -12,7 +13,7 @@ use marionette_core::spatial::{
     RayTracing, ReflectionProbe, RenderScale, ShadowCascades, Shadows, SkyLight, SpotLight, Sprite,
     SpriteRegion, TextureCompression, ToneMapping, Transform,
 };
-use marionette_core::spatial::{Color, Vec3 as CVec3};
+use marionette_core::spatial::{Color, MotionSnap, Pose, Vec3 as CVec3};
 use std::sync::Arc;
 
 /// Everything the renderer needs for one frame, independent of the GPU.
@@ -70,14 +71,19 @@ pub struct FrameData {
     pub game_images: marionette_core::image::ImageMap,
     /// Shader sources stored by game code (decision 0181).
     pub game_shaders: std::sync::Arc<std::collections::BTreeMap<String, std::sync::Arc<str>>>,
+    /// Per-frame values every game shader reads (decision 0706); zero when the game sets none.
+    pub game_frame: [[f32; 4]; marionette_core::shader::MAX_FRAME_VALUES],
     /// Distinct `ShaderMaterial`s of this frame's meshes (`MeshDraw::shader` indexes this).
     pub shader_materials: Vec<marionette_core::shader::ShaderMaterial>,
     /// Game time in seconds (ticks plus `alpha`, times the step), for animated shaders.
     pub time: f32,
     /// The same game time in double precision, for particles (decision 0282).
     pub time_f64: f64,
-    /// Particle emitters, sorted by entity id (decision 0282).
+    /// Particle emitters, sorted by entity id (decision 0282), then those of
+    /// `ParticleDrawHooks` in hook order (decision 0407).
     pub particles: Vec<ParticleDraw>,
+    /// Seconds per simulation tick, for particle bursts that start at a tick (REN-13).
+    pub step_seconds: f64,
     /// The world's last asset reload (decision 0540): the renderer replaces its copies of
     /// these files the first frame it sees a new generation.
     pub asset_reloads: Option<marionette_core::reload::AssetReloads>,
@@ -86,9 +92,12 @@ pub struct FrameData {
 /// One particle emitter and where it is.
 #[derive(Debug, Clone)]
 pub struct ParticleDraw {
+    /// Scene id; 0 for an emitter from a `ParticleDrawHooks` hook (decision 0407).
     pub entity: u64,
     pub world: Mat4,
     pub emitter: ParticleEmitter,
+    /// Its optional parts (REN-13); all `None` draws the plain emitter of decision 0282.
+    pub parts: marionette_core::particles::ParticleParts,
 }
 
 /// A reflection probe: where its picture is taken and the box it applies to.
@@ -153,6 +162,13 @@ pub enum UiLook {
         color: [f32; 4],
         style: marionette_core::ui::UiTextStyle,
     },
+    /// A module's drawing on the node (decision 0524): quads in `units`, fitted into the node
+    /// and centred, from a distance-field image (`marionette_core::ui_screen::ScreenQuads`).
+    Quads {
+        image: String,
+        units: [f32; 2],
+        quads: Vec<marionette_core::ui_screen::ScreenQuad>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -174,7 +190,7 @@ impl UiLook {
             UiLook::Text { .. } => "builtin:font",
             // Drawn from the renderer's own glyph atlas, never from a named image.
             UiLook::FontText { .. } => "builtin:white",
-            UiLook::Image { image, .. } => image,
+            UiLook::Image { image, .. } | UiLook::Quads { image, .. } => image,
         }
     }
 }
@@ -271,29 +287,126 @@ fn rgba(c: Color) -> [f32; 4] {
 
 /// World matrix from `Position`/`Transform`/`LookAt` (what the renderer draws an entity at).
 pub fn world_matrix(t: Option<&Transform>, p: Option<&Position>, look: Option<&LookAt>) -> Mat4 {
-    let t = t.copied().unwrap_or_default();
-    let translation = p.map_or(v3(t.translation), |p| Vec3::new(p.x, p.y, p.z));
-    let mut rotation = Quat::from_xyzw(t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w).normalize();
-    if let Some(look) = look {
-        let target = v3(look.target);
-        if (target - translation).length_squared() > 1e-12 {
-            let up = v3(look.up).normalize_or(Vec3::Y);
-            let view = glam::camera::rh::view::look_at_mat4(translation, target, up);
-            rotation = Quat::from_mat4(&view.inverse());
-        }
-    }
-    Mat4::from_scale_rotation_translation(v3(t.scale), rotation, translation)
+    let (translation, rotation, scale) = crate::pace::parts(t, p);
+    compose(
+        translation,
+        rotation,
+        scale,
+        look.map(|l| (v3(l.target), v3(l.up))),
+    )
 }
 
-/// The entity's translation and rotation (not its scale), then the placement's offset,
-/// rotation and scale.
-fn placed_matrix(
-    t: Option<&Transform>,
-    p: Option<&Position>,
-    look: Option<&LookAt>,
-    m: &ModelPlacement,
+/// World matrix from translation, rotation and scale, turned toward a `LookAt` target
+/// (`target`, `up`) when there is one.
+fn compose(translation: Vec3, mut rotation: Quat, scale: Vec3, look: Option<(Vec3, Vec3)>) -> Mat4 {
+    if let Some((target, up)) = look
+        && (target - translation).length_squared() > 1e-12
+    {
+        let up = up.normalize_or(Vec3::Y);
+        let view = glam::camera::rh::view::look_at_mat4(translation, target, up);
+        rotation = Quat::from_mat4(&view.inverse());
+    }
+    Mat4::from_scale_rotation_translation(scale, rotation, translation)
+}
+
+/// What a blended frame needs (decision 0410): the tick before, how far to go, the snap rules.
+pub(crate) struct Blend<'a> {
+    history: &'a MotionHistory,
+    alpha: f32,
+    /// The latest tick (the history must be from the one before).
+    tick: u64,
+    /// Squared `snap_distance`; `None` never snaps by distance.
+    snap_sq: Option<f32>,
+    /// The world has `MotionSnap` components.
+    snaps: bool,
+}
+
+impl Blend<'_> {
+    /// The record to blend entity `id` from, or `None` to draw its latest placement: new or
+    /// off at the tick before, moved past `snap_distance`, or its `MotionSnap` changed.
+    pub(crate) fn record(
+        &self,
+        world: &bevy_ecs::world::World,
+        e: bevy_ecs::entity::Entity,
+        id: u64,
+        now: Vec3,
+    ) -> Option<&Placement> {
+        let prev = self.history.get(id, self.tick)?;
+        if self
+            .snap_sq
+            .is_some_and(|d| (now - prev.translation).length_squared() > d)
+        {
+            return None;
+        }
+        let snap = if self.snaps {
+            world.get::<MotionSnap>(e).map(|s| s.count)
+        } else {
+            None
+        };
+        (snap == prev.snap).then_some(prev)
+    }
+}
+
+/// World matrix of an entity, blended from the tick before when `blend` is given: translation
+/// and scale straight, rotation along the short arc, then `LookAt` toward the blended target.
+fn place(
+    world: &bevy_ecs::world::World,
+    blend: Option<&Blend>,
+    e: bevy_ecs::entity::Entity,
+    id: u64,
+    (t, p, l): (Option<&Transform>, Option<&Position>, Option<&LookAt>),
 ) -> Mat4 {
-    let (_, rotation, translation) = world_matrix(t, p, look).to_scale_rotation_translation();
+    let Some(b) = blend else {
+        return world_matrix(t, p, l);
+    };
+    let (mut translation, mut rotation, mut scale) = crate::pace::parts(t, p);
+    let mut look = l.map(|l| (v3(l.target), v3(l.up)));
+    if let Some(prev) = b.record(world, e, id, translation) {
+        let a = b.alpha;
+        translation = prev.translation.lerp(translation, a);
+        scale = prev.scale.lerp(scale, a);
+        rotation = prev.rotation.slerp(rotation, a);
+        if let (Some(from), Some((target, _))) = (prev.look, look.as_mut()) {
+            *target = from.lerp(*target, a);
+        }
+    }
+    compose(translation, rotation, scale, look)
+}
+
+/// A pose `alpha` of the way from `prev` to `now` (decision 0411): each node matrix taken
+/// apart and blended like an entity placement, morph weights straight. A pose whose node or
+/// weight counts changed is drawn as it is now.
+fn blend_pose(prev: &Pose, now: &Pose, alpha: f32) -> Pose {
+    if prev.nodes.len() != now.nodes.len() {
+        return now.clone();
+    }
+    let nodes = prev
+        .nodes
+        .iter()
+        .zip(&now.nodes)
+        .map(|(a, b)| {
+            let (sa, ra, ta) = Mat4::from_cols_array(a).to_scale_rotation_translation();
+            let (sb, rb, tb) = Mat4::from_cols_array(b).to_scale_rotation_translation();
+            Mat4::from_scale_rotation_translation(sa.lerp(sb, alpha), ra.slerp(rb, alpha), ta.lerp(tb, alpha))
+                .to_cols_array()
+        })
+        .collect();
+    let morph_weights = now
+        .morph_weights
+        .iter()
+        .enumerate()
+        .map(|(i, w)| match prev.morph_weights.get(i) {
+            Some(p) if p.len() == w.len() => p.iter().zip(w).map(|(x, y)| x + (y - x) * alpha).collect(),
+            _ => w.clone(),
+        })
+        .collect();
+    Pose { nodes, morph_weights }
+}
+
+/// The entity's translation and rotation (not its scale) from its world matrix `base`, then
+/// the placement's offset, rotation and scale.
+fn placed_matrix(base: Mat4, m: &ModelPlacement) -> Mat4 {
+    let (_, rotation, translation) = base.to_scale_rotation_translation();
     let local = Quat::from_xyzw(m.rotation.x, m.rotation.y, m.rotation.z, m.rotation.w).normalize();
     Mat4::from_scale_rotation_translation(
         v3(m.scale),
@@ -354,6 +467,37 @@ fn font_text(world: &bevy_ecs::world::World, ui: &mut [UiDraw]) {
 /// sort by stable id, so the cost is proportional to what is drawn, and the order does not
 /// depend on storage layout.
 pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
+    build(world, alpha, None)
+}
+
+/// Extracts the frame `alpha` (0..1) of the way from the tick before to the latest tick
+/// (decision 0410): placed entities are blended from their records in `history` (see
+/// [`crate::pace`]), skinned poses too, and shader and particle time is
+/// `(tick - 1 + alpha) * dt`. An entity without a record is drawn at its latest placement;
+/// `FrameInterpolation.snap_distance` and `MotionSnap` snap as that resource describes. A
+/// history that is not from the tick right before draws the latest tick.
+pub fn extract_blended(world: &bevy_ecs::world::World, alpha: f32, history: &MotionHistory) -> FrameData {
+    build(world, alpha, Some(&Blend::new(world, alpha, history)))
+}
+
+impl<'a> Blend<'a> {
+    pub(crate) fn new(world: &bevy_ecs::world::World, alpha: f32, history: &'a MotionHistory) -> Self {
+        let snap = world
+            .get_resource::<marionette_core::spatial::FrameInterpolation>()
+            .map_or(0.0, |f| f.snap_distance);
+        Blend {
+            history,
+            alpha: alpha.clamp(0.0, 1.0),
+            tick: world
+                .get_resource::<marionette_core::builtin::SimClock>()
+                .map_or(0, |c| c.tick),
+            snap_sq: (snap > 0.0).then_some(snap * snap),
+            snaps: world.components().component_id::<MotionSnap>().is_some(),
+        }
+    }
+}
+
+fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> FrameData {
     use marionette_core::ui::{UiClip, UiImage, UiNode, UiOnCanvas, UiRect, UiRotate, UiText};
     // The world's last asset reload batch (decision 0540), for the renderer to follow.
     let mut frame = FrameData {
@@ -421,9 +565,9 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
         let mut probes: Vec<ProbeData> = q
             .iter(world)
             .filter(|(e, ..)| !off(*e))
-            .map(|(_, id, probe, (t, p, l))| ProbeData {
+            .map(|(e, id, probe, pl)| ProbeData {
                 entity: id.0,
-                position: world_matrix(t, p, l).w_axis.truncate(),
+                position: place(world, blend, e, id.0, pl).w_axis.truncate(),
                 extent: v3(probe.extent).abs().max(Vec3::splat(0.05)),
                 resolution: probe.resolution.clamp(32, 512),
             })
@@ -434,14 +578,14 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
     }
 
     if let Some(mut q) = world.try_query::<(bevy_ecs::entity::Entity, &SceneId, &Camera, Place)>() {
-        for (e, id, camera, (t, p, l)) in q.iter(world) {
+        for (e, id, camera, pl) in q.iter(world) {
             if off(e) {
                 continue;
             }
             frame.cameras.push(CameraData {
                 entity: id.0,
                 camera: *camera,
-                world: world_matrix(t, p, l),
+                world: place(world, blend, e, id.0, pl),
             });
         }
         frame.cameras.sort_by_key(|c| c.entity);
@@ -475,7 +619,7 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
             .components()
             .component_id::<marionette_core::shader::ShaderMaterial>()
             .is_some();
-        for (e, id, model, material, (t, p, l)) in q.iter(world) {
+        for (e, id, model, material, pl) in q.iter(world) {
             if hidden(e) {
                 continue;
             }
@@ -508,15 +652,28 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
             } else {
                 None
             };
+            let base = place(world, blend, e, id.0, pl);
+            // A pose is blended from the tick before when the placement is (decision 0411).
+            let pose = pose.map(|now| {
+                let prev = blend.and_then(|b| {
+                    b.record(world, e, id.0, crate::pace::parts(pl.0, pl.1).0)
+                        .and_then(|r| r.pose.as_ref())
+                        .map(|p| (p, b.alpha))
+                });
+                std::sync::Arc::new(match prev {
+                    Some((p, a)) => blend_pose(p, now, a),
+                    None => now.clone(),
+                })
+            });
             frame.meshes.push(MeshDraw {
                 entity: id.0,
                 asset,
                 world: match placement {
-                    Some(m) => placed_matrix(t, p, l, m),
-                    None => world_matrix(t, p, l),
+                    Some(m) => placed_matrix(base, m),
+                    None => base,
                 },
                 material: material.copied(),
-                pose: pose.map(|p| std::sync::Arc::new(p.clone())),
+                pose,
                 emissive,
                 lamp: lamps && world.get::<CastShadows>(e).is_some(),
                 shader,
@@ -525,14 +682,15 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
         frame.meshes.sort_unstable_by_key(|m| m.entity);
     }
     if let Some(mut q) = world.try_query::<(bevy_ecs::entity::Entity, &SceneId, &ParticleEmitter, Place)>() {
-        for (e, id, emitter, (t, p, l)) in q.iter(world) {
+        for (e, id, emitter, pl) in q.iter(world) {
             if hidden(e) {
                 continue;
             }
             frame.particles.push(ParticleDraw {
                 entity: id.0,
-                world: world_matrix(t, p, l),
+                world: place(world, blend, e, id.0, pl),
                 emitter: emitter.clone(),
+                parts: marionette_core::particles::ParticleParts::of(world, e),
             });
         }
         frame.particles.sort_unstable_by_key(|p| p.entity);
@@ -544,14 +702,14 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
         Option<&SpriteRegion>,
         Place,
     )>() {
-        for (e, id, sprite, region, (t, p, l)) in q.iter(world) {
+        for (e, id, sprite, region, pl) in q.iter(world) {
             if hidden(e) {
                 continue;
             }
             frame.sprites.push(SpriteDraw {
                 entity: id.0,
                 image: sprite.image.clone(),
-                world: world_matrix(t, p, l),
+                world: place(world, blend, e, id.0, pl),
                 size: Vec2::new(sprite.size.x, sprite.size.y),
                 color: rgba(sprite.color),
                 layer: sprite.layer,
@@ -611,6 +769,20 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
         }
     }
     font_text(world, &mut frame.ui);
+    // Screen drawings of modules (widget panels, decision 0524), already cut by the cutoff.
+    for d in marionette_core::ui_screen::ScreenDrawHooks::collect(world, true) {
+        frame.ui.push(UiDraw {
+            entity: d.entity,
+            node: d.node,
+            look: UiLook::Quads {
+                image: d.image,
+                units: [d.units.x, d.units.y],
+                quads: d.quads,
+            },
+            clip: d.clip,
+            rotate: d.rotate,
+        });
+    }
     if let Some(mut q) = world.try_query::<(bevy_ecs::entity::Entity, &SceneId, &DirectionalLight)>() {
         let mut lights: Vec<(u64, LightData)> = q
             .iter(world)
@@ -639,14 +811,14 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
             .map(|c| (c.resolution.clamp(128, 1024), c.softness.clamp(0.0, 4.0)))
     };
     if let Some(mut q) = world.try_query::<(bevy_ecs::entity::Entity, &SceneId, &PointLight, Place)>() {
-        for (e, id, light, (t, p, l)) in q.iter(world) {
+        for (e, id, light, pl) in q.iter(world) {
             if hidden(e) {
                 continue;
             }
             local.push((
                 id.0,
                 LocalLightData {
-                    position: world_matrix(t, p, l).w_axis.truncate(),
+                    position: place(world, blend, e, id.0, pl).w_axis.truncate(),
                     radiance: rgb(light.color) * light.intensity,
                     range: light.range.max(1e-3),
                     direction: Vec3::NEG_Y,
@@ -658,7 +830,7 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
         }
     }
     if let Some(mut q) = world.try_query::<(bevy_ecs::entity::Entity, &SceneId, &SpotLight, Place)>() {
-        for (e, id, light, (t, p, l)) in q.iter(world) {
+        for (e, id, light, pl) in q.iter(world) {
             if hidden(e) {
                 continue;
             }
@@ -667,7 +839,7 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
             local.push((
                 id.0,
                 LocalLightData {
-                    position: world_matrix(t, p, l).w_axis.truncate(),
+                    position: place(world, blend, e, id.0, pl).w_axis.truncate(),
                     radiance: rgb(light.color) * light.intensity,
                     range: light.range.max(1e-3),
                     direction: v3(light.direction).normalize_or(Vec3::NEG_Y),
@@ -679,6 +851,7 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
         }
     }
     local.sort_by_key(|(id, _)| *id);
+    view_lights(world, &frame.cameras, alpha, &mut local);
     frame.local_lights = local.into_iter().map(|(_, l)| l).collect();
     if let Some(meshes) = world.get_resource::<marionette_core::mesh::GameMeshes>() {
         frame.game_meshes = meshes.snapshot();
@@ -693,11 +866,18 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
         let dt = world
             .get_resource::<marionette_core::builtin::FixedStep>()
             .map_or(marionette_core::builtin::DEFAULT_DT, |s| s.dt);
-        frame.time_f64 = (tick as f64 + alpha.clamp(0.0, 1.0) as f64) * dt as f64;
+        // A blended frame shows the moment between the tick before and the latest (0410).
+        let behind = if blend.is_some() { 1.0 } else { 0.0 };
+        frame.time_f64 = (tick as f64 + alpha.clamp(0.0, 1.0) as f64 - behind).max(0.0) * dt as f64;
         frame.time = frame.time_f64 as f32;
+        frame.step_seconds = dt as f64;
     }
+    view_particles(world, &frame.cameras, alpha, &mut frame.particles);
     if let Some(shaders) = world.get_resource::<marionette_core::shader::GameShaders>() {
         frame.game_shaders = shaders.snapshot();
+    }
+    if let Some(values) = world.get_resource::<marionette_core::shader::GameShaderFrame>() {
+        frame.game_frame = values.values;
     }
     if let Some(hooks) = world.get_resource::<marionette_core::spatial::BulkDrawHooks>() {
         let camera = frame.cameras.first().map(|c| c.world);
@@ -744,6 +924,82 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
     frame
 }
 
+/// Camera context for view-only hooks (decision 0407).
+fn view_context(cameras: &[CameraData], alpha: f32) -> marionette_core::spatial::QuadContext {
+    marionette_core::spatial::QuadContext {
+        alpha: alpha.clamp(0.0, 1.0),
+        eye: cameras
+            .first()
+            .map_or([0.0; 3], |c| c.world.w_axis.truncate().to_array()),
+    }
+}
+
+/// Emitters from `ParticleDrawHooks`, after the scene's own (decision 0407).
+fn view_particles(
+    world: &bevy_ecs::world::World,
+    cameras: &[CameraData],
+    alpha: f32,
+    out: &mut Vec<ParticleDraw>,
+) {
+    let Some(hooks) = world.get_resource::<marionette_core::particles::ParticleDrawHooks>() else {
+        return;
+    };
+    let ctx = view_context(cameras, alpha);
+    let mut list = Vec::new();
+    for hook in &hooks.0 {
+        hook(world, &ctx, &mut list);
+    }
+    out.extend(list.into_iter().map(|v| ParticleDraw {
+        entity: 0,
+        world: Mat4::from_cols_array_2d(&v.world),
+        emitter: v.emitter,
+        parts: v.parts,
+    }));
+}
+
+/// Lights from `LightDrawHooks`, after the scene's own, without shadows (decision 0407).
+fn view_lights(
+    world: &bevy_ecs::world::World,
+    cameras: &[CameraData],
+    alpha: f32,
+    local: &mut Vec<(u64, LocalLightData)>,
+) {
+    let Some(hooks) = world.get_resource::<marionette_core::particles::LightDrawHooks>() else {
+        return;
+    };
+    let ctx = view_context(cameras, alpha);
+    let mut list = Vec::new();
+    for hook in &hooks.0 {
+        hook(world, &ctx, &mut list);
+    }
+    for l in list {
+        let (direction, cos_inner, cos_outer) = match l.spot {
+            Some(s) => {
+                let outer = s.outer_angle_degrees.clamp(0.1, 89.9);
+                let inner = s.inner_angle_degrees.clamp(0.0, outer - 0.05);
+                (
+                    Vec3::from_array(s.direction).normalize_or(Vec3::NEG_Y),
+                    inner.to_radians().cos(),
+                    outer.to_radians().cos(),
+                )
+            }
+            None => (Vec3::NEG_Y, -2.0, -3.0),
+        };
+        local.push((
+            u64::MAX,
+            LocalLightData {
+                position: Vec3::from_array(l.position),
+                radiance: Vec3::from_array(l.radiance),
+                range: l.range.max(1e-3),
+                direction,
+                cos_inner,
+                cos_outer,
+                shadow: None,
+            },
+        ));
+    }
+}
+
 /// Index of `s` in `list`, adding it when new. Materials usually repeat, so the search
 /// starts at the last entry; past 64 distinct materials new ones are added without a
 /// search (the renderer still shares GPU data between equal ones).
@@ -761,7 +1017,7 @@ fn shader_index(
 }
 
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 31] = [
+pub const READS: [(&str, Kind); 41] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
@@ -793,4 +1049,14 @@ pub const READS: [(&str, Kind); 31] = [
     ("RayTracing", Kind::Resource),
     ("ShaderMaterial", Kind::Component),
     ("ParticleEmitter", Kind::Component),
+    ("ParticleShape", Kind::Component),
+    ("ParticleMotion", Kind::Component),
+    ("ParticleSizeRange", Kind::Component),
+    ("ParticleCurves", Kind::Component),
+    ("ParticleStretch", Kind::Component),
+    ("ParticleTrail", Kind::Component),
+    ("ParticleFrames", Kind::Component),
+    ("ParticleBursts", Kind::Component),
+    ("ParticleDensity", Kind::Component),
+    ("ParticleLit", Kind::Component),
 ];

@@ -172,6 +172,56 @@ pub fn load_model(asset: &str, base_dir: &Path) -> Result<ModelData, String> {
     load_gltf(&base_dir.join(asset))
 }
 
+/// The box (min, max) around every triangle mesh of a model at rest, in the model's own
+/// space (each part's node transform applied). Reads the file's structure and vertex
+/// buffers only: no image is decoded, so it is cheap beside `load_model`. A skinned part
+/// counts in its rest pose, before any clip runs. Built-in shapes answer from their mesh.
+pub fn load_bounds(asset: &str, base_dir: &Path) -> Result<(Vec3, Vec3), String> {
+    let mut lo = Vec3::splat(f32::MAX);
+    let mut hi = Vec3::splat(f32::MIN);
+    let mut grow = |m: Mat4, p: [f32; 3]| {
+        let v = m.transform_point3(Vec3::from(p));
+        lo = lo.min(v);
+        hi = hi.max(v);
+    };
+    if let Some(shape) = asset.strip_prefix("primitive:") {
+        let model = primitive(shape).ok_or_else(|| format!("unknown primitive `{shape}`"))?;
+        for part in &model.parts {
+            part.mesh.positions.iter().for_each(|p| grow(part.transform, *p));
+        }
+    } else {
+        let path = base_dir.join(asset);
+        let file =
+            gltf::Gltf::open(&path).map_err(|e| format!("cannot load glTF {}: {e}", path.display()))?;
+        let buffers = gltf::import_buffers(&file.document, path.parent(), file.blob.clone())
+            .map_err(|e| format!("cannot load glTF buffers of {}: {e}", path.display()))?;
+        let scene = file
+            .document
+            .default_scene()
+            .or_else(|| file.document.scenes().next())
+            .ok_or("glTF file has no scene")?;
+        let mut stack: Vec<(gltf::Node, Mat4)> = scene.nodes().map(|n| (n, Mat4::IDENTITY)).collect();
+        while let Some((node, parent)) = stack.pop() {
+            let world = parent * Mat4::from_cols_array_2d(&node.transform().matrix());
+            for prim in node.mesh().into_iter().flat_map(|m| m.primitives()) {
+                if prim.mode() != gltf::mesh::Mode::Triangles {
+                    continue;
+                }
+                let reader = prim.reader(|b| buffers.get(b.index()).map(|d| &d.0[..]));
+                reader
+                    .read_positions()
+                    .ok_or("primitive has no positions")?
+                    .for_each(|p| grow(world, p));
+            }
+            stack.extend(node.children().map(|c| (c, world)));
+        }
+    }
+    if lo.x > hi.x {
+        return Err(format!("model {asset} has no triangle meshes"));
+    }
+    Ok((lo, hi))
+}
+
 /// Built-in shapes, all centered on the origin. `cube`, `sphere`, `plane` and `grid` have 1 m
 /// extent; `cylinder` and `cone` have radius 0.5 and height 1 along Y; `capsule` has radius
 /// 0.5, a straight part of 1 and so a total height of 2. A capsule that must keep round ends

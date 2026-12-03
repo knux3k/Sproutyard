@@ -60,7 +60,9 @@ each refresh.
 
 ## AI-2 Output budgets for every operation
 
-- Status (AI-2): open
+- Status (AI-2): done 2026-12-03, PR 178, level usable
+- Proof (AI-2): `cargo test -p marionette-agent --test output_budget` (7 tests, cloud Linux, debug): 73 read operations under 2 KB on the showcase and a 10,000-entity scene, 2,000 errors in 1.3 KB, listing sizes pinned (core 102 KB, now the MCP default), a core client finds and calls `anim_pose`, `ops_stats`. Decision 0657. Drift hash unchanged.
+- Unchecked (AI-2): no real MCP client run (`McpServer::call`); a game's own operations; success answers of anim, nav and audio operations (called with inputs that mostly error).
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0657.

@@ -16,12 +16,12 @@
 #![deny(clippy::clone_on_ref_ptr)]
 
 use bevy_ecs::prelude::*;
-use marionette_core::builtin::{DEFAULT_DT, FixedStep};
 use marionette_core::scene::SceneId;
 use marionette_core::spatial::Transform;
 use marionette_core::{Diagnostic, Errors, Sim};
 use marionette_render::extract::{FrameData, View};
 use marionette_render::gpu::pick_camera;
+use marionette_render::pace::Pacer;
 use marionette_render::renderer::{DEPTH_FORMAT, Renderer, Target};
 use marionette_xr::{XrComfort, XrHaptics, XrRig, XrTracked};
 use openxr as xr;
@@ -99,6 +99,25 @@ pub struct XrOptions {
     pub base_dir: PathBuf,
     /// Shown by the runtime (for example in SteamVR's binding settings).
     pub app_name: String,
+    /// Put every frame's interval, render CPU time and display periods in the report
+    /// (`frame_list`, at most [`FRAME_LIST_MAX`] frames).
+    pub frame_list: bool,
+}
+
+/// Most frames kept in a report's `frame_list` (about 25 minutes at 90 Hz); later frames are
+/// counted but not listed.
+pub const FRAME_LIST_MAX: usize = 131_072;
+
+/// Display periods a frame's predicted display time moved past the previous frame's: 1 when
+/// the runtime showed every frame, 2 or more when it had to skip a display slot because the
+/// app was late (decision 0707). 0 for the first frame or a runtime that reports no period.
+pub fn periods_advanced(prev_ns: Option<i64>, now_ns: i64, period_ns: i64) -> u32 {
+    match prev_ns {
+        Some(p) if period_ns > 0 && now_ns > p => {
+            ((now_ns - p) as f64 / period_ns as f64).round().max(1.0) as u32
+        }
+        _ => 0,
+    }
 }
 
 impl Default for XrOptions {
@@ -111,6 +130,7 @@ impl Default for XrOptions {
             resolution_scale: 1.0,
             base_dir: PathBuf::from("."),
             app_name: "Marionette".into(),
+            frame_list: false,
         }
     }
 }
@@ -322,6 +342,15 @@ fn stats(v: &mut [f64]) -> Value {
             "p99": (at(0.99) * 1000.0).round() / 1000.0, "max": (at(1.0) * 1000.0).round() / 1000.0 })
 }
 
+/// The middle of a list of nanosecond periods, in milliseconds (`null` when empty).
+fn median_ms(v: &mut [i64]) -> Value {
+    if v.is_empty() {
+        return Value::Null;
+    }
+    v.sort_unstable();
+    json!((v[v.len() / 2] as f64 / 1e3).round() / 1e3)
+}
+
 struct Eye {
     swapchain: xr::Swapchain<xr::Vulkan>,
     textures: Vec<wgpu::Texture>,
@@ -379,22 +408,35 @@ fn mat(t: marionette_core::spatial::Vec3, q: marionette_core::spatial::Quat) -> 
 
 /// Where the play space is in the world: the camera's rig (with its height offset), or the
 /// camera itself when it is not tracked.
-fn play_space(sim: &mut Sim, camera: u64) -> glam::Mat4 {
+fn play_space(sim: &mut Sim, camera: u64, pace: &Pacer) -> glam::Mat4 {
     let world = &mut sim.world;
     let mut q = world.query::<(Entity, &SceneId)>();
     let ids: BTreeMap<u64, Entity> = q.iter(world).map(|(e, id)| (id.0, e)).collect();
     let Some(&cam) = ids.get(&camera) else {
         return glam::Mat4::IDENTITY;
     };
+    // Rig or camera, blended between the last two ticks under `FrameInterpolation` (0410).
+    let placed = |world: &bevy_ecs::world::World, e: Entity, id: u64| {
+        let t = world.get::<Transform>(e).copied().unwrap_or_default();
+        if marionette_render::pace::settings(world).is_none() {
+            return mat(t.translation, t.rotation);
+        }
+        let (tr, r) = pace.blend_placement(
+            world,
+            e,
+            id,
+            glam::Vec3::new(t.translation.x, t.translation.y, t.translation.z),
+            glam::Quat::from_xyzw(t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w),
+        );
+        glam::Mat4::from_rotation_translation(r, tr)
+    };
     if let Some(t) = world.get::<XrTracked>(cam).copied()
         && let Some(&rig) = ids.get(&t.rig.0)
     {
-        let rt = world.get::<Transform>(rig).copied().unwrap_or_default();
         let h = world.get::<XrRig>(rig).map_or(0.0, |r| r.height_offset);
-        return mat(rt.translation, rt.rotation) * glam::Mat4::from_translation(glam::Vec3::new(0.0, h, 0.0));
+        return placed(world, rig, t.rig.0) * glam::Mat4::from_translation(glam::Vec3::new(0.0, h, 0.0));
     }
-    let ct = world.get::<Transform>(cam).copied().unwrap_or_default();
-    mat(ct.translation, ct.rotation)
+    placed(world, cam, camera)
 }
 
 fn feed(sim: &mut Sim, events: &[marionette_input::InputEvent]) -> Result<(), Errors> {
@@ -507,8 +549,8 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     renderer.set_streaming(true);
     let vignette = vignette::Vignette::new(&gpu.device, format);
 
-    let dt = sim.world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt) as f64;
-    let mut accumulator = 0.0f64;
+    // Tick accumulator and the placements of the tick before (decision 0410).
+    let mut pace = Pacer::new();
     let mut last_display: Option<i64> = None;
     let mut last_inputs = BTreeMap::new();
     let mut event_buf = xr::EventDataBuffer::new();
@@ -519,6 +561,14 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     let mut exit_requested = false;
     let mut cpu_ms = Vec::new();
     let mut loop_ms = Vec::new();
+    // Late frames as the runtime saw them (decision 0707): its predicted display time skips
+    // a slot when the previous frame came too late.
+    let mut period_ns: Vec<i64> = Vec::new();
+    let mut last_predicted: Option<i64> = None;
+    let mut frames_late: u64 = 0;
+    let mut periods_missed: u64 = 0;
+    let mut frame_list: Vec<Value> = Vec::new();
+    let mut frames_unlisted: u64 = 0;
     let mut last_wait: Option<Instant> = None;
     let mut max_tracked = 0usize;
     let mut problems: Vec<String> = Vec::new();
@@ -578,6 +628,18 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         last_wait = Some(now);
         frame_stream.begin().map_err(session_err("begin frame"))?;
         let t = fs.predicted_display_time;
+        let period = fs.predicted_display_period.as_nanos();
+        let periods = periods_advanced(last_predicted, t.as_nanos(), period);
+        last_predicted = Some(t.as_nanos());
+        if period > 0 {
+            period_ns.push(period);
+        }
+        if periods > 1 && !exit_requested {
+            frames_late += 1;
+            periods_missed += u64::from(periods - 1);
+        }
+        let interval = if frames > 0 { loop_ms.last().copied() } else { None };
+        let mut frame_cpu: Option<f64> = None;
 
         // Input for the next tick, sampled for when this frame will be seen.
         let reading = controls.read(&session, &spaces, &space, t, sim.tick(), &mut last_inputs);
@@ -592,12 +654,11 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         if let Some(prev) = last_display {
             // Scaled by `TimeControl.scale` (decision 0340); capped at 8 ticks.
             let elapsed = (t.as_nanos() - prev) as f64 * 1e-9;
-            accumulator = marionette_core::time::accumulate(accumulator, elapsed, dt, &sim.world);
+            pace.add(elapsed, &sim.world);
         }
         last_display = Some(t.as_nanos());
-        while accumulator >= dt && !opts.max_ticks.is_some_and(|m| sim.tick() >= m) {
-            sim.step();
-            accumulator -= dt;
+        while pace.due(&sim.world) && !opts.max_ticks.is_some_and(|m| sim.tick() >= m) {
+            pace.step(&mut sim);
         }
         hooks.after_ticks(&mut sim);
         if let Some(mut h) = sim.world.get_resource_mut::<XrHaptics>() {
@@ -619,6 +680,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                 &space,
                 t,
                 &mut eyes,
+                &pace,
             ) {
                 Ok((v, head)) => {
                     layers_views = v;
@@ -634,7 +696,17 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                     }
                 }
             }
-            cpu_ms.push(cpu.elapsed().as_secs_f64() * 1000.0);
+            let ms = cpu.elapsed().as_secs_f64() * 1000.0;
+            cpu_ms.push(ms);
+            frame_cpu = Some(ms);
+        }
+        if opts.frame_list && !exit_requested {
+            if frame_list.len() < FRAME_LIST_MAX {
+                let r3 = |v: f64| (v * 1000.0).round() / 1000.0;
+                frame_list.push(json!([interval.map(r3), frame_cpu.map(r3), periods]));
+            } else {
+                frames_unlisted += 1;
+            }
         }
         if layers_views.len() == eyes.len() && !layers_views.is_empty() {
             let views: Vec<xr::CompositionLayerProjectionView<xr::Vulkan>> = layers_views
@@ -704,8 +776,17 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         "tracked_sources_max": max_tracked,
         "render_cpu_ms": stats(&mut cpu_ms),
         "frame_interval_ms": stats(&mut loop_ms),
+        "display_period_ms": median_ms(&mut period_ns),
+        "frames_late": frames_late,
+        "display_periods_missed": periods_missed,
         "problems": problems,
     });
+    let mut report = report;
+    if opts.frame_list {
+        report["frame_list_columns"] = json!(["interval_ms", "render_cpu_ms", "display_periods"]);
+        report["frame_list"] = Value::Array(frame_list);
+        report["frames_unlisted"] = json!(frames_unlisted);
+    }
     Ok((sim, report))
 }
 
@@ -721,11 +802,12 @@ fn render_eyes(
     space: &xr::Space,
     t: xr::Time,
     eyes: &mut [Eye],
+    pace: &Pacer,
 ) -> Result<(Vec<xr::View>, glam::Mat4), Errors> {
     let (_, views) = session
         .locate_views(xr::ViewConfigurationType::PRIMARY_STEREO, t, space)
         .map_err(session_err("eye poses"))?;
-    let frame: FrameData = marionette_render::extract(&sim.world);
+    let frame: FrameData = pace.extract(&sim.world);
     let cam = pick_camera(&frame, opts.camera)?;
     let errors = renderer.prepare(&frame);
     if !errors.is_empty() {
@@ -735,7 +817,7 @@ fn render_eyes(
         marionette_core::spatial::Projection::Perspective { near, far, .. } => (near, far),
         marionette_core::spatial::Projection::Orthographic { near, far, .. } => (near.max(0.01), far),
     };
-    let space_m = play_space(sim, cam.entity);
+    let space_m = play_space(sim, cam.entity, pace);
     let clear = cam.camera.clear_color;
     let mut indices = Vec::new();
     for eye in eyes.iter_mut() {
@@ -823,6 +905,31 @@ fn render_eyes(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_skipped_display_slot_counts_as_a_late_frame() {
+        let period = 11_111_111; // 90 Hz
+        assert_eq!(periods_advanced(None, 5_000, period), 0, "first frame");
+        assert_eq!(periods_advanced(Some(0), period, period), 1, "on time");
+        assert_eq!(periods_advanced(Some(0), period + 400_000, period), 1, "jitter");
+        assert_eq!(
+            periods_advanced(Some(0), 2 * period, period),
+            2,
+            "one slot skipped"
+        );
+        assert_eq!(periods_advanced(Some(0), 3 * period + 100, period), 3);
+        assert_eq!(periods_advanced(Some(0), period, 0), 0, "no period reported");
+        assert_eq!(periods_advanced(Some(10), 10, period), 0, "time did not move");
+    }
+
+    #[test]
+    fn the_period_middle_is_in_milliseconds() {
+        assert_eq!(median_ms(&mut []), Value::Null);
+        assert_eq!(
+            median_ms(&mut [11_111_111, 11_111_111, 16_666_666]),
+            json!(11.111)
+        );
+    }
 
     #[test]
     fn app_names_are_safe_as_file_names() {

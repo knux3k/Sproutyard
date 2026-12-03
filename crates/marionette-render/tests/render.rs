@@ -52,12 +52,15 @@ fn same_inputs_give_identical_images() {
         "ui-fonts.scene.json",
         "ui-scale.scene.json",
         "lighting.scene.json",
+        "many-lights.scene.json",
         "looks.scene.json",
         "raytracing.scene.json",
         "game-shader.scene.json",
         "materials.scene.json",
         "primitives.scene.json",
         "particles.scene.json",
+        "particles-weather.scene.json",
+        "particles-effects.scene.json",
     ] {
         let a = render(&gpu, scene, (480, 270));
         let b = render(&gpu, scene, (480, 270));
@@ -92,12 +95,15 @@ fn matches_reference_images() {
         ("sprites", "sprites"),
         ("ui", "ui"),
         ("lighting", "lighting"),
+        ("many-lights", "many-lights"),
         ("looks", "looks"),
         ("raytracing", rt),
         ("game-shader", "game-shader"),
         ("materials", "materials"),
         ("primitives", "primitives"),
         ("particles", "particles"),
+        ("particles-weather", "particles-weather"),
+        ("particles-effects", "particles-effects"),
     ] {
         let pixels = render(&gpu, &format!("{name}.scene.json"), REF_SIZE);
         let path = repo().join(format!("examples/reference/{image}.png"));

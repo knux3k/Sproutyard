@@ -23,6 +23,7 @@ pub use marionette_assets::sdf as font;
 pub mod layout;
 pub mod module;
 pub mod runtime;
+pub mod screen;
 
 pub use components::*;
 pub use module::Ui3dModule;

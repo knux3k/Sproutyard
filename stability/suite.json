@@ -33,6 +33,16 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "one-way-platforms",
+      "description": "2D one-way ledges: a scripted character jumps up through them and drops down, a player character with random input (jump, drop), crates thrown up through a shelf.",
+      "kind": "sim",
+      "scene": "examples/one-way-platforms.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "planet-3d",
       "description": "Round world: point gravity, planet character with jetpack, falling crates, navigation agents and physics walkers, random player input.",
       "kind": "sim",
@@ -50,6 +60,15 @@
       "fast_ticks": 600,
       "long_ticks": 108000,
       "tick_budget_ms": 8.0
+    },
+    {
+      "name": "planet-wall",
+      "description": "Round world baked after the first physics step: walkers route round a wall that is only a collider in the scene file.",
+      "kind": "sim",
+      "scene": "examples/planet-wall.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 2.0
     },
     {
       "name": "nav-room",
@@ -180,6 +199,15 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-many-lights",
+      "description": "3D rendering with 261 point lights through clustered light lists, five of them asking for shadows over the shadow map budget (decisions 0380, 0381).",
+      "kind": "render",
+      "scene": "examples/many-lights.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-looks",
       "description": "3D rendering with bloom, point and spot light shadows, environment reflections and sky background, glTF emissive (decisions 0064 to 0067), both eyes of an emulated headset.",
       "kind": "render",
@@ -250,6 +278,24 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-particles-weather",
+      "description": "Particle parts (REN-13): rain in a wrapping box drawn as streaks, thinned snow with drift and a size range, lit dust falling along its own axis.",
+      "kind": "render",
+      "scene": "examples/particles-weather.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-3d-particles-effects",
+      "description": "Particle parts (REN-13): bursts at ticks with a colour curve, a ring with a size curve, trails, sprite-sheet frames and lit smoke, with bloom.",
+      "kind": "render",
+      "scene": "examples/particles-effects.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-play",
       "description": "3D game played with random input and rendered every tick (the windowed loop without a window).",
       "kind": "render",
@@ -306,6 +352,15 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-ui-panels",
+      "description": "Widget panels on the screen and in the world from the same panel data (decisions 0524, 0525): labels, buttons, toggle, slider, bar and list.",
+      "kind": "render",
+      "scene": "examples/ui-panels.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "input-rebind",
       "description": "Controls screen with {bind:...} prompts and an action map with modifier, hold and double-tap bindings and two action sets, random player input (decisions 0510, 0511).",
       "kind": "sim",
@@ -320,6 +375,15 @@
       "description": "Skeletal animation: glTF clips on the fixed tick, scripted clip blending, GPU skinning and blend shapes, rendered every tick.",
       "kind": "render",
       "scene": "examples/animation.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "knight",
+      "description": "A third-party CC0 rigged character (41 bones): a speed blend space with an upper-body overlay, a walk and a jump, GPU skinned, rendered every tick.",
+      "kind": "render",
+      "scene": "examples/knight.scene.json",
       "fast_ticks": 120,
       "long_ticks": 54000,
       "frame_budget_ms": 11.1

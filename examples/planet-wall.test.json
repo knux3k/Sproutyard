@@ -1,0 +1,11 @@
+{
+  "scene": "examples/planet-wall.scene.json",
+  "seed": 1,
+  "ticks": 2,
+  "assertions": [
+    { "field": { "entity": 10, "path": "NavAgentState.corners", "op": "ge", "value": 2 } },
+    { "field": { "entity": 11, "path": "NavAgentState.corners", "op": "ge", "value": 2 } },
+    { "field": { "entity": 12, "path": "NavAgentState.corners", "op": "ge", "value": 2 } },
+    { "state_hash": "04675e964b6237c1ed04f4b519989366546f0228c39e6c9db822e8d78ea43398" }
+  ]
+}

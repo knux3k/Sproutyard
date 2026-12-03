@@ -39,6 +39,12 @@ pub(super) struct Shadows {
     /// Shadows of cut-out parts (alpha tested against the material) and the empty group 1
     /// their layout skips (decision 0280).
     pub masked: (wgpu::RenderPipeline, wgpu::BindGroup),
+    /// Per frame point or spot light: its shadow slot (first layer, < 0 none; normal offset;
+    /// texel size; softness) and strength, and whether it got maps (decision 0381). Kept
+    /// across frames so a steady frame does not allocate.
+    pub local_info: Vec<[f32; 4]>,
+    pub local_fade: Vec<f32>,
+    picked: Vec<bool>,
 }
 
 /// What `prepare` decided for one frame.
@@ -47,6 +53,59 @@ pub(super) struct ShadowPlan {
     pub sun: Vec<Mat4>,
     /// Point and spot light shadow layers drawn this frame.
     pub layers: usize,
+    /// Position and range of each point or spot light that got maps, for culling.
+    pub lamps: Vec<(Vec3, f32)>,
+}
+
+/// Picks which point and spot lights get shadow maps (decision 0381). When every light that
+/// asks fits in [`MAX_LOCAL_SHADOW_LAYERS`], all do, as before. Otherwise lights are taken
+/// nearest and brightest first (`light_lists::score`, ties in id order) while they fit, and
+/// each picked light's shadow strength (`fade`) rises from 0 at the score of the best light
+/// left out to 1 at half again that score: a light about to lose or win its map has a faint
+/// shadow, so nothing pops when the set changes.
+pub(super) fn choose_casters(
+    lights: &[crate::extract::LocalLightData],
+    rt_shadows: bool,
+    eye: Vec3,
+    picked: &mut Vec<bool>,
+    fade: &mut [f32],
+) {
+    let layers = |l: &crate::extract::LocalLightData| if l.cos_outer < -1.0 { 6 } else { 1 };
+    picked.clear();
+    picked.extend(lights.iter().map(|l| l.shadow.is_some() && !rt_shadows));
+    let wanted: usize = lights
+        .iter()
+        .zip(picked.iter())
+        .filter(|(_, p)| **p)
+        .map(|(l, _)| layers(l))
+        .sum();
+    if wanted <= MAX_LOCAL_SHADOW_LAYERS {
+        return;
+    }
+    let mut order = Vec::new();
+    super::light_lists::priority_order(lights, eye, &mut order);
+    let mut used = 0;
+    let mut cut = 0.0f32;
+    for &i in &order {
+        let i = i as usize;
+        if !picked[i] {
+            continue;
+        }
+        let need = layers(&lights[i]);
+        if used + need <= MAX_LOCAL_SHADOW_LAYERS {
+            used += need;
+        } else {
+            picked[i] = false;
+            cut = cut.max(super::light_lists::score(&lights[i], eye));
+        }
+    }
+    if cut > 0.0 {
+        for (i, f) in fade.iter_mut().enumerate().filter(|(i, _)| picked[*i]) {
+            let x = (super::light_lists::score(&lights[i], eye) / cut - 1.0) / 0.5;
+            let x = x.clamp(0.0, 1.0);
+            *f = x * x * (3.0 - 2.0 * x);
+        }
+    }
 }
 
 impl Shadows {
@@ -86,6 +145,9 @@ impl Shadows {
             pipeline,
             one_sided,
             masked,
+            local_info: Vec::new(),
+            local_fade: Vec::new(),
+            picked: Vec::new(),
         }
     }
 }
@@ -141,27 +203,37 @@ pub(super) fn prepare(
         shadows.sun = local_shadow_maps(&shared.device, 1, 1);
         replaced = true;
     }
-    // Point and spot light shadows (decision 0065): layers in light order until the
-    // budget runs out; a point light needs six (one per cube face), a spot light one.
+    // Point and spot light shadows (decisions 0065, 0381): which lights get maps, then
+    // layers in light order; a point light needs six (one per cube face), a spot light one.
+    let eye = views.first().map_or(Vec3::ZERO, |(v, _)| v.eye);
+    let n = frame.local_lights.len();
+    shadows.local_info.clear();
+    shadows.local_info.resize(n, [-1.0, 0.0, 0.0, 0.0]);
+    shadows.local_fade.clear();
+    shadows.local_fade.resize(n, 1.0);
+    choose_casters(
+        &frame.local_lights,
+        rt_shadows,
+        eye,
+        &mut shadows.picked,
+        &mut shadows.local_fade,
+    );
     let mut layer_mats: Vec<Mat4> = Vec::new();
     let mut layer_res = 0u32;
-    for (j, l) in frame.local_lights.iter().take(MAX_LOCAL_LIGHTS).enumerate() {
-        lu.local_shadow[j][0] = -1.0;
-        let Some((resolution, softness)) = l.shadow.filter(|_| !rt_shadows) else {
+    let mut lamps = Vec::new();
+    for (j, l) in frame.local_lights.iter().enumerate() {
+        let Some((resolution, softness)) = l.shadow.filter(|_| shadows.picked[j]) else {
             continue;
         };
         let point = l.cos_outer < -1.0;
         let faces = local_shadow_view_projs(l, resolution);
-        if layer_mats.len() + faces.len() > MAX_LOCAL_SHADOW_LAYERS {
-            continue;
-        }
         // Normal offset per meter of distance: about one texel of the map there.
         let half_tan = if point {
             1.0
         } else {
             l.cos_outer.clamp(0.01, 1.0).acos().tan()
         };
-        lu.local_shadow[j] = [
+        shadows.local_info[j] = [
             layer_mats.len() as f32,
             2.0 * half_tan / resolution as f32,
             0.0,
@@ -169,9 +241,15 @@ pub(super) fn prepare(
         ];
         layer_mats.extend(faces);
         layer_res = layer_res.max(resolution);
+        lamps.push((l.position, l.range));
     }
-    for ls in lu.local_shadow.iter_mut().filter(|ls| ls[0] >= 0.0) {
+    for ls in shadows.local_info.iter_mut().filter(|ls| ls[0] >= 0.0) {
         ls[2] = 1.0 / layer_res as f32;
+    }
+    // The uniform path's slots (16 or fewer lights; the clustered path reads `local_info`).
+    for (j, info) in shadows.local_info.iter().take(MAX_LOCAL_LIGHTS).enumerate() {
+        lu.local_shadow[j] = *info;
+        lu.local_fade[j / 4][j % 4] = shadows.local_fade[j];
     }
     for (k, m) in layer_mats.iter().enumerate() {
         lu.shadow_mats[k] = mat(*m);
@@ -192,6 +270,7 @@ pub(super) fn prepare(
     let plan = ShadowPlan {
         sun,
         layers: layer_mats.len(),
+        lamps,
     };
     (plan, replaced)
 }
@@ -504,4 +583,81 @@ fn masked_shadow_pipeline(
         cache: None,
     });
     (pipeline, empty)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::extract::LocalLightData;
+
+    fn lamp(x: f32, point: bool, shadow: bool) -> LocalLightData {
+        LocalLightData {
+            position: Vec3::new(x, 1.0, 0.0),
+            radiance: Vec3::ONE,
+            range: 5.0,
+            direction: Vec3::NEG_Y,
+            cos_inner: if point { -2.0 } else { 0.9 },
+            cos_outer: if point { -3.0 } else { 0.8 },
+            shadow: shadow.then_some((256, 1.0)),
+        }
+    }
+
+    fn choose(lights: &[LocalLightData], eye: Vec3) -> (Vec<bool>, Vec<f32>) {
+        let (mut picked, mut fade) = (Vec::new(), vec![1.0; lights.len()]);
+        choose_casters(lights, false, eye, &mut picked, &mut fade);
+        (picked, fade)
+    }
+
+    #[test]
+    fn every_caster_that_fits_casts_at_full_strength() {
+        // Four point lights (24 layers) and a light without CastShadows.
+        let lights: Vec<_> = (0..4)
+            .map(|i| lamp(i as f32 * 10.0, true, true))
+            .chain([lamp(50.0, true, false)])
+            .collect();
+        let (picked, fade) = choose(&lights, Vec3::new(100.0, 0.0, 0.0));
+        assert_eq!(picked, vec![true, true, true, true, false]);
+        assert!(fade.iter().all(|f| *f == 1.0));
+    }
+
+    #[test]
+    fn over_budget_the_nearest_win_and_the_last_ones_fade() {
+        // Six point lights want 36 layers: the four nearest the eye get maps. The fifth is
+        // only a little farther than the fourth.
+        let lights: Vec<_> = [0.0, 3.0, 6.0, 9.0, 9.5, 15.0]
+            .iter()
+            .map(|&x| lamp(x, true, true))
+            .collect();
+        let eye = Vec3::new(0.0, 1.0, 0.0);
+        let (picked, fade) = choose(&lights, eye);
+        assert_eq!(picked, vec![true, true, true, true, false, false]);
+        // The nearest are far above the cut and cast fully; the fourth is close to the fifth
+        // and casts a faint shadow, so nothing pops when they swap.
+        assert_eq!(fade[0], 1.0);
+        assert!(fade[3] < fade[2] && fade[3] < 1.0, "{fade:?}");
+        // Spot lights take one layer each, so they fill what point lights leave: three points
+        // and two spots take 20 layers, the next point does not fit, the far spot does.
+        let mixed: Vec<_> = [
+            (0.0, true),
+            (3.0, true),
+            (6.0, true),
+            (7.0, false),
+            (8.0, false),
+            (9.0, true),
+            (40.0, false),
+        ]
+        .iter()
+        .map(|&(x, point)| lamp(x, point, true))
+        .collect();
+        let (picked, _) = choose(&mixed, eye);
+        assert_eq!(picked, vec![true, true, true, true, true, false, true]);
+    }
+
+    #[test]
+    fn ray_traced_shadows_need_no_maps() {
+        let lights = [lamp(0.0, true, true)];
+        let (mut picked, mut fade) = (Vec::new(), vec![1.0]);
+        choose_casters(&lights, true, Vec3::ZERO, &mut picked, &mut fade);
+        assert_eq!(picked, vec![false]);
+    }
 }

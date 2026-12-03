@@ -1,0 +1,372 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/ui-panels.scene.json"
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-panels.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.05,
+       "g": 0.06,
+       "b": 0.09,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 50.0,
+        "fov_y_degrees": 60.0,
+        "near": 0.05
+       }
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 1.2
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-panels.scene.json",
+    "name": "world panel",
+    "components": {
+     "UiPanel": {
+      "size": {
+       "x": 0.5,
+       "y": 0.6
+      },
+      "columns": 2,
+      "padding": 0.02,
+      "gap": 0.01,
+      "text_size": 0.03,
+      "face": "Fixed",
+      "max_distance": 0.0,
+      "interactive": true,
+      "background": {
+       "r": 0.02,
+       "g": 0.03,
+       "b": 0.05,
+       "a": 0.9
+      },
+      "text_color": {
+       "r": 0.92,
+       "g": 0.95,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "widget": {
+       "r": 0.12,
+       "g": 0.17,
+       "b": 0.24,
+       "a": 1.0
+      },
+      "hover": {
+       "r": 0.2,
+       "g": 0.3,
+       "b": 0.42,
+       "a": 1.0
+      },
+      "accent": {
+       "r": 0.1,
+       "g": 0.55,
+       "b": 0.95,
+       "a": 1.0
+      }
+     },
+     "UiContent": {
+      "items": [
+       {
+        "id": "title",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Label": {
+          "text": "SETTINGS",
+          "size": 0.04,
+          "align": "Center"
+         }
+        }
+       },
+       {
+        "id": "play",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "PLAY",
+          "action": "play"
+         }
+        }
+       },
+       {
+        "id": "quit",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "QUIT",
+          "action": "quit"
+         }
+        }
+       },
+       {
+        "id": "music",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Toggle": {
+          "text": "MUSIC",
+          "on": true
+         }
+        }
+       },
+       {
+        "id": "volume",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Slider": {
+          "text": "VOLUME",
+          "min": 0.0,
+          "max": 1.0,
+          "value": 0.5
+         }
+        }
+       },
+       {
+        "id": "loading",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Progress": {
+          "text": "LOADING",
+          "value": 0.7
+         }
+        }
+       },
+       {
+        "id": "saves",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "List": {
+          "rows": [
+           "SLOT 1",
+           "SLOT 2",
+           "SLOT 3",
+           "SLOT 4",
+           "SLOT 5"
+          ],
+          "visible": 3,
+          "scroll": 0.0,
+          "selected": 1
+         }
+        }
+       }
+      ]
+     },
+     "Transform": {
+      "translation": {
+       "x": -0.55,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-panels.scene.json",
+    "name": "screen panel",
+    "components": {
+     "UiPanel": {
+      "size": {
+       "x": 0.5,
+       "y": 0.6
+      },
+      "columns": 2,
+      "padding": 0.02,
+      "gap": 0.01,
+      "text_size": 0.03,
+      "face": "Fixed",
+      "max_distance": 0.0,
+      "interactive": true,
+      "background": {
+       "r": 0.02,
+       "g": 0.03,
+       "b": 0.05,
+       "a": 0.9
+      },
+      "text_color": {
+       "r": 0.92,
+       "g": 0.95,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "widget": {
+       "r": 0.12,
+       "g": 0.17,
+       "b": 0.24,
+       "a": 1.0
+      },
+      "hover": {
+       "r": 0.2,
+       "g": 0.3,
+       "b": 0.42,
+       "a": 1.0
+      },
+      "accent": {
+       "r": 0.1,
+       "g": 0.55,
+       "b": 0.95,
+       "a": 1.0
+      }
+     },
+     "UiContent": {
+      "items": [
+       {
+        "id": "title",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Label": {
+          "text": "SETTINGS",
+          "size": 0.04,
+          "align": "Center"
+         }
+        }
+       },
+       {
+        "id": "play",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "PLAY",
+          "action": "play"
+         }
+        }
+       },
+       {
+        "id": "quit",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "QUIT",
+          "action": "quit"
+         }
+        }
+       },
+       {
+        "id": "music",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Toggle": {
+          "text": "MUSIC",
+          "on": true
+         }
+        }
+       },
+       {
+        "id": "volume",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Slider": {
+          "text": "VOLUME",
+          "min": 0.0,
+          "max": 1.0,
+          "value": 0.5
+         }
+        }
+       },
+       {
+        "id": "loading",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Progress": {
+          "text": "LOADING",
+          "value": 0.7
+         }
+        }
+       },
+       {
+        "id": "saves",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "List": {
+          "rows": [
+           "SLOT 1",
+           "SLOT 2",
+           "SLOT 3",
+           "SLOT 4",
+           "SLOT 5"
+          ],
+          "visible": 3,
+          "scroll": 0.0,
+          "selected": 1
+         }
+        }
+       }
+      ]
+     },
+     "UiNode": {
+      "anchor": "Right",
+      "offset": {
+       "x": -24.0,
+       "y": 0.0
+      },
+      "size": {
+       "x": 250.0,
+       "y": 300.0
+      },
+      "layer": 0
+     }
+    }
+   }
+  }
+ ]
+}

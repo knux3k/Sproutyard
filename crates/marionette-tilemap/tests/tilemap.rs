@@ -142,6 +142,36 @@ fn solid_cells_hold_bodies_in_2d_and_an_edit_rebuilds_one_chunk() {
     assert!(Arc::ptr_eq(&before[1].vertices, &after[1].vertices));
 }
 
+/// One-way cells (`=`, decision 0472) make their own boxes: a ball thrown up from below
+/// passes through the ledge and lands on it, a ball dropped from above rests on it.
+#[test]
+fn one_way_cells_are_passed_from_below_and_landed_on() {
+    let mut rows = vec![".".repeat(10); 7];
+    rows[4] = "=====.....".to_string();
+    rows.push("##########".to_string());
+    let mut map = tilemap(&rows, transform([0.0; 3], [0.0, 0.0, 0.0, 1.0]));
+    map["TileMap"]["palette"].as_array_mut().unwrap().push(
+        json!({"symbol": "=", "tile": 2, "solid": true, "one_way": true, "flip_x": false, "flip_y": false}),
+    );
+    let mut text: Value =
+        serde_json::from_str(&scene("Dim2", map, &[[2.5, -6.5, 0.0], [1.5, -1.0, 0.0]])).unwrap();
+    text["entities"][1]["components"]["Velocity"] = json!({"x": 0.0, "y": 9.0, "z": 0.0});
+    let mut sim = sim(&text.to_string());
+    let info = marionette_tilemap::info(&mut sim.world, 1).unwrap();
+    assert_eq!(info.boxes, 2, "floor and ledge: {info:?}");
+    let mut above = false;
+    for _ in 0..240 {
+        sim.step();
+        above |= position(&mut sim, 2)[1] > -3.0;
+    }
+    assert!(above, "the thrown ball rose past the ledge");
+    // Ledge top at y = -4; ball radius 0.4.
+    for id in [2, 3] {
+        let y = position(&mut sim, id)[1];
+        assert!((y - -3.6).abs() < 0.02, "ball {id} rests on the ledge, y = {y}");
+    }
+}
+
 /// 3D: the same floor turned flat (-90 degrees about X) stops a falling ball on its top.
 #[test]
 fn solid_cells_hold_bodies_in_3d() {

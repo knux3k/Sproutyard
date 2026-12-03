@@ -158,6 +158,13 @@ fn rt_reflect(p: vec3<f32>, ng: vec3<f32>, r: vec3<f32>, roughness: f32) -> vec4
         }
         color += diffuse * lights.local_rad[j].rgb * atten * max(dot(n, l), 0.0);
     }
+    // Clustered lights (decision 0380): a hit point may be off screen, so it has no cell; it
+    // sees the 16 most important lights, which come first in the list.
+    if ((flags & FLAG_CLUSTERS) != 0u) {
+        for (var k = 0u; k < min(lights.clusters.x, MAX_LOCAL); k = k + 1u) {
+            color += diffuse * rt_local(cluster_lights[k], hp, n);
+        }
+    }
     let f0 = mix(vec3<f32>(0.04), albedo, metallic);
     if ((flags & FLAG_ENV) != 0u) {
         color += lights.env.x * (sh_irradiance(n) * diffuse
@@ -170,4 +177,21 @@ fn rt_reflect(p: vec3<f32>, ng: vec3<f32>, r: vec3<f32>, roughness: f32) -> vec4
         color += ambient * (diffuse + f0 * 0.5);
     }
     return vec4<f32>(color, 1.0);
+}
+
+// Unshadowed light from one clustered light at a reflected hit point `hp` facing `n` (the
+// uniform loop above does the same from the arrays).
+fn rt_local(lt: LocalLight, hp: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    let to_light = lt.pos_range.xyz - hp;
+    let dist2 = max(dot(to_light, to_light), 1e-4);
+    let l = to_light * inverseSqrt(dist2);
+    let range = lt.pos_range.w;
+    let ratio = dist2 / (range * range);
+    let window = clamp(1.0 - ratio * ratio, 0.0, 1.0);
+    var atten = window * window / dist2;
+    let cos_outer = lt.rad_cos_outer.w;
+    if (cos_outer >= -1.0) {
+        atten = atten * smoothstep(cos_outer, lt.dir_cos_inner.w, dot(-l, lt.dir_cos_inner.xyz));
+    }
+    return lt.rad_cos_outer.rgb * atten * max(dot(n, l), 0.0);
 }

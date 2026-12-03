@@ -13,10 +13,10 @@
 //! every held key and button; a minimized or hidden window sleeps instead of spinning; every run
 //! measures its frame pacing and input latency into a [`FrameStats`].
 
-use crate::extract::extract;
 use crate::extract::{FrameData, View};
 use crate::frame_stats::FrameStats;
 use crate::gpu::{Gpu, pick_camera};
+use crate::pace::Pacer;
 use crate::renderer::{self, DEPTH_FORMAT, RenderStats, Renderer, Target};
 use marionette_core::builtin::{DEFAULT_DT, FixedStep};
 use marionette_core::scene::SceneId;
@@ -202,6 +202,18 @@ pub fn mouse_name(button: MouseButton) -> Option<&'static str> {
 /// player's `UiPlayerScale` the point is mapped to layout pixels first (decisions 0322, 0522),
 /// and a turned node (`UiRotate`, decision 0523) is hit where it is drawn.
 pub fn button_at(world: &mut bevy_ecs::world::World, x: f32, y: f32, w: f32, h: f32) -> Option<String> {
+    button_top(world, x, y, w, h).map(|(action, ..)| action)
+}
+
+/// [`button_at`] with the button's layer and scene id, so a screen widget panel above it can
+/// take the click instead (decision 0525).
+fn button_top(
+    world: &mut bevy_ecs::world::World,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+) -> Option<(String, i32, u64)> {
     // Buttons on a world canvas take world pointers, not the mouse.
     let cutoff = world
         .get_resource::<marionette_core::ui::ScreenUiCutoff>()
@@ -222,7 +234,7 @@ pub fn button_at(world: &mut bevy_ecs::world::World, x: f32, y: f32, w: f32, h: 
         .filter(|(_, n, ..)| marionette_core::ui::ScreenUiCutoff::shows(cutoff.as_ref(), n.layer))
         .filter(|(_, n, _, clip, rotate)| hit_turned(n, *clip, *rotate, x, y, w, h))
         .max_by_key(|(id, n, ..)| (n.layer, id.0))
-        .map(|(_, _, b, ..)| b.action.clone())
+        .map(|(id, n, b, ..)| (b.action.clone(), n.layer, id.0))
 }
 
 struct Running {
@@ -245,6 +257,8 @@ struct App<'h> {
     sim: Sim,
     hooks: &'h mut dyn WindowHooks,
     cursor: (f32, f32),
+    /// The screen widget panel the left button is held on (decision 0525).
+    press: crate::screen_pointer::ScreenPress,
     /// Mouse movement in pixels since it was last fed to the simulation (only while focused).
     mouse: (f32, f32),
     /// Wheel notches (up positive) since they were last fed to the simulation.
@@ -265,7 +279,8 @@ struct App<'h> {
     running: Option<Running>,
     error: Option<Errors>,
     last: Option<Instant>,
-    accumulator: f64,
+    /// Tick accumulator and the placements of the tick before (decision 0410).
+    pace: Pacer,
     started: Instant,
     last_present: Option<Instant>,
     /// When the oldest input not yet simulated reached the window.
@@ -291,6 +306,7 @@ pub fn run_windowed(sim: Sim, opts: WindowOptions, hooks: &mut dyn WindowHooks) 
         sim,
         hooks,
         cursor: (0.0, 0.0),
+        press: crate::screen_pointer::ScreenPress::default(),
         mouse: (0.0, 0.0),
         wheel: 0.0,
         focused: true,
@@ -304,7 +320,7 @@ pub fn run_windowed(sim: Sim, opts: WindowOptions, hooks: &mut dyn WindowHooks) 
         running: None,
         error: None,
         last: None,
-        accumulator: 0.0,
+        pace: Pacer::new(),
         started: Instant::now(),
         last_present: None,
         pending_input: None,
@@ -479,11 +495,6 @@ impl App<'_> {
     /// Runs the fixed ticks that real time owes; returns how many ran, or `None` when the run
     /// is over (`max_ticks`).
     fn advance(&mut self, now: Instant) -> Option<u32> {
-        let dt = self
-            .sim
-            .world
-            .get_resource::<FixedStep>()
-            .map_or(DEFAULT_DT, |s| s.dt) as f64;
         if let Some(last) = self.last {
             let mut elapsed = (now - last).as_secs_f64();
             if let Some(r) = self.running.as_ref()
@@ -493,13 +504,12 @@ impl App<'_> {
                 elapsed = snap_to_refresh(elapsed, r.refresh);
             }
             // Real time times `TimeControl.scale` (decision 0340); capped at 8 ticks.
-            self.accumulator =
-                marionette_core::time::accumulate(self.accumulator, elapsed, dt, &self.sim.world);
+            self.pace.add(elapsed, &self.sim.world);
         }
         self.last = Some(now);
         let mut ran = 0;
         let mut moved = false;
-        while self.accumulator >= dt {
+        while self.pace.due(&self.sim.world) {
             if self.opts.max_ticks.is_some_and(|m| self.sim.tick() >= m) {
                 return None;
             }
@@ -518,9 +528,8 @@ impl App<'_> {
                     .device(&mut self.sim, "axis:MouseWheel", wheel_axis(self.wheel));
                 self.wheel = 0.0;
             }
-            self.sim.step();
+            self.pace.step(&mut self.sim);
             ran += 1;
-            self.accumulator -= dt;
             if moved {
                 self.hooks.device(&mut self.sim, "axis:MouseX", 0.0);
                 self.hooks.device(&mut self.sim, "axis:MouseY", 0.0);
@@ -560,7 +569,8 @@ impl App<'_> {
             return;
         }
 
-        let frame = extract(&self.sim.world);
+        // Blended between the last two ticks under `FrameInterpolation` (decision 0410).
+        let frame = self.pace.extract(&self.sim.world);
         let Some(r) = self.running.as_mut() else { return };
         let cam = match pick_camera(&frame, self.opts.camera) {
             Ok(c) => c,
@@ -653,6 +663,30 @@ impl App<'_> {
         }
     }
 
+    /// The cursor and the window size, for the screen panel pointer; None before the window
+    /// opened.
+    fn window_point(&self) -> Option<(f32, f32, f32, f32)> {
+        let r = self.running.as_ref()?;
+        Some((
+            self.cursor.0,
+            self.cursor.1,
+            r.config.width as f32,
+            r.config.height as f32,
+        ))
+    }
+
+    /// Sets `actions` at the next tick to run plus `later` (decision 0525).
+    fn screen_actions(&mut self, later: u64, actions: &[(&'static str, f32)]) {
+        if actions.is_empty() {
+            return;
+        }
+        let tick = self.sim.tick() + later;
+        for (name, value) in actions {
+            self.hooks.action(&mut self.sim, tick, name, *value);
+        }
+        self.input_now();
+    }
+
     fn set_focus(&mut self, focused: bool) {
         self.focused = focused;
         self.mouse = (0.0, 0.0);
@@ -663,6 +697,8 @@ impl App<'_> {
             for name in std::mem::take(&mut self.held) {
                 self.hooks.device(&mut self.sim, &name, 0.0);
             }
+            let up = self.press.release();
+            self.screen_actions(0, &up);
         }
         self.hooks.focus(&mut self.sim, focused);
         // A focus change is an input like any other, so it is recorded and replays exactly.
@@ -711,7 +747,7 @@ impl App<'_> {
             if !self.opts.run_in_background {
                 // Paused while hidden: do not owe the hidden time on return.
                 self.last = None;
-                self.accumulator = 0.0;
+                self.pace.reset();
             }
         }
     }
@@ -793,12 +829,29 @@ impl ApplicationHandler for App<'_> {
             WindowEvent::Focused(focused) => self.set_focus(focused),
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = (position.x as f32, position.y as f32);
+                if self.press.node.is_some()
+                    && let Some(at) = self.window_point()
+                {
+                    let moved = self.press.moved(&self.sim.world, at);
+                    self.screen_actions(0, &moved);
+                }
             }
             WindowEvent::MouseWheel { delta, .. } if self.focused => {
                 self.wheel += match delta {
                     MouseScrollDelta::LineDelta(_, y) => y,
                     MouseScrollDelta::PixelDelta(p) => p.y as f32 / WHEEL_PIXELS_PER_NOTCH,
                 };
+                if !self.locked
+                    && let Some(at) = self.window_point()
+                {
+                    let notches = match delta {
+                        MouseScrollDelta::LineDelta(_, y) => y,
+                        MouseScrollDelta::PixelDelta(p) => p.y as f32 / WHEEL_PIXELS_PER_NOTCH,
+                    };
+                    let (now, next) = self.press.wheel(&self.sim.world, at, wheel_axis(notches));
+                    self.screen_actions(0, &now);
+                    self.screen_actions(1, &next);
+                }
                 self.input_now();
             }
             WindowEvent::MouseInput { state, button, .. } => {
@@ -813,11 +866,20 @@ impl ApplicationHandler for App<'_> {
                     {
                         let (w, h) = (r.config.width as f32, r.config.height as f32);
                         let (x, y) = self.cursor;
-                        if let Some(action) = button_at(&mut self.sim.world, x, y, w, h) {
+                        let hit_button = button_top(&mut self.sim.world, x, y, w, h);
+                        let top = hit_button.as_ref().map(|(_, layer, id)| (*layer, *id));
+                        // A screen widget panel above the button takes the press (0525).
+                        if let Some(down) = self.press.press(&self.sim.world, (x, y, w, h), top) {
+                            self.screen_actions(0, &down);
+                        } else if let Some((action, ..)) = hit_button {
                             let tick = self.sim.tick();
                             self.hooks.action(&mut self.sim, tick, &action, 1.0);
                             self.hooks.action(&mut self.sim, tick + 1, &action, 0.0);
                         }
+                    }
+                    if !pressed && button == MouseButton::Left {
+                        let up = self.press.release();
+                        self.screen_actions(0, &up);
                     }
                 }
             }

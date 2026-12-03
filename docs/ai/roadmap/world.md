@@ -190,7 +190,9 @@ rebuild only the touched chunk.
 
 ## WLD-8 Measure models by their bounds
 
-- Status (WLD-8): open
+- Status (WLD-8): done 2026-12-03, PR 177, level slice
+- Proof (WLD-8): `cargo test -p marionette-agent --test blockout` (`models_are_measured_and_rest_on_a_ramp`: a scaled, node-moved glTF measures to 0.01 m, drops onto a ramp at 0.65 m, answers under 2 KB); drift hash unchanged. Cloud Linux, 4 cores.
+- Unchecked (WLD-8): a skinned model with a node transform not tested; rotated models get the box around the turned box; whole `cargo test` runs on GitHub.
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: WLD-6.
 - Decisions: 0438.
@@ -211,8 +213,8 @@ dropped on a ramp rests on it without sinking in; answers stay under 2 KB; no ha
 
 ## TWO-1 Tile maps
 
-- Status (TWO-1): done 2026-12-02, PR 145, level usable, one-way collision pending
-- Proof (TWO-1): `cargo test -p marionette-tilemap` (merging, 2D and 3D collision, an edit rebuilds one chunk, snapshot after edits); `--test tilemaps` in marionette-cli runs `examples/tile-keeper.test.json` (proof game 1 with one TileMap: same scripted win, 99 fewer sprites, hash and image pinned) and the operations; `engine_budgets` `tilemap_budgets` (256 x 256: load 17 ms, tick 0.24 ms, edit tick 1.1 ms); modes tile-keeper and tile-keeper-render. Cloud Linux, 4 cores, lavapipe.
+- Status (TWO-1): done 2026-12-02, PR 145, level usable
+- Proof (TWO-1): `cargo test -p marionette-tilemap` (merging, 2D and 3D collision, an edit rebuilds one chunk, snapshot after edits); `--test tilemaps` in marionette-cli runs `examples/tile-keeper.test.json` (proof game 1 with one TileMap: same scripted win, 99 fewer sprites, hash and image pinned) and the operations; `engine_budgets` `tilemap_budgets` (256 x 256: load 17 ms, tick 0.24 ms, edit tick 1.1 ms); modes tile-keeper and tile-keeper-render. Cloud Linux, 4 cores, lavapipe. One-way cells collide since PR 170 (PHY-2; tilemap test `one_way_cells_are_passed_from_below_and_landed_on`).
 - Unchecked (TWO-1): GPU frame time on hardware; 2D navigation and script shape queries do not see tile boxes (core queries return entities only).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: WLD-7, NAV-1 (2D grid), AI-6 templates.

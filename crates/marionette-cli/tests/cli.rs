@@ -88,7 +88,9 @@ fn every_example_is_valid_and_canonical() {
         "sprites",
         "scripted",
         "moving-platforms",
+        "one-way-platforms",
         "lighting",
+        "many-lights",
         "looks",
         "game-shader",
         "materials",
@@ -98,9 +100,13 @@ fn every_example_is_valid_and_canonical() {
         "tile-keeper",
         "primitives",
         "particles",
+        "particles-weather",
+        "particles-effects",
         "ui-fonts",
         "ui-scale",
+        "ui-panels",
         "rebind",
+        "knight",
     ] {
         let path = format!("{EXAMPLES}/{name}.scene.json");
         let (ok, v) = marionette(&["scene", "fmt", "--check", &path, "--json"]);

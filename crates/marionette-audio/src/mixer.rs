@@ -12,6 +12,12 @@
 //! the player knows, so the duck amount is presentation: the player moves it each frame and
 //! `audio_render` reports it. A player's own volume per bus also multiplies in here only.
 //!
+//! Pause (decision 0505): a bus with `pause_with_game` fades out over [`PAUSE_FADE`] seconds
+//! from the first paused tick (`TickPause`, CORE-1), then its kira track pauses, which holds
+//! every voice on it and on the buses under it where it is. From the first running tick the
+//! track resumes and fades back in, so sounds carry on from where they stopped. Voices on a
+//! held bus do not trigger ducking. Without `TimeControl` nothing is ever paused here.
+//!
 //! Ownership: the `Mixer` owns its track handles and a copy of the last `AudioMix` it
 //! applied (to see changes); the world's resource is only borrowed.
 
@@ -21,13 +27,17 @@ use bevy_reflect::Reflect;
 use kira::backend::Backend;
 use kira::effect::reverb::ReverbBuilder;
 use kira::track::{SendTrackBuilder, SendTrackHandle, TrackBuilder, TrackHandle};
-use kira::{AudioManager, Decibels, Mix};
+use kira::{AudioManager, Decibels, Mix, StartTime, Tween};
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 /// Most buses, `master` included (bounded; past it the rest play on `master`).
 pub const MAX_BUSES: usize = 16;
 /// Sub-tracks one bus track may hold (one per voice on it).
 const BUS_TRACKS: usize = 256;
+/// Seconds a `pause_with_game` bus fades out before its track pauses, and fades in after it
+/// resumes (long enough not to click, short enough to feel immediate).
+pub const PAUSE_FADE: f32 = 0.1;
 
 /// Lower this bus while another bus (or any bus under it) has a sound playing.
 #[derive(Reflect, Debug, Clone, PartialEq)]
@@ -58,7 +68,8 @@ pub struct Bus {
     /// Level sent to this bus's own reverb, 0..1. A send exists only when it is above 0 the
     /// first time the player sees the bus.
     pub reverb_send: f32,
-    /// Pause and resume this bus with the game's pause (CORE-1; no effect until it exists).
+    /// Pause and resume this bus, and the buses under it, with the game's pause
+    /// (`TimeControl.paused`, decision 0505): sounds on it hold and carry on afterwards.
     pub pause_with_game: bool,
     pub duck: Option<Duck>,
 }
@@ -108,6 +119,24 @@ impl AudioMix {
         }
         gain
     }
+
+    /// Whether the game's pause holds this bus: it or a parent has `pause_with_game`.
+    /// Unknown names are `master`.
+    pub fn held_by_pause(&self, name: &str) -> bool {
+        let mut at = if self.bus(name).is_some() { name } else { "master" };
+        // Bounded walk, as in `chain_gain`.
+        for _ in 0..MAX_BUSES {
+            let Some(b) = self.bus(at) else { break };
+            if b.pause_with_game {
+                return true;
+            }
+            if at == "master" {
+                break;
+            }
+            at = if b.parent.is_empty() { "master" } else { &b.parent };
+        }
+        false
+    }
 }
 
 /// Puts the `AudioSource` or `Music` on this entity on a bus of the [`AudioMix`].
@@ -127,6 +156,8 @@ pub struct BusLevel {
     pub duck_db: f32,
     /// The most it was lowered since the player started.
     pub duck_db_max: f32,
+    /// Held by the game's pause now (its own `pause_with_game`; buses under it hold too).
+    pub paused: bool,
 }
 
 struct BusTrack {
@@ -137,6 +168,10 @@ struct BusTrack {
     send: Option<(SendTrackHandle, FxHandle)>,
     /// Duck level 0..1 (times the rule's decibels).
     duck: f32,
+    /// A pause has been sent to the track (and no resume since).
+    paused: bool,
+    /// Seconds until the pause fade ends and changes glide at the usual speed again.
+    fade_left: f32,
     level: BusLevel,
 }
 
@@ -238,11 +273,14 @@ impl Mixer {
             fx,
             send,
             duck: 0.0,
+            paused: false,
+            fade_left: 0.0,
             level: BusLevel {
                 name: bus.name.clone(),
                 gain: bus.volume,
                 duck_db: 0.0,
                 duck_db_max: 0.0,
+                paused: false,
             },
         });
         Ok(())
@@ -250,16 +288,31 @@ impl Mixer {
 
     /// Moves every bus's gain, filters and duck toward what the resource and the sounding
     /// voices say. `voices` lists the bus of every followed voice still playing; `dt` is
-    /// seconds since the last call.
-    pub(crate) fn update(&mut self, voices: &[usize], dt: f32) {
+    /// seconds since the last call; `game_paused` is whether the current tick is paused.
+    pub(crate) fn update(&mut self, voices: &[usize], dt: f32, game_paused: bool) {
         if !self.active() {
             return;
         }
         let Some(mix) = self.applied.as_ref() else { return };
-        // Sounding voices per bus, then summed up the tree (children come after parents).
+        // Buses the pause holds: their own flag, or a held parent (parents come first).
+        let own_pause: Vec<bool> = self
+            .buses
+            .iter()
+            .map(|t| game_paused && mix.bus(&t.name).is_some_and(|b| b.pause_with_game))
+            .collect();
+        let mut held = own_pause.clone();
+        for i in 1..self.buses.len() {
+            if let Some(p) = self.buses[i].parent {
+                held[i] = held[i] || held[p];
+            }
+        }
+        // Sounding voices per bus (none on a held bus: they are silent), then summed up the
+        // tree (children come after parents).
         let mut sounding = vec![0usize; self.buses.len()];
         for &i in voices {
-            if let Some(n) = sounding.get_mut(i) {
+            if let Some(n) = sounding.get_mut(i)
+                && !held[i]
+            {
                 *n += 1;
             }
         }
@@ -279,7 +332,8 @@ impl Mixer {
                     .is_some_and(|j| sounding[j] > 0)
             })
             .collect();
-        for (t, trigger) in self.buses.iter_mut().zip(triggers) {
+        for ((t, trigger), pause) in self.buses.iter_mut().zip(triggers).zip(own_pause) {
+            follow_pause(t, pause, dt);
             let master;
             let bus = match mix.bus(&t.name) {
                 Some(b) => b,
@@ -303,7 +357,8 @@ impl Mixer {
             let duck_db = db * t.duck;
             let user = self.user.get(&t.name).copied().unwrap_or(1.0);
             let own = if bus.mute { 0.0 } else { bus.volume.max(0.0) };
-            let gain = own * user * libm::powf(10.0, -duck_db / 20.0);
+            let hold = if pause { 0.0 } else { 1.0 };
+            let gain = own * user * hold * libm::powf(10.0, -duck_db / 20.0);
             t.fx.set_gain(gain);
             t.fx.set_cutoff(bus.lowpass_hz);
             t.fx.set_highpass(bus.highpass_hz);
@@ -313,11 +368,44 @@ impl Mixer {
             t.level.gain = gain;
             t.level.duck_db = duck_db;
             t.level.duck_db_max = t.level.duck_db_max.max(duck_db);
+            t.level.paused = pause;
         }
     }
 
     pub(crate) fn levels(&self) -> Vec<BusLevel> {
         self.buses.iter().map(|t| t.level.clone()).collect()
+    }
+}
+
+/// Sends a pause or resume to a bus track when the game's pause changes. kira's own fade is
+/// in decibels (platform `powf`, decision 0495), so the fade is our gain stage's linear glide
+/// and kira gets instant changes: the pause lands once the fade has reached silence.
+fn follow_pause(t: &mut BusTrack, pause: bool, dt: f32) {
+    if t.fade_left > 0.0 {
+        t.fade_left -= dt;
+        if t.fade_left <= 0.0 {
+            t.fx.set_glide(crate::fx::GLIDE_SECONDS);
+        }
+    }
+    if pause == t.paused {
+        return;
+    }
+    t.paused = pause;
+    t.fade_left = PAUSE_FADE;
+    t.fx.set_glide(PAUSE_FADE);
+    let fade = Duration::from_secs_f32(PAUSE_FADE);
+    if pause {
+        t.track.pause(Tween {
+            start_time: StartTime::Delayed(fade + Duration::from_millis(5)),
+            duration: Duration::ZERO,
+            ..Default::default()
+        });
+    } else {
+        // Instant on kira's side; the gain glides back up from silence.
+        t.track.resume(Tween {
+            duration: Duration::ZERO,
+            ..Default::default()
+        });
     }
 }
 
@@ -340,5 +428,23 @@ mod tests {
         assert!((mix.chain_gain("nope") - 0.8).abs() < 1e-6);
         mix.buses[1].mute = true;
         assert_eq!(mix.chain_gain("stems"), 0.0);
+    }
+
+    #[test]
+    fn the_pause_holds_a_bus_and_everything_under_it() {
+        let mut music = Bus::new("music", "");
+        music.pause_with_game = true;
+        let mix = AudioMix {
+            buses: vec![
+                Bus::new("master", ""),
+                music,
+                Bus::new("stems", "music"),
+                Bus::new("ui", ""),
+            ],
+        };
+        assert!(mix.held_by_pause("music"));
+        assert!(mix.held_by_pause("stems"));
+        assert!(!mix.held_by_pause("ui"));
+        assert!(!mix.held_by_pause("nope"));
     }
 }

@@ -189,6 +189,31 @@ pub fn chunk_rects(
     cx: usize,
     cy: usize,
 ) -> Vec<Rect> {
+    rects_of(map, rows, look, size, cx, cy, false)
+}
+
+/// The same for the chunk's one-way cells (solid and one-way, decision 0472): merged among
+/// themselves only, so a one-way box never covers a solid cell.
+pub fn chunk_one_way_rects(
+    map: &TileMap,
+    rows: &[String],
+    look: &Lookup,
+    size: Size,
+    cx: usize,
+    cy: usize,
+) -> Vec<Rect> {
+    rects_of(map, rows, look, size, cx, cy, true)
+}
+
+fn rects_of(
+    map: &TileMap,
+    rows: &[String],
+    look: &Lookup,
+    size: Size,
+    cx: usize,
+    cy: usize,
+    one_way: bool,
+) -> Vec<Rect> {
     let (x0, y0) = (cx * CHUNK, cy * CHUNK);
     let (w, h) = (
         (x0 + CHUNK).min(size.width) - x0,
@@ -197,7 +222,10 @@ pub fn chunk_rects(
     // One bit row per chunk row: solid cells, then cells already in a rectangle.
     let mut solid = [0u32; CHUNK];
     for (x, y, b) in cells(rows, size, cx, cy) {
-        if look.kind(&map.palette, b).is_some_and(|k| k.solid && !k.one_way) {
+        if look
+            .kind(&map.palette, b)
+            .is_some_and(|k| k.solid && k.one_way == one_way)
+        {
             solid[y - y0] |= 1 << (x - x0);
         }
     }

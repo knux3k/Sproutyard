@@ -60,6 +60,7 @@ without pushing:
 git fetch origin main && git merge --no-commit --no-ff "$(git ls-remote origin refs/heads/main | cut -f1)"
 cargo test -p marionette-cli --test compat --test doc_budget --test repo_hygiene --test skills
 cargo test -p marionette-script --test typings_check   # needs tsc; else it skips
+cargo test -p marionette-port --test table_names
 ```
 
 Already up to date, or all pass: `git merge --abort` if a merge is open, then merge the

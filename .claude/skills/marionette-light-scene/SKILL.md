@@ -24,12 +24,16 @@ look, then add the next. Use `project_schema` with the type name for exact field
    (`extent` = half size of the room, at most 4 probes), captured when the scene changes.
 4. Resource `ToneMapping`: bright light rolls off instead of clipping at white. Add it
    before judging brightness; re-tune light strengths after.
-5. Local lights: `PointLight` (lamp, torch) and `SpotLight` (flashlight). The renderer uses
-   the first 16 by entity id. Add `CastShadows` only to the few that matter: a spot light
-   costs one shadow map, a point light six, at most 24 maps per frame.
+5. Local lights: `PointLight` (lamp, torch) and `SpotLight` (flashlight), as many as the
+   scene needs: a pixel pays only for the lights whose `range` reaches it, so keep ranges
+   tight. Add `CastShadows` only to the few that matter: a spot light costs one shadow map,
+   a point light six, at most 24 maps per frame; past that the nearest and brightest get
+   them and the rest fade out. `bench` reports `local_lights` and `light_overflow` (lights
+   dropped because one screen cell held more than 255).
 6. Glow: `Emissive` on screens, lava, lit windows (it does not light other objects), then
    resource `Bloom` so light above `threshold` spills. Bloom needs `ToneMapping` to look right.
 7. Resource `Fog` for depth; set the camera's `clear_color` to the fog colour.
+   Fire, smoke, sparks, rain and snow: `ParticleEmitter` and its parts (page `particles.md`).
 8. Optional, top quality: resource `RayTracing` (`shadows`, `reflections`, `max_roughness`,
    `sun_size_degrees` for soft sun edges). Exact shadows from every light without shadow
    maps and true mirror reflections. Cards without ray queries (and DX12) draw the fallback

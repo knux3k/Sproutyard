@@ -2,7 +2,7 @@
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
 your package only. Frame delivery and frame cost are in [frame.md](frame.md). Decision
-numbers for this area: 0380 to 0409 (spare: 0406 to 0409).
+numbers for this area: 0380 to 0409 (spare: 0408, 0409).
 
 ## Area rules
 
@@ -61,7 +61,15 @@ of the list (shown by a small test pass behind a test-only flag).
 
 ## REN-1 Many lights
 
-- Status (REN-1): open
+- Status (REN-1): done 2026-12-03, PR 174, level usable, OWN-1 pending
+- Proof (REN-1): `examples/many-lights.scene.json` (256 colored lamps, 5 shadow lamps over the
+  map budget) has reference `many-lights.png`; tests `many_lights` (each lamp lit in its color,
+  clustered = uniform path pixel for pixel, half render scale, both eyes in one pass); every
+  older reference image byte-identical to main; drift hash unchanged. Software GPU (cloud,
+  4 cores), 1920x1080, `bench` p50: 16 lamps 51.0 ms vs 49.9 ms on main (noise), 64 lamps
+  45 ms, 256 lamps 55 ms; light binning 0.03 to 0.08 ms record time.
+- Unchecked (REN-1): hardware GPU and headset frame times; game shaders' `local_light_diffuse`
+  with more than 16 lamps (shares the tested code, no own test).
 - Tier: Opus. Size: L. Wave: 1.
 - Needs: none. Unlocks: REN-7, night and indoor scenes.
 - Decisions: 0380, 0381, 0382.
@@ -290,10 +298,12 @@ keeps square bricks in a reference image.
 
 ## REN-13 Particle depth
 
-- Status (REN-13): open
+- Status (REN-13): done 2026-12-03, PR 182, level usable, soft particles pending, effect prefabs pending, OWN-1 pending
+- Proof (REN-13): `tests/particles.rs` (9 GPU tests: thinning, bursts, own-axis gravity, wrap, hooks out of the hash, every part repeats); references `particles-weather.png`, `particles-effects.png` (60 ticks); `particles.png` byte-identical. 100,000 at 1080p, MSAA 4, lavapipe (cloud, 4 cores), frame avg: none 11 ms, plain 47, all parts 72, 4-segment trails 109; plain 49 on main (noise).
+- Unchecked (REN-13): soft particles wait for REN-9, effect prefabs for the kits (AI-5); hardware GPU and headset cost; per-particle lighting (one value per emitter); stereo pass not pixel-tested.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: REN-9 for soft particles.
-- Decisions: 0403, 0404.
+- Decisions: 0403, 0404, 0406, 0407.
 - Touches: `crates/marionette-render/src/particles.rs`, `particles.wgsl`, core component.
 
 **Today.** `ParticleEmitter` draws camera-facing particles computed from game time alone
@@ -302,7 +312,10 @@ keeps square bricks in a reference image.
 **Build.** Keep them stateless. Add, as new optional components: bursts at a tick; emitter
 shapes (cone, sphere, box, ring); colour and size curves; sprite-sheet frames; drag and
 drift noise; stretched and trail particles; lit particles. A set of ready effects (fire,
-smoke, sparks, dust, rain, snow, hit, heal) as prefabs in the kits.
+smoke, sparks, dust, rain, snow, hit, heal) as prefabs in the kits. Also (from a game's
+needs): a random size per particle, gravity along the emitter's own axis, thinning an
+emitter without moving live particles (`ParticleDensity`), and emitters and lights that view
+code draws without making them world state (`ParticleDrawHooks`, `LightDrawHooks`).
 
 **Done when.** One reference image per feature at a fixed tick; the same tick always gives
 the same image; 100,000 particles cost is recorded.

@@ -142,6 +142,7 @@ cli stability: command
 cli validate <scene>: value
 cli validate: command
 cli xr --camera?: value
+cli xr --frame-list?: switch
 cli xr --frames?: value
 cli xr --input?: value
 cli xr --msaa?: value
@@ -282,6 +283,8 @@ component ModelPlacement.offset: object {x, y, z}
 component ModelPlacement.rotation: object {w, x, y, z}
 component ModelPlacement.scale: object {x, y, z}
 component ModelPlacement: fields
+component MotionSnap.count: integer
+component MotionSnap: fields
 component MoveIntent.jump: boolean
 component MoveIntent.velocity: object {x, y, z}
 component MoveIntent: fields
@@ -321,6 +324,19 @@ component NavSurface.radius: number
 component NavSurface.resolution: integer
 component NavSurface.sea_level: number
 component NavSurface: fields
+component OneWay.direction: object {x, y, z}
+component OneWay: fields
+component OneWayDrop.action: string
+component OneWayDrop.drop: boolean
+component OneWayDrop.dropping: boolean
+component OneWayDrop: fields
+component ParticleBursts.bursts: array of object {count, offset, tick}
+component ParticleBursts: fields
+component ParticleCurves.colors: array of object {at, color}
+component ParticleCurves.sizes: array of object {at, size}
+component ParticleCurves: fields
+component ParticleDensity.share: number
+component ParticleDensity: fields
 component ParticleEmitter.blend: "Additive" | "Alpha"
 component ParticleEmitter.end_color: object {a, b, g, r}
 component ParticleEmitter.end_size: number
@@ -335,6 +351,31 @@ component ParticleEmitter.spread_degrees: number
 component ParticleEmitter.start_color: object {a, b, g, r}
 component ParticleEmitter.start_size: number
 component ParticleEmitter: fields
+component ParticleFrames.columns: integer
+component ParticleFrames.fps: number
+component ParticleFrames.random_start: boolean
+component ParticleFrames.rows: integer
+component ParticleFrames: fields
+component ParticleLit.amount: number
+component ParticleLit: fields
+component ParticleMotion.drag: number
+component ParticleMotion.gravity_along_emitter: boolean
+component ParticleMotion.noise: number
+component ParticleMotion.noise_frequency: number
+component ParticleMotion: fields
+component ParticleShape.kind: "Ball" | "Sphere" | "Box" | "Ring"
+component ParticleShape.size: object {x, y, z}
+component ParticleShape.wrap: boolean
+component ParticleShape: fields
+component ParticleSizeRange.max: number
+component ParticleSizeRange.min: number
+component ParticleSizeRange: fields
+component ParticleStretch.seconds: number
+component ParticleStretch: fields
+component ParticleTrail.end_width: number
+component ParticleTrail.seconds: number
+component ParticleTrail.segments: integer
+component ParticleTrail: fields
 component PlanetCharacter.align_speed: number
 component PlanetCharacter.climb_speed: number
 component PlanetCharacter.face_movement: boolean
@@ -437,12 +478,24 @@ component Transform.rotation: object {w, x, y, z}
 component Transform.scale: object {x, y, z}
 component Transform.translation: object {x, y, z}
 component Transform: fields
+component UiAnchor.offset: object {x, y, z}
+component UiAnchor.relative: boolean
+component UiAnchor.smoothing: number
+component UiAnchor.target: integer
+component UiAnchor: fields
 component UiButton.action: string
 component UiButton: fields
+component UiCanvas.interactive: boolean
+component UiCanvas.max_distance: number
+component UiCanvas.pixels: object {x, y}
+component UiCanvas.size: object {x, y}
+component UiCanvas: fields
 component UiClip.anchor: "TopLeft" | "Top" | "TopRight" | "Left" | "Center" | "Right" | "BottomLeft" | "Bottom" | "BottomRight"
 component UiClip.offset: object {x, y}
 component UiClip.size: object {x, y}
 component UiClip: fields
+component UiContent.items: array of object {height, id, span, widget}
+component UiContent: fields
 component UiImage.color: object {a, b, g, r}
 component UiImage.image: string
 component UiImage: fields
@@ -453,6 +506,20 @@ component UiNode.size: object {x, y}
 component UiNode: fields
 component UiOnCanvas.canvas: integer
 component UiOnCanvas: fields
+component UiPanel.accent: object {a, b, g, r}
+component UiPanel.background: object {a, b, g, r}
+component UiPanel.columns: integer
+component UiPanel.face: "Fixed" | "Yaw" | "Camera"
+component UiPanel.gap: number
+component UiPanel.hover: object {a, b, g, r}
+component UiPanel.interactive: boolean
+component UiPanel.max_distance: number
+component UiPanel.padding: number
+component UiPanel.size: object {x, y}
+component UiPanel.text_color: object {a, b, g, r}
+component UiPanel.text_size: number
+component UiPanel.widget: object {a, b, g, r}
+component UiPanel: fields
 component UiRect.color: object {a, b, g, r}
 component UiRect: fields
 component UiRotate.degrees: number
@@ -518,6 +585,7 @@ error agent.asset_reload
 error agent.bad_input
 error agent.bad_name
 error agent.duplicate
+error agent.errors_truncated
 error agent.exists
 error agent.internal
 error agent.no_entity
@@ -729,6 +797,7 @@ error tilemap.snapshot
 error tilemap.tileset
 error ui.too_many_sizes
 error ui3d.font
+error ui3d.no_screen_panel
 error xr.no_headset
 error xr.no_runtime
 error xr.runtime_refused
@@ -1507,6 +1576,26 @@ op observe_tree out.next_offset: integer | null
 op observe_tree out.tick: integer
 op observe_tree out.total: integer
 op observe_tree: read-only
+op ops_call in.input?: any
+op ops_call in.name: string
+op ops_call out.result: any
+op ops_call: mutating
+op ops_find in.limit?: integer | null
+op ops_find in.name?: string | null
+op ops_find in.query?: string | null
+op ops_find out.description: string | null
+op ops_find out.input_schema: any
+op ops_find out.operations: array of Found
+op ops_find out.total: integer
+op ops_find: read-only
+op ops_stats in.limit?: integer | null
+op ops_stats out.bytes: integer
+op ops_stats out.calls: integer
+op ops_stats out.failed: integer
+op ops_stats out.more: integer
+op ops_stats out.ops: array of OpStats
+op ops_stats out.recording: boolean
+op ops_stats: read-only
 op package_build in.archive?: boolean
 op package_build in.debug?: boolean
 op package_build in.game: string
@@ -1948,6 +2037,7 @@ op scene_measure out.gap: number | null
 op scene_measure out.has_size: boolean | null
 op scene_measure out.near: array of NearRow
 op scene_measure out.next_offset: integer | null
+op scene_measure out.pose: string | null
 op scene_measure out.sized: integer | null
 op scene_measure out.total: integer | null
 op scene_measure: read-only
@@ -2088,7 +2178,12 @@ op skills_install out.folders: array of string
 op skills_install out.skills: array of string
 op skills_install: mutating
 op skills_list in.engine?: boolean
+op skills_list in.limit?: integer | null
+op skills_list in.offset?: integer
+op skills_list in.query?: string | null
+op skills_list out.next_offset: integer | null
 op skills_list out.skills: array of SkillSummary
+op skills_list out.total: integer
 op skills_list: read-only
 op stability_run in.budget_scale?: number | null
 op stability_run in.enforce_timing?: boolean | null
@@ -2140,6 +2235,8 @@ op state_hashes in.snapshot?: string | null
 op state_hashes out.tick: integer
 op state_hashes out.types: any
 op state_hashes: read-only
+op synth_patches in.all?: boolean
+op synth_patches in.preset?: string | null
 op synth_patches out.default: any
 op synth_patches out.patches: object
 op synth_patches out.presets: array of string
@@ -2207,6 +2304,20 @@ op tilemap_set in.y?: integer
 op tilemap_set out.changed: integer
 op tilemap_set out.target: string
 op tilemap_set: mutating
+op ui3d_panels in.input?: string | null
+op ui3d_panels in.scene?: string | null
+op ui3d_panels in.seed?: integer
+op ui3d_panels in.session?: string | null
+op ui3d_panels in.ticks?: integer
+op ui3d_panels out.panels: array of PanelOut
+op ui3d_panels: read-only
+op ui3d_point in.pointers?: array | null
+op ui3d_point in.screen?: ScreenIn | null
+op ui3d_point in.session: string
+op ui3d_point in.ticks?: integer
+op ui3d_point out.events: array of EventOut
+op ui3d_point out.tick: integer
+op ui3d_point: mutating
 op ui_layout in.id?: integer | null
 op ui_layout in.input?: string | null
 op ui_layout in.limit?: integer | null
@@ -2247,6 +2358,9 @@ resource Fog.density: number
 resource Fog: fields
 resource Foveation.inner_radius: number
 resource Foveation: fields
+resource FrameInterpolation.on: boolean
+resource FrameInterpolation.snap_distance: number
+resource FrameInterpolation: fields
 resource InputConfig.action_map: string
 resource InputConfig: fields
 resource LevelOfDetail.hide_below: number
@@ -2317,6 +2431,8 @@ resource TimeControl.scale: number
 resource TimeControl: fields
 resource ToneMapping.exposure: number
 resource ToneMapping: fields
+resource UiFontConfig.font: string
+resource UiFontConfig: fields
 resource UiFontDefault.font: string
 resource UiFontDefault: fields
 resource WindowControl.close: boolean

@@ -20,7 +20,8 @@ session with handoff_note. Loop: project_validate, edit with entity_*/component_
 before writing), run with scene_run or session_start/session_step, observe with observe_*, check with \
 test_run. For a task with a tested procedure (porting, assets, scripts, jobs, lighting, performance), \
 skills_list names it and skills_get returns the steps. Errors come back as diagnostics with a code, a JSON pointer and a suggested fix. This server \
-may list only some operation groups (`marionette mcp --tools`); `marionette ops --brief` lists them all.";
+lists only the core operation groups (`marionette mcp --tools all` lists everything): find any other \
+operation with ops_find and run it with ops_call.";
 
 /// Operation groups in the `core` preset: the edit, run, observe and test loop.
 pub const CORE_GROUPS: &[&str] = &[
@@ -35,6 +36,7 @@ pub const CORE_GROUPS: &[&str] = &[
     "batch",
     "skills",
     "handoff",
+    "ops",
 ];
 
 /// Which tools the server lists (decision 0061). Every listed tool costs the client's context
@@ -42,7 +44,8 @@ pub const CORE_GROUPS: &[&str] = &[
 #[derive(Debug, Clone, Default)]
 pub struct McpOptions {
     /// Groups (`scene`, `observe`, ...: an operation's name up to its first `_`), operation
-    /// names, `core` (see [`CORE_GROUPS`]) or `all`. Empty means all.
+    /// names, `core` (see [`CORE_GROUPS`]) or `all`. Empty means `core` (decision 0657); the
+    /// rest stay callable through `ops_call`.
     pub tools: Vec<String>,
     /// Leave output schemas out of `tools/list`. Calls return the same results.
     pub lean: bool,
@@ -104,12 +107,19 @@ impl McpServer {
 
     /// Only the tools `options` select. Errors name an unknown group or operation.
     pub fn with_options(agent: Agent, options: &McpOptions) -> Result<Self, String> {
-        let enabled = select_operations(&agent, &options.tools)?.into_iter().collect();
+        let spec = if options.tools.is_empty() {
+            vec!["core".to_string()]
+        } else {
+            options.tools.clone()
+        };
+        let enabled = select_operations(&agent, &spec)?.into_iter().collect();
         Ok(Self::with_tools(agent, enabled, options.lean))
     }
 
     /// The tools named in `enabled`; `lean` leaves out output schemas.
     fn with_tools(agent: Agent, enabled: BTreeSet<&'static str>, lean: bool) -> Self {
+        let mut agent = agent;
+        agent.record_stats();
         let read_only = agent.read_only();
         let tools = agent
             .operations()
@@ -149,7 +159,7 @@ impl McpServer {
                     crate::codes::NOT_ENABLED,
                     format!("`{name}` is not one of this server's tools"),
                 )
-                .fix("restart the server with `marionette mcp --tools all` or name its group in --tools"),
+                .fix("call it through ops_call (find it with ops_find), or restart the server with `marionette mcp --tools all`"),
             );
             return CallToolResult::structured_error(json!({ "ok": false, "diagnostics": diagnostics }));
         }

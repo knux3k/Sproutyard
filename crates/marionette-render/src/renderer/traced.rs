@@ -87,6 +87,7 @@ pub(super) fn trace(
             ],
             samplers: [&shadows.sampler, &lighting.env_sampler],
             instances: ib,
+            lists: [&lighting.lists.lights, &lighting.lists.words],
         },
     );
 }

@@ -45,8 +45,10 @@ All opt-in components; set the scene's `PhysicsSettings` gravity to zero when we
 4. `NavAgentState.status`: Waiting, Moving, Partial, Arrived, Unreachable.
 5. `NavSettings` (searches per tick, neighbour distance): tune only when measured.
 
-Rust: `marionette_nav::bake_with` for a height function; `rebake` after terrain or colliders
-change (a flat area re-probes only the tiles touched).
+Surfaces with physics bake after the first physics step: agents report Waiting for one tick.
+A round wall must be taller than `probe` to block (a lower one is ground); its cells get a
+`clearance` ring. Rust: `marionette_nav::bake_with` for a height function; `rebake` after
+terrain or colliders change (a flat area re-probes only the tiles touched).
 
 ## Check it
 

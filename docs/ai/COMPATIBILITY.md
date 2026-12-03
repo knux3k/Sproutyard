@@ -27,6 +27,10 @@ proof games, examples, tests) is updated in the same pull request and gets no pr
 | Rust API of the crates (`EngineBuilder`, `op`, types) | the crate roots | experimental | Not in the surface file until DOC-3 names what is public. |
 | Text of messages, fixes, descriptions, report layouts | everywhere | not promised | Change freely. Agents match codes and fields, never message text. |
 
+The proof of the file rows above is [`crates/marionette-cli/tests/frozen/`](../../crates/marionette-cli/tests/frozen/):
+one frozen file per format and version, pinned by SHA-256, loaded by the real readers on every
+test run (decision 0643). A format change adds a fixture and never edits an old one.
+
 Anything marked experimental may change shape in any release without a migration. Build on
 it only when you accept that.
 

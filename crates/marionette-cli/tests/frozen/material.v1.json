@@ -1,0 +1,7 @@
+{
+  "format": "marionette.material/1",
+  "name": "frozen-material",
+  "base_color_factor": [1.0, 1.0, 1.0, 1.0],
+  "metallic_factor": 0.0,
+  "roughness_factor": 1.0
+}

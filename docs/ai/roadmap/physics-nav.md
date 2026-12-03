@@ -71,7 +71,9 @@ settings, no snap distance can be set from a scene.
 
 ## PHY-2 One-way platforms
 
-- Status (PHY-2): open
+- Status (PHY-2): done 2026-12-02, PR 170, level usable
+- Proof (PHY-2): `cargo test -p marionette-physics --test one_way` (2D and 3D: jump up through, stand 120 ticks, drop to the floor; boxes thrown up rest on top; a one-way game body; 100 bodies and characters over 10,000 ticks: two runs and a half-way restore give one hash); `--test one_way_platforms` in marionette-cli runs `examples/one-way-platforms.test.json` (hash pinned); tilemap test `one_way_cells_are_passed_from_below_and_landed_on`. Drift hash and proof games unchanged. Cloud Linux, 4 cores.
+- Unchecked (PHY-2): Windows hash of the new scene (CI); played by hand; tilted or moving one-way platforms.
 - Tier: Opus. Size: S. Wave: 1.
 - Needs: PHY-1 merged (same function).
 - Decisions: 0472.
@@ -79,7 +81,8 @@ settings, no snap distance can be set from a scene.
 
 **Build.** New optional component `OneWay { direction }` beside a `Collider`: characters and
 dynamic bodies pass through from behind and land on it from the front; a character can drop
-through on request (`CharacterInput`-like flag in a new small component). Tile maps (TWO-1)
+through on request (`OneWayDrop { action, drop, dropping }`; game bodies:
+`set_body_one_way`). Tile maps (TWO-1)
 map their one-way palette flag to it.
 
 **Done when.** 2D and 3D scenario tests: jump up through, stand, drop through, and a
@@ -227,7 +230,9 @@ capped by `NavSettings`.
 
 ## NAV-3 Round worlds see the scene's obstacles
 
-- Status (NAV-3): open
+- Status (NAV-3): done 2026-12-02, PR 163, level usable
+- Proof (NAV-3): `examples/planet-wall.test.json` (`--test planet_wall`: first routes go round a wall that is only a collider; fails on main, corners 1) and `nav` test `walkers_route_round_a_wall...` (closest 0.30 m, all arrive); modes planet-3d, planet-crowd, planet-wall pass short and long; `navigation_budgets` hold; planet and planet-crowd hashes changed, listed in decision 0489; drift unchanged. Cloud Linux, 4 cores.
+- Unchecked (NAV-3): Windows hashes (CI); walls thinner than a cell or lower than `probe` on round worlds.
 - Tier: Opus. Size: S. Wave: 1.
 - Needs: NAV-1.
 - Decisions: 0489.

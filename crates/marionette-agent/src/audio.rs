@@ -154,11 +154,16 @@ pub struct MixBus {
     pub duck_when: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duck_db: Option<f32>,
+    /// Held by the game's pause now (`pause_with_game` on it or a parent while
+    /// `TimeControl` pauses the game). Shown only when true.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub paused: bool,
 }
 
 fn mix(agent: &mut Agent, input: MixInput) -> Result<MixOutput, Errors> {
     with_world(agent, &input.target, |_, sim, _| {
         let world = &mut sim.world;
+        let game_paused = marionette_core::time::paused_now(world);
         let ear = listener_ear(world);
         let mut q = world.query::<(
             bevy_ecs::entity::Entity,
@@ -234,6 +239,7 @@ fn mix(agent: &mut Agent, input: MixInput) -> Result<MixOutput, Errors> {
                     highpass_hz: b.highpass_hz,
                     duck_when: b.duck.as_ref().map(|d| d.when.clone()),
                     duck_db: b.duck.as_ref().map(|d| d.db),
+                    paused: game_paused && mix.held_by_pause(&b.name),
                 })
                 .collect()
         });
