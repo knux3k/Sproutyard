@@ -153,6 +153,9 @@ Single-pass stereo (decision 0285):
   the same right eye as a pass per eye (largest difference 0) for the material ball (draw calls
   13 to 8) and skinned models (8 to 4); the bloom scene falls back to a pass per eye, identical.
 - Unit test `entry_points_pick_their_eye` (`renderer/multiview.rs`) checks the shader conversion.
+- Game shaders in the one pass (decision 0710, lavapipe): `game_shaders_draw_in_one_pass`
+  (game-shader scene, draw calls 11 to 7) and `skinned_game_shaders_draw_in_one_pass` (8 to
+  4), largest difference 0 against a pass per eye.
 
 Camera shots (decision 0286):
 - Tests: `crates/marionette-render/tests/shots.rs` (a read-back from its own pose with no screen

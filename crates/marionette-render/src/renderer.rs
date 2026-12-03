@@ -630,8 +630,9 @@ impl Renderer {
 
     /// Records two eyes (decision 0285). `both` has two-layer array views (layer 0 the first
     /// eye) and `eyes` single-layer views of the same layers. When the device has multiview
-    /// and the frame uses only models, the sky and particles (no bloom, render scale,
-    /// foveation, ray tracing, sprites, screen UI, world panels or game shaders), both eyes
+    /// and the frame uses only models (game shaders included, decision 0710), the sky and
+    /// particles (no bloom, render scale, foveation, ray tracing, sprites, screen UI or world
+    /// panels), both eyes
     /// are drawn by one render pass: every draw is recorded once. Otherwise each eye gets its
     /// own pass, as [`Renderer::render_views`] does. `RenderStats::views` is 1 for one pass.
     pub fn render_stereo(

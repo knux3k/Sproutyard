@@ -180,6 +180,7 @@ impl MeshCalls<'_> {
             Phase::Blended => &self.calls[self.first_blended.min(self.calls.len())..],
         };
         let hdr = matches!(pipes, Pipes::Lit(_, _, variants::HDR));
+        let stereo = matches!(pipes, Pipes::Lit(_, _, variants::STEREO));
         let in_view = casters == Casters::InView;
         if let (Some(ib), false) = (self.instances, calls.is_empty()) {
             let mut current: *const wgpu::RenderPipeline = std::ptr::null();
@@ -214,6 +215,12 @@ impl MeshCalls<'_> {
                 // A depth prepass (decision 0093) keeps opaque game shaders whose vertices do not
                 // move; the others draw their own depth in the lit pass.
                 let pipeline = match (lights.is_some(), call.game, standard) {
+                    // Both eyes in one pass (decision 0710): `stereo::draw` checked every
+                    // game shader of the frame has its stereo pipeline.
+                    (true, Some((g, _)), _) if stereo => match g.stereo() {
+                        Some(p) => p,
+                        None => continue,
+                    },
                     (true, Some((g, _)), _) => &g.lit[hdr as usize],
                     (false, Some((g, _)), Some(plain)) if in_view => {
                         if g.options.blend != marionette_core::shader::ShaderBlend::Opaque
@@ -295,14 +302,18 @@ impl MeshCalls<'_> {
                             None => continue,
                         }
                     }
+                    // A skinned variant that compiled has a stereo form (decision 0710).
+                    (Pipes::Lit(..), Some((g, _))) if g.skinned.is_some() => match g.skinned_stereo() {
+                        Some(p) => p,
+                        None => continue,
+                    },
                     (Pipes::Lit(_, skinned, target), _) => skinned.get(call.look.variant as usize, target),
                     (Pipes::Depth(..), Some((g, _))) if !g.options.casts_shadows() => continue,
                     (Pipes::Depth(..), Some((g, _))) if in_view && g.shadow.is_some() => continue,
                     (Pipes::Depth(.., skinned), _) => skinned,
                 };
-                let game_lit = lights.is_some()
-                    && game.is_some()
-                    && !matches!(pipes, Pipes::Lit(_, _, variants::STEREO));
+                // A game pipeline drew this call (in stereo only through its stereo form).
+                let game_lit = lights.is_some() && game.is_some_and(|(g, _)| !stereo || g.skinned.is_some());
                 if !started {
                     pass.set_bind_group(0, view_group, &[offset]);
                     pass.set_vertex_buffer(1, ib.slice(..));
