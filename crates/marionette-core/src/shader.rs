@@ -68,15 +68,24 @@ impl GameShaders {
 }
 
 /// How many four-number values [`GameShaderFrame`] holds (`game_frame.values` in WGSL).
-pub const MAX_FRAME_VALUES: usize = 16;
+pub const MAX_FRAME_VALUES: usize = 64;
 
 /// Values a game sets once per frame that every game shader reads, in its `vertex` and
 /// `surface` functions alike, as `game_frame.values[i]` (decision 0706): the time of day, a
 /// planet's centre, a lamp the camera carries. Render data: not in scenes or the state hash.
-/// Missing, every value is zero.
-#[derive(Resource, Debug, Clone, Copy, PartialEq, Default)]
+/// Missing, every value is zero. 64 values (1 KiB) leave room for a short list, such as up to
+/// 32 points a shader loops over (decision 0709).
+#[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct GameShaderFrame {
     pub values: [[f32; 4]; MAX_FRAME_VALUES],
+}
+
+impl Default for GameShaderFrame {
+    fn default() -> Self {
+        Self {
+            values: [[0.0; 4]; MAX_FRAME_VALUES],
+        }
+    }
 }
 
 /// How a shader's result is combined with what is behind it.
