@@ -1,0 +1,500 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.04,
+            "g": 0.02,
+            "r": 0.02
+          },
+          "projection": {
+            "Perspective": {
+              "far": 100.0,
+              "fov_y_degrees": 50.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 1.2,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.5,
+            "z": 6.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.3,
+            "g": 0.27,
+            "r": 0.25
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:plane"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 12.0,
+            "y": 1.0,
+            "z": 12.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "ground"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.5,
+            "r": 1.0
+          },
+          "intensity": 2.5,
+          "range": 5.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.2,
+            "y": 1.0,
+            "z": 0.8
+          }
+        }
+      },
+      "id": 3,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "ParticleBursts": {
+          "bursts": [
+            {
+              "count": 150,
+              "offset": {
+                "x": 0.0,
+                "y": 0.4,
+                "z": 0.0
+              },
+              "tick": 40
+            },
+            {
+              "count": 150,
+              "offset": {
+                "x": 0.3,
+                "y": -0.4,
+                "z": 0.0
+              },
+              "tick": 50
+            }
+          ]
+        },
+        "ParticleCurves": {
+          "colors": [
+            {
+              "at": 0.0,
+              "color": {
+                "a": 1.0,
+                "b": 2.5,
+                "g": 3.0,
+                "r": 3.0
+              }
+            },
+            {
+              "at": 0.3,
+              "color": {
+                "a": 1.0,
+                "b": 0.2,
+                "g": 1.2,
+                "r": 2.5
+              }
+            },
+            {
+              "at": 1.0,
+              "color": {
+                "a": 0.0,
+                "b": 0.0,
+                "g": 0.05,
+                "r": 0.6
+              }
+            }
+          ],
+          "sizes": []
+        },
+        "ParticleEmitter": {
+          "blend": "Additive",
+          "end_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "end_size": 0.02,
+          "gravity": 0.0,
+          "image": "builtin:circle",
+          "lifetime": 0.8,
+          "radius": 0.0,
+          "rate": 0.0,
+          "seed": 21,
+          "speed": 3.0,
+          "spread_degrees": 10.0,
+          "start_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "start_size": 0.08
+        },
+        "ParticleMotion": {
+          "drag": 3.0,
+          "gravity_along_emitter": false,
+          "noise": 0.0,
+          "noise_frequency": 0.0
+        },
+        "ParticleShape": {
+          "kind": "Sphere",
+          "size": {
+            "x": 0.05,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "wrap": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -2.4,
+            "y": 1.6,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "burst"
+    },
+    {
+      "components": {
+        "ParticleCurves": {
+          "colors": [],
+          "sizes": [
+            {
+              "at": 0.0,
+              "size": 0.02
+            },
+            {
+              "at": 0.2,
+              "size": 0.09
+            },
+            {
+              "at": 1.0,
+              "size": 0.0
+            }
+          ]
+        },
+        "ParticleEmitter": {
+          "blend": "Additive",
+          "end_color": {
+            "a": 0.0,
+            "b": 1.0,
+            "g": 0.3,
+            "r": 0.1
+          },
+          "end_size": 0.05,
+          "gravity": 0.0,
+          "image": "builtin:circle",
+          "lifetime": 1.0,
+          "radius": 0.0,
+          "rate": 300.0,
+          "seed": 22,
+          "speed": 0.5,
+          "spread_degrees": 5.0,
+          "start_color": {
+            "a": 1.0,
+            "b": 2.0,
+            "g": 0.8,
+            "r": 0.3
+          },
+          "start_size": 0.05
+        },
+        "ParticleShape": {
+          "kind": "Ring",
+          "size": {
+            "x": 0.5,
+            "y": 0.04,
+            "z": 0.0
+          },
+          "wrap": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -0.8,
+            "y": 0.3,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 5,
+      "name": "ring"
+    },
+    {
+      "components": {
+        "ParticleEmitter": {
+          "blend": "Additive",
+          "end_color": {
+            "a": 1.0,
+            "b": 0.05,
+            "g": 0.3,
+            "r": 1.5
+          },
+          "end_size": 0.02,
+          "gravity": 9.8,
+          "image": "builtin:circle",
+          "lifetime": 1.0,
+          "radius": 0.0,
+          "rate": 40.0,
+          "seed": 23,
+          "speed": 4.0,
+          "spread_degrees": 25.0,
+          "start_color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 2.0,
+            "r": 3.0
+          },
+          "start_size": 0.04
+        },
+        "ParticleTrail": {
+          "end_width": 0.2,
+          "seconds": 0.2,
+          "segments": 8
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.6,
+            "y": 0.4,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "sparks"
+    },
+    {
+      "components": {
+        "ParticleEmitter": {
+          "blend": "Alpha",
+          "end_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "end_size": 0.35,
+          "gravity": 0.0,
+          "image": "assets/particle-sheet.png",
+          "lifetime": 1.5,
+          "radius": 0.0,
+          "rate": 6.0,
+          "seed": 24,
+          "speed": 0.5,
+          "spread_degrees": 40.0,
+          "start_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "start_size": 0.35
+        },
+        "ParticleFrames": {
+          "columns": 2,
+          "fps": 4.0,
+          "random_start": true,
+          "rows": 2
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 2.2,
+            "y": 1.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 7,
+      "name": "sheet"
+    },
+    {
+      "components": {
+        "ParticleEmitter": {
+          "blend": "Alpha",
+          "end_color": {
+            "a": 0.0,
+            "b": 0.8,
+            "g": 0.8,
+            "r": 0.8
+          },
+          "end_size": 0.6,
+          "gravity": -0.2,
+          "image": "builtin:soft",
+          "lifetime": 2.0,
+          "radius": 0.0,
+          "rate": 30.0,
+          "seed": 25,
+          "speed": 0.5,
+          "spread_degrees": 15.0,
+          "start_color": {
+            "a": 0.6,
+            "b": 0.8,
+            "g": 0.8,
+            "r": 0.8
+          },
+          "start_size": 0.2
+        },
+        "ParticleLit": {
+          "amount": 1.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.7,
+            "y": 0.2,
+            "z": -0.4
+          }
+        }
+      },
+      "id": 8,
+      "name": "smoke"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 0.8,
+        "g": 0.65,
+        "r": 0.6
+      },
+      "intensity": 0.2
+    },
+    "Bloom": {
+      "intensity": 0.6,
+      "threshold": 1.0
+    },
+    "ToneMapping": {
+      "exposure": 1.0
+    }
+  },
+  "version": 1
+}

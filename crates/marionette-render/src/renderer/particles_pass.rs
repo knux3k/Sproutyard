@@ -17,7 +17,7 @@ pub(super) fn prepare(
         &shared.device,
         &shared.queue,
         list,
-        frame.time_f64,
+        frame,
         frame.exposure.filter(|_| post.bloom.is_none()),
     );
 }

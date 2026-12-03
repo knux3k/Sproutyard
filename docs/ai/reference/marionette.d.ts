@@ -1087,6 +1087,48 @@ type OneWayDrop = {
   dropping: boolean;
 };
 
+/** Particles started all at once at chosen ticks, besides (or instead of) the emitter's `rate`: a splash, a spark, a puff. Each burst uses the emitter's shape, speed and look. A burst ends when its particles die; remove old bursts when convenient (only the newest [`MAX_BURSTS`] are drawn). */
+type ParticleBursts = {
+  bursts: Array<{
+    /** Particles it starts. */
+    count: number;
+    /** Where it starts, from the entity, in the entity's own axes (meters). */
+    offset: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** Simulation tick it starts at: the value of `SimClock.tick` that a system reads while that tick runs, so "now" is the current tick (`engine.tick` in a script that never pauses: game time stops during a pause, the tick counter does not). */
+    tick: number;
+  }>;
+};
+
+/** Colour and size over a particle's life, replacing the emitter's start and end values. An empty list keeps the emitter's own. At most [`MAX_CURVE_KEYS`] keys each; keys are sorted by `at`, and a life before the first or after the last key holds that key. */
+type ParticleCurves = {
+  colors: Array<{
+    /** Share of the life, 0 (birth) to 1 (death). */
+    at: number;
+    /** Linear colour and opacity; above 1 glows with `Bloom`. */
+    color: {
+      a: number;
+      b: number;
+      g: number;
+      r: number;
+    };
+  }>;
+  sizes: Array<{
+    /** Share of the life, 0 (birth) to 1 (death). */
+    at: number;
+    /** Size in meters. */
+    size: number;
+  }>;
+};
+
+/** Draws only a share of the particles (0 to 1). Each particle is kept or skipped by a hash of its number, so changing `share` adds or removes particles without moving the ones already in the air: weather that thickens, an effect a quality setting thins. Skipped particles still cost their slot in the vertex stage, so keep `rate` near the most needed. */
+type ParticleDensity = {
+  share: number;
+};
+
 /** Camera-facing particles (fire, sparks, smoke, dust, magic), computed on the GPU from game time alone (decision 0282): no particle state is stored or simulated, so they cost no tick time, never change the state hash, and the same tick always draws the same picture. Particles leave from the entity within `radius`, along its +Y within `spread_degrees`, and stay attached to it (they move when it moves). At most [`ParticleEmitter::MAX`] are alive. */
 type ParticleEmitter = {
   /** How particles combine with what is behind them. */
@@ -1124,6 +1166,63 @@ type ParticleEmitter = {
   };
   /** Size in meters at birth and at death. */
   start_size: number;
+};
+
+/** The image is a sheet of `columns` by `rows` frames, read left to right and top to bottom. `fps` above 0 plays them at that speed; 0 plays the sheet once over each life. `random_start` starts each particle at a random frame. */
+type ParticleFrames = {
+  columns: number;
+  fps: number;
+  random_start: boolean;
+  rows: number;
+};
+
+/** Lights the particles by the scene's lights: the sun, the ambient or sky light and the point and spot lights, as seen at the emitter (one light value per emitter per frame). `amount` 0 is unlit (the default look), 1 fully lit. For smoke and dust; leave glowing effects unlit. */
+type ParticleLit = {
+  amount: number;
+};
+
+/** How particles move besides their start speed. */
+type ParticleMotion = {
+  /** Slowing per second (0 = none; 2 loses most of the start speed in a second). Gravity then gives a top speed of `gravity / drag`. */
+  drag: number;
+  /** `true`: the emitter's `gravity` pulls along the entity's own -Y instead of the world's -Y, so "down" follows the entity on a round world. */
+  gravity_along_emitter: boolean;
+  /** Size of the slow wander each particle adds, in meters (0 = none). */
+  noise: number;
+  /** Wanders per second, roughly (0.5 is a slow drift, 3 a flutter). */
+  noise_frequency: number;
+};
+
+/** What a particle starts in. Without it particles start in a ball of the emitter's `radius`. Directions stay the emitter's cone (`spread_degrees` around +Y), except on a `Sphere`, where the cone is around the outward normal. */
+type ParticleShape = {
+  /** The kinds of [`ParticleShape`]. */
+  kind: "Ball" | "Sphere" | "Box" | "Ring";
+  /** `Ball` and `Sphere`: `x` is the radius. `Box`: half the size on each axis. `Ring`: `x` is the radius, `y` the thickness across the ring. In the entity's own axes. */
+  size: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** `Box` only: particles are kept in the box by wrapping round its faces, and the field stays still in the world while the box moves (rain or snow round a moving viewer). They fade out near the faces, so none pops. */
+  wrap: boolean;
+};
+
+/** A random size for each particle: its size is multiplied by a number between `min` and `max`, chosen once per particle. */
+type ParticleSizeRange = {
+  max: number;
+  min: number;
+};
+
+/** Particles drawn as streaks along the way they move (rain, sparks): a particle is as long as its size plus the distance it moves in `seconds`. Ignored with a [`ParticleTrail`]. */
+type ParticleStretch = {
+  seconds: number;
+};
+
+/** Each particle draws a ribbon along the path it took over the last `seconds`, in `segments` pieces (1 to [`MAX_TRAIL_SEGMENTS`]). The path is worked out from the same formula, so a trail costs vertices, not state. The ribbon narrows to `end_width` times the particle's size and fades out at its tail. */
+type ParticleTrail = {
+  end_width: number;
+  seconds: number;
+  segments: number;
 };
 
 /** Turns physics on for the scene and picks 3D or 2D. */
@@ -2045,7 +2144,17 @@ interface Components {
   NavSurface: NavSurface;
   OneWay: OneWay;
   OneWayDrop: OneWayDrop;
+  ParticleBursts: ParticleBursts;
+  ParticleCurves: ParticleCurves;
+  ParticleDensity: ParticleDensity;
   ParticleEmitter: ParticleEmitter;
+  ParticleFrames: ParticleFrames;
+  ParticleLit: ParticleLit;
+  ParticleMotion: ParticleMotion;
+  ParticleShape: ParticleShape;
+  ParticleSizeRange: ParticleSizeRange;
+  ParticleStretch: ParticleStretch;
+  ParticleTrail: ParticleTrail;
   PlanetCharacter: PlanetCharacter;
   PlanetState: PlanetState;
   PointLight: PointLight;

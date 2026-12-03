@@ -1,0 +1,359 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/particles-weather.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/particles-weather.scene.json",
+    "resource": "AmbientLight",
+    "value": {
+     "color": {
+      "r": 0.6,
+      "g": 0.65,
+      "b": 0.8,
+      "a": 1.0
+     },
+     "intensity": 0.35
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-weather.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.05,
+       "g": 0.06,
+       "b": 0.09,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 100.0,
+        "fov_y_degrees": 50.0,
+        "near": 0.1
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0,
+       "y": 1.4,
+       "z": 0
+      },
+      "up": {
+       "x": 0,
+       "y": 1,
+       "z": 0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 1.6,
+       "z": 6
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-weather.scene.json",
+    "name": "ground",
+    "components": {
+     "Model": {
+      "asset": "primitive:plane"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.25,
+       "g": 0.27,
+       "b": 0.3,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 12,
+       "y": 1,
+       "z": 12
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-weather.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 0.9,
+       "g": 0.92,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "illuminance": 1.5,
+      "direction": {
+       "x": -0.3,
+       "y": -1,
+       "z": -0.4
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-weather.scene.json",
+    "name": "rain",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": -2.2,
+       "y": 2.0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "ParticleEmitter": {
+      "rate": 1200.0,
+      "lifetime": 3.0,
+      "speed": 0.0,
+      "spread_degrees": 0.0,
+      "radius": 0.0,
+      "gravity": 30.0,
+      "start_size": 0.015,
+      "end_size": 0.015,
+      "start_color": {
+       "r": 0.6,
+       "g": 0.7,
+       "b": 0.9,
+       "a": 0.6
+      },
+      "end_color": {
+       "r": 0.6,
+       "g": 0.7,
+       "b": 0.9,
+       "a": 0.6
+      },
+      "image": "builtin:white",
+      "blend": "Alpha",
+      "seed": 11
+     },
+     "ParticleShape": {
+      "kind": "Box",
+      "size": {
+       "x": 1.4,
+       "y": 2.0,
+       "z": 1.4
+      },
+      "wrap": true
+     },
+     "ParticleMotion": {
+      "drag": 3.0,
+      "noise": 0.0,
+      "noise_frequency": 0.0,
+      "gravity_along_emitter": false
+     },
+     "ParticleStretch": {
+      "seconds": 0.03
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-weather.scene.json",
+    "name": "snow",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.6,
+       "y": 2.0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "ParticleEmitter": {
+      "rate": 600.0,
+      "lifetime": 6.0,
+      "speed": 0.0,
+      "spread_degrees": 0.0,
+      "radius": 0.0,
+      "gravity": 1.2,
+      "start_size": 0.05,
+      "end_size": 0.05,
+      "start_color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 0.9
+      },
+      "end_color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 0.9
+      },
+      "image": "builtin:circle",
+      "blend": "Alpha",
+      "seed": 12
+     },
+     "ParticleShape": {
+      "kind": "Box",
+      "size": {
+       "x": 1.2,
+       "y": 2.0,
+       "z": 1.4
+      },
+      "wrap": true
+     },
+     "ParticleMotion": {
+      "drag": 1.5,
+      "noise": 0.25,
+      "noise_frequency": 0.5,
+      "gravity_along_emitter": false
+     },
+     "ParticleSizeRange": {
+      "min": 0.4,
+      "max": 1.6
+     },
+     "ParticleDensity": {
+      "share": 0.6
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-weather.scene.json",
+    "name": "dust",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 2.6,
+       "y": 1.2,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0.25881904510252074,
+       "w": 0.9659258262890683
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "ParticleEmitter": {
+      "rate": 80.0,
+      "lifetime": 2.5,
+      "speed": 0.6,
+      "spread_degrees": 60.0,
+      "radius": 0.0,
+      "gravity": 0.8,
+      "start_size": 0.12,
+      "end_size": 0.3,
+      "start_color": {
+       "r": 0.8,
+       "g": 0.65,
+       "b": 0.45,
+       "a": 0.7
+      },
+      "end_color": {
+       "r": 0.8,
+       "g": 0.65,
+       "b": 0.45,
+       "a": 0.0
+      },
+      "image": "builtin:soft",
+      "blend": "Alpha",
+      "seed": 13
+     },
+     "ParticleShape": {
+      "kind": "Ring",
+      "size": {
+       "x": 0.3,
+       "y": 0.1,
+       "z": 0
+      },
+      "wrap": false
+     },
+     "ParticleMotion": {
+      "drag": 0.5,
+      "noise": 0.1,
+      "noise_frequency": 0.8,
+      "gravity_along_emitter": true
+     },
+     "ParticleLit": {
+      "amount": 1.0
+     }
+    }
+   }
+  }
+ ]
+}
