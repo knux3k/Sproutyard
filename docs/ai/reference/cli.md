@@ -291,6 +291,9 @@ Options:
       --dark
           Start in the dark theme
 
+      --no-live
+          Show the AI's changes only when its turn ends, not live as it edits
+
       --focus
           Start in focus mode (game view only, one input bar)
 

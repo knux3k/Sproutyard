@@ -51,6 +51,12 @@ window talks to the AI, how a change is shown and undone, and how it stays optio
   undo runs on the scene it was made against. If an undo call is refused part way, the saved
   text is written back whole (`write_replacing`). Keep only marks the card; history stays
   undoable from the list under the header.
+- **Live edits** (owner's choice, on by default; Settings tab or `--no-live` turns them off):
+  while the AI works, the studio reads the scene file about four times a second and reloads
+  the game when it changed and parses, so each step shows as it lands. The AI writes from
+  another process, so polling a small file is the simplest signal; a half-written file is
+  skipped. The card still diffs the text from before the turn, so Keep and Undo cover the
+  whole request. Off, the game reloads once when the turn ends.
 - **The check on each card** is the project's scenario tests (`test_run` on `tests/`), or, with
   no tests, the scene run for 120 ticks (`scene_run`). A failing check turns Keep into Fix it,
   which asks the AI to repair it with the failure text.

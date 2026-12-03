@@ -714,6 +714,23 @@ fn settings_tab(ui: &mut Ui, s: &mut Studio, agent: &str, t: &Tokens) {
         }
     });
     ui.add_space(S3);
+    ui.label(rich("While the AI works", theme::bold(T_LEAD), t.text));
+    ui.add_space(S1);
+    ui.horizontal(|ui| {
+        if pill(ui, "Show changes live", Kind::Toggle(s.live), None, t).clicked() {
+            s.live = true;
+        }
+        if pill(ui, "Show when done", Kind::Toggle(!s.live), None, t).clicked() {
+            s.live = false;
+        }
+    });
+    ui.add_space(S1);
+    ui.label(rich(
+        "Live reloads the game each time the AI saves a step. Either way, Keep and Undo cover the whole request.",
+        theme::body(T_BODY),
+        t.muted,
+    ));
+    ui.add_space(S3);
     ui.label(rich("AI", theme::bold(T_LEAD), t.text));
     ui.add_space(S1);
     ui.label(rich(

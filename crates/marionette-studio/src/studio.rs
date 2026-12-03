@@ -108,6 +108,10 @@ pub struct Working {
     pub started: Instant,
     reply: String,
     before: String,
+    /// Scene text last shown in the game view while live edits are on.
+    shown: String,
+    /// When the scene file was last read for live edits.
+    looked: Instant,
     run: AgentRun,
 }
 
@@ -133,6 +137,9 @@ pub struct Studio {
     pub screen: Screen,
     pub tab: Tab,
     pub dark: bool,
+    /// Reload the game while the AI edits (on by default); off shows the result only when
+    /// the turn ends.
+    pub live: bool,
     pub input: String,
     pub history_open: bool,
     /// Last check run, for the Tests tab.
@@ -147,6 +154,9 @@ pub struct Studio {
 /// only while they are kept here; bounded memory).
 const MAX_ITEMS: usize = 400;
 
+/// How often the scene file is read for live edits while the AI works.
+const LIVE_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
+
 impl Studio {
     pub fn new(editor: Editor, scene_text: &str) -> Self {
         let chips = parse(scene_text).map(|v| chips::suggest(&v)).unwrap_or_default();
@@ -158,6 +168,7 @@ impl Studio {
             screen: Screen::Main,
             tab: Tab::Scene,
             dark: false,
+            live: true,
             input: String::new(),
             history_open: false,
             last_check: None,
@@ -200,7 +211,11 @@ impl Studio {
                     steps: Vec::new(),
                     started: Instant::now(),
                     reply: String::new(),
+                    // Two copies of the starting text: one stays for the card's diff and
+                    // undo, the other moves as live edits are shown.
+                    shown: before.clone(),
                     before,
+                    looked: Instant::now(),
                     run,
                 })
             }
@@ -236,7 +251,27 @@ impl Studio {
         }
         if let Some((ok, text)) = end {
             self.finish(host, ok, text);
+        } else if self.live {
+            self.show_live(host);
         }
+    }
+
+    /// Reloads the game when the AI has changed the scene file since it was last shown.
+    /// Reads the file about four times a second: a scene file is small, and the AI writes
+    /// it from another process, so there is no in-process event to wait on. A half-written
+    /// or broken file is skipped; the next good one is shown.
+    fn show_live(&mut self, host: &mut dyn StudioHost) {
+        let Some(w) = self.working.as_mut() else { return };
+        if w.looked.elapsed() < LIVE_EVERY {
+            return;
+        }
+        w.looked = Instant::now();
+        let Ok(text) = host.scene_text() else { return };
+        if text == w.shown || parse(&text).is_none() {
+            return;
+        }
+        w.shown = text;
+        self.reload(host);
     }
 
     /// Stops the agent; whatever it already changed still gets a card, so it can be undone.
@@ -273,6 +308,10 @@ impl Studio {
             );
         }
         if !changed {
+            // Live edits may have shown a step the AI later took back.
+            if self.live && w.shown != after {
+                self.reload(host);
+            }
             return;
         }
         let (Some(a), Some(b)) = (parse(&w.before), parse(&after)) else {
@@ -305,7 +344,11 @@ impl Studio {
             .into_iter()
             .filter(|c| !same_request(c, &w.request))
             .collect();
-        self.reload(host);
+        // With live edits the game may already show this text; reloading again would
+        // restart a game the person is playing for nothing.
+        if !(self.live && w.shown == after) {
+            self.reload(host);
+        }
     }
 
     /// Marks a card kept (it stays undoable from the history list).
@@ -423,10 +466,14 @@ mod tests {
         next: Vec<AgentEvent>,
         after: Option<String>,
         calls: Vec<String>,
+        /// Keep the scripted agent running after its events (a turn still in progress).
+        open: bool,
+        loads: u32,
     }
 
     impl marionette_editor::Host for Fake {
         fn load(&mut self) -> Result<Sim, Errors> {
+            self.loads += 1;
             Ok(sim())
         }
         fn call(&mut self, op: &str, input: Value) -> Result<Value, Errors> {
@@ -462,7 +509,7 @@ mod tests {
             Check::Passed(14)
         }
         fn start_agent(&mut self, _p: &str, _r: Option<&str>) -> Result<AgentRun, String> {
-            Ok(AgentRun::scripted(std::mem::take(&mut self.next), false))
+            Ok(AgentRun::scripted(std::mem::take(&mut self.next), self.open))
         }
     }
 
@@ -497,6 +544,8 @@ mod tests {
             ],
             after: None,
             calls: Vec::new(),
+            open: false,
+            loads: 0,
         };
         let editor = Editor::new("s.scene.json", sim());
         let mut s = Studio::new(editor, &host.text);
@@ -553,10 +602,83 @@ mod tests {
             next: Vec::new(),
             after: None,
             calls: Vec::new(),
+            open: false,
+            loads: 0,
         });
         let mut s = Studio::new(Editor::new("s", sim()), &hero(1.0));
         s.send(&mut host, "hello");
         assert!(!s.busy());
         assert!(matches!(&s.items[1], Item::Problem { fixable: false, .. }));
+    }
+
+    /// Lets the next poll read the scene file again (no waiting in tests).
+    fn look_now(s: &mut Studio) {
+        if let Some(w) = s.working.as_mut() {
+            w.looked = Instant::now() - LIVE_EVERY;
+        }
+    }
+
+    #[test]
+    fn live_edits_reload_the_game_during_the_turn_and_undo_covers_all() {
+        let mut host = Fake {
+            text: hero(2.4),
+            next: vec![AgentEvent::Step("Entity update #1".into())],
+            after: None,
+            calls: Vec::new(),
+            open: true,
+            loads: 0,
+        };
+        let mut s = Studio::new(Editor::new("s", sim()), &host.text);
+        assert!(s.live, "live edits are the default");
+        s.send(&mut host, "make the hero jump higher");
+        // Nothing changed on disk yet: no reload.
+        look_now(&mut s);
+        s.poll(&mut host);
+        assert_eq!(host.loads, 0);
+        // The first step lands: the game reloads while the agent still runs.
+        host.after = Some(hero(3.0));
+        look_now(&mut s);
+        s.poll(&mut host);
+        assert!(s.busy());
+        assert_eq!(host.loads, 1);
+        // A broken half-written file is skipped.
+        host.after = Some("{\"entities\": [".into());
+        look_now(&mut s);
+        s.poll(&mut host);
+        assert_eq!(host.loads, 1);
+        // The second step lands, then the turn ends on that same text: one reload for the
+        // step and none extra at the end.
+        host.after = Some(hero(3.8));
+        look_now(&mut s);
+        s.poll(&mut host);
+        assert_eq!(host.loads, 2);
+        s.stop(&mut host);
+        assert_eq!(host.loads, 2);
+        let card = s.cards().next().unwrap();
+        assert_eq!(
+            (card.rows[0].before.as_str(), card.rows[0].after.as_str()),
+            ("2.4", "3.8")
+        );
+    }
+
+    #[test]
+    fn with_live_edits_off_the_game_reloads_only_at_the_end() {
+        let mut host = Fake {
+            text: hero(2.4),
+            next: Vec::new(),
+            after: None,
+            calls: Vec::new(),
+            open: true,
+            loads: 0,
+        };
+        let mut s = Studio::new(Editor::new("s", sim()), &host.text);
+        s.live = false;
+        s.send(&mut host, "make the hero jump higher");
+        host.after = Some(hero(3.8));
+        look_now(&mut s);
+        s.poll(&mut host);
+        assert_eq!(host.loads, 0);
+        s.stop(&mut host);
+        assert_eq!(host.loads, 1);
     }
 }

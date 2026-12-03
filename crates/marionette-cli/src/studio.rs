@@ -173,6 +173,9 @@ pub struct StudioArgs {
     /// Start in the dark theme.
     #[arg(long)]
     pub dark: bool,
+    /// Show the AI's changes only when its turn ends, not live as it edits.
+    #[arg(long)]
+    pub no_live: bool,
     /// Start in focus mode (game view only, one input bar).
     #[arg(long)]
     pub focus: bool,
@@ -203,6 +206,7 @@ pub struct StudioRun<'a> {
     pub mute: bool,
     pub frames: Option<u64>,
     pub dark: bool,
+    pub live: bool,
     pub focus: bool,
     pub tab: Option<&'a str>,
     /// Save a picture of the studio to this PNG instead of opening a window.
@@ -236,6 +240,7 @@ pub fn studio(agent: &mut Agent, o: StudioRun) -> Result<Value, Errors> {
     let text = host.scene_text()?;
     let mut s = Studio::new(Editor::new(o.scene, sim), &text);
     s.dark = o.dark;
+    s.live = o.live;
     if o.focus {
         s.screen = Screen::Focus;
     }

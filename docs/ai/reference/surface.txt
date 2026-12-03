@@ -144,6 +144,7 @@ cli studio --demo?: value
 cli studio --focus?: switch
 cli studio --frames?: value
 cli studio --mute?: switch
+cli studio --no-live?: switch
 cli studio --scale?: value
 cli studio --seed?: value
 cli studio --shot?: value
