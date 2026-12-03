@@ -1,0 +1,204 @@
+//! Pipeline warm-up (FRM-2, decision 0412): a scene makes its pipelines during its first
+//! frame and none after; a pipeline made in play is counted; models decoded in the background
+//! upload under a time budget. GPU tests: they skip (pass with a note) when no GPU adapter
+//! exists, unless MARIONETTE_REQUIRE_GPU=1.
+
+use bevy_ecs::entity::Entity;
+use marionette_core::scene::SceneId;
+use marionette_core::spatial::{Material, ParticleEmitter};
+use marionette_core::{Sim, default_registry};
+use marionette_render::{Gpu, Offscreen, extract};
+use std::path::{Path, PathBuf};
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn gpu() -> Option<Gpu> {
+    match Gpu::headless() {
+        Ok(g) => Some(g),
+        Err(e) if std::env::var("MARIONETTE_REQUIRE_GPU").as_deref() != Ok("1") => {
+            eprintln!("skipping GPU test: {e}");
+            None
+        }
+        Err(e) => panic!("GPU required but unavailable: {e}"),
+    }
+}
+
+/// An offscreen renderer as the window loop runs it: models first needed after the first
+/// frame decode in the background (decision 0068).
+fn offscreen(gpu: &Gpu) -> Offscreen {
+    let mut off = Offscreen::new(gpu, 64, 48, 4, repo().join("examples"));
+    off.set_streaming(true);
+    off
+}
+
+fn entity(sim: &mut Sim, id: u64) -> Entity {
+    let mut q = sim.world.query::<(Entity, &SceneId)>();
+    q.iter(&sim.world).find(|(_, s)| s.0 == id).unwrap().0
+}
+
+const CAMERA: &str = r#"{"id": 1, "name": "camera", "components": {
+    "Camera": {"clear_color": {"r": 0, "g": 0, "b": 0, "a": 1},
+      "projection": {"Perspective": {"far": 100.0, "fov_y_degrees": 60.0, "near": 0.1}}},
+    "Transform": {"translation": {"x": 0, "y": 0, "z": 4}, "rotation": {"x": 0, "y": 0, "z": 0, "w": 1}, "scale": {"x": 1, "y": 1, "z": 1}}}}"#;
+
+fn scene(entities: &[&str]) -> Sim {
+    let text = format!(
+        r#"{{"format": "marionette.scene", "version": 1, "resources": {{}}, "entities": [{CAMERA}, {}]}}"#,
+        entities.join(", ")
+    );
+    Sim::from_text(&text, None, default_registry(), 1).unwrap()
+}
+
+const CUBE: &str = r#"{"id": 2, "name": "cube", "components": {"Model": {"asset": "primitive:cube"},
+    "Material": {"base_color": {"r": 1, "g": 1, "b": 1, "a": 1}, "metallic": 0, "roughness": 0.5},
+    "Transform": {"translation": {"x": 0, "y": 0, "z": 0}, "rotation": {"x": 0, "y": 0, "z": 0, "w": 1}, "scale": {"x": 1, "y": 1, "z": 1}}}}"#;
+
+const EMITTER: &str = r#"{"id": 3, "name": "smoke", "components": {
+    "ParticleEmitter": {"rate": 30, "lifetime": 1.0, "speed": 1.0, "spread_degrees": 10.0,
+      "radius": 0.0, "gravity": 0.0, "start_size": 0.3, "end_size": 0.3,
+      "start_color": {"r": 1, "g": 1, "b": 1, "a": 1}, "end_color": {"r": 1, "g": 1, "b": 1, "a": 0},
+      "image": "builtin:circle", "blend": "Alpha", "seed": 7},
+    "Transform": {"translation": {"x": 0, "y": -1, "z": 0}, "rotation": {"x": 0, "y": 0, "z": 0, "w": 1}, "scale": {"x": 1, "y": 1, "z": 1}}}}"#;
+
+#[test]
+fn the_showcase_scene_makes_no_pipeline_after_its_first_frame() {
+    let Some(gpu) = gpu() else { return };
+    let text = std::fs::read_to_string(repo().join("examples/showcase.scene.json")).unwrap();
+    let mut sim = Sim::from_text(&text, None, default_registry(), 1).unwrap();
+    let mut plain = Sim::from_text(&text, None, default_registry(), 1).unwrap();
+    let mut off = offscreen(&gpu);
+    off.render(&gpu, &extract(&sim.world), None).unwrap();
+    let first = off.pipelines_made();
+    assert!(first > 0, "the first frame made the scene's pipelines");
+    for _ in 0..240 {
+        sim.step();
+        off.render(&gpu, &extract(&sim.world), None).unwrap();
+    }
+    assert_eq!(
+        off.late_pipelines(),
+        0,
+        "{} pipelines made after the first frame",
+        off.late_pipelines()
+    );
+    assert_eq!(off.pipelines_made(), first);
+    // Drawing is presentation: the state hash is the same as a run that never drew.
+    plain.run(240);
+    assert_eq!(sim.state_hash(), plain.state_hash());
+}
+
+#[test]
+fn a_material_turning_see_through_in_play_needs_no_new_pipeline() {
+    let Some(gpu) = gpu() else { return };
+    let mut sim = scene(&[CUBE]);
+    let mut off = offscreen(&gpu);
+    off.render(&gpu, &extract(&sim.world), None).unwrap();
+    let cube = entity(&mut sim, 2);
+    // Fades out: the blended variant of the cube's sidedness was made ahead.
+    sim.world.get_mut::<Material>(cube).unwrap().base_color.a = 0.5;
+    sim.step();
+    off.render(&gpu, &extract(&sim.world), None).unwrap();
+    assert_eq!(off.late_pipelines(), 0);
+}
+
+#[test]
+fn a_pipeline_made_in_play_is_counted_and_warm_up_avoids_it() {
+    let Some(gpu) = gpu() else { return };
+    // The emitter's component, taken from a scene that has it.
+    let mut source = scene(&[EMITTER]);
+    let smoke = entity(&mut source, 3);
+    let emitter = source.world.get::<ParticleEmitter>(smoke).unwrap().clone();
+
+    // An emitter that appears in play needs a particle pipeline nobody foresaw: counted.
+    let mut sim = scene(&[CUBE]);
+    let mut off = offscreen(&gpu);
+    off.render(&gpu, &extract(&sim.world), None).unwrap();
+    let cube = entity(&mut sim, 2);
+    sim.world.entity_mut(cube).insert(emitter.clone());
+    sim.step();
+    off.render(&gpu, &extract(&sim.world), None).unwrap();
+    assert_eq!(
+        off.late_pipelines(),
+        1,
+        "the alpha particle pipeline was made in play"
+    );
+
+    // The same frame after `warm_up` (a loading pause) makes nothing late.
+    let mut sim = scene(&[CUBE]);
+    let mut off = offscreen(&gpu);
+    off.render(&gpu, &extract(&sim.world), None).unwrap();
+    let cube = entity(&mut sim, 2);
+    sim.world.entity_mut(cube).insert(emitter);
+    sim.step();
+    let frame = extract(&sim.world);
+    assert!(off.warm_up(&frame).is_empty());
+    off.render(&gpu, &frame, None).unwrap();
+    assert_eq!(off.late_pipelines(), 0);
+}
+
+#[test]
+fn models_decoded_in_the_background_upload_one_per_frame_under_a_zero_budget() {
+    let Some(gpu) = gpu() else { return };
+    let cubes: Vec<String> = (2..5)
+        .map(|id| CUBE.replace(r#""id": 2"#, &format!(r#""id": {id}"#)))
+        .collect();
+    let mut sim = scene(&cubes.iter().map(String::as_str).collect::<Vec<_>>());
+    let mut off = offscreen(&gpu);
+    off.renderer.set_upload_budget(std::time::Duration::ZERO);
+    off.render(&gpu, &extract(&sim.world), None).unwrap();
+    let before = off.cached_assets();
+    // Three models first needed in play: they decode on the loader thread.
+    let models = ["assets/gem.glb", "assets/glass.glb", "assets/fence.glb"];
+    for (id, asset) in (2..5).zip(models) {
+        let e = entity(&mut sim, id);
+        sim.world
+            .get_mut::<marionette_core::spatial::Model>(e)
+            .unwrap()
+            .asset = asset.into();
+    }
+    let frame = extract(&sim.world);
+    let mut seen = before;
+    for _ in 0..2000 {
+        assert!(off.renderer.prepare(&frame).is_empty());
+        let now = off.cached_assets();
+        assert!(now <= seen + 1, "{} models uploaded in one frame", now - seen);
+        seen = now;
+        if seen == before + models.len() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert_eq!(seen, before + models.len(), "every model arrived");
+    assert_eq!(off.renderer.models_loading(), 0);
+}
+
+/// Every pipeline goes through the counting maker, or the late count misses it.
+#[test]
+fn every_render_pipeline_is_made_through_the_counting_maker() {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap().filter_map(Result::ok) {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    walk(&src, &mut files);
+    let outside: Vec<_> = files
+        .iter()
+        .filter(|p| !p.ends_with("pipeline_maker.rs"))
+        .filter(|p| {
+            let text = std::fs::read_to_string(p).unwrap();
+            text.contains(".create_render_pipeline(") || text.contains(".create_compute_pipeline(")
+        })
+        .collect();
+    assert!(
+        outside.is_empty(),
+        "make pipelines with `PipelineMaker::render`: {outside:?}"
+    );
+}

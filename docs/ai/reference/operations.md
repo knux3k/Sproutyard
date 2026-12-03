@@ -1029,6 +1029,7 @@ Output:
 | --- | --- | --- | --- |
 | `entities` | integer | yes |  |
 | `events_held` | integer | yes | Events held in the bounded event log. |
+| `late_pipelines` | integer \| null |  | Pipelines the session's screenshot renderer made after its first frame (decision 0412); each one stopped a frame. Absent until the session drew a screenshot. |
 | `process_heap_bytes` | integer \| null |  | Live Rust heap bytes of the whole process, when the binary counts allocations (the `marionette` CLI and MCP server do); absent otherwise. |
 | `render_ms_last` | number \| null |  |  |
 | `script_heap_bytes` | integer \| null |  | Bytes the session's script heap uses (QuickJS's count); absent without scripts. |

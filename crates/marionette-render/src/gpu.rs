@@ -398,6 +398,21 @@ impl Offscreen {
         self.renderer.cached_assets()
     }
 
+    /// See [`Renderer::warm_up`].
+    pub fn warm_up(&mut self, frame: &FrameData) -> Vec<marionette_core::Diagnostic> {
+        self.renderer.warm_up(frame)
+    }
+
+    /// See [`Renderer::late_pipelines`].
+    pub fn late_pipelines(&self) -> u32 {
+        self.renderer.late_pipelines()
+    }
+
+    /// See [`Renderer::pipelines_made`].
+    pub fn pipelines_made(&self) -> u32 {
+        self.renderer.pipelines_made()
+    }
+
     /// Renders the frame from the camera with stable id `camera` (or the first camera) and
     /// waits for the GPU to finish. Asset problems and a missing camera come back as data.
     pub fn render(

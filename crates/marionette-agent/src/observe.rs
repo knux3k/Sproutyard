@@ -891,6 +891,10 @@ pub struct StatsOutput {
     pub step_ms_last: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub render_ms_last: Option<f64>,
+    /// Pipelines the session's screenshot renderer made after its first frame (decision
+    /// 0412); each one stopped a frame. Absent until the session drew a screenshot.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub late_pipelines: Option<u32>,
     /// Bytes the session's script heap uses (QuickJS's count); absent without scripts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub script_heap_bytes: Option<u64>,
@@ -997,6 +1001,7 @@ fn stats(agent: &mut Agent, input: StatsInput) -> Result<StatsOutput, Errors> {
         step_ms_max: r(st.max_ms),
         step_ms_last: r(st.last_ms),
         render_ms_last: st.last_render_ms,
+        late_pipelines: s.view.as_ref().map(marionette_render::Offscreen::late_pipelines),
         #[cfg(feature = "script")]
         script_heap_bytes: marionette_script::heap_bytes(&s.sim.world),
         #[cfg(not(feature = "script"))]

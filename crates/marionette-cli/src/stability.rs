@@ -255,7 +255,13 @@ pub fn human(v: &Value) -> String {
             r["tick"]["p99_ms"]
         );
         if let Some(f) = r.get("frame").filter(|f| f.is_object()) {
-            line.push_str(&format!(", frame p99 {} ms", f["p99_ms"]));
+            line.push_str(&format!(
+                ", frame p99 {} ms, worst {} ms",
+                f["p99_ms"], f["max_ms"]
+            ));
+        }
+        if let Some(n) = r["late_pipelines"].as_u64().filter(|n| *n > 0) {
+            line.push_str(&format!(", {n} pipelines made after warm-up"));
         }
         if let Some(m) = r.get("memory").filter(|m| m.is_object()) {
             line.push_str(&format!(", memory +{} MiB", m["growth_mib"]));

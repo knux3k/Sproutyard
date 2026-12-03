@@ -48,6 +48,14 @@ impl Warm {
     pub fn use_target(&mut self, target: usize) {
         self.targets |= 1 << target;
     }
+
+    /// Forgets what was made, so the next warm pass asks for every wanted variant again: for
+    /// a new set of pipelines (the ray tracing ones). Asking for a made one costs a check.
+    pub fn remake(&mut self) {
+        self.made = [0; 2];
+        self.particles_made = 0;
+        self.targets_made = 0;
+    }
 }
 
 /// The variants a part of sidedness `double_sided` and own variant `own` can be drawn with.

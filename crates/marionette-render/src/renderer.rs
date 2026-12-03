@@ -74,6 +74,9 @@ pub const MAX_LOCAL_LIGHTS: usize = 16;
 pub const MAX_LOCAL_SHADOW_LAYERS: usize = 24;
 /// Most sun shadow cascades (decision 0090).
 pub const MAX_CASCADES: usize = 4;
+/// Default time a frame spends uploading models decoded in the background (decision 0412):
+/// a fifth of a 90 Hz frame. A model larger than this still uploads, one per frame.
+pub const UPLOAD_BUDGET: std::time::Duration = std::time::Duration::from_millis(2);
 /// Most views one [`Renderer::render_views`] call can draw (two for stereo; more for
 /// split screen or mirrors).
 pub const MAX_VIEWS: usize = 8;
@@ -169,6 +172,8 @@ pub struct Renderer {
     loader: Option<models::ModelLoader>,
     /// Models first needed after the first prepared frame decode in the background.
     streaming: bool,
+    /// Upload time per frame for models decoded in the background (decision 0412).
+    upload_budget: std::time::Duration,
     /// At least one frame was prepared (the first frame always loads everything at once).
     prepared_once: bool,
     /// Textures for `Material` overrides (all defaults).
@@ -379,6 +384,7 @@ impl Renderer {
             live_images: BTreeMap::new(),
             loader: None,
             streaming: false,
+            upload_budget: UPLOAD_BUDGET,
             prepared_once: false,
             plain_material,
             sprite_textures: BTreeMap::new(),
