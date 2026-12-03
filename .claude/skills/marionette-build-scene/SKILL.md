@@ -43,15 +43,15 @@ builds a live world once (10,000 creates take about a second), so batch session 
 | Need | Components |
 | --- | --- |
 | Something visible in 3D | `Transform`, `Model` (`primitive:cube`, `primitive:sphere`, `primitive:plane` or a glTF path), optional `Material` |
-| Glass, leaves, fences | glTF `alphaMode` `BLEND` (see-through) or `MASK` (cut-out), `doubleSided` for both faces; or a `Material` whose `base_color` alpha is below 1 (see-through) |
+| Glass, leaves, fences | glTF `alphaMode` `BLEND` (see-through) or `MASK` (cut-out), `doubleSided` for both faces; or a `Material` with `base_color` alpha below 1 |
 | Fire, sparks, smoke, dust | `ParticleEmitter` (image `builtin:soft`, blend Additive or Alpha); drawn from game time, no state |
 | Something visible in 2D | `Transform`, `Sprite` |
-| A solid object | `Collider`; add `RigidBody` to make it move |
+| A solid object | `Collider`; `RigidBody` makes it move |
 | Hinges, ropes, springs, welds | `Joint` (`other` scene id, 0 = world; limits, motors) |
 | Layers, fast bodies, pushes | `CollisionLayers`, `ContinuousCollision`, `ExternalForce`, `ExternalImpulse` |
 | Overlap and sweep checks | `observe_overlap`, `observe_shape_cast` (decision 0311) |
 | A player | `CharacterController` plus the actions it names |
-| Ride platforms, climb steps | `CharacterOptions` (reports `CharacterGround`) |
+| Ride platforms, steps, jump-through | `CharacterOptions` (reports `CharacterGround`), `OneWay`, `OneWayDrop` |
 | Controls | resource `InputConfig` naming an action map (`*.actions.json`); scripts read actions, never keys; pads, rebinding, prompts: page `controls.md` |
 | Sound | `AudioSource` (heard through an `AudioListener`) |
 | Screen UI | `UiNode` with `UiRect`, `UiText`, `UiImage`, `UiButton`; `UiClip` clips; fonts, scaling, `ui_layout`: page `fonts.md`; options: `settings.md` |

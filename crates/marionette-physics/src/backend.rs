@@ -7,9 +7,12 @@ macro_rules! backend {
         use crate::components::{
             AngularVelocity, BodyKind, CharacterController, CharacterGround, CharacterInput,
             CharacterOptions, CharacterPlaced, CharacterState, Collider as ColliderComp, ColliderShape,
-            CollisionLayers, ContinuousCollision, Joint, RigidBody as BodyComp,
+            CollisionLayers, ContinuousCollision, Joint, OneWay, OneWayDrop, RigidBody as BodyComp,
         };
-        use crate::game::{BodyState, Contact, GAME_BIT, GameBody, Hit, QueryOptions, Target};
+        use crate::game::{
+            BodyState, Contact, GAME_BIT, GameBody, Hit, ONE_WAY_BIT, QueryOptions, Target, one_way_bits,
+            one_way_dir,
+        };
         use crate::planet::PlanetCharacter;
         use bevy_ecs::entity::Entity;
         use bevy_ecs::world::World;
@@ -105,19 +108,12 @@ macro_rules! backend {
         /// keep its velocity at the character for the step; fixed ground does not move.
         fn find_ground(
             pw: &PhysicsWorld,
-            me: RigidBodyHandle,
-            layers: Option<CollisionLayers>,
+            filter: QueryFilter,
             shape: &dyn Shape,
             pose: &Pose,
             up: Vector,
             dt: f32,
         ) -> Option<Ground> {
-            let mut filter = QueryFilter::default()
-                .exclude_rigid_body(me)
-                .exclude_sensors();
-            if let Some(l) = layers {
-                filter = filter.groups(groups(l));
-            }
             let opts = conv::ShapeCastOptions {
                 max_time_of_impact: GROUND_PROBE,
                 target_distance: 0.0,
@@ -148,6 +144,110 @@ macro_rules! backend {
                 cur,
                 next,
             })
+        }
+
+        /// A dynamic body's contact with a one-way collider counts when its normal is within
+        /// this angle (radians) of the collider's front direction (decision 0472): 60 degrees,
+        /// so a box landing on an edge is caught and one hitting a side passes.
+        const ONE_WAY_ARC: f32 = std::f32::consts::FRAC_PI_3;
+
+        /// How far a character's lowest point may be behind a one-way front face and still
+        /// count as in front (metres): float noise, not a feel setting. A character resting
+        /// on a platform floats the controller's offset (1 cm) above it.
+        const ONE_WAY_SLOP: f32 = 0.005;
+
+        /// The furthest any point of `shape` at `pose` reaches along `d`: exact for convex
+        /// shapes, the bounding box's corner for meshes and compounds.
+        fn reach(shape: &dyn Shape, pose: &Pose, d: Vector) -> f32 {
+            match shape.as_support_map() {
+                Some(m) => m.support_point(pose, d).dot(d),
+                None => {
+                    let b = shape.compute_aabb(pose);
+                    (b.mins * d).max(b.maxs * d).element_sum()
+                }
+            }
+        }
+
+        /// A one-way collider's front direction in world space, if it is one-way.
+        fn one_way_front(c: &Collider) -> Option<Vector> {
+            let d = one_way_dir(c.user_data)?;
+            Some(
+                c.position()
+                    .transform_vector(conv::vector(d))
+                    .normalize_or_zero(),
+            )
+        }
+
+        /// Whether a character (`shape` at `pose`) is wholly in front of a one-way collider,
+        /// so it lands on it instead of passing through. Solid colliders always count.
+        fn in_front(c: &Collider, shape: &dyn Shape, pose: &Pose) -> bool {
+            let Some(d) = one_way_front(c) else {
+                return true;
+            };
+            -reach(shape, pose, -d) >= reach(c.shape(), c.position(), d) - ONE_WAY_SLOP
+        }
+
+        /// Rapier's contact hook for one-way colliders (decision 0472). Called only for pairs
+        /// where a collider has `MODIFY_SOLVER_CONTACTS`, which only one-way colliders set.
+        /// Rapier's `update_as_oneway_platform` keeps a pass-through going until the bodies
+        /// separate, in the contact's own user data (saved with the narrow phase).
+        struct OneWayHooks;
+
+        impl PhysicsHooks for OneWayHooks {
+            fn modify_solver_contacts(&self, ctx: &mut ContactModificationContext) {
+                let (Some(c1), Some(c2)) = (
+                    ctx.colliders.get(ctx.collider1),
+                    ctx.colliders.get(ctx.collider2),
+                ) else {
+                    return;
+                };
+                // The manifold's normal is in collider 1's space and points from 1 to 2.
+                let allowed = if let Some(d) = one_way_dir(c1.user_data) {
+                    conv::vector(d).normalize_or_zero()
+                } else if let Some(front) = one_way_front(c2) {
+                    c1.position().inverse_transform_vector(-front)
+                } else {
+                    return;
+                };
+                ctx.update_as_oneway_platform(allowed, ONE_WAY_ARC);
+            }
+        }
+
+        /// What a character's queries see: not itself, not sensors, its layers, and the
+        /// colliders `pass` accepts (one-way colliders, decision 0472).
+        fn char_filter<'a>(
+            me: RigidBodyHandle,
+            layers: Option<CollisionLayers>,
+            pass: &'a dyn Fn(ColliderHandle, &Collider) -> bool,
+        ) -> QueryFilter<'a> {
+            let filter = QueryFilter {
+                predicate: Some(pass),
+                ..QueryFilter::default()
+            }
+            .exclude_rigid_body(me)
+            .exclude_sensors();
+            match layers {
+                Some(l) => filter.groups(groups(l)),
+                None => filter,
+            }
+        }
+
+        /// Whether a collider `filter` lets through is within the ground probe under a
+        /// character (decision 0472).
+        fn one_way_below(
+            pw: &PhysicsWorld,
+            filter: QueryFilter,
+            shape: &dyn Shape,
+            pose: &Pose,
+            up: Vector,
+        ) -> bool {
+            let opts = conv::ShapeCastOptions {
+                max_time_of_impact: GROUND_PROBE,
+                target_distance: 0.0,
+                stop_at_penetration: true,
+                compute_impact_geometry_on_penetration: false,
+            };
+            pw.cast_shape(pose, -up, shape, opts, filter).is_some()
         }
 
         fn err(code: &'static str, id: u64, msg: String, fix: &str) -> Errors {
@@ -447,6 +547,11 @@ macro_rules! backend {
                 if collider.sensor {
                     c = c.active_collision_types(ActiveCollisionTypes::all());
                 }
+                if let Some(o) = world.get::<OneWay>(e) {
+                    c = c
+                        .user_data(id as u128 | one_way_bits([o.direction.x, o.direction.y, o.direction.z]))
+                        .active_hooks(ActiveHooks::MODIFY_SOLVER_CONTACTS);
+                }
                 c = c.collision_groups(groups(
                     world
                         .get::<CollisionLayers>(e)
@@ -702,10 +807,48 @@ macro_rules! backend {
                         let shape = pw.colliders[h.collider].shared_shape().clone();
                         // A character on layers moves through what its layers do not touch.
                         let layers = world.get::<CollisionLayers>(e).copied();
+                        // One-way colliders (decision 0472) are met only from the front, and
+                        // not at all while dropping through one.
+                        let (drop_asked, was_dropping) = match world.get::<OneWayDrop>(e) {
+                            Some(d) => (
+                                d.drop || (!d.action.is_empty() && actions.just_pressed(&d.action)),
+                                d.dropping,
+                            ),
+                            None => (false, false),
+                        };
+                        let mut dropping = was_dropping;
+                        if drop_asked && !dropping && was_grounded {
+                            // A drop starts only from a one-way collider it stands on.
+                            let under = |_: ColliderHandle, c: &Collider| {
+                                c.user_data & ONE_WAY_BIT != 0 && in_front(c, shape.as_ref(), &pose)
+                            };
+                            dropping = one_way_below(
+                                pw,
+                                char_filter(h.body, layers, &under),
+                                shape.as_ref(),
+                                &pose,
+                                controller.up,
+                            );
+                        }
+                        let skip_one_way = dropping;
+                        let pass = |_: ColliderHandle, c: &Collider| {
+                            if skip_one_way {
+                                c.user_data & ONE_WAY_BIT == 0
+                            } else {
+                                in_front(c, shape.as_ref(), &pose)
+                            }
+                        };
                         // What it stands on (decision 0470): looked for only with options, and
                         // only when it stood last step, so other characters cost nothing more.
                         let ground = if opts.is_some() && was_grounded {
-                            find_ground(pw, h.body, layers, shape.as_ref(), &pose, controller.up, dt)
+                            find_ground(
+                                pw,
+                                char_filter(h.body, layers, &pass),
+                                shape.as_ref(),
+                                &pose,
+                                controller.up,
+                                dt,
+                            )
                         } else {
                             None
                         };
@@ -733,12 +876,7 @@ macro_rules! backend {
                         };
                         let mut collisions = Vec::new();
                         let movement = {
-                            let mut filter = QueryFilter::default()
-                                .exclude_rigid_body(h.body)
-                                .exclude_sensors();
-                            if let Some(l) = layers {
-                                filter = filter.groups(groups(l));
-                            }
+                            let filter = char_filter(h.body, layers, &pass);
                             let queries = pw.broad_phase.as_query_pipeline(
                                 pw.narrow_phase.query_dispatcher(),
                                 &pw.bodies,
@@ -765,6 +903,26 @@ macro_rules! backend {
                             conv::ride_turn(&mut pw.bodies[h.body], &g.cur, &g.next, controller.up);
                         }
                         pw.bodies[h.body].set_next_kinematic_translation(target);
+                        // A drop lasts until nothing one-way is under the character any more,
+                        // or it stands on something else.
+                        if dropping {
+                            let after = Pose::from_parts(target, pose.rotation);
+                            let any = |_: ColliderHandle, c: &Collider| c.user_data & ONE_WAY_BIT != 0;
+                            dropping = !movement.grounded
+                                && one_way_below(
+                                    pw,
+                                    char_filter(h.body, layers, &any),
+                                    shape.as_ref(),
+                                    &after,
+                                    controller.up,
+                                );
+                        }
+                        if (drop_asked || dropping != was_dropping)
+                            && let Some(mut d) = world.get_mut::<OneWayDrop>(e)
+                        {
+                            d.drop = false;
+                            d.dropping = dropping;
+                        }
                         if opts.is_some() {
                             // The ground's velocity at the character, turning included.
                             let gv = match &ground {
@@ -800,12 +958,7 @@ macro_rules! backend {
                             }
                         }
                         {
-                            let mut filter = QueryFilter::default()
-                                .exclude_rigid_body(h.body)
-                                .exclude_sensors();
-                            if let Some(l) = layers {
-                                filter = filter.groups(groups(l));
-                            }
+                            let filter = char_filter(h.body, layers, &pass);
                             let mut queries = pw.broad_phase.as_query_pipeline_mut(
                                 pw.narrow_phase.query_dispatcher(),
                                 &mut pw.bodies,
@@ -879,7 +1032,7 @@ macro_rules! backend {
             let (fs, _fr) = std::sync::mpsc::channel();
             let (ts, _tr) = std::sync::mpsc::channel();
             let collector = ChannelEventCollector::new(cs, fs, ts);
-            pw.step_with_events(&(), &collector);
+            pw.step_with_events(&OneWayHooks, &collector);
             state.extra.contacts.clear();
             while let Ok(ev) = cr.try_recv() {
                 let a = pw
@@ -1150,6 +1303,28 @@ macro_rules! backend {
                 body.set_next_kinematic_position(pose);
             } else {
                 body.set_position(pose, true);
+            }
+            true
+        }
+
+        /// Makes a game body's collider one-way facing `d` (its own space), or solid again.
+        pub fn set_game_one_way(state: &mut State, key: u64, d: Option<[f32; 3]>) -> bool {
+            let Some(h) = state.extra.game.get(&key) else {
+                return false;
+            };
+            let Some(c) = state.world.colliders.get_mut(h.collider) else {
+                return false;
+            };
+            let owner = c.user_data & !(u128::MAX << 65);
+            match d {
+                Some(d) => {
+                    c.user_data = owner | one_way_bits(d);
+                    c.set_active_hooks(ActiveHooks::MODIFY_SOLVER_CONTACTS);
+                }
+                None => {
+                    c.user_data = owner;
+                    c.set_active_hooks(ActiveHooks::empty());
+                }
             }
             true
         }

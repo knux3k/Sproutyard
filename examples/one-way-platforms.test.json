@@ -1,0 +1,84 @@
+{
+  "scene": "examples/one-way-platforms.scene.json",
+  "seed": 1,
+  "ticks": 660,
+  "assertions": [
+    {
+      "event": {
+        "kind": "checked",
+        "at_least": 6
+      }
+    },
+    {
+      "event": {
+        "kind": "misplaced",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "field": {
+        "entity": 6,
+        "path": "OneWayDrop.dropping",
+        "op": "eq",
+        "value": false
+      }
+    },
+    {
+      "field": {
+        "entity": 8,
+        "path": "Transform.translation.y",
+        "op": "gt",
+        "value": 3.3
+      }
+    },
+    {
+      "field": {
+        "entity": 9,
+        "path": "Transform.translation.y",
+        "op": "gt",
+        "value": 3.3
+      }
+    },
+    {
+      "field": {
+        "entity": 10,
+        "path": "Transform.translation.y",
+        "op": "gt",
+        "value": 3.3
+      }
+    },
+    {
+      "field": {
+        "entity": 11,
+        "path": "Transform.translation.y",
+        "op": "gt",
+        "value": 3.3
+      }
+    },
+    {
+      "field": {
+        "entity": 12,
+        "path": "Transform.translation.y",
+        "op": "gt",
+        "value": 3.3
+      }
+    },
+    {
+      "field": {
+        "entity": 13,
+        "path": "Transform.translation.y",
+        "op": "gt",
+        "value": 3.3
+      }
+    },
+    {
+      "state_hash": "09b568246f47364e21b0463c673392440764876e39e20a911db7796339be5e19"
+    }
+  ]
+}

@@ -321,6 +321,12 @@ component NavSurface.radius: number
 component NavSurface.resolution: integer
 component NavSurface.sea_level: number
 component NavSurface: fields
+component OneWay.direction: object {x, y, z}
+component OneWay: fields
+component OneWayDrop.action: string
+component OneWayDrop.drop: boolean
+component OneWayDrop.dropping: boolean
+component OneWayDrop: fields
 component ParticleEmitter.blend: "Additive" | "Alpha"
 component ParticleEmitter.end_color: object {a, b, g, r}
 component ParticleEmitter.end_size: number

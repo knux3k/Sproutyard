@@ -532,6 +532,28 @@ Rust type: `marionette_nav::NavSurface`.
 | `resolution` | integer | yes | Cells per cube-face edge (6 × resolution² cells; 128 gives cells of about radius / 80 metres). 4 to 1024. |
 | `sea_level` | number | yes | Ground below this distance from the centre is water and not walkable (0 = none). |
 
+### `OneWay`
+
+Makes the entity's collider one-way (decision 0472; Unity's `PlatformEffector2D`, a jump-through platform): characters and dynamic bodies pass through it from behind and land on it from the front. `direction` points out of the front, in the entity's own space (it turns with the entity; 2D uses x and y), usually up: x 0, y 1, z 0. A character meets the platform only while all of it is in front of the platform's front face; a dynamic body only through contacts whose normal is within 60 degrees of `direction`. Read when the body is built, like `CollisionLayers`. Queries and rays still hit it.
+
+Rust type: `marionette_physics::components::OneWay`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `direction` | object {x, y, z} | yes |  |
+
+### `OneWayDrop`
+
+Lets a character drop through the one-way platform it stands on (decision 0472). Ask with `drop` (a script, like `CharacterInput.jump`) or by pressing `action` (empty: no action). Physics starts the drop if the character stands on a one-way collider and sets `drop` back to false either way. While `dropping` (written by physics) the character meets no one-way collider; it ends once nothing one-way is within 0.1 m under it, or it stands on something else.
+
+Rust type: `marionette_physics::components::OneWayDrop`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes |  |
+| `drop` | boolean | yes |  |
+| `dropping` | boolean | yes |  |
+
 ### `ParticleEmitter`
 
 Camera-facing particles (fire, sparks, smoke, dust, magic), computed on the GPU from game time alone (decision 0282): no particle state is stored or simulated, so they cost no tick time, never change the state hash, and the same tick always draws the same picture. Particles leave from the entity within `radius`, along its +Y within `spread_degrees`, and stay attached to it (they move when it moves). At most [`ParticleEmitter::MAX`] are alive.

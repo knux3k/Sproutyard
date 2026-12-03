@@ -19,8 +19,8 @@ use bevy_ecs::prelude::*;
 use components::*;
 pub use game::{
     BodyState, Contact, GameBody, Hit, QueryOptions, Target, add_body, body_contacts, body_keys, body_state,
-    overlap, push_body, raycast_all, raycast_first, remove_body, set_body_gravity_scale, set_body_pose,
-    set_body_velocity, shape_cast,
+    overlap, push_body, raycast_all, raycast_first, remove_body, set_body_gravity_scale, set_body_one_way,
+    set_body_pose, set_body_velocity, shape_cast,
 };
 use marionette_core::actions::ActionState;
 use marionette_core::active::Off;
@@ -163,6 +163,8 @@ impl Module for PhysicsModule {
         r.register_component::<CharacterPlaced>();
         r.register_component::<CollisionLayers>();
         r.register_component::<ContinuousCollision>();
+        r.register_component::<OneWay>();
+        r.register_component::<OneWayDrop>();
         r.register_component::<ExternalForce>();
         r.register_component::<ExternalImpulse>();
         r.register_component::<Joint>();
