@@ -153,6 +153,16 @@ declare const engine: {
    *  lighting). Later reads in the same tick see it. Throws `script.unknown_resource` or
    *  `script.bad_value`. */
   setResource<K extends keyof Resources>(name: K, value: Resources[K]): void;
+  /** Plays a sound once (Unity `PlayClipAtPoint`): a file, `builtin:` name or `bank:` name.
+   *  `at` places it in the world; `follow` makes it follow an entity (use one or none: with
+   *  neither it is heard at the listener, unspatialized). An entity's `SoundSpatial`,
+   *  `SoundPitch`, `SoundBus` and `SoundVariants` apply when `follow` names it. `volume` is
+   *  linear gain, `pitch` a playback rate (0 to 8). The player may drop it when too many voices
+   *  play (`audio_render` counts them). Throws `script.bad_value` or `script.no_entity`. */
+  playSound(sound: string, options?: { at?: Vec3; follow?: Entity | number; volume?: number; pitch?: number; bus?: string }): void;
+  /** Stops the sounds playing from an entity (its `AudioSource` or `playSound` with `follow`),
+   *  fading out over `fade` seconds (default 0: a short ramp so it does not click). */
+  stopSound(entity: Entity | number, fade?: number): void;
   /** Every solid entity overlapping the shape at `at`, in id order. Sees the physics world as
    *  the last step left it. Throws `script.no_physics` without physics. */
   overlap(shape: QueryShape, at: Vec3, options?: QueryOptions): Entity[];
@@ -1287,6 +1297,20 @@ type ScriptTimers = {
   data: string;
 };
 
+/** Makes this entity's `UiButton` ask for `key` = `value` when its action is pressed. */
+type SettingButton = {
+  key: string;
+  value: string;
+};
+
+/** A game asks the host to change one setting for the local player (decision 0611). The host applies it, writes the player's file and answers with [`ANSWER_ACTION`]; the input stage then empties `key`. Headless runs without a host never answer. */
+type SettingsRequest = {
+  /** The key (`quality`, `volume.music`, `game.fov`); empty means no request. */
+  key: string;
+  /** The new value as text: `low`, `0.5`, `true`. */
+  value: string;
+};
+
 /** Draws the entity's `Model` with a game shader. `Material` (if present) still sets the base color, metallic and roughness the shader starts from. */
 type ShaderMaterial = {
   /** Up to 16 numbers, read in the shader as `game.params[i / 4][i % 4]`; missing ones are zero. */
@@ -1338,6 +1362,23 @@ type SoundBus = {
   bus: string;
 };
 
+/** Sounds an entity makes when something happens, so most sounds need no script. Uses the entity's `SoundSpatial`, `SoundPitch`, `SoundBus` and `SoundVariants` when it has them. */
+type SoundCues = {
+  cues: Array<{
+    /** A file, `builtin:` or `bank:` name. */
+    sound: string;
+    /** Linear gain. */
+    volume: number;
+    /** What a [`SoundCue`] waits for. */
+    when: "OnDestroy" | {
+      OnEvent: {
+        anywhere: boolean;
+        kind: string;
+      };
+    };
+  }>;
+};
+
 /** Playback rate of the `AudioSource` on the same entity (1 = as recorded, 2 = an octave up), multiplied with any Doppler shift. Changed every tick, a looping sound follows it. */
 type SoundPitch = {
   rate: number;
@@ -1355,6 +1396,16 @@ type SoundSpatial = {
   rear_muffle: number;
   /** How gain falls with distance (between `min_distance` and `max_distance`). */
   rolloff: "Inverse" | "Linear" | "Constant";
+};
+
+/** Picks a sound and shifts pitch and volume each time a sound starts on this entity: from its `AudioSource` trigger, a [`SoundCues`] cue or an `engine.playSound` that follows it. The simulation's RNG draws (index, then pitch, then volume), so the same seed picks the same variants. */
+type SoundVariants = {
+  /** Playback rate drawn between these two (1 = as recorded). */
+  pitch_range: Array<number>;
+  /** Sounds to pick from (empty: keep the sound the trigger names). */
+  sounds: Array<string>;
+  /** Linear gain multiplier drawn between these two. */
+  volume_range: Array<number>;
 };
 
 /** The next scene id for entities spawned while the game runs (by scripts or by Rust code). Added the first time something spawns or destroys an entity; ids are never reused, so an id kept in game state can never point at a newer entity. */
@@ -1563,6 +1614,15 @@ type UiRect = {
     b: number;
     g: number;
     r: number;
+  };
+};
+
+/** Turns a screen node by `degrees` (positive is clockwise on screen) about `pivot`, a point given as a fraction of the node's size: (0.5, 0.5) is its centre, (0, 0) its top-left corner (decision 0523). Drawing and clicks both turn; the node's [`UiClip`] turns with it, since the clip is applied in the node's own unturned frame. Layout (anchor, offset, size) is unchanged, so neighbours do not move. */
+type UiRotate = {
+  degrees: number;
+  pivot: {
+    x: number;
+    y: number;
   };
 };
 
@@ -1816,10 +1876,13 @@ interface Components {
   ScriptInit: ScriptInit;
   ScriptState: ScriptState;
   ScriptTimers: ScriptTimers;
+  SettingButton: SettingButton;
   ShaderMaterial: ShaderMaterial;
   SoundBus: SoundBus;
+  SoundCues: SoundCues;
   SoundPitch: SoundPitch;
   SoundSpatial: SoundSpatial;
+  SoundVariants: SoundVariants;
   SphereFluid: SphereFluid;
   SpotLight: SpotLight;
   Sprite: Sprite;
@@ -1833,6 +1896,7 @@ interface Components {
   UiNode: UiNode;
   UiOnCanvas: UiOnCanvas;
   UiRect: UiRect;
+  UiRotate: UiRotate;
   UiText: UiText;
   UiTextStyle: UiTextStyle;
   Velocity: Velocity;
@@ -1869,6 +1933,7 @@ interface Resources {
   SceneChange: SceneChange;
   ScreenUiCutoff: ScreenUiCutoff;
   ScreenUiScale: ScreenUiScale;
+  SettingsRequest: SettingsRequest;
   ShadowCascades: ShadowCascades;
   Shadows: Shadows;
   SkyLight: SkyLight;

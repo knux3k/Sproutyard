@@ -89,6 +89,10 @@ enum Command {
         /// device events of --input through it, so a script can rebind.
         #[arg(long)]
         bindings: Option<String>,
+        /// The player's settings file (`marionette.settings`, decision 0611): window, quality,
+        /// volumes and UI scale come from it, and it is written when the game asks for a change.
+        #[arg(long)]
+        settings: Option<String>,
         #[command(flatten)]
         window: render::WindowFlags,
     },
@@ -142,6 +146,9 @@ enum Command {
         /// MSAA sample count (1 or 4).
         #[arg(long, default_value_t = 4)]
         msaa: u32,
+        /// A player's own UI scale (decision 0522), 0.75 to 2.
+        #[arg(long)]
+        ui_scale: Option<f32>,
     },
     /// Measure frame time offscreen: each frame runs one tick, renders and waits for the GPU.
     Bench {
@@ -524,7 +531,7 @@ pub fn main_with(engine: Engine) -> ExitCode {
 /// command, such as one that writes a scene for a save and then runs it in a window.
 pub fn main_with_args(engine: Engine, args: Vec<std::ffi::OsString>) -> ExitCode {
     // Parsing may print help and exit; nothing is held yet at that point.
-    let cli = Cli::parse_from(args);
+    let cli = parse_args(args);
     // Tie child processes to this process and remove what crashed engine processes left
     // behind; this process's own run folder is removed on the way out (decision 0032). A
     // panic or kill skips `shutdown`; the next start's sweep covers that.
@@ -535,8 +542,38 @@ pub fn main_with_args(engine: Engine, args: Vec<std::ffi::OsString>) -> ExitCode
     code
 }
 
+/// Parse the command line on a thread with a big stack (decision 0705). In debug builds clap's
+/// derived `augment_subcommands` has a stack frame near 900 KB, and Windows gives the main
+/// thread 1 MB, so each new flag moved the process closer to a stack overflow. In C terms:
+/// the parser's locals live in one huge frame, so it runs on its own `pthread_attr_setstacksize`
+/// thread; `Cli` is owned plain data and moves back by value through the join handle.
+fn parse_args(args: Vec<std::ffi::OsString>) -> Cli {
+    const PARSE_STACK: usize = 16 << 20;
+    // Only address space is reserved; pages are touched as used and freed at join.
+    let spawned = std::thread::Builder::new()
+        .name("cli-parse".into())
+        .stack_size(PARSE_STACK)
+        .spawn(move || Cli::parse_from(args));
+    match spawned {
+        Ok(handle) => match handle.join() {
+            Ok(cli) => cli,
+            // A parser panic already printed its message; end like a usage error.
+            Err(_) => std::process::exit(2),
+        },
+        // No thread: tell the user, since the main stack may be too small for the parser.
+        Err(e) => {
+            eprintln!("error: cannot start the argument parser thread: {e}");
+            std::process::exit(2)
+        }
+    }
+}
+
 fn run(cli: Cli, engine: Engine) -> ExitCode {
     let mut agent = Agent::with_engine(&cli.project, cli.read_only, engine.clone());
+    // The agent benchmark counts an agent's calls through this file (decision 0655).
+    if let Some(log) = marionette_agent::bench::CallLog::from_env() {
+        agent.record_calls(log);
+    }
     let result = match cli.command {
         Command::Mcp { tools, lean } => {
             let options = marionette_agent::mcp::McpOptions { tools, lean };
@@ -603,12 +640,14 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             input,
             record,
             bindings,
+            settings,
             ..
         } => agent
             .call(
                 "scene_run",
                 json!({ "scene": scene, "seed": seed, "ticks": ticks.unwrap_or(1000),
-                        "input": input, "record": record, "bindings": bindings }),
+                        "input": input, "record": record, "bindings": bindings,
+                        "settings": settings }),
             )
             .map(|v| merge("run", v)),
         Command::Run {
@@ -623,6 +662,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             mute,
             saves,
             bindings,
+            settings,
             window,
         } => render::windowed(render::WindowedRun {
             engine: &engine,
@@ -638,6 +678,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             saves: saves.as_deref(),
             crash: None,
             bindings: bindings.as_deref(),
+            settings: settings.as_deref(),
             window,
         }),
         #[cfg(feature = "editor")]
@@ -704,11 +745,12 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             size,
             out,
             msaa,
+            ui_scale,
         } => agent
             .call(
                 "observe_screenshot",
                 json!({ "scene": scene, "ticks": ticks, "seed": seed, "camera": camera,
-                        "size": size, "out": out, "msaa": msaa }),
+                        "size": size, "out": out, "msaa": msaa, "ui_scale": ui_scale }),
             )
             .map(|v| merge("screenshot", v)),
         Command::Bench {

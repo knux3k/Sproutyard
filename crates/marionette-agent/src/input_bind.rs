@@ -287,14 +287,16 @@ fn reset(agent: &mut Agent, input: ResetInput) -> Result<RebindOutput, Errors> {
     checked(host.last.as_ref(), "", &input.bindings)
 }
 
-/// `scene_run` with a bindings file: each tick the host looks at the game's rebind request,
-/// then the tick's device events pass through its capture, then the tick runs. Action
-/// events are queued at once, as without bindings. Returns the host for its report.
+/// `scene_run` with a bindings file or a settings file: each tick the hosts look at the game's
+/// rebind and settings requests, then the tick's device events pass through the rebind
+/// capture, then the tick runs. Action events are queued at once, as without hosts. Without a
+/// bindings file rebinds last for this run only. Returns the bindings host for its report.
 pub(crate) fn run_with_bindings(
     agent: &Agent,
     sim: &mut Sim,
     input: &crate::project::RunInput,
-    file: &Path,
+    file: Option<&Path>,
+    mut settings: Option<&mut marionette_settings::HostSettings>,
 ) -> Result<HostBindings, Errors> {
     let mut all = Vec::new();
     if let Some(f) = &input.input {
@@ -310,11 +312,17 @@ pub(crate) fn run_with_bindings(
     for e in devices {
         by_tick.entry(e.tick).or_default().push(e);
     }
-    let mut host = HostBindings::new(Some(file.to_path_buf()));
+    let mut host = HostBindings::new(file.map(Path::to_path_buf));
     host.attach(&mut sim.world);
+    if let Some(s) = settings.as_deref() {
+        s.attach(&mut sim.world);
+    }
     for _ in 0..input.ticks {
         let tick = sim.tick();
         let mut queued = host.poll(&mut sim.world, tick);
+        if let Some(s) = settings.as_deref_mut() {
+            queued.extend(s.poll(&mut sim.world, tick));
+        }
         for e in by_tick.remove(&tick).unwrap_or_default() {
             if let Some(name) = &e.input {
                 queued.extend(host.device(&mut sim.world, tick, name, e.value));

@@ -702,6 +702,17 @@ Rust type: `marionette_script::ScriptTimers`.
 | --- | --- | --- | --- |
 | `data` | string | yes |  |
 
+### `SettingButton`
+
+Makes this entity's `UiButton` ask for `key` = `value` when its action is pressed.
+
+Rust type: `marionette_settings::SettingButton`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `key` | string | yes |  |
+| `value` | string | yes |  |
+
 ### `ShaderMaterial`
 
 Draws the entity's `Model` with a game shader. `Material` (if present) still sets the base color, metallic and roughness the shader starts from.
@@ -723,6 +734,16 @@ Rust type: `marionette_audio::mixer::SoundBus`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `bus` | string | yes |  |
+
+### `SoundCues`
+
+Sounds an entity makes when something happens, so most sounds need no script. Uses the entity's `SoundSpatial`, `SoundPitch`, `SoundBus` and `SoundVariants` when it has them.
+
+Rust type: `marionette_audio::oneshot::SoundCues`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cues` | array of object {sound, volume, when} | yes |  |
 
 ### `SoundPitch`
 
@@ -747,6 +768,18 @@ Rust type: `marionette_audio::SoundSpatial`.
 | `min_distance` | number | yes | Full gain inside this distance (meters); also where panning reaches full width. |
 | `rear_muffle` | number | yes | 0..1: low-pass when the sound is behind the listener (1 = down to 4 kHz straight behind). Stereo panning alone cannot tell front from back; this can. |
 | `rolloff` | "Inverse" \| "Linear" \| "Constant" | yes | How gain falls with distance (between `min_distance` and `max_distance`). |
+
+### `SoundVariants`
+
+Picks a sound and shifts pitch and volume each time a sound starts on this entity: from its `AudioSource` trigger, a [`SoundCues`] cue or an `engine.playSound` that follows it. The simulation's RNG draws (index, then pitch, then volume), so the same seed picks the same variants.
+
+Rust type: `marionette_audio::oneshot::SoundVariants`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `pitch_range` | array of number | yes | Playback rate drawn between these two (1 = as recorded). |
+| `sounds` | array of string | yes | Sounds to pick from (empty: keep the sound the trigger names). |
+| `volume_range` | array of number | yes | Linear gain multiplier drawn between these two. |
 
 ### `SphereFluid`
 
@@ -904,6 +937,17 @@ Rust type: `marionette_core::ui::UiRect`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+
+### `UiRotate`
+
+Turns a screen node by `degrees` (positive is clockwise on screen) about `pivot`, a point given as a fraction of the node's size: (0.5, 0.5) is its centre, (0, 0) its top-left corner (decision 0523). Drawing and clicks both turn; the node's [`UiClip`] turns with it, since the clip is applied in the node's own unturned frame. Layout (anchor, offset, size) is unchanged, so neighbours do not move.
+
+Rust type: `marionette_core::ui::UiRotate`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `degrees` | number | yes |  |
+| `pivot` | object {x, y} | yes |  |
 
 ### `UiText`
 
@@ -1285,6 +1329,17 @@ Rust type: `marionette_core::ui::ScreenUiScale`.
 | `match_height` | number | yes | Used by `MatchWidthOrHeight`: 0 follows the width, 1 the height, in between blends. |
 | `mode` | "MatchWidthOrHeight" \| "Expand" \| "Shrink" | yes | How [`ScreenUiScale`] turns the window size into a scale factor (Unity's CanvasScaler "Scale With Screen Size" match modes). |
 | `reference` | object {x, y} | yes | The screen size, in pixels, the layout was made for. |
+
+### `SettingsRequest`
+
+A game asks the host to change one setting for the local player (decision 0611). The host applies it, writes the player's file and answers with [`ANSWER_ACTION`]; the input stage then empties `key`. Headless runs without a host never answer.
+
+Rust type: `marionette_settings::SettingsRequest`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `key` | string | yes | The key (`quality`, `volume.music`, `game.fov`); empty means no request. |
+| `value` | string | yes | The new value as text: `low`, `0.5`, `true`. |
 
 ### `ShadowCascades`
 

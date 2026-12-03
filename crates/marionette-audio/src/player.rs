@@ -25,9 +25,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Most voices followed at once (bounded, MEMORY-AND-CRASHES.md). Past it, new one-shots
-/// still play but keep the gain and pan they started with.
+/// Most voices at once by default (bounded, MEMORY-AND-CRASHES.md). A new one-shot past it
+/// takes the place of the oldest, quietest one-shot, or is dropped if it is quieter still
+/// (decision 0498). Looping sounds are never stolen.
 pub const MAX_VOICES: usize = 48;
+/// Most voices of one sound at once by default.
+pub const MAX_PER_SOUND: usize = 12;
+/// Sounds that get their own steal counts in [`VoiceStats`] (bounded).
+const MAX_COUNTED_SOUNDS: usize = 32;
 /// Most `Music` entities playing at once (kira has 8 clocks).
 const MAX_MUSIC: usize = 4;
 /// Parameter changes glide over this long, so per-frame updates do not crackle.
@@ -42,12 +47,15 @@ fn glide() -> Tween {
     }
 }
 
-/// Stops a sound once its track's gain has glided to zero: an instant stop after the glide,
-/// so kira never fades in decibels (see `fx.rs`) and nothing clicks.
-fn stop_after_fade(fx: &FxHandle, handle: &mut StaticSoundHandle) {
+/// Stops a sound once its track's gain has glided to zero over `seconds` (at least the usual
+/// short glide): an instant stop after the fade, so kira never fades in decibels (see
+/// `fx.rs`) and nothing clicks.
+fn stop_after_fade(fx: &FxHandle, handle: &mut StaticSoundHandle, seconds: f32) {
+    let fade = Duration::from_secs_f32(seconds.clamp(0.0, 60.0)).max(GLIDE);
+    fx.set_glide(fade.as_secs_f32());
     fx.set_gain(0.0);
     handle.stop(Tween {
-        start_time: StartTime::Delayed(GLIDE + Duration::from_millis(5)),
+        start_time: StartTime::Delayed(fade + Duration::from_millis(5)),
         duration: Duration::ZERO,
         ..Default::default()
     });
@@ -77,8 +85,25 @@ pub(crate) fn bank_data(sound: &crate::BankSound) -> StaticSoundData {
     }
 }
 
+/// How a voice follows the world after it starts.
+#[derive(Clone, Copy)]
+enum Follow {
+    /// It stays as it started (a point sound).
+    Fixed,
+    /// It follows its entity's `AudioSource` (gain, pan, filter, pitch each frame).
+    Source,
+    /// It follows an entity that `playSound` named: `volume` and `pitch` as requested.
+    Request { volume: f32, pitch: f32 },
+}
+
 struct Voice {
-    id: u64,
+    /// Scene id of the entity it belongs to, if any.
+    id: Option<u64>,
+    follow: Follow,
+    /// Gain as last heard (to find the quietest voice).
+    gain: f32,
+    /// Start order (the oldest has the lowest).
+    born: u64,
     sound: String,
     looping: bool,
     handle: StaticSoundHandle,
@@ -125,6 +150,57 @@ pub struct Player<B: Backend = DefaultBackend> {
     reload_generation: Option<u64>,
     /// Buses, once the world has an `AudioMix` (decision 0496).
     mixer: Mixer,
+    limits: VoiceLimits,
+    stats: VoiceStats,
+    /// Steal and drop counts per sound (the first [`MAX_COUNTED_SOUNDS`] sounds).
+    per_sound: BTreeMap<String, (u64, u64)>,
+    born: u64,
+    /// The player's `master` volume on the main track while there are no buses (a scene
+    /// without `AudioMix`; decision 0611). With buses the master bus carries it instead.
+    main_volume: f32,
+}
+
+/// How many voices may sound at once (decision 0498).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VoiceLimits {
+    /// Most voices of one sound.
+    pub per_sound: usize,
+    /// Most voices in all.
+    pub total: usize,
+}
+
+impl Default for VoiceLimits {
+    fn default() -> Self {
+        Self {
+            per_sound: MAX_PER_SOUND,
+            total: MAX_VOICES,
+        }
+    }
+}
+
+/// What the player did about the voice limits since it started.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+pub struct VoiceStats {
+    /// Voices sounding now.
+    pub playing: usize,
+    /// The most voices sounding at once since the player started.
+    pub peak: usize,
+    /// Sounds started.
+    pub started: u64,
+    /// Voices stopped to make room for a louder or newer sound.
+    pub stolen: u64,
+    /// Sounds not started because they were quieter than every voice they could replace.
+    pub dropped: u64,
+    /// Steals and drops per sound, for the first sounds that met a limit.
+    pub by_sound: Vec<SoundSteal>,
+}
+
+/// Steal counts of one sound.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct SoundSteal {
+    pub sound: String,
+    pub stolen: u64,
+    pub dropped: u64,
 }
 
 impl Player<DefaultBackend> {
@@ -151,6 +227,95 @@ impl<B: Backend> Player<B> {
             synth: None,
             reload_generation: None,
             mixer: Mixer::default(),
+            limits: VoiceLimits::default(),
+            stats: VoiceStats::default(),
+            per_sound: BTreeMap::new(),
+            born: 0,
+            main_volume: 1.0,
+        }
+    }
+
+    /// Changes the voice limits (a settings menu, a low-end device). Takes effect for sounds
+    /// started from now on.
+    pub fn set_voice_limits(&mut self, limits: VoiceLimits) {
+        self.limits = limits;
+    }
+
+    /// Voice limit counters: voices playing, started, stolen and dropped.
+    pub fn voice_stats(&self) -> VoiceStats {
+        let mut s = self.stats.clone();
+        s.playing = self.voices.len();
+        s.by_sound = self
+            .per_sound
+            .iter()
+            .map(|(sound, (stolen, dropped))| SoundSteal {
+                sound: sound.clone(),
+                stolen: *stolen,
+                dropped: *dropped,
+            })
+            .collect();
+        s
+    }
+
+    fn count(&mut self, sound: &str, stolen: bool) {
+        if stolen {
+            self.stats.stolen += 1;
+        } else {
+            self.stats.dropped += 1;
+        }
+        if self.per_sound.len() >= MAX_COUNTED_SOUNDS && !self.per_sound.contains_key(sound) {
+            return;
+        }
+        let c = self.per_sound.entry(sound.to_string()).or_default();
+        if stolen {
+            c.0 += 1;
+        } else {
+            c.1 += 1;
+        }
+    }
+
+    /// Makes room for a new one-shot of `sound` at `gain`: stops the oldest, quietest
+    /// one-shot while a limit is reached, or returns false when the new sound is quieter than
+    /// every voice it could replace (it is then dropped).
+    fn make_room(&mut self, sound: &str, gain: f32) -> bool {
+        let per_sound = self.limits.per_sound.max(1);
+        let total = self.limits.total.max(1);
+        loop {
+            let same = self.voices.iter().filter(|v| v.sound == sound).count();
+            let same_full = same >= per_sound;
+            if !same_full && self.voices.len() < total {
+                return true;
+            }
+            // The sound's own limit takes only its own voices; the total takes any.
+            let victim = self
+                .voices
+                .iter()
+                .enumerate()
+                .filter(|(_, v)| !v.looping && (!same_full || v.sound == sound))
+                .min_by(|(_, a), (_, b)| a.gain.total_cmp(&b.gain).then(a.born.cmp(&b.born)))
+                .map(|(i, v)| (i, v.gain));
+            match victim {
+                Some((i, g)) if g <= gain => {
+                    let mut v = self.voices.remove(i);
+                    stop_after_fade(&v.fx, &mut v.handle, 0.0);
+                    self.count(&v.sound, true);
+                }
+                _ => {
+                    self.count(sound, false);
+                    return false;
+                }
+            }
+        }
+    }
+
+    /// Fades out and forgets every voice of entity `id`.
+    fn stop_voices(&mut self, id: u64, fade: f32) {
+        let (gone, kept): (Vec<Voice>, Vec<Voice>) = std::mem::take(&mut self.voices)
+            .into_iter()
+            .partition(|v| v.id == Some(id));
+        self.voices = kept;
+        for mut v in gone {
+            stop_after_fade(&v.fx, &mut v.handle, fade);
         }
     }
 
@@ -158,6 +323,25 @@ impl<B: Backend> Player<B> {
     /// player only and never reaches the simulation or its hash.
     pub fn set_bus_volume(&mut self, bus: &str, volume: f32) {
         self.mixer.set_user_volume(bus, volume);
+    }
+
+    /// Puts the player's `master` volume on the main track when there are no buses, and takes
+    /// it off once there are (the master bus then applies it), so it never counts twice.
+    fn follow_main_volume(&mut self) {
+        let want = if self.mixer.active() {
+            1.0
+        } else {
+            self.mixer.user_volume("master")
+        };
+        if want != self.main_volume {
+            self.main_volume = want;
+            let db = if want <= 0.0 {
+                kira::Decibels::SILENCE
+            } else {
+                kira::Decibels(20.0 * want.log10())
+            };
+            self.manager.main_track().set_volume(db, kira::Tween::default());
+        }
     }
 
     /// Every bus as last applied: gain, and how far its duck rule lowers it.
@@ -197,7 +381,7 @@ impl<B: Backend> Player<B> {
         &mut self.manager
     }
 
-    /// Voices followed now.
+    /// Voices sounding now.
     pub fn voices(&self) -> usize {
         self.voices.len()
     }
@@ -212,16 +396,23 @@ impl<B: Backend> Player<B> {
     }
 
     /// Plays every `sound` event added since the last call (without moving existing voices;
-    /// see [`Player::update`]). Problems are returned, not fatal.
+    /// see [`Player::update`]) and acts on `sound_stop` events, in log order. Problems are
+    /// returned, not fatal.
     pub fn play_new(&mut self, log: &EventLog) -> Vec<String> {
         let mut problems = Vec::new();
-        let new: Vec<(Option<u64>, serde_json::Value)> = log
+        let new: Vec<(String, Option<u64>, serde_json::Value)> = log
             .since(self.seen)
-            .filter(|e| e.kind == "sound")
-            .map(|e| (e.entity, e.detail.clone()))
+            .filter(|e| e.kind == "sound" || e.kind == crate::oneshot::STOP)
+            .map(|e| (e.kind.clone(), e.entity, e.detail.clone()))
             .collect();
         self.seen = log.end();
-        for (entity, detail) in new {
+        for (kind, entity, detail) in new {
+            if kind == crate::oneshot::STOP {
+                if let Some(id) = detail["entity"].as_u64() {
+                    self.stop_voices(id, detail["fade"].as_f64().unwrap_or(0.0) as f32);
+                }
+                continue;
+            }
             let Some(sound) = detail["sound"].as_str() else {
                 continue;
             };
@@ -239,6 +430,10 @@ impl<B: Backend> Player<B> {
                 lowpass_hz: detail["lowpass_hz"].as_f64().unwrap_or(OPEN_HZ as f64) as f32,
                 pitch: detail["pitch"].as_f64().unwrap_or(1.0).clamp(0.05, 8.0) as f32,
             };
+            // Looping sounds are the game's to manage; only one-shots meet the limits.
+            if !looping && !self.make_room(sound, heard.gain) {
+                continue;
+            }
             // Gain lives on the voice's track (fx.rs); the sound itself stays at 0 dB.
             let mut data = base
                 .panning(Panning(heard.pan))
@@ -246,7 +441,14 @@ impl<B: Backend> Player<B> {
             if looping {
                 data = data.loop_region(..);
             }
-            let follow = entity.is_some() && self.voices.len() < MAX_VOICES;
+            let follow = match entity {
+                None => Follow::Fixed,
+                Some(_) if detail["request"] == true => Follow::Request {
+                    volume: detail["volume"].as_f64().unwrap_or(1.0) as f32,
+                    pitch: heard.pitch,
+                },
+                Some(_) => Follow::Source,
+            };
             let filtered = detail.get("lowpass_hz").is_some();
             let fx = FxBuilder::voice(heard.gain, filtered.then_some(heard.lowpass_hz));
             let mut b = TrackBuilder::new().persist_until_sounds_finish(true);
@@ -261,23 +463,23 @@ impl<B: Backend> Player<B> {
                 });
             match result {
                 Ok((handle, track, bus)) => {
-                    if !follow {
-                        if self.mixer.active() {
-                            self.mixer.remember(bus, handle);
-                        }
-                    } else if let Some(id) = entity {
-                        self.voices.push(Voice {
-                            id,
-                            sound: sound.to_string(),
-                            looping,
-                            handle,
-                            fx,
-                            _track: track,
-                            filtered,
-                            bus,
-                            last_position: None,
-                        });
-                    }
+                    self.born += 1;
+                    self.stats.started += 1;
+                    self.voices.push(Voice {
+                        id: entity,
+                        follow,
+                        gain: heard.gain,
+                        born: self.born,
+                        sound: sound.to_string(),
+                        looping,
+                        handle,
+                        fx,
+                        _track: track,
+                        filtered,
+                        bus,
+                        last_position: None,
+                    });
+                    self.stats.peak = self.stats.peak.max(self.voices.len());
                 }
                 Err(err) => problems.push(format!("cannot play {sound}: {err}")),
             }
@@ -326,33 +528,82 @@ impl<B: Backend> Player<B> {
             // Owned copies: the world is read again (places) while these are used.
             .map(|(e, id, s, sp, pi)| (id.0, (e, s.clone(), sp.copied(), pi.map_or(1.0, |p| p.rate))))
             .collect();
+        // Entities that `playSound` follows: place and `SoundSpatial`, read once per frame.
+        let follows: BTreeMap<u64, (Entity, Option<SoundSpatial>)> = if self
+            .voices
+            .iter()
+            .any(|v| matches!(v.follow, Follow::Request { .. }))
+        {
+            let mut fq = world.query_filtered::<
+                    (Entity, &SceneId, Option<&SoundSpatial>),
+                    Without<marionette_core::active::Off>,
+                >();
+            fq.iter(world)
+                .map(|(e, id, sp)| (id.0, (e, sp.copied())))
+                .collect()
+        } else {
+            BTreeMap::new()
+        };
         let mut keep = Vec::with_capacity(self.voices.len());
         for mut v in std::mem::take(&mut self.voices) {
             if v.handle.state() == PlaybackState::Stopped {
                 continue;
             }
-            let Some((entity, source, spatial, rate)) =
-                sources.get(&v.id).filter(|(_, s, _, _)| s.sound == v.sound)
-            else {
-                if v.looping {
-                    stop_after_fade(&v.fx, &mut v.handle);
+            match v.follow {
+                Follow::Fixed => {}
+                Follow::Request { volume, pitch } => {
+                    // A one-shot whose entity is gone finishes where it was.
+                    if let Some((entity, spatial)) = v.id.and_then(|id| follows.get(&id)) {
+                        let (pos, _) = place(world, *entity);
+                        let velocity = match (v.last_position, dt > 0.0) {
+                            (Some(l), true) => {
+                                [(pos[0] - l[0]) / dt, (pos[1] - l[1]) / dt, (pos[2] - l[2]) / dt]
+                            }
+                            _ => [0.0; 3],
+                        };
+                        v.last_position = Some(pos);
+                        let h = hear(ear.as_ref(), pos, velocity, volume, spatial.as_ref());
+                        v.gain = h.gain;
+                        v.fx.set_gain(h.gain);
+                        v.handle.set_panning(Panning(h.pan), glide());
+                        v.handle.set_playback_rate(
+                            PlaybackRate((h.pitch * pitch).clamp(0.05, 8.0) as f64),
+                            glide(),
+                        );
+                        if v.filtered {
+                            v.fx.set_cutoff(h.lowpass_hz);
+                        }
+                    }
                 }
-                // One-shots finish where they were.
-                continue;
-            };
-            let (pos, _) = place(world, *entity);
-            let velocity = match (v.last_position, dt > 0.0) {
-                (Some(l), true) => [(pos[0] - l[0]) / dt, (pos[1] - l[1]) / dt, (pos[2] - l[2]) / dt],
-                _ => [0.0; 3],
-            };
-            v.last_position = Some(pos);
-            let h = hear(ear.as_ref(), pos, velocity, source.volume, spatial.as_ref());
-            v.fx.set_gain(h.gain);
-            v.handle.set_panning(Panning(h.pan), glide());
-            v.handle
-                .set_playback_rate(PlaybackRate((h.pitch * rate).clamp(0.05, 8.0) as f64), glide());
-            if v.filtered {
-                v.fx.set_cutoff(h.lowpass_hz);
+                Follow::Source => {
+                    let found =
+                        v.id.and_then(|id| sources.get(&id))
+                            .filter(|(_, s, _, _)| s.sound == v.sound);
+                    let Some((entity, source, spatial, rate)) = found else {
+                        if v.looping {
+                            stop_after_fade(&v.fx, &mut v.handle, 0.0);
+                            continue;
+                        }
+                        // One-shots finish where they were.
+                        keep.push(v);
+                        continue;
+                    };
+                    let (pos, _) = place(world, *entity);
+                    let velocity = match (v.last_position, dt > 0.0) {
+                        (Some(l), true) => [(pos[0] - l[0]) / dt, (pos[1] - l[1]) / dt, (pos[2] - l[2]) / dt],
+                        _ => [0.0; 3],
+                    };
+                    v.last_position = Some(pos);
+                    let h = hear(ear.as_ref(), pos, velocity, source.volume, spatial.as_ref());
+                    v.gain = h.gain;
+                    v.fx.set_gain(h.gain);
+                    v.handle.set_panning(Panning(h.pan), glide());
+                    v.handle
+                        .set_playback_rate(PlaybackRate((h.pitch * rate).clamp(0.05, 8.0) as f64), glide());
+                    if v.filtered {
+                        v.fx.set_cutoff(h.lowpass_hz);
+                    }
+                }
             }
             keep.push(v);
         }
@@ -376,6 +627,7 @@ impl<B: Backend> Player<B> {
         let mut problems = self.follow_reloads(world);
         self.mixer
             .sync(&mut self.manager, world.get_resource::<AudioMix>(), &mut problems);
+        self.follow_main_volume();
         if let Some(log) = world.get_resource::<EventLog>() {
             problems.extend(self.play_new(log));
         }
@@ -497,7 +749,7 @@ impl<B: Backend> Player<B> {
             };
             if stop && let Some(mut mv) = self.music.remove(&id) {
                 for s in &mut mv.stems {
-                    stop_after_fade(&s.fx, &mut s.handle);
+                    stop_after_fade(&s.fx, &mut s.handle, 0.0);
                 }
             }
         }
@@ -560,5 +812,128 @@ impl<B: Backend> Player<B> {
             stems,
             _clock: clock,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::MemoryBackend;
+    use serde_json::json;
+
+    fn log_of(sounds: &[(&str, f64)]) -> EventLog {
+        let mut log = EventLog::default();
+        for (name, gain) in sounds {
+            log.push(
+                0,
+                "sound",
+                None,
+                None,
+                json!({ "sound": name, "gain": gain, "pan": 0.0, "looping": false }),
+            );
+        }
+        log
+    }
+
+    fn gains(p: &Player<MemoryBackend>) -> Vec<(String, f32)> {
+        p.voices.iter().map(|v| (v.sound.clone(), v.gain)).collect()
+    }
+
+    #[test]
+    fn a_full_sound_steals_its_quietest_and_drops_a_quieter_newcomer() {
+        let mut p = Player::offline(PathBuf::from("."), 48_000).unwrap();
+        p.set_voice_limits(VoiceLimits {
+            per_sound: 2,
+            total: 8,
+        });
+        let log = log_of(&[
+            ("builtin:beep", 0.5),
+            ("builtin:beep", 0.2),
+            // Full: the 0.2 voice goes.
+            ("builtin:beep", 0.9),
+            // Quieter than both that remain: it is not started.
+            ("builtin:beep", 0.1),
+            // Another sound has its own room.
+            ("builtin:thud", 0.1),
+        ]);
+        assert!(p.play_new(&log).is_empty());
+        assert_eq!(
+            gains(&p),
+            vec![
+                ("builtin:beep".into(), 0.5),
+                ("builtin:beep".into(), 0.9),
+                ("builtin:thud".into(), 0.1)
+            ]
+        );
+        let s = p.voice_stats();
+        assert_eq!(
+            (s.started, s.stolen, s.dropped, s.playing, s.peak),
+            (4, 1, 1, 3, 3),
+            "{s:?}"
+        );
+        assert_eq!(s.by_sound.len(), 1);
+        assert_eq!(s.by_sound[0].sound, "builtin:beep");
+    }
+
+    #[test]
+    fn the_total_limit_takes_the_oldest_of_equal_gain_and_never_a_loop() {
+        let mut p = Player::offline(PathBuf::from("."), 48_000).unwrap();
+        p.set_voice_limits(VoiceLimits {
+            per_sound: 8,
+            total: 2,
+        });
+        let mut log = EventLog::default();
+        log.push(
+            0,
+            "sound",
+            None,
+            None,
+            json!({ "sound": "builtin:beep", "gain": 0.1, "pan": 0.0, "looping": true }),
+        );
+        for name in ["builtin:jump", "builtin:thud", "builtin:thud"] {
+            log.push(
+                0,
+                "sound",
+                None,
+                None,
+                json!({ "sound": name, "gain": 0.5, "pan": 0.0, "looping": false }),
+            );
+        }
+        p.play_new(&log);
+        // The loop stays; of the equal one-shots the oldest went each time.
+        let names: Vec<String> = p.voices.iter().map(|v| v.sound.clone()).collect();
+        assert_eq!(names, ["builtin:beep", "builtin:thud"]);
+        assert_eq!(p.voice_stats().stolen, 2);
+        assert_eq!(p.voice_stats().peak, 2);
+    }
+
+    #[test]
+    fn a_stop_event_removes_an_entitys_voices() {
+        let mut p = Player::offline(PathBuf::from("."), 48_000).unwrap();
+        let mut log = EventLog::default();
+        log.push(
+            0,
+            "sound",
+            Some(7),
+            None,
+            json!({ "sound": "builtin:thud", "gain": 1.0, "pan": 0.0, "looping": false, "request": true }),
+        );
+        log.push(
+            0,
+            "sound",
+            None,
+            None,
+            json!({ "sound": "builtin:beep", "gain": 1.0, "pan": 0.0, "looping": false }),
+        );
+        log.push(
+            0,
+            crate::oneshot::STOP,
+            None,
+            None,
+            json!({ "entity": 7, "fade": 0.25 }),
+        );
+        p.play_new(&log);
+        assert_eq!(p.voices(), 1);
+        assert_eq!(p.voices[0].sound, "builtin:beep");
     }
 }

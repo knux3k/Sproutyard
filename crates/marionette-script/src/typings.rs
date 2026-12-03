@@ -240,6 +240,16 @@ declare const engine: {
    *  lighting). Later reads in the same tick see it. Throws `script.unknown_resource` or
    *  `script.bad_value`. */
   setResource<K extends keyof Resources>(name: K, value: Resources[K]): void;
+  /** Plays a sound once (Unity `PlayClipAtPoint`): a file, `builtin:` name or `bank:` name.
+   *  `at` places it in the world; `follow` makes it follow an entity (use one or none: with
+   *  neither it is heard at the listener, unspatialized). An entity's `SoundSpatial`,
+   *  `SoundPitch`, `SoundBus` and `SoundVariants` apply when `follow` names it. `volume` is
+   *  linear gain, `pitch` a playback rate (0 to 8). The player may drop it when too many voices
+   *  play (`audio_render` counts them). Throws `script.bad_value` or `script.no_entity`. */
+  playSound(sound: string, options?: { at?: Vec3; follow?: Entity | number; volume?: number; pitch?: number; bus?: string }): void;
+  /** Stops the sounds playing from an entity (its `AudioSource` or `playSound` with `follow`),
+   *  fading out over `fade` seconds (default 0: a short ramp so it does not click). */
+  stopSound(entity: Entity | number, fade?: number): void;
   /** Every solid entity overlapping the shape at `at`, in id order. Sees the physics world as
    *  the last step left it. Throws `script.no_physics` without physics. */
   overlap(shape: QueryShape, at: Vec3, options?: QueryOptions): Entity[];
@@ -341,6 +351,33 @@ interface Jobs {
 
 declare const console: { log(...parts: unknown[]): void; warn(...parts: unknown[]): void; error(...parts: unknown[]): void };
 "#;
+
+/// Names of the members of the global `engine` object, read from its declaration above, so
+/// `script_check` cannot drift from the typings.
+pub fn engine_members() -> Vec<&'static str> {
+    let Some(start) = ENGINE_API.find("declare const engine: {") else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for line in ENGINE_API[start..].lines().skip(1) {
+        if line.starts_with("};") {
+            break;
+        }
+        // Members sit at two spaces; comment lines start with `/` or ` *` there.
+        let Some(rest) = line
+            .strip_prefix("  ")
+            .filter(|r| r.starts_with(|c: char| c.is_ascii_alphabetic()))
+        else {
+            continue;
+        };
+        let rest = rest.strip_prefix("readonly ").unwrap_or(rest);
+        let end = rest
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .unwrap_or(rest.len());
+        out.push(&rest[..end]);
+    }
+    out
+}
 
 /// The full `marionette.d.ts` text for `registry`.
 pub fn typings(registry: &Registry) -> String {

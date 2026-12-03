@@ -1,0 +1,10 @@
+{
+  "format": "marionette.standin/1",
+  "steps": [
+    { "op": "port_scan", "input": { "source": "unity/Hover.cs" } },
+    { "op": "port_convert", "input": { "engine": "unity", "kind": "euler", "value": [0, 90, 0] } },
+    { "write": "scenes/scripts/hover.ts", "from": "hover.ts" },
+    { "op": "component_set", "input": { "scene": "scenes/main.scene.json", "id": 4, "component": "Script", "value": { "path": "scripts/hover.ts" } } },
+    { "op": "scene_run", "input": { "scene": "scenes/main.scene.json", "ticks": 60 } }
+  ]
+}

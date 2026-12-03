@@ -163,6 +163,16 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-settings",
+      "description": "Options screen over the looks scene: setting buttons and {setting:...} labels, random player input (decisions 0610, 0611).",
+      "kind": "render",
+      "scene": "examples/settings.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-raytracing",
       "description": "3D rendering with ray-traced shadows and reflections where the GPU has ray queries, else shadow cascades, a reflection probe and the rest of the fallback; HDR environment file (decisions 0090 to 0093), both eyes of an emulated headset.",
       "kind": "render",
@@ -254,6 +264,15 @@
       "description": "Screen text in real fonts (decision 0521): sizes, wrapping, alignment, outline, shadow, fallback.",
       "kind": "render",
       "scene": "examples/ui-fonts.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-ui-scale",
+      "description": "Screen UI that fits any window (decisions 0322, 0522, 0523): scaled HUD, menu buttons, a turned badge, a clipped log.",
+      "kind": "render",
+      "scene": "examples/ui-scale.scene.json",
       "fast_ticks": 120,
       "long_ticks": 54000,
       "frame_budget_ms": 11.1
@@ -561,6 +580,12 @@
     }
   ],
   "exempt": {
+    "bench/chase/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
+    "bench/invisible/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
+    "bench/place-crate/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
+    "bench/port-hover/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
+    "bench/slow-flock/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
+    "bench/spawn-bug/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
     "examples/rust-module/spring.scene.json": "needs the example game's own binary (Spring is its component, decision 0062); examples/rust-module/tests/spring.rs checks determinism"
   }
 }

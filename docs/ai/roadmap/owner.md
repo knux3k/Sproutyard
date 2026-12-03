@@ -53,6 +53,11 @@ so the owner is asked rarely and for a short, exact thing.
 - What: the benchmark with real models. It spends model credits.
 - Owner does: approves a run after seeing an estimate (tasks, model tiers, a cost cap).
 - Gives: the number the roadmap is steered by. Repeat at each plan refresh.
+- Commands (from the engine repository): `marionette op agent_bench '{"command": ["<agent>",
+  "<flags>", "{request}"], "report": "bench-report.json"}'`, once per model tier; the agent
+  reads its MCP server from `{mcp_config}` and may report tokens to `MARIONETTE_BENCH_USAGE`
+  (`bench/README.md`). Record date, engine commit, model and the per-task lines in
+  `docs/ai/proofs/agent.md`.
 
 ### OWN-6 Two machines and a store client
 - What: a networked session between two real machines on different networks (NET-1,

@@ -99,9 +99,11 @@ cli run --run-in-background?: switch
 cli run --saves?: value
 cli run --seconds?: value
 cli run --seed?: value
+cli run --settings?: value
 cli run --size?: value
 cli run --ticks?: value
 cli run --title?: value
+cli run --ui-scale?: value
 cli run --watch?: switch
 cli run <scene>: value
 cli run: command
@@ -116,6 +118,7 @@ cli screenshot --out: value
 cli screenshot --seed?: value
 cli screenshot --size?: value
 cli screenshot --ticks?: value
+cli screenshot --ui-scale?: value
 cli screenshot <scene>: value
 cli screenshot: command
 cli stability --enforce-timing?: switch
@@ -389,12 +392,17 @@ component ScriptState.data: string
 component ScriptState: fields
 component ScriptTimers.data: string
 component ScriptTimers: fields
+component SettingButton.key: string
+component SettingButton.value: string
+component SettingButton: fields
 component ShaderMaterial.params: array of number
 component ShaderMaterial.shader: string
 component ShaderMaterial.textures: array of string
 component ShaderMaterial: fields
 component SoundBus.bus: string
 component SoundBus: fields
+component SoundCues.cues: array of object {sound, volume, when}
+component SoundCues: fields
 component SoundPitch.rate: number
 component SoundPitch: fields
 component SoundSpatial.doppler: number
@@ -403,6 +411,10 @@ component SoundSpatial.min_distance: number
 component SoundSpatial.rear_muffle: number
 component SoundSpatial.rolloff: "Inverse" | "Linear" | "Constant"
 component SoundSpatial: fields
+component SoundVariants.pitch_range: array of number
+component SoundVariants.sounds: array of string
+component SoundVariants.volume_range: array of number
+component SoundVariants: fields
 component SphereFluid.buoyancy: number
 component SphereFluid.drag: number
 component SphereFluid.radius: number
@@ -456,6 +468,9 @@ component UiOnCanvas.canvas: integer
 component UiOnCanvas: fields
 component UiRect.color: object {a, b, g, r}
 component UiRect: fields
+component UiRotate.degrees: number
+component UiRotate.pivot: object {x, y}
+component UiRotate: fields
 component UiText.color: object {a, b, g, r}
 component UiText.size: number
 component UiText.text: string
@@ -701,6 +716,14 @@ error script.module_state
 error script.no_update
 error script.read
 error script.syntax
+error script.type
+error script.unknown_component
+error script.unknown_engine_member
+error script.unknown_resource
+error settings.bad_value
+error settings.file
+error settings.game_key
+error settings.unknown_key
 error starter.bad_answer
 error starter.bad_brief
 error starter.config_edited
@@ -714,6 +737,7 @@ error synth.bad_score
 error tilemap.map
 error tilemap.snapshot
 error tilemap.tileset
+error ui.too_many_sizes
 error ui3d.font
 error xr.no_headset
 error xr.no_runtime
@@ -729,6 +753,18 @@ op achievements_check out.achievements: array of string
 op achievements_check out.stat_driven: integer
 op achievements_check out.stats: array of string
 op achievements_check: read-only
+op agent_bench in.command?: array of string
+op agent_bench in.marionette?: string | null
+op agent_bench in.only?: array of string
+op agent_bench in.report?: string | null
+op agent_bench in.standin?: string | null
+op agent_bench in.tasks?: string | null
+op agent_bench out.agent: string
+op agent_bench out.passed: integer
+op agent_bench out.report: string | null
+op agent_bench out.tasks: array of TaskLine
+op agent_bench out.total: integer
+op agent_bench: mutating
 op anim_blend in.clip: string
 op anim_blend in.fade?: number | null
 op anim_blend in.id: integer
@@ -862,6 +898,7 @@ op audio_render in.rate?: integer | null
 op audio_render in.scene?: string | null
 op audio_render in.seed?: integer
 op audio_render in.session?: string | null
+op audio_render in.settings?: string | null
 op audio_render in.ticks?: integer
 op audio_render in.wav?: string | null
 op audio_render out.buses: array of any
@@ -870,6 +907,7 @@ op audio_render out.hash: string
 op audio_render out.problems: array of string
 op audio_render out.report: any
 op audio_render out.ticks: integer
+op audio_render out.voices: any
 op audio_render out.wav: string | null
 op audio_render: read-only
 op batch_run in.file?: string | null
@@ -1383,6 +1421,7 @@ op observe_screenshot in.seed?: integer
 op observe_screenshot in.session?: string | null
 op observe_screenshot in.size?: string | null
 op observe_screenshot in.ticks?: integer
+op observe_screenshot in.ui_scale?: number | null
 op observe_screenshot out.gpu: string
 op observe_screenshot out.height: integer
 op observe_screenshot out.path: string
@@ -1906,12 +1945,14 @@ op scene_run in.input?: string | null
 op scene_run in.record?: string | null
 op scene_run in.scene: string
 op scene_run in.seed?: integer
+op scene_run in.settings?: string | null
 op scene_run in.ticks?: integer
 op scene_run out.problems: array of string
 op scene_run out.rebind: RebindOutput | null
 op scene_run out.recorded_events: integer | null
 op scene_run out.scene: string
 op scene_run out.seed: integer
+op scene_run out.setting: any
 op scene_run out.state_hash: string
 op scene_run out.ticks: integer
 op scene_run: read-only
@@ -1941,6 +1982,17 @@ op scene_validate out.entities: integer
 op scene_validate out.scene: string
 op scene_validate out.warnings: array of any
 op scene_validate: read-only
+op script_check in.files?: array of string
+op script_check in.limit?: integer | null
+op script_check in.offset?: integer
+op script_check in.types?: boolean
+op script_check out.diagnostics: array of any
+op script_check out.files_checked: integer
+op script_check out.note: string
+op script_check out.ok: boolean
+op script_check out.total: integer
+op script_check out.types_checked: boolean
+op script_check: read-only
 op script_reload in.session: string
 op script_reload out.changed: array of string
 op script_reload out.ms: number
@@ -2000,6 +2052,17 @@ op session_stop in.session: string
 op session_stop out.session: string
 op session_stop out.stopped: boolean
 op session_stop: mutating
+op settings_get in.keys?: array of string
+op settings_get in.settings?: string | null
+op settings_get out.keys: array of any
+op settings_get out.problems: array of string
+op settings_get out.values: any
+op settings_get: read-only
+op settings_set in.settings: string
+op settings_set in.values: any
+op settings_set out.settings: string
+op settings_set out.values: any
+op settings_set: mutating
 op skills_get in.name: string
 op skills_get in.page?: string | null
 op skills_get out.instructions: string
@@ -2132,6 +2195,24 @@ op tilemap_set in.y?: integer
 op tilemap_set out.changed: integer
 op tilemap_set out.target: string
 op tilemap_set: mutating
+op ui_layout in.id?: integer | null
+op ui_layout in.input?: string | null
+op ui_layout in.limit?: integer | null
+op ui_layout in.offset?: integer
+op ui_layout in.player_scale?: number | null
+op ui_layout in.scene?: string | null
+op ui_layout in.seed?: integer
+op ui_layout in.session?: string | null
+op ui_layout in.sizes?: array of string
+op ui_layout in.ticks?: integer
+op ui_layout out.next_offset: integer | null
+op ui_layout out.node_count: integer
+op ui_layout out.rows: array of NodeRow
+op ui_layout out.sizes: array of SizeOutput
+op ui_layout out.tick: integer
+op ui_layout out.warning_count: integer
+op ui_layout out.warnings: array of LayoutWarning
+op ui_layout: read-only
 resource ActionState.previous: object
 resource ActionState.values: object
 resource ActionState: fields
@@ -2200,6 +2281,9 @@ resource ScreenUiScale.match_height: number
 resource ScreenUiScale.mode: "MatchWidthOrHeight" | "Expand" | "Shrink"
 resource ScreenUiScale.reference: object {x, y}
 resource ScreenUiScale: fields
+resource SettingsRequest.key: string
+resource SettingsRequest.value: string
+resource SettingsRequest: fields
 resource ShadowCascades.count: integer
 resource ShadowCascades.far: number
 resource ShadowCascades: fields
@@ -2294,6 +2378,7 @@ script engine.justPressed: justPressed(name: string): boolean
 script engine.log: log(...parts: unknown[]): void
 script engine.overlap: overlap(shape: QueryShape, at: Vec3, options?: QueryOptions): Entity[]
 script engine.pending: pending(which?: number | TimerCallback): number
+script engine.playSound: playSound(sound: string, options?: { at?: Vec3; follow?: Entity | number; volume?: number; pitch?: number; bus?: string }): void
 script engine.pressed: pressed(name: string): boolean
 script engine.query: query(name: keyof Components): Entity[]
 script engine.rand: rand(): number
@@ -2306,6 +2391,7 @@ script engine.setTile: setTile(map: Entity | number, x: number, y: number, symbo
 script engine.shapeCast: shapeCast(shape: QueryShape, from: Vec3, direction: Vec3, max?: number, options?: QueryOptions): RayHit | null
 script engine.spawn: spawn(components: Partial<Components>, name?: string, state?: Record<string, any>): Entity
 script engine.spawnPrefab: spawnPrefab(file: string, options?: { at?: Transform; overrides?: Partial<Components>; state?: Record<string, any> }, name?: string): Entity
+script engine.stopSound: stopSound(entity: Entity | number, fade?: number): void
 script engine.tagged: tagged(tag: string): Entity[]
 script engine.tick: readonly tick: number
 script engine.tile: tile(map: Entity | number, x: number, y: number, layer?: number): string

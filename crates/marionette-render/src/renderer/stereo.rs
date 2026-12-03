@@ -1,0 +1,73 @@
+//! Single-pass stereo (decision 0285, file split by decision 0405): both eyes drawn by one
+//! render pass into two-layer targets, every draw recorded once.
+
+use super::shared::{STEREO_SLOT, VIEW_STRIDE};
+use super::{At, FramePlan, RenderStats, Renderer, Target, View, multiview, variants};
+
+/// Draws both eyes in one pass when the device can and the frame has nothing that pass does
+/// not cover. Returns whether it did (the views are then drawn).
+pub(super) fn draw(
+    r: &Renderer,
+    plan: &FramePlan,
+    encoder: &mut wgpu::CommandEncoder,
+    (views, both): (&[(View, &Target)], Option<&Target>),
+    stats: &mut RenderStats,
+) -> bool {
+    let single = both.filter(|_| {
+        views.len() == 2
+            && r.shared.multiview
+            && !plan.post.capture
+            && plan.post.bloom.is_none()
+            && plan.post.scaled.is_none()
+            && !plan.traced
+            && plan.sprites.is_empty()
+            && plan.ui.iter().all(Vec::is_empty)
+            && plan.frame.quads.is_empty()
+            && plan.meshes.calls.iter().all(|c| c.game.is_none())
+    });
+    let Some(target) = single else {
+        return false;
+    };
+    stats.views = 1;
+    let c = views[0].0.clear;
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("main (stereo)"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: target.color,
+            depth_slice: None,
+            resolve_target: target.resolve,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color {
+                    r: c[0] as f64,
+                    g: c[1] as f64,
+                    b: c[2] as f64,
+                    a: c[3] as f64,
+                }),
+                store: if target.resolve.is_some() {
+                    wgpu::StoreOp::Discard
+                } else {
+                    wgpu::StoreOp::Store
+                },
+            },
+        })],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: target.depth,
+            depth_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(1.0),
+                store: wgpu::StoreOp::Discard,
+            }),
+            stencil_ops: None,
+        }),
+        timestamp_writes: r.pass_timer.as_ref().and_then(|t| t.writes("main (stereo)")),
+        occlusion_query_set: None,
+        multiview_mask: multiview::MASK,
+    });
+    let at = At {
+        group: &r.shared.stereo_group,
+        offset: (STEREO_SLOT * VIEW_STRIDE) as u32,
+        target: variants::STEREO,
+        foveate: None,
+    };
+    super::draw_world(r, plan, &mut pass, &at, stats);
+    true
+}

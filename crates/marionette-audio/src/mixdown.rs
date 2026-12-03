@@ -86,12 +86,24 @@ pub struct Mixdown {
     pub problems: Vec<String>,
     /// The mixer's buses at the end (empty without an `AudioMix`; decision 0496).
     pub buses: Vec<crate::BusLevel>,
+    /// How the voice limits acted: voices started, stolen and dropped (decision 0498).
+    pub voices: crate::VoiceStats,
 }
 
 /// Steps `sim` for `ticks` and renders what the player plays, one tick of audio after each
 /// tick. Sounds logged before the call are not replayed (a running session is heard from
 /// now on). Fails past [`MAX_RENDER_SECONDS`].
 pub fn render(sim: &mut Sim, ticks: u64, rate: u32) -> Result<Mixdown, String> {
+    render_with(sim, ticks, rate, &[])
+}
+
+/// [`render`] with a player's own volume per bus (a settings file; decision 0611).
+pub fn render_with(
+    sim: &mut Sim,
+    ticks: u64,
+    rate: u32,
+    volumes: &[(String, f32)],
+) -> Result<Mixdown, String> {
     let dt = sim.world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt);
     let seconds = ticks as f64 * f64::from(dt);
     if seconds > MAX_RENDER_SECONDS {
@@ -106,6 +118,9 @@ pub fn render(sim: &mut Sim, ticks: u64, rate: u32) -> Result<Mixdown, String> {
         .map(|d| d.0.clone())
         .unwrap_or_default();
     let mut player = Player::offline(base, rate)?;
+    for (bus, volume) in volumes {
+        player.set_bus_volume(bus, *volume);
+    }
     if let Some(log) = sim.world.get_resource::<EventLog>() {
         player.skip_logged(log);
     }
@@ -129,6 +144,7 @@ pub fn render(sim: &mut Sim, ticks: u64, rate: u32) -> Result<Mixdown, String> {
         dt,
         problems,
         buses: player.buses(),
+        voices: player.voice_stats(),
     })
 }
 

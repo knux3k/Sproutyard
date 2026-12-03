@@ -9,6 +9,7 @@
 | `crates/marionette-assets` | CPU assets: glTF/GLB models, PNG, primitive shapes, built-in images and font | glam, gltf, png | wgpu, winit, any marionette crate |
 | `crates/marionette-render` | wgpu renderer (PBR, sprites, UI), offscreen capture, image diff, the window | core, assets, wgpu, winit, glam, bytemuck, pollster | physics, input, audio, agent |
 | `crates/marionette-input` | Action maps, input event queue, recording, `Stage::Input` system | core | render, winit, physics, audio |
+| `crates/marionette-settings` | Player settings file, game keys, quality presets, settings requests and their host (decisions 0610, 0611) | core, host, input | render, winit, audio |
 | `crates/marionette-gamepad` | Controllers (gilrs) to `pad:`/`axis:` device inputs, polled by window hooks (decision 0172) | gilrs | core, render, winit |
 | `crates/marionette-physics` | Rapier 3D/2D bodies from components, character controller, events, raycast, snapshots; round worlds (`GravityWell`, `PlanetCharacter`, decision 0230) | core, assets, rapier3d, rapier2d, postcard | render, input, audio |
 | `crates/marionette-tilemap` | Tile maps: a grid level as one `TileMap` of text rows, drawn as sprite batches per 32 x 32 chunk, solid cells merged into fixed game bodies, edits that rebuild only their chunk (decisions 0440, 0441) | core, assets, physics, postcard | render, input, audio |
@@ -109,7 +110,8 @@ state as snapshots into crash-safe `.msave` slot files. Snapshots (`session_snap
 
 ## Renderer
 
-`crates/marionette-render/src/renderer.rs`, one render pass per view:
+`crates/marionette-render/src/renderer.rs` (the pass list) and one file per pass under
+`renderer/` (decision 0405), one render pass per view:
 
 1. PBR models, instanced: one draw call per (asset, part, material override) group, per-instance
    model matrix and material factors in a vertex buffer, normal matrix computed in the shader.

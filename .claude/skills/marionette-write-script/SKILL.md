@@ -57,8 +57,9 @@ lists the `changed` files and the scripts they `reached`.
 - Tags and children: `engine.tagged("enemy")` and `e.hasTag("enemy")` read the `Tags`
   component; `e.parent` and `e.children` follow `ChildOf`. `engine.destroy(e)` removes `e`'s
   children too, each after its own `onDestroy`.
-- `sin`, `cos`, `pow` are the same on every machine here; iteration order of plain objects
-  must still never decide game state.
+- Sound: `engine.playSound(sound, {at, follow, volume, pitch, bus})` once, `engine.stopSound(e, fade)`
+  (skill `marionette-synth-audio`).
+- `sin`, `cos`, `pow` are the same on every machine; plain-object iteration order must never decide state.
 - A loop over thousands of items every tick belongs in a job (skill `marionette-write-job`).
 
 ## Loop
@@ -66,8 +67,9 @@ lists the `changed` files and the scripts they `reached`.
 1. Edit the file. In a live session `script_reload` swaps it in and keeps state.
 2. Load errors come back as `script.*` diagnostics with line and column. Runtime throws are
    events of kind script error: read them with `observe_events`, logs with `observe_logs`.
-3. Optional type check: `tsc --noEmit --strict --target es2023 --lib es2023 --module esnext
-   --moduleResolution bundler --allowImportingTsExtensions marionette.d.ts <name>.ts`.
+3. Before `scene_run`, `script_check` finds misspelled component or resource names, unknown
+   `engine` members, a missing `update` and syntax errors without running (`project_validate`
+   runs it too). `types: true` adds `tsc` errors when `tsc` is installed.
 
 ## Checks
 

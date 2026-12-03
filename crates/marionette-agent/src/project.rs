@@ -20,7 +20,7 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "project_validate",
-            "Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies). Read-only.",
+            "Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.",
             false,
             validate_all,
         ),
@@ -52,7 +52,7 @@ pub(crate) fn ops() -> Vec<Op> {
         op(
             "scene_run",
             "Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Writes only \
-             `record`, and with `bindings` the player's bindings file when the scene asks for a rebind.",
+             `record`, and with `bindings` or `settings` the player's file when the scene asks to change it.",
             false,
             run,
         ),
@@ -269,6 +269,25 @@ pub(crate) fn validate_all(agent: &mut Agent, _: Empty) -> Result<ValidateAllOut
             diagnostics,
         });
     }
+    // The cheap script checks (decision 0368): one report per script file with something to say.
+    #[cfg(feature = "script")]
+    {
+        let mut by_file: std::collections::BTreeMap<String, Vec<Diagnostic>> = Default::default();
+        for d in crate::script::check_project(agent).diagnostics {
+            by_file
+                .entry(d.file.clone().unwrap_or_default())
+                .or_default()
+                .push(d);
+        }
+        for (path, found) in by_file {
+            let diagnostics = Errors(found);
+            files.push(FileReport {
+                ok: !diagnostics.has_errors(),
+                path,
+                diagnostics,
+            });
+        }
+    }
     for p in find_files(&root, ".test.json") {
         let shown = rel(agent, &p);
         let diagnostics = match crate::scenario::load_file(agent, &p, &shown) {
@@ -473,6 +492,9 @@ pub struct RunInput {
     /// action map. Device events then pass through the host's rebind capture, as in a window,
     /// so a script can rebind; the file is written when a rebind or reset happens.
     pub bindings: Option<String>,
+    /// A player's settings file (`marionette.settings`, decision 0611): the game's
+    /// `SettingsRequest` is answered and the file written, as in a window.
+    pub settings: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -487,7 +509,12 @@ pub struct RunOutput {
     /// The last rebind or reset (only with `bindings`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rebind: Option<crate::input_bind::RebindOutput>,
-    /// Problems with the bindings file (only with `bindings`).
+    /// The last settings change the scene asked for (only with `settings`): key, value and
+    /// answer (1 applied, -1 unknown key, -2 bad value, -3 not saved).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<serde_json::Value>")]
+    pub setting: Option<serde_json::Value>,
+    /// Problems with the bindings or settings file (only with `bindings` or `settings`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub problems: Vec<String>,
 }
@@ -500,15 +527,35 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
     let mut sim = load_sim(agent, &input.scene, input.seed)?;
     let mut rebind = None;
     let mut problems = Vec::new();
-    match &input.bindings {
-        None => {
-            crate::engine::feed(agent, &mut sim, input.input.as_deref(), &input.events)?;
-            sim.run(input.ticks);
-        }
-        Some(b) => {
-            let host = crate::input_bind::run_with_bindings(agent, &mut sim, &input, &agent.resolve(b)?)?;
+    let mut setting = None;
+    if input.bindings.is_none() && input.settings.is_none() {
+        crate::engine::feed(agent, &mut sim, input.input.as_deref(), &input.events)?;
+        sim.run(input.ticks);
+    } else {
+        let bindings = input.bindings.as_deref().map(|b| agent.resolve(b)).transpose()?;
+        let mut settings = match &input.settings {
+            Some(f) => Some(marionette_settings::HostSettings::for_project(
+                Some(agent.resolve(f)?),
+                agent.root(),
+            )),
+            None => None,
+        };
+        let host = crate::input_bind::run_with_bindings(
+            agent,
+            &mut sim,
+            &input,
+            bindings.as_deref(),
+            settings.as_mut(),
+        )?;
+        if input.bindings.is_some() {
             rebind = host.last.as_ref().map(crate::input_bind::RebindOutput::from);
             problems = host.problems;
+        }
+        if let Some(s) = settings {
+            setting = s
+                .last
+                .map(|c| serde_json::json!({ "key": c.key, "value": c.value, "answer": c.answer }));
+            problems.extend(s.problems);
         }
     }
     let recorded_events = match &input.record {
@@ -522,6 +569,7 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
         state_hash: sim.state_hash(),
         recorded_events,
         rebind,
+        setting,
         problems,
     })
 }

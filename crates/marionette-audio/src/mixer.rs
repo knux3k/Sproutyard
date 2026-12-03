@@ -20,16 +20,12 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use kira::backend::Backend;
 use kira::effect::reverb::ReverbBuilder;
-use kira::sound::PlaybackState;
-use kira::sound::static_sound::StaticSoundHandle;
 use kira::track::{SendTrackBuilder, SendTrackHandle, TrackBuilder, TrackHandle};
 use kira::{AudioManager, Decibels, Mix};
 use std::collections::BTreeMap;
 
 /// Most buses, `master` included (bounded; past it the rest play on `master`).
 pub const MAX_BUSES: usize = 16;
-/// Most unfollowed one-shots remembered for ducking (oldest forgotten first).
-const MAX_OTHERS: usize = 128;
 /// Sub-tracks one bus track may hold (one per voice on it).
 const BUS_TRACKS: usize = 256;
 
@@ -150,7 +146,6 @@ pub(crate) struct Mixer {
     applied: Option<AudioMix>,
     buses: Vec<BusTrack>,
     user: BTreeMap<String, f32>,
-    others: Vec<(usize, StaticSoundHandle)>,
 }
 
 impl Mixer {
@@ -163,6 +158,11 @@ impl Mixer {
         self.user.insert(bus.to_string(), volume.max(0.0));
     }
 
+    /// A player's own volume for a bus (1 when never set).
+    pub(crate) fn user_volume(&self, bus: &str) -> f32 {
+        self.user.get(bus).copied().unwrap_or(1.0)
+    }
+
     /// The bus index a sound named for `bus` plays on (`master` for unknown or none).
     pub(crate) fn index(&self, bus: Option<&str>) -> usize {
         bus.and_then(|n| self.buses.iter().position(|b| b.name == n))
@@ -173,14 +173,6 @@ impl Mixer {
     pub(crate) fn add_voice_track(&mut self, i: usize, b: TrackBuilder) -> Result<TrackHandle, String> {
         let bus = self.buses.get_mut(i).ok_or_else(|| format!("no bus {i}"))?;
         bus.track.add_sub_track(b).map_err(|e| e.to_string())
-    }
-
-    /// Remembers an unfollowed one-shot so it counts for ducking while it sounds.
-    pub(crate) fn remember(&mut self, bus: usize, handle: StaticSoundHandle) {
-        if self.others.len() >= MAX_OTHERS {
-            self.others.remove(0);
-        }
-        self.others.push((bus, handle));
     }
 
     /// Makes tracks for buses not seen before (in list order, so parents come first).
@@ -264,10 +256,9 @@ impl Mixer {
             return;
         }
         let Some(mix) = self.applied.as_ref() else { return };
-        self.others.retain(|(_, h)| h.state() != PlaybackState::Stopped);
         // Sounding voices per bus, then summed up the tree (children come after parents).
         let mut sounding = vec![0usize; self.buses.len()];
-        for &i in voices.iter().chain(self.others.iter().map(|(i, _)| i)) {
+        for &i in voices {
             if let Some(n) = sounding.get_mut(i) {
                 *n += 1;
             }

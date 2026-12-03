@@ -28,6 +28,7 @@ use marionette_core::actions::ActionState;
 use marionette_core::active::{Off, OffChanges};
 use marionette_core::builtin::{Position, SimClock};
 use marionette_core::module::{EventLog, Module, Stage};
+use marionette_core::rng::SimRng;
 use marionette_core::scene::SceneId;
 use marionette_core::spatial::Transform;
 use serde_json::json;
@@ -38,6 +39,7 @@ mod fx;
 mod mixdown;
 pub mod mixer;
 pub mod music;
+mod oneshot;
 mod player;
 mod synth_host;
 
@@ -45,10 +47,15 @@ pub use bank::{BANK_SAMPLES, BankSound, OUTBOX, SoundBank, SynthOutbox};
 pub use marionette_synth as synth;
 pub use mixdown::{
     Band, Channel, MAX_RENDER_SECONDS, MemoryBackend, MixReport, Mixdown, Onset, analyze_mix, render,
+    render_with,
 };
 pub use mixer::{AudioMix, Bus, BusLevel, Duck, MAX_BUSES, SoundBus};
 pub use music::{Music, MusicLayer};
-pub use player::{MAX_VOICES, Player};
+pub use oneshot::{
+    MAX_CUES, MAX_REQUESTS_PER_TICK, SoundCue, SoundCues, SoundRequest, SoundVariants, SoundWhen, play_sound,
+    stop_sound,
+};
+pub use player::{MAX_VOICES, Player, SoundSteal, VoiceLimits, VoiceStats};
 pub use synth_host::SynthHost;
 
 /// When an `AudioSource` plays.
@@ -87,7 +94,7 @@ pub struct AudioListener {
 }
 
 /// How gain falls with distance (between `min_distance` and `max_distance`).
-#[derive(Reflect, Debug, Clone, Copy, PartialEq)]
+#[derive(Reflect, Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Rolloff {
     /// `min_distance / distance`: natural falloff; held at its `max_distance` value beyond.
     Inverse,
@@ -98,7 +105,7 @@ pub enum Rolloff {
 }
 
 /// 3D settings for the `AudioSource` on the same entity.
-#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct SoundSpatial {
     /// Full gain inside this distance (meters); also where panning reaches full width.
     pub min_distance: f32,
@@ -273,7 +280,14 @@ impl Module for AudioModule {
         r.register_component::<SoundPitch>();
         r.register_component::<Music>();
         r.register_component::<SoundBus>();
+        r.register_component::<SoundVariants>();
+        r.register_component::<SoundCues>();
         r.register_resource::<AudioMix>();
+    }
+    fn init(&self, world: &mut World) -> marionette_core::error::Result<()> {
+        // A destroyed entity's `OnDestroy` cues are read while it still exists.
+        marionette_core::module::DestroyHooks::add(world, oneshot::destroy_cues);
+        Ok(())
     }
     fn add_systems(&self, schedule: &mut Schedule) {
         schedule.add_systems((play_sounds, music::advance_music).chain().in_set(Stage::Effects));
@@ -331,29 +345,40 @@ pub fn listener_ear(world: &mut World) -> Option<Ear> {
     })
 }
 
-fn play_sounds(world: &mut World) {
-    let tick = world.resource::<SimClock>().tick;
-    // Off entities make no sound (decision 0342).
-    let mut q = world.query_filtered::<(
+type SourceQuery = QueryState<
+    (
         Entity,
-        &SceneId,
-        &AudioSource,
-        Option<&SoundSpatial>,
-        Option<&SoundPitch>,
-        Option<&SoundBus>,
-    ), Without<Off>>();
+        &'static SceneId,
+        &'static AudioSource,
+        Option<&'static SoundSpatial>,
+        Option<&'static SoundPitch>,
+        Option<&'static SoundBus>,
+        Option<&'static SoundVariants>,
+    ),
+    Without<Off>,
+>;
+
+/// `Local` query states, kept between ticks: a scene with no sounds pays no allocation per
+/// tick (the script budgets count them, decision 0363).
+fn play_sounds(
+    world: &mut World,
+    mut source_query: Local<SourceQuery>,
+    mut cue_query: Local<oneshot::CueQuery>,
+) {
+    let tick = world.resource::<SimClock>().tick;
     #[allow(clippy::type_complexity)]
-    let mut sources: Vec<(
+    let sources: Vec<(
         u64,
         Entity,
         AudioSource,
         Option<SoundSpatial>,
         Option<SoundPitch>,
         Option<String>,
-    )> = q
+        Option<SoundVariants>,
+    )> = source_query
         .iter(world)
         // Owned copies: the world is borrowed again below to read places and the log.
-        .map(|(e, id, s, sp, pi, b)| {
+        .map(|(e, id, s, sp, pi, b, v)| {
             (
                 id.0,
                 e,
@@ -361,50 +386,91 @@ fn play_sounds(world: &mut World) {
                 sp.copied(),
                 pi.copied(),
                 b.map(|b| b.bus.clone()),
+                v.cloned(),
             )
         })
         .collect();
+    let cued = oneshot::cued(world, &mut cue_query);
+    let events = oneshot::TickEvents::read(world, tick, !sources.is_empty() || !cued.is_empty());
+    if sources.is_empty() && cued.is_empty() && events.requests.is_empty() {
+        return;
+    }
+    let ear = listener_ear(world);
+    play_sources(world, tick, ear.as_ref(), &events, sources);
+    oneshot::serve(
+        world,
+        &oneshot::Serve {
+            tick,
+            ear: ear.as_ref(),
+        },
+        &events,
+        cued,
+    );
+}
+
+/// The `AudioSource` triggers of this tick.
+#[allow(clippy::type_complexity)]
+fn play_sources(
+    world: &mut World,
+    tick: u64,
+    ear: Option<&Ear>,
+    events: &oneshot::TickEvents,
+    mut sources: Vec<(
+        u64,
+        Entity,
+        AudioSource,
+        Option<SoundSpatial>,
+        Option<SoundPitch>,
+        Option<String>,
+        Option<SoundVariants>,
+    )>,
+) {
     if sources.is_empty() {
         return;
     }
-    sources.sort_by_key(|(id, _, _, _, _, _)| *id);
-    let ear = listener_ear(world);
-    let this_tick: Vec<(String, u64, Option<u64>)> = world
-        .resource::<EventLog>()
-        .of_tick(tick)
-        .filter_map(|e| e.entity.map(|a| (e.kind.clone(), a, e.other)))
-        .collect();
-    let involved = |kind: &str, id: u64| {
-        this_tick
-            .iter()
-            .any(|(k, a, b)| k == kind && (*a == id || *b == Some(id)))
-    };
+    sources.sort_by_key(|s| s.0);
     let actions = world.get_resource::<ActionState>().cloned().unwrap_or_default();
     // An entity switched back on this tick starts again (decision 0342).
     let came_on = |id: u64| world.get_resource::<OffChanges>().is_some_and(|c| c.came_on(id));
-    let mut played = Vec::new();
-    for (id, e, s, spatial, pitch, bus) in &sources {
+    let mut fired = Vec::new();
+    for (id, e, s, spatial, pitch, bus, variants) in &sources {
         let fire = match &s.trigger {
             SoundTrigger::OnStart => tick == 0 || came_on(*id),
-            SoundTrigger::OnCollision => involved("collision_started", *id),
-            SoundTrigger::OnJump => involved("jump", *id),
+            SoundTrigger::OnCollision => events.involves("collision_started", *id),
+            SoundTrigger::OnJump => events.involves("jump", *id),
             SoundTrigger::OnAction { action } => actions.just_pressed(action),
         };
         if fire {
-            let (pos, _) = place(world, *e);
-            let h = hear(ear.as_ref(), pos, [0.0; 3], s.volume, spatial.as_ref());
-            let mut detail = json!({ "sound": s.sound, "gain": h.gain, "pan": h.pan, "looping": s.looping });
-            if spatial.is_some() {
-                detail["lowpass_hz"] = json!(h.lowpass_hz);
-            }
-            if let Some(p) = pitch {
-                detail["pitch"] = json!(p.rate);
-            }
-            if let Some(b) = bus {
-                detail["bus"] = json!(b);
-            }
-            played.push((*id, detail));
+            fired.push((*id, *e, s, spatial, pitch, bus, variants));
         }
+    }
+    let mut played = Vec::new();
+    for (id, e, s, spatial, pitch, bus, variants) in fired {
+        let (pos, _) = place(world, e);
+        let mut sound = s.sound.clone();
+        let mut volume = s.volume;
+        let mut rate = pitch.map(|p| p.rate);
+        if let (Some(v), Some(mut rng)) = (variants, world.get_resource_mut::<SimRng>()) {
+            let (pick, pitch_mul, volume_mul) = oneshot::draw(v, &mut rng);
+            if let Some(i) = pick {
+                sound = v.sounds[i].clone();
+            }
+            // A variant's pitch multiplies the entity's `SoundPitch`.
+            rate = Some(rate.unwrap_or(1.0) * pitch_mul);
+            volume *= volume_mul;
+        }
+        let h = hear(ear, pos, [0.0; 3], volume, spatial.as_ref());
+        let mut detail = json!({ "sound": sound, "gain": h.gain, "pan": h.pan, "looping": s.looping });
+        if spatial.is_some() {
+            detail["lowpass_hz"] = json!(h.lowpass_hz);
+        }
+        if let Some(r) = rate {
+            detail["pitch"] = json!(r);
+        }
+        if let Some(b) = bus {
+            detail["bus"] = json!(b);
+        }
+        played.push((id, detail));
     }
     let mut log = world.resource_mut::<EventLog>();
     for (id, detail) in played {
@@ -492,6 +558,7 @@ pub fn load_sound(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy_ecs::system::RunSystemOnce;
 
     #[test]
     fn builtin_sounds_decode_through_kira_without_a_device() {
@@ -635,7 +702,7 @@ mod tests {
             },
             SoundPitch { rate: 1.25 },
         ));
-        play_sounds(&mut world);
+        world.run_system_once(play_sounds).unwrap();
         let log = world.resource::<EventLog>();
         let e = log.since(0).find(|e| e.kind == "sound").unwrap();
         assert_eq!(e.detail["sound"], "bank:wind");

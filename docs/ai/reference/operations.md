@@ -7,12 +7,12 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | Operation | Mutating | Summary |
 | --- | --- | --- |
 | `project_init` | yes | Create a new project from the template: PROTOCOL.md (the owner's rules; read it first), AGENTS.md, marionette.json, scenes/main.scene.json, tests/main.test.json, the handoff files (docs/ai, docs/decisions) and the game skills (`.claude/skills`, `.agents/skills`). |
-| `project_validate` | no | Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies). Read-only. |
+| `project_validate` | no | Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only. |
 | `project_schema` | no | List component and resource types. Pass `types` for their JSON Schemas, or `full: true` for the whole scene-file schema. |
 | `scene_create` | yes | Create a new scene file (empty, or `basic` with camera, light and ground). |
 | `scene_validate` | no | Validate one scene file. Also reports whether it is in canonical form. |
 | `scene_format` | yes | Rewrite one scene file in canonical form. |
-| `scene_run` | no | Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Writes only `record`, and with `bindings` the player's bindings file when the scene asks for a rebind. |
+| `scene_run` | no | Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Writes only `record`, and with `bindings` or `settings` the player's file when the scene asks to change it. |
 | `entity_create` | yes | Add an entity (id defaults to the next free id) with optional name and components. Target: `scene` (file) or `session` (live world). |
 | `entity_update` | yes | Rename an entity and/or set and remove several components in one validated edit. |
 | `entity_delete` | yes | Remove an entity and its children (through `ChildOf`, all levels); `diff.removed` lists every id removed. `keep_children: true` removes only the entity and leaves its children where they are, detached. Fails if other entities still refer to a removed entity. |
@@ -44,6 +44,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `observe_overlap` | no | Every entity and game body overlapping a shape (Ball, Cuboid, Capsule, Cylinder) at a pose, sorted; optional layer mask. |
 | `observe_shape_cast` | no | Sweep a shape along a direction; returns the first entity or game body hit, distance, point and normal. |
 | `observe_events` | no | Engine events so far (sound, jump, collision_started, collision_stopped), filtered and paged. Sounds carry gain and pan: this is the headless audio log. |
+| `ui_layout` | no | Lay out screen UI at window sizes as the renderer does (ScreenUiScale, a player's `player_scale`, UiClip, UiRotate): each node's rectangle per size (paged) and warnings ui.text_overflow, ui.outside_window, ui.buttons_overlap (decision 0522). |
 | `assets_reload` | yes | Re-read changed asset files of a live session (images, models with skins and clips, sounds, fonts, action maps, .wgsl shaders) and replace every copy in use: GPU textures and meshes, colliders built from a model, animation rigs. `paths` (relative to the scene) or, when omitted, every file under the scene folder that changed on disk. World state is kept; a file that fails keeps its old version and is listed in `failed`. |
 | `project_overview` | no | The project in one answer: scenes with entity counts, scripts, assets by kind and size, input actions, tests, settings and open problems. Read-only; call it first. |
 | `scene_summary` | no | One scene in counts: entities by set of components, named entities, cameras, lights, position bounds, scripts in use and resources. Bounded; use scene_find for details. |
@@ -51,9 +52,12 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `observe_describe` | no | What a camera shows now: visible entities with screen rectangle, distance and how much is hidden behind others, screen texts, and what lies just outside. Numbers, no picture. |
 | `editor_view` | no | The scene editor's view without a window: render it (panels, selection box, grid) to a PNG, list the entities under given pixels nearest first, and return the inspector's components for `select`. Camera: `eye` and `look_at`, else the scene's first camera; `frame` fits the selection (or the scene). |
 | `test_run` | no | Run scenario tests: every *.test.json under `path` (default `tests`), or one inline `scenario`. Returns pass/fail per assertion as data. |
+| `agent_bench` | yes | Run the agent benchmark (bench/README.md): each *.task.json under `tasks` (default `bench`) runs in a temporary folder with `command`, the scripted `standin` or no agent, then its hidden checks. Per task: pass, calls, errors, bytes, seconds, files changed, tokens. `report` writes the detail. |
 | `input_bindings` | no | A scene's action bindings with a player's bindings file laid over them, and the `{bind:<action>}` prompt label of each action. |
 | `input_rebind` | yes | Bind an input to slot `slot` of an action in a player's bindings file, with the conflict rules of a rebind (refused, or `swap`). |
 | `input_bindings_reset` | yes | Put an action (`*`: every action) back to the shipped bindings in a player's bindings file. |
+| `settings_get` | no | Read a player settings file. |
+| `settings_set` | yes | Change a player settings file. |
 | `library_info` | no | Where the user's owned library is (operation input, MARIONETTE_LIBRARY, or the user config file) and how many assets it holds. |
 | `library_import` | yes | Imports owned assets from a .unitypackage, a Unity project folder, an Unreal project/plugin/content folder (exported FBX, glTF, images and T3D materials; .uasset packages are diagnosed, not read) or a plain file/folder into the owned library. Every asset needs a person-written declaration (*.license.json); engine content and undeclared or engine-locked licenses are refused, each listed in the report with its reason. |
 | `library_list` | no | Lists owned library assets (id, kind, name, license, engine readiness), sorted by id, paged. |
@@ -81,7 +85,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `anim_pose` | no | World position and rotation of an animated entity's nodes (bones) after `ticks` (scene) or now (session). `nodes` limits the list. |
 | `audio_music` | yes | Steer an entity's layered Music: set `intensity` (layers whose `at` is at most it fade in), `playing`, `volume` or `fade` seconds. Target: `scene` or `session`. |
 | `audio_mix` | no | What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is behind; per Music layer its level and gain; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. |
-| `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, and a hash; optionally a WAV. |
+| `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, voice limit counts (started, stolen, dropped) and a hash; optionally a WAV. |
 | `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners, length, and whether it reaches `to`. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
 | `tilemap_set` | yes | Write rows of text into a TileMap layer: `rows[0]` goes to row `y` from column `x`, one ASCII character per cell (characters not in the palette are empty). The rectangle must fit inside the map. A session is edited in place; only touched chunks are rebuilt. |
@@ -94,6 +98,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `generate_run` | yes | Builds recipes into engine-ready assets (PNG images and textures, normalized GLB models) with a provenance record each. Cached provider outputs are reused, so the same request is never paid twice; `offline` refuses any call that is not cached. Paid calls need a spend cap set by the project owner, and a model made from an image needs that image approved by a person. |
 | `generate_list` | no | Lists generation recipes and the state of their outputs (built, stale, missing), provider, model, approval and pool status (always blocked). |
 | `script_reload` | yes | Re-read every script file of a live session, and every file they import, and swap the running scripts (hot reload). Lists changed files and the scripts that reach them. Components, script state, tick and RNG are kept; on error the old scripts keep running. |
+| `script_check` | no | Check scripts without running: syntax, unknown component, resource or `engine` names, missing `update`. `types: true` adds tsc. Paged. |
 | `script_types` | yes | Write `marionette.d.ts` (TypeScript declarations for scripts, generated from the schema) into the project. |
 | `stability_run` | no | Run the stability suite (default `stability/suite.json`): every game mode for `fast` or `long` length with seeded random input. Checks no panic, no hang, same hash on replay and after a snapshot/restore, time budgets and memory growth. Failures come back as data with seed, tick, backtrace and a reproduce command. |
 | `state_hashes` | no | A hash per component and resource type of a state (live session, session snapshot, save slot or scene file), so a diff can start from the types that differ. |
@@ -162,7 +167,7 @@ Output:
 
 ## `project_validate`
 
-Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies). Read-only.
+Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.
 
 Mutating: no.
 
@@ -261,7 +266,7 @@ Output:
 
 ## `scene_run`
 
-Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Writes only `record`, and with `bindings` the player's bindings file when the scene asks for a rebind.
+Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Writes only `record`, and with `bindings` or `settings` the player's file when the scene asks to change it.
 
 Mutating: no.
 
@@ -275,17 +280,19 @@ Input:
 | `record` | string \| null |  | Write the recording of every action change to this file. |
 | `scene` | string | yes |  |
 | `seed` | integer |  |  |
+| `settings` | string \| null |  | A player's settings file (`marionette.settings`, decision 0611): the game's `SettingsRequest` is answered and the file written, as in a window. |
 | `ticks` | integer |  |  |
 
 Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `problems` | array of string | yes | Problems with the bindings file (only with `bindings`). |
+| `problems` | array of string | yes | Problems with the bindings or settings file (only with `bindings` or `settings`). |
 | `rebind` | RebindOutput \| null |  | The last rebind or reset (only with `bindings`). |
 | `recorded_events` | integer \| null |  | Number of action changes recorded (only with `record`). |
 | `scene` | string | yes |  |
 | `seed` | integer | yes |  |
+| `setting` | any |  | The last settings change the scene asked for (only with `settings`): key, value and answer (1 applied, -1 unknown key, -2 bad value, -3 not saved). |
 | `state_hash` | string | yes |  |
 | `ticks` | integer | yes |  |
 
@@ -894,6 +901,7 @@ Input:
 | `session` | string \| null |  |  |
 | `size` | string \| null |  | Image size `WIDTHxHEIGHT` (default 640x360). |
 | `ticks` | integer |  |  |
+| `ui_scale` | number \| null |  | Draw screen UI at this player's scale (decision 0522), 0.75 to 2; the world keeps whatever it had afterwards. |
 
 Output:
 
@@ -1074,6 +1082,39 @@ Output:
 | `next_offset` | integer \| null |  |  |
 | `tick` | integer | yes |  |
 | `total` | integer | yes |  |
+
+## `ui_layout`
+
+Lay out screen UI at window sizes as the renderer does (ScreenUiScale, a player's `player_scale`, UiClip, UiRotate): each node's rectangle per size (paged) and warnings ui.text_overflow, ui.outside_window, ui.buttons_overlap (decision 0522).
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | integer \| null |  | Only this node (its rows; warnings still cover every node). |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `limit` | integer \| null |  | Rows per page (default 12). |
+| `offset` | integer |  |  |
+| `player_scale` | number \| null |  | A player's own UI scale (0.75 to 2) to lay out with; default: what the world has, or 1. |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `sizes` | array of string |  | Window sizes `WIDTHxHEIGHT`, at most 8 (default 1280x720, 1920x1080, 1024x768). |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `next_offset` | integer \| null |  |  |
+| `node_count` | integer | yes | Screen nodes laid out (drawn or clickable, not off, not under a `ScreenUiCutoff`). |
+| `rows` | array of NodeRow | yes |  |
+| `sizes` | array of SizeOutput | yes |  |
+| `tick` | integer | yes |  |
+| `warning_count` | integer | yes |  |
+| `warnings` | array of LayoutWarning | yes |  |
 
 ## `assets_reload`
 
@@ -1290,6 +1331,33 @@ Output:
 | `passed` | integer | yes |  |
 | `results` | array of ScenarioResult | yes |  |
 
+## `agent_bench`
+
+Run the agent benchmark (bench/README.md): each *.task.json under `tasks` (default `bench`) runs in a temporary folder with `command`, the scripted `standin` or no agent, then its hidden checks. Per task: pass, calls, errors, bytes, seconds, files changed, tokens. `report` writes the detail.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `command` | array of string |  | The agent command and its arguments, started in the task's project folder. Placeholders: {request}, {request_file}, {workspace}, {mcp_config}, {marionette}. |
+| `marionette` | string \| null |  | The `marionette` program the MCP configuration starts (default: this program). |
+| `only` | array of string |  | Only these task ids. |
+| `report` | string \| null |  | Write the full report (every check's message, changed files) to this file. |
+| `standin` | string \| null |  | Run the scripted stand-in instead: this file name in each task's folder. |
+| `tasks` | string \| null |  | A folder of tasks (searched for *.task.json) or one task file (default `bench`). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `agent` | string | yes | `none`, `standin:<file>` or `command`. |
+| `passed` | integer | yes |  |
+| `report` | string \| null |  |  |
+| `tasks` | array of TaskLine | yes |  |
+| `total` | integer | yes |  |
+
 ## `input_bindings`
 
 A scene's action bindings with a player's bindings file laid over them, and the `{bind:<action>}` prompt label of each action.
@@ -1363,6 +1431,47 @@ Output:
 | `answer` | number | yes | The `input.rebind` answer: 1 bound, 2 swapped, 3 reset, -1 conflict, -2 cancelled, -3 unknown action, -4 not saved. |
 | `input` | string | yes |  |
 | `other` | string \| null |  | The other action of a swap or conflict. |
+
+## `settings_get`
+
+Read a player settings file.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `keys` | array of string |  | Also describe these keys: type, default, range or choices (`*`: every key). |
+| `settings` | string \| null |  | The settings file (`marionette.settings`), relative to the project root. Missing file or none given: the defaults. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `keys` | array of any | yes | The asked keys' descriptions. |
+| `problems` | array of string | yes | What was wrong in the file (each bad value is replaced by its default). |
+| `values` | any | yes | Every key's value (set or default), built-in and the game's. |
+
+## `settings_set`
+
+Change a player settings file.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `settings` | string | yes | The settings file to change (made when missing), relative to the project root. |
+| `values` | any | yes | Keys and new values, e.g. `{"quality": "low", "volume.music": 0.5}`. All are checked before anything is written. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `settings` | string | yes |  |
+| `values` | any | yes | The changed keys' values as stored. |
 
 ## `library_info`
 
@@ -2067,7 +2176,7 @@ Output:
 
 ## `audio_render`
 
-Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, and a hash; optionally a WAV.
+Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, voice limit counts (started, stolen, dropped) and a hash; optionally a WAV.
 
 Mutating: no.
 
@@ -2081,6 +2190,7 @@ Input:
 | `scene` | string \| null |  |  |
 | `seed` | integer |  |  |
 | `session` | string \| null |  |  |
+| `settings` | string \| null |  | A player's settings file: its `volume.<bus>` values apply, as in a window. |
 | `ticks` | integer |  |  |
 | `wav` | string \| null |  | Write the render here as a 16-bit stereo WAV (relative to the project). |
 
@@ -2094,6 +2204,7 @@ Output:
 | `problems` | array of string | yes | Problems the player met (a missing sound file, too many tracks), at most 20. |
 | `report` | any | yes |  |
 | `ticks` | integer | yes |  |
+| `voices` | any | yes | Voice limits at the end: sounds started, voices stolen to make room, sounds dropped, and which sounds met a limit (decision 0498). |
 | `wav` | string \| null |  |  |
 
 ## `nav_path`
@@ -2408,6 +2519,32 @@ Output:
 | `state_hash` | string | yes |  |
 | `tick` | integer | yes |  |
 | `warnings` | array of any | yes | Warnings of the new code, e.g. `script.module_state` for a top-level `let`. |
+
+## `script_check`
+
+Check scripts without running: syntax, unknown component, resource or `engine` names, missing `update`. `types: true` adds tsc. Paged.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `files` | array of string |  | Script files relative to the project (default: every script a scene names, and the files they import). |
+| `limit` | integer \| null |  | Most diagnostics to return (default 20). |
+| `offset` | integer |  | Diagnostics to skip (paging). |
+| `types` | boolean |  | Also run `tsc --noEmit --strict` over the files when `tsc` is on the machine. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `diagnostics` | array of any | yes |  |
+| `files_checked` | integer | yes |  |
+| `note` | string | yes |  |
+| `ok` | boolean | yes | No error among all diagnostics (warnings do not count). |
+| `total` | integer | yes | All diagnostics found; `diagnostics` holds the page from `offset`. |
+| `types_checked` | boolean | yes | True when `tsc` ran. Otherwise `note` says why types were not checked. |
 
 ## `script_types`
 

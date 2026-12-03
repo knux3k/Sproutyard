@@ -1,0 +1,682 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "resource": "ScreenUiScale",
+    "value": {
+     "reference": {
+      "x": 640,
+      "y": 360
+     },
+     "mode": "Expand",
+     "match_height": 0.0
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.05,
+       "g": 0.06,
+       "b": 0.09,
+       "a": 1.0
+      },
+      "projection": {
+       "Orthographic": {
+        "far": 100.0,
+        "height": 10.0,
+        "near": 0.1
+       }
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 10.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "name": "world backdrop",
+    "components": {
+     "Sprite": {
+      "color": {
+       "r": 0.2,
+       "g": 0.22,
+       "b": 0.3,
+       "a": 1.0
+      },
+      "image": "builtin:checker",
+      "layer": 0,
+      "size": {
+       "x": 18.0,
+       "y": 10.0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "name": "hud panel",
+    "components": {
+     "UiNode": {
+      "anchor": "TopLeft",
+      "offset": {
+       "x": 12,
+       "y": 12
+      },
+      "size": {
+       "x": 184,
+       "y": 52
+      },
+      "layer": 0
+     },
+     "UiRect": {
+      "color": {
+       "r": 0.1,
+       "g": 0.11,
+       "b": 0.16,
+       "a": 0.9
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "name": "hud label",
+    "components": {
+     "UiNode": {
+      "anchor": "TopLeft",
+      "offset": {
+       "x": 20,
+       "y": 20
+      },
+      "size": {
+       "x": 168,
+       "y": 16
+      },
+      "layer": 1
+     },
+     "UiText": {
+      "text": "HEALTH 87",
+      "size": 16.0,
+      "color": {
+       "r": 0.95,
+       "g": 0.95,
+       "b": 0.9,
+       "a": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "name": "hud bar back",
+    "components": {
+     "UiNode": {
+      "anchor": "TopLeft",
+      "offset": {
+       "x": 20,
+       "y": 42
+      },
+      "size": {
+       "x": 168,
+       "y": 12
+      },
+      "layer": 1
+     },
+     "UiRect": {
+      "color": {
+       "r": 0.25,
+       "g": 0.08,
+       "b": 0.08,
+       "a": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "name": "hud bar",
+    "components": {
+     "UiNode": {
+      "anchor": "TopLeft",
+      "offset": {
+       "x": 20,
+       "y": 42
+      },
+      "size": {
+       "x": 146,
+       "y": 12
+      },
+      "layer": 2
+     },
+     "UiRect": {
+      "color": {
+       "r": 0.85,
+       "g": 0.2,
+       "b": 0.2,
+       "a": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "name": "minimap",
+    "components": {
+     "UiNode": {
+      "anchor": "TopRight",
+      "offset": {
+       "x": -12,
+       "y": 12
+      },
+      "size": {
+       "x": 96,
+       "y": 96
+      },
+      "layer": 0
+     },
+     "UiImage": {
+      "image": "builtin:checker",
+      "color": {
+       "r": 0.5,
+       "g": 0.8,
+       "b": 0.6,
+       "a": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "name": "menu panel",
+    "components": {
+     "UiNode": {
+      "anchor": "Center",
+      "offset": {
+       "x": 0,
+       "y": 0
+      },
+      "size": {
+       "x": 240,
+       "y": 176
+      },
+      "layer": 10
+     },
+     "UiRect": {
+      "color": {
+       "r": 0.12,
+       "g": 0.13,
+       "b": 0.2,
+       "a": 0.95
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "name": "menu title",
+    "components": {
+     "UiNode": {
+      "anchor": "Center",
+      "offset": {
+       "x": 0,
+       "y": -60
+      },
+      "size": {
+       "x": 220,
+       "y": 40
+      },
+      "layer": 11
+     },
+     "UiText": {
+      "text": "Paused",
+      "size": 28.0,
+      "color": {
+       "r": 1.0,
+       "g": 0.9,
+       "b": 0.6,
+       "a": 1.0
+      }
+     },
+     "UiTextStyle": {
+      "font": "builtin:sans",
+      "align": "Center",
+      "wrap": false,
+      "line_height": 1.0,
+      "outline": {
+       "width": 0.0,
+       "color": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 0
+       }
+      },
+      "shadow": {
+       "offset": {
+        "x": 0.0,
+        "y": 0.0
+       },
+       "color": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 0
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "name": "button resume",
+    "components": {
+     "UiNode": {
+      "anchor": "Center",
+      "offset": {
+       "x": 0,
+       "y": -16
+      },
+      "size": {
+       "x": 200,
+       "y": 32
+      },
+      "layer": 11
+     },
+     "UiRect": {
+      "color": {
+       "r": 0.22,
+       "g": 0.3,
+       "b": 0.5,
+       "a": 1.0
+      }
+     },
+     "UiButton": {
+      "action": "resume"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "name": "button resume label",
+    "components": {
+     "UiNode": {
+      "anchor": "Center",
+      "offset": {
+       "x": 0,
+       "y": -16
+      },
+      "size": {
+       "x": 96,
+       "y": 16
+      },
+      "layer": 12
+     },
+     "UiText": {
+      "text": "RESUME",
+      "size": 16.0,
+      "color": {
+       "r": 0.95,
+       "g": 0.97,
+       "b": 1.0,
+       "a": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "name": "button options",
+    "components": {
+     "UiNode": {
+      "anchor": "Center",
+      "offset": {
+       "x": 0,
+       "y": 24
+      },
+      "size": {
+       "x": 200,
+       "y": 32
+      },
+      "layer": 11
+     },
+     "UiRect": {
+      "color": {
+       "r": 0.22,
+       "g": 0.3,
+       "b": 0.5,
+       "a": 1.0
+      }
+     },
+     "UiButton": {
+      "action": "options"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "name": "button options label",
+    "components": {
+     "UiNode": {
+      "anchor": "Center",
+      "offset": {
+       "x": 0,
+       "y": 24
+      },
+      "size": {
+       "x": 112,
+       "y": 16
+      },
+      "layer": 12
+     },
+     "UiText": {
+      "text": "OPTIONS",
+      "size": 16.0,
+      "color": {
+       "r": 0.95,
+       "g": 0.97,
+       "b": 1.0,
+       "a": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "name": "button quit",
+    "components": {
+     "UiNode": {
+      "anchor": "Center",
+      "offset": {
+       "x": 0,
+       "y": 64
+      },
+      "size": {
+       "x": 200,
+       "y": 32
+      },
+      "layer": 11
+     },
+     "UiRect": {
+      "color": {
+       "r": 0.22,
+       "g": 0.3,
+       "b": 0.5,
+       "a": 1.0
+      }
+     },
+     "UiButton": {
+      "action": "quit"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "name": "button quit label",
+    "components": {
+     "UiNode": {
+      "anchor": "Center",
+      "offset": {
+       "x": 0,
+       "y": 64
+      },
+      "size": {
+       "x": 64,
+       "y": 16
+      },
+      "layer": 12
+     },
+     "UiText": {
+      "text": "QUIT",
+      "size": 16.0,
+      "color": {
+       "r": 0.95,
+       "g": 0.97,
+       "b": 1.0,
+       "a": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "name": "badge",
+    "components": {
+     "UiNode": {
+      "anchor": "BottomRight",
+      "offset": {
+       "x": -28,
+       "y": -28
+      },
+      "size": {
+       "x": 128,
+       "y": 32
+      },
+      "layer": 20
+     },
+     "UiRect": {
+      "color": {
+       "r": 0.95,
+       "g": 0.55,
+       "b": 0.15,
+       "a": 1.0
+      }
+     },
+     "UiButton": {
+      "action": "news"
+     },
+     "UiRotate": {
+      "degrees": -12.0,
+      "pivot": {
+       "x": 0.5,
+       "y": 0.5
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "name": "badge label",
+    "components": {
+     "UiNode": {
+      "anchor": "BottomRight",
+      "offset": {
+       "x": -52,
+       "y": -36
+      },
+      "size": {
+       "x": 80,
+       "y": 16
+      },
+      "layer": 21
+     },
+     "UiText": {
+      "text": "NEW!",
+      "size": 16.0,
+      "color": {
+       "r": 0.1,
+       "g": 0.05,
+       "b": 0.0,
+       "a": 1.0
+      }
+     },
+     "UiRotate": {
+      "degrees": -12.0,
+      "pivot": {
+       "x": 0.5,
+       "y": 0.5
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "name": "log panel",
+    "components": {
+     "UiNode": {
+      "anchor": "BottomLeft",
+      "offset": {
+       "x": 12,
+       "y": -12
+      },
+      "size": {
+       "x": 200,
+       "y": 44
+      },
+      "layer": 0
+     },
+     "UiRect": {
+      "color": {
+       "r": 0.1,
+       "g": 0.11,
+       "b": 0.16,
+       "a": 0.9
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-scale.scene.json",
+    "name": "log text",
+    "components": {
+     "UiNode": {
+      "anchor": "BottomLeft",
+      "offset": {
+       "x": 18,
+       "y": -4
+      },
+      "size": {
+       "x": 190,
+       "y": 64
+      },
+      "layer": 1
+     },
+     "UiText": {
+      "text": "ORE +12\nPOWER LOW\nDRONE BACK\nSAVED",
+      "size": 16.0,
+      "color": {
+       "r": 0.7,
+       "g": 0.9,
+       "b": 0.75,
+       "a": 1.0
+      }
+     },
+     "UiClip": {
+      "anchor": "BottomLeft",
+      "offset": {
+       "x": 12,
+       "y": -12
+      },
+      "size": {
+       "x": 200,
+       "y": 44
+      }
+     }
+    }
+   }
+  }
+ ]
+}
