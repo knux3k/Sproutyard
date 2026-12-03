@@ -114,6 +114,8 @@ pub fn join(
         "| Report | Shard | Runs | Failed | Rotated out | State |\n| --- | --- | --- | --- | --- | --- |\n",
     );
     let (mut problems, mut failing, mut rotated) = (Vec::new(), Vec::new(), Vec::new());
+    // (seconds, text) of every run, for the slowest-runs table that tunes the shard sizes.
+    let mut timings: Vec<(f64, String)> = Vec::new();
     for p in &paths {
         let label = p
             .parent()
@@ -155,6 +157,18 @@ pub fn join(
             failed.len(),
             skipped.len()
         ));
+        for r in &results {
+            timings.push((
+                r["seconds"].as_f64().unwrap_or(0.0),
+                format!(
+                    "| {} | {} | {} | {} |",
+                    r["mode"].as_str().unwrap_or(""),
+                    r["seed"],
+                    r["ticks"],
+                    label
+                ),
+            ));
+        }
         for r in failed {
             let kinds: Vec<&str> = r["failures"]
                 .as_array()
@@ -196,6 +210,15 @@ pub fn join(
             "\nRotated out (not started before the time limit; they come first on a later night): {}\n",
             rotated.join(", ")
         ));
+    }
+    timings.sort_by(|a, b| b.0.total_cmp(&a.0));
+    if !timings.is_empty() {
+        md.push_str("\nSlowest runs (seconds):\n\n| Mode | Seed | Ticks | Seconds | Report |\n| --- | --- | --- | --- | --- |\n");
+        for (secs, row) in timings.iter().take(12) {
+            // `row` is `| mode | seed | ticks | label |`: put the seconds before the report label.
+            let cut = row.rfind(" | ").unwrap_or(row.len());
+            md.push_str(&format!("{} | {secs:.0}{}\n", &row[..cut], &row[cut..]));
+        }
     }
     let mut issue_text = String::new();
     if red {

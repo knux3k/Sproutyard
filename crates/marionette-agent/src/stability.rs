@@ -267,8 +267,8 @@ pub struct RunInput {
     pub hang_s: Option<f64>,
     /// Test the harness: make modes fail on purpose.
     pub inject: Option<Inject>,
-    /// Run only part of the modes, `"k/n"` (1 <= k <= n): the modes in suite order, every
-    /// n-th one starting at the k-th. Shards of one n cover every mode exactly once.
+    /// Run only part of the modes, `"k/n"` (1 <= k <= n): the modes dealt out by estimated
+    /// cost so every shard has about the same work. Shards of one n cover every mode once.
     pub shard: Option<String>,
     /// Do not start a run once this many seconds have passed (or when the previous seed of
     /// the same mode says the next one would not fit). What was not started is listed in
@@ -590,12 +590,9 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
         .filter(|m| input.modes.is_empty() || input.modes.contains(&m.name))
         .collect();
     if let Some((k, n)) = shard {
-        selected = selected
-            .into_iter()
-            .enumerate()
-            .filter(|(i, _)| (*i as u64) % n == k - 1)
-            .map(|(_, m)| m)
-            .collect();
+        selected = shard_by_cost(selected, k, n, |m| {
+            run_cost(m, input.length, input.ticks) * u64::from(seeds.max(1))
+        });
     }
     if let Some(r) = input.rotate.filter(|_| !selected.is_empty()) {
         let by = (r % selected.len() as u64) as usize;
@@ -690,6 +687,18 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
                 result.input_events = None;
             }
             last_seconds = result.seconds;
+            if input.progress_file.is_some() {
+                // One line per run in the job log, so the real times are readable even when
+                // the job is cancelled and its report cannot be downloaded.
+                eprintln!(
+                    "run {} seed {} ticks {} seconds {:.0} {}",
+                    result.mode,
+                    result.seed,
+                    result.ticks,
+                    result.seconds,
+                    if result.passed { "ok" } else { "FAILED" }
+                );
+            }
             results.push(result);
             if let Some(path) = &input.progress_file {
                 // Best effort: a full disk must not turn a finished run into a failure.
@@ -731,6 +740,44 @@ impl Frame<'_> {
             results: results.to_vec(),
         }
     }
+}
+
+/// A first guess at how long one run of `mode` takes, in arbitrary units: ticks, times a
+/// weight per kind (a rendered tick draws a frame, an agent tick goes through the operation
+/// table). The nightly summary lists the slowest real runs so the weights can be corrected.
+fn run_cost(mode: &Mode, length: Length, ticks: Option<u64>) -> u64 {
+    let ticks = ticks.unwrap_or(match length {
+        Length::Fast => mode.fast_ticks,
+        Length::Long => mode.long_ticks,
+    });
+    let weight = match mode.kind {
+        Kind::Sim => 1,
+        Kind::Agent => 5,
+        Kind::Render => 30,
+    };
+    ticks.saturating_mul(weight)
+}
+
+/// Shard `k` of `n`: the modes are dealt out heaviest first, each to the shard with the least
+/// cost so far (ties go to the lower shard), so every shard gets about the same work. Pure
+/// function of the suite, so every night and every machine cuts it the same way. The result
+/// keeps suite order.
+fn shard_by_cost(modes: Vec<&Mode>, k: u64, n: u64, cost: impl Fn(&Mode) -> u64) -> Vec<&Mode> {
+    let mut order: Vec<usize> = (0..modes.len()).collect();
+    // Stable sort: equal costs stay in suite order.
+    order.sort_by_key(|&i| std::cmp::Reverse(cost(modes[i])));
+    let mut load = vec![0u64; n as usize];
+    let mut mine = vec![false; modes.len()];
+    for i in order {
+        let lightest = (0..n as usize).min_by_key(|&s| load[s]).unwrap_or(0);
+        load[lightest] = load[lightest].saturating_add(cost(modes[i]));
+        mine[i] = lightest as u64 == k - 1;
+    }
+    modes
+        .into_iter()
+        .zip(mine)
+        .filter_map(|(m, keep)| keep.then_some(m))
+        .collect()
 }
 
 /// `"k/n"` with 1 <= k <= n.

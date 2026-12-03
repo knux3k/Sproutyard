@@ -79,7 +79,7 @@ then gives the first run's state hash (test
 | --- | --- | --- |
 | `cargo test` (`crates/marionette-cli/tests/stability.rs`) | fast, every mode | not checked (debug) |
 | CI job `stability` in `.github/workflows/ci.yml`, Linux and Windows | fast | checked, `MARIONETTE_BUDGET_SCALE=2` |
-| `.github/workflows/stability-soak.yml`, nightly and on demand | long, 3 seeds, first seed = run number, 6 shards per system, 50 minutes to start runs | checked, scale 2 |
+| `.github/workflows/stability-soak.yml`, nightly and on demand | long, 3 seeds, first seed = run number, 1 seed per mode per night (the seed moves with the run number), 6 cost-balanced shards per system, 50 minutes to start runs | checked, scale 2 |
 
 Reports are kept as workflow artifacts (`stability-fast-*`, `stability-long-<system>-<shard>`).
 
@@ -94,7 +94,10 @@ cargo run --release -q -p marionette-cli -- stability --long --shard 2/6 --time-
 cargo run --release -q -p marionette-cli -- stability-join --in reports --expect 12 --summary s.md --issue i.md
 ```
 
-- `--shard k/n`: modes in suite order, every n-th from the k-th. All n shards cover each mode once.
+- `--shard k/n`: modes dealt out heaviest first, each to the shard with the least estimated cost so
+  far (ticks times a weight per kind: sim 1, agent 5, render 30; a first guess). All n shards cover
+  each mode once, in suite order within a shard. The nightly summary lists the slowest real runs and
+  the job log has one `run <mode> seed .. seconds ..` line per run: correct the weights from those.
 - `--time-limit-min`: no run starts after it. What did not start is `skipped` (each with its
   reproduce command) and the report says `complete: false`. That is not a failure.
 - `--rotate N`: the shard's list starts N modes further on (wrapping). The nightly job passes
