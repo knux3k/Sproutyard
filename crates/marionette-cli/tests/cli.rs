@@ -90,6 +90,7 @@ fn every_example_is_valid_and_canonical() {
         "moving-platforms",
         "one-way-platforms",
         "lighting",
+        "many-lights",
         "looks",
         "game-shader",
         "materials",

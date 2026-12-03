@@ -51,6 +51,17 @@ Option 3, built on the CPU (`crates/marionette-render/src/renderer/light_lists.r
   light. Both paths call the same attenuation code, so a scene that crosses 16 changes by
   rounding only.
 
+## Focuses
+
+- Modularity: one new file (`renderer/light_lists.rs`) and one call in the pass list; game
+  shaders keep reading lights through the functions of decision 0706, which now include
+  clustered lights.
+- Token use: nothing new to learn for a scene author; `PointLight` and `SpotLight` lose their
+  limit and the light skill says to keep ranges tight.
+- Performance: no change for 16 or fewer lights; above that the cost per pixel follows the
+  lights that reach it. Grid building is CPU work proportional to the cells each light covers.
+- Graphics: night streets, torch-lit halls and ship interiors light every lamp.
+
 ## Consequences
 
 - Cost per pixel follows the lights that reach it, not the lights in the scene.

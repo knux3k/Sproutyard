@@ -181,6 +181,15 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-many-lights",
+      "description": "3D rendering with 261 point lights through clustered light lists, five of them asking for shadows over the shadow map budget (decisions 0380, 0381).",
+      "kind": "render",
+      "scene": "examples/many-lights.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-looks",
       "description": "3D rendering with bloom, point and spot light shadows, environment reflections and sky background, glTF emissive (decisions 0064 to 0067), both eyes of an emulated headset.",
       "kind": "render",

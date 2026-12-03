@@ -1,0 +1,9230 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.03,
+            "g": 0.02,
+            "r": 0.02
+          },
+          "projection": {
+            "Perspective": {
+              "far": 100.0,
+              "fov_y_degrees": 50.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 1.5
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 30.0,
+            "z": 28.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.52,
+            "g": 0.5,
+            "r": 0.5
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:plane"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 40.0,
+            "y": 1.0,
+            "z": 40.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "ground"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.72,
+            "g": 0.7,
+            "r": 0.7
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.8,
+            "y": 2.5,
+            "z": 0.8
+          },
+          "translation": {
+            "x": -6.0,
+            "y": 1.25,
+            "z": -4.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "pillar"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.85,
+            "r": 0.85
+          },
+          "metallic": 0.3,
+          "roughness": 0.3
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 1.5,
+            "z": 1.5
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.75,
+            "z": -4.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "ball"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.72,
+            "g": 0.7,
+            "r": 0.7
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.8,
+            "y": 2.5,
+            "z": 0.8
+          },
+          "translation": {
+            "x": 6.0,
+            "y": 1.25,
+            "z": -4.0
+          }
+        }
+      },
+      "id": 5,
+      "name": "pillar"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.85,
+            "r": 0.85
+          },
+          "metallic": 0.3,
+          "roughness": 0.3
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 1.5,
+            "z": 1.5
+          },
+          "translation": {
+            "x": -6.0,
+            "y": 0.75,
+            "z": 4.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "ball"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.72,
+            "g": 0.7,
+            "r": 0.7
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.8,
+            "y": 2.5,
+            "z": 0.8
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.25,
+            "z": 4.0
+          }
+        }
+      },
+      "id": 7,
+      "name": "pillar"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.85,
+            "r": 0.85
+          },
+          "metallic": 0.3,
+          "roughness": 0.3
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 1.5,
+            "z": 1.5
+          },
+          "translation": {
+            "x": 6.0,
+            "y": 0.75,
+            "z": 4.0
+          }
+        }
+      },
+      "id": 8,
+      "name": "ball"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -15.0,
+            "y": 0.35,
+            "z": -15.0
+          }
+        }
+      },
+      "id": 9,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.886
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -13.0,
+            "y": 0.35,
+            "z": -15.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.478,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -11.0,
+            "y": 0.35,
+            "z": -15.0
+          }
+        }
+      },
+      "id": 11,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.658,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 0.35,
+            "z": -15.0
+          }
+        }
+      },
+      "id": 12,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.706
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.0,
+            "y": 0.35,
+            "z": -15.0
+          }
+        }
+      },
+      "id": 13,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.43,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -5.0,
+            "y": 0.35,
+            "z": -15.0
+          }
+        }
+      },
+      "id": 14,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.934,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -3.0,
+            "y": 0.35,
+            "z": -15.0
+          }
+        }
+      },
+      "id": 15,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.298,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.0,
+            "y": 0.35,
+            "z": -15.0
+          }
+        }
+      },
+      "id": 16,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.838,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.0,
+            "y": 0.35,
+            "z": -15.0
+          }
+        }
+      },
+      "id": 17,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.526
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 0.35,
+            "z": -15.0
+          }
+        }
+      },
+      "id": 18,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.61,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 5.0,
+            "y": 0.35,
+            "z": -15.0
+          }
+        }
+      },
+      "id": 19,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.754,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 7.0,
+            "y": 0.35,
+            "z": -15.0
+          }
+        }
+      },
+      "id": 20,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.382
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 0.35,
+            "z": -15.0
+          }
+        }
+      },
+      "id": 21,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.982,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 11.0,
+            "y": 0.35,
+            "z": -15.0
+          }
+        }
+      },
+      "id": 22,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.346
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 13.0,
+            "y": 0.35,
+            "z": -15.0
+          }
+        }
+      },
+      "id": 23,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.79,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 15.0,
+            "y": 0.35,
+            "z": -15.0
+          }
+        }
+      },
+      "id": 24,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.867,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -15.0,
+            "y": 0.35,
+            "z": -13.0
+          }
+        }
+      },
+      "id": 25,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.269
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -13.0,
+            "y": 0.35,
+            "z": -13.0
+          }
+        }
+      },
+      "id": 26,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.905,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -11.0,
+            "y": 0.35,
+            "z": -13.0
+          }
+        }
+      },
+      "id": 27,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.459
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 0.35,
+            "z": -13.0
+          }
+        }
+      },
+      "id": 28,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.677,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.0,
+            "y": 0.35,
+            "z": -13.0
+          }
+        }
+      },
+      "id": 29,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.687,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -5.0,
+            "y": 0.35,
+            "z": -13.0
+          }
+        }
+      },
+      "id": 30,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.449
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -3.0,
+            "y": 0.35,
+            "z": -13.0
+          }
+        }
+      },
+      "id": 31,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.915,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.0,
+            "y": 0.35,
+            "z": -13.0
+          }
+        }
+      },
+      "id": 32,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.279
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.0,
+            "y": 0.35,
+            "z": -13.0
+          }
+        }
+      },
+      "id": 33,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.857,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 0.35,
+            "z": -13.0
+          }
+        }
+      },
+      "id": 34,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.507,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 5.0,
+            "y": 0.35,
+            "z": -13.0
+          }
+        }
+      },
+      "id": 35,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.629
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 7.0,
+            "y": 0.35,
+            "z": -13.0
+          }
+        }
+      },
+      "id": 36,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.735,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 0.35,
+            "z": -13.0
+          }
+        }
+      },
+      "id": 37,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.401,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 11.0,
+            "y": 0.35,
+            "z": -13.0
+          }
+        }
+      },
+      "id": 38,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.963
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 13.0,
+            "y": 0.35,
+            "z": -13.0
+          }
+        }
+      },
+      "id": 39,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.327,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 15.0,
+            "y": 0.35,
+            "z": -13.0
+          }
+        }
+      },
+      "id": 40,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.517
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -15.0,
+            "y": 0.35,
+            "z": -11.0
+          }
+        }
+      },
+      "id": 41,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.847,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -13.0,
+            "y": 0.35,
+            "z": -11.0
+          }
+        }
+      },
+      "id": 42,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.289,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -11.0,
+            "y": 0.35,
+            "z": -11.0
+          }
+        }
+      },
+      "id": 43,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.925,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 0.35,
+            "z": -11.0
+          }
+        }
+      },
+      "id": 44,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.439,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.0,
+            "y": 0.35,
+            "z": -11.0
+          }
+        }
+      },
+      "id": 45,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.697
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -5.0,
+            "y": 0.35,
+            "z": -11.0
+          }
+        }
+      },
+      "id": 46,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.667,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -3.0,
+            "y": 0.35,
+            "z": -11.0
+          }
+        }
+      },
+      "id": 47,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.469,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.0,
+            "y": 0.35,
+            "z": -11.0
+          }
+        }
+      },
+      "id": 48,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.895
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.0,
+            "y": 0.35,
+            "z": -11.0
+          }
+        }
+      },
+      "id": 49,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.259,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 0.35,
+            "z": -11.0
+          }
+        }
+      },
+      "id": 50,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.877
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 5.0,
+            "y": 0.35,
+            "z": -11.0
+          }
+        }
+      },
+      "id": 51,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.487,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 7.0,
+            "y": 0.35,
+            "z": -11.0
+          }
+        }
+      },
+      "id": 52,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.649,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 0.35,
+            "z": -11.0
+          }
+        }
+      },
+      "id": 53,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.715
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 11.0,
+            "y": 0.35,
+            "z": -11.0
+          }
+        }
+      },
+      "id": 54,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.421,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 13.0,
+            "y": 0.35,
+            "z": -11.0
+          }
+        }
+      },
+      "id": 55,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.943,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 15.0,
+            "y": 0.35,
+            "z": -11.0
+          }
+        }
+      },
+      "id": 56,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -15.0,
+            "y": 0.35,
+            "z": -9.0
+          }
+        }
+      },
+      "id": 57,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.536,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -13.0,
+            "y": 0.35,
+            "z": -9.0
+          }
+        }
+      },
+      "id": 58,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.827
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -11.0,
+            "y": 0.35,
+            "z": -9.0
+          }
+        }
+      },
+      "id": 59,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.308,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 0.35,
+            "z": -9.0
+          }
+        }
+      },
+      "id": 60,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.944
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.0,
+            "y": 0.35,
+            "z": -9.0
+          }
+        }
+      },
+      "id": 61,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -5.0,
+            "y": 0.35,
+            "z": -9.0
+          }
+        }
+      },
+      "id": 62,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.716,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -3.0,
+            "y": 0.35,
+            "z": -9.0
+          }
+        }
+      },
+      "id": 63,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.648
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.0,
+            "y": 0.35,
+            "z": -9.0
+          }
+        }
+      },
+      "id": 64,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.488,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.0,
+            "y": 0.35,
+            "z": -9.0
+          }
+        }
+      },
+      "id": 65,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.876,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 0.35,
+            "z": -9.0
+          }
+        }
+      },
+      "id": 66,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.26
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 5.0,
+            "y": 0.35,
+            "z": -9.0
+          }
+        }
+      },
+      "id": 67,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.896,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 7.0,
+            "y": 0.35,
+            "z": -9.0
+          }
+        }
+      },
+      "id": 68,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.468
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 0.35,
+            "z": -9.0
+          }
+        }
+      },
+      "id": 69,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.668,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 11.0,
+            "y": 0.35,
+            "z": -9.0
+          }
+        }
+      },
+      "id": 70,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.696,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 13.0,
+            "y": 0.35,
+            "z": -9.0
+          }
+        }
+      },
+      "id": 71,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.44
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 15.0,
+            "y": 0.35,
+            "z": -9.0
+          }
+        }
+      },
+      "id": 72,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.784,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -15.0,
+            "y": 0.35,
+            "z": -7.0
+          }
+        }
+      },
+      "id": 73,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.58
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -13.0,
+            "y": 0.35,
+            "z": -7.0
+          }
+        }
+      },
+      "id": 74,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.556,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -11.0,
+            "y": 0.35,
+            "z": -7.0
+          }
+        }
+      },
+      "id": 75,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.808,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 0.35,
+            "z": -7.0
+          }
+        }
+      },
+      "id": 76,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.328
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.0,
+            "y": 0.35,
+            "z": -7.0
+          }
+        }
+      },
+      "id": 77,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.964,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -5.0,
+            "y": 0.35,
+            "z": -7.0
+          }
+        }
+      },
+      "id": 78,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.4
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -3.0,
+            "y": 0.35,
+            "z": -7.0
+          }
+        }
+      },
+      "id": 79,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.736,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.0,
+            "y": 0.35,
+            "z": -7.0
+          }
+        }
+      },
+      "id": 80,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.628,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.0,
+            "y": 0.35,
+            "z": -7.0
+          }
+        }
+      },
+      "id": 81,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.508
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 0.35,
+            "z": -7.0
+          }
+        }
+      },
+      "id": 82,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.856,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 5.0,
+            "y": 0.35,
+            "z": -7.0
+          }
+        }
+      },
+      "id": 83,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.28,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 7.0,
+            "y": 0.35,
+            "z": -7.0
+          }
+        }
+      },
+      "id": 84,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.916,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 0.35,
+            "z": -7.0
+          }
+        }
+      },
+      "id": 85,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.448,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 11.0,
+            "y": 0.35,
+            "z": -7.0
+          }
+        }
+      },
+      "id": 86,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.688
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 13.0,
+            "y": 0.35,
+            "z": -7.0
+          }
+        }
+      },
+      "id": 87,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.676,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 15.0,
+            "y": 0.35,
+            "z": -7.0
+          }
+        }
+      },
+      "id": 88,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.333
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -15.0,
+            "y": 0.35,
+            "z": -5.0
+          }
+        }
+      },
+      "id": 89,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.803,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -13.0,
+            "y": 0.35,
+            "z": -5.0
+          }
+        }
+      },
+      "id": 90,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.561,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -11.0,
+            "y": 0.35,
+            "z": -5.0
+          }
+        }
+      },
+      "id": 91,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.575
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 0.35,
+            "z": -5.0
+          }
+        }
+      },
+      "id": 92,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.789,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.0,
+            "y": 0.35,
+            "z": -5.0
+          }
+        }
+      },
+      "id": 93,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.347,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -5.0,
+            "y": 0.35,
+            "z": -5.0
+          }
+        }
+      },
+      "id": 94,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.983,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -3.0,
+            "y": 0.35,
+            "z": -5.0
+          }
+        }
+      },
+      "id": 95,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.38,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.0,
+            "y": 0.35,
+            "z": -5.0
+          }
+        }
+      },
+      "id": 96,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.755
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.0,
+            "y": 0.35,
+            "z": -5.0
+          }
+        }
+      },
+      "id": 97,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.609,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 0.35,
+            "z": -5.0
+          }
+        }
+      },
+      "id": 98,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.527,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 5.0,
+            "y": 0.35,
+            "z": -5.0
+          }
+        }
+      },
+      "id": 99,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.837
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 7.0,
+            "y": 0.35,
+            "z": -5.0
+          }
+        }
+      },
+      "id": 100,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.299,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 0.35,
+            "z": -5.0
+          }
+        }
+      },
+      "id": 101,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.935
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 11.0,
+            "y": 0.35,
+            "z": -5.0
+          }
+        }
+      },
+      "id": 102,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.429,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 13.0,
+            "y": 0.35,
+            "z": -5.0
+          }
+        }
+      },
+      "id": 103,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.707,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 15.0,
+            "y": 0.35,
+            "z": -5.0
+          }
+        }
+      },
+      "id": 104,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.949
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -15.0,
+            "y": 0.35,
+            "z": -3.0
+          }
+        }
+      },
+      "id": 105,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.313,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -13.0,
+            "y": 0.35,
+            "z": -3.0
+          }
+        }
+      },
+      "id": 106,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.823
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -11.0,
+            "y": 0.35,
+            "z": -3.0
+          }
+        }
+      },
+      "id": 107,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.541,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 0.35,
+            "z": -3.0
+          }
+        }
+      },
+      "id": 108,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.595,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.0,
+            "y": 0.35,
+            "z": -3.0
+          }
+        }
+      },
+      "id": 109,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.769
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -5.0,
+            "y": 0.35,
+            "z": -3.0
+          }
+        }
+      },
+      "id": 110,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.367,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -3.0,
+            "y": 0.35,
+            "z": -3.0
+          }
+        }
+      },
+      "id": 111,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.997,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.0,
+            "y": 0.35,
+            "z": -3.0
+          }
+        }
+      },
+      "id": 112,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.361,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.0,
+            "y": 0.35,
+            "z": -3.0
+          }
+        }
+      },
+      "id": 113,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.775,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 0.35,
+            "z": -3.0
+          }
+        }
+      },
+      "id": 114,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.589
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 5.0,
+            "y": 0.35,
+            "z": -3.0
+          }
+        }
+      },
+      "id": 115,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.547,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 7.0,
+            "y": 0.35,
+            "z": -3.0
+          }
+        }
+      },
+      "id": 116,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.817,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 0.35,
+            "z": -3.0
+          }
+        }
+      },
+      "id": 117,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.319
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 11.0,
+            "y": 0.35,
+            "z": -3.0
+          }
+        }
+      },
+      "id": 118,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.955,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 13.0,
+            "y": 0.35,
+            "z": -3.0
+          }
+        }
+      },
+      "id": 119,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.409
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 15.0,
+            "y": 0.35,
+            "z": -3.0
+          }
+        }
+      },
+      "id": 120,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.434,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -15.0,
+            "y": 0.35,
+            "z": -1.0
+          }
+        }
+      },
+      "id": 121,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.93,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -13.0,
+            "y": 0.35,
+            "z": -1.0
+          }
+        }
+      },
+      "id": 122,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.293,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -11.0,
+            "y": 0.35,
+            "z": -1.0
+          }
+        }
+      },
+      "id": 123,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.842,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 0.35,
+            "z": -1.0
+          }
+        }
+      },
+      "id": 124,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.522
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.0,
+            "y": 0.35,
+            "z": -1.0
+          }
+        }
+      },
+      "id": 125,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.614,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -5.0,
+            "y": 0.35,
+            "z": -1.0
+          }
+        }
+      },
+      "id": 126,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.75,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -3.0,
+            "y": 0.35,
+            "z": -1.0
+          }
+        }
+      },
+      "id": 127,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.386
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.0,
+            "y": 0.35,
+            "z": -1.0
+          }
+        }
+      },
+      "id": 128,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.978,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.0,
+            "y": 0.35,
+            "z": -1.0
+          }
+        }
+      },
+      "id": 129,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.342
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 0.35,
+            "z": -1.0
+          }
+        }
+      },
+      "id": 130,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.794,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 5.0,
+            "y": 0.35,
+            "z": -1.0
+          }
+        }
+      },
+      "id": 131,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.57,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 7.0,
+            "y": 0.35,
+            "z": -1.0
+          }
+        }
+      },
+      "id": 132,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.566
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 0.35,
+            "z": -1.0
+          }
+        }
+      },
+      "id": 133,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.798,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 11.0,
+            "y": 0.35,
+            "z": -1.0
+          }
+        }
+      },
+      "id": 134,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.338,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 13.0,
+            "y": 0.35,
+            "z": -1.0
+          }
+        }
+      },
+      "id": 135,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.974,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 15.0,
+            "y": 0.35,
+            "z": -1.0
+          }
+        }
+      },
+      "id": 136,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.682,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -15.0,
+            "y": 0.35,
+            "z": 1.0
+          }
+        }
+      },
+      "id": 137,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.454
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -13.0,
+            "y": 0.35,
+            "z": 1.0
+          }
+        }
+      },
+      "id": 138,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.91,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -11.0,
+            "y": 0.35,
+            "z": 1.0
+          }
+        }
+      },
+      "id": 139,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.274
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 0.35,
+            "z": 1.0
+          }
+        }
+      },
+      "id": 140,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.862,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.0,
+            "y": 0.35,
+            "z": 1.0
+          }
+        }
+      },
+      "id": 141,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.502,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -5.0,
+            "y": 0.35,
+            "z": 1.0
+          }
+        }
+      },
+      "id": 142,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.634
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -3.0,
+            "y": 0.35,
+            "z": 1.0
+          }
+        }
+      },
+      "id": 143,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.73,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.0,
+            "y": 0.35,
+            "z": 1.0
+          }
+        }
+      },
+      "id": 144,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.406,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.0,
+            "y": 0.35,
+            "z": 1.0
+          }
+        }
+      },
+      "id": 145,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.958
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 0.35,
+            "z": 1.0
+          }
+        }
+      },
+      "id": 146,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.322,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 5.0,
+            "y": 0.35,
+            "z": 1.0
+          }
+        }
+      },
+      "id": 147,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.814
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 7.0,
+            "y": 0.35,
+            "z": 1.0
+          }
+        }
+      },
+      "id": 148,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.55,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 0.35,
+            "z": 1.0
+          }
+        }
+      },
+      "id": 149,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.586,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 11.0,
+            "y": 0.35,
+            "z": 1.0
+          }
+        }
+      },
+      "id": 150,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.778
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 13.0,
+            "y": 0.35,
+            "z": 1.0
+          }
+        }
+      },
+      "id": 151,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.358,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 15.0,
+            "y": 0.35,
+            "z": 1.0
+          }
+        }
+      },
+      "id": 152,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.701
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -15.0,
+            "y": 0.35,
+            "z": 3.0
+          }
+        }
+      },
+      "id": 153,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.663,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -13.0,
+            "y": 0.35,
+            "z": 3.0
+          }
+        }
+      },
+      "id": 154,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.473,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -11.0,
+            "y": 0.35,
+            "z": 3.0
+          }
+        }
+      },
+      "id": 155,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.891
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 0.35,
+            "z": 3.0
+          }
+        }
+      },
+      "id": 156,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.255,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.0,
+            "y": 0.35,
+            "z": 3.0
+          }
+        }
+      },
+      "id": 157,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.881
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -5.0,
+            "y": 0.35,
+            "z": 3.0
+          }
+        }
+      },
+      "id": 158,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.483,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -3.0,
+            "y": 0.35,
+            "z": 3.0
+          }
+        }
+      },
+      "id": 159,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.653,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.0,
+            "y": 0.35,
+            "z": 3.0
+          }
+        }
+      },
+      "id": 160,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.711
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.0,
+            "y": 0.35,
+            "z": 3.0
+          }
+        }
+      },
+      "id": 161,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.425,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 0.35,
+            "z": 3.0
+          }
+        }
+      },
+      "id": 162,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.939,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 5.0,
+            "y": 0.35,
+            "z": 3.0
+          }
+        }
+      },
+      "id": 163,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.303,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 7.0,
+            "y": 0.35,
+            "z": 3.0
+          }
+        }
+      },
+      "id": 164,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.833,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 0.35,
+            "z": 3.0
+          }
+        }
+      },
+      "id": 165,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.531
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 11.0,
+            "y": 0.35,
+            "z": 3.0
+          }
+        }
+      },
+      "id": 166,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.605,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 13.0,
+            "y": 0.35,
+            "z": 3.0
+          }
+        }
+      },
+      "id": 167,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.758,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 15.0,
+            "y": 0.35,
+            "z": 3.0
+          }
+        }
+      },
+      "id": 168,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.415,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -15.0,
+            "y": 0.35,
+            "z": 5.0
+          }
+        }
+      },
+      "id": 169,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.721,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -13.0,
+            "y": 0.35,
+            "z": 5.0
+          }
+        }
+      },
+      "id": 170,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.643
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -11.0,
+            "y": 0.35,
+            "z": 5.0
+          }
+        }
+      },
+      "id": 171,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.493,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 0.35,
+            "z": 5.0
+          }
+        }
+      },
+      "id": 172,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.871,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.0,
+            "y": 0.35,
+            "z": 5.0
+          }
+        }
+      },
+      "id": 173,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.265
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -5.0,
+            "y": 0.35,
+            "z": 5.0
+          }
+        }
+      },
+      "id": 174,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.901,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -3.0,
+            "y": 0.35,
+            "z": 5.0
+          }
+        }
+      },
+      "id": 175,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.463
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.0,
+            "y": 0.35,
+            "z": 5.0
+          }
+        }
+      },
+      "id": 176,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.673,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.0,
+            "y": 0.35,
+            "z": 5.0
+          }
+        }
+      },
+      "id": 177,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.691,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 0.35,
+            "z": 5.0
+          }
+        }
+      },
+      "id": 178,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.445
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 5.0,
+            "y": 0.35,
+            "z": 5.0
+          }
+        }
+      },
+      "id": 179,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.919,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 7.0,
+            "y": 0.35,
+            "z": 5.0
+          }
+        }
+      },
+      "id": 180,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.283
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 0.35,
+            "z": 5.0
+          }
+        }
+      },
+      "id": 181,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.853,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 11.0,
+            "y": 0.35,
+            "z": 5.0
+          }
+        }
+      },
+      "id": 182,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.511,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 13.0,
+            "y": 0.35,
+            "z": 5.0
+          }
+        }
+      },
+      "id": 183,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.625
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 15.0,
+            "y": 0.35,
+            "z": 5.0
+          }
+        }
+      },
+      "id": 184,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.968,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -15.0,
+            "y": 0.35,
+            "z": 7.0
+          }
+        }
+      },
+      "id": 185,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.396
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -13.0,
+            "y": 0.35,
+            "z": 7.0
+          }
+        }
+      },
+      "id": 186,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.74,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -11.0,
+            "y": 0.35,
+            "z": 7.0
+          }
+        }
+      },
+      "id": 187,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.624,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 0.35,
+            "z": 7.0
+          }
+        }
+      },
+      "id": 188,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.512
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.0,
+            "y": 0.35,
+            "z": 7.0
+          }
+        }
+      },
+      "id": 189,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.852,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -5.0,
+            "y": 0.35,
+            "z": 7.0
+          }
+        }
+      },
+      "id": 190,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.284,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -3.0,
+            "y": 0.35,
+            "z": 7.0
+          }
+        }
+      },
+      "id": 191,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.92,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.0,
+            "y": 0.35,
+            "z": 7.0
+          }
+        }
+      },
+      "id": 192,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.444,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.0,
+            "y": 0.35,
+            "z": 7.0
+          }
+        }
+      },
+      "id": 193,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.692
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 0.35,
+            "z": 7.0
+          }
+        }
+      },
+      "id": 194,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.672,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 5.0,
+            "y": 0.35,
+            "z": 7.0
+          }
+        }
+      },
+      "id": 195,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.464,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 7.0,
+            "y": 0.35,
+            "z": 7.0
+          }
+        }
+      },
+      "id": 196,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.9
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 0.35,
+            "z": 7.0
+          }
+        }
+      },
+      "id": 197,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.264,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 11.0,
+            "y": 0.35,
+            "z": 7.0
+          }
+        }
+      },
+      "id": 198,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.872
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 13.0,
+            "y": 0.35,
+            "z": 7.0
+          }
+        }
+      },
+      "id": 199,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.492,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 15.0,
+            "y": 0.35,
+            "z": 7.0
+          }
+        }
+      },
+      "id": 200,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.352,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -15.0,
+            "y": 0.35,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 201,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.988,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -13.0,
+            "y": 0.35,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 202,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.376,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -11.0,
+            "y": 0.35,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 203,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.76
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 0.35,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 204,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.604,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.0,
+            "y": 0.35,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 205,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.532,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -5.0,
+            "y": 0.35,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 206,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.832
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -3.0,
+            "y": 0.35,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 207,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.304,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.0,
+            "y": 0.35,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 208,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.94
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.0,
+            "y": 0.35,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 209,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.424,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 0.35,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 210,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.712,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 5.0,
+            "y": 0.35,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 211,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.652
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 7.0,
+            "y": 0.35,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 212,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.484,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 0.35,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 213,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.88,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 11.0,
+            "y": 0.35,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 214,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.256
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 13.0,
+            "y": 0.35,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 215,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.892,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 15.0,
+            "y": 0.35,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 216,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.765
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -15.0,
+            "y": 0.35,
+            "z": 11.0
+          }
+        }
+      },
+      "id": 217,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.371,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -13.0,
+            "y": 0.35,
+            "z": 11.0
+          }
+        }
+      },
+      "id": 218,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.993,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -11.0,
+            "y": 0.35,
+            "z": 11.0
+          }
+        }
+      },
+      "id": 219,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.357,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 0.35,
+            "z": 11.0
+          }
+        }
+      },
+      "id": 220,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.779,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.0,
+            "y": 0.35,
+            "z": 11.0
+          }
+        }
+      },
+      "id": 221,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.585
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -5.0,
+            "y": 0.35,
+            "z": 11.0
+          }
+        }
+      },
+      "id": 222,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.551,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -3.0,
+            "y": 0.35,
+            "z": 11.0
+          }
+        }
+      },
+      "id": 223,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.812,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.0,
+            "y": 0.35,
+            "z": 11.0
+          }
+        }
+      },
+      "id": 224,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.323
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.0,
+            "y": 0.35,
+            "z": 11.0
+          }
+        }
+      },
+      "id": 225,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.959,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 0.35,
+            "z": 11.0
+          }
+        }
+      },
+      "id": 226,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.405
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 5.0,
+            "y": 0.35,
+            "z": 11.0
+          }
+        }
+      },
+      "id": 227,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.731,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 7.0,
+            "y": 0.35,
+            "z": 11.0
+          }
+        }
+      },
+      "id": 228,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.633,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 0.35,
+            "z": 11.0
+          }
+        }
+      },
+      "id": 229,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.503
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 11.0,
+            "y": 0.35,
+            "z": 11.0
+          }
+        }
+      },
+      "id": 230,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.861,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 13.0,
+            "y": 0.35,
+            "z": 11.0
+          }
+        }
+      },
+      "id": 231,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.275,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 15.0,
+            "y": 0.35,
+            "z": 11.0
+          }
+        }
+      },
+      "id": 232,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.619,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -15.0,
+            "y": 0.35,
+            "z": 13.0
+          }
+        }
+      },
+      "id": 233,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.745,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -13.0,
+            "y": 0.35,
+            "z": 13.0
+          }
+        }
+      },
+      "id": 234,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.391
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -11.0,
+            "y": 0.35,
+            "z": 13.0
+          }
+        }
+      },
+      "id": 235,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.973,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 0.35,
+            "z": 13.0
+          }
+        }
+      },
+      "id": 236,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.337
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.0,
+            "y": 0.35,
+            "z": 13.0
+          }
+        }
+      },
+      "id": 237,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.799,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -5.0,
+            "y": 0.35,
+            "z": 13.0
+          }
+        }
+      },
+      "id": 238,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.565,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -3.0,
+            "y": 0.35,
+            "z": 13.0
+          }
+        }
+      },
+      "id": 239,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.571
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.0,
+            "y": 0.35,
+            "z": 13.0
+          }
+        }
+      },
+      "id": 240,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.793,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.0,
+            "y": 0.35,
+            "z": 13.0
+          }
+        }
+      },
+      "id": 241,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.343,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 0.35,
+            "z": 13.0
+          }
+        }
+      },
+      "id": 242,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.979,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 5.0,
+            "y": 0.35,
+            "z": 13.0
+          }
+        }
+      },
+      "id": 243,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.385,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 7.0,
+            "y": 0.35,
+            "z": 13.0
+          }
+        }
+      },
+      "id": 244,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.751
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 0.35,
+            "z": 13.0
+          }
+        }
+      },
+      "id": 245,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.613,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 11.0,
+            "y": 0.35,
+            "z": 13.0
+          }
+        }
+      },
+      "id": 246,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.523,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 13.0,
+            "y": 0.35,
+            "z": 13.0
+          }
+        }
+      },
+      "id": 247,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.841
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 15.0,
+            "y": 0.35,
+            "z": 13.0
+          }
+        }
+      },
+      "id": 248,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.498,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -15.0,
+            "y": 0.35,
+            "z": 15.0
+          }
+        }
+      },
+      "id": 249,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.639
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -13.0,
+            "y": 0.35,
+            "z": 15.0
+          }
+        }
+      },
+      "id": 250,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.726,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -11.0,
+            "y": 0.35,
+            "z": 15.0
+          }
+        }
+      },
+      "id": 251,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.41,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 0.35,
+            "z": 15.0
+          }
+        }
+      },
+      "id": 252,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.954
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.0,
+            "y": 0.35,
+            "z": 15.0
+          }
+        }
+      },
+      "id": 253,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.318,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -5.0,
+            "y": 0.35,
+            "z": 15.0
+          }
+        }
+      },
+      "id": 254,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.818
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -3.0,
+            "y": 0.35,
+            "z": 15.0
+          }
+        }
+      },
+      "id": 255,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.546,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.0,
+            "y": 0.35,
+            "z": 15.0
+          }
+        }
+      },
+      "id": 256,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.59,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.0,
+            "y": 0.35,
+            "z": 15.0
+          }
+        }
+      },
+      "id": 257,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.774
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 0.35,
+            "z": 15.0
+          }
+        }
+      },
+      "id": 258,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.362,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 5.0,
+            "y": 0.35,
+            "z": 15.0
+          }
+        }
+      },
+      "id": 259,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 1.0,
+            "r": 0.998
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 7.0,
+            "y": 0.35,
+            "z": 15.0
+          }
+        }
+      },
+      "id": 260,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.366,
+            "g": 1.0,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 0.35,
+            "z": 15.0
+          }
+        }
+      },
+      "id": 261,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.77,
+            "r": 0.25
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 11.0,
+            "y": 0.35,
+            "z": 15.0
+          }
+        }
+      },
+      "id": 262,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.25,
+            "r": 0.594
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 13.0,
+            "y": 0.35,
+            "z": 15.0
+          }
+        }
+      },
+      "id": 263,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.542,
+            "g": 0.25,
+            "r": 1.0
+          },
+          "intensity": 1.2,
+          "range": 1.7
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 15.0,
+            "y": 0.35,
+            "z": 15.0
+          }
+        }
+      },
+      "id": 264,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "CastShadows": {
+          "resolution": 256,
+          "softness": 1.0
+        },
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 0.85,
+            "r": 1.0
+          },
+          "intensity": 3.0,
+          "range": 5.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.5,
+            "y": 1.6,
+            "z": -2.5
+          }
+        }
+      },
+      "id": 265,
+      "name": "shadow lamp"
+    },
+    {
+      "components": {
+        "CastShadows": {
+          "resolution": 256,
+          "softness": 1.0
+        },
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 0.85,
+            "r": 1.0
+          },
+          "intensity": 3.0,
+          "range": 5.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.5,
+            "y": 1.6,
+            "z": -2.5
+          }
+        }
+      },
+      "id": 266,
+      "name": "shadow lamp"
+    },
+    {
+      "components": {
+        "CastShadows": {
+          "resolution": 256,
+          "softness": 1.0
+        },
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 0.85,
+            "r": 1.0
+          },
+          "intensity": 3.0,
+          "range": 5.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 4.5,
+            "y": 1.6,
+            "z": -2.5
+          }
+        }
+      },
+      "id": 267,
+      "name": "shadow lamp"
+    },
+    {
+      "components": {
+        "CastShadows": {
+          "resolution": 256,
+          "softness": 1.0
+        },
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 0.85,
+            "r": 1.0
+          },
+          "intensity": 3.0,
+          "range": 5.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -4.5,
+            "y": 1.6,
+            "z": 5.5
+          }
+        }
+      },
+      "id": 268,
+      "name": "shadow lamp"
+    },
+    {
+      "components": {
+        "CastShadows": {
+          "resolution": 256,
+          "softness": 1.0
+        },
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 0.85,
+            "r": 1.0
+          },
+          "intensity": 3.0,
+          "range": 5.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.5,
+            "y": 1.6,
+            "z": 5.5
+          }
+        }
+      },
+      "id": 269,
+      "name": "shadow lamp"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "SkyLight": {
+      "ground": {
+        "a": 1.0,
+        "b": 0.1,
+        "g": 0.12,
+        "r": 0.15
+      },
+      "intensity": 0.06,
+      "sky": {
+        "a": 1.0,
+        "b": 0.6,
+        "g": 0.4,
+        "r": 0.35
+      }
+    },
+    "ToneMapping": {
+      "exposure": 1.0
+    }
+  },
+  "version": 1
+}
