@@ -2,26 +2,65 @@
 //! particle slot; the vertex shader (`shaders/particles.wgsl`) computes every particle from
 //! game time. The CPU cost is one small uniform per emitter, whatever the particle count.
 
-use crate::extract::ParticleDraw;
+use crate::extract::{FrameData, ParticleDraw};
 use bytemuck::{Pod, Zeroable};
-use marionette_core::spatial::{ParticleBlend, ParticleEmitter};
+use glam::Vec3;
+use marionette_core::particles::{self as pk, ParticleShapeKind};
+use marionette_core::spatial::{Color, ParticleBlend, ParticleEmitter};
 use std::num::NonZeroU64;
 use std::sync::OnceLock;
 
-/// Bytes per emitter in the uniform buffer (the dynamic offset alignment wgpu guarantees).
-const STRIDE: u64 = 256;
+/// Bytes per emitter in the uniform buffer: a multiple of the dynamic offset alignment
+/// wgpu guarantees (256) that holds [`EmitterUniform`].
+const STRIDE: u64 = 768;
 
+/// Flags in `EmitterUniform::d[2]`; the shader reads the same bits.
+const FLAG_BURST: u32 = 1;
+const FLAG_WRAP: u32 = 2;
+const FLAG_STRETCH: u32 = 4;
+const FLAG_TRAIL: u32 = 8;
+const FLAG_RANDOM_FRAME: u32 = 16;
+const SHAPE_SHIFT: u32 = 8;
+
+/// One emitter's data for the vertex shader. Plain `f32`/`u32` arrays so the layout is the
+/// WGSL struct's byte for byte (every member 16-byte aligned).
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct EmitterUniform {
     model: [[f32; 4]; 4],
+    /// Inverse of `model`, to bring gravity and the world anchor into the entity's axes.
+    inverse: [[f32; 4]; 4],
     start_color: [f32; 4],
     end_color: [f32; 4],
+    /// rate, lifetime, speed, cos(spread)
     a: [f32; 4],
+    /// gravity, start size, end size, start radius
     b: [f32; 4],
+    /// age of particle `first` (or of the burst), exposure, drag, noise meters
     c: [f32; 4],
+    /// seed, first particle number, flags | shape << 8, trail segments
     d: [u32; 4],
+    /// shape size xyz, noise frequency
+    shape: [f32; 4],
+    /// size range min, max, density share, stretch seconds
+    look: [f32; 4],
+    /// trail seconds, trail end width, frames per second, 0
+    trail: [f32; 4],
+    /// light multiplier rgb, 0
+    light: [f32; 4],
+    /// frame columns, rows, colour keys, size keys
+    counts: [u32; 4],
+    /// direction gravity pulls against (world, unit), 0
+    up: [f32; 4],
+    /// burst start offset in the entity's axes, 0
+    offset: [f32; 4],
+    colors: [[f32; 4]; 8],
+    color_at: [[f32; 4]; 2],
+    sizes: [[f32; 4]; 2],
+    size_at: [[f32; 4]; 2],
 }
+
+const _: () = assert!(size_of::<EmitterUniform>() as u64 <= STRIDE);
 
 /// Which particle slots one emitter draws this frame, and how.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -56,6 +95,151 @@ pub fn span(e: &ParticleEmitter, time: f64) -> Option<Span> {
     })
 }
 
+/// One instanced draw: an emitter's stream or one of its bursts.
+struct Draw {
+    /// Offset of its uniform in the buffer.
+    offset: u32,
+    /// Vertices per particle: 6, or 6 per trail segment.
+    vertices: u32,
+    /// Particle slots.
+    count: u32,
+    image: String,
+    blend: ParticleBlend,
+}
+
+/// The uniform of one emitter, without its span (filled per draw).
+fn uniform(p: &ParticleDraw, frame: &FrameData, exposure: Option<f32>) -> EmitterUniform {
+    let e = &p.emitter;
+    let parts = &p.parts;
+    let color = |c: Color| [c.r, c.g, c.b, c.a];
+    let mut u = EmitterUniform::zeroed();
+    u.model = p.world.to_cols_array_2d();
+    u.inverse = p.world.inverse().to_cols_array_2d();
+    u.start_color = color(e.start_color);
+    u.end_color = color(e.end_color);
+    u.a = [
+        e.rate,
+        e.lifetime,
+        e.speed,
+        e.spread_degrees.clamp(0.0, 180.0).to_radians().cos(),
+    ];
+    u.b = [
+        e.gravity,
+        e.start_size.max(0.0),
+        e.end_size.max(0.0),
+        e.radius.max(0.0),
+    ];
+    u.c[1] = exposure.unwrap_or(0.0).max(0.0);
+    u.d[0] = e.seed;
+    u.look = [1.0, 1.0, 1.0, 0.0];
+    u.light = [1.0, 1.0, 1.0, 0.0];
+    u.up = [0.0, 1.0, 0.0, 0.0];
+    let mut flags = 0;
+    if let Some(s) = parts.shape {
+        let kind = match s.kind {
+            ParticleShapeKind::Ball => 1,
+            ParticleShapeKind::Sphere => 2,
+            ParticleShapeKind::Box => 3,
+            ParticleShapeKind::Ring => 4,
+        };
+        flags |= kind << SHAPE_SHIFT;
+        if s.wrap && s.kind == ParticleShapeKind::Box {
+            flags |= FLAG_WRAP;
+        }
+        let pos = |v: f32| if v.is_finite() { v.max(0.0) } else { 0.0 };
+        u.shape = [pos(s.size.x), pos(s.size.y), pos(s.size.z), 0.0];
+    }
+    if let Some(m) = parts.motion {
+        u.c[2] = m.drag.max(0.0);
+        u.c[3] = m.noise.max(0.0);
+        u.shape[3] = m.noise_frequency.max(0.0);
+        if m.gravity_along_emitter {
+            let up = p.world.transform_vector3(Vec3::Y).normalize_or(Vec3::Y);
+            u.up = [up.x, up.y, up.z, 0.0];
+        }
+    }
+    if let Some(r) = parts.size_range {
+        u.look[0] = r.min.max(0.0);
+        u.look[1] = r.max.max(0.0);
+    }
+    if let Some(d) = parts.density {
+        u.look[2] = d.share.clamp(0.0, 1.0);
+    }
+    if let Some(t) = parts.trail {
+        flags |= FLAG_TRAIL;
+        u.d[3] = t.segments.clamp(1, pk::MAX_TRAIL_SEGMENTS);
+        u.trail[0] = t.seconds.max(0.0);
+        u.trail[1] = t.end_width.max(0.0);
+    } else if let Some(s) = parts.stretch {
+        flags |= FLAG_STRETCH;
+        u.look[3] = s.seconds.max(0.0);
+    }
+    if let Some(f) = parts.frames {
+        u.counts[0] = f.columns.max(1);
+        u.counts[1] = f.rows.max(1);
+        u.trail[2] = f.fps.max(0.0);
+        if f.random_start {
+            flags |= FLAG_RANDOM_FRAME;
+        }
+    }
+    if let Some(c) = &parts.curves {
+        let n = c.colors.len().min(pk::MAX_CURVE_KEYS);
+        for (i, k) in c.colors.iter().take(n).enumerate() {
+            u.colors[i] = color(k.color);
+            u.color_at[i / 4][i % 4] = k.at;
+        }
+        let m = c.sizes.len().min(pk::MAX_CURVE_KEYS);
+        for (i, k) in c.sizes.iter().take(m).enumerate() {
+            u.sizes[i / 4][i % 4] = k.size.max(0.0);
+            u.size_at[i / 4][i % 4] = k.at;
+        }
+        u.counts[2] = n as u32;
+        u.counts[3] = m as u32;
+    }
+    if let Some(l) = parts.lit {
+        let lit = light_at(p.world.w_axis.truncate(), frame);
+        let k = l.amount.clamp(0.0, 1.0);
+        let v = Vec3::ONE.lerp(lit, k);
+        u.light = [v.x, v.y, v.z, 0.0];
+    }
+    u.d[2] = flags;
+    u
+}
+
+/// Diffuse light reaching a card at `at` that faces the first camera: ambient or sky light,
+/// the suns and the point and spot lights, each with a half-wrapped Lambert term so the
+/// side away from a light is not black (smoke lets light through).
+fn light_at(at: Vec3, frame: &FrameData) -> Vec3 {
+    let eye = frame
+        .cameras
+        .first()
+        .map_or(at + Vec3::Z, |c| c.world.w_axis.truncate());
+    let n = (eye - at).normalize_or(Vec3::Z);
+    let wrap = |l: Vec3| (n.dot(l) * 0.5 + 0.5).max(0.0);
+    let mut sum = match frame.sky {
+        Some((sky, ground)) => ground.lerp(sky, n.y * 0.5 + 0.5),
+        None => frame.ambient,
+    };
+    for l in &frame.lights {
+        sum += l.radiance * wrap(-l.direction);
+    }
+    for l in &frame.local_lights {
+        let to = l.position - at;
+        let d2 = to.length_squared().max(1e-4);
+        let ratio = d2 / (l.range * l.range);
+        let window = (1.0 - ratio * ratio).clamp(0.0, 1.0);
+        let mut atten = window * window / d2;
+        let dir = to / d2.sqrt();
+        if l.cos_outer >= -1.0 {
+            let cd = (-dir).dot(l.direction);
+            let t = ((cd - l.cos_outer) / (l.cos_inner - l.cos_outer).max(1e-4)).clamp(0.0, 1.0);
+            atten *= t * t * (3.0 - 2.0 * t);
+        }
+        sum += l.radiance * atten * wrap(dir);
+    }
+    sum
+}
+
 type Make = Box<dyn Fn(usize, usize) -> wgpu::RenderPipeline + Send + Sync>;
 
 /// GPU side of particles: emitter uniforms and pipelines.
@@ -66,8 +250,8 @@ pub struct Particles {
     /// built on first use.
     pipelines: [[OnceLock<wgpu::RenderPipeline>; 3]; 2],
     make: Make,
-    /// This frame's draws: uniform offset, particle slots, image, blend.
-    draws: Vec<(u32, u32, String, ParticleBlend)>,
+    /// This frame's draws.
+    draws: Vec<Draw>,
 }
 
 impl Particles {
@@ -190,40 +374,59 @@ impl Particles {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         particles: &[ParticleDraw],
-        time: f64,
+        frame: &FrameData,
         exposure: Option<f32>,
     ) {
         self.draws.clear();
         let mut bytes: Vec<u8> = Vec::new();
+        let time = frame.time_f64;
         for p in particles {
             let e = &p.emitter;
-            let Some(s) = span(e, time) else {
-                continue;
+            let mut u = uniform(p, frame, exposure);
+            let vertices = 6 * p
+                .parts
+                .trail
+                .map_or(1, |t| t.segments.clamp(1, pk::MAX_TRAIL_SEGMENTS));
+            let mut push = |u: &EmitterUniform, count: u32| {
+                let offset = bytes.len() as u32;
+                bytes.extend_from_slice(bytemuck::bytes_of(u));
+                bytes.resize(bytes.len().next_multiple_of(STRIDE as usize), 0);
+                self.draws.push(Draw {
+                    offset,
+                    vertices,
+                    count,
+                    image: e.image.clone(),
+                    blend: e.blend,
+                });
             };
-            let color = |c: marionette_core::spatial::Color| [c.r, c.g, c.b, c.a];
-            let u = EmitterUniform {
-                model: p.world.to_cols_array_2d(),
-                start_color: color(e.start_color),
-                end_color: color(e.end_color),
-                a: [
-                    e.rate,
-                    e.lifetime,
-                    e.speed,
-                    e.spread_degrees.clamp(0.0, 180.0).to_radians().cos(),
-                ],
-                b: [
-                    e.gravity,
-                    e.start_size.max(0.0),
-                    e.end_size.max(0.0),
-                    e.radius.max(0.0),
-                ],
-                c: [s.age_first as f32, exposure.unwrap_or(0.0).max(0.0), 0.0, 0.0],
-                d: [e.seed, s.first as u32, 0, 0],
-            };
-            let offset = bytes.len() as u32;
-            bytes.extend_from_slice(bytemuck::bytes_of(&u));
-            bytes.resize(bytes.len().next_multiple_of(STRIDE as usize), 0);
-            self.draws.push((offset, s.count, e.image.clone(), e.blend));
+            if let Some(s) = span(e, time) {
+                u.c[0] = s.age_first as f32;
+                u.d[1] = s.first as u32;
+                push(&u, s.count);
+            }
+            // Bursts: every particle of one starts at its tick; drawn while any lives.
+            if let Some(bursts) = &p.parts.bursts {
+                let life = e.lifetime as f64;
+                let alive = bursts
+                    .bursts
+                    .iter()
+                    .filter_map(|b| {
+                        let age = time - b.tick as f64 * frame.step_seconds;
+                        (b.count > 0 && age >= 0.0 && age < life).then_some((b, age))
+                    })
+                    .collect::<Vec<_>>();
+                let skip = alive.len().saturating_sub(pk::MAX_BURSTS);
+                for (b, age) in alive.into_iter().skip(skip) {
+                    let mut ub = u;
+                    ub.c[0] = age as f32;
+                    // A burst's own random pattern: the seed mixed with its tick.
+                    ub.d[0] = e.seed ^ (b.tick as u32).wrapping_mul(0x9E37_79B9) ^ ((b.tick >> 32) as u32);
+                    ub.d[1] = 0;
+                    ub.d[2] |= FLAG_BURST;
+                    ub.offset = [b.offset.x, b.offset.y, b.offset.z, 0.0];
+                    push(&ub, b.count.min(ParticleEmitter::MAX));
+                }
+            }
         }
         if bytes.is_empty() {
             return;
@@ -278,11 +481,11 @@ impl Particles {
         };
         let mut calls = 0;
         let mut current: *const wgpu::RenderPipeline = std::ptr::null();
-        for (offset, count, image, blend) in &self.draws {
-            let Some(tex) = texture(image) else {
+        for d in &self.draws {
+            let Some(tex) = texture(&d.image) else {
                 continue;
             };
-            let b = usize::from(*blend == ParticleBlend::Alpha);
+            let b = usize::from(d.blend == ParticleBlend::Alpha);
             let t = target.min(2);
             let pipeline = self.pipelines[b][t].get_or_init(|| (self.make)(b, t));
             if !std::ptr::eq(current, pipeline) {
@@ -290,9 +493,9 @@ impl Particles {
                 pass.set_bind_group(0, view_group, &[view_offset]);
                 current = pipeline;
             }
-            pass.set_bind_group(1, group, &[*offset]);
+            pass.set_bind_group(1, group, &[d.offset]);
             pass.set_bind_group(2, tex, &[]);
-            pass.draw(0..6, 0..*count);
+            pass.draw(0..d.vertices, 0..d.count);
             calls += 1;
         }
         calls
