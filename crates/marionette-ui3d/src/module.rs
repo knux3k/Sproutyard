@@ -398,6 +398,19 @@ fn item_at(info: &PanelInfo, content: &UiContent, lay: &layout::Layout, x: f32, 
     })
 }
 
+/// True when no entity has a panel or a canvas, no world pointer is set and no screen pointer
+/// action exists: the tick has nothing to do. Reads archetypes only, so it allocates nothing.
+fn idle(world: &World) -> bool {
+    let present = |id: Option<bevy_ecs::component::ComponentId>| {
+        id.is_some_and(|id| world.archetypes().iter().any(|a| !a.is_empty() && a.contains(id)))
+    };
+    let components = world.components();
+    !present(components.component_id::<UiPanel>())
+        && !present(components.component_id::<UiCanvas>())
+        && world.get_resource::<UiPointers>().is_none_or(|p| p.0.is_empty())
+        && crate::screen::screen_pointer(world.get_resource::<ActionState>()).is_none()
+}
+
 /// One pointer's step for [`interact`]: its id, whether it is pressed now and was on the
 /// last tick, and its scroll this tick.
 #[derive(Clone, Copy)]
@@ -419,6 +432,23 @@ struct TickOut {
 fn ui_tick(world: &mut World) {
     let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |f| f.dt);
     if world.get_resource::<UiRuntime>().is_none() {
+        return;
+    }
+    // Most scenes have no panels now that the module is in the default build (decision 0524).
+    // Checked before any query: building a query's state allocates, and script scenes have a
+    // per-tick allocation budget.
+    if idle(world) {
+        if let Some(mut rt) = world.get_resource_mut::<UiRuntime>()
+            && (rt.cached_panels() > 0 || !rt.states.is_empty() || !rt.grabs.is_empty())
+        {
+            rt.retain(&BTreeSet::new());
+            rt.states.clear();
+        }
+        if let Some(mut e) = world.get_resource_mut::<UiEvents>()
+            && !e.0.is_empty()
+        {
+            e.0.clear();
+        }
         return;
     }
     anchors_and_facing(world, dt);
@@ -468,21 +498,6 @@ fn ui_tick(world: &mut World) {
     let mut pointers = world.get_resource::<UiPointers>().cloned().unwrap_or_default().0;
     pointers.sort_by_key(|p| p.id);
     let screen_pointer = crate::screen::screen_pointer(world.get_resource::<ActionState>());
-    // Nothing to point with or at (most scenes now that the module is in the default build,
-    // decision 0524): forget removed panels, clear old events, no other work.
-    if live.is_empty() && pointers.is_empty() && screen_pointer.is_none() {
-        if let Some(mut rt) = world.get_resource_mut::<UiRuntime>() {
-            rt.retain(&live);
-            rt.states.clear();
-        }
-        if let Some(mut e) = world.get_resource_mut::<UiEvents>()
-            && !e.0.is_empty()
-        {
-            e.0.clear();
-        }
-        return;
-    }
-
     let Some(mut rt) = world.remove_resource::<UiRuntime>() else {
         return;
     };
