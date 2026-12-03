@@ -1193,7 +1193,7 @@ fn scene_measure(agent: &mut Agent, input: SceneMeasureInput) -> Result<MeasureO
             out.bounds = Some(bounds(lo, hi));
             out.has_size = Some(sized);
             let e = find(id)?;
-            let gltf = e.components.get("Collider").is_none()
+            let gltf = !e.components.contains_key("Collider")
                 && e.components
                     .get("Model")
                     .and_then(|m| m.get("asset"))
