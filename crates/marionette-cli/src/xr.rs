@@ -18,6 +18,7 @@ pub struct XrRun<'a> {
     pub input: Option<&'a str>,
     pub record: Option<&'a str>,
     pub mute: bool,
+    pub frame_list: bool,
 }
 
 struct Sound {
@@ -85,6 +86,7 @@ pub fn run(r: XrRun) -> Result<Value, Errors> {
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default()
         ),
+        frame_list: r.frame_list,
     };
     let (sim, report) = marionette_openxr::run(sim, opts, &mut hooks).map_err(|e| e.with_file(r.path))?;
     let recorded = match r.record {

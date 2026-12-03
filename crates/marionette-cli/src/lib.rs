@@ -213,6 +213,9 @@ enum Command {
         /// Do not open the audio device.
         #[arg(long)]
         mute: bool,
+        /// List every frame (interval, render CPU time, display periods) in the JSON report.
+        #[arg(long)]
+        frame_list: bool,
     },
     /// Stability suite (operation `stability_run`): run every game mode with seeded random
     /// input and check no panic, no hang, replay and snapshot determinism, time budgets and
@@ -752,6 +755,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             input,
             record,
             mute,
+            frame_list,
             ..
         } => match scene {
             None => Err(marionette_core::Diagnostic::error(
@@ -771,6 +775,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                 input: input.as_deref(),
                 record: record.as_deref(),
                 mute,
+                frame_list,
             }),
         },
         Command::Stability {
