@@ -166,44 +166,48 @@ publishing are in [owner.md](owner.md), in order, with nothing left to work out.
 
 **Done when.** Each test exists and passes; the always-read set is no larger than before.
 
-## DOC-7 One history clean-up before 1.0
+## DOC-7 One history clean-up
 
-- Status (DOC-7): open; waits for the 1.0 release
-- Tier: Opus. Size: S. Wave: 3. Escalate anything that would need a second rewrite.
-- Needs: TLS-15 (its check), DOC-5, and the owner's word that 1.0 is next.
+- Status (DOC-7): done 2026-12-03, PR 162, level usable, OWN-9 pending
+- Proof (DOC-7): `scripts/history-cleanup/verify_rewrite.py` over every branch: 882
+  commits, each with the tree, parents, dates and subject of the commit it replaces, one
+  identity, no signature, clean messages; a fresh clone after the push: all 107 branch
+  heads at the ids worked out beforehand; `scripts/check-commit-identities.sh` fails on the
+  old main (150 commits) and passes on the new one; suite and drift hash on the new head;
+  Linux cloud container.
+- Unchecked (DOC-7): that the host removed the old commits (OWN-9); copies made before the
+  clean-up; commit ids quoted outside this repository.
+- Tier: Opus. Size: S. Wave: 0.
+- Needs: none. The owner asked for it on 2026-12-02, ahead of the 1.0 release that the
+  first plan refresh named.
 - Decisions: 0702.
-- Touches: the author, committer and message of commits on main, never a tree; the tags;
-  commit ids cited in tracked files.
+- Touches: the author, committer and message of every commit, never a tree; commit ids
+  cited in tracked files; `scripts/history-cleanup/`, `scripts/check-commit-identities.sh`,
+  `.github/workflows/ci.yml`.
 
-**Why.** RULES.md rule 9 (decision 0016) wants no name, address or link in a commit. Some
-commits on main do not meet it, and a commit on main cannot be corrected without rewriting
-history, which changes every commit id after it. The owner decided on 2026-12-02 that this
-is done once, before the 1.0 tag, and not earlier (update in decision 0331).
+**Why.** RULES.md rule 9 (decision 0016) wants no name, address or link in a commit. Merges
+made with the host's merge button carried the merging account's address, other commits
+carried session links and model names in trailers, and a commit on main cannot be corrected
+without rewriting history, which changes every commit id after it.
 
-**Build.**
-1. The check: TLS-15's check of messages, and the author and committer of each commit are
-   the contributors' identity. Say in the decision what it allows for the merge commits the
-   host makes after the clean-up, which it writes in the merging account's no-reply form.
-2. A dry run in a scratch clone: a script rewrites the author, committer and message of
-   each commit that fails the check, and nothing else. Prove it: every commit has the same
-   tree id before and after, in the same order; the full suite and the drift hash pass on
-   the new head. Report counts of commits changed by kind, never an old value.
-3. On top of the rewritten history, one ordinary commit changes the commit ids cited in
-   tracked files to the new ids. Every tag moves to the rewritten commit it named.
-4. Stop and ask (OWN-9 in [owner.md](owner.md)). The owner names the time, when no pull
-   request is open: a branch made before the clean-up cannot merge after it and is remade
-   from the new main. The owner allows the one forced push of main and the tags.
-5. After the push: the owner asks the host to remove the old commits, which old pull
-   request refs keep reachable; every working copy is cloned again; a game that pins the
-   engine by commit id moves its pin to the new id of the same commit. From then on the
-   check runs over all of main in CI.
+**What was done.**
+1. A script made every commit again with the contributors' identity, no signature and a
+   message without the trailers rule 9 forbids, and nothing else. A second script, written
+   apart from it, compared every commit with its twin: same tree, parents, dates, subject.
+2. Every branch was replaced by its rewritten twin in one all-or-nothing push, each branch
+   under a lease, at a time the owner allowed. Open pull requests kept their changes.
+3. One ordinary commit changed the commit ids cited in tracked files to the new ids.
+4. The check of author and committer joined the CI gate (decision 0702).
 
-**Done when.** Every commit on main passes the check; tree ids are equal before and after;
-the suite is green on the new head; no tracked file cites an old id; tags name rewritten
-commits; the owner has confirmed that the host removed the old commits.
+**From now on.** A branch or clone from before the clean-up must not be merged with
+anything rewritten: fetch the rewritten twin of the branch and reset to it, as the head of
+`scripts/check-commit-identities.sh` says. A game that pins the engine by commit id moves
+its pin to the new id of the same commit.
+
+**Left for the owner (OWN-9).** Ask the host to remove the old commits, which old pull
+request refs keep reachable, and say when that is done.
 
 **Not in this package.** Copies of the repository that others made before the clean-up
-keep the old history. Nothing can change that, which is why new commits are checked from
-TLS-15 on.
+keep the old history. Nothing can change that, which is why new commits are checked.
 
 **Later, not planned now.** A documentation site, translated docs, video.

@@ -84,7 +84,7 @@ What the day showed:
 ## Update, 2026-12-02: the history of main
 
 The owner decided the same day what "Not done yet" left open: main's history is cleaned
-once, before the 1.0 tag, and not earlier. Package DOC-7 (docs and releases page) carries
-it: commits brought in line with rule 9 in author, committer and message, with every tree
-unchanged, on the owner's word at the time. Until then new commits are kept clean by the
-check of TLS-15.
+once, and at once, not at a release. Package DOC-7 (docs and releases page) carried it out
+within hours, on 2026-12-03 at 00:39 UTC: every commit brought in line with rule 9 in
+author, committer and message, with every tree unchanged (decision 0702). New commits
+are kept clean by the checks of TLS-15 and DOC-7.

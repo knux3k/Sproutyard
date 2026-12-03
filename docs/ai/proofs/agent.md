@@ -21,7 +21,7 @@ Stability suite (decision 0031, `docs/ai/STABILITY.md`):
   `every_scene_has_a_stability_mode`, `bad_suites_and_modes_are_refused_as_data`).
 - CI: job `stability` in `.github/workflows/ci.yml` (fast, release, budgets x2);
   `.github/workflows/stability-soak.yml` (nightly long soak, 3 seeds).
-- Hardware GPU (2026-11-13, main at `e8814b5`, NVIDIA GeForce RTX 2080 on Vulkan, Windows,
+- Hardware GPU (2026-11-13, main at `85816d6`, NVIDIA GeForce RTX 2080 on Vulkan, Windows,
   release, budget scale 1, timing enforced): all 31 fast modes passed, frame budgets checked
   (`frame_budget_checked: true`) in every render mode; no panic, hang or driver warning. Tick
   p99 (budget 2 ms): highest `proof-signal-yard` 1.19 ms, `proof-crystal-ward` 0.90,
@@ -37,7 +37,7 @@ Stability suite (decision 0031, `docs/ai/STABILITY.md`):
 - Late model streaming (decision 0068), lavapipe, release, seed 1, worst frame after warm-up
   before and after: `proof-crystal-ward-render` 61.1 to 29.5 ms (p50 about 19 ms, the
   software rasterizer), `proof-signal-yard-render` 48.8 to 20.5 ms.
-- The same on the hardware GPU (RTX 2080, branch head `9a4b679`): the full fast suite passed
+- The same on the hardware GPU (RTX 2080, branch head `bc355fb`): the full fast suite passed
   again, every mode with the heap probe (growth 0 to 0.24 MiB, `factory-sim` 4.0,
   `factory-vr` 1.06, job modes about 1.0). Worst frame after warm-up, in the suite and three
   more runs each: `proof-crystal-ward-render` 5.1 to 6.2 ms (was 42), `proof-signal-yard-render`

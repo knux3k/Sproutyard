@@ -412,8 +412,8 @@ cannot be corrected once it is on main (decision 0331).
 `Co-Authored-By` line each fail with the commit named; a clean branch passes; the hook
 refuses the same three messages; the time the job gains is stated.
 
-**Not in this package.** The messages already on main. Removing them rewrites history,
-which the owner set for the 1.0 release (DOC-7).
+**Not in this package.** The messages already on main: the clean-up of 2026-12-03
+rewrote them (DOC-7, decision 0702).
 
 ## The editor
 
