@@ -30,6 +30,9 @@ pub const MAX_FACES: usize = 16;
 const KERN_CACHE_LIMIT: usize = 16_384;
 /// Code points per baked block.
 const BLOCK_SHIFT: u32 = 7;
+/// Blocks [`Fonts::ready`] bakes: Basic Latin and Latin-1 (U+0000 to U+00FF), where common
+/// signs such as the middle dot, the degree sign and accented letters live (decision 0714).
+const READY_BLOCKS: [u32; 2] = [0, 1];
 /// Load errors kept for reporting.
 const ERROR_LIMIT: usize = 32;
 
@@ -444,15 +447,18 @@ impl Fonts {
         }
     }
 
-    /// Loads each comma-separated font of `fonts` and bakes its Basic Latin letters now
-    /// (decision 0713), so the first text drawn in it costs no load. `builtin:sans`, the end
-    /// of every chain, is loaded too. Cheap once done.
+    /// Loads each comma-separated font of `fonts` and bakes its Basic Latin and Latin-1
+    /// letters now (decisions 0713, 0714), so the first text drawn in it costs no load.
+    /// `builtin:sans`, the end of every chain, is loaded too. Cheap once done.
     pub fn ready(&mut self, fonts: &str, base_dir: &Path) {
         for name in fonts.split(',').filter(|n| !n.trim().is_empty()) {
-            if let Some(id) = self.face(name, base_dir)
-                && self.blocks.insert((id, 0))
-            {
-                self.bake_block(id, 0);
+            let Some(id) = self.face(name, base_dir) else {
+                continue;
+            };
+            for block in READY_BLOCKS {
+                if self.blocks.insert((id, block)) {
+                    self.bake_block(id, block);
+                }
             }
         }
         self.face(BUILTIN_SANS, base_dir);
@@ -773,21 +779,26 @@ mod tests {
         );
     }
 
-    /// Decision 0713: a font made ready ahead costs nothing when its first text is laid out.
+    /// Decisions 0713 and 0714: a font made ready ahead costs nothing when its first text
+    /// (Latin-1 signs and accents included) is laid out.
     #[test]
     fn a_font_made_ready_loads_nothing_when_first_drawn() {
         let mut fonts = Fonts::new();
         fonts.ready(&format!("{BUILTIN_MONO}, missing.ttf"), Path::new("."));
         let after_ready = fonts.loads();
         assert_eq!(
-            after_ready, 3,
-            "the face, its Basic Latin block and the sans fallback"
+            after_ready, 4,
+            "the face, its two Latin blocks and the sans fallback"
         );
         assert_eq!(fonts.errors.len(), 1, "a font that cannot be read is reported");
         fonts.ready(BUILTIN_MONO, Path::new("."));
         assert_eq!(fonts.loads(), after_ready, "asking again does nothing");
         let chain = fonts.chain(BUILTIN_MONO, "", Path::new("."));
-        let l = fonts.layout("Assembler 42!", &chain, &params(18.0, 0.0, false, Align::Left));
+        let l = fonts.layout(
+            "Assembler · 42° é!",
+            &chain,
+            &params(18.0, 0.0, false, Align::Left),
+        );
         assert_eq!(l.missing, 0);
         assert_eq!(
             fonts.loads(),
