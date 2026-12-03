@@ -32,6 +32,7 @@ default = [
     "save",
     "script",
     "starter",
+    "studio",
     "tilemap",
     "ui3d",
     "xr",
@@ -59,6 +60,9 @@ starter = ["marionette-agent/starter"]
 ui3d = ["marionette-agent/ui3d"]
 # Scene editor window (`marionette edit`) and the `editor_view` operation (decision 0130).
 editor = ["marionette-agent/editor", "dep:marionette-editor"]
+# Marionette Studio (`marionette studio`), the chat-first window (decision 0131). Games never
+# link it: game binaries depend on the CLI with default features off.
+studio = ["editor", "dep:marionette-studio"]
 nav = ["marionette-agent/nav"]
 # Tile maps (decision 0440).
 tilemap = ["marionette-agent/tilemap"]
@@ -77,6 +81,7 @@ marionette-agent = { path = "../marionette-agent", default-features = false }
 marionette-generate = { path = "../marionette-generate", optional = true }
 marionette-package = { path = "../marionette-package", optional = true }
 marionette-editor = { path = "../marionette-editor", optional = true }
+marionette-studio = { path = "../marionette-studio", optional = true }
 marionette-save = { workspace = true, optional = true }
 marionette-openxr = { path = "../marionette-openxr", optional = true }
 marionette-gamepad = { path = "../marionette-gamepad", optional = true }

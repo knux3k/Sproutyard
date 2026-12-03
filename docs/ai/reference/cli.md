@@ -12,6 +12,7 @@ Commands:
   validate        Check a scene file against the schema
   run             Simulate a scene. With --headless, run N ticks and print a hash of the final state; otherwise open a window (closes after --ticks if given, or on Escape)
   edit            Open the scene editor window: fly around (right mouse + WASD), click things to inspect them, play, pause and step, and move, copy or delete entities (written through the edit operations, with undo). Keys are listed in the window's bottom bar
+  studio          Open Marionette Studio (decision 0131): chat with a coding AI on the left, the scene running on the right. Each AI change shows what moved, the test result, Keep and Undo. The AI is Claude Code over `marionette mcp` unless MARIONETTE_STUDIO_AI names another
   screenshot      Simulate N ticks, then render one image with no window and save it as PNG
   bench           Measure frame time offscreen: each frame runs one tick, renders and waits for the GPU
   xr              Run a scene on a headset through OpenXR (SteamVR, Monado, ...): both eyes rendered, head, controllers and hands fed in as input (marionette-xr). With --probe, only report the runtime and headset. Ends when the runtime ends the session, or after --frames or --ticks
@@ -244,6 +245,79 @@ Options:
 
       --watch
           Reload changed asset files (images, models, sounds, fonts, action maps, shaders) about once a second (decision 0540)
+
+  -h, --help
+          Print help
+
+```
+
+## `marionette studio`
+
+```text
+Open Marionette Studio (decision 0131): chat with a coding AI on the left, the scene running on the right. Each AI change shows what moved, the test result, Keep and Undo. The AI is Claude Code over `marionette mcp` unless MARIONETTE_STUDIO_AI names another
+
+Usage: studio [OPTIONS] <SCENE>
+
+Arguments:
+  <SCENE>
+          
+
+Options:
+      --json
+          Print a single JSON object on stdout instead of human-readable text
+
+      --seed <SEED>
+          [default: 0]
+
+      --project <PROJECT>
+          Project root; relative paths in operations resolve against it
+          
+          [default: .]
+
+      --size <SIZE>
+          Window (or picture) size in pixels, e.g. 1600x900
+          
+          [default: 1600x900]
+
+      --mute
+          Do not open the audio device
+
+      --read-only
+          Refuse every operation that changes files or sessions
+
+      --frames <FRAMES>
+          Close after this many frames (for scripted checks)
+
+      --dark
+          Start in the dark theme (the default; a choice made in Settings is remembered)
+
+      --light
+          Start in the light theme
+
+      --no-live
+          Show the AI's changes only when its turn ends, not live as it edits
+
+      --focus
+          Start in focus mode (game view only, one input bar)
+
+      --tab <TAB>
+          Start on this tab: scene, assets, tests or settings
+
+      --shot <SHOT>
+          Save a picture of the studio to this PNG instead of opening a window
+
+      --scale <SCALE>
+          Pixels per UI point for --shot (2 for a sharp picture)
+          
+          [default: 1]
+
+      --ticks <TICKS>
+          Simulation ticks to run before --shot
+          
+          [default: 0]
+
+      --demo <DEMO>
+          Play one scripted AI turn first (screenshots): change, working, problem or history. It edits the scene file through operations: use a copy
 
   -h, --help
           Print help

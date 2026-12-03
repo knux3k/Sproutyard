@@ -139,6 +139,21 @@ cli stability-join --summary?: value
 cli stability-join --title?: value
 cli stability-join: command
 cli stability: command
+cli studio --dark?: switch
+cli studio --demo?: value
+cli studio --focus?: switch
+cli studio --frames?: value
+cli studio --light?: switch
+cli studio --mute?: switch
+cli studio --no-live?: switch
+cli studio --scale?: value
+cli studio --seed?: value
+cli studio --shot?: value
+cli studio --size?: value
+cli studio --tab?: value
+cli studio --ticks?: value
+cli studio <scene>: value
+cli studio: command
 cli validate <scene>: value
 cli validate: command
 cli xr --camera?: value
