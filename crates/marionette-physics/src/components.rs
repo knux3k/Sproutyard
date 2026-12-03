@@ -201,6 +201,31 @@ pub struct CharacterState {
     pub grounded: bool,
 }
 
+/// Makes the entity's collider one-way (decision 0472; Unity's `PlatformEffector2D`, a
+/// jump-through platform): characters and dynamic bodies pass through it from behind and
+/// land on it from the front. `direction` points out of the front, in the entity's own space
+/// (it turns with the entity; 2D uses x and y), usually up: x 0, y 1, z 0. A character
+/// meets the platform only while all of it is in front of the platform's front face; a
+/// dynamic body only through contacts whose normal is within 60 degrees of `direction`.
+/// Read when the body is built, like `CollisionLayers`. Queries and rays still hit it.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct OneWay {
+    pub direction: Vec3,
+}
+
+/// Lets a character drop through the one-way platform it stands on (decision 0472). Ask
+/// with `drop` (a script, like `CharacterInput.jump`) or by pressing `action` (empty: no
+/// action). Physics starts the drop if the character stands on a one-way collider and sets
+/// `drop` back to false either way. While `dropping` (written by physics) the character
+/// meets no one-way collider; it ends once nothing one-way is within 0.1 m under it, or it
+/// stands on something else.
+#[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct OneWayDrop {
+    pub action: String,
+    pub drop: bool,
+    pub dropping: bool,
+}
+
 /// Which collision layers a body is on and which it touches (Unity's layers and collision
 /// matrix, PhysX filter groups). Two colliders touch only when each one's `member` shares a
 /// bit with the other's `collides_with`. Queries take a layer mask too. Without this

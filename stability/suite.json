@@ -33,6 +33,16 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "one-way-platforms",
+      "description": "2D one-way ledges: a scripted character jumps up through them and drops down, a player character with random input (jump, drop), crates thrown up through a shelf.",
+      "kind": "sim",
+      "scene": "examples/one-way-platforms.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "planet-3d",
       "description": "Round world: point gravity, planet character with jetpack, falling crates, navigation agents and physics walkers, random player input.",
       "kind": "sim",

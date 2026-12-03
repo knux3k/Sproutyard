@@ -1060,6 +1060,22 @@ type NetPlayers = {
   slots: Array<number>;
 };
 
+/** Makes the entity's collider one-way (decision 0472; Unity's `PlatformEffector2D`, a jump-through platform): characters and dynamic bodies pass through it from behind and land on it from the front. `direction` points out of the front, in the entity's own space (it turns with the entity; 2D uses x and y), usually up: x 0, y 1, z 0. A character meets the platform only while all of it is in front of the platform's front face; a dynamic body only through contacts whose normal is within 60 degrees of `direction`. Read when the body is built, like `CollisionLayers`. Queries and rays still hit it. */
+type OneWay = {
+  direction: {
+    x: number;
+    y: number;
+    z: number;
+  };
+};
+
+/** Lets a character drop through the one-way platform it stands on (decision 0472). Ask with `drop` (a script, like `CharacterInput.jump`) or by pressing `action` (empty: no action). Physics starts the drop if the character stands on a one-way collider and sets `drop` back to false either way. While `dropping` (written by physics) the character meets no one-way collider; it ends once nothing one-way is within 0.1 m under it, or it stands on something else. */
+type OneWayDrop = {
+  action: string;
+  drop: boolean;
+  dropping: boolean;
+};
+
 /** Camera-facing particles (fire, sparks, smoke, dust, magic), computed on the GPU from game time alone (decision 0282): no particle state is stored or simulated, so they cost no tick time, never change the state hash, and the same tick always draws the same picture. Particles leave from the entity within `radius`, along its +Y within `spread_degrees`, and stay attached to it (they move when it moves). At most [`ParticleEmitter::MAX`] are alive. */
 type ParticleEmitter = {
   /** How particles combine with what is behind them. */
@@ -1506,7 +1522,7 @@ type TileMap = {
   palette: Array<{
     flip_x: boolean;
     flip_y: boolean;
-    /** Lets bodies pass from below and land from above. Kept in the map; collides once one-way colliders exist (PHY-2): until then such cells get no collider. */
+    /** With `solid`: bodies and characters pass from below and land from above (map local +Y; decision 0472). Characters with `OneWayDrop` can drop through. */
     one_way: boolean;
     /** Blocks bodies and characters. */
     solid: boolean;
@@ -1872,6 +1888,8 @@ interface Components {
   NavArea: NavArea;
   NavObstacle: NavObstacle;
   NavSurface: NavSurface;
+  OneWay: OneWay;
+  OneWayDrop: OneWayDrop;
   ParticleEmitter: ParticleEmitter;
   PlanetCharacter: PlanetCharacter;
   PlanetState: PlanetState;
