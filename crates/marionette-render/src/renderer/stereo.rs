@@ -23,7 +23,14 @@ pub(super) fn draw(
             && plan.sprites.is_empty()
             && plan.ui.iter().all(Vec::is_empty)
             && plan.frame.quads.is_empty()
-            && plan.meshes.calls.iter().all(|c| c.game.is_none())
+            // Game shaders draw in it through their stereo form (decision 0710).
+            && plan.meshes.calls.iter().all(|c| c.game.is_none_or(|(g, _)| g.stereo().is_some()))
+            && plan
+                .meshes
+                .skinned_game
+                .iter()
+                .flatten()
+                .all(|(g, _)| g.skinned.is_none() || g.skinned_stereo().is_some())
     });
     let Some(target) = single else {
         return false;
