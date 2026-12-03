@@ -113,6 +113,9 @@ pub struct FrameStats {
     /// Pipelines the renderer made after its first frame (decision 0412): each one stopped a
     /// frame for a driver compile. Counted since the last GPU device was opened.
     pub late_pipelines: u32,
+    /// Fonts loaded and glyph blocks baked after the first frame that `UiFontsReady` did not
+    /// ask for ahead (decision 0713).
+    pub late_fonts: u32,
 }
 
 impl FrameStats {
@@ -128,6 +131,7 @@ impl FrameStats {
             "frames": frames,
             "warmup_ms": (self.warmup_ms * 100.0).round() / 100.0,
             "late_pipelines": self.late_pipelines,
+            "late_fonts": self.late_fonts,
             "present_mode": self.present_mode,
             "frame_latency": self.frame_latency,
             "refresh_hz": self.refresh_hz,

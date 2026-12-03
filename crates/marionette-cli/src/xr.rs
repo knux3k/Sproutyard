@@ -88,7 +88,8 @@ pub fn run(r: XrRun) -> Result<Value, Errors> {
         ),
         frame_list: r.frame_list,
     };
-    let (sim, report) = marionette_openxr::run(sim, opts, &mut hooks).map_err(|e| e.with_file(r.path))?;
+    let (sim, report) = crate::render::while_drawn(|| marionette_openxr::run(sim, opts, &mut hooks))
+        .map_err(|e| e.with_file(r.path))?;
     let recorded = match r.record {
         Some(out) => Some(engine::save_recording(&sim, Path::new(out), out)?),
         None => None,

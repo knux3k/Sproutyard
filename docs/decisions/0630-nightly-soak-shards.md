@@ -46,3 +46,12 @@ scenes are untouched. An incomplete night is shown in the summary as rotated out
 shows the same mode skipped on many nights, the shard count should go up. Failed runs'
 input files are written only when a run ends normally (the progress report holds the
 reproduce command).
+
+## Update 2026-12-03: first scheduled night
+
+7 of 12 shards ended in 60 to 70 minutes; 5 hit the 75-minute job limit (one run can be longer
+than the time left, so a start limit alone is not enough). The alarm worked (issue opened with the
+unfinished shards). Changes: shards are dealt out by estimated cost (ticks times a weight per
+kind) instead of by position; the nightly runs 1 seed per mode (the seed is the run number, so
+coverage still moves); each run prints one timing line to the job log and the summary lists the
+slowest 12 runs, so the weights can be corrected from real numbers (no artifact download needed).

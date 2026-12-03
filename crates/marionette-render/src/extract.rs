@@ -31,6 +31,9 @@ pub struct FrameData {
     pub ui_scale: Option<marionette_core::ui::ScreenUiScale>,
     /// The player's own UI scale, filled by the host (decision 0522); `None` is 1.
     pub ui_player: Option<marionette_core::ui::UiPlayerScale>,
+    /// Fonts to have loaded before text needs them (`UiFontsReady` and the `UiFontDefault`
+    /// font, decision 0713).
+    pub fonts_ready: Vec<String>,
     /// Copies drawn from modules' arrays (see `BulkDrawHooks`), in hook order.
     pub bulk: Vec<marionette_core::spatial::BulkDraw>,
     /// World-space quads from modules (see `QuadDrawHooks`), in hook order.
@@ -437,6 +440,21 @@ pub fn extract(world: &bevy_ecs::world::World) -> FrameData {
     extract_at(world, 1.0)
 }
 
+/// The fonts a scene asks to have ready (decision 0713): `UiFontsReady`, then the
+/// `UiFontDefault` font.
+fn fonts_ready(world: &bevy_ecs::world::World) -> Vec<String> {
+    use marionette_core::ui::{UiFontDefault, UiFontsReady};
+    let mut out: Vec<String> = world
+        .get_resource::<UiFontsReady>()
+        .map(|r| r.fonts.clone())
+        .unwrap_or_default();
+    if let Some(d) = world.get_resource::<UiFontDefault>() {
+        out.push(d.font.clone());
+    }
+    out.retain(|f| !f.trim().is_empty());
+    out
+}
+
 /// Turns screen texts with a `UiTextStyle`, or all of them under a `UiFontDefault`, into
 /// [`UiLook::FontText`] (decision 0521). A separate pass so the bitmap path stays as it was.
 fn font_text(world: &bevy_ecs::world::World, ui: &mut [UiDraw]) {
@@ -801,6 +819,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         }
     }
     font_text(world, &mut frame.ui);
+    frame.fonts_ready = fonts_ready(world);
     // Screen drawings of modules (widget panels, decision 0524), already cut by the cutoff.
     for d in marionette_core::ui_screen::ScreenDrawHooks::collect(world, true) {
         frame.ui.push(UiDraw {

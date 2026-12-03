@@ -227,6 +227,27 @@ fn no_fog_shaders_keep_their_color_in_thick_fog() {
 }
 
 #[test]
+fn a_backdrop_shader_draws_the_same_picture() {
+    let Some(gpu) = gpu() else { return };
+    // The floor as a backdrop (decision 0714): drawn after the box instead of before it, the
+    // depth test keeps the same pixels, so the image is identical; the box still covers it.
+    let body = "fn surface(s: ptr<function, Surface>, i: SurfaceIn) {\n    (*s).base_color = vec4<f32>(0.5, 0.0, 0.0, 1.0);\n    (*s).unlit = 1.0;\n}\n";
+    let mat = r#"{"shader": "dome", "params": [], "textures": []}"#;
+    let mut plain = stage(Some(mat), "");
+    with_shader(&mut plain, "dome", body);
+    let before = render(&gpu, &plain).unwrap();
+    let mut last = stage(Some(mat), "");
+    with_shader(&mut last, "dome", &format!("// @backdrop\n{body}"));
+    let after = render(&gpu, &last).unwrap();
+    assert!(
+        (rgb(&after, col(5.0), H / 2)[0] - 188).abs() <= 3,
+        "backdrop drawn"
+    );
+    assert!(rgb(&after, col(-2.0), H / 2)[1] > 40, "box drawn over it");
+    assert!(before == after, "same picture with and without `// @backdrop`");
+}
+
+#[test]
 fn shader_problems_are_errors_as_data() {
     let Some(gpu) = gpu() else { return };
     // Unknown name.

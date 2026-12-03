@@ -130,6 +130,7 @@ impl Renderer {
         if !self.warm.first_frame_done {
             self.warm.first_frame_done = true;
             self.warm.warm = self.shared.pipes.made();
+            self.ui.end_first_frame();
         }
     }
 
@@ -144,6 +145,16 @@ impl Renderer {
         self.warm_pipelines(frame);
         self.warm.warm += self.shared.pipes.made() - before;
         errors
+    }
+
+    /// Fonts loaded and glyph blocks baked after the first frame that no `UiFontsReady` asked
+    /// for ahead (decision 0713): each one paused the frame that first drew that text.
+    pub fn late_fonts(&self) -> u32 {
+        if self.warm.first_frame_done {
+            self.ui.late_fonts()
+        } else {
+            0
+        }
     }
 
     /// Pipelines made since this renderer was created.

@@ -75,6 +75,25 @@ impl ScreenUi {
     }
 }
 
+impl ScreenUi {
+    /// See [`crate::ui_text::UiTextPass::ready`].
+    pub(super) fn fonts_ready(&mut self, fonts: &[String], base_dir: &Path) {
+        if !fonts.is_empty() {
+            self.text.ready(fonts, base_dir);
+        }
+    }
+
+    /// Counts every font load so far as warm-up (the end of the first frame).
+    pub(super) fn end_first_frame(&mut self) {
+        self.text.warm_loads = self.text.fonts.loads();
+    }
+
+    /// Font loads and glyph bakes since the first frame that no `UiFontsReady` asked for.
+    pub(super) fn late_fonts(&self) -> u32 {
+        self.text.fonts.loads() - self.text.warm_loads
+    }
+}
+
 /// Lays out the UI of the first `ui_views` views (each at its target's size) into one
 /// buffer, and font text into the text pass. Shots after them get no UI.
 pub(super) fn prepare<'a>(

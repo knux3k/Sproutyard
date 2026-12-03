@@ -619,6 +619,7 @@ impl App<'_> {
         drop(shot_views);
         r.shots.finish(&r.gpu.device, &mut r.renderer, &mut encoder);
         self.stats.late_pipelines = r.renderer.late_pipelines();
+        self.stats.late_fonts = r.renderer.late_fonts();
         r.gpu.queue.submit([encoder.finish()]);
         r.shots.submitted();
         r.window.pre_present_notify();

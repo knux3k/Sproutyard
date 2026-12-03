@@ -1696,6 +1696,16 @@ Rust type: `marionette_core::ui::UiFontDefault`.
 | --- | --- | --- | --- |
 | `font` | string | yes |  |
 
+### `UiFontsReady`
+
+Fonts the renderer loads, with their Basic Latin letters baked, while the scene's first frame is prepared (decision 0713), instead of on the first frame that draws text in them. Same names as [`UiTextStyle::font`]; commas separate several. The [`UiFontDefault`] font is always made ready. Presentation only: no system reads it.
+
+Rust type: `marionette_core::ui::UiFontsReady`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `fonts` | array of string | yes |  |
+
 ### `WindowControl`
 
 What a game asks of the window it runs in (decision 0174). The window reads it after every frame's ticks; without it the window's own options decide. Headless runs ignore it, so it never changes what a tick computes.

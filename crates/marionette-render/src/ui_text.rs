@@ -54,6 +54,9 @@ pub(crate) struct UiTextPass {
     indices: Option<wgpu::Buffer>,
     pub(crate) scratch_v: Vec<TextVertex>,
     pub(crate) scratch_i: Vec<u32>,
+    /// Font loads and glyph bakes that were warm-up (the first frame, or asked for ahead by
+    /// `UiFontsReady`); the rest were late (decision 0713).
+    pub(crate) warm_loads: u32,
 }
 
 impl UiTextPass {
@@ -146,7 +149,17 @@ impl UiTextPass {
             indices: None,
             scratch_v: Vec::new(),
             scratch_i: Vec::new(),
+            warm_loads: 0,
         }
+    }
+
+    /// Loads the fonts a frame asks to have ready (decision 0713); what it loads is warm-up.
+    pub(crate) fn ready(&mut self, fonts: &[String], base_dir: &Path) {
+        let before = self.fonts.loads();
+        for f in fonts {
+            self.fonts.ready(f, base_dir);
+        }
+        self.warm_loads += self.fonts.loads() - before;
     }
 
     /// Lays out one text and appends its quads (shadow, then outline, then letters) to the

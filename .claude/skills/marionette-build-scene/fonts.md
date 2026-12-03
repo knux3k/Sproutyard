@@ -28,6 +28,14 @@ Add `UiTextStyle` beside `UiText` and `UiNode`:
 Resource `UiFontDefault { "font": "builtin:sans" }` draws every `UiText` without its own
 style in that font, left aligned, not wrapped. Remove it to get the bitmap font back.
 
+## No pause the first time a font shows
+
+A font loads the first time a text in it is drawn, which pauses that frame (several ms per
+font). List every font a scene's text can use in the resource
+`UiFontsReady { "fonts": ["fonts/Title-Bold.ttf", "fonts/Body.ttf"] }`: they load with the
+scene's first frame instead, with every letter and sign up to U+00FF (decisions 0713, 0715). The `UiFontDefault` font always does. The
+window's frame numbers count fonts loaded later as `late_fonts`: aim for 0.
+
 ## Check it without looking
 
 `observe_text` with `scene` (or `session`) and the entity `id` returns the lines as laid out,

@@ -408,6 +408,11 @@ impl Offscreen {
         self.renderer.late_pipelines()
     }
 
+    /// See [`Renderer::late_fonts`].
+    pub fn late_fonts(&self) -> u32 {
+        self.renderer.late_fonts()
+    }
+
     /// See [`Renderer::pipelines_made`].
     pub fn pipelines_made(&self) -> u32 {
         self.renderer.pipelines_made()
