@@ -19,6 +19,7 @@ pub mod jobdata;
 pub mod json_span;
 pub mod mesh;
 pub mod module;
+pub mod particles;
 pub mod person_only;
 pub mod prefab;
 pub mod quality;

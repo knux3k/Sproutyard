@@ -1,0 +1,549 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/particles-effects.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/particles-effects.scene.json",
+    "resource": "AmbientLight",
+    "value": {
+     "color": {
+      "r": 0.6,
+      "g": 0.65,
+      "b": 0.8,
+      "a": 1.0
+     },
+     "intensity": 0.2
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/particles-effects.scene.json",
+    "resource": "ToneMapping",
+    "value": {
+     "exposure": 1.0
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/particles-effects.scene.json",
+    "resource": "Bloom",
+    "value": {
+     "threshold": 1.0,
+     "intensity": 0.6
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-effects.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.02,
+       "g": 0.02,
+       "b": 0.04,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 100.0,
+        "fov_y_degrees": 50.0,
+        "near": 0.1
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0,
+       "y": 1.2,
+       "z": 0
+      },
+      "up": {
+       "x": 0,
+       "y": 1,
+       "z": 0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 1.5,
+       "z": 6
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-effects.scene.json",
+    "name": "ground",
+    "components": {
+     "Model": {
+      "asset": "primitive:plane"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.25,
+       "g": 0.27,
+       "b": 0.3,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 12,
+       "y": 1,
+       "z": 12
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-effects.scene.json",
+    "name": "lamp",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 1.2,
+       "y": 1.0,
+       "z": 0.8
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "PointLight": {
+      "color": {
+       "r": 1.0,
+       "g": 0.5,
+       "b": 0.2,
+       "a": 1.0
+      },
+      "intensity": 2.5,
+      "range": 5.0
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-effects.scene.json",
+    "name": "burst",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": -2.4,
+       "y": 1.6,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "ParticleEmitter": {
+      "rate": 0.0,
+      "lifetime": 0.8,
+      "speed": 3.0,
+      "spread_degrees": 10.0,
+      "radius": 0.0,
+      "gravity": 0.0,
+      "start_size": 0.08,
+      "end_size": 0.02,
+      "start_color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1.0
+      },
+      "end_color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1.0
+      },
+      "image": "builtin:circle",
+      "blend": "Additive",
+      "seed": 21
+     },
+     "ParticleShape": {
+      "kind": "Sphere",
+      "size": {
+       "x": 0.05,
+       "y": 0,
+       "z": 0
+      },
+      "wrap": false
+     },
+     "ParticleMotion": {
+      "drag": 3.0,
+      "noise": 0.0,
+      "noise_frequency": 0.0,
+      "gravity_along_emitter": false
+     },
+     "ParticleCurves": {
+      "colors": [
+       {
+        "at": 0.0,
+        "color": {
+         "r": 3,
+         "g": 3,
+         "b": 2.5,
+         "a": 1.0
+        }
+       },
+       {
+        "at": 0.3,
+        "color": {
+         "r": 2.5,
+         "g": 1.2,
+         "b": 0.2,
+         "a": 1.0
+        }
+       },
+       {
+        "at": 1.0,
+        "color": {
+         "r": 0.6,
+         "g": 0.05,
+         "b": 0.0,
+         "a": 0.0
+        }
+       }
+      ],
+      "sizes": []
+     },
+     "ParticleBursts": {
+      "bursts": [
+       {
+        "tick": 40,
+        "count": 150,
+        "offset": {
+         "x": 0,
+         "y": 0.4,
+         "z": 0
+        }
+       },
+       {
+        "tick": 50,
+        "count": 150,
+        "offset": {
+         "x": 0.3,
+         "y": -0.4,
+         "z": 0
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-effects.scene.json",
+    "name": "ring",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": -0.8,
+       "y": 0.3,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "ParticleEmitter": {
+      "rate": 300.0,
+      "lifetime": 1.0,
+      "speed": 0.5,
+      "spread_degrees": 5.0,
+      "radius": 0.0,
+      "gravity": 0.0,
+      "start_size": 0.05,
+      "end_size": 0.05,
+      "start_color": {
+       "r": 0.3,
+       "g": 0.8,
+       "b": 2.0,
+       "a": 1.0
+      },
+      "end_color": {
+       "r": 0.1,
+       "g": 0.3,
+       "b": 1.0,
+       "a": 0.0
+      },
+      "image": "builtin:circle",
+      "blend": "Additive",
+      "seed": 22
+     },
+     "ParticleShape": {
+      "kind": "Ring",
+      "size": {
+       "x": 0.5,
+       "y": 0.04,
+       "z": 0
+      },
+      "wrap": false
+     },
+     "ParticleCurves": {
+      "colors": [],
+      "sizes": [
+       {
+        "at": 0.0,
+        "size": 0.02
+       },
+       {
+        "at": 0.2,
+        "size": 0.09
+       },
+       {
+        "at": 1.0,
+        "size": 0.0
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-effects.scene.json",
+    "name": "sparks",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.6,
+       "y": 0.4,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "ParticleEmitter": {
+      "rate": 40.0,
+      "lifetime": 1.0,
+      "speed": 4.0,
+      "spread_degrees": 25.0,
+      "radius": 0.0,
+      "gravity": 9.8,
+      "start_size": 0.04,
+      "end_size": 0.02,
+      "start_color": {
+       "r": 3,
+       "g": 2,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "end_color": {
+       "r": 1.5,
+       "g": 0.3,
+       "b": 0.05,
+       "a": 1.0
+      },
+      "image": "builtin:circle",
+      "blend": "Additive",
+      "seed": 23
+     },
+     "ParticleTrail": {
+      "seconds": 0.2,
+      "segments": 8,
+      "end_width": 0.2
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-effects.scene.json",
+    "name": "sheet",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 2.2,
+       "y": 1.0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "ParticleEmitter": {
+      "rate": 6.0,
+      "lifetime": 1.5,
+      "speed": 0.5,
+      "spread_degrees": 40.0,
+      "radius": 0.0,
+      "gravity": 0.0,
+      "start_size": 0.35,
+      "end_size": 0.35,
+      "start_color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1.0
+      },
+      "end_color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1.0
+      },
+      "image": "assets/particle-sheet.png",
+      "blend": "Alpha",
+      "seed": 24
+     },
+     "ParticleFrames": {
+      "columns": 2,
+      "rows": 2,
+      "fps": 4.0,
+      "random_start": true
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-effects.scene.json",
+    "name": "smoke",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 1.7,
+       "y": 0.2,
+       "z": -0.4
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "ParticleEmitter": {
+      "rate": 30.0,
+      "lifetime": 2.0,
+      "speed": 0.5,
+      "spread_degrees": 15.0,
+      "radius": 0.0,
+      "gravity": -0.2,
+      "start_size": 0.2,
+      "end_size": 0.6,
+      "start_color": {
+       "r": 0.8,
+       "g": 0.8,
+       "b": 0.8,
+       "a": 0.6
+      },
+      "end_color": {
+       "r": 0.8,
+       "g": 0.8,
+       "b": 0.8,
+       "a": 0.0
+      },
+      "image": "builtin:soft",
+      "blend": "Alpha",
+      "seed": 25
+     },
+     "ParticleLit": {
+      "amount": 1.0
+     }
+    }
+   }
+  }
+ ]
+}
