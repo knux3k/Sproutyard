@@ -58,7 +58,7 @@ because the engine will change how it stores lights:
 | `local_light_diffuse(p, n, n_geo)` | every point and spot light as plain Lambert, with falloff, cone and shadows |
 
 Values that change once per frame and that every shader needs (time of day, a planet's centre,
-a lamp) go in the resource `GameShaderFrame { values: [[f32; 4]; 16] }`; read them as
+a lamp) go in the resource `GameShaderFrame { values: [[f32; 4]; 64] }` (decision 0709); read them as
 `game_frame.values[i]` in `vertex` and `surface` alike. Missing, they are zero.
 
 Options are comment lines anywhere in the source:
