@@ -40,8 +40,8 @@ mod run;
 pub use child::{contained, output, spawn};
 pub use file::{sync_dir, write_replacing};
 pub use later::{
-    KEPT_RESULTS, WriteTicket, background_writes, flush_writes, set_background_writes, write_replacing_later,
-    write_result,
+    KEPT_RESULTS, WriteTicket, background_writes, flush_writes, set_background_writes, write_made_later,
+    write_replacing_later, write_result,
 };
 pub use report::{RollingLog, keep_newest, private_words, scrub, scrub_with};
 pub use run::{RUN_ROOT_ENV, TempDir, run_dir, runs_root, shutdown, sweep_stale, sweep_stale_in, temp_dir};
