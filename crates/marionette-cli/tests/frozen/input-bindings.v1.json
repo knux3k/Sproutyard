@@ -1,0 +1,11 @@
+{
+  "format": "marionette.input-bindings",
+  "version": 1,
+  "actions": {
+    "jump": {
+      "bindings": [
+        { "input": "key:KeyJ" }
+      ]
+    }
+  }
+}
