@@ -242,10 +242,8 @@ fn world_tiling_keeps_a_stretched_walls_squares_square() {
         "square with world tiling: {w} x {h}"
     );
     // A zero or negative size is refused by the scene check.
-    let bad = format!(
-        r#"{{"format": "marionette.scene", "version": 1, "entities": [{{"id": 1, "components": {{"WorldTiling": {{"metres": 0.0}}}}}}]}}"#
-    );
-    assert!(Sim::from_text(&bad, None, default_registry(), 1).is_err());
+    let bad = r#"{"format": "marionette.scene", "version": 1, "entities": [{"id": 1, "components": {"WorldTiling": {"metres": 0.0}}}]}"#;
+    assert!(Sim::from_text(bad, None, default_registry(), 1).is_err());
 }
 
 #[test]
