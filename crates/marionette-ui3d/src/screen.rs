@@ -1,0 +1,148 @@
+//! Panels on the screen (decision 0524): an entity with `UiPanel` + `UiContent` and a core
+//! `UiNode` is a screen panel. It is laid out by the same [`crate::layout::compute`] in the
+//! same panel units as a world panel, then scaled by one factor to fit its node and centred
+//! there ([`marionette_core::ui_screen::fit`]), so the same panel data gives the same layout
+//! in both places. Its values change through the same interaction code, so they are saved and
+//! hashed alike.
+//!
+//! Presses come from the `ui.screen.*` actions (decision 0525), which the window sets from
+//! its click test and recordings replay; [`screen_pointer`] reads them.
+
+use crate::components::{UiContent, UiPanel};
+use crate::layout::Quad;
+use crate::runtime::UiRuntime;
+use bevy_ecs::prelude::*;
+use marionette_core::actions::ActionState;
+use marionette_core::active::Off;
+use marionette_core::scene::SceneId;
+use marionette_core::spatial::Vec2;
+use marionette_core::ui::{UiClip, UiNode, UiOnCanvas, UiRotate};
+use marionette_core::ui_screen::{
+    self, POINTER_DOWN, POINTER_NODE, POINTER_SCROLL, POINTER_X, POINTER_Y, ScreenQuad, ScreenQuads,
+};
+
+/// Pointer id of the screen pointer in `UiEvent::pointer` (world pointers count from 0).
+pub const SCREEN_POINTER: u32 = u32::MAX;
+
+/// The screen pointer of this tick, read from the `ui.screen.*` actions.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ScreenPointer {
+    /// Scene id of the node it is on (0: none).
+    pub node: u64,
+    /// Fractions of the node's rectangle.
+    pub x: f32,
+    pub y: f32,
+    pub down: bool,
+    pub scroll: f32,
+}
+
+/// The screen pointer, or None when no `ui.screen.*` action was ever set (most scenes).
+pub fn screen_pointer(actions: Option<&ActionState>) -> Option<ScreenPointer> {
+    let a = actions?;
+    let v = |name: &str| a.values.get(name).copied();
+    let node = v(POINTER_NODE)?;
+    Some(ScreenPointer {
+        node: if node.is_finite() && node >= 1.0 {
+            node as u64
+        } else {
+            0
+        },
+        x: v(POINTER_X).unwrap_or(0.0),
+        y: v(POINTER_Y).unwrap_or(0.0),
+        down: v(POINTER_DOWN).unwrap_or(0.0) > 0.5,
+        scroll: v(POINTER_SCROLL).unwrap_or(0.0),
+    })
+}
+
+/// Panel coordinates (meters from the top-left corner, y down, as world hits give) of the
+/// point at fractions (`fx`, `fy`) of a node `node_size` holding a panel `panel_size`.
+pub fn panel_point(panel_size: Vec2, node_size: Vec2, fx: f32, fy: f32) -> (f32, f32) {
+    let (s, ox, oy) = ui_screen::fit(panel_size, node_size.x, node_size.y);
+    if s <= 0.0 {
+        return (-1.0, -1.0);
+    }
+    ((fx * node_size.x - ox) / s, (fy * node_size.y - oy) / s)
+}
+
+fn to_screen(mesh: &[Quad]) -> Vec<ScreenQuad> {
+    // World panels lift each layer toward the viewer; on the screen the order does it, so
+    // the quads go back to front by layer (a stable sort keeps item order within a layer).
+    let mut order: Vec<&Quad> = mesh.iter().collect();
+    order.sort_by_key(|q| q.layer);
+    order
+        .into_iter()
+        .map(|q| ScreenQuad {
+            rect: [q.rect.x, q.rect.y, q.rect.w, q.rect.h],
+            uv: q.uv,
+            color: q.color,
+        })
+        .collect()
+}
+
+/// The `ScreenDrawHook`: every screen panel, with its quads when asked.
+pub(crate) fn screen_hook(world: &World, quads: bool, out: &mut Vec<ScreenQuads>) {
+    let Some(rt) = world.get_resource::<UiRuntime>() else {
+        return;
+    };
+    let Some(mut q) = world.try_query_filtered::<(
+        &SceneId,
+        &UiPanel,
+        &UiContent,
+        &UiNode,
+        Option<&UiClip>,
+        Option<&UiRotate>,
+    ), (Without<UiOnCanvas>, Without<Off>)>() else {
+        return;
+    };
+    for (id, panel, content, node, clip, rotate) in q.iter(world) {
+        out.push(ScreenQuads {
+            entity: id.0,
+            node: *node,
+            clip: clip.copied(),
+            rotate: rotate.copied(),
+            image: rt.font.image_name.clone(),
+            units: panel.size,
+            quads: if quads {
+                to_screen(&rt.quads(id.0, panel, content))
+            } else {
+                Vec::new()
+            },
+            pointer: panel.interactive,
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn node_fractions_map_to_panel_meters() {
+        let panel = Vec2 { x: 0.5, y: 0.25 };
+        // Same aspect: the corners map to the panel's corners.
+        assert_eq!(
+            panel_point(panel, Vec2 { x: 500.0, y: 250.0 }, 0.0, 0.0),
+            (0.0, 0.0)
+        );
+        assert_eq!(
+            panel_point(panel, Vec2 { x: 500.0, y: 250.0 }, 1.0, 1.0),
+            (0.5, 0.25)
+        );
+        // A taller node: the panel sits in the middle, 100 px down.
+        let (x, y) = panel_point(panel, Vec2 { x: 500.0, y: 450.0 }, 0.5, 100.0 / 450.0);
+        assert!((x - 0.25).abs() < 1e-6 && y.abs() < 1e-6, "{x} {y}");
+    }
+
+    #[test]
+    fn the_pointer_is_absent_until_an_action_names_a_node() {
+        let mut a = ActionState::default();
+        assert_eq!(screen_pointer(Some(&a)), None);
+        a.values.insert(POINTER_NODE.into(), 7.0);
+        a.values.insert(POINTER_X.into(), 0.25);
+        a.values.insert(POINTER_DOWN.into(), 1.0);
+        let p = screen_pointer(Some(&a)).unwrap();
+        assert_eq!((p.node, p.x, p.y, p.down, p.scroll), (7, 0.25, 0.0, true, 0.0));
+        a.values.insert(POINTER_NODE.into(), 0.0);
+        assert_eq!(screen_pointer(Some(&a)).unwrap().node, 0);
+    }
+}

@@ -160,6 +160,9 @@ impl UiItem {
 /// The items of a panel, in flow order.
 #[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
 pub struct UiContent {
+    /// Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`,
+    /// `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`,
+    /// `List {rows, visible, scroll, selected}`, `Spacer`.
     pub items: Vec<UiItem>,
 }
 
@@ -207,4 +210,62 @@ pub struct UiAnchor {
 #[derive(Resource, Reflect, Debug, Clone, PartialEq, Default)]
 pub struct UiFontConfig {
     pub font: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::UiWidget;
+
+    /// The generated reference docs list the widget types through the doc comment of
+    /// `UiContent::items` (decision 0524). A new widget fails this match until it is named.
+    #[test]
+    fn the_items_doc_names_every_widget() {
+        let name = |w: &UiWidget| match w {
+            UiWidget::Label { .. } => "Label",
+            UiWidget::Button { .. } => "Button",
+            UiWidget::Toggle { .. } => "Toggle",
+            UiWidget::Slider { .. } => "Slider",
+            UiWidget::Progress { .. } => "Progress",
+            UiWidget::List { .. } => "List",
+            UiWidget::Spacer => "Spacer",
+        };
+        let source = include_str!("components.rs");
+        let doc = &source[source.find("Each item's `widget`").unwrap()..];
+        let doc = &doc[..doc.find("pub items").unwrap()];
+        let all = [
+            UiWidget::Label {
+                text: String::new(),
+                size: 0.0,
+                align: super::UiAlign::Left,
+            },
+            UiWidget::Button {
+                text: String::new(),
+                action: String::new(),
+            },
+            UiWidget::Toggle {
+                text: String::new(),
+                on: false,
+            },
+            UiWidget::Slider {
+                text: String::new(),
+                min: 0.0,
+                max: 1.0,
+                value: 0.0,
+            },
+            UiWidget::Progress {
+                text: String::new(),
+                value: 0.0,
+            },
+            UiWidget::List {
+                rows: Vec::new(),
+                visible: 1,
+                scroll: 0.0,
+                selected: -1,
+            },
+            UiWidget::Spacer,
+        ];
+        for w in &all {
+            assert!(doc.contains(&format!("`{}", name(w))), "{} is not named", name(w));
+        }
+    }
 }

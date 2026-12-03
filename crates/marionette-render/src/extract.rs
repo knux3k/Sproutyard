@@ -155,6 +155,13 @@ pub enum UiLook {
         color: [f32; 4],
         style: marionette_core::ui::UiTextStyle,
     },
+    /// A module's drawing on the node (decision 0524): quads in `units`, fitted into the node
+    /// and centred, from a distance-field image (`marionette_core::ui_screen::ScreenQuads`).
+    Quads {
+        image: String,
+        units: [f32; 2],
+        quads: Vec<marionette_core::ui_screen::ScreenQuad>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -176,7 +183,7 @@ impl UiLook {
             UiLook::Text { .. } => "builtin:font",
             // Drawn from the renderer's own glyph atlas, never from a named image.
             UiLook::FontText { .. } => "builtin:white",
-            UiLook::Image { image, .. } => image,
+            UiLook::Image { image, .. } | UiLook::Quads { image, .. } => image,
         }
     }
 }
@@ -613,6 +620,20 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
         }
     }
     font_text(world, &mut frame.ui);
+    // Screen drawings of modules (widget panels, decision 0524), already cut by the cutoff.
+    for d in marionette_core::ui_screen::ScreenDrawHooks::collect(world, true) {
+        frame.ui.push(UiDraw {
+            entity: d.entity,
+            node: d.node,
+            look: UiLook::Quads {
+                image: d.image,
+                units: [d.units.x, d.units.y],
+                quads: d.quads,
+            },
+            clip: d.clip,
+            rotate: d.rotate,
+        });
+    }
     if let Some(mut q) = world.try_query::<(bevy_ecs::entity::Entity, &SceneId, &DirectionalLight)>() {
         let mut lights: Vec<(u64, LightData)> = q
             .iter(world)

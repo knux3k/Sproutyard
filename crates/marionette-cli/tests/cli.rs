@@ -101,6 +101,7 @@ fn every_example_is_valid_and_canonical() {
         "particles",
         "ui-fonts",
         "ui-scale",
+        "ui-panels",
         "rebind",
     ] {
         let path = format!("{EXAMPLES}/{name}.scene.json");

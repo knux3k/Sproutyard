@@ -219,7 +219,9 @@ rectangles; `ui_layout` reports a planted overflow and overlap; scenes without
 
 ## UI-3 Panels and widgets on the screen
 
-- Status (UI-3): in progress
+- Status (UI-3): done 2026-12-03, PR 175, level usable, OWN-4 pending
+- Proof (UI-3): `examples/ui-panels.scene.json` (hash 630646fc, 60 ticks) matches `examples/reference/ui-panels.png`, one panel in the world and on the screen; `cargo test -p marionette-ui3d --test screen` (pinned rectangles, same quads, screen and world drags give the same slider value, saved, hashed, recording replays); stability `render-ui-panels` long run; drift hash and `ui.png` unchanged; lean build in CI. Cloud Linux, lavapipe.
+- Unchecked (UI-3): mouse drags and wheel on a screen panel in a real window (OWN-4); Windows image (CI); panels on world canvases are not drawn; no hover without a press.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: UI-1, UI-2.
 - Decisions: 0524, 0525.
