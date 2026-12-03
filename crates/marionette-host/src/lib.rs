@@ -19,6 +19,7 @@
 //!
 //! Files a crash must never leave half-written (saves, settings) are replaced with
 //! [`write_replacing`]: temporary file beside the target, flush, optional backup, rename.
+//! [`write_replacing_later`] does the same off the frame in a windowed run (decision 0708).
 //!
 //! A shipped game's log and crash folders stay bounded and hold no names or absolute paths:
 //! [`RollingLog`], [`keep_newest`], [`scrub`] (decision 0612).
@@ -31,12 +32,17 @@
 pub mod alloc;
 mod child;
 mod file;
+mod later;
 pub mod machine;
 mod report;
 mod run;
 
 pub use child::{contained, output, spawn};
 pub use file::{sync_dir, write_replacing};
+pub use later::{
+    KEPT_RESULTS, WriteTicket, background_writes, flush_writes, set_background_writes, write_replacing_later,
+    write_result,
+};
 pub use report::{RollingLog, keep_newest, private_words, scrub, scrub_with};
 pub use run::{RUN_ROOT_ENV, TempDir, run_dir, runs_root, shutdown, sweep_stale, sweep_stale_in, temp_dir};
 
