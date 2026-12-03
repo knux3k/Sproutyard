@@ -109,7 +109,7 @@ pub struct ShaderOptions {
     pub double_sided: bool,
     /// `// @no_shadows`: does not cast shadows. Blended shaders never cast.
     pub no_shadows: bool,
-    /// `// @cull front`: draw only back faces (decision 0708): inverted-hull outlines, where
+    /// `// @cull front`: draw only back faces (decision 0710): inverted-hull outlines, where
     /// the model's own front hides the hull's inside. Not with `double_sided`.
     pub cull_front: bool,
     /// `// @no_fog`: distance fog leaves it alone (sky domes and far backdrops that paint

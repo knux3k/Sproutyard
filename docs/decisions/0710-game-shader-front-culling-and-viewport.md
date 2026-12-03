@@ -1,4 +1,4 @@
-# 0708: Front-face culling and the target size for game shaders
+# 0710: Front-face culling and the target size for game shaders
 
 Date: 2026-12-03. Status: accepted.
 

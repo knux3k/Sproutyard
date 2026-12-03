@@ -699,7 +699,7 @@ fn tex(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
 }
 
 /// The faces a game shader's draws drop: none when double sided, the front ones under
-/// `// @cull front` (decision 0708), else the back ones.
+/// `// @cull front` (decision 0710), else the back ones.
 fn cull_mode(options: &ShaderOptions) -> Option<wgpu::Face> {
     if options.double_sided {
         None

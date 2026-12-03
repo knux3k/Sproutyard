@@ -41,7 +41,7 @@ Bindings available to both functions: `game.params[k]` (`vec4`, `k` 0 to 3: mate
 color; `game:<name>` binds an image made in code, decision 0184), `game_samp` (linear,
 repeating; read pixel art with `textureLoad`). Use `textureSampleLevel` in `vertex`. Everything in
 `crates/marionette-render/src/shaders/pbr.wgsl` is visible too (for example `PI`, `view`;
-`view.viewport` is the image's width, height, 1 / width, 1 / height in pixels, decision 0708, for
+`view.viewport` is the image's width, height, 1 / width, 1 / height in pixels, decision 0710, for
 widths held in pixels).
 
 ### Your own lighting (decision 0706)
@@ -70,7 +70,7 @@ Options are comment lines anywhere in the source:
 | `// @blend alpha` | mixed by `base_color.a`, drawn after opaque models, no depth write, casts no shadow |
 | `// @blend additive` | added to what is behind (glow, holograms), same rules as alpha |
 | `// @double_sided` | back faces drawn too |
-| `// @cull front` | only back faces drawn (inverted-hull outlines; decision 0708); not with `double_sided` |
+| `// @cull front` | only back faces drawn (inverted-hull outlines; decision 0710); not with `double_sided` |
 | `// @no_shadows` | an opaque shader that casts no shadow |
 | `// @no_fog` | distance fog leaves it alone (sky domes, far backdrops that paint their own horizon; decision 0182) |
 

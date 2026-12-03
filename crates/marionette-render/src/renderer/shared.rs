@@ -33,7 +33,7 @@ pub(crate) struct ViewUniform {
     /// The view's light grid (decision 0380): first cell, slice scale, slice bias, slices
     /// (all zero: none).
     pub cluster: [f32; 4],
-    /// The target's size in pixels: width, height, 1 / width, 1 / height (decision 0708);
+    /// The target's size in pixels: width, height, 1 / width, 1 / height (decision 0710);
     /// zero for light views.
     pub viewport: [f32; 4],
 }
