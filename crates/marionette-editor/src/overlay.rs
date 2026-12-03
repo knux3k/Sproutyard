@@ -340,6 +340,8 @@ pub fn grid(frame: &mut FrameData, center: Vec3, height: f32) {
             emissive: glow,
             lamp: false,
             shader: None,
+            tint: None,
+            surface: None,
         });
     };
     let len = 2.0 * HALF as f32 * step;
@@ -393,6 +395,8 @@ mod tests {
             emissive: Vec3::ZERO,
             lamp: false,
             shader: None,
+            tint: None,
+            surface: None,
         });
         let view = FlyCamera::default().view(16.0 / 9.0);
         let items = [Pickable {

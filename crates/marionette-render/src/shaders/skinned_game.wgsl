@@ -17,7 +17,8 @@ fn vs_skinned_hooked(in: VsIn, inst: InstIn, skin: SkinIn, @builtin(vertex_index
     out.uv = v.uv;
     out.base_color = v.base_color;
     out.params = v.params;
-    out.emissive = inst.emissive;
+    out.emissive = inst_emissive(inst);
     out.color = v.color;
+    out.value = v.value;
     return out;
 }

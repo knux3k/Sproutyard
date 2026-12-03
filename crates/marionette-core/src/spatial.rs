@@ -159,6 +159,79 @@ pub struct Material {
     pub roughness: f32,
 }
 
+/// Multiplies the base color of a `Model` (every part) by `color` and keeps the model's own
+/// textures, unlike `Material`, which replaces its whole look (decision 0401). With `Material`
+/// the tint multiplies that color. Alpha below 1 draws the model see-through. White changes
+/// nothing.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct Tint {
+    /// Linear RGBA factor.
+    pub color: Color,
+}
+
+/// Textures for a `Model`: on a built-in shape (`primitive:cube`, `primitive:plane`, ...)
+/// they give it a look, on a model file they replace its own textures for every part
+/// (decision 0401). Each is a PNG path relative to the scene file or a `builtin:` image; an
+/// empty string keeps the model's own texture (none on a built-in shape). Texture
+/// coordinates are scaled by `tiling` and then moved by `offset` (1, 1 and 0, 0 change
+/// nothing). `Material` and `Tint` still set the factors the textures are multiplied by.
+#[derive(Component, Reflect, Debug, Clone, PartialEq)]
+pub struct MaterialTextures {
+    /// Color (sRGB, alpha used by see-through and cut-out materials).
+    pub base_color: String,
+    /// Tangent-space normal map (linear).
+    pub normal: String,
+    /// glTF layout: roughness in green, metallic in blue (linear).
+    pub metallic_roughness: String,
+    /// Light given off (sRGB), times `Emissive` or the model's emissive factor; with neither
+    /// it glows at full strength.
+    pub emissive: String,
+    /// Ambient occlusion in red (linear): darkens sky and ambient light only.
+    pub occlusion: String,
+    /// Repeats per texture coordinate unit (per `WorldTiling::metres` with that component).
+    pub tiling: Vec2,
+    /// Added to texture coordinates after `tiling`.
+    pub offset: Vec2,
+}
+
+impl Default for MaterialTextures {
+    fn default() -> Self {
+        Self {
+            base_color: String::new(),
+            normal: String::new(),
+            metallic_roughness: String::new(),
+            emissive: String::new(),
+            occlusion: String::new(),
+            tiling: Vec2 { x: 1.0, y: 1.0 },
+            offset: Vec2::default(),
+        }
+    }
+}
+
+/// Textures repeat by world size instead of the mesh's texture coordinates: one repeat
+/// every `metres` along the surface, projected along the world axis the surface faces most
+/// (decision 0401). A stretched blockout box keeps square bricks. Works with the model's own
+/// textures and with `MaterialTextures` (whose `tiling` and `offset` apply on top).
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct WorldTiling {
+    /// Size of one texture repeat in metres (greater than 0).
+    pub metres: f32,
+}
+
+/// Scene check of [`WorldTiling`]: `metres` must be a finite number above zero.
+pub fn check_world_tiling(value: &mut dyn Reflect) -> Result<(), String> {
+    let Some(t) = value.downcast_mut::<WorldTiling>() else {
+        return Err("a value of another type was given for `WorldTiling`".to_string());
+    };
+    if !(t.metres.is_finite() && t.metres > 0.0) {
+        return Err(format!(
+            "metres is {}; give the size of one repeat in metres, above 0",
+            t.metres
+        ));
+    }
+    Ok(())
+}
+
 /// A textured, camera-independent quad in the XY plane at the entity's translation.
 /// `image` is a PNG file relative to the scene file or a built-in image (`builtin:white`,
 /// `builtin:circle`, `builtin:checker`, `builtin:atlas`). Higher `layer` draws on top;
@@ -507,6 +580,11 @@ pub struct BulkDraw {
     /// 12-float layout as `transforms`. Empty, or for a rigid mesh: ignored (copies draw in
     /// the bind pose). Copies past the end of the list draw in the bind pose.
     pub palettes: Vec<[f32; 12]>,
+    /// One value per copy that a game shader reads (decision 0402): copy `i` gets `values[i]`
+    /// as `v.value` in its `vertex` function and `i.value` in `surface`; copies past the end
+    /// read zero. What the four numbers mean is the game's (a colour, a glow, a state, an
+    /// animation phase). Ignored without `shader`: the standard shader does not read it.
+    pub values: Vec<[f32; 4]>,
 }
 
 /// What a bulk draw hook knows about the frame being drawn. Not simulation state.

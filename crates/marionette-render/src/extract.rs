@@ -9,9 +9,9 @@ use marionette_core::builtin::Position;
 use marionette_core::scene::SceneId;
 use marionette_core::spatial::{
     AmbientLight, Bloom, Camera, CastShadows, DirectionalLight, Emissive, Environment, Fog, Foveation,
-    Hidden, LevelOfDetail, LookAt, Material, Model, ModelPlacement, ParticleEmitter, PointLight, Projection,
-    RayTracing, ReflectionProbe, RenderScale, ShadowCascades, Shadows, SkyLight, SpotLight, Sprite,
-    SpriteRegion, TextureCompression, ToneMapping, Transform,
+    Hidden, LevelOfDetail, LookAt, Material, MaterialTextures, Model, ModelPlacement, ParticleEmitter,
+    PointLight, Projection, RayTracing, ReflectionProbe, RenderScale, ShadowCascades, Shadows, SkyLight,
+    SpotLight, Sprite, SpriteRegion, TextureCompression, Tint, ToneMapping, Transform, WorldTiling,
 };
 use marionette_core::spatial::{Color, MotionSnap, Pose, Vec3 as CVec3};
 use std::sync::Arc;
@@ -75,6 +75,9 @@ pub struct FrameData {
     pub game_frame: [[f32; 4]; marionette_core::shader::MAX_FRAME_VALUES],
     /// Distinct `ShaderMaterial`s of this frame's meshes (`MeshDraw::shader` indexes this).
     pub shader_materials: Vec<marionette_core::shader::ShaderMaterial>,
+    /// Distinct entity textures and world tilings of this frame's meshes (`MeshDraw::surface`
+    /// indexes this; decision 0401).
+    pub surfaces: Vec<SurfaceLook>,
     /// Game time in seconds (ticks plus `alpha`, times the step), for animated shaders.
     pub time: f32,
     /// The same game time in double precision, for particles (decision 0282).
@@ -252,6 +255,19 @@ pub struct MeshDraw {
     pub lamp: bool,
     /// Index into `FrameData::shader_materials` when the entity has a `ShaderMaterial`.
     pub shader: Option<u32>,
+    /// Linear RGBA factor on the base color, from `Tint` (decision 0401); `None` is white.
+    pub tint: Option<[f32; 4]>,
+    /// Index into `FrameData::surfaces` when the entity has `MaterialTextures` or
+    /// `WorldTiling`.
+    pub surface: Option<u32>,
+}
+
+/// An entity's own textures and world tiling (decision 0401).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SurfaceLook {
+    pub textures: Option<MaterialTextures>,
+    /// `WorldTiling::metres`; 0 without it (mesh texture coordinates).
+    pub world_metres: f32,
 }
 
 #[derive(Debug, Clone)]
@@ -615,6 +631,9 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         let emissives = world.components().component_id::<Emissive>().is_some();
         let placements = world.components().component_id::<ModelPlacement>().is_some();
         let lamps = world.components().component_id::<CastShadows>().is_some();
+        let tints = world.components().component_id::<Tint>().is_some();
+        let surfaces = world.components().component_id::<MaterialTextures>().is_some()
+            || world.components().component_id::<WorldTiling>().is_some();
         let shaders = world
             .components()
             .component_id::<marionette_core::shader::ShaderMaterial>()
@@ -677,6 +696,18 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
                 emissive,
                 lamp: lamps && world.get::<CastShadows>(e).is_some(),
                 shader,
+                tint: if tints {
+                    world
+                        .get::<Tint>(e)
+                        .map(|t| [t.color.r, t.color.g, t.color.b, t.color.a])
+                } else {
+                    None
+                },
+                surface: if surfaces {
+                    surface_index(&mut frame.surfaces, world, e)
+                } else {
+                    None
+                },
             });
         }
         frame.meshes.sort_unstable_by_key(|m| m.entity);
@@ -1016,13 +1047,43 @@ fn shader_index(
     (list.len() - 1) as u32
 }
 
+/// Index of entity `e`'s textures and world tiling in `list`, adding them when new; `None`
+/// when it has neither. Few entities carry them, so a linear search is enough.
+fn surface_index(
+    list: &mut Vec<SurfaceLook>,
+    world: &bevy_ecs::world::World,
+    e: bevy_ecs::entity::Entity,
+) -> Option<u32> {
+    let textures = world.get::<MaterialTextures>(e);
+    let tiling = world.get::<WorldTiling>(e);
+    if textures.is_none() && tiling.is_none() {
+        return None;
+    }
+    let world_metres = tiling.map_or(0.0, |t| t.metres);
+    if let Some(i) = list
+        .iter()
+        .rposition(|s| s.world_metres == world_metres && s.textures.as_ref() == textures)
+    {
+        return Some(i as u32);
+    }
+    list.push(SurfaceLook {
+        // Cloned once per distinct look per frame: the frame outlives the borrow of the world.
+        textures: textures.cloned(),
+        world_metres,
+    });
+    Some((list.len() - 1) as u32)
+}
+
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 41] = [
+pub const READS: [(&str, Kind); 44] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
     ("Model", Kind::Component),
     ("Material", Kind::Component),
+    ("Tint", Kind::Component),
+    ("MaterialTextures", Kind::Component),
+    ("WorldTiling", Kind::Component),
     ("ModelPlacement", Kind::Component),
     ("Sprite", Kind::Component),
     ("SpriteRegion", Kind::Component),

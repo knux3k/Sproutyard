@@ -25,6 +25,33 @@ pub(crate) type ModelCache = BTreeMap<String, Result<GpuModel, String>>;
 pub(crate) struct MaterialUniform {
     /// rgb = emissive factor, w = alpha cutoff of a cut-out material (0: none).
     pub emissive: [f32; 4],
+    /// Tiling (xy) and offset (zw) of texture coordinates (decision 0401).
+    pub uv: [f32; 4],
+    /// x = metres per repeat in world tiling (0: mesh coordinates), y = `SURFACE_*` bits.
+    pub surface: [f32; 4],
+}
+
+/// Bit in `MaterialUniform::surface[1]`: texture coordinates go through `uv` and world
+/// tiling. Off for every model's own material, so those draw exactly as before.
+pub(crate) const SURFACE_UV: f32 = 1.0;
+/// Bit in `MaterialUniform::surface[1]`: the occlusion texture darkens ambient light.
+pub(crate) const SURFACE_OCCLUSION: f32 = 2.0;
+
+impl MaterialUniform {
+    /// The uniform of a model's own material: no tiling, no occlusion.
+    pub fn of(m: &MaterialData) -> Self {
+        let e = m.emissive;
+        // A cutoff of exactly zero would keep every fragment anyway.
+        let cutoff = match m.alpha_mode {
+            assets::AlphaMode::Mask { cutoff } => cutoff.clamp(1e-4, 1.0),
+            _ => 0.0,
+        };
+        Self {
+            emissive: [e[0].max(0.0), e[1].max(0.0), e[2].max(0.0), cutoff],
+            uv: [1.0, 1.0, 0.0, 0.0],
+            surface: [0.0; 4],
+        }
+    }
 }
 
 /// Per-instance vertex data: one per drawn copy of a mesh part.
@@ -58,6 +85,19 @@ pub(crate) struct MeshVertex {
 pub(crate) const PARAM_NORMAL_MAP: f32 = 1.0;
 /// Bit in `InstanceData::params[3]`: multiply the base color by the vertex colors.
 pub(crate) const PARAM_VERTEX_COLORS: f32 = 2.0;
+/// Bit in `InstanceData::params[3]`: `emissive` holds the copy's `BulkDraw::values` entry for
+/// its game shader, not light (decision 0402). Set only on game-shaded bulk copies, so the
+/// standard entry points never see it.
+pub(crate) const PARAM_COPY_VALUE: f32 = 4.0;
+
+/// Instance `emissive` and the `params[3]` bit of copy `i` of a bulk draw: its per-copy value
+/// when it has a game shader and values, otherwise no light (decision 0402).
+pub(crate) fn copy_value(bulk: &marionette_core::spatial::BulkDraw, i: usize) -> ([f32; 4], f32) {
+    if bulk.shader.is_none() || bulk.values.is_empty() {
+        return ([0.0; 4], 0.0);
+    }
+    (bulk.values.get(i).copied().unwrap_or([0.0; 4]), PARAM_COPY_VALUE)
+}
 
 /// Vertex buffer layout of [`MeshVertex`] (shared by every mesh pipeline).
 pub(crate) const MESH_ATTRS: [wgpu::VertexAttribute; 4] =
@@ -109,21 +149,54 @@ pub(crate) struct GpuModel {
     pub bounds: Option<(glam::Vec3, glam::Vec3)>,
     /// Bytes of its textures on the GPU, all mip levels.
     pub texture_bytes: u64,
+    /// Every image of the model (handles; the textures are shared with `materials`), for
+    /// entity textures that replace only some of a material's (decision 0401).
+    pub views: Vec<wgpu::TextureView>,
+    /// Number of this upload, different for every upload in the process, so bind groups made
+    /// from a model are never mistaken for those of a reloaded one.
+    pub serial: u64,
+}
+
+/// The next [`GpuModel::serial`].
+pub(crate) fn next_serial() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    // Relaxed: the counter orders nothing else, it only has to hand out distinct numbers.
+    NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
 /// Pipeline variant and cut-out of `part` drawn with its material or an override
-/// (decision 0280).
+/// (decision 0280), under an optional `Tint` (see-through below alpha 1, decision 0401).
 pub(crate) fn part_look(
     model: &GpuModel,
     part: &GpuPart,
     over: Option<&marionette_core::spatial::Material>,
+    tint: Option<[f32; 4]>,
 ) -> variants::Look {
     let (_, md) = &model.materials[part.material.min(model.materials.len() - 1)];
-    variants::Look::of(md, over)
+    let mut look = variants::Look::of(md, over);
+    if tint.is_some_and(|t| t[3] < 1.0) {
+        look.variant |= variants::BLENDED as u8;
+    }
+    look
 }
 
-/// Base color and (metallic, roughness, normal scale, has normal map) of one instance.
+/// Base color and (metallic, roughness, normal scale, has normal map) of one instance, its
+/// base color multiplied by an optional `Tint` (decision 0401).
 pub(crate) fn instance_material(
+    model: &GpuModel,
+    part: &GpuPart,
+    over: Option<marionette_core::spatial::Material>,
+    tint: Option<[f32; 4]>,
+) -> ([f32; 4], [f32; 4]) {
+    let (base, params) = untinted_material(model, part, over);
+    match tint {
+        Some(t) => ([0, 1, 2, 3].map(|k| base[k] * t[k]), params),
+        None => (base, params),
+    }
+}
+
+fn untinted_material(
     model: &GpuModel,
     part: &GpuPart,
     over: Option<marionette_core::spatial::Material>,
@@ -529,6 +602,8 @@ impl Renderer {
             rest_morph: model.rig.morph_weights.clone(),
             bounds: model_bounds(model),
             texture_bytes,
+            views,
+            serial: next_serial(),
         }
     }
 
@@ -551,6 +626,35 @@ fn model_bounds(model: &ModelData) -> Option<(glam::Vec3, glam::Vec3)> {
     b
 }
 
+/// The textures of one material bind group, in `pbr.wgsl` order: base color, metallic and
+/// roughness, normal, emissive, occlusion.
+pub(super) struct MaterialViews<'v> {
+    pub base_color: &'v wgpu::TextureView,
+    pub metallic_roughness: &'v wgpu::TextureView,
+    pub normal: &'v wgpu::TextureView,
+    pub emissive: &'v wgpu::TextureView,
+    pub occlusion: &'v wgpu::TextureView,
+}
+
+impl<'v> MaterialViews<'v> {
+    /// A model material's own textures (defaults where it has none; no occlusion).
+    pub fn of(
+        m: &MaterialData,
+        views: &'v [wgpu::TextureView],
+        defaults: &'v [wgpu::TextureView; 3],
+    ) -> Self {
+        let pick =
+            |idx: Option<usize>, default: usize| idx.and_then(|i| views.get(i)).unwrap_or(&defaults[default]);
+        Self {
+            base_color: pick(m.base_color_texture, 0),
+            metallic_roughness: pick(m.metallic_roughness_texture, 1),
+            normal: pick(m.normal_texture, 2),
+            emissive: pick(m.emissive_texture, 0),
+            occlusion: &defaults[1],
+        }
+    }
+}
+
 /// Bind group with a material's textures (defaults where it has none).
 pub(super) fn material_textures(
     device: &wgpu::Device,
@@ -560,23 +664,30 @@ pub(super) fn material_textures(
     m: &MaterialData,
     views: &[wgpu::TextureView],
 ) -> wgpu::BindGroup {
-    let pick =
-        |idx: Option<usize>, default: usize| idx.and_then(|i| views.get(i)).unwrap_or(&defaults[default]);
+    material_group(
+        device,
+        layout,
+        sampler,
+        &MaterialUniform::of(m),
+        &MaterialViews::of(m, views, defaults),
+    )
+}
+
+/// Bind group of one material uniform and its textures.
+pub(super) fn material_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    sampler: &wgpu::Sampler,
+    uniform: &MaterialUniform,
+    v: &MaterialViews<'_>,
+) -> wgpu::BindGroup {
     let tex = |binding, view| wgpu::BindGroupEntry {
         binding,
         resource: wgpu::BindingResource::TextureView(view),
     };
-    let e = m.emissive;
-    // A cutoff of exactly zero would keep every fragment anyway.
-    let cutoff = match m.alpha_mode {
-        assets::AlphaMode::Mask { cutoff } => cutoff.clamp(1e-4, 1.0),
-        _ => 0.0,
-    };
     let uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("material"),
-        contents: bytemuck::bytes_of(&MaterialUniform {
-            emissive: [e[0].max(0.0), e[1].max(0.0), e[2].max(0.0), cutoff],
-        }),
+        contents: bytemuck::bytes_of(uniform),
         usage: wgpu::BufferUsages::UNIFORM,
     });
     device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -587,10 +698,11 @@ pub(super) fn material_textures(
                 binding: 0,
                 resource: uniform.as_entire_binding(),
             },
-            tex(1, pick(m.base_color_texture, 0)),
-            tex(2, pick(m.metallic_roughness_texture, 1)),
-            tex(3, pick(m.normal_texture, 2)),
-            tex(5, pick(m.emissive_texture, 0)),
+            tex(1, v.base_color),
+            tex(2, v.metallic_roughness),
+            tex(3, v.normal),
+            tex(5, v.emissive),
+            tex(6, v.occlusion),
             wgpu::BindGroupEntry {
                 binding: 4,
                 resource: wgpu::BindingResource::Sampler(sampler),

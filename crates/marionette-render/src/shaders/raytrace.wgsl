@@ -122,7 +122,8 @@ fn rt_reflect(p: vec3<f32>, ng: vec3<f32>, r: vec3<f32>, roughness: f32) -> vec4
         n = -n;
     }
     var albedo = inst.base_color.rgb;
-    var emissive = inst.emissive.rgb;
+    // A game-shaded bulk copy's emissive slot holds its value, not light (decision 0402).
+    var emissive = select(inst.emissive.rgb, vec3<f32>(0.0), (u32(inst.params.w + 0.5) & 4u) != 0u);
     if ((base_word & 0x80000000u) == 0u) {
         albedo = albedo * rt_srgb(unpack4x8unorm(tri.color).rgb);
         emissive = emissive + tri.emissive;

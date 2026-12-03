@@ -72,7 +72,14 @@ struct LocalLight {
 
 struct MaterialU {
     emissive: vec4<f32>, // rgb = glTF emissive factor times strength, w = alpha cutoff (0: none)
+    uv: vec4<f32>,       // xy = tiling, zw = offset of texture coordinates (decision 0401)
+    // x = metres per repeat in world tiling (0: mesh coordinates), y = SURFACE_* bits
+    surface: vec4<f32>,
 };
+
+// `MaterialU.surface.y` bits (decision 0401). Both off: texture coordinates are the mesh's.
+const SURFACE_UV: u32 = 1u;        // texture coordinates through `uv` and `surface.x`
+const SURFACE_OCCLUSION: u32 = 2u; // `occlusion_tex` darkens ambient light
 
 
 @group(0) @binding(0) var<uniform> view: ViewU;
@@ -93,6 +100,7 @@ struct MaterialU {
 @group(2) @binding(3) var normal_tex: texture_2d<f32>;
 @group(2) @binding(4) var samp: sampler;
 @group(2) @binding(5) var emissive_tex: texture_2d<f32>;
+@group(2) @binding(6) var occlusion_tex: texture_2d<f32>;
 
 struct VsIn {
     @location(0) position: vec3<f32>,
@@ -122,10 +130,14 @@ struct VsOut {
     @location(4) @interpolate(flat) params: vec4<f32>,
     @location(5) @interpolate(flat) emissive: vec4<f32>,
     @location(6) color: vec4<f32>,
+    // A game-shaded bulk copy's own value (decision 0402); zero everywhere else.
+    @location(7) @interpolate(flat) value: vec4<f32>,
 };
 
 const PARAM_NORMAL_MAP: u32 = 1u;
 const PARAM_VERTEX_COLORS: u32 = 2u;
+// `InstIn.emissive` holds the copy's value for its game shader, not light (decision 0402).
+const PARAM_COPY_VALUE: u32 = 4u;
 
 @vertex
 fn vs_main(in: VsIn, inst: InstIn) -> VsOut {
@@ -195,7 +207,19 @@ struct Vertex {
     base_color: vec4<f32>,
     params: vec4<f32>,
     time: f32, // seconds of game time
+    value: vec4<f32>, // the bulk copy's `BulkDraw::values` entry; zero for other draws
 };
+
+// Light given off and per-copy value of an instance (decision 0402).
+fn inst_emissive(inst: InstIn) -> vec4<f32> {
+    let copy = (u32(inst.params.w + 0.5) & PARAM_COPY_VALUE) != 0u;
+    return select(inst.emissive, vec4<f32>(0.0), copy);
+}
+
+fn inst_value(inst: InstIn) -> vec4<f32> {
+    let copy = (u32(inst.params.w + 0.5) & PARAM_COPY_VALUE) != 0u;
+    return select(vec4<f32>(0.0), inst.emissive, copy);
+}
 
 fn hooked_vertex(in: VsIn, inst: InstIn) -> Vertex {
     let model = mat4x4<f32>(inst.model0, inst.model1, inst.model2, inst.model3);
@@ -206,7 +230,7 @@ fn hooked_vertex(in: VsIn, inst: InstIn) -> Vertex {
     let flip = select(1.0, -1.0, dot(c0, k0) < 0.0);
     let cof = mat3x3<f32>(k0, cross(c2, c0), cross(c0, c1)) * flip;
     var v = Vertex((model * vec4<f32>(in.position, 1.0)).xyz, cof * in.normal, in.uv, in.color,
-        inst.base_color, inst.params, view.eye.w);
+        inst.base_color, inst.params, view.eye.w, inst_value(inst));
     vertex_hook(&v);
     return v;
 }
@@ -221,8 +245,9 @@ fn vs_hooked(in: VsIn, inst: InstIn) -> VsOut {
     out.uv = v.uv;
     out.base_color = v.base_color;
     out.params = v.params;
-    out.emissive = inst.emissive;
+    out.emissive = inst_emissive(inst);
     out.color = v.color;
+    out.value = v.value;
     return out;
 }
 
@@ -249,6 +274,7 @@ struct SurfaceIn {
     color: vec4<f32>,      // vertex color (white when the mesh has none)
     eye: vec3<f32>,        // camera position
     time: f32,             // seconds of game time (ticks times step), for animation
+    value: vec4<f32>,      // the bulk copy's `BulkDraw::values` entry; zero for other draws
 };
 
 // @hooks-begin (replaced for game shaders)
@@ -656,6 +682,26 @@ fn local_light_diffuse(p: vec3<f32>, n: vec3<f32>, n_geo: vec3<f32>) -> vec3<f32
 @fragment
 fn fs_depth() {}
 
+// Texture coordinates of an entity's own textures (decision 0401): in world tiling, the
+// world position projected along the axis the surface faces most, one repeat per `metres`
+// (v grows downward on walls, as in images); then tiling and offset.
+fn surface_uv(uv: vec2<f32>, p: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
+    var base = uv;
+    let metres = material.surface.x;
+    if (metres > 0.0) {
+        let a = abs(n);
+        if (a.y >= a.x && a.y >= a.z) {
+            base = p.xz;
+        } else if (a.x >= a.z) {
+            base = vec2<f32>(p.z, -p.y);
+        } else {
+            base = vec2<f32>(p.x, -p.y);
+        }
+        base = base / metres;
+    }
+    return base * material.uv.xy + material.uv.zw;
+}
+
 @fragment
 fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let bits = u32(in.params.w + 0.5);
@@ -663,17 +709,27 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
     if ((bits & PARAM_VERTEX_COLORS) != 0u) {
         tint = tint * in.color;
     }
-    let base0 = tint * textureSample(base_tex, samp, in.uv);
-    let mr = textureSample(mr_tex, samp, in.uv);
-    let emissive_s = textureSample(emissive_tex, samp, in.uv);
+    // Branches on the material uniform: the same way for every pixel of a draw.
+    let surface_bits = u32(material.surface.y + 0.5);
+    var uv = in.uv;
+    if ((surface_bits & SURFACE_UV) != 0u) {
+        uv = surface_uv(in.uv, in.world_pos, in.normal);
+    }
+    var ao = 1.0;
+    if ((surface_bits & SURFACE_OCCLUSION) != 0u) {
+        ao = textureSample(occlusion_tex, samp, uv).r;
+    }
+    let base0 = tint * textureSample(base_tex, samp, uv);
+    let mr = textureSample(mr_tex, samp, uv);
+    let emissive_s = textureSample(emissive_tex, samp, uv);
     var geo = normalize(in.normal);
     if (!front) {
         geo = -geo;
     }
     var n0 = geo;
-    let nm = textureSample(normal_tex, samp, in.uv).xyz;
+    let nm = textureSample(normal_tex, samp, uv).xyz;
     if ((bits & PARAM_NORMAL_MAP) != 0u) {
-        n0 = perturb_normal(n0, in.world_pos, in.uv, nm, in.params.z);
+        n0 = perturb_normal(n0, in.world_pos, uv, nm, in.params.z);
     }
     var s = Surface(
         base0,
@@ -683,7 +739,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         in.emissive.rgb + material.emissive.rgb * emissive_s.rgb,
         0.0,
     );
-    surface_hook(&s, SurfaceIn(in.world_pos, geo, in.uv, in.color, view.eye.xyz, view.eye.w));
+    surface_hook(&s, SurfaceIn(in.world_pos, geo, in.uv, in.color, view.eye.xyz, view.eye.w, in.value));
     // Cut-out materials (decision 0280): nothing under the cutoff is drawn.
     if (s.base_color.a < material.emissive.w) {
         discard;
@@ -775,16 +831,22 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
     if ((flags & FLAG_SKY) != 0u) {
         ambient_light = mix(lights.ground.rgb, lights.ambient.rgb, n.y * 0.5 + 0.5);
     }
+    // Ambient occlusion (decision 0401) darkens sky, ambient and environment light only.
+    var env_strength = lights.env.x;
+    if ((surface_bits & SURFACE_OCCLUSION) != 0u) {
+        ambient_light = ambient_light * ao;
+        env_strength = env_strength * ao;
+    }
     if ((flags & FLAG_ENV) != 0u) {
         // Environment: diffuse from its irradiance, specular from the mip blurred to match
         // the roughness, weighted by the split-sum BRDF.
         let r = reflect(-v, n);
         let spec = textureSampleLevel(env_tex, env_samp, env_uv(r), roughness * lights.env.y).rgb;
         if (refl.a > 0.0) {
-            color += lights.env.x * sh_irradiance(n) * base.rgb * (1.0 - metallic)
-                + (lights.env.x * spec * (1.0 - refl.a) + refl.rgb) * env_brdf(f0, roughness, n_dot_v);
+            color += env_strength * sh_irradiance(n) * base.rgb * (1.0 - metallic)
+                + (env_strength * spec * (1.0 - refl.a) + refl.rgb) * env_brdf(f0, roughness, n_dot_v);
         } else {
-            color += lights.env.x * (sh_irradiance(n) * base.rgb * (1.0 - metallic)
+            color += env_strength * (sh_irradiance(n) * base.rgb * (1.0 - metallic)
                 + spec * env_brdf(f0, roughness, n_dot_v));
         }
     } else if (refl.a > 0.0) {

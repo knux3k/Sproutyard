@@ -94,6 +94,8 @@ impl Shared {
                 texture_entry(3),
                 sampler_entry(4),
                 texture_entry(5),
+                // Ambient occlusion of an entity's own textures (decision 0401).
+                texture_entry(6),
             ],
         );
         let sprite_tex_layout = layout("sprite texture", &[texture_entry(0), sampler_entry(1)]);

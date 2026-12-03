@@ -559,8 +559,9 @@ pub(crate) fn build<'a>(
                 }
                 _ => (0, 0),
             };
-            let (base_color, params) = crate::renderer::instance_material(model, part, draw.material);
-            let look = crate::renderer::part_look(model, part, draw.material.as_ref());
+            let (base_color, params) =
+                crate::renderer::instance_material(model, part, draw.material, draw.tint);
+            let look = crate::renderer::part_look(model, part, draw.material.as_ref(), draw.tint);
             groups
                 .entry((&*draw.asset, p, draw.material.is_some(), look, draw.shader))
                 .or_default()
@@ -593,8 +594,8 @@ pub(crate) fn build<'a>(
                 .skin
                 .and_then(|s| model.skins.get(s))
                 .map_or(1, |s| s.joints.len().max(1));
-            let (base_color, params) = crate::renderer::instance_material(model, part, bulk.material);
-            let look = crate::renderer::part_look(model, part, bulk.material.as_ref());
+            let (base_color, params) = crate::renderer::instance_material(model, part, bulk.material, None);
+            let look = crate::renderer::part_look(model, part, bulk.material.as_ref(), None);
             let list = groups
                 .entry((bulk.asset.as_str(), p, bulk.material.is_some(), look, slot))
                 .or_default();
@@ -608,12 +609,13 @@ pub(crate) fn build<'a>(
                         None => Mat4::IDENTITY.to_cols_array_2d(),
                     });
                 }
+                let (emissive, bit) = crate::renderer::copy_value(bulk, i);
                 list.push(SkinnedInstance {
                     inst: InstanceData {
                         model: affine(t),
                         base_color,
-                        params,
-                        emissive: [0.0; 4],
+                        params: [params[0], params[1], params[2], params[3] + bit],
+                        emissive,
                     },
                     deform: [base, 0, 0, deform.vertex_count],
                 });
