@@ -48,7 +48,7 @@ fn pipeline(r: &Renderer) -> wgpu::RenderPipeline {
         label: Some("test pass"),
         source: wgpu::ShaderSource::Wgsl(source.into()),
     });
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+    r.shared.pipes.render(&wgpu::RenderPipelineDescriptor {
         label: Some("test pass"),
         layout: None,
         vertex: wgpu::VertexState {

@@ -91,7 +91,12 @@ pub(crate) struct Scale {
 }
 
 impl Scale {
-    pub fn new(device: &wgpu::Device, color_format: wgpu::TextureFormat, sample_count: u32) -> Self {
+    pub fn new(
+        pipes: &crate::pipeline_maker::PipelineMaker,
+        color_format: wgpu::TextureFormat,
+        sample_count: u32,
+    ) -> Self {
+        let device = &pipes.device;
         let uniform_entry = wgpu::BindGroupLayoutEntry {
             binding: 1,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -154,7 +159,7 @@ impl Scale {
             buffers: &[],
         };
         // The output pass writes the single-sampled final image, with no depth.
-        let resolve = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let resolve = pipes.render(&wgpu::RenderPipelineDescriptor {
             label: Some("scale resolve"),
             layout: Some(&read_pl),
             vertex: vertex.clone(),
@@ -176,7 +181,7 @@ impl Scale {
         });
         // The mask writes the nearest depth where pixels are skipped and no color.
         let mask = |format| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            pipes.render(&wgpu::RenderPipelineDescriptor {
                 label: Some("foveation mask"),
                 layout: Some(&mask_pl),
                 vertex: vertex.clone(),

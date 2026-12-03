@@ -8,9 +8,12 @@
 //! other passes' state while it holds them.
 
 use super::meshes::{DrawCall, Phase};
-use super::models::{GpuModel, InstanceData, ModelCache, instance_material, part_look};
+use super::models::{
+    GpuModel, InstanceData, ModelCache, PARAM_NORMAL_MAP, copy_value, instance_material, part_look,
+};
 use super::shadows::ShadowPlan;
 use super::shared::{BuildFast, Shared, mat, write_gathered};
+use super::surfaces::gives_normal_map;
 use super::{At, FramePlan, MAX_CASCADES, RenderStats, Renderer, Target, game_shader, variants};
 use crate::extract::{FrameData, View};
 use glam::Mat4;
@@ -23,8 +26,17 @@ const PREPARE_CHUNKS: usize = 16;
 const PREPARE_MIN_DRAWS: usize = 128;
 
 /// Draw group lookup key: model address, part, material overridden, lamp, level of detail,
-/// game shader slot, look (decision 0107).
-type FastKey = (usize, usize, bool, bool, usize, Option<u32>, variants::Look);
+/// game shader slot, look (decision 0107), entity surface (decision 0401).
+type FastKey = (
+    usize,
+    usize,
+    bool,
+    bool,
+    usize,
+    Option<u32>,
+    variants::Look,
+    Option<u32>,
+);
 
 /// Where a frame's static instances live (decision 0304): each prepare chunk's own array, then
 /// the bulk draws' array. An instance is named by one `u32`, the source number in the top
@@ -148,10 +160,11 @@ pub(super) struct Meshes<'a> {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn prepare<'a>(
     inst: &mut Instances,
-    (models, plain_material, game): (
+    (models, plain_material, game, surfaces): (
         &'a ModelCache,
         &'a wgpu::BindGroup,
         Option<&'a game_shader::GameShading>,
+        &'a super::surfaces::Surfaces,
     ),
     frame: &FrameData,
     views: &[(View, &Target)],
@@ -176,8 +189,18 @@ pub(super) fn prepare<'a>(
     // lookup are skipped while the key repeats (entities come sorted by id, so runs of
     // the same model are the common case).
     // (asset, part, material overridden, holds a shadow-casting lamp, level of detail)
-    // ..., game shader material slot (decision 0181), material look (decision 0280)
-    type Key<'k> = (&'k str, usize, bool, bool, usize, Option<u32>, variants::Look);
+    // ..., game shader material slot (decision 0181), material look (decision 0280), entity
+    // surface (decision 0401)
+    type Key<'k> = (
+        &'k str,
+        usize,
+        bool,
+        bool,
+        usize,
+        Option<u32>,
+        variants::Look,
+        Option<u32>,
+    );
     let game_slot = |slot: Option<u32>| slot.filter(|&s| game.is_some_and(|g| g.draw(s).is_some()));
     // Lookup by model address (no string compares or hashing per instance); `keys[g]` keeps
     // each group's full key, and groups are put in key order after the loop, so draw order
@@ -256,7 +279,10 @@ pub(super) fn prepare<'a>(
                     out.culled += 1;
                     continue;
                 }
-                let (base_color, params) = instance_material(model, part, draw.material);
+                let (base_color, mut params) = instance_material(model, part, draw.material, draw.tint);
+                if draw.surface.is_some() && gives_normal_map(frame, draw.surface) {
+                    params[3] = (params[3] as u32 | PARAM_NORMAL_MAP as u32) as f32;
+                }
                 out.insts.push(InstanceData {
                     model: mat(model_m),
                     base_color,
@@ -270,7 +296,8 @@ pub(super) fn prepare<'a>(
                     draw.lamp,
                     level,
                     shader,
-                    part_look(model, part, draw.material.as_ref()),
+                    part_look(model, part, draw.material.as_ref(), draw.tint),
+                    draw.surface,
                 );
                 // Groups numbered within the chunk; the merge maps them to frame groups.
                 let local = match last {
@@ -312,8 +339,8 @@ pub(super) fn prepare<'a>(
             let n = group_of.len() as u32;
             to_frame.push(*group_of.entry(fast).or_insert_with(|| {
                 let asset = &*frame.meshes[c * chunk_len + d as usize].asset;
-                let (_, p, o, l, lv, sl, lk) = fast;
-                keys.push((asset, p, o, l, lv, sl, lk));
+                let (_, p, o, l, lv, sl, lk, sf) = fast;
+                keys.push((asset, p, o, l, lv, sl, lk, sf));
                 n
             }));
         }
@@ -329,15 +356,15 @@ pub(super) fn prepare<'a>(
             if part.deform.is_some() {
                 continue; // a skinned game mesh: drawn by the deforming pass (decision 0185)
             }
-            let (base_color, params) = instance_material(model, part, bulk.material);
-            let look = part_look(model, part, bulk.material.as_ref());
+            let (base_color, params) = instance_material(model, part, bulk.material, None);
+            let look = part_look(model, part, bulk.material.as_ref(), None);
             let identity = part.transform == Mat4::IDENTITY;
             let levels = 1 + part.lods.len();
             raw.reserve(bulk.transforms.len());
             gid.reserve(bulk.transforms.len());
             class_of.reserve(bulk.transforms.len());
             let mut last: Option<(usize, u32)> = None;
-            for t in &bulk.transforms {
+            for (i, t) in bulk.transforms.iter().enumerate() {
                 let world = Mat4::from_cols_array(&[
                     t[0], t[1], t[2], 0.0, t[3], t[4], t[5], 0.0, t[6], t[7], t[8], 0.0, t[9], t[10], t[11],
                     1.0,
@@ -360,6 +387,7 @@ pub(super) fn prepare<'a>(
                             level,
                             shader,
                             look,
+                            None,
                         );
                         let fast = (
                             std::ptr::from_ref(model) as usize,
@@ -369,6 +397,7 @@ pub(super) fn prepare<'a>(
                             level,
                             shader,
                             look,
+                            None,
                         );
                         let n = group_of.len() as u32;
                         let g = *group_of.entry(fast).or_insert_with(|| {
@@ -379,11 +408,12 @@ pub(super) fn prepare<'a>(
                         g
                     }
                 };
+                let (emissive, bit) = copy_value(bulk, i);
                 raw.push(InstanceData {
                     model: mat(model_m),
                     base_color,
-                    params,
-                    emissive: [0.0; 4],
+                    params: [params[0], params[1], params[2], params[3] + bit],
+                    emissive,
                 });
                 gid.push(g);
                 class_of.push((
@@ -411,15 +441,19 @@ pub(super) fn prepare<'a>(
     let mut order: Vec<u32> = (0..keys.len() as u32).collect();
     order.sort_unstable_by(|&a, &b| keys[a as usize].cmp(&keys[b as usize]));
     for g in order {
-        let (asset, p, overridden, lamp, level, slot, look) = keys[g as usize];
+        let (asset, p, overridden, lamp, level, slot, look, surface) = keys[g as usize];
         let Some(Ok(model)) = models.get(asset) else {
             continue;
         };
         let part = &model.parts[p];
-        let material = if overridden {
-            plain_material
-        } else {
-            &model.materials[part.material.min(model.materials.len() - 1)].0
+        let m = part.material.min(model.materials.len() - 1);
+        let own = surface
+            .and_then(|s| frame.surfaces.get(s as usize))
+            .and_then(|look| surfaces.group(model, m, overridden, look));
+        let material = match own {
+            Some(group) => group,
+            None if overridden => plain_material,
+            None => &model.materials[m].0,
         };
         let (n, seen) = (counts[g as usize], seen_counts[g as usize]);
         start_of[g as usize] = at;

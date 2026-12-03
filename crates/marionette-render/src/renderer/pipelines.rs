@@ -4,6 +4,7 @@
 
 use super::models::{INSTANCE_ATTRS, InstanceData, MESH_ATTRS, MeshVertex};
 use super::{DEPTH_FORMAT, multiview, variants};
+use crate::pipeline_maker::PipelineMaker;
 
 /// Lit model pipelines (final format, HDR, stereo) and sky pipelines (final format, HDR;
 /// stereo on first use).
@@ -47,7 +48,7 @@ pub(crate) fn depth_fragment<'a>(
 }
 
 pub(crate) fn depth_pipeline(
-    device: &wgpu::Device,
+    pipes: &PipelineMaker,
     shader: &wgpu::ShaderModule,
     view_layout: &wgpu::BindGroupLayout,
     entry: &str,
@@ -55,14 +56,16 @@ pub(crate) fn depth_pipeline(
     multisample: wgpu::MultisampleState,
     (cull_mode, color): (Option<wgpu::Face>, Option<wgpu::TextureFormat>),
 ) -> wgpu::RenderPipeline {
-    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("depth"),
-        bind_group_layouts: &[Some(view_layout)],
-        immediate_size: 0,
-    });
+    let layout = pipes
+        .device
+        .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("depth"),
+            bind_group_layouts: &[Some(view_layout)],
+            immediate_size: 0,
+        });
     let mesh_attrs = MESH_ATTRS;
     let targets = depth_targets(color);
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+    pipes.render(&wgpu::RenderPipelineDescriptor {
         label: Some("depth"),
         layout: Some(&layout),
         vertex: wgpu::VertexState {
@@ -97,12 +100,13 @@ pub(crate) fn depth_pipeline(
 /// The lit model and sky pipelines from `shader` (the plain PBR shader or its ray tracing
 /// variant) and groups view, lights, material.
 pub(crate) fn lit_pipelines(
-    device: &wgpu::Device,
+    pipes: &PipelineMaker,
     (shader, source): (&wgpu::ShaderModule, &str),
     [view_layout, lights_layout, material_layout]: [&wgpu::BindGroupLayout; 3],
     color_format: wgpu::TextureFormat,
     multisample: wgpu::MultisampleState,
 ) -> LitPipelines {
+    let device = &pipes.device;
     let depth_stencil = |write: bool| wgpu::DepthStencilState {
         format: DEPTH_FORMAT,
         depth_write_enabled: Some(write),
@@ -115,18 +119,19 @@ pub(crate) fn lit_pipelines(
         bind_group_layouts: &[Some(view_layout), Some(lights_layout), Some(material_layout)],
         immediate_size: 0,
     });
-    let (dev, plain, opaque_depth) = (device.clone(), shader.clone(), depth_stencil(true));
+    // The lazy builder keeps its own maker handle (a shared counter, not a copy of state).
+    let (dev, plain, opaque_depth) = (pipes.clone(), shader.clone(), depth_stencil(true));
     let formats = [color_format, crate::post::HDR_FORMAT, color_format];
     let stereo = multiview::LazyModule::new(source, "pbr (stereo)");
     let pbr = variants::VariantPipelines::new(Box::new(move |variant, target| {
         let (cull_mode, blend, depth) = variants::state(variant, &opaque_depth);
         let module = if target == variants::STEREO {
-            stereo.get(&dev)
+            stereo.get(&dev.device)
         } else {
             &plain
         };
         let mesh_attrs = MESH_ATTRS;
-        dev.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        dev.render(&wgpu::RenderPipelineDescriptor {
             label: Some("pbr"),
             layout: Some(&pbr_layout),
             vertex: wgpu::VertexState {
@@ -172,11 +177,11 @@ pub(crate) fn lit_pipelines(
         bind_group_layouts: &[Some(view_layout), Some(lights_layout)],
         immediate_size: 0,
     });
-    let sky_for = move |device: &wgpu::Device,
+    let sky_for = move |pipes: &PipelineMaker,
                         shader: &wgpu::ShaderModule,
                         format: wgpu::TextureFormat,
                         multiview_mask: Option<std::num::NonZeroU32>| {
-        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        pipes.render(&wgpu::RenderPipelineDescriptor {
             label: Some("sky"),
             layout: Some(&sky_layout),
             vertex: wgpu::VertexState {
@@ -204,13 +209,19 @@ pub(crate) fn lit_pipelines(
     };
     let hdr = crate::post::HDR_FORMAT;
     let sky = [
-        sky_for(device, shader, color_format, None),
-        sky_for(device, shader, hdr, None),
+        sky_for(pipes, shader, color_format, None),
+        sky_for(pipes, shader, hdr, None),
     ];
-    let (dev, sky_stereo_module) = (device.clone(), multiview::LazyModule::new(source, "sky (stereo)"));
+    let (dev, sky_stereo_module) = (pipes.clone(), multiview::LazyModule::new(source, "sky (stereo)"));
     let sky_for = sky_for.clone();
-    let make_sky_stereo =
-        Box::new(move || sky_for(&dev, sky_stereo_module.get(&dev), color_format, multiview::MASK));
+    let make_sky_stereo = Box::new(move || {
+        sky_for(
+            &dev,
+            sky_stereo_module.get(&dev.device),
+            color_format,
+            multiview::MASK,
+        )
+    });
     LitPipelines {
         pbr,
         sky,

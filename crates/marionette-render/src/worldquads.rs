@@ -29,13 +29,14 @@ pub(crate) struct WorldQuadPass {
 
 impl WorldQuadPass {
     pub(crate) fn new(
-        device: &wgpu::Device,
+        pipes: &crate::pipeline_maker::PipelineMaker,
         view_layout: &wgpu::BindGroupLayout,
         tex_layout: &wgpu::BindGroupLayout,
         color_format: wgpu::TextureFormat,
         depth_format: wgpu::TextureFormat,
         multisample: wgpu::MultisampleState,
     ) -> Self {
+        let device = &pipes.device;
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("world quads"),
             source: wgpu::ShaderSource::Wgsl(include_str!("shaders/worldquads.wgsl").into()),
@@ -46,7 +47,7 @@ impl WorldQuadPass {
             immediate_size: 0,
         });
         let attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Float32x4];
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let pipeline = pipes.render(&wgpu::RenderPipelineDescriptor {
             label: Some("world quads"),
             layout: Some(&layout),
             vertex: wgpu::VertexState {

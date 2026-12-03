@@ -317,7 +317,11 @@ fn patching_a_component_matches_the_text_path_or_declines() {
                 let js: Value = ctx.json_parse(candidate.to_string()).unwrap();
                 let want = registry.from_json(entry, &candidate).ok();
                 let mut copy = entry.from_reflect(base.as_partial_reflect()).unwrap();
-                if convert::patch(copy.as_partial_reflect_mut(), &js, &plain, &registry).is_some() {
+                // As `engine.patch` does: a value the type's own rule refuses takes the text
+                // path, so the fast path declines it.
+                if convert::patch(copy.as_partial_reflect_mut(), &js, &plain, &registry).is_some()
+                    && entry.check(copy.as_mut()).is_ok()
+                {
                     let want = want
                         .unwrap_or_else(|| panic!("`{name}` took {candidate}, which the text path refuses"));
                     assert_eq!(

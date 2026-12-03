@@ -415,6 +415,22 @@ Rust type: `marionette_core::spatial::Material`.
 | `metallic` | number | yes |  |
 | `roughness` | number | yes |  |
 
+### `MaterialTextures`
+
+Textures for a `Model`: on a built-in shape (`primitive:cube`, `primitive:plane`, ...) they give it a look, on a model file they replace its own textures for every part (decision 0401). Each is a PNG path relative to the scene file or a `builtin:` image; an empty string keeps the model's own texture (none on a built-in shape). Texture coordinates are scaled by `tiling` and then moved by `offset` (1, 1 and 0, 0 change nothing). `Material` and `Tint` still set the factors the textures are multiplied by.
+
+Rust type: `marionette_core::spatial::MaterialTextures`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `base_color` | string | yes | Color (sRGB, alpha used by see-through and cut-out materials). |
+| `emissive` | string | yes | Light given off (sRGB), times `Emissive` or the model's emissive factor; with neither it glows at full strength. |
+| `metallic_roughness` | string | yes | glTF layout: roughness in green, metallic in blue (linear). |
+| `normal` | string | yes | Tangent-space normal map (linear). |
+| `occlusion` | string | yes | Ambient occlusion in red (linear): darkens sky and ambient light only. |
+| `offset` | object {x, y} | yes | Added to texture coordinates after `tiling`. |
+| `tiling` | object {x, y} | yes | Repeats per texture coordinate unit (per `WorldTiling::metres` with that component). |
+
 ### `Model`
 
 A 3D model. `asset` is a glTF 2.0 file (`.gltf` or `.glb`) relative to the scene file, or a built-in shape: `primitive:cube` (1 m), `primitive:sphere` (1 m diameter), `primitive:plane` (1 m square, facing +Y), `primitive:grid` (the plane split into 64 x 64 squares, for shaders that move vertices), `primitive:cylinder` and `primitive:cone` (radius 0.5, height 1, along Y), `primitive:capsule` (radius 0.5, straight part 1, total height 2) and `primitive:capsule:<radius>:<half_height>`, the same two numbers as the `Capsule` collider (scale would bend the round ends). Meshes built in game code are `mesh:<name>` (decision 0180).
@@ -1004,6 +1020,16 @@ Rust type: `marionette_tilemap::TileMap`.
 | `tile_size` | object {height, width} | yes | One tile in pixels. |
 | `tileset` | string | yes | The tileset: an image (as `Sprite.image`) cut into a grid of `tile_size` tiles, numbered left to right, then top to bottom, from 0. |
 
+### `Tint`
+
+Multiplies the base color of a `Model` (every part) by `color` and keeps the model's own textures, unlike `Material`, which replaces its whole look (decision 0401). With `Material` the tint multiplies that color. Alpha below 1 draws the model see-through. White changes nothing.
+
+Rust type: `marionette_core::spatial::Tint`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `color` | object {a, b, g, r} | yes | Linear RGBA factor. |
+
 ### `Transform`
 
 Placement of an entity: translation, rotation, scale. If the entity also has a `Position` (moved by the simulation), `Position` is used as the translation.
@@ -1198,6 +1224,16 @@ Rust type: `marionette_core::time::WhilePaused`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+
+### `WorldTiling`
+
+Textures repeat by world size instead of the mesh's texture coordinates: one repeat every `metres` along the surface, projected along the world axis the surface faces most (decision 0401). A stretched blockout box keeps square bricks. Works with the model's own textures and with `MaterialTextures` (whose `tiling` and `offset` apply on top).
+
+Rust type: `marionette_core::spatial::WorldTiling`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `metres` | number | yes | Size of one texture repeat in metres (greater than 0). |
 
 ### `XrCharacter`
 

@@ -17,6 +17,7 @@ pub mod gpu;
 pub mod pace;
 pub mod particles;
 mod pass_timer;
+mod pipeline_maker;
 mod post;
 mod probes;
 mod quality;

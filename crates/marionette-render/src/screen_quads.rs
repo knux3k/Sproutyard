@@ -43,7 +43,7 @@ pub(crate) struct ScreenQuadPass {
 }
 
 fn pipeline(
-    device: &wgpu::Device,
+    pipes: &crate::pipeline_maker::PipelineMaker,
     layout: &wgpu::PipelineLayout,
     shader: &wgpu::ShaderModule,
     color_format: wgpu::TextureFormat,
@@ -51,7 +51,7 @@ fn pipeline(
     multisample: wgpu::MultisampleState,
 ) -> wgpu::RenderPipeline {
     let attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Float32x4];
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+    pipes.render(&wgpu::RenderPipelineDescriptor {
         label: Some("screen quads"),
         layout: Some(layout),
         vertex: wgpu::VertexState {
@@ -87,13 +87,14 @@ impl ScreenQuadPass {
     /// `over` is the screen UI's depth state (drawn over everything); the output pipeline has
     /// no depth and one sample, like the other UI output pipelines.
     pub(crate) fn new(
-        device: &wgpu::Device,
+        pipes: &crate::pipeline_maker::PipelineMaker,
         view_layout: &wgpu::BindGroupLayout,
         tex_layout: &wgpu::BindGroupLayout,
         color_format: wgpu::TextureFormat,
         over: wgpu::DepthStencilState,
         multisample: wgpu::MultisampleState,
     ) -> Self {
+        let device = &pipes.device;
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("screen quads"),
             source: wgpu::ShaderSource::Wgsl(include_str!("shaders/worldquads.wgsl").into()),
@@ -104,9 +105,9 @@ impl ScreenQuadPass {
             immediate_size: 0,
         });
         Self {
-            pipeline: pipeline(device, &layout, &shader, color_format, Some(over), multisample),
+            pipeline: pipeline(pipes, &layout, &shader, color_format, Some(over), multisample),
             output_pipeline: pipeline(
-                device,
+                pipes,
                 &layout,
                 &shader,
                 color_format,
