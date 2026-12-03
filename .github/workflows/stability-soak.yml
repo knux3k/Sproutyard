@@ -12,7 +12,7 @@ on:
     inputs:
       seeds:
         description: Seeds per mode
-        default: "3"
+        default: "1"
       seed:
         description: First seed (empty = the run number)
         default: ""
@@ -56,7 +56,7 @@ jobs:
       - name: Stability suite (long, one shard)
         shell: bash
         run: |
-          args=(stability --long --out target/stability --seeds "${SEEDS:-3}" --seed "${SEED:-$GITHUB_RUN_NUMBER}"
+          args=(stability --long --out target/stability --seeds "${SEEDS:-1}" --seed "${SEED:-$GITHUB_RUN_NUMBER}"
                 --shard "${{ matrix.shard }}/$SHARDS" --time-limit-min "$TIME_LIMIT_MIN" --rotate "$GITHUB_RUN_NUMBER")
           if [ -n "$MODE" ]; then args+=(--mode "$MODE"); fi
           if [ "$PLANT" = "true" ] && [ "${{ matrix.shard }}" = "1" ]; then

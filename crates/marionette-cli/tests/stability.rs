@@ -532,3 +532,55 @@ fn the_workflow_shard_count_matches_its_matrix() {
         "job name carries the shard count"
     );
 }
+
+#[test]
+fn six_shards_cover_the_whole_suite_with_the_heavy_modes_apart() {
+    // A zero time limit starts nothing and lists every selected run as skipped: a cheap way
+    // to see what each shard would run.
+    let mut count = 0;
+    let mut loads = Vec::new();
+    let suite = suite();
+    let cost = |name: &str| -> u64 {
+        let m = suite["modes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["name"] == name)
+            .unwrap();
+        let weight = match m["kind"].as_str().unwrap() {
+            "render" => 30,
+            "agent" => 5,
+            _ => 1,
+        };
+        m["long_ticks"].as_u64().unwrap() * weight
+    };
+    for k in 1..=6 {
+        let input = json!({ "length": "long", "seeds": 1, "shard": format!("{k}/6"), "time_limit_s": 0.0 });
+        let (_, v) = marionette(&["op", "stability_run", &input.to_string()]);
+        let skipped = v["result"]["skipped"].as_array().unwrap();
+        count += skipped.len();
+        loads.push(
+            skipped
+                .iter()
+                .map(|s| cost(s["mode"].as_str().unwrap()))
+                .sum::<u64>(),
+        );
+    }
+    assert_eq!(
+        count,
+        suite["modes"].as_array().unwrap().len(),
+        "every mode in exactly one shard"
+    );
+    let (max, min) = (loads.iter().max().unwrap(), loads.iter().min().unwrap());
+    let biggest = suite["modes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| cost(m["name"].as_str().unwrap()))
+        .max()
+        .unwrap();
+    assert!(
+        max - min <= biggest,
+        "shard loads {loads:?} differ by more than the biggest mode"
+    );
+}

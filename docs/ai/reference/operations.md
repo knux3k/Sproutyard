@@ -2708,7 +2708,7 @@ Input:
 | `rotate` | integer \| null |  | Start the shard's list this many modes further on (wrapping), so modes that do not fit in one night come first on another. The nightly job passes its run number. |
 | `seed` | integer \| null |  | First seed (default: the suite's seed). |
 | `seeds` | integer \| null |  | Seeds per mode (default 1 for fast, 3 for long). |
-| `shard` | string \| null |  | Run only part of the modes, `"k/n"` (1 <= k <= n): the modes in suite order, every n-th one starting at the k-th. Shards of one n cover every mode exactly once. |
+| `shard` | string \| null |  | Run only part of the modes, `"k/n"` (1 <= k <= n): the modes dealt out by estimated cost so every shard has about the same work. Shards of one n cover every mode once. |
 | `suite` | string \| null |  | Suite file (default `stability/suite.json`). |
 | `ticks` | integer \| null |  | Ticks per mode, overriding fast_ticks/long_ticks. |
 | `time_limit_s` | number \| null |  | Do not start a run once this many seconds have passed (or when the previous seed of the same mode says the next one would not fit). What was not started is listed in `skipped` and the report says `complete: false`. |
