@@ -3,6 +3,10 @@
 //! pins each one by SHA-256 so a fixture is append-only, every format constant in the code
 //! must have a fixture, and the engine loads each fixture and reproduces the pinned hashes.
 
+// Needs the readers of every format: a build without them skips this file; the default build
+// (and so the CI gate's feature set) runs it.
+#![cfg(all(feature = "generate", feature = "package", feature = "save"))]
+
 use marionette_agent::Agent;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
