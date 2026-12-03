@@ -11,9 +11,7 @@ use super::meshes::{DrawCall, Phase};
 use super::models::{GpuModel, InstanceData, ModelCache, instance_material, part_look};
 use super::shadows::ShadowPlan;
 use super::shared::{BuildFast, Shared, mat, write_gathered};
-use super::{
-    At, FramePlan, MAX_CASCADES, MAX_LOCAL_LIGHTS, RenderStats, Renderer, Target, game_shader, variants,
-};
+use super::{At, FramePlan, MAX_CASCADES, RenderStats, Renderer, Target, game_shader, variants};
 use crate::extract::{FrameData, View};
 use glam::Mat4;
 use std::collections::HashMap;
@@ -189,13 +187,9 @@ pub(super) fn prepare<'a>(
     let mut keys: Vec<Key> = Vec::new();
     let culler = {
         let vps: Vec<Mat4> = views.iter().map(|(v, _)| v.proj * v.view).collect();
-        let lamps = frame
-            .local_lights
-            .iter()
-            .take(MAX_LOCAL_LIGHTS)
-            .filter(|l| l.shadow.is_some())
-            .map(|l| (l.position, l.range))
-            .collect();
+        // Lights with shadow maps this frame (decision 0381); cloned because the culler
+        // owns its list and the plan is read again by the shadow pass.
+        let lamps = shadows.lamps.clone();
         let lod = frame.lod.filter(|_| lod_wanted);
         // Filter taps (softness texels), the normal offset (1.5 texels), the 3x3 filter's
         // own texel and a margin, in clip units (2 per map width).

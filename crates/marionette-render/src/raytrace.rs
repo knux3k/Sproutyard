@@ -497,6 +497,8 @@ pub(crate) struct LightsResources<'a> {
     pub views: [&'a wgpu::TextureView; 4],
     pub samplers: [&'a wgpu::Sampler; 2],
     pub instances: &'a wgpu::Buffer,
+    /// The light lists (decision 0380): lights, then cells and indices.
+    pub lists: [&'a wgpu::Buffer; 2],
 }
 
 impl<'a> LightsResources<'a> {
@@ -524,6 +526,14 @@ impl<'a> LightsResources<'a> {
             view(4, self.views[2]),
             sampler(5, self.samplers[1]),
             view(10, self.views[3]),
+            wgpu::BindGroupEntry {
+                binding: 11,
+                resource: self.lists[0].as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 12,
+                resource: self.lists[1].as_entire_binding(),
+            },
         ]
     }
 }

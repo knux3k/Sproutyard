@@ -10,6 +10,9 @@ struct ViewU {
     view_proj: mat4x4<f32>,
     eye: vec4<f32>, // xyz = camera position, w = game time in seconds (game shaders)
     inv_view_proj: mat4x4<f32>,
+    // This view's light grid (decision 0380): first cell, slice scale, slice bias, slices
+    // (0: no grid).
+    cluster: vec4<f32>,
 };
 
 const FLAG_SHADOWS: u32 = 1u;
@@ -25,6 +28,11 @@ const FLAG_RT_SHADOWS: u32 = 64u;
 const FLAG_RT_REFLECT: u32 = 128u;
 const FLAG_PROBES: u32 = 256u; // reflection probes (decision 0092)
 const MAX_LOCAL: u32 = 16u;
+// Point and spot lights come from the clustered lists below (decision 0380).
+const FLAG_CLUSTERS: u32 = 512u;
+// Light grid per view: tiles across, tiles down (slices are in `ViewU::cluster`).
+const TILES_X: u32 = 16u;
+const TILES_Y: u32 = 9u;
 
 struct LightsU {
     direction: array<vec4<f32>, 4>, // xyz = direction the light travels
@@ -49,6 +57,17 @@ struct LightsU {
     rt: vec4<f32>,                       // reflection roughness limit, tan(sun disc radius)
     probe_pos: array<vec4<f32>, 4>,      // probe center, w = 1 when captured
     probe_ext: array<vec4<f32>, 4>,      // probe box half size
+    local_fade: array<vec4<f32>, 4>,     // shadow strength of the 16 lights (decision 0381)
+    clusters: vec4<u32>,                 // lights in `cluster_lights`
+};
+
+// One point or spot light, from the uniform arrays or the clustered list.
+struct LocalLight {
+    pos_range: vec4<f32>,     // xyz = position, w = range
+    rad_cos_outer: vec4<f32>, // rgb = color * intensity, w = cos outer (< -1: point)
+    dir_cos_inner: vec4<f32>, // xyz = direction, w = cos inner
+    shadow: vec4<f32>,        // as `local_shadow`
+    extra: vec4<f32>,         // x = shadow strength (1 = full)
 };
 
 struct MaterialU {
@@ -64,6 +83,10 @@ struct MaterialU {
 @group(1) @binding(4) var env_tex: texture_2d<f32>;
 @group(1) @binding(5) var env_samp: sampler;
 @group(1) @binding(10) var probe_tex: texture_2d_array<f32>;
+// Clustered light lists (decision 0380): the frame's lights in priority order, then one
+// word per grid cell (first index << 8 | count) followed by the index lists.
+@group(1) @binding(11) var<storage, read> cluster_lights: array<LocalLight>;
+@group(1) @binding(12) var<storage, read> cluster_words: array<u32>;
 @group(2) @binding(0) var<uniform> material: MaterialU;
 @group(2) @binding(1) var base_tex: texture_2d<f32>;
 @group(2) @binding(2) var mr_tex: texture_2d<f32>;
@@ -347,6 +370,41 @@ fn local_shadow_factor(j: u32, p: vec3<f32>, n: vec3<f32>, l: vec3<f32>, dist: f
     return lit / 9.0;
 }
 
+// `local_shadow_factor` for a clustered light (decision 0380); the two must stay alike (the
+// GPU test `the_clustered_path_draws_what_the_uniform_path_draws` compares them).
+fn cluster_shadow_factor(lt: LocalLight, p: vec3<f32>, n: vec3<f32>, l: vec3<f32>, dist: f32) -> f32 {
+    let info = lt.shadow;
+    var layer = u32(info.x);
+    if (lt.rad_cos_outer.w < -1.0) {
+        let d = p - lt.pos_range.xyz;
+        let a = abs(d);
+        if (a.x >= a.y && a.x >= a.z) {
+            layer = layer + select(1u, 0u, d.x > 0.0);
+        } else if (a.y >= a.z) {
+            layer = layer + select(3u, 2u, d.y > 0.0);
+        } else {
+            layer = layer + select(5u, 4u, d.z > 0.0);
+        }
+    }
+    let n_dot_l = clamp(dot(n, l), 0.0, 1.0);
+    let offset = n * (info.y * dist * (0.5 + sqrt(1.0 - n_dot_l * n_dot_l)));
+    let clip = lights.shadow_mats[layer] * vec4<f32>(p + offset, 1.0);
+    let ndc = clip.xyz / clip.w;
+    let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    if (clip.w <= 0.0 || uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || ndc.z > 1.0) {
+        return 1.0;
+    }
+    let step = info.z * info.w;
+    var lit = 0.0;
+    for (var y = -1; y <= 1; y = y + 1) {
+        for (var x = -1; x <= 1; x = x + 1) {
+            let o = vec2<f32>(f32(x), f32(y)) * step;
+            lit += textureSampleCompareLevel(local_shadow_map, shadow_samp, clamp(uv + o, vec2<f32>(0.0), vec2<f32>(1.0)), i32(layer), ndc.z);
+        }
+    }
+    return lit / 9.0;
+}
+
 // Equirectangular lookup: u turns around +y starting at -z, v runs from up (0) to down (1).
 fn env_uv(d: vec3<f32>) -> vec2<f32> {
     let u = atan2(d.x, -d.z) / (2.0 * PI) + 0.5;
@@ -425,7 +483,8 @@ fn tonemap(c: vec3<f32>) -> vec3<f32> {
 }
 
 // Light from local light `j` reaching `p` before the surface's angle: inverse-square
-// falloff windowed to zero at the range, the spot cone, and the light's shadow map. `l`
+// falloff windowed to zero at the range, the spot cone, and the light's shadow map at its
+// strength (decision 0381). `l`
 // points from `p` toward the light, `dist2` is the squared distance.
 fn local_attenuation(j: u32, p: vec3<f32>, n_geo: vec3<f32>, l: vec3<f32>, dist2: f32) -> f32 {
     let range = lights.local_pos[j].w;
@@ -439,9 +498,93 @@ fn local_attenuation(j: u32, p: vec3<f32>, n_geo: vec3<f32>, l: vec3<f32>, dist2
         atten = atten * smoothstep(cos_outer, cos_inner, cd);
     }
     if (atten > 0.0 && lights.local_shadow[j].x >= 0.0) {
-        atten = atten * local_shadow_factor(j, p, n_geo, l, sqrt(dist2));
+        var shadow = local_shadow_factor(j, p, n_geo, l, sqrt(dist2));
+        // Shadow strength (decision 0381): below 1 only when lights compete for maps.
+        let strength = lights.local_fade[j / 4u][j % 4u];
+        if (strength < 1.0) {
+            shadow = 1.0 - strength * (1.0 - shadow);
+        }
+        atten = atten * shadow;
     }
     return atten;
+}
+
+// `local_attenuation` for a clustered light (decision 0380). The uniform path keeps its own
+// copy reading the arrays directly, so scenes with 16 or fewer lights compile and cost as
+// before; the GPU test `the_clustered_path_draws_what_the_uniform_path_draws` keeps the two
+// alike.
+fn cluster_attenuation(lt: LocalLight, p: vec3<f32>, n_geo: vec3<f32>, l: vec3<f32>, dist2: f32) -> f32 {
+    let range = lt.pos_range.w;
+    let ratio = dist2 / (range * range);
+    let window = clamp(1.0 - ratio * ratio, 0.0, 1.0);
+    var atten = window * window / dist2;
+    let cos_outer = lt.rad_cos_outer.w;
+    if (cos_outer >= -1.0) {
+        let cos_inner = lt.dir_cos_inner.w;
+        let cd = dot(-l, lt.dir_cos_inner.xyz);
+        atten = atten * smoothstep(cos_outer, cos_inner, cd);
+    }
+    if (atten > 0.0 && lt.shadow.x >= 0.0) {
+        var shadow = cluster_shadow_factor(lt, p, n_geo, l, sqrt(dist2));
+        if (lt.extra.x < 1.0) {
+            shadow = 1.0 - lt.extra.x * (1.0 - shadow);
+        }
+        atten = atten * shadow;
+    }
+    return atten;
+}
+
+// The clustered list for world point `p` in this view (decision 0380): first index into
+// `cluster_words` and count. The cell comes from the point's screen position and depth, so
+// render scale, foveation and both eyes need nothing more.
+fn cluster_list(p: vec3<f32>) -> vec2<u32> {
+    let g = view.cluster;
+    if (g.w < 0.5) {
+        return vec2<u32>(0u);
+    }
+    let c = view.view_proj * vec4<f32>(p, 1.0);
+    let ndc = c.xy / c.w;
+    let tiles = vec2<f32>(f32(TILES_X), f32(TILES_Y));
+    let t = clamp(vec2<i32>(floor((ndc * 0.5 + 0.5) * tiles)), vec2<i32>(0), vec2<i32>(tiles) - 1);
+    var slice = 0;
+    if (g.w > 1.5) {
+        slice = clamp(i32(floor(log2(max(c.w, 1e-4)) * g.y + g.z)), 0, i32(g.w) - 1);
+    }
+    let w = cluster_words[u32(g.x) + (u32(slice) * TILES_Y + u32(t.y)) * TILES_X + u32(t.x)];
+    return vec2<u32>(w >> 8u, w & 255u);
+}
+
+// Light `k` of a clustered list.
+fn cluster_light(list: vec2<u32>, k: u32) -> LocalLight {
+    return cluster_lights[cluster_words[list.x + k]];
+}
+
+// Diffuse and specular light from one clustered light on the standard material.
+fn local_light_lit(lt: LocalLight, p: vec3<f32>, n_geo: vec3<f32>, ng: vec3<f32>, n: vec3<f32>, v: vec3<f32>, base: vec3<f32>, f0: vec3<f32>, metallic: f32, a2: f32) -> vec3<f32> {
+    let to_light = lt.pos_range.xyz - p;
+    let dist2 = max(dot(to_light, to_light), 1e-4);
+    let l = to_light * inverseSqrt(dist2);
+    var atten = cluster_attenuation(lt, p, n_geo, l, dist2);
+    if (atten > 0.0 && (lights.count.z & FLAG_RT_SHADOWS) != 0u) {
+        // Mask 1: models holding a shadow-casting lamp do not block lamps (decision 0065).
+        atten = atten * rt_visible(p, ng, l, sqrt(dist2), 1u);
+    }
+    if (atten > 0.0) {
+        return shade(n, v, l, base, f0, metallic, a2) * lt.rad_cos_outer.rgb * atten;
+    }
+    return vec3<f32>(0.0);
+}
+
+// Plain Lambert from one clustered light (no specular).
+fn local_light_lambert(lt: LocalLight, p: vec3<f32>, n: vec3<f32>, n_geo: vec3<f32>) -> vec3<f32> {
+    let to_light = lt.pos_range.xyz - p;
+    let dist2 = max(dot(to_light, to_light), 1e-4);
+    let l = to_light * inverseSqrt(dist2);
+    let n_dot_l = max(dot(n, l), 0.0);
+    if (n_dot_l > 0.0) {
+        return lt.rad_cos_outer.rgb * (cluster_attenuation(lt, p, n_geo, l, dist2) * n_dot_l);
+    }
+    return vec3<f32>(0.0);
 }
 
 // Lights for a game's own lighting model (decision 0706). A `surface` function that sets
@@ -498,6 +641,12 @@ fn local_light_diffuse(p: vec3<f32>, n: vec3<f32>, n_geo: vec3<f32>) -> vec3<f32
         let n_dot_l = max(dot(n, l), 0.0);
         if (n_dot_l > 0.0) {
             sum += lights.local_rad[j].rgb * (local_attenuation(j, p, n_geo, l, dist2) * n_dot_l);
+        }
+    }
+    if ((lights.count.z & FLAG_CLUSTERS) != 0u) {
+        let list = cluster_list(p);
+        for (var k = 0u; k < list.y; k = k + 1u) {
+            sum += local_light_lambert(cluster_light(list, k), p, n, n_geo);
         }
     }
     return sum;
@@ -599,7 +748,8 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         }
         color += lit;
     }
-    // Point and spot lights: inverse-square falloff, windowed to zero at the range.
+    // Point and spot lights: inverse-square falloff, windowed to zero at the range. Up to 16
+    // from the uniform arrays, more from this pixel's clustered list (decision 0380).
     for (var j = 0u; j < min(lights.count.y, MAX_LOCAL); j = j + 1u) {
         let to_light = lights.local_pos[j].xyz - in.world_pos;
         let dist2 = max(dot(to_light, to_light), 1e-4);
@@ -611,6 +761,13 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         }
         if (atten > 0.0) {
             color += shade(n, v, l, base.rgb, f0, metallic, a2) * lights.local_rad[j].rgb * atten;
+        }
+    }
+    if ((flags & FLAG_CLUSTERS) != 0u) {
+        let n_geo = normalize(in.normal);
+        let list = cluster_list(in.world_pos);
+        for (var k = 0u; k < list.y; k = k + 1u) {
+            color += local_light_lit(cluster_light(list, k), in.world_pos, n_geo, ng, n, v, base.rgb, f0, metallic, a2);
         }
     }
     // Ambient: diffuse part plus a rough stand-in for reflected sky (no environment map yet).
