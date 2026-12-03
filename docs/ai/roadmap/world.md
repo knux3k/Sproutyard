@@ -191,6 +191,7 @@ rebuild only the touched chunk.
 ## WLD-8 Measure models by their bounds
 
 - Status (WLD-8): open
+- Proof (WLD-8): pending
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: WLD-6.
 - Decisions: 0438.

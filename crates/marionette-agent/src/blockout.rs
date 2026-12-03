@@ -17,7 +17,8 @@ use marionette_core::{Diagnostic, Errors};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 pub(crate) fn ops() -> Vec<Op> {
     vec![
@@ -41,8 +42,8 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "entity_align",
-            "Place entities: `Ground` drops each straight down onto the nearest fixed collider below \
-             its bottom, `Grid` snaps positions to a cell size (0 leaves an axis alone), `Spread` puts \
+            "Place entities: `Ground` drops each straight down onto the highest fixed collider under its footprint \
+             (centre and corners), resting its bottom on it, `Grid` snaps positions to a cell size (0 leaves an axis alone), `Spread` puts \
              them evenly on the line from one point to another, in the order given. `dry_run` reports only.",
             true,
             entity_align,
@@ -52,7 +53,8 @@ pub(crate) fn ops() -> Vec<Op> {
             "Measure scene data without running it: `Entity` bounds, `Scene` bounds, `Distance` between \
              two entities (centres and the gap between their boxes), or `Near` a point (entities whose \
              box is within a radius, nearest first, paged). Boxes are axis-aligned and come from the \
-             Collider or the built-in Model; other entities count as points.",
+             Collider or the Model (a glTF model by its meshes' bounds at rest pose, no pixels read); other \
+             entities count as points.",
             false,
             scene_measure,
         ),
@@ -197,9 +199,56 @@ fn num(v: Option<&Value>, key: &str) -> f32 {
         .map_or(0.0, |n| n as f32)
 }
 
+/// Boxes of the glTF models a scene uses (WLD-8), read once per call from the files' vertex
+/// data, never from pixels. Keyed by the `Model` asset string; `None` for a file that does
+/// not load, which then counts as a point like any entity of unknown size.
+#[derive(Default)]
+struct Models(BTreeMap<String, Option<(V3, V3)>>);
+
+impl Models {
+    /// Reads each distinct model file of `entities` once, from `base` (the scene file's folder,
+    /// where the engine looks for assets). Built-in shapes are answered by name in
+    /// `local_box` and are not listed.
+    fn of(entities: &[SceneEntity], base: &std::path::Path) -> Self {
+        let mut boxes = BTreeMap::new();
+        for e in entities {
+            let Some(asset) = e
+                .components
+                .get("Model")
+                .and_then(|m| m.get("asset"))
+                .and_then(Value::as_str)
+            else {
+                continue;
+            };
+            if asset.starts_with("primitive:") || boxes.contains_key(asset) {
+                continue;
+            }
+            let b = marionette_assets::load_bounds(asset, base)
+                .ok()
+                .map(|(lo, hi)| (lo.to_array(), hi.to_array()));
+            boxes.insert(asset.to_string(), b);
+        }
+        Self(boxes)
+    }
+}
+
+/// The folder a target's assets are found in: the scene file's folder, for a live session
+/// the folder of the scene it started from.
+fn base_of(agent: &mut Agent, target: &EditTarget) -> PathBuf {
+    let file = match (&target.scene, &target.session) {
+        (Some(f), None) => Some(f.clone()),
+        (None, Some(id)) => crate::session::get_mut(agent, id).ok().map(|s| s.scene.clone()),
+        _ => None,
+    };
+    file.and_then(|f| agent.resolve(&f).ok())
+        .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
+        .unwrap_or_default()
+}
+
 /// The box (min, max) an entity fills before scale and rotation, from its `Collider` shape,
-/// else its built-in `Model`. `None`: the entity has no size the engine knows.
-fn local_box(e: &SceneEntity) -> Option<(V3, V3)> {
+/// else its `Model`: a built-in shape by name, a glTF file from `models`. `None`: the entity
+/// has no size the engine knows.
+fn local_box(e: &SceneEntity, models: &Models) -> Option<(V3, V3)> {
     if let Some(shape) = e.components.get("Collider").and_then(|c| c.get("shape")) {
         let sym = |h: V3| (h.map(|n| -n), h);
         if let Some(c) = shape.get("Cuboid") {
@@ -223,7 +272,9 @@ fn local_box(e: &SceneEntity) -> Option<(V3, V3)> {
         }
     }
     let asset = e.components.get("Model")?.get("asset")?.as_str()?;
-    let name = asset.strip_prefix("primitive:")?;
+    let Some(name) = asset.strip_prefix("primitive:") else {
+        return models.0.get(asset).copied().flatten();
+    };
     let half = |x: f32, y: f32, z: f32| Some(([-x, -y, -z], [x, y, z]));
     match name {
         "cube" | "sphere" | "cylinder" | "cone" => half(0.5, 0.5, 0.5),
@@ -244,9 +295,9 @@ fn vec3_arr(v: Option<&Value>) -> V3 {
 
 /// World axis-aligned box of an entity; a point (min = max) when it has no known size.
 /// The second value is true for a real box.
-fn world_box(scene: &Scene, e: &SceneEntity) -> (V3, V3, bool) {
+fn world_box(scene: &Scene, e: &SceneEntity, models: &Models) -> (V3, V3, bool) {
     let p = place_of(scene, e);
-    let Some((lo, hi)) = local_box(e) else {
+    let Some((lo, hi)) = local_box(e, models) else {
         return (p.t, p.t, false);
     };
     let mut min = [f32::MAX; 3];
@@ -409,7 +460,14 @@ pub struct PlacedOutput {
 }
 
 /// Report for entities `first..first + count` (ids are consecutive from `first`).
-fn placed(target: String, dry_run: bool, scene: &Scene, first: u64, count: usize) -> Option<PlacedOutput> {
+fn placed(
+    target: String,
+    dry_run: bool,
+    scene: &Scene,
+    models: &Models,
+    first: u64,
+    count: usize,
+) -> Option<PlacedOutput> {
     let mut min = [f32::MAX; 3];
     let mut max = [f32::MIN; 3];
     for e in scene
@@ -417,7 +475,7 @@ fn placed(target: String, dry_run: bool, scene: &Scene, first: u64, count: usize
         .iter()
         .filter(|e| e.id >= first && e.id < first + count as u64)
     {
-        let (lo, hi, _) = world_box(scene, e);
+        let (lo, hi, _) = world_box(scene, e, models);
         for a in 0..3 {
             min[a] = min[a].min(lo[a]);
             max[a] = max[a].max(hi[a]);
@@ -631,7 +689,14 @@ fn blockout_add(agent: &mut Agent, input: BlockoutAddInput) -> Result<PlacedOutp
                 .push(block_entity(first + i as u64, Some(name), part, at, yaw_q, color));
         }
         made = parts.len();
-        result = placed(shown.to_string(), input.dry_run, scene, first, made);
+        result = placed(
+            shown.to_string(),
+            input.dry_run,
+            scene,
+            &Models::default(),
+            first,
+            made,
+        );
         Ok(())
     })?;
     result
@@ -728,6 +793,7 @@ fn array_points(pattern: &ArrayPattern, from: V3) -> Result<Vec<V3>, Errors> {
 fn entity_array(agent: &mut Agent, input: EntityArrayInput) -> Result<PlacedOutput, Errors> {
     let id = input.id;
     let mut result = None;
+    let base = base_of(agent, &input.target);
     let target = edit_scene(agent, &input.target, input.dry_run, |scene, shown| {
         let source = scene
             .entities
@@ -735,6 +801,7 @@ fn entity_array(agent: &mut Agent, input: EntityArrayInput) -> Result<PlacedOutp
             .find(|e| e.id == id)
             .ok_or_else(|| no_entity(id, shown))?;
         let points = array_points(&input.pattern, translation_of(scene, source))?;
+        let models = Models::of(std::slice::from_ref(source), &base);
         let first = next_id(scene);
         // One clone per copy is the point of the operation.
         let copies: Vec<SceneEntity> = points
@@ -749,7 +816,7 @@ fn entity_array(agent: &mut Agent, input: EntityArrayInput) -> Result<PlacedOutp
             .collect::<Result<_, _>>()?;
         let made = copies.len();
         scene.entities.extend(copies);
-        result = placed(shown.to_string(), input.dry_run, scene, first, made);
+        result = placed(shown.to_string(), input.dry_run, scene, &models, first, made);
         Ok(())
     })?;
     result
@@ -948,7 +1015,16 @@ fn entity_align(agent: &mut Agent, input: EntityAlignInput) -> Result<AlignOutpu
         unplaced: Vec::new(),
         unplaced_total: 0,
     };
+    let base = base_of(agent, &input.target);
     let target = edit_scene(agent, &input.target, input.dry_run, |scene, shown| {
+        // Models only of the entities that move: only their size matters.
+        let moving: Vec<SceneEntity> = scene
+            .entities
+            .iter()
+            .filter(|e| ids.contains(&e.id) && e.components.contains_key("Model"))
+            .cloned()
+            .collect();
+        let models = Models::of(&moving, &base);
         // New translations, worked out against the scene as it is before any move.
         let mut moves: Vec<(u64, V3)> = Vec::new();
         for (n, id) in input.ids.iter().enumerate() {
@@ -960,14 +1036,30 @@ fn entity_align(agent: &mut Agent, input: EntityAlignInput) -> Result<AlignOutpu
             let at = translation_of(scene, e);
             let to = match &input.mode {
                 AlignMode::Ground { from_above } => {
-                    let (lo, hi, _) = world_box(scene, e);
-                    let origin = [(lo[0] + hi[0]) / 2.0, lo[1] + from_above, (lo[2] + hi[2]) / 2.0];
-                    let drop = scene
-                        .entities
-                        .iter()
-                        .filter(|g| !ids.contains(&g.id))
-                        .filter_map(|g| hit_collider(scene, g, origin, [0.0, -1.0, 0.0]))
-                        .min_by(f32::total_cmp);
+                    let (lo, hi, _) = world_box(scene, e, &models);
+                    // Rays from the centre and the four corners of the footprint: the shortest
+                    // drop is where the highest ground under the box meets it, so a box on a
+                    // slope rests on the slope instead of sinking its uphill edge in.
+                    let (cx, cz) = ((lo[0] + hi[0]) / 2.0, (lo[2] + hi[2]) / 2.0);
+                    let shared: &Scene = scene;
+                    let drop = [
+                        (cx, cz),
+                        (lo[0], lo[2]),
+                        (hi[0], lo[2]),
+                        (lo[0], hi[2]),
+                        (hi[0], hi[2]),
+                    ]
+                    .into_iter()
+                    .flat_map(|(x, z)| {
+                        let origin = [x, lo[1] + from_above, z];
+                        let ids = &ids;
+                        shared
+                            .entities
+                            .iter()
+                            .filter(move |g| !ids.contains(&g.id))
+                            .filter_map(move |g| hit_collider(shared, g, origin, [0.0, -1.0, 0.0]))
+                    })
+                    .min_by(f32::total_cmp);
                     match drop {
                         Some(t) => Some([at[0], at[1] - t + from_above, at[2]]),
                         None => {
@@ -1062,6 +1154,10 @@ pub struct MeasureOutput {
     /// `Entity`: false when the entity has no size the engine knows (the box is a point).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub has_size: Option<bool>,
+    /// `Entity`: "rest" when the box is a glTF model's bounds; a skinned model is measured
+    /// before any clip moves it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pose: Option<&'static str>,
     /// `Distance`: between the two centres.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub centre_distance: Option<f32>,
@@ -1081,6 +1177,8 @@ pub struct MeasureOutput {
 
 fn scene_measure(agent: &mut Agent, input: SceneMeasureInput) -> Result<MeasureOutput, Errors> {
     let (shown, scene) = read_target(agent, &input.target)?;
+    let base = base_of(agent, &input.target);
+    let models = Models::of(&scene.entities, &base);
     let find = |id: u64| {
         scene
             .entities
@@ -1091,16 +1189,24 @@ fn scene_measure(agent: &mut Agent, input: SceneMeasureInput) -> Result<MeasureO
     let mut out = MeasureOutput::default();
     match input.measure {
         Measure::Entity { id } => {
-            let (lo, hi, sized) = world_box(&scene, find(id)?);
+            let (lo, hi, sized) = world_box(&scene, find(id)?, &models);
             out.bounds = Some(bounds(lo, hi));
             out.has_size = Some(sized);
+            let e = find(id)?;
+            let gltf = e.components.get("Collider").is_none()
+                && e.components
+                    .get("Model")
+                    .and_then(|m| m.get("asset"))
+                    .and_then(Value::as_str)
+                    .is_some_and(|a| models.0.get(a).is_some_and(Option::is_some));
+            out.pose = (gltf && sized).then_some("rest");
         }
         Measure::Scene => {
             let mut min = [f32::MAX; 3];
             let mut max = [f32::MIN; 3];
             let mut sized = 0;
             for e in &scene.entities {
-                let (lo, hi, real) = world_box(&scene, e);
+                let (lo, hi, real) = world_box(&scene, e, &models);
                 if real {
                     sized += 1;
                     for a in 0..3 {
@@ -1113,8 +1219,8 @@ fn scene_measure(agent: &mut Agent, input: SceneMeasureInput) -> Result<MeasureO
             out.bounds = (sized > 0).then(|| bounds(min, max));
         }
         Measure::Distance { a, b } => {
-            let (alo, ahi, _) = world_box(&scene, find(a)?);
-            let (blo, bhi, _) = world_box(&scene, find(b)?);
+            let (alo, ahi, _) = world_box(&scene, find(a)?, &models);
+            let (blo, bhi, _) = world_box(&scene, find(b)?, &models);
             let centre = |lo: V3, hi: V3| std::array::from_fn(|k| (lo[k] + hi[k]) / 2.0);
             out.centre_distance = Some(round3([len(sub(centre(alo, ahi), centre(blo, bhi))), 0.0, 0.0])[0]);
             let mut gap = [0.0; 3];
@@ -1135,7 +1241,7 @@ fn scene_measure(agent: &mut Agent, input: SceneMeasureInput) -> Result<MeasureO
                 .entities
                 .iter()
                 .filter_map(|e| {
-                    let (lo, hi, _) = world_box(&scene, e);
+                    let (lo, hi, _) = world_box(&scene, e, &models);
                     let distance = box_distance(point, lo, hi);
                     (distance <= radius).then(|| NearRow {
                         id: e.id,
