@@ -21,7 +21,9 @@ your package only. Decision numbers for this area: 0450 to 0469 (spare: 0465 to 
 
 ## ANI-1 A real rigged character as the proof
 
-- Status (ANI-1): open
+- Status (ANI-1): done 2026-12-03, PR 167, usable; FBX part pending
+- Proof (ANI-1): `cargo test -p marionette-cli --test animation knight` (clips, 5 bones at ticks 0/30/90, vertex bounds, hash, image) on the software GPU; decision 0450.
+- Unchecked (ANI-1): hardware GPU, a paid-tool rig, a real FBX rig, morphs on a real character.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: none. Unlocks: honest proof for every other package here.
 - Decisions: 0450.

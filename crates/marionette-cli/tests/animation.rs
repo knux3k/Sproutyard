@@ -392,3 +392,169 @@ fn morph_targets_change_the_mesh() {
         "the blend shape weight changes the image"
     );
 }
+
+// ---- A real rigged character (ANI-1) ----
+//
+// `examples/knight.scene.json`: three copies of the CC0 character `examples/assets/knight.glb`
+// (a third-party model, 41 bones, eight clips kept; see examples/assets/LICENSE.md). The left
+// one runs a blend space by speed (idle, walk, run) with an upper-body overlay; the middle
+// one walks; the right one jumps. The puppet above stays the unit-test rig.
+
+const KNIGHT: &str = "examples/knight.scene.json";
+
+/// State hash after 600 ticks, seed 1. A change here changes simulation results.
+const KNIGHT_HASH_600: &str = "a2be908140314c47a0a214ee731fa412dce2c9df5b93197ed6b6ec2b52f7cfe8";
+
+const KNIGHT_BONES: [&str; 5] = ["hips", "head", "hand.l", "hand.r", "foot.l"];
+
+/// Bone positions (x, y, z) of entity 4 (the blend-space runner) at ticks 0, 30 and 90, from
+/// `anim_pose`. Pinned to 1e-4 so a sampling or blending change shows here.
+#[rustfmt::skip]
+const KNIGHT_POSES: [(u64, [[f64; 3]; 5]); 3] = [
+    (0, [[-1.8, 0.423735, 0.0], [-1.691243, 1.243939, 0.109565], [-1.313866, 0.738165, -0.296855], [-2.174459, 0.772472, 0.417437], [-1.530171, 0.204246, 0.125467]]),
+    (30, [[-1.8, 0.416244, 0.0], [-1.768729, 1.241328, 0.119048], [-1.308889, 0.872681, -0.287701], [-1.905743, 0.905301, 0.707537], [-1.757628, 0.313230, -0.268499]]),
+    (90, [[-1.8, 0.391242, 0.0], [-1.749302, 1.216342, 0.111590], [-1.328058, 0.863671, -0.306151], [-1.873908, 0.897177, 0.717366], [-1.732315, 0.320118, -0.224656]]),
+];
+
+#[test]
+fn knight_scene_gives_the_same_hash_twice_and_matches_the_recorded_hash() {
+    let mut a = agent();
+    let mut run = || {
+        hash(&call(
+            &mut a,
+            "scene_run",
+            json!({ "scene": KNIGHT, "seed": 1, "ticks": 600 }),
+        ))
+    };
+    let first = run();
+    assert_eq!(first, run(), "two runs differ");
+    assert_eq!(first, KNIGHT_HASH_600, "hash changed");
+}
+
+#[test]
+fn knight_lists_the_kept_clips_and_its_skeleton() {
+    let mut a = agent();
+    let r = call(&mut a, "anim_clips", json!({ "scene": KNIGHT, "id": 4 }));
+    let mut names: Vec<&str> = r["clips"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            "1H_Melee_Attack_Chop",
+            "Cheer",
+            "Idle",
+            "Jump_Idle",
+            "Jump_Land",
+            "Jump_Start",
+            "Running_A",
+            "Walking_A"
+        ]
+    );
+    assert_eq!(r["skins"][0]["joints"].as_array().unwrap().len(), 41);
+    assert_eq!(r["morph_targets"], json!([]));
+}
+
+#[test]
+fn knight_bones_are_pinned_at_three_ticks_and_stay_inside_the_body() {
+    let mut a = agent();
+    for (ticks, want) in KNIGHT_POSES {
+        let nodes = call(
+            &mut a,
+            "anim_pose",
+            json!({ "scene": KNIGHT, "seed": 1, "ticks": ticks, "id": 4, "nodes": KNIGHT_BONES }),
+        )["nodes"]
+            .clone();
+        for (i, name) in KNIGHT_BONES.iter().enumerate() {
+            assert_eq!(nodes[i]["name"], *name);
+            for k in 0..3 {
+                let got = nodes[i]["position"][k].as_f64().unwrap();
+                assert!(
+                    (got - want[i][k]).abs() < 1e-4,
+                    "tick {ticks} {name}[{k}]: {got} vs {}",
+                    want[i][k]
+                );
+            }
+            // The character is about 2.3 high and 1.2 wide at its stand (entity 4 stands at
+            // x -1.8): a bone far outside that box means an exploded rig.
+            let (x, y, z) = (
+                nodes[i]["position"][0].as_f64().unwrap() + 1.8,
+                nodes[i]["position"][1].as_f64().unwrap(),
+                nodes[i]["position"][2].as_f64().unwrap(),
+            );
+            assert!(
+                x.abs() < 1.5 && (-0.1..2.6).contains(&y) && z.abs() < 1.5,
+                "tick {ticks} {name} left the body: {x} {y} {z}"
+            );
+        }
+        // The head stays above the hips and the foot below them.
+        assert!(nodes[1]["position"][1].as_f64() > nodes[0]["position"][1].as_f64());
+        assert!(nodes[4]["position"][1].as_f64() < nodes[0]["position"][1].as_f64());
+    }
+}
+
+#[test]
+fn knight_bind_pose_vertices_lie_in_a_human_sized_box() {
+    // Vertex bounds of every skinned mesh as the file states them (accessor min and max).
+    let bytes = std::fs::read(repo().join("examples/assets/knight.glb")).unwrap();
+    let json_len = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
+    let doc: Value = serde_json::from_slice(&bytes[20..20 + json_len]).unwrap();
+    let mut skinned = 0;
+    for mesh in doc["meshes"].as_array().unwrap() {
+        for prim in mesh["primitives"].as_array().unwrap() {
+            if prim["attributes"].get("JOINTS_0").is_none() {
+                continue;
+            }
+            skinned += 1;
+            let acc = &doc["accessors"][prim["attributes"]["POSITION"].as_u64().unwrap() as usize];
+            for k in 0..3 {
+                let (lo, hi) = (acc["min"][k].as_f64().unwrap(), acc["max"][k].as_f64().unwrap());
+                assert!(lo.is_finite() && hi.is_finite() && lo <= hi);
+                let limit = if k == 1 { (-0.1, 2.6) } else { (-1.5, 1.5) };
+                assert!(
+                    lo >= limit.0 && hi <= limit.1,
+                    "{} axis {k}: {lo}..{hi}",
+                    mesh["name"]
+                );
+            }
+        }
+    }
+    assert!(skinned >= 4, "skinned meshes: {skinned}");
+}
+
+#[test]
+fn knight_renders_posed_and_matches_the_reference() {
+    let Some(gpu) = gpu() else { return };
+    let scene = repo().join(KNIGHT);
+    let size = (320, 180);
+    let (posed, _) = render(&gpu, &scene, 15, size);
+    let (again, _) = render(&gpu, &scene, 15, size);
+    assert!(posed == again, "two renders differ");
+    let (rest, _) = render(&gpu, &scene, 0, size);
+    let moved = diff(&posed, &rest, REFERENCE_THRESHOLD);
+    assert!(
+        moved.over_threshold > 0.002,
+        "animation changes the image: {moved:?}"
+    );
+    // A collapsed or exploded mesh would leave the frame mostly sky and ground: count pixels
+    // unlike both the sky (top-left corner) and the ground (bottom-left corner).
+    let px = |x: usize, y: usize| &posed[(y * 320 + x) * 4..(y * 320 + x) * 4 + 3];
+    let (sky, ground) = (px(0, 0), px(0, 179));
+    let far = |p: &[u8], c: &[u8]| (0..3).map(|i| (p[i] as i32 - c[i] as i32).abs()).sum::<i32>() > 40;
+    let body = posed.chunks(4).filter(|p| far(p, sky) && far(p, ground)).count();
+    assert!(
+        body > 320 * 180 / 8 && body < 320 * 180 / 2,
+        "character pixels: {body}"
+    );
+    let reference = repo().join("examples/reference/knight.png");
+    if std::env::var("MARIONETTE_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(size.0, size.1, &posed)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    let d = diff(&posed, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "knight.png: {d:?}");
+}
