@@ -60,14 +60,13 @@ listened to" until the owner session.
 
 ## AUD-2 Mixer: buses, filters, ducking, pause
 
-- Status (AUD-2): done 2026-12-02, PR 141, level usable, pause pending
-- Proof (AUD-2): `cargo test -p marionette-cli --test mixdown`: a muted bus is silent; a
-  1 kHz low-pass on master cuts the band above 6 kHz by over 20 dB; speech on `voice` lowers
-  `music` by 6 dB (ratio 0.501 within 0.02) after a 0.2 s attack; 64 loud sounds stay under
-  0.99 with no clipped sample; a reverb send adds energy; AUD-1's pinned hash unchanged.
-  Linux x86_64.
-- Unchecked (AUD-2): pause with the game waits for CORE-1 (`TimeControl`).
-  `Player::set_bus_volume` has no test through operations; nothing has played on a device.
+- Status (AUD-2): done 2026-12-02, PR 141, level usable
+- Proof (AUD-2): `cargo test -p marionette-cli --test mixdown`: muted bus silent; 1 kHz
+  low-pass cuts above 6 kHz by over 20 dB; `voice` ducks `music` 6 dB in 0.2 s; 64 loud
+  sounds under 0.99. Pause (PR 176): `--test audio_pause`: a `pause_with_game` bus is under
+  1e-4 RMS while paused and back within 10% after, 0 clicks; others play on. Linux x86_64.
+- Unchecked (AUD-2): `Player::set_bus_volume` has no test through operations; nothing has
+  played on a device (OWN-2).
 - Tier: Opus. Size: M. Wave: 0.
 - Needs: AUD-1 (for proof). Unlocks: SHP-1 volume settings, AUD-4, CORE-1 pause of sound.
 - Decisions: 0496, 0497, 0505.
