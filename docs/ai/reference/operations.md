@@ -23,8 +23,8 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `resource_remove` | yes | Remove one scene resource. |
 | `blockout_add` | yes | Add a box, ramp, stairs, cylinder or wall to a scene in one call, with Transform, Model, Material and a fixed Collider, sized in metres. `position` is the middle of the bottom face, `size` is [width x, height y, depth z]. A ramp rises toward +Z (turn it with `yaw_degrees`); stairs are solid steps; a wall may run to a point `to` [x, z]. `dry_run` checks and reports without changing anything. |
 | `entity_array` | yes | Copy an entity along a line (`Line`: offset, count), over a grid (`Grid`: counts, spacing; the source is cell 0,0,0) or around a circle in the XZ plane (`Circle`: centre, radius, count). Copies get the next free ids and the name `<name>_<n>`. `dry_run` reports only. |
-| `entity_align` | yes | Place entities: `Ground` drops each straight down onto the nearest fixed collider below its bottom, `Grid` snaps positions to a cell size (0 leaves an axis alone), `Spread` puts them evenly on the line from one point to another, in the order given. `dry_run` reports only. |
-| `scene_measure` | no | Measure scene data without running it: `Entity` bounds, `Scene` bounds, `Distance` between two entities (centres and the gap between their boxes), or `Near` a point (entities whose box is within a radius, nearest first, paged). Boxes are axis-aligned and come from the Collider or the built-in Model; other entities count as points. |
+| `entity_align` | yes | Place entities: `Ground` drops each straight down onto the highest fixed collider under its footprint (centre and corners), resting its bottom on it, `Grid` snaps positions to a cell size (0 leaves an axis alone), `Spread` puts them evenly on the line from one point to another, in the order given. `dry_run` reports only. |
+| `scene_measure` | no | Measure scene data without running it: `Entity` bounds, `Scene` bounds, `Distance` between two entities (centres and the gap between their boxes), or `Near` a point (entities whose box is within a radius, nearest first, paged). Boxes are axis-aligned and come from the Collider or the Model (a glTF model by its meshes' bounds at rest pose, no pixels read); other entities count as points. |
 | `session_start` | yes | Load a scene into a live headless world (optionally pre-stepped). Returns the session id. |
 | `session_step` | yes | Advance a live session by `ticks` fixed ticks. Returns the state hash. |
 | `session_stop` | yes | Discard a live session. |
@@ -546,7 +546,7 @@ Output:
 
 ## `entity_align`
 
-Place entities: `Ground` drops each straight down onto the nearest fixed collider below its bottom, `Grid` snaps positions to a cell size (0 leaves an axis alone), `Spread` puts them evenly on the line from one point to another, in the order given. `dry_run` reports only.
+Place entities: `Ground` drops each straight down onto the highest fixed collider under its footprint (centre and corners), resting its bottom on it, `Grid` snaps positions to a cell size (0 leaves an axis alone), `Spread` puts them evenly on the line from one point to another, in the order given. `dry_run` reports only.
 
 Mutating: yes.
 
@@ -573,7 +573,7 @@ Output:
 
 ## `scene_measure`
 
-Measure scene data without running it: `Entity` bounds, `Scene` bounds, `Distance` between two entities (centres and the gap between their boxes), or `Near` a point (entities whose box is within a radius, nearest first, paged). Boxes are axis-aligned and come from the Collider or the built-in Model; other entities count as points.
+Measure scene data without running it: `Entity` bounds, `Scene` bounds, `Distance` between two entities (centres and the gap between their boxes), or `Near` a point (entities whose box is within a radius, nearest first, paged). Boxes are axis-aligned and come from the Collider or the Model (a glTF model by its meshes' bounds at rest pose, no pixels read); other entities count as points.
 
 Mutating: no.
 
@@ -595,6 +595,7 @@ Output:
 | `has_size` | boolean \| null |  | `Entity`: false when the entity has no size the engine knows (the box is a point). |
 | `near` | array of NearRow | yes | `Near`. |
 | `next_offset` | integer \| null |  | `Near`: the `offset` for the next page, when there is one. |
+| `pose` | string \| null |  | `Entity`: "rest" when the box is a glTF model's bounds; a skinned model is measured before any clip moves it. |
 | `sized` | integer \| null |  | `Scene`: entities with a known size. |
 | `total` | integer \| null |  | `Near`: matches in all. |
 
