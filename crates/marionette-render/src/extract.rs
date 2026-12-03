@@ -70,6 +70,8 @@ pub struct FrameData {
     pub game_images: marionette_core::image::ImageMap,
     /// Shader sources stored by game code (decision 0181).
     pub game_shaders: std::sync::Arc<std::collections::BTreeMap<String, std::sync::Arc<str>>>,
+    /// Per-frame values every game shader reads (decision 0706); zero when the game sets none.
+    pub game_frame: [[f32; 4]; marionette_core::shader::MAX_FRAME_VALUES],
     /// Distinct `ShaderMaterial`s of this frame's meshes (`MeshDraw::shader` indexes this).
     pub shader_materials: Vec<marionette_core::shader::ShaderMaterial>,
     /// Game time in seconds (ticks plus `alpha`, times the step), for animated shaders.
@@ -698,6 +700,9 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
     }
     if let Some(shaders) = world.get_resource::<marionette_core::shader::GameShaders>() {
         frame.game_shaders = shaders.snapshot();
+    }
+    if let Some(values) = world.get_resource::<marionette_core::shader::GameShaderFrame>() {
+        frame.game_frame = values.values;
     }
     if let Some(hooks) = world.get_resource::<marionette_core::spatial::BulkDrawHooks>() {
         let camera = frame.cameras.first().map(|c| c.world);
