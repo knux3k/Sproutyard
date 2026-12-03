@@ -144,8 +144,8 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "skills_list",
-            "List the task skills: name and when to use each. Read the matching one with skills_get \
-             before a task.",
+            "List the task skills: name and when to use each, a page at a time (`next_offset`); \
+             `query` filters by word. Read the matching one with skills_get before a task.",
             false,
             list,
         ),
@@ -172,9 +172,16 @@ pub struct ListInput {
     /// Also list the skills for work on the engine itself (default: game skills only).
     #[serde(default)]
     pub engine: bool,
+    /// Only skills whose name or description has this word (case ignored).
+    pub query: Option<String>,
+    /// First skill of the page (default 0).
+    #[serde(default)]
+    pub offset: usize,
+    /// Skills per page. Default: what fits in about 1.4 KB.
+    pub limit: Option<usize>,
 }
 
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize, JsonSchema, Clone)]
 pub struct SkillSummary {
     pub name: String,
     /// What the skill does and when to use it.
@@ -186,19 +193,35 @@ pub struct SkillSummary {
 #[derive(Serialize, JsonSchema)]
 pub struct ListOutput {
     pub skills: Vec<SkillSummary>,
+    /// All skills that match, so a cut page is visible.
+    pub total: usize,
+    /// Offset of the next page; absent on the last page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_offset: Option<usize>,
 }
 
 fn list(_: &mut Agent, input: ListInput) -> Result<ListOutput, Errors> {
-    let skills = ALL
+    let query = input.query.as_deref().map(str::to_lowercase);
+    let all: Vec<SkillSummary> = ALL
         .iter()
         .filter(|s| s.compiled_in() && (input.engine || s.audience() == "game"))
+        .filter(|s| {
+            query.as_ref().is_none_or(|q| {
+                s.name.to_lowercase().contains(q) || s.description().to_lowercase().contains(q)
+            })
+        })
         .map(|s| SkillSummary {
             name: s.name.into(),
             description: s.description().into(),
             audience: s.audience().into(),
         })
         .collect();
-    Ok(ListOutput { skills })
+    let (skills, next_offset) = crate::page(&all, input.offset, input.limit);
+    Ok(ListOutput {
+        skills,
+        total: all.len(),
+        next_offset,
+    })
 }
 
 #[derive(Deserialize, JsonSchema)]

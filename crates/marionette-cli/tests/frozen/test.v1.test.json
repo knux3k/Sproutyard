@@ -1,0 +1,8 @@
+{
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 1000,
+  "assertions": [
+    { "state_hash": "7441258fdf64141911d44e0608c48498897564168684fdd86cd244e149926558" }
+  ]
+}

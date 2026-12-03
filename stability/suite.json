@@ -181,6 +181,15 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-many-lights",
+      "description": "3D rendering with 261 point lights through clustered light lists, five of them asking for shadows over the shadow map budget (decisions 0380, 0381).",
+      "kind": "render",
+      "scene": "examples/many-lights.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-looks",
       "description": "3D rendering with bloom, point and spot light shadows, environment reflections and sky background, glTF emissive (decisions 0064 to 0067), both eyes of an emulated headset.",
       "kind": "render",
@@ -302,6 +311,15 @@
       "description": "Screen UI that fits any window (decisions 0322, 0522, 0523): scaled HUD, menu buttons, a turned badge, a clipped log.",
       "kind": "render",
       "scene": "examples/ui-scale.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 54000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-ui-panels",
+      "description": "Widget panels on the screen and in the world from the same panel data (decisions 0524, 0525): labels, buttons, toggle, slider, bar and list.",
+      "kind": "render",
+      "scene": "examples/ui-panels.scene.json",
       "fast_ticks": 120,
       "long_ticks": 54000,
       "frame_budget_ms": 11.1

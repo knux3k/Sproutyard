@@ -524,11 +524,13 @@ fn games_get_the_skills_and_handoff_files() {
     );
 
     // Agents without skill support read them through operations (CLI or MCP).
-    let list = agent.call("skills_list", json!({})).unwrap();
+    let list = agent.call("skills_list", json!({ "limit": 500 })).unwrap();
     let listed = list["skills"].as_array().unwrap();
     assert!(listed.iter().all(|s| s["audience"] == "game"));
     assert_eq!(listed.len(), out["skills"].as_array().unwrap().len());
-    let all = agent.call("skills_list", json!({ "engine": true })).unwrap();
+    let all = agent
+        .call("skills_list", json!({ "engine": true, "limit": 500 }))
+        .unwrap();
     assert_eq!(
         all["skills"].as_array().unwrap().len(),
         skills::ALL.iter().filter(|s| s.compiled_in()).count()

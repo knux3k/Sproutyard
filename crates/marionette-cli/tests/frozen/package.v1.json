@@ -1,0 +1,6 @@
+{
+  "format": "marionette.package",
+  "title": "Cloudstep",
+  "entry": "scenes/main.scene.json",
+  "window": "1280x800"
+}

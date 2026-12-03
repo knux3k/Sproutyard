@@ -99,6 +99,25 @@ pub struct XrOptions {
     pub base_dir: PathBuf,
     /// Shown by the runtime (for example in SteamVR's binding settings).
     pub app_name: String,
+    /// Put every frame's interval, render CPU time and display periods in the report
+    /// (`frame_list`, at most [`FRAME_LIST_MAX`] frames).
+    pub frame_list: bool,
+}
+
+/// Most frames kept in a report's `frame_list` (about 25 minutes at 90 Hz); later frames are
+/// counted but not listed.
+pub const FRAME_LIST_MAX: usize = 131_072;
+
+/// Display periods a frame's predicted display time moved past the previous frame's: 1 when
+/// the runtime showed every frame, 2 or more when it had to skip a display slot because the
+/// app was late (decision 0707). 0 for the first frame or a runtime that reports no period.
+pub fn periods_advanced(prev_ns: Option<i64>, now_ns: i64, period_ns: i64) -> u32 {
+    match prev_ns {
+        Some(p) if period_ns > 0 && now_ns > p => {
+            ((now_ns - p) as f64 / period_ns as f64).round().max(1.0) as u32
+        }
+        _ => 0,
+    }
 }
 
 impl Default for XrOptions {
@@ -111,6 +130,7 @@ impl Default for XrOptions {
             resolution_scale: 1.0,
             base_dir: PathBuf::from("."),
             app_name: "Marionette".into(),
+            frame_list: false,
         }
     }
 }
@@ -320,6 +340,15 @@ fn stats(v: &mut [f64]) -> Value {
     let avg = v.iter().sum::<f64>() / v.len() as f64;
     json!({ "avg": (avg * 1000.0).round() / 1000.0, "p50": (at(0.5) * 1000.0).round() / 1000.0,
             "p99": (at(0.99) * 1000.0).round() / 1000.0, "max": (at(1.0) * 1000.0).round() / 1000.0 })
+}
+
+/// The middle of a list of nanosecond periods, in milliseconds (`null` when empty).
+fn median_ms(v: &mut [i64]) -> Value {
+    if v.is_empty() {
+        return Value::Null;
+    }
+    v.sort_unstable();
+    json!((v[v.len() / 2] as f64 / 1e3).round() / 1e3)
 }
 
 struct Eye {
@@ -532,6 +561,14 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     let mut exit_requested = false;
     let mut cpu_ms = Vec::new();
     let mut loop_ms = Vec::new();
+    // Late frames as the runtime saw them (decision 0707): its predicted display time skips
+    // a slot when the previous frame came too late.
+    let mut period_ns: Vec<i64> = Vec::new();
+    let mut last_predicted: Option<i64> = None;
+    let mut frames_late: u64 = 0;
+    let mut periods_missed: u64 = 0;
+    let mut frame_list: Vec<Value> = Vec::new();
+    let mut frames_unlisted: u64 = 0;
     let mut last_wait: Option<Instant> = None;
     let mut max_tracked = 0usize;
     let mut problems: Vec<String> = Vec::new();
@@ -591,6 +628,18 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         last_wait = Some(now);
         frame_stream.begin().map_err(session_err("begin frame"))?;
         let t = fs.predicted_display_time;
+        let period = fs.predicted_display_period.as_nanos();
+        let periods = periods_advanced(last_predicted, t.as_nanos(), period);
+        last_predicted = Some(t.as_nanos());
+        if period > 0 {
+            period_ns.push(period);
+        }
+        if periods > 1 && !exit_requested {
+            frames_late += 1;
+            periods_missed += u64::from(periods - 1);
+        }
+        let interval = if frames > 0 { loop_ms.last().copied() } else { None };
+        let mut frame_cpu: Option<f64> = None;
 
         // Input for the next tick, sampled for when this frame will be seen.
         let reading = controls.read(&session, &spaces, &space, t, sim.tick(), &mut last_inputs);
@@ -647,7 +696,17 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                     }
                 }
             }
-            cpu_ms.push(cpu.elapsed().as_secs_f64() * 1000.0);
+            let ms = cpu.elapsed().as_secs_f64() * 1000.0;
+            cpu_ms.push(ms);
+            frame_cpu = Some(ms);
+        }
+        if opts.frame_list && !exit_requested {
+            if frame_list.len() < FRAME_LIST_MAX {
+                let r3 = |v: f64| (v * 1000.0).round() / 1000.0;
+                frame_list.push(json!([interval.map(r3), frame_cpu.map(r3), periods]));
+            } else {
+                frames_unlisted += 1;
+            }
         }
         if layers_views.len() == eyes.len() && !layers_views.is_empty() {
             let views: Vec<xr::CompositionLayerProjectionView<xr::Vulkan>> = layers_views
@@ -717,8 +776,17 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         "tracked_sources_max": max_tracked,
         "render_cpu_ms": stats(&mut cpu_ms),
         "frame_interval_ms": stats(&mut loop_ms),
+        "display_period_ms": median_ms(&mut period_ns),
+        "frames_late": frames_late,
+        "display_periods_missed": periods_missed,
         "problems": problems,
     });
+    let mut report = report;
+    if opts.frame_list {
+        report["frame_list_columns"] = json!(["interval_ms", "render_cpu_ms", "display_periods"]);
+        report["frame_list"] = Value::Array(frame_list);
+        report["frames_unlisted"] = json!(frames_unlisted);
+    }
     Ok((sim, report))
 }
 
@@ -837,6 +905,31 @@ fn render_eyes(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_skipped_display_slot_counts_as_a_late_frame() {
+        let period = 11_111_111; // 90 Hz
+        assert_eq!(periods_advanced(None, 5_000, period), 0, "first frame");
+        assert_eq!(periods_advanced(Some(0), period, period), 1, "on time");
+        assert_eq!(periods_advanced(Some(0), period + 400_000, period), 1, "jitter");
+        assert_eq!(
+            periods_advanced(Some(0), 2 * period, period),
+            2,
+            "one slot skipped"
+        );
+        assert_eq!(periods_advanced(Some(0), 3 * period + 100, period), 3);
+        assert_eq!(periods_advanced(Some(0), period, 0), 0, "no period reported");
+        assert_eq!(periods_advanced(Some(10), 10, period), 0, "time did not move");
+    }
+
+    #[test]
+    fn the_period_middle_is_in_milliseconds() {
+        assert_eq!(median_ms(&mut []), Value::Null);
+        assert_eq!(
+            median_ms(&mut [11_111_111, 11_111_111, 16_666_666]),
+            json!(11.111)
+        );
+    }
 
     #[test]
     fn app_names_are_safe_as_file_names() {

@@ -20,6 +20,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub mod codes {
     pub const FONT: &str = "ui3d.font";
+    /// `ui3d_point` named a scene id that is not a screen panel (decision 0525).
+    pub const NO_SCREEN_PANEL: &str = "ui3d.no_screen_panel";
 }
 
 /// Offset in meters between coplanar layers of a panel, toward the viewer.
@@ -85,6 +87,7 @@ impl Module for Ui3dModule {
         }
         world.insert_resource(UiEvents::default());
         QuadDrawHooks::add(world, quad_hook);
+        marionette_core::ui_screen::ScreenDrawHooks::add(world, crate::screen::screen_hook);
         if errors.is_empty() {
             Ok(())
         } else {
@@ -194,7 +197,7 @@ fn set_translation(world: &mut World, e: Entity, v: Vec3) {
 
 fn anchors_and_facing(world: &mut World, dt: f32) {
     let mut anchored: Vec<(Entity, UiAnchor)> = Vec::new();
-    let mut q = world.query_filtered::<(Entity, &UiAnchor, &UiPanel), Without<Off>>();
+    let mut q = world.query_filtered::<(Entity, &UiAnchor, &UiPanel), (Without<Off>, Without<UiNode>)>();
     anchored.extend(q.iter(world).map(|(e, a, _)| (e, a.clone())));
     if !anchored.is_empty() {
         let needed: BTreeSet<u64> = anchored.iter().map(|(_, a)| a.target.0).collect();
@@ -221,7 +224,8 @@ fn anchors_and_facing(world: &mut World, dt: f32) {
         }
     }
     let mut turning: Vec<(Entity, UiFace)> = Vec::new();
-    let mut q = world.query_filtered::<(Entity, &UiPanel), Without<Off>>();
+    // Screen panels (a `UiNode`) are placed by their node, never turned (decision 0524).
+    let mut q = world.query_filtered::<(Entity, &UiPanel), (Without<Off>, Without<UiNode>)>();
     turning.extend(
         q.iter(world)
             .filter(|(_, p)| p.face != UiFace::Fixed)
@@ -394,18 +398,38 @@ fn item_at(info: &PanelInfo, content: &UiContent, lay: &layout::Layout, x: f32, 
     })
 }
 
+/// One pointer's step for [`interact`]: its id, whether it is pressed now and was on the
+/// last tick, and its scroll this tick.
+#[derive(Clone, Copy)]
+struct Step {
+    id: u32,
+    down: bool,
+    was_down: bool,
+    scroll: f32,
+}
+
+/// What a tick's pointers produce.
+#[derive(Default)]
+struct TickOut {
+    states: BTreeMap<u64, layout::PanelState>,
+    events: Vec<UiEvent>,
+    clicks: Vec<String>,
+}
+
 fn ui_tick(world: &mut World) {
     let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |f| f.dt);
     if world.get_resource::<UiRuntime>().is_none() {
         return;
     }
     anchors_and_facing(world, dt);
-    let mut events: Vec<UiEvent> = Vec::new();
 
     let mut infos: Vec<PanelInfo> = Vec::new();
     {
-        let mut q = world
-            .query_filtered::<(Entity, &SceneId, &UiPanel, Option<&Transform>, Option<&Position>), Without<Off>>();
+        // Panels with a `UiNode` are on the screen (decision 0524), not in the world.
+        let mut q = world.query_filtered::<(Entity, &SceneId, &UiPanel, Option<&Transform>, Option<&Position>), (
+            Without<Off>,
+            Without<UiNode>,
+        )>();
         for (e, id, panel, t, p) in q.iter(world) {
             let (centre, rot) = pose(t, p);
             infos.push(PanelInfo {
@@ -418,16 +442,52 @@ fn ui_tick(world: &mut World) {
         }
     }
     infos.sort_by_key(|i| i.id);
-    let live: BTreeSet<u64> = infos.iter().map(|i| i.id).collect();
+    let mut screen: Vec<(PanelInfo, UiNode)> = Vec::new();
+    {
+        let mut q = world
+            .query_filtered::<(Entity, &SceneId, &UiPanel, &UiNode), (Without<Off>, Without<UiOnCanvas>)>();
+        for (e, id, panel, node) in q.iter(world) {
+            screen.push((
+                PanelInfo {
+                    entity: e,
+                    id: id.0,
+                    centre: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    panel: panel.clone(),
+                },
+                *node,
+            ));
+        }
+    }
+    screen.sort_by_key(|(i, _)| i.id);
+    let live: BTreeSet<u64> = infos
+        .iter()
+        .chain(screen.iter().map(|(i, _)| i))
+        .map(|i| i.id)
+        .collect();
     let mut pointers = world.get_resource::<UiPointers>().cloned().unwrap_or_default().0;
     pointers.sort_by_key(|p| p.id);
+    let screen_pointer = crate::screen::screen_pointer(world.get_resource::<ActionState>());
+    // Nothing to point with or at (most scenes now that the module is in the default build,
+    // decision 0524): forget removed panels, clear old events, no other work.
+    if live.is_empty() && pointers.is_empty() && screen_pointer.is_none() {
+        if let Some(mut rt) = world.get_resource_mut::<UiRuntime>() {
+            rt.retain(&live);
+            rt.states.clear();
+        }
+        if let Some(mut e) = world.get_resource_mut::<UiEvents>()
+            && !e.0.is_empty()
+        {
+            e.0.clear();
+        }
+        return;
+    }
 
     let Some(mut rt) = world.remove_resource::<UiRuntime>() else {
         return;
     };
     rt.retain(&live);
-    let mut states: BTreeMap<u64, layout::PanelState> = BTreeMap::new();
-    let mut clicks: Vec<String> = Vec::new();
+    let mut out = TickOut::default();
     let boards = canvases(world);
 
     for p in &pointers {
@@ -487,173 +547,233 @@ fn ui_tick(world: &mut World) {
                 .min_by(|a, b| a.1.dist.total_cmp(&b.1.dist)),
         };
         let down = pressed(p, target.as_ref().map(|t| &t.1), target.as_ref().map(|t| t.0));
-        let Some((info, h)) = target else {
-            rt.grabs.remove(&p.id);
-            rt.down.insert(p.id, down);
-            continue;
+        let step = Step {
+            id: p.id,
+            down,
+            was_down,
+            scroll: p.scroll,
         };
-        let Some(content) = world.get::<UiContent>(info.entity).cloned() else {
-            rt.grabs.remove(&p.id);
-            rt.down.insert(p.id, down);
-            continue;
-        };
-        let lay = rt.layout(info.id, &info.panel, &content);
-        let under = if h.inside {
-            item_at(info, &content, &lay, h.x, h.y)
-        } else {
-            None
-        };
-        let s0 = info.panel.text_size;
-        let st = states.entry(info.id).or_default();
-        st.hover = under;
-        if let Some(i) = under
-            && let UiWidget::List { visible, scroll, .. } = &content.items[i].widget
-        {
-            let row = ((h.y - lay.rects[i].y) / layout::row_height(s0)).max(0.0) as usize;
-            st.hover_row = Some(scroll.max(0.0) as usize + row.min((*visible).max(1) as usize - 1));
-        }
-        let mut changed: Option<UiContent> = None;
-        let set = |changed: &mut Option<UiContent>| -> usize {
-            if changed.is_none() {
-                *changed = Some(content.clone());
-            }
-            0
-        };
-        // Press: start a grab; sliders react at once.
-        if down
-            && !was_down
-            && grab.is_none()
-            && let Some(item) = under
-        {
-            rt.grabs.insert(p.id, Grab { panel: info.id, item });
-        }
-        let grab = rt.grabs.get(&p.id).map(|g| g.item);
-        if let Some(i) = grab {
-            st.pressed = Some(i);
-            let item = &content.items[i];
-            if down && let UiWidget::Slider { min, max, value, .. } = &item.widget {
-                let (l, r, _) = layout::slider_track(lay.rects[i], s0);
-                let f = if r > l {
-                    ((h.x - l) / (r - l)).clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
-                let v = min + f * (max - min);
-                if v != *value {
-                    set(&mut changed);
-                    if let Some(UiWidget::Slider { value, .. }) =
-                        changed.as_mut().map(|c| &mut c.items[i].widget)
-                    {
-                        *value = v;
-                    }
-                    events.push(UiEvent {
-                        panel: info.id,
-                        item: item.id.clone(),
-                        kind: UiEventKind::Slide,
-                        value: v,
-                        pointer: p.id,
-                    });
-                }
-            }
-            if !down && was_down {
-                if under == Some(i) {
-                    match &item.widget {
-                        UiWidget::Button { action, .. } => {
-                            events.push(UiEvent {
-                                panel: info.id,
-                                item: item.id.clone(),
-                                kind: UiEventKind::Click,
-                                value: 1.0,
-                                pointer: p.id,
-                            });
-                            if !action.is_empty() {
-                                clicks.push(action.clone());
-                            }
-                        }
-                        UiWidget::Toggle { on, .. } => {
-                            set(&mut changed);
-                            if let Some(UiWidget::Toggle { on: o, .. }) =
-                                changed.as_mut().map(|c| &mut c.items[i].widget)
-                            {
-                                *o = !*on;
-                            }
-                            events.push(UiEvent {
-                                panel: info.id,
-                                item: item.id.clone(),
-                                kind: UiEventKind::Toggle,
-                                value: if *on { 0.0 } else { 1.0 },
-                                pointer: p.id,
-                            });
-                        }
-                        UiWidget::List { rows, scroll, .. } => {
-                            if let Some(row) = st.hover_row.filter(|r| *r < rows.len()) {
-                                let _ = scroll;
-                                set(&mut changed);
-                                if let Some(UiWidget::List { selected, .. }) =
-                                    changed.as_mut().map(|c| &mut c.items[i].widget)
-                                {
-                                    *selected = row as i32;
-                                }
-                                events.push(UiEvent {
-                                    panel: info.id,
-                                    item: item.id.clone(),
-                                    kind: UiEventKind::Select,
-                                    value: row as f32,
-                                    pointer: p.id,
-                                });
-                            }
-                        }
-                        _ => {}
-                    }
-                }
+        match target {
+            Some((info, h)) => interact(world, &mut rt, &mut out, step, info, &h),
+            None => {
                 rt.grabs.remove(&p.id);
+                rt.down.insert(p.id, down);
             }
-        } else if p.scroll != 0.0
-            && let Some(i) = under
-            && let UiWidget::List {
-                rows,
-                visible,
-                scroll,
-                ..
-            } = &content.items[i].widget
-        {
-            let max = rows.len().saturating_sub((*visible).max(1) as usize) as f32;
-            let v = (scroll + p.scroll).clamp(0.0, max);
-            if v != *scroll {
+        }
+    }
+
+    // The screen pointer (decision 0525): the node named by the recorded `ui.screen.*`
+    // actions, or the panel it grabbed, which keeps it while a drag leaves the node.
+    if let Some(sp) = screen_pointer {
+        let id = crate::screen::SCREEN_POINTER;
+        let was_down = rt.down.get(&id).copied().unwrap_or(false);
+        let grabbed = rt.grabs.get(&id).map(|g| g.panel);
+        let target = screen.iter().find(|(i, _)| match grabbed {
+            Some(panel) => i.id == panel,
+            None => i.id == sp.node && i.panel.interactive,
+        });
+        let step = Step {
+            id,
+            down: sp.down,
+            was_down,
+            scroll: sp.scroll,
+        };
+        match target {
+            Some((info, node)) => {
+                let (x, y) = crate::screen::panel_point(info.panel.size, node.size, sp.x, sp.y);
+                let inside = sp.node == info.id
+                    && (0.0..=info.panel.size.x).contains(&x)
+                    && (0.0..=info.panel.size.y).contains(&y);
+                let h = Hit {
+                    dist: 0.0,
+                    x,
+                    y,
+                    inside,
+                };
+                interact(world, &mut rt, &mut out, step, info, &h);
+            }
+            None => {
+                rt.grabs.remove(&id);
+                rt.down.insert(id, sp.down);
+            }
+        }
+    }
+
+    rt.down
+        .retain(|id, _| *id == crate::screen::SCREEN_POINTER || pointers.iter().any(|p| p.id == *id));
+    rt.states = out.states;
+    let mut events = out.events;
+    events.truncate(MAX_EVENTS);
+    world.insert_resource(rt);
+    if !out.clicks.is_empty()
+        && let Some(mut actions) = world.get_resource_mut::<ActionState>()
+    {
+        for a in out.clicks {
+            actions.values.insert(a, 1.0);
+        }
+    }
+    // Most scenes have no panels: leave the empty event list alone instead of replacing it.
+    match world.get_resource_mut::<UiEvents>() {
+        Some(e) if e.0.is_empty() && events.is_empty() => {}
+        Some(mut e) => e.0 = events,
+        None => world.insert_resource(UiEvents(events)),
+    }
+}
+
+/// One pointer on one panel at panel point `h`: hover, presses, drags, clicks, scrolls.
+/// World pointers and the screen pointer both come through here, so a panel behaves the same
+/// in the world and on the screen.
+fn interact(world: &mut World, rt: &mut UiRuntime, out: &mut TickOut, p: Step, info: &PanelInfo, h: &Hit) {
+    let (down, was_down) = (p.down, p.was_down);
+    let grab = rt.grabs.get(&p.id).map(|g| (g.panel, g.item));
+    let events = &mut out.events;
+    let clicks = &mut out.clicks;
+    let Some(content) = world.get::<UiContent>(info.entity).cloned() else {
+        rt.grabs.remove(&p.id);
+        rt.down.insert(p.id, down);
+        return;
+    };
+    let lay = rt.layout(info.id, &info.panel, &content);
+    let under = if h.inside {
+        item_at(info, &content, &lay, h.x, h.y)
+    } else {
+        None
+    };
+    let s0 = info.panel.text_size;
+    let st = out.states.entry(info.id).or_default();
+    st.hover = under;
+    if let Some(i) = under
+        && let UiWidget::List { visible, scroll, .. } = &content.items[i].widget
+    {
+        let row = ((h.y - lay.rects[i].y) / layout::row_height(s0)).max(0.0) as usize;
+        st.hover_row = Some(scroll.max(0.0) as usize + row.min((*visible).max(1) as usize - 1));
+    }
+    let mut changed: Option<UiContent> = None;
+    let set = |changed: &mut Option<UiContent>| -> usize {
+        if changed.is_none() {
+            *changed = Some(content.clone());
+        }
+        0
+    };
+    // Press: start a grab; sliders react at once.
+    if down
+        && !was_down
+        && grab.is_none()
+        && let Some(item) = under
+    {
+        rt.grabs.insert(p.id, Grab { panel: info.id, item });
+    }
+    let grab = rt.grabs.get(&p.id).map(|g| g.item);
+    if let Some(i) = grab {
+        st.pressed = Some(i);
+        let item = &content.items[i];
+        if down && let UiWidget::Slider { min, max, value, .. } = &item.widget {
+            let (l, r, _) = layout::slider_track(lay.rects[i], s0);
+            let f = if r > l {
+                ((h.x - l) / (r - l)).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let v = min + f * (max - min);
+            if v != *value {
                 set(&mut changed);
-                if let Some(UiWidget::List { scroll: s, .. }) =
-                    changed.as_mut().map(|c| &mut c.items[i].widget)
+                if let Some(UiWidget::Slider { value, .. }) = changed.as_mut().map(|c| &mut c.items[i].widget)
                 {
-                    *s = v;
+                    *value = v;
                 }
                 events.push(UiEvent {
                     panel: info.id,
-                    item: content.items[i].id.clone(),
-                    kind: UiEventKind::Scroll,
+                    item: item.id.clone(),
+                    kind: UiEventKind::Slide,
                     value: v,
                     pointer: p.id,
                 });
             }
         }
-        rt.down.insert(p.id, down);
-        if let Some(c) = changed
-            && let Some(mut slot) = world.get_mut::<UiContent>(info.entity)
-        {
-            *slot = c;
+        if !down && was_down {
+            if under == Some(i) {
+                match &item.widget {
+                    UiWidget::Button { action, .. } => {
+                        events.push(UiEvent {
+                            panel: info.id,
+                            item: item.id.clone(),
+                            kind: UiEventKind::Click,
+                            value: 1.0,
+                            pointer: p.id,
+                        });
+                        if !action.is_empty() {
+                            clicks.push(action.clone());
+                        }
+                    }
+                    UiWidget::Toggle { on, .. } => {
+                        set(&mut changed);
+                        if let Some(UiWidget::Toggle { on: o, .. }) =
+                            changed.as_mut().map(|c| &mut c.items[i].widget)
+                        {
+                            *o = !*on;
+                        }
+                        events.push(UiEvent {
+                            panel: info.id,
+                            item: item.id.clone(),
+                            kind: UiEventKind::Toggle,
+                            value: if *on { 0.0 } else { 1.0 },
+                            pointer: p.id,
+                        });
+                    }
+                    UiWidget::List { rows, scroll, .. } => {
+                        if let Some(row) = st.hover_row.filter(|r| *r < rows.len()) {
+                            let _ = scroll;
+                            set(&mut changed);
+                            if let Some(UiWidget::List { selected, .. }) =
+                                changed.as_mut().map(|c| &mut c.items[i].widget)
+                            {
+                                *selected = row as i32;
+                            }
+                            events.push(UiEvent {
+                                panel: info.id,
+                                item: item.id.clone(),
+                                kind: UiEventKind::Select,
+                                value: row as f32,
+                                pointer: p.id,
+                            });
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            rt.grabs.remove(&p.id);
         }
-    }
-    rt.down.retain(|id, _| pointers.iter().any(|p| p.id == *id));
-    rt.states = states;
-    events.truncate(MAX_EVENTS);
-    world.insert_resource(rt);
-    if !clicks.is_empty()
-        && let Some(mut actions) = world.get_resource_mut::<ActionState>()
+    } else if p.scroll != 0.0
+        && let Some(i) = under
+        && let UiWidget::List {
+            rows,
+            visible,
+            scroll,
+            ..
+        } = &content.items[i].widget
     {
-        for a in clicks {
-            actions.values.insert(a, 1.0);
+        let max = rows.len().saturating_sub((*visible).max(1) as usize) as f32;
+        let v = (scroll + p.scroll).clamp(0.0, max);
+        if v != *scroll {
+            set(&mut changed);
+            if let Some(UiWidget::List { scroll: s, .. }) = changed.as_mut().map(|c| &mut c.items[i].widget) {
+                *s = v;
+            }
+            events.push(UiEvent {
+                panel: info.id,
+                item: content.items[i].id.clone(),
+                kind: UiEventKind::Scroll,
+                value: v,
+                pointer: p.id,
+            });
         }
     }
-    world.insert_resource(UiEvents(events));
+    rt.down.insert(p.id, down);
+    if let Some(c) = changed
+        && let Some(mut slot) = world.get_mut::<UiContent>(info.entity)
+    {
+        *slot = c;
+    }
 }
 
 /// Presses the canvas buttons clicked last tick, after the input module set this tick's
@@ -681,7 +801,7 @@ fn quad_hook(world: &World, ctx: &QuadContext, out: &mut Vec<WorldQuads>) {
         &UiContent,
         Option<&Transform>,
         Option<&Position>,
-    ), Without<Off>>() else {
+    ), (Without<Off>, Without<UiNode>)>() else {
         return;
     };
     let eye = Vec3::from(ctx.eye);

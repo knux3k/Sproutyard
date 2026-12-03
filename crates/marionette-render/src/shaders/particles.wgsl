@@ -7,6 +7,7 @@ struct ViewU {
     view_proj: mat4x4<f32>,
     eye: vec4<f32>,
     inv_view_proj: mat4x4<f32>,
+    cluster: vec4<f32>, // light grid (decision 0380); same layout as pbr.wgsl
 };
 
 struct EmitterU {

@@ -11,7 +11,7 @@ const SCENE: &str = r#"{"entities":[{"components":{"Camera":{"clear_color":{"a":
 "format":"marionette.scene","resources":{},"version":1}"#;
 
 fn sim() -> Sim {
-    let e = Engine::builder().module(Ui3dModule).build().unwrap();
+    let e = Engine::builder().replace(Ui3dModule).build().unwrap();
     e.load_text(SCENE, None, 1, std::path::Path::new(".")).unwrap()
 }
 

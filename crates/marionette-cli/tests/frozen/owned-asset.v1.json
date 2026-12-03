@@ -1,0 +1,28 @@
+{
+  "format": "marionette.owned_asset/1",
+  "id": "frozen-wood",
+  "kind": "texture",
+  "name": "wood",
+  "license": {
+    "status": "declared",
+    "store": "made by me",
+    "product": "frozen fixture pack",
+    "license_type": "own work",
+    "other_engines_allowed": true,
+    "declaration_file": "pack.license.json",
+    "declaration_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "source": {
+    "importer": "files",
+    "source_name": "pack",
+    "path": "wood.png",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "files": [
+    { "path": "texture.png", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "bytes": 0 }
+  ],
+  "main": "texture.png",
+  "engine_ready": true,
+  "private": true,
+  "pool": "blocked"
+}

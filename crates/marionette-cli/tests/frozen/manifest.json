@@ -1,0 +1,225 @@
+{
+  "note": "Append-only (decision 0643). A fixture is never edited: a format change adds a new fixture for the new version and a migration (docs/ai/COMPATIBILITY.md). sha256 is of the file bytes.",
+  "fixtures": [
+    {
+      "file": "scene.v1.scene.json",
+      "format": "marionette.scene",
+      "version": 1,
+      "sha256": "1643521869b97a88c9696abb3ef73d51fa8588a2bbe9432e87b9b3e0e6cad8b6"
+    },
+    {
+      "file": "scene-with-input.v1.scene.json",
+      "format": "marionette.scene",
+      "version": 1,
+      "sha256": "5754530aa468cdfc77296cab9e999b85ce67dbc7eaec9ccf7c6782db6e7c1aa7"
+    },
+    {
+      "file": "prefab.v1.prefab.json",
+      "format": "marionette.prefab",
+      "version": 1,
+      "sha256": "2174bddc65ac4f7ad8fdfc9019b968d2d635d2cf25afa5eb9188f1b7acf7935b"
+    },
+    {
+      "file": "save.v1.msave",
+      "format": "MARIONETTE-SAVE",
+      "version": 1,
+      "sha256": "1659de7c68ed1a9a98b46b3885f77102dd8941f26b63e6005514bf316de43307"
+    },
+    {
+      "file": "crash.v1.json",
+      "format": "marionette.crash",
+      "version": 1,
+      "sha256": "845e25b3b699226149b9ba2f0d0c6e7a427fe0f4e05f7c5224d5d298ea55ae99"
+    },
+    {
+      "file": "input-map.v1.json",
+      "format": "marionette.input-map",
+      "version": 1,
+      "sha256": "12b40ec70bc7e8362cb93071515860d29ac5d4de94ae66683c82fd6b41ce9f03"
+    },
+    {
+      "file": "input-events.v1.json",
+      "format": "marionette.input-events",
+      "version": 1,
+      "sha256": "58730641d4408ea0b19ff23c247a81f9d4e6249f01943d79121b711397f56c18"
+    },
+    {
+      "file": "input-bindings.v1.json",
+      "format": "marionette.input-bindings",
+      "version": 1,
+      "sha256": "f98d11b1d8ee8fff99eea6b9af8fc7ab11f28224a15517a66a55e465da1d45bc"
+    },
+    {
+      "file": "settings.v1.json",
+      "format": "marionette.settings",
+      "version": 1,
+      "sha256": "a5881f32418e522a5725a12012de14d5db9e68e3be9f81bb8f662c9f6a9b84e5"
+    },
+    {
+      "file": "package.v1.json",
+      "format": "marionette.package",
+      "version": 1,
+      "sha256": "18b10c41d93154b56317beb705ba516d0e1211485da0d1c946fd527a1675080b"
+    },
+    {
+      "file": "project.v1.json",
+      "format": "marionette.project",
+      "version": 1,
+      "sha256": "009f7f0be0b7e40b103282f56539344b205d4e2a8adc656d84f206612d7dbaf3"
+    },
+    {
+      "file": "test.v1.test.json",
+      "format": "scenario",
+      "version": 1,
+      "sha256": "d4f97e9bba8cd5d9c2b63c04ca8bea972f87c5fb813a2f2c4c7a0d499d99b268"
+    },
+    {
+      "file": "achievements.v1.json",
+      "format": "marionette.achievements",
+      "version": 1,
+      "sha256": "56c4c02730bef0abcec56b39aed2cf3fc5aff947ab3df97a2f448136c77c4105"
+    },
+    {
+      "file": "brief.v1.json",
+      "format": "marionette.brief/1",
+      "version": 1,
+      "sha256": "f5893f81c89cf8f45d692c06b0ce7420812e322c77ea77e1f6ea10d714cd4dce"
+    },
+    {
+      "file": "providers.v1.json",
+      "format": "marionette.providers/1",
+      "version": 1,
+      "sha256": "b335d08baba83226201a1828066e588ab09315ee435225b3c4609920bd5786d5"
+    },
+    {
+      "file": "recipe.v1.json",
+      "format": "marionette.recipe/1",
+      "version": 1,
+      "sha256": "29c9e43589fcc850a80474876521d7ca5b024012654deb101c264ab7d1d239c1"
+    },
+    {
+      "file": "generated-asset.v1.json",
+      "format": "marionette.generated_asset/1",
+      "version": 1,
+      "sha256": "04a2e4068fc255e42c072e07e2f43c2e12dca70c7ff87daf0ad78bbfe599bc3f"
+    },
+    {
+      "file": "approval.v1.json",
+      "format": "marionette.approval/1",
+      "version": 1,
+      "sha256": "365c63425a58743f67269ebb50b6767295696f6bb8477ac1f359be589c06894c"
+    },
+    {
+      "file": "generate-key.v1.json",
+      "format": "marionette.generate_key/1",
+      "version": 1,
+      "sha256": "1bf3dfdfe7f7f2c1bfa51d4ad4d9e8c09f4ec776fcd145028a4b4690497ba3b4"
+    },
+    {
+      "file": "stability-suite.v1.json",
+      "format": "marionette.stability-suite",
+      "version": 1,
+      "sha256": "e521f7402c777ce4eb1881f49fb588c9c06272a2668f090f218963017fa23cfd"
+    },
+    {
+      "file": "stability-report.v1.json",
+      "format": "marionette.stability-report",
+      "version": 1,
+      "sha256": "9327b523ae222204f36f2ffe9c13e4c68d86a2e9139521f8d1e98ec88bb36c9b"
+    },
+    {
+      "file": "pool.v1.json",
+      "format": "marionette.cc0_pool/1",
+      "version": 1,
+      "sha256": "8c0fcc75f10518983d04e5ae1b3635fd8ca2a47ebf9c7374022b5dd4fe8bab2f"
+    },
+    {
+      "file": "pool-index.v1.json",
+      "format": "marionette.cc0_pool_index/1",
+      "version": 1,
+      "sha256": "acf120ccca8505987b8f604cce17178f8b3b9ce32ee4a7744bc9691305926ce4"
+    },
+    {
+      "file": "pool-asset.v1.json",
+      "format": "marionette.pool_asset/1",
+      "version": 1,
+      "sha256": "f1e6baed82303e48dc12c9fb3334c65f5668aaf12e7bbce419d2e2830a088e90"
+    },
+    {
+      "file": "cc0-dedication.v1.json",
+      "format": "marionette.cc0_dedication/1",
+      "version": 1,
+      "sha256": "911270e83fdbf735457688d92e231bd8ccb4411c40ae908be2495c0056ab0dec"
+    },
+    {
+      "file": "owned-library.v1.json",
+      "format": "marionette.owned_library/1",
+      "version": 1,
+      "sha256": "c5ab8d3768f70607dcf29b3d291686d26871855d33af6e8899303983e24b0a62"
+    },
+    {
+      "file": "owned-asset.v1.json",
+      "format": "marionette.owned_asset/1",
+      "version": 1,
+      "sha256": "9abbfaec3840ea6f139aa07181465dcc225f5a5f8a6908665797757e9c57fb72"
+    },
+    {
+      "file": "license-declaration.v1.json",
+      "format": "marionette.license_declaration/1",
+      "version": 1,
+      "sha256": "34761d1757b24858545e3c8e25e30a7d30e413552265bd71661aece97ca93555"
+    },
+    {
+      "file": "import-prefab.v1.json",
+      "format": "marionette.prefab/1",
+      "version": 1,
+      "sha256": "005ef2928570d3246cebb056d63475806fb4630599547c71f2e3a7f4f0f180ff"
+    },
+    {
+      "file": "material.v1.json",
+      "format": "marionette.material/1",
+      "version": 1,
+      "sha256": "96ea86ecaf1d4cb95d06de3ad6ae9da90f940b498158f3d3815d5e93b3f61e77"
+    },
+    {
+      "file": "interview.v1.json",
+      "format": "marionette.interview/1",
+      "version": 1,
+      "sha256": "83bf351aac2cfbdaa7b5b97685d997c1febcb4f8cdd4a2542518a98d8686e57b"
+    },
+    {
+      "file": "task.v1.json",
+      "format": "marionette.task/1",
+      "version": 1,
+      "sha256": "851bbf8669028a4d4fc89c3bbfa62ad2ca52980649865e4be3b43e8179c992fc"
+    },
+    {
+      "file": "standin.v1.json",
+      "format": "marionette.standin/1",
+      "version": 1,
+      "sha256": "455d16bd06881d18e5e18e8be048e77e43da5065cfd2b008ee7e273bae528a8e"
+    }
+  ],
+  "runs": [
+    {
+      "scene": "scene.v1.scene.json",
+      "ticks": 1000,
+      "seed": 1,
+      "input": null,
+      "state_hash": "7441258fdf64141911d44e0608c48498897564168684fdd86cd244e149926558"
+    },
+    {
+      "scene": "scene-with-input.v1.scene.json",
+      "ticks": 900,
+      "seed": 1,
+      "input": "input-events.v1.json",
+      "state_hash": "0250c1207c0faffaf6d28ba5185caffde338886967b725d5a426aee4806e5ba8"
+    }
+  ],
+  "exempt": [
+    {
+      "format": "marionette-perf/1",
+      "why": "A perf report holds timings and the class of machine that ran it; none is kept in the repository. Add a fixture once a scrubbed report exists (TLS-11 reads these)."
+    }
+  ]
+}

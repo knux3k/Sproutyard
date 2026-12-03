@@ -8,3 +8,5 @@
 # one of these files, merge main into the branch locally.
 docs/ai/DECISIONS.md merge=union
 docs/ai/SESSION-LOG.md merge=union
+# Frozen fixtures are compared byte for byte (decision 0643).
+crates/marionette-cli/tests/frozen/* -text

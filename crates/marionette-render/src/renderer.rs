@@ -29,6 +29,7 @@ pub(crate) mod variants;
 mod game_image;
 mod game_mesh;
 mod images;
+mod light_lists;
 mod lights;
 mod meshes;
 mod models;
@@ -65,7 +66,8 @@ pub(crate) use sprites::SpriteVertex;
 /// Anisotropic filtering of model textures (decision 0280).
 pub const MATERIAL_ANISOTROPY: u16 = 16;
 pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
-/// Point and spot lights per frame (lowest entity ids win).
+/// Point and spot lights the uniform path holds. With more, the lit shader reads clustered
+/// light lists instead (decision 0380); there is no fixed limit on lights.
 pub const MAX_LOCAL_LIGHTS: usize = 16;
 /// Shadow maps for point and spot lights per frame (a point light takes six).
 pub const MAX_LOCAL_SHADOW_LAYERS: usize = 24;
@@ -105,6 +107,11 @@ pub struct RenderStats {
     pub culled: u32,
     /// Static mesh instances drawn into shadow maps, summed over the maps (decision 0102).
     pub shadow_instances: u32,
+    /// Point and spot lights drawn: every one with 16 or fewer, else those in at least one
+    /// view's light lists (decision 0380).
+    pub local_lights: u32,
+    /// Lights or light list entries left out because a soft cap was reached (decision 0380).
+    pub light_overflow: u32,
 }
 
 /// Color, resolve and depth views for one render.
@@ -134,6 +141,8 @@ pub struct Renderer {
     /// Ray-traced lighting (decision 0093), made when a scene first asks for it on a GPU with
     /// ray queries.
     rt: Option<crate::raytrace::RayTracer>,
+    /// Clustered light lists (decision 0380), rebuilt each frame in place.
+    light_lists: light_lists::LightLists,
     /// Reflection probe pictures (decision 0092); a 1x1 stand-in while no scene has probes.
     probes: crate::probes::Probes,
     /// Drawing a probe's faces: linear light into the HDR target, no bloom, sprites or UI.
@@ -352,6 +361,7 @@ impl Renderer {
             rt: None,
             probes,
             capturing: false,
+            light_lists: light_lists::LightLists::default(),
             lit,
             post,
             scale,
@@ -636,16 +646,31 @@ impl Renderer {
             ..Default::default()
         };
 
-        views::prepare(&self.shared, frame, views, both.is_some());
         let rt_cfg = traced::prepare(self, frame);
         let traced = rt_cfg.is_some();
         let mut lu = lights::prepare(frame);
         let rt_shadows = rt_cfg.is_some_and(|r| r.shadows);
-        let (shadow_plan, replaced) =
+        let (shadow_plan, mut replaced) =
             shadows::prepare(&mut self.shadows, &self.shared, frame, views, rt_shadows, &mut lu);
+        replaced |= light_lists::prepare(
+            (&mut self.light_lists, &mut self.lighting.lists),
+            &self.shared,
+            frame,
+            views,
+            (&self.shadows.local_info, &self.shadows.local_fade),
+            &mut lu,
+            &mut stats,
+        );
         if replaced {
             self.rebuild_lights_group();
         }
+        views::prepare(
+            &self.shared,
+            frame,
+            views,
+            both.is_some(),
+            &self.light_lists.grids,
+        );
         let env = lights::finish(self, frame, rt_cfg, &mut lu);
         let post = post_chain::prepare(self, frame, (views, ui_views), &mut lu);
         lights::write(&self.shared, &lu);

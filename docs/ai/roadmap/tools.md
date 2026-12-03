@@ -240,7 +240,9 @@ on the way is fixed or listed with its seed.
 
 ## TLS-9 Old files keep loading
 
-- Status (TLS-9): open
+- Status (TLS-9): done 2026-12-03, PR 172, level usable
+- Proof (TLS-9): `cargo test -p marionette-cli --test frozen_formats` (8 pass, cloud Linux, debug): 33 fixtures, one per format constant (perf report exempt), pinned by SHA-256; a planted edit and a planted new constant fail; scene, prefab, test, project, input, save, settings, recipe, provenance load; two runs keep their hashes. Decision 0643.
+- Unchecked (TLS-9): brief, interview, material, importer prefab, pool, import and bench files are fixtures with a format check only (no reader run); deleting a fixture with its manifest row passes.
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none. Unlocks: DOC-2.
 - Decisions: 0643.

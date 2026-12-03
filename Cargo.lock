@@ -2459,6 +2459,7 @@ dependencies = [
  "marionette-net",
  "marionette-openxr",
  "marionette-package",
+ "marionette-providers",
  "marionette-render",
  "marionette-save",
  "marionette-settings",
