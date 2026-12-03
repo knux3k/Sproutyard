@@ -220,7 +220,7 @@ pub(crate) fn skinned_game_source(composed: &str) -> String {
 /// A depth-only skinned pipeline (groups view and deform) from vertex entry `entry`:
 /// shadow maps, or the depth prepass of ray-traced frames (decision 0093).
 pub(crate) fn depth_pipeline(
-    device: &wgpu::Device,
+    pipes: &crate::pipeline_maker::PipelineMaker,
     shader: &wgpu::ShaderModule,
     [view, deform]: [&wgpu::BindGroupLayout; 2],
     entry: &str,
@@ -228,6 +228,7 @@ pub(crate) fn depth_pipeline(
     multisample: wgpu::MultisampleState,
     (mesh_stride, cull_mode, color): (u64, Option<wgpu::Face>, Option<wgpu::TextureFormat>),
 ) -> wgpu::RenderPipeline {
+    let device = &pipes.device;
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("pbr skinned depth"),
         bind_group_layouts: &[Some(view), None, None, Some(deform)],
@@ -235,7 +236,7 @@ pub(crate) fn depth_pipeline(
     });
     let mesh_attrs = crate::renderer::MESH_ATTRS;
     let targets = crate::renderer::depth_targets(color);
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+    pipes.render(&wgpu::RenderPipelineDescriptor {
         label: Some("pbr skinned depth"),
         layout: Some(&layout),
         vertex: wgpu::VertexState {
@@ -275,7 +276,7 @@ pub(crate) fn depth_pipeline(
 /// Lit skinned pipelines into the final and the floating-point target, from `shader` (made
 /// with [`skinned_source`]) and groups view, lights, material, deform.
 pub(crate) fn lit_pipelines(
-    device: &wgpu::Device,
+    pipes: &crate::pipeline_maker::PipelineMaker,
     (shader, source): (&wgpu::ShaderModule, &str),
     groups: [&wgpu::BindGroupLayout; 4],
     color_format: wgpu::TextureFormat,
@@ -283,23 +284,25 @@ pub(crate) fn lit_pipelines(
     multisample: wgpu::MultisampleState,
     mesh_stride: u64,
 ) -> VariantPipelines {
+    let device = &pipes.device;
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("pbr skinned"),
         bind_group_layouts: &[Some(groups[0]), Some(groups[1]), Some(groups[2]), Some(groups[3])],
         immediate_size: 0,
     });
-    let (dev, plain) = (device.clone(), shader.clone());
+    // The lazy builder keeps its own maker handle (a shared counter, not a copy of state).
+    let (dev, plain) = (pipes.clone(), shader.clone());
     let formats = [color_format, crate::post::HDR_FORMAT, color_format];
     let stereo = crate::renderer::multiview::LazyModule::new(source, "pbr skinned (stereo)");
     VariantPipelines::new(Box::new(move |variant, target| {
         let (cull_mode, blend, depth) = crate::renderer::variants::state(variant, &depth);
         let module = if target == crate::renderer::variants::STEREO {
-            stereo.get(&dev)
+            stereo.get(&dev.device)
         } else {
             &plain
         };
         let mesh_attrs = crate::renderer::MESH_ATTRS;
-        dev.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        dev.render(&wgpu::RenderPipelineDescriptor {
             label: Some("pbr skinned"),
             layout: Some(&pipeline_layout),
             vertex: wgpu::VertexState {
@@ -349,13 +352,14 @@ pub(crate) fn lit_pipelines(
 impl Skinning {
     /// The deforming pipeline: the PBR shader with `vs_skinned` as vertex entry point.
     pub fn new(
-        device: &wgpu::Device,
+        pipes: &crate::pipeline_maker::PipelineMaker,
         groups: [&wgpu::BindGroupLayout; 3],
         color_format: wgpu::TextureFormat,
         depth: wgpu::DepthStencilState,
         multisample: wgpu::MultisampleState,
         mesh_stride: u64,
     ) -> Self {
+        let device = &pipes.device;
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("deform"),
             entries: &[storage(0, MAT_SIZE), storage(1, 4), storage(2, 16)],
@@ -366,7 +370,7 @@ impl Skinning {
             source: wgpu::ShaderSource::Wgsl(source.as_str().into()),
         });
         let lit = lit_pipelines(
-            device,
+            pipes,
             (&shader, &source),
             [groups[0], groups[1], groups[2], &layout],
             color_format,
@@ -375,7 +379,7 @@ impl Skinning {
             mesh_stride,
         );
         let shadow_pipeline = depth_pipeline(
-            device,
+            pipes,
             &shader,
             [groups[0], &layout],
             "vs_skinned_shadow",

@@ -110,6 +110,9 @@ pub struct FrameStats {
     pub fullscreen: bool,
     /// Main-thread time of the warm-up frames (`window::WARMUP_FRAMES`), not in the histograms.
     pub warmup_ms: f64,
+    /// Pipelines the renderer made after its first frame (decision 0412): each one stopped a
+    /// frame for a driver compile. Counted since the last GPU device was opened.
+    pub late_pipelines: u32,
 }
 
 impl FrameStats {
@@ -124,6 +127,7 @@ impl FrameStats {
         json!({
             "frames": frames,
             "warmup_ms": (self.warmup_ms * 100.0).round() / 100.0,
+            "late_pipelines": self.late_pipelines,
             "present_mode": self.present_mode,
             "frame_latency": self.frame_latency,
             "refresh_hz": self.refresh_hz,

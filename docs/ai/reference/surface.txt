@@ -1520,6 +1520,7 @@ op observe_stats in.scripts?: boolean
 op observe_stats in.session: string
 op observe_stats out.entities: integer
 op observe_stats out.events_held: integer
+op observe_stats out.late_pipelines: integer | null
 op observe_stats out.process_heap_bytes: integer | null
 op observe_stats out.render_ms_last: number | null
 op observe_stats out.script_heap_bytes: integer | null

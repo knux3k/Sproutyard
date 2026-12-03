@@ -204,7 +204,8 @@ pub(crate) struct Setup<'a> {
 }
 
 impl RayTracer {
-    pub fn new(device: &wgpu::Device, setup: Setup) -> Self {
+    pub fn new(pipes: &crate::pipeline_maker::PipelineMaker, setup: Setup) -> Self {
+        let device = &pipes.device;
         let mut entries = crate::renderer::lights_layout_entries();
         entries.push(wgpu::BindGroupLayoutEntry {
             binding: 6,
@@ -223,7 +224,7 @@ impl RayTracer {
             source: wgpu::ShaderSource::Wgsl(pbr.as_str().into()),
         });
         let lit = crate::renderer::lit_pipelines(
-            device,
+            pipes,
             (&shader, &pbr),
             [setup.view_layout, &layout, setup.material_layout],
             setup.color_format,
@@ -235,7 +236,7 @@ impl RayTracer {
         });
         let skinned_src = crate::skinning::skinned_source(&pbr);
         let skinned = crate::skinning::lit_pipelines(
-            device,
+            pipes,
             (&skinned_shader, &skinned_src),
             [
                 setup.view_layout,
@@ -252,7 +253,7 @@ impl RayTracer {
         let prepass = [setup.color_format, crate::post::HDR_FORMAT].map(|format| {
             [
                 crate::renderer::depth_pipeline(
-                    device,
+                    pipes,
                     &shader,
                     setup.view_layout,
                     "vs_main",
@@ -261,7 +262,7 @@ impl RayTracer {
                     (Some(wgpu::Face::Back), Some(format)),
                 ),
                 crate::skinning::depth_pipeline(
-                    device,
+                    pipes,
                     &skinned_shader,
                     [setup.view_layout, setup.deform_layout],
                     "vs_skinned",

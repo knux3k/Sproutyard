@@ -58,12 +58,13 @@ pub(crate) struct UiTextPass {
 
 impl UiTextPass {
     pub(crate) fn new(
-        device: &wgpu::Device,
+        pipes: &crate::pipeline_maker::PipelineMaker,
         view_layout: &wgpu::BindGroupLayout,
         color_format: wgpu::TextureFormat,
         depth: wgpu::DepthStencilState,
         multisample: wgpu::MultisampleState,
     ) -> Self {
+        let device = &pipes.device;
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("ui text"),
             source: wgpu::ShaderSource::Wgsl(include_str!("shaders/ui_text.wgsl").into()),
@@ -96,7 +97,7 @@ impl UiTextPass {
         });
         let attrs = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32];
         let pipeline_for = |label, depth: Option<wgpu::DepthStencilState>, multisample| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            pipes.render(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(&layout),
                 vertex: wgpu::VertexState {

@@ -463,19 +463,31 @@ impl Renderer {
         self.models.insert(asset.to_string(), loaded);
     }
 
-    /// Uploads models the background thread finished, without waiting.
+    /// Uploads models the background thread finished, without waiting, until the frame's
+    /// upload budget is spent (decision 0412). At least one model goes per call, so a model
+    /// bigger than the budget still arrives; the rest wait in the channel for later frames.
     pub(super) fn receive_models(&mut self) {
-        let Some(loader) = self.loader.as_mut() else {
-            return;
-        };
-        let done: Vec<_> = loader.done.try_iter().collect();
-        for (asset, loaded) in done {
-            if let Some(l) = self.loader.as_mut() {
-                l.pending.remove(&asset);
-            }
+        let start = std::time::Instant::now();
+        loop {
+            let Some(loader) = self.loader.as_mut() else {
+                return;
+            };
+            let Ok((asset, loaded)) = loader.done.try_recv() else {
+                return;
+            };
+            loader.pending.remove(&asset);
             let gpu = loaded.map(|m| self.upload_model(&m));
             self.models.insert(asset, gpu);
+            if start.elapsed() >= self.upload_budget {
+                return;
+            }
         }
+    }
+
+    /// Most time a frame's `prepare` spends uploading models decoded in the background
+    /// (decision 0412; default [`UPLOAD_BUDGET`]). One model always goes per frame.
+    pub fn set_upload_budget(&mut self, budget: std::time::Duration) {
+        self.upload_budget = budget;
     }
 
     pub(super) fn upload_model(&self, decoded: &Decoded) -> GpuModel {

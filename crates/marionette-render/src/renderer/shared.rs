@@ -50,6 +50,8 @@ impl ViewUniform {
 /// Device, layouts and the per-frame uniform buffers every pass binds.
 pub(crate) struct Shared {
     pub device: wgpu::Device,
+    /// Every pipeline is made and counted here (decision 0412).
+    pub pipes: crate::pipeline_maker::PipelineMaker,
     pub queue: wgpu::Queue,
     pub view_layout: wgpu::BindGroupLayout,
     pub lights_layout: wgpu::BindGroupLayout,
@@ -131,6 +133,7 @@ impl Shared {
         );
         Self {
             device: device.clone(),
+            pipes: crate::pipeline_maker::PipelineMaker::new(device),
             queue: queue.clone(),
             view_layout,
             lights_layout,

@@ -120,7 +120,7 @@ impl Shadows {
         });
         // Depth-only pass from the shadow-casting light: only the view group is used.
         let pipeline = super::pipelines::depth_pipeline(
-            device,
+            &shared.pipes,
             pbr_shader,
             &shared.view_layout,
             "vs_shadow",
@@ -129,7 +129,7 @@ impl Shadows {
             (None, None), // both faces cast shadows; no color target
         );
         let one_sided = super::pipelines::depth_pipeline(
-            device,
+            &shared.pipes,
             pbr_shader,
             &shared.view_layout,
             "vs_shadow",
@@ -137,7 +137,12 @@ impl Shadows {
             wgpu::MultisampleState::default(),
             (Some(wgpu::Face::Back), None),
         );
-        let masked = masked_shadow_pipeline(device, pbr_shader, &shared.view_layout, &shared.material_layout);
+        let masked = masked_shadow_pipeline(
+            &shared.pipes,
+            pbr_shader,
+            &shared.view_layout,
+            &shared.material_layout,
+        );
         Self {
             sun: local_shadow_maps(device, 1, 1),
             local: local_shadow_maps(device, 1, 1),
@@ -530,11 +535,12 @@ pub(crate) fn local_shadow_view_projs(light: &crate::extract::LocalLightData, re
 /// Shadow pipeline of cut-out parts (decision 0280): like the plain one, plus a fragment
 /// stage that drops texels under the material's cutoff. Groups: view, empty, material.
 fn masked_shadow_pipeline(
-    device: &wgpu::Device,
+    pipes: &crate::pipeline_maker::PipelineMaker,
     shader: &wgpu::ShaderModule,
     view_layout: &wgpu::BindGroupLayout,
     material_layout: &wgpu::BindGroupLayout,
 ) -> (wgpu::RenderPipeline, wgpu::BindGroup) {
+    let device = &pipes.device;
     let empty_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("empty"),
         entries: &[],
@@ -550,7 +556,7 @@ fn masked_shadow_pipeline(
         immediate_size: 0,
     });
     let mesh_attrs = MESH_ATTRS;
-    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+    let pipeline = pipes.render(&wgpu::RenderPipelineDescriptor {
         label: Some("cut-out shadow"),
         layout: Some(&layout),
         vertex: wgpu::VertexState {

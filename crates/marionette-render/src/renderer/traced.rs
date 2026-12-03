@@ -21,7 +21,7 @@ pub(super) fn prepare(r: &mut Renderer, frame: &FrameData) -> Option<RayTracing>
     });
     if rt_cfg.is_some() && r.rt.is_none() {
         r.rt = Some(crate::raytrace::RayTracer::new(
-            &r.shared.device,
+            &r.shared.pipes,
             crate::raytrace::Setup {
                 view_layout: &r.shared.view_layout,
                 material_layout: &r.shared.material_layout,
@@ -42,6 +42,10 @@ pub(super) fn prepare(r: &mut Renderer, frame: &FrameData) -> Option<RayTracing>
                 mesh_stride: MESH_VERTEX_STRIDE,
             },
         ));
+        // Its lit pipelines are a second set of variants: make the wanted ones now, while
+        // this frame is still drawing, not one at a time in the frames after (decision 0412).
+        r.warm.remake();
+        r.warm_pipelines(frame);
     }
     if let Some(rt) = r.rt.as_mut() {
         rt.group = None;

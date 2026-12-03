@@ -64,7 +64,9 @@ accumulator is not used for drawing.
 
 ## FRM-2 No hitches: warm-up and caches
 
-- Status (FRM-2): open
+- Status (FRM-2): done 2026-12-03, PR 184, level usable, disk cache pending, OWN-1 pending, OWN-10 pending
+- Proof (FRM-2): `cargo test -p marionette-render --test warm_up` (showcase: zero pipelines after frame 1 over 240 ticks, equal `state_hash`; fade to see-through, late emitter counted then avoided by `warm_up`, one upload per frame at budget 0, all pipelines through the maker); 17 stability render modes 0 late over 150 ticks; second start with the driver's shader cache 6.3 s to 1.9 s (5 scenes); Linux cloud container, lavapipe.
+- Unchecked (FRM-2): disk cache needs wgpu's `unsafe` call (OWN-10) and a hardware gain (OWN-1); emitters, game shaders or bloom first used in play, prefab-only models and sprite images are not foreseen (counted).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0412.
