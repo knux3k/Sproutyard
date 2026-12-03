@@ -219,7 +219,7 @@ rectangles; `ui_layout` reports a planted overflow and overlap; scenes without
 
 ## UI-3 Panels and widgets on the screen
 
-- Status (UI-3): open
+- Status (UI-3): in progress
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: UI-1, UI-2.
 - Decisions: 0524, 0525.
