@@ -109,6 +109,9 @@ pub struct ShaderOptions {
     pub double_sided: bool,
     /// `// @no_shadows`: does not cast shadows. Blended shaders never cast.
     pub no_shadows: bool,
+    /// `// @cull front`: draw only back faces (decision 0711): inverted-hull outlines, where
+    /// the model's own front hides the hull's inside. Not with `double_sided`.
+    pub cull_front: bool,
     /// `// @no_fog`: distance fog leaves it alone (sky domes and far backdrops that paint
     /// their own horizon, decision 0182).
     pub no_fog: bool,
@@ -135,13 +138,20 @@ impl ShaderOptions {
                 (Some("double_sided"), None) => o.double_sided = true,
                 (Some("no_shadows"), None) => o.no_shadows = true,
                 (Some("no_fog"), None) => o.no_fog = true,
+                (Some("cull"), Some("front")) => o.cull_front = true,
+                (Some("cull"), Some("back")) => o.cull_front = false,
                 _ => {
                     return Err(format!(
-                        "line {}: unknown option `// @{rest}` (use blend opaque|alpha|additive, double_sided, no_shadows, no_fog)",
+                        "line {}: unknown option `// @{rest}` (use blend opaque|alpha|additive, double_sided, cull front|back, no_shadows, no_fog)",
                         n + 1
                     ));
                 }
             }
+        }
+        if o.cull_front && o.double_sided {
+            return Err(
+                "`// @cull front` and `// @double_sided` together draw nothing useful: pick one".into(),
+            );
         }
         o.has_vertex = has_fn(source, "vertex");
         o.has_surface = has_fn(source, "surface");
@@ -194,6 +204,10 @@ mod tests {
         let f = ShaderOptions::parse("// @no_fog\nfn surface() {}").unwrap();
         assert!(f.no_fog && f.casts_shadows());
         assert!(!has_fn("// fn surface(\nfn my_surface() {}", "surface"));
+        let c = ShaderOptions::parse("// @cull front\nfn vertex() {}").unwrap();
+        assert!(c.cull_front && !c.double_sided);
+        assert!(ShaderOptions::parse("// @cull front\n// @double_sided\nfn vertex() {}").is_err());
+        assert!(ShaderOptions::parse("// @cull sideways\nfn vertex() {}").is_err());
     }
 
     #[test]

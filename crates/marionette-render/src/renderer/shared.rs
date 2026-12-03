@@ -33,6 +33,9 @@ pub(crate) struct ViewUniform {
     /// The view's light grid (decision 0380): first cell, slice scale, slice bias, slices
     /// (all zero: none).
     pub cluster: [f32; 4],
+    /// The target's size in pixels: width, height, 1 / width, 1 / height (decision 0711);
+    /// zero for light views.
+    pub viewport: [f32; 4],
 }
 
 impl ViewUniform {
@@ -43,6 +46,7 @@ impl ViewUniform {
             eye: [0.0, 0.0, 0.0, time],
             inv_view_proj: mat(m.inverse()),
             cluster: [0.0; 4],
+            viewport: [0.0; 4],
         }
     }
 }

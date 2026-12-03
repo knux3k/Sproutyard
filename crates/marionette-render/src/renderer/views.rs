@@ -18,16 +18,21 @@ pub(super) fn prepare(
     let mut view_bytes = vec![0u8; (views.len() * 2) * VIEW_STRIDE as usize];
     for (i, (view, target)) in views.iter().enumerate() {
         let vp = view.proj * view.view;
+        let (sw, sh) = (target.width as f32, target.height as f32);
+        let viewport = [sw, sh, 1.0 / sw.max(1.0), 1.0 / sh.max(1.0)];
         let vu = ViewUniform {
             view_proj: mat(vp),
             // w: game time for game shaders (decision 0181); unused by the standard shader.
             eye: view.eye.extend(frame.time).to_array(),
             inv_view_proj: mat(vp.inverse()),
             cluster: grids.get(i).copied().unwrap_or([0.0; 4]),
+            viewport,
         };
-        let (sw, sh) = (target.width as f32, target.height as f32);
         let ui_proj = glam::camera::rh::proj::directx::orthographic(0.0, sw, sh, 0.0, -1.0, 1.0);
-        let uvu = ViewUniform::of(ui_proj, frame.time);
+        let uvu = ViewUniform {
+            viewport,
+            ..ViewUniform::of(ui_proj, frame.time)
+        };
         let at = 2 * i * VIEW_STRIDE as usize;
         view_bytes[at..at + size_of::<ViewUniform>()].copy_from_slice(bytemuck::bytes_of(&vu));
         let at = at + VIEW_STRIDE as usize;
