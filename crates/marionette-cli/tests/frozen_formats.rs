@@ -91,7 +91,7 @@ fn format_constants() -> BTreeSet<String> {
                 if name != "target" && name != "tests" && name != "examples" {
                     stack.push(p);
                 }
-            } else if name.ends_with(".rs") && p.to_string_lossy().contains("/src/") {
+            } else if name.ends_with(".rs") && p.components().any(|c| c.as_os_str() == "src") {
                 let src = std::fs::read_to_string(&p).unwrap();
                 for line in src.lines() {
                     let l = line.trim_start();
