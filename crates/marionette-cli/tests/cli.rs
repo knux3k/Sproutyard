@@ -100,6 +100,7 @@ fn every_example_is_valid_and_canonical() {
         "tile-keeper",
         "primitives",
         "particles",
+        "surfaces",
         "ui-fonts",
         "ui-scale",
         "rebind",

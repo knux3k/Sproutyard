@@ -100,6 +100,10 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<spatial::Camera>();
     registry.register_component::<spatial::Model>();
     registry.register_component::<spatial::Material>();
+    registry.register_component::<spatial::Tint>();
+    registry.register_component::<spatial::MaterialTextures>();
+    registry.register_component::<spatial::WorldTiling>();
+    registry.set_check("WorldTiling", spatial::check_world_tiling);
     registry.register_component::<crate::shader::ShaderMaterial>();
     registry.register_component::<spatial::ModelPlacement>();
     registry.register_component::<spatial::Sprite>();

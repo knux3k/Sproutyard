@@ -100,6 +100,7 @@ fn matches_reference_images() {
         ("materials", "materials"),
         ("primitives", "primitives"),
         ("particles", "particles"),
+        ("surfaces", "surfaces"),
     ] {
         let pixels = render(&gpu, &format!("{name}.scene.json"), REF_SIZE);
         let path = repo().join(format!("examples/reference/{image}.png"));

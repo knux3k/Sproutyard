@@ -48,7 +48,10 @@ returns a PNG path: open it. Compare before and after each step.
 
 `Material` overrides a model with `base_color`, `metallic`, `roughness`. Rough, non-metal
 surfaces read as matte; metal needs `Environment` to have something to reflect. glTF models
-keep their own textures and emissive maps when no `Material` is set.
+keep their own textures and emissive maps when no `Material` is set. `Tint { color }`
+multiplies a model's colour and keeps its textures. `MaterialTextures` textures a built-in
+shape (PNG or `builtin:` paths, `tiling`, `offset`, occlusion); add `WorldTiling { metres }`
+so a stretched box keeps square tiles.
 
 ## Cost
 

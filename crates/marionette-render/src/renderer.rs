@@ -47,6 +47,7 @@ mod shadows;
 mod sky;
 mod sprites;
 mod stereo;
+mod surfaces;
 mod traced;
 mod ui;
 mod views;
@@ -56,7 +57,7 @@ pub(crate) use lights::lights_layout_entries;
 pub(crate) use meshes::DrawCall;
 pub(crate) use models::{
     GpuModel, GpuPart, INSTANCE_ATTRS, InstanceData, MESH_ATTRS, MESH_VERTEX_STRIDE, MeshVertex, color8,
-    instance_material, part_look,
+    copy_value, instance_material, part_look,
 };
 pub(crate) use pipelines::{LitPipelines, depth_fragment, depth_pipeline, depth_targets, lit_pipelines};
 pub(crate) use shadows::shadow_depth_state;
@@ -173,6 +174,8 @@ pub struct Renderer {
     /// Textures for `Material` overrides (all defaults).
     plain_material: wgpu::BindGroup,
     sprite_textures: BTreeMap<String, Result<images::GpuTexture, String>>,
+    /// Bind groups of `MaterialTextures` and `WorldTiling` (decision 0401).
+    surfaces: surfaces::Surfaces,
     sprites: sprites::Sprites,
     ui: ui::ScreenUi,
     world_quads: crate::worldquads::WorldQuadPass,
@@ -379,6 +382,7 @@ impl Renderer {
             prepared_once: false,
             plain_material,
             sprite_textures: BTreeMap::new(),
+            surfaces: surfaces::Surfaces::default(),
             sprites,
             ui,
             world_quads,
@@ -443,6 +447,7 @@ impl Renderer {
         let before = self.cached_assets();
         self.models.retain(|k, _| models.contains(k.as_str()));
         self.sprite_textures.retain(|k, _| images.contains(k.as_str()));
+        self.surfaces.clear();
         before - self.cached_assets()
     }
 
@@ -491,6 +496,7 @@ impl Renderer {
                 );
             }
         }
+        errors.extend(self.sync_surfaces(frame));
         for bulk in &frame.bulk {
             self.ensure_model(&bulk.asset, stream);
             if let Some(Err(msg)) = self.models.get(&bulk.asset) {
@@ -675,7 +681,12 @@ impl Renderer {
         let post = post_chain::prepare(self, frame, (views, ui_views), &mut lu);
         lights::write(&self.shared, &lu);
         // From here the draw calls borrow the model cache: the steps get the fields they use.
-        let models = (&self.models, &self.plain_material, self.game.as_ref());
+        let models = (
+            &self.models,
+            &self.plain_material,
+            self.game.as_ref(),
+            &self.surfaces,
+        );
         let settings = (self.culling, self.lod_wanted, traced);
         let mut meshes = opaque::prepare(
             &mut self.instances,

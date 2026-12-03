@@ -276,6 +276,14 @@ component Material.base_color: object {a, b, g, r}
 component Material.metallic: number
 component Material.roughness: number
 component Material: fields
+component MaterialTextures.base_color: string
+component MaterialTextures.emissive: string
+component MaterialTextures.metallic_roughness: string
+component MaterialTextures.normal: string
+component MaterialTextures.occlusion: string
+component MaterialTextures.offset: object {x, y}
+component MaterialTextures.tiling: object {x, y}
+component MaterialTextures: fields
 component Model.asset: string
 component Model: fields
 component ModelPlacement.offset: object {x, y, z}
@@ -441,6 +449,8 @@ component TileMap.palette: array of object {flip_x, flip_y, one_way, solid, symb
 component TileMap.tile_size: object {height, width}
 component TileMap.tileset: string
 component TileMap: fields
+component Tint.color: object {a, b, g, r}
+component Tint: fields
 component Transform.rotation: object {w, x, y, z}
 component Transform.scale: object {x, y, z}
 component Transform.translation: object {x, y, z}
@@ -482,6 +492,8 @@ component Velocity.y: number
 component Velocity.z: number
 component Velocity: fields
 component WhilePaused: fields
+component WorldTiling.metres: number
+component WorldTiling: fields
 component XrCharacter.body: integer
 component XrCharacter.follow_head: boolean
 component XrCharacter: fields
