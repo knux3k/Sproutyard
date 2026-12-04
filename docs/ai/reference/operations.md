@@ -2699,19 +2699,20 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `budget_scale` | number \| null |  | Multiplies every time budget (default: env `MARIONETTE_BUDGET_SCALE`, else 1). |
+| `cut_grace_s` | number \| null |  | Seconds past the limit before a running run is cut (default 300). |
 | `enforce_timing` | boolean \| null |  | Check time budgets (default: only in release builds; debug timings mean nothing). |
 | `hang_s` | number \| null |  | Seconds without a finished tick that count as a hang, overriding every mode's `hang_s`. |
 | `inject` | Inject \| null |  | Test the harness: make modes fail on purpose. |
 | `length` | Length |  | `fast` (default) or `long`. |
 | `modes` | array of string |  | Only these modes (default: all). |
-| `progress_file` | string \| null |  | Write the report here (crash-safe) after every run, so a cancelled job leaves what it had. Such a report says `finished: false` until the last run is in. |
-| `rotate` | integer \| null |  | Start the shard's list this many modes further on (wrapping), so modes that do not fit in one night come first on another. The nightly job passes its run number. |
+| `progress_file` | string \| null |  | Rewrite the report here after every run (`finished: false` until the last). |
+| `rotate` | integer \| null |  | Start the mode list this many places further on (wrapping). |
 | `seed` | integer \| null |  | First seed (default: the suite's seed). |
 | `seeds` | integer \| null |  | Seeds per mode (default 1 for fast, 3 for long). |
-| `shard` | string \| null |  | Run only part of the modes, `"k/n"` (1 <= k <= n): the modes dealt out by estimated cost so every shard has about the same work. Shards of one n cover every mode once. |
+| `shard` | string \| null |  | Run share `"k/n"` of the modes, balanced by estimated cost (docs/ai/STABILITY.md). |
 | `suite` | string \| null |  | Suite file (default `stability/suite.json`). |
 | `ticks` | integer \| null |  | Ticks per mode, overriding fast_ticks/long_ticks. |
-| `time_limit_s` | number \| null |  | Do not start a run that is expected to end after this many seconds (the estimate is the same mode's earlier seed or the shard's measured seconds per cost unit, plus 25%; the first run always starts). What was not started is listed in `skipped` and the report says `complete: false`. |
+| `time_limit_s` | number \| null |  | Start no run expected to end after this many seconds; the rest is listed in `skipped`. |
 
 Output:
 

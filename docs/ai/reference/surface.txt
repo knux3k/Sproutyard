@@ -2214,6 +2214,7 @@ op skills_list out.skills: array of SkillSummary
 op skills_list out.total: integer
 op skills_list: read-only
 op stability_run in.budget_scale?: number | null
+op stability_run in.cut_grace_s?: number | null
 op stability_run in.enforce_timing?: boolean | null
 op stability_run in.hang_s?: number | null
 op stability_run in.inject?: Inject | null

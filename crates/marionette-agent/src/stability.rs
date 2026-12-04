@@ -267,19 +267,15 @@ pub struct RunInput {
     pub hang_s: Option<f64>,
     /// Test the harness: make modes fail on purpose.
     pub inject: Option<Inject>,
-    /// Run only part of the modes, `"k/n"` (1 <= k <= n): the modes dealt out by estimated
-    /// cost so every shard has about the same work. Shards of one n cover every mode once.
+    /// Run share `"k/n"` of the modes, balanced by estimated cost (docs/ai/STABILITY.md).
     pub shard: Option<String>,
-    /// Do not start a run that is expected to end after this many seconds (the estimate is the
-    /// same mode's earlier seed or the shard's measured seconds per cost unit, plus 25%; the
-    /// first run always starts). What was not started is listed in
-    /// `skipped` and the report says `complete: false`.
+    /// Start no run expected to end after this many seconds; the rest is listed in `skipped`.
     pub time_limit_s: Option<f64>,
-    /// Start the shard's list this many modes further on (wrapping), so modes that do not
-    /// fit in one night come first on another. The nightly job passes its run number.
+    /// Start the mode list this many places further on (wrapping).
     pub rotate: Option<u64>,
-    /// Write the report here (crash-safe) after every run, so a cancelled job leaves what it
-    /// had. Such a report says `finished: false` until the last run is in.
+    /// Seconds past the limit before a running run is cut (default 300).
+    pub cut_grace_s: Option<f64>,
+    /// Rewrite the report here after every run (`finished: false` until the last).
     pub progress_file: Option<String>,
 }
 
@@ -420,6 +416,9 @@ pub struct Skipped {
     pub seed: u64,
     /// Shell command that runs exactly this one.
     pub reproduce: String,
+    /// Set when the run was started and then cut at the hard deadline.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -601,6 +600,11 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
     }
     install_panic_hook();
     let started = Instant::now();
+    // A few minutes above the start limit: estimates are good to about 25%, and a run that
+    // is still going after that would take the job past its own limit and lose the shard.
+    let deadline = input
+        .time_limit_s
+        .map(|l| started + Duration::from_secs_f64(l + input.cut_grace_s.unwrap_or(CUT_GRACE_S)));
     let frame = Frame {
         suite: &suite_path,
         length: input.length,
@@ -625,12 +629,26 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
         let mut last_seconds = 0.0;
         // What this run is likely to take: the same mode's last seed, or the shard's measured
         // seconds per cost unit times this run's cost (the first run has no data and starts).
-        let estimate = |last: f64, done_s: f64, done_cost: u64| -> f64 {
-            let by_rate = if done_cost > 0 {
-                done_s / done_cost as f64 * run_cost(mode, input.length, input.ticks) as f64
-            } else {
-                0.0
+        let estimate = |last: f64, results: &[ModeResult]| -> f64 {
+            // Seconds per cost unit of this kind of mode on this machine (a software GPU is
+            // several times slower than the CPU for render modes and not for sim modes);
+            // all kinds together when this kind has not run yet.
+            let rate = |same_kind: bool| -> Option<f64> {
+                let (mut secs, mut cost) = (0.0, 0u64);
+                for r in results {
+                    let Some(m) = suite.modes.iter().find(|m| m.name == r.mode) else {
+                        continue;
+                    };
+                    if !same_kind || m.kind == mode.kind {
+                        secs += r.seconds;
+                        cost += run_cost(m, input.length, input.ticks);
+                    }
+                }
+                (cost > 0).then(|| secs / cost as f64)
             };
+            let by_rate = rate(true)
+                .or_else(|| rate(false))
+                .map_or(0.0, |r| r * run_cost(mode, input.length, input.ticks) as f64);
             // 25% margin: a run's time varies and the job limit sits above the start limit.
             last.max(by_rate) * 1.25
         };
@@ -638,18 +656,14 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
             let seed = first_seed + u64::from(k);
             // A later seed starts only if the one before it says it would fit.
             let out_of_time = input.time_limit_s.is_some_and(|limit| {
-                let done_cost: u64 = results
-                    .iter()
-                    .map(|r| run_cost_of(&suite, &r.mode, input.length, input.ticks))
-                    .sum();
-                let done_s: f64 = results.iter().map(|r| r.seconds).sum();
-                started.elapsed().as_secs_f64() + estimate(last_seconds, done_s, done_cost) >= limit
+                started.elapsed().as_secs_f64() + estimate(last_seconds, &results) >= limit
             });
             if out_of_time {
                 skipped.push(Skipped {
                     mode: mode.name.clone(),
                     seed,
                     reproduce: reproduce(&suite_path, &mode.name, seed, ticks),
+                    note: None,
                 });
                 continue;
             }
@@ -684,6 +698,7 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
                 budget_scale,
                 timing_enforced,
                 inject: inject.clone().unwrap_or_default(),
+                deadline,
             };
             let mut result = match &setup_error {
                 Some(message) => {
@@ -704,6 +719,22 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
                 result.input_events = None;
             }
             last_seconds = result.seconds;
+            if result.skipped.as_deref().is_some_and(|m| m.starts_with(CUT)) {
+                // Abandoned at the hard deadline: listed as not run, not judged.
+                skipped.push(Skipped {
+                    mode: mode.name.clone(),
+                    seed,
+                    reproduce: result.reproduce.clone(),
+                    note: result.skipped.clone(),
+                });
+                eprintln!(
+                    "cut {} seed {} {}",
+                    mode.name,
+                    seed,
+                    result.skipped.as_deref().unwrap_or("")
+                );
+                continue;
+            }
             if input.progress_file.is_some() {
                 // One line per run in the job log, so the real times are readable even when
                 // the job is cancelled and its report cannot be downloaded.
@@ -773,15 +804,6 @@ fn run_cost(mode: &Mode, length: Length, ticks: Option<u64>) -> u64 {
         Kind::Render => 30,
     };
     ticks.saturating_mul(weight)
-}
-
-/// `run_cost` of a mode found by name (0 if the suite has no such mode).
-fn run_cost_of(suite: &Suite, name: &str, length: Length, ticks: Option<u64>) -> u64 {
-    suite
-        .modes
-        .iter()
-        .find(|m| m.name == name)
-        .map_or(0, |m| run_cost(m, length, ticks))
 }
 
 /// Shard `k` of `n`: the modes are dealt out heaviest first, each to the shard with the least
@@ -861,6 +883,8 @@ struct Job {
     budget_scale: f64,
     timing_enforced: bool,
     inject: Inject,
+    /// Hard stop: a run still going at this time is abandoned and reported as cut.
+    deadline: Option<Instant>,
 }
 
 impl Job {
@@ -885,6 +909,11 @@ struct Progress {
     ticks: AtomicU64,
     cancel: AtomicBool,
 }
+
+/// Start of `ModeResult::skipped` for a run abandoned at the hard deadline.
+const CUT: &str = "cut by the time limit";
+/// Seconds between the start limit and the hard deadline.
+const CUT_GRACE_S: f64 = 300.0;
 
 /// Runs a job on its own thread and watches it: a panic becomes a `panic` failure with its
 /// backtrace, no progress for `hang_s` becomes a `hang` failure (the thread is left behind;
@@ -919,6 +948,7 @@ fn supervise(job: Job) -> ModeResult {
     };
     let started = Instant::now();
     let mut finished = None;
+    let mut cut = false;
     match worker {
         Err(e) => {
             let mut r = job.empty_result();
@@ -945,6 +975,11 @@ fn supervise(job: Job) -> ModeResult {
                         break;
                     }
                     Err(mpsc::RecvTimeoutError::Timeout) => {
+                        if job.deadline.is_some_and(|d| Instant::now() >= d) {
+                            cut = true;
+                            progress.cancel.store(true, Ordering::Relaxed);
+                            break;
+                        }
                         let now = progress.ticks.load(Ordering::Relaxed);
                         if now != last.0 {
                             last = (now, Instant::now());
@@ -960,6 +995,12 @@ fn supervise(job: Job) -> ModeResult {
     let mut result = partial.lock().unwrap_or_else(|e| e.into_inner()).clone();
     result.seconds = (started.elapsed().as_secs_f64() * 100.0).round() / 100.0;
     let at = progress.ticks.load(Ordering::Relaxed);
+    if cut {
+        // Not a failure: the run could not be judged. The caller lists it as not run.
+        result.ticks_done = at;
+        result.skipped = Some(format!("{CUT} at tick {at} of {}", job.ticks));
+        return result;
+    }
     match finished {
         Some(true) => {}
         Some(false) => {

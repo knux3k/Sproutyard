@@ -100,7 +100,9 @@ cargo run --release -q -p marionette-cli -- stability-join --in reports --expect
   the job log has one `run <mode> seed .. seconds ..` line per run: correct the weights from those.
 - `--time-limit-min`: no run starts that is expected to end after it (estimate: the same mode's
   earlier seed, or the shard's measured seconds per cost unit times the run's cost, plus 25%;
-  the first run always starts). What did not start is `skipped` (each with its
+  the first run always starts). The rate is measured per kind of mode on that machine, since a
+  software GPU is several times slower for render modes and not for sim modes. A run still going
+  5 minutes after the limit is cut (`cut_grace_s`): not judged, listed in `skipped` with a `note`. What did not start is `skipped` (each with its
   reproduce command) and the report says `complete: false`. That is not a failure.
 - `--rotate N`: the shard's list starts N modes further on (wrapping). The nightly job passes
   its run number, so with m modes in a shard every mode runs long at least once in m nights.
