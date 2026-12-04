@@ -2699,6 +2699,7 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `budget_scale` | number \| null |  | Multiplies every time budget (default: env `MARIONETTE_BUDGET_SCALE`, else 1). |
+| `cut_grace_s` | number \| null |  | Seconds between the start limit and the hard stop of a run still going (default 300). |
 | `enforce_timing` | boolean \| null |  | Check time budgets (default: only in release builds; debug timings mean nothing). |
 | `hang_s` | number \| null |  | Seconds without a finished tick that count as a hang, overriding every mode's `hang_s`. |
 | `inject` | Inject \| null |  | Test the harness: make modes fail on purpose. |

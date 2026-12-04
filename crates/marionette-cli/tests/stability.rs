@@ -584,3 +584,20 @@ fn six_shards_cover_the_whole_suite_with_the_heavy_modes_apart() {
         "shard loads {loads:?} differ by more than the biggest mode"
     );
 }
+
+#[test]
+fn a_run_still_going_at_the_hard_stop_is_cut_and_listed_not_failed() {
+    // 100,000 ticks at 5 ms would take over eight minutes; the stop comes after one second.
+    let input = json!({ "modes": ["core-headless"], "ticks": 100000, "time_limit_s": 1.0,
+                        "cut_grace_s": 0.0, "inject": { "slow_ms": 5.0 } });
+    let (_, v) = marionette(&["op", "stability_run", &input.to_string()]);
+    let r = &v["result"];
+    assert_eq!(
+        r["results"].as_array().unwrap().len(),
+        0,
+        "a cut run is not judged"
+    );
+    assert_eq!(r["complete"], false);
+    let note = r["skipped"][0]["note"].as_str().unwrap();
+    assert!(note.starts_with("cut by the time limit at tick"), "{note}");
+}

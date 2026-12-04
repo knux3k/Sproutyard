@@ -67,3 +67,13 @@ than one night's six shards hold, so some render modes are rotated out each nigh
 red); the rotation brings them first on other nights. If the slowest-runs table shows that is too
 slow, the options are more shards (the 20-runner account limit caps this at 10 per system) or a
 shorter long length for render modes, which is the owner's call.
+
+## Update 2026-12-04 (later): second balanced run
+
+Linux: all 6 shards finished (82 runs passed, 15 rotated out). Windows: 5 of 6 shards were cut at
+75 minutes. Measured: one render run is 70 to 4,100 seconds, and the same mode is 3 to 10 times
+slower on the Windows software GPU than on Linux, while sim modes are the same on both. One
+estimate per shard cannot be right for that. Changes: the estimate uses the measured rate of the
+same kind of mode on the same machine; a hard stop cuts any run still going 5 minutes after the
+start limit, reported as not run (`skipped` with a `note`), never as a failure, so a shard always
+finishes and uploads. The per-mode times are in the job logs of runs 47330376395 and 47358643003.
