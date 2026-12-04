@@ -27,9 +27,10 @@ on:
 env:
   CARGO_TERM_COLOR: always
   # Shards per system and the minute by which every started run is expected to end. The job
-  # limit sits 10 minutes above it for estimates that are off. Keep SHARDS equal to the matrix below.
+  # limit (85) also holds checkout and build, and the hard stop is 5 minutes past this limit.
+  # Keep SHARDS equal to the matrix below.
   SHARDS: 6
-  TIME_LIMIT_MIN: 65
+  TIME_LIMIT_MIN: 55
 
 permissions:
   contents: read
@@ -43,7 +44,7 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         shard: [1, 2, 3, 4, 5, 6]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    timeout-minutes: 85
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

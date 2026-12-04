@@ -79,7 +79,7 @@ then gives the first run's state hash (test
 | --- | --- | --- |
 | `cargo test` (`crates/marionette-cli/tests/stability.rs`) | fast, every mode | not checked (debug) |
 | CI job `stability` in `.github/workflows/ci.yml`, Linux and Windows | fast | checked, `MARIONETTE_BUDGET_SCALE=2` |
-| `.github/workflows/stability-soak.yml`, nightly and on demand | long, 3 seeds, first seed = run number, 1 seed per mode per night (the seed moves with the run number), 6 cost-balanced shards per system, runs expected to end by minute 65 | checked, scale 2 |
+| `.github/workflows/stability-soak.yml`, nightly and on demand | long, 3 seeds, first seed = run number, 1 seed per mode per night (the seed moves with the run number), 6 cost-balanced shards per system, runs expected to end by minute 55 of the soak itself (the job limit of 85 minutes also holds checkout and build) | checked, scale 2 |
 
 Reports are kept as workflow artifacts (`stability-fast-*`, `stability-long-<system>-<shard>`).
 
