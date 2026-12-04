@@ -77,3 +77,10 @@ estimate per shard cannot be right for that. Changes: the estimate uses the meas
 same kind of mode on the same machine; a hard stop cuts any run still going 5 minutes after the
 start limit, reported as not run (`skipped` with a `note`), never as a failure, so a shard always
 finishes and uploads. The per-mode times are in the job logs of runs 47330376395 and 47358643003.
+
+## Update 2026-12-04 (evening): the limit did not count the build
+
+With the hard stop in place, 7 of 12 shards were still cancelled at the 75-minute job limit. The
+limits count from the start of the soak, but the job limit also holds checkout, toolchain and the
+release build (several minutes, longer on Windows). Change: the soak's own limit is 55 minutes
+(hard stop at 60) and the job limit 85, so the build has 25 minutes of room.
