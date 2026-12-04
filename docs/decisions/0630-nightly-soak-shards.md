@@ -55,3 +55,15 @@ unfinished shards). Changes: shards are dealt out by estimated cost (ticks times
 kind) instead of by position; the nightly runs 1 seed per mode (the seed is the run number, so
 coverage still moves); each run prints one timing line to the job log and the summary lists the
 slowest 12 runs, so the weights can be corrected from real numbers (no artifact download needed).
+
+## Update 2026-12-04: first hand-started run on the balanced split
+
+All 76 runs that ran passed. But 8 of 12 shards were cancelled at the 75-minute job limit: render
+runs (54,000 frames on a software GPU) take 700 to 2,500 seconds each, and a start limit lets a
+40-minute run begin at minute 49. Change: the limit now applies to the expected end of a run
+(earlier seed of the same mode, or the shard's measured seconds per cost unit, plus 25%), set to
+minute 65 under a 75-minute job. The first run of a shard always starts. Total work is still more
+than one night's six shards hold, so some render modes are rotated out each night (listed, not
+red); the rotation brings them first on other nights. If the slowest-runs table shows that is too
+slow, the options are more shards (the 20-runner account limit caps this at 10 per system) or a
+shorter long length for render modes, which is the owner's call.

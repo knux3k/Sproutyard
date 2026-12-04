@@ -2711,7 +2711,7 @@ Input:
 | `shard` | string \| null |  | Run only part of the modes, `"k/n"` (1 <= k <= n): the modes dealt out by estimated cost so every shard has about the same work. Shards of one n cover every mode once. |
 | `suite` | string \| null |  | Suite file (default `stability/suite.json`). |
 | `ticks` | integer \| null |  | Ticks per mode, overriding fast_ticks/long_ticks. |
-| `time_limit_s` | number \| null |  | Do not start a run once this many seconds have passed (or when the previous seed of the same mode says the next one would not fit). What was not started is listed in `skipped` and the report says `complete: false`. |
+| `time_limit_s` | number \| null |  | Do not start a run that is expected to end after this many seconds (the estimate is the same mode's earlier seed or the shard's measured seconds per cost unit, plus 25%; the first run always starts). What was not started is listed in `skipped` and the report says `complete: false`. |
 
 Output:
 
