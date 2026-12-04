@@ -267,21 +267,15 @@ pub struct RunInput {
     pub hang_s: Option<f64>,
     /// Test the harness: make modes fail on purpose.
     pub inject: Option<Inject>,
-    /// Run only part of the modes, `"k/n"` (1 <= k <= n): the modes dealt out by estimated
-    /// cost so every shard has about the same work. Shards of one n cover every mode once.
+    /// Run share `"k/n"` of the modes, balanced by estimated cost (docs/ai/STABILITY.md).
     pub shard: Option<String>,
-    /// Do not start a run that is expected to end after this many seconds (the estimate is the
-    /// same mode's earlier seed or the shard's measured seconds per cost unit, plus 25%; the
-    /// first run always starts). What was not started is listed in
-    /// `skipped` and the report says `complete: false`.
+    /// Start no run expected to end after this many seconds; the rest is listed in `skipped`.
     pub time_limit_s: Option<f64>,
-    /// Start the shard's list this many modes further on (wrapping), so modes that do not
-    /// fit in one night come first on another. The nightly job passes its run number.
+    /// Start the mode list this many places further on (wrapping).
     pub rotate: Option<u64>,
-    /// Seconds between the start limit and the hard stop of a run still going (default 300).
+    /// Seconds past the limit before a running run is cut (default 300).
     pub cut_grace_s: Option<f64>,
-    /// Write the report here (crash-safe) after every run, so a cancelled job leaves what it
-    /// had. Such a report says `finished: false` until the last run is in.
+    /// Rewrite the report here after every run (`finished: false` until the last).
     pub progress_file: Option<String>,
 }
 
