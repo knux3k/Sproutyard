@@ -26,10 +26,10 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  # Shards per system and the minutes each may start new runs. The job limit leaves room for
-  # the run in progress when the limit is reached. Keep SHARDS equal to the matrix below.
+  # Shards per system and the minute by which every started run is expected to end. The job
+  # limit sits 10 minutes above it for estimates that are off. Keep SHARDS equal to the matrix below.
   SHARDS: 6
-  TIME_LIMIT_MIN: 50
+  TIME_LIMIT_MIN: 65
 
 permissions:
   contents: read

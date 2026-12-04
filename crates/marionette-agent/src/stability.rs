@@ -270,8 +270,9 @@ pub struct RunInput {
     /// Run only part of the modes, `"k/n"` (1 <= k <= n): the modes dealt out by estimated
     /// cost so every shard has about the same work. Shards of one n cover every mode once.
     pub shard: Option<String>,
-    /// Do not start a run once this many seconds have passed (or when the previous seed of
-    /// the same mode says the next one would not fit). What was not started is listed in
+    /// Do not start a run that is expected to end after this many seconds (the estimate is the
+    /// same mode's earlier seed or the shard's measured seconds per cost unit, plus 25%; the
+    /// first run always starts). What was not started is listed in
     /// `skipped` and the report says `complete: false`.
     pub time_limit_s: Option<f64>,
     /// Start the shard's list this many modes further on (wrapping), so modes that do not
@@ -622,12 +623,28 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
         let mut setup_error = None;
         let mut setup_done = false;
         let mut last_seconds = 0.0;
+        // What this run is likely to take: the same mode's last seed, or the shard's measured
+        // seconds per cost unit times this run's cost (the first run has no data and starts).
+        let estimate = |last: f64, done_s: f64, done_cost: u64| -> f64 {
+            let by_rate = if done_cost > 0 {
+                done_s / done_cost as f64 * run_cost(mode, input.length, input.ticks) as f64
+            } else {
+                0.0
+            };
+            // 25% margin: a run's time varies and the job limit sits above the start limit.
+            last.max(by_rate) * 1.25
+        };
         for k in 0..seeds.max(1) {
             let seed = first_seed + u64::from(k);
             // A later seed starts only if the one before it says it would fit.
-            let out_of_time = input
-                .time_limit_s
-                .is_some_and(|limit| started.elapsed().as_secs_f64() + last_seconds >= limit);
+            let out_of_time = input.time_limit_s.is_some_and(|limit| {
+                let done_cost: u64 = results
+                    .iter()
+                    .map(|r| run_cost_of(&suite, &r.mode, input.length, input.ticks))
+                    .sum();
+                let done_s: f64 = results.iter().map(|r| r.seconds).sum();
+                started.elapsed().as_secs_f64() + estimate(last_seconds, done_s, done_cost) >= limit
+            });
             if out_of_time {
                 skipped.push(Skipped {
                     mode: mode.name.clone(),
@@ -756,6 +773,15 @@ fn run_cost(mode: &Mode, length: Length, ticks: Option<u64>) -> u64 {
         Kind::Render => 30,
     };
     ticks.saturating_mul(weight)
+}
+
+/// `run_cost` of a mode found by name (0 if the suite has no such mode).
+fn run_cost_of(suite: &Suite, name: &str, length: Length, ticks: Option<u64>) -> u64 {
+    suite
+        .modes
+        .iter()
+        .find(|m| m.name == name)
+        .map_or(0, |m| run_cost(m, length, ticks))
 }
 
 /// Shard `k` of `n`: the modes are dealt out heaviest first, each to the shard with the least
