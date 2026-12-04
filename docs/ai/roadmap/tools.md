@@ -24,9 +24,9 @@ your package only. Decision numbers for this area: 0630 to 0654 (spare: 0651 to 
 
 ## TLS-1 A nightly soak that finishes
 
-- Status (TLS-1): done 2026-12-02, PR 123, level usable, first scheduled result pending
-- Proof (TLS-1): `cargo test -p marionette-cli --test stability` (15 pass, cloud Linux, debug): shards cover each mode once, rotation, time limit lists `skipped`, report on disk after every run, join green and red with issue text for a planted `inject` panic, a missing shard and a `finished: false` report; workflow shard count equals its matrix. Decision 0630.
-- Unchecked (TLS-1): the 50-minute shard size on real runners (never run); a dispatched full matrix; the issue creation by `gh` (dry run prints text only); first scheduled result: next session.
+- Status (TLS-1): done 2026-12-04, PR 200, level usable, first scheduled result pending
+- Proof (TLS-1): dispatched run 47424023373 (GitHub runners, Linux and Windows): all 12 shards ended in 33 to 80 minutes, join green, 69 runs passed, 69 rotated out (listed). Earlier runs 46880051808 (planted fault: red, issue text printed) and 47358643003 found the limits. `cargo test -p marionette-cli --test stability` 17 pass. Decision 0630.
+- Unchecked (TLS-1): about half the runs are rotated out each night (Windows software rendering is slow), so a mode runs every few nights, not nightly; the issue creation by `gh` on a real red night (issue 144 came from run 47072949436 before the fixes); the scheduled start (GitHub skipped 2026-12-04).
 - Tier: Sonnet. Size: S. Wave: 0.
 - Needs: none.
 - Decisions: 0630.
