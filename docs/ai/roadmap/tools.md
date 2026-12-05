@@ -24,9 +24,9 @@ your package only. Decision numbers for this area: 0630 to 0654 (spare: 0651 to 
 
 ## TLS-1 A nightly soak that finishes
 
-- Status (TLS-1): done 2026-12-04, PR 200, level usable, first scheduled result pending
-- Proof (TLS-1): dispatched run 47424023373 (GitHub runners, Linux and Windows): all 12 shards ended in 33 to 80 minutes, join green, 69 runs passed, 69 rotated out (listed). Earlier runs 46880051808 (planted fault: red, issue text printed) and 47358643003 found the limits. `cargo test -p marionette-cli --test stability` 17 pass. Decision 0630.
-- Unchecked (TLS-1): about half the runs are rotated out each night (Windows software rendering is slow), so a mode runs every few nights, not nightly; the issue creation by `gh` on a real red night (issue 144 came from run 47072949436 before the fixes); the scheduled start (GitHub skipped 2026-12-04).
+- Status (TLS-1): done 2026-12-05, PR 202, level usable, first scheduled result pending
+- Proof (TLS-1): dispatched run 47520133996 (GitHub runners, Linux and Windows, render runs 18,000 frames): all 12 shards ended in 50 to 80 minutes, join green, 106 runs passed, 32 of 138 rotated out (Windows only; was 69 with 54,000 frames). Run 46880051808 (planted fault: red, issue text printed) proved the alarm. `cargo test -p marionette-cli --test stability` 17 pass. Decision 0630.
+- Unchecked (TLS-1): Windows rotates out about a quarter of the runs each night (software rendering), so a Windows mode runs every night or two; the issue creation by `gh` on a real red night (issue 144 came from an unfinished run before the fixes); the scheduled start (GitHub skipped it on 2026-12-04 and 2026-12-05).
 - Tier: Sonnet. Size: S. Wave: 0.
 - Needs: none.
 - Decisions: 0630.
