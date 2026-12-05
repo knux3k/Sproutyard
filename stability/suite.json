@@ -186,7 +186,7 @@
       "kind": "render",
       "scene": "examples/showcase.scene.json",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -195,7 +195,7 @@
       "kind": "render",
       "scene": "examples/lighting.scene.json",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -204,7 +204,7 @@
       "kind": "render",
       "scene": "examples/many-lights.scene.json",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -215,7 +215,7 @@
       "views": 2,
       "size": "640x360",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -225,7 +225,7 @@
       "scene": "examples/settings.scene.json",
       "random_input": true,
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -236,7 +236,7 @@
       "views": 2,
       "size": "640x360",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -247,7 +247,7 @@
       "views": 2,
       "size": "640x360",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -256,7 +256,7 @@
       "kind": "render",
       "scene": "examples/materials.scene.json",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -265,7 +265,7 @@
       "kind": "render",
       "scene": "examples/primitives.scene.json",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -274,7 +274,7 @@
       "kind": "render",
       "scene": "examples/surfaces.scene.json",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -283,7 +283,7 @@
       "kind": "render",
       "scene": "examples/particles.scene.json",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -292,7 +292,7 @@
       "kind": "render",
       "scene": "examples/particles-weather.scene.json",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -301,7 +301,7 @@
       "kind": "render",
       "scene": "examples/particles-effects.scene.json",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -311,7 +311,7 @@
       "scene": "examples/playground3d.scene.json",
       "random_input": true,
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -320,7 +320,7 @@
       "kind": "render",
       "scene": "examples/sprites.scene.json",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -330,7 +330,7 @@
       "scene": "examples/playground2d.scene.json",
       "random_input": true,
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -339,7 +339,7 @@
       "kind": "render",
       "scene": "examples/ui.scene.json",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -348,7 +348,7 @@
       "kind": "render",
       "scene": "examples/ui-fonts.scene.json",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -357,7 +357,7 @@
       "kind": "render",
       "scene": "examples/ui-scale.scene.json",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -366,7 +366,7 @@
       "kind": "render",
       "scene": "examples/ui-panels.scene.json",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -385,7 +385,7 @@
       "kind": "render",
       "scene": "examples/animation.scene.json",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -394,7 +394,7 @@
       "kind": "render",
       "scene": "examples/knight.scene.json",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -403,7 +403,7 @@
       "kind": "render",
       "scene": "examples/blend-and-sound.scene.json",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -415,7 +415,7 @@
       "views": 2,
       "size": "256x256",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -428,7 +428,7 @@
       "views": 2,
       "size": "256x256",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -446,7 +446,7 @@
       "kind": "render",
       "scene": "examples/swarm.scene.json",
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -466,7 +466,7 @@
       "scene": "games/lantern-keeper/scenes/main.scene.json",
       "random_input": true,
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -486,7 +486,7 @@
       "scene": "examples/tile-keeper.scene.json",
       "random_input": true,
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -506,7 +506,7 @@
       "scene": "games/cloudstep/scenes/main.scene.json",
       "random_input": true,
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1,
       "memory_growth_mib": 64
     },
@@ -527,7 +527,7 @@
       "scene": "games/ember-run/scenes/main.scene.json",
       "random_input": true,
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
     {
@@ -570,7 +570,7 @@
       "scene": "games/crystal-ward/scenes/main.scene.json",
       "random_input": true,
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1,
       "memory_growth_mib": 64
     },
@@ -591,7 +591,7 @@
       "scene": "games/dust-circuit/scenes/main.scene.json",
       "random_input": true,
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1,
       "memory_growth_mib": 64
     },
@@ -612,7 +612,7 @@
       "scene": "games/signal-yard/scenes/main.scene.json",
       "random_input": true,
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1,
       "memory_growth_mib": 64
     },
@@ -633,7 +633,7 @@
       "scene": "examples/starter-maze/scenes/main.scene.json",
       "random_input": true,
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1,
       "memory_growth_mib": 64
     },
@@ -654,7 +654,7 @@
       "scene": "games/gearbug-garden/scenes/main.scene.json",
       "random_input": true,
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1,
       "memory_growth_mib": 64
     },
@@ -675,7 +675,7 @@
       "scene": "games/comet-hopper/scenes/main.scene.json",
       "random_input": true,
       "fast_ticks": 120,
-      "long_ticks": 54000,
+      "long_ticks": 18000,
       "frame_budget_ms": 11.1,
       "memory_growth_mib": 64
     }
