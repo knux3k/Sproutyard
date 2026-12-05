@@ -84,3 +84,12 @@ With the hard stop in place, 7 of 12 shards were still cancelled at the 75-minut
 limits count from the start of the soak, but the job limit also holds checkout, toolchain and the
 release build (several minutes, longer on Windows). Change: the soak's own limit is 55 minutes
 (hard stop at 60) and the job limit 85, so the build has 25 minutes of room.
+
+## Update 2026-12-05: shorter render runs (owner's choice)
+
+With the limits right, about half of the 138 runs of a night were rotated out, because render
+runs on the shared runners' software GPUs take 12 to 70 minutes each. The owner chose shorter
+graphics runs: `long_ticks` of the 36 render modes goes from 54,000 to 18,000 frames (5 minutes of
+game time instead of 15; the fast length is unchanged). About a third of the render work, so most
+modes should fit each night. The first nights after this show the new rotated-out count in the
+summary; if it is still large, shards can go to 10 per system.

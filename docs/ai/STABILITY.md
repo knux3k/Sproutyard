@@ -50,7 +50,7 @@ render-3d-looks (stereo), render-2d, render-2d-play, render-ui, animation (skinn
 data and scripts, decision 0070), a headless and a rendered mode per proof game
 (lantern-keeper, cloudstep, ember-run), agent-session. Fast length: 120 to 1,000 ticks
 each, a few seconds in a debug build for all of them. Long length: 1 hour of game time per sim
-mode (216,000 ticks; drift 1,000,000), 15 minutes per render mode (54,000 frames), 30 minutes
+mode (216,000 ticks; drift 1,000,000), 5 minutes per render mode (18,000 frames), 30 minutes
 of agent session.
 
 ## Commands
