@@ -708,7 +708,9 @@ error generate.cache
 error generate.not_approved
 error generate.not_cached
 error generate.not_found
+error generate.place
 error generate.postprocess
+error generate.rig_unsupported
 error generate.waits_for_image
 error import.bad_archive
 error import.bad_declaration
@@ -1312,6 +1314,7 @@ op generate_recipe in.prompt?: string | null
 op generate_recipe in.provider?: Choice | null
 op generate_recipe in.replace?: boolean
 op generate_recipe in.size?: array | null
+op generate_recipe in.style?: boolean
 op generate_recipe in.texture?: TextureOptions | null
 op generate_recipe out.plan: Plan
 op generate_recipe out.recipe: string
@@ -1319,11 +1322,13 @@ op generate_recipe: mutating
 op generate_run in.dir?: string
 op generate_run in.names?: array of string
 op generate_run in.offline?: boolean
+op generate_run in.place?: array of PlaceInput
 op generate_run out.blocked: array of Blocked
 op generate_run out.built: array of Built
 op generate_run out.calls: integer
 op generate_run out.cost_usd: number
 op generate_run out.dir: string
+op generate_run out.placed: array of Placed
 op generate_run out.spent_usd: number
 op generate_run: mutating
 op handoff_claim in.areas: array of string

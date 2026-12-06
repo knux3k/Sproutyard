@@ -21,7 +21,16 @@ Generation is the last step of the asset order. Run skill `marionette-find-asset
    alone and cached provider outputs cost nothing, so reruns are safe. `"offline": true`
    refuses anything not cached.
 4. `generate_list` shows each recipe as `built`, `stale` or `missing`.
-5. Use the output path in a `Model` or `Sprite` component like any other asset.
+5. Put it in the scene without measuring: `generate_run` with
+   `"place": [{"recipe": "robot", "scene": "scenes/main.scene.json", "entity": 4}]` writes
+   `Sprite` and `SpriteRegion` (cropped to the visible pixels), or `Model` and a
+   `ModelPlacement` that stands the model on the bottom of the entity's collider box, or
+   `MaterialTextures`, or `Environment`. Never hand-measure a region or an offset.
+
+Also: `"model": {"facing": "+x"}` turns a model whose front is +X to face -Z (forward);
+`"collider": "box"` gives it a collider; `output` `environment` (2:1 sky) and `texture_set`
+(colour, normal, roughness that tile); `style.txt` in the recipe folder is one line every
+prompt gets.
 
 Everything works on the free `mock` provider, so write recipes and wire them into scenes
 first; real outputs later replace the mock files under the same names.
@@ -45,6 +54,7 @@ first; real outputs later replace the mock files under the same names.
 | `generate.not_approved` | the image waits for the owner's approval |
 | `generate.not_cached` | offline run with no cached output |
 | `generate.bad_recipe` | fix the recipe as the diagnostic says |
+| `generate.rig_unsupported` | no provider can rig yet; drop `model.rig` |
 
 ## Checks
 

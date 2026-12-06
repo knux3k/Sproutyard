@@ -255,6 +255,9 @@ pub struct ProviderInfo {
     /// The request and response formats have been checked against the live service. False
     /// means they were written from documentation and tested only against recorded shapes.
     pub verified: bool,
+    /// Can rig a generated model (add a skeleton and skin weights) so it can be animated.
+    /// No provider can yet; a recipe that asks for a rig is refused until one can.
+    pub rigging: bool,
     pub notes: &'static str,
 }
 

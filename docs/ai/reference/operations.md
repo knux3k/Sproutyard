@@ -108,7 +108,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `sfx_make` | yes | Make game sound effects from recipes (coin, jump, land, hit, hurt, explosion, laser, click, hover, power-up, door, footstep, error, win, lose) as WAV files with a licence record; reports length, peak and rms. |
 | `generate_recipe` | yes | Writes a generation recipe (<name>.recipe.json in assets/generated/ by default): an image, a texture or a 3D model to generate, with post-processing options. Generation is the LAST step of the asset lookup order: search the project, the owned library and CC0 sources first. |
 | `generate_plan` | no | Shows what generate_run would do, without calling any provider or writing anything: per recipe the provider and model, cache hit or call, estimated cost, whether a person must approve the reference image, and why a step would be refused (spend cap, key, network, approval). |
-| `generate_run` | yes | Builds recipes into engine-ready assets (PNG images and textures, normalized GLB models) with a provenance record each. Cached provider outputs are reused, so the same request is never paid twice; `offline` refuses any call that is not cached. Paid calls need a spend cap set by the project owner, and a model made from an image needs that image approved by a person. |
+| `generate_run` | yes | Builds recipes into engine-ready assets with provenance and `measured` sizes. `place` writes `SpriteRegion`, a `ModelPlacement` fitted to the collider, `MaterialTextures` or `Environment`: never measure by hand. Cached outputs are reused, so nothing is paid twice; `offline` refuses uncached calls. Paid calls need the owner's spend cap; a model from an image needs that image approved by a person. |
 | `generate_list` | no | Lists generation recipes and the state of their outputs (built, stale, missing), provider, model, approval and pool status (always blocked). |
 | `script_reload` | yes | Re-read every script file of a live session, and every file they import, and swap the running scripts (hot reload). Lists changed files and the scripts that reach them. Components, script state, tick and RNG are kept; on error the old scripts keep running. |
 | `script_check` | no | Check scripts without running: syntax, unknown component, resource or `engine` names, missing `update`. `types: true` adds tsc. Paged. |
@@ -2786,6 +2786,7 @@ Input:
 | `provider` | Choice \| null |  | Pin a provider (and model) for this recipe; default: providers.json. |
 | `replace` | boolean |  | Overwrite an existing recipe of the same name. |
 | `size` | array \| null |  | Image and texture: requested size `[width, height]` (default 1024 x 1024). |
+| `style` | boolean |  | `false`: no `style.txt` line. |
 | `texture` | TextureOptions \| null |  |  |
 
 Output:
@@ -2823,7 +2824,7 @@ Output:
 
 ## `generate_run`
 
-Builds recipes into engine-ready assets (PNG images and textures, normalized GLB models) with a provenance record each. Cached provider outputs are reused, so the same request is never paid twice; `offline` refuses any call that is not cached. Paid calls need a spend cap set by the project owner, and a model made from an image needs that image approved by a person.
+Builds recipes into engine-ready assets with provenance and `measured` sizes. `place` writes `SpriteRegion`, a `ModelPlacement` fitted to the collider, `MaterialTextures` or `Environment`: never measure by hand. Cached outputs are reused, so nothing is paid twice; `offline` refuses uncached calls. Paid calls need the owner's spend cap; a model from an image needs that image approved by a person.
 
 Mutating: yes.
 
@@ -2834,6 +2835,7 @@ Input:
 | `dir` | string |  |  |
 | `names` | array of string |  |  |
 | `offline` | boolean |  | Use cached provider outputs only; refuse any step that would call a provider. |
+| `place` | array of PlaceInput |  | Write built assets into scenes with their measured numbers. |
 
 Output:
 
@@ -2844,6 +2846,7 @@ Output:
 | `calls` | integer | yes | Provider calls made (free or paid). |
 | `cost_usd` | number | yes | Spent by this run. |
 | `dir` | string | yes |  |
+| `placed` | array of Placed | yes | Entities and resources `generate_run`'s `place` wrote, one entry per request. |
 | `spent_usd` | number | yes | Ledger total after the run. |
 
 ## `generate_list`

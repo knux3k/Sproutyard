@@ -24,10 +24,12 @@ the project, the owned library and CC0 sources first. Design: decision 0045. Cod
     "texture": {"resize": [512, 512], "tileable": true}}
    ```
 
-   Fields: `name` (lowercase, digits, `_`, `-`), `output` (`image`, `texture`, `model`),
-   `prompt`, `size` (image and texture), `texture` {`resize`, `tileable`, `remove_background`},
-   `from` (model: an image or texture recipe), `model` {`height_m`, `max_triangles` (simplified to fit, decision 0048), `max_texture_px`},
-   `provider` {`provider`, `model`} to pin one, `notes`. `remove_background` makes a flat
+   Fields: `name` (lowercase, digits, `_`, `-`), `output` (`image`, `texture`, `model`,
+   `environment`, `texture_set`), `prompt`, `size` (images), `texture` {`resize`, `tileable`,
+   `remove_background`}, `from` (model: an image or texture recipe), `model` {`height_m`,
+   `max_triangles` (simplified to fit, decision 0048), `max_texture_px`, `facing`, `collider`,
+   `rig`}, `provider` {`provider`, `model`} to pin one, `notes`, `style` (`false` opts out of
+   the style line). `remove_background` makes a flat
    background transparent after the resize: the key is the mean of the four corner pixels,
    colours near it fade out, and a band along the cut loses the key's tint (ask the model for
    a flat magenta background, which subjects rarely use). Post-processing is not part of the
@@ -45,6 +47,39 @@ the project, the owned library and CC0 sources first. Design: decision 0045. Cod
    approval step lists the model provider in their personal config,
    `"waive_reference_approval": ["tripo"]` (decision 0047); judge the image yourself then.
 5. `generate_list`: state of every recipe (`built`, `stale`, `missing`).
+
+## Placing without measuring (decision 0554)
+
+Each built asset reports `measured`: an image's size and, when it has see-through pixels,
+`opaque_bounds` (its `SpriteRegion`); a model's `size`, `ground_contact` and `facing`. A model
+is normalized with its origin in the middle of its footprint at its lowest point; with
+`model.facing` (`+x`, `-x`, `+z`, `-z`: where the provider's front points) it is also turned
+to face -Z, the engine's forward. `model.collider` (`box`, `hull`, `parts`) adds a collider
+(`hull` and `parts` use `<name>_collider.glb`, reduced to 1,000 triangles).
+
+`generate_run` with `place: [{"recipe", "scene", "entity", "fit", "turn", "height"}]` writes
+the numbers into the scene:
+
+- image or texture: `Sprite` (image, width from the visible box at `height`) and
+  `SpriteRegion`. The quad is centered, so an entity at `height / 2` stands on y = 0;
+- model on an entity with a cuboid, round cuboid, ball, capsule, cylinder or cone `Collider`:
+  `Model` and a `ModelPlacement` that stands the model on the bottom of that box, sized by
+  `fit` (`contain`, `stretch`, `height`); without a collider, the recipe's own collider;
+- texture set: `MaterialTextures`; environment: the scene's `Environment`.
+
+Example: `examples/placed-assets.ops.json` holds no measured number.
+
+## More kinds and the style line (decision 0555)
+
+- `environment`: a 2:1 sky image (default 2048 x 1024) for `Environment`, left and right
+  edges blended to meet.
+- `texture_set`: one image call, made tileable, plus `<name>_normal.png` and
+  `<name>_metallic_roughness.png` worked out from it, for `MaterialTextures`.
+- `style.txt` in the recipe folder: one line (400 bytes at most) added to every prompt
+  (`<prompt>. <style>`); it is part of the cache key, so changing it means new calls.
+- `model.rig`: refused (`generate.rig_unsupported`) until a provider can rig
+  (`provider_list` shows `rigging`). Reduced levels of detail are not a recipe step: the
+  renderer makes them when a model loads (`LevelOfDetail`).
 
 Use the outputs like any asset: a texture or image path in a `Sprite` or material, a model path
 in a `Model` component. Everything works on the free `mock` provider, so recipes can be written
@@ -81,10 +116,12 @@ names later.
 `provider.spend_cap`, `provider.key_missing`, `provider.network_disabled`,
 `provider.keys_file_in_project`, `generate.not_approved`, `generate.approval_needs_person`,
 `generate.approval_write_refused`, `generate.not_cached` (offline), `generate.waits_for_image`,
-`generate.postprocess`, `generate.cache`, `generate.bad_recipe`, `generate.not_found`.
+`generate.postprocess`, `generate.cache`, `generate.bad_recipe`, `generate.not_found`,
+`generate.rig_unsupported`, `generate.place`.
 
 ## Proofs
 
 `crates/marionette-generate/tests/generate.rs`, `crates/marionette-cli/tests/generate_e2e.rs`,
+`crates/marionette-cli/tests/placed_assets.rs` (reference `examples/reference/placed-assets.png`),
 `crates/marionette-providers/tests/network.rs` (`--features net`), unit tests in
 `crates/marionette-generate/src/texture.rs` and `crates/marionette-providers/src/keys.rs`.
