@@ -108,6 +108,33 @@ pub struct Collider {
     pub sensor: bool,
 }
 
+/// The `Collider` value rule (registry check): every size of a shape is a finite number of 0
+/// or more. A negative or not-a-number size has no meaning, and the physics library stops
+/// the process on some of them (a negative cylinder) instead of returning an error.
+pub fn check_collider(value: &mut dyn Reflect) -> Result<(), String> {
+    let Some(c) = value.downcast_ref::<Collider>() else {
+        return Err("a value of another type was given for `Collider`".to_string());
+    };
+    let v = |v: &Vec3| [v.x, v.y, v.z];
+    let (name, sizes): (&str, Vec<f32>) = match &c.shape {
+        ColliderShape::Cuboid { half_extents } => ("half_extents", v(half_extents).to_vec()),
+        ColliderShape::RoundCuboid { half_extents, border } => (
+            "half_extents and border",
+            [v(half_extents).as_slice(), &[*border]].concat(),
+        ),
+        ColliderShape::Ball { radius } => ("radius", vec![*radius]),
+        ColliderShape::Capsule { half_height, radius } | ColliderShape::Cylinder { half_height, radius } => {
+            ("half_height and radius", vec![*half_height, *radius])
+        }
+        ColliderShape::ConvexHull { .. } | ColliderShape::TriMesh { .. } => return Ok(()),
+    };
+    if sizes.iter().all(|s| s.is_finite() && *s >= 0.0) {
+        Ok(())
+    } else {
+        Err(format!("the shape's {name} must be finite numbers of 0 or more"))
+    }
+}
+
 /// Rotation speed in radians per second around each axis (2D uses z). Written by physics.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
 pub struct AngularVelocity {
