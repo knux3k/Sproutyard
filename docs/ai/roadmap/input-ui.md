@@ -296,6 +296,17 @@ changes a slider; focus survives save and restore; a dialog returns focus where 
   scale, which takes `SHP-1 settings menu pending` off UI-2's status line.
 - Decisions: 0530.
 - Touches: the kits folder defined by AI-5.
+- Open question (UI-6), 2026-12-06: the kit is built up to two gaps in `marionette-ui3d`
+  (`ui_tick` runs in `Stage::Logic`, after `Stage::Script`). (1) A widget `Button`'s action is
+  set at the end of tick N and dropped by the next tick's input stage, so no script ever
+  reads it (a script sees `ui.accept`, never `menu.new`); a pad menu cannot drive a script.
+  (2) Logic stops while `TimeControl.paused`, so focus and clicks on widget panels freeze
+  and a pause menu cannot be used. Probed with a session: focus did not move while paused.
+  Choices: A) Opus package: run the panel step in `Stage::Input` after `InputApplied` (fixes
+  both, moves the tick order, pinned hashes of ui examples may change); B) like canvas taps,
+  hold widget clicks in `rt.taps` and set them in the next input stage (fixes 1 only; pause
+  still needs a plain-`UiNode` pause menu without focus). Recommend A. Work so far, not
+  registered: branch `claude/project-thread-geqtoa-ui6-wip`, folder `kits/menus`.
 
 **Build.** Ready prefabs and scripts: title screen, pause menu, settings (video, sound,
 controls with rebinding, language, accessibility), save slots, confirm dialog, credits, and
