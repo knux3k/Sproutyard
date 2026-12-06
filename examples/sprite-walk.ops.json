@@ -1,0 +1,404 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/sprite-walk.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/sprite-walk.scene.json",
+    "resource": "PixelArt",
+    "value": {
+     "on": true
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sprite-walk.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.18,
+       "g": 0.32,
+       "b": 0.22,
+       "a": 1
+      },
+      "projection": {
+       "Orthographic": {
+        "height": 45.0,
+        "near": 0.1,
+        "far": 100.0
+       }
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 10
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sprite-walk.scene.json",
+    "name": "sign",
+    "components": {
+     "Sprite": {
+      "image": "assets/sign.png",
+      "size": {
+       "x": 44,
+       "y": 14
+      },
+      "color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1
+      },
+      "layer": -1
+     },
+     "SpriteSlice": {
+      "left": 4,
+      "right": 4,
+      "top": 4,
+      "bottom": 4,
+      "pixels_per_unit": 1.0
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 12,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sprite-walk.scene.json",
+    "name": "walker",
+    "components": {
+     "Sprite": {
+      "image": "assets/walker.png",
+      "size": {
+       "x": 16,
+       "y": 16
+      },
+      "color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1
+      },
+      "layer": 0
+     },
+     "SpriteAnchor": {
+      "x": 0.5,
+      "y": 0.0
+     },
+     "SpriteSort": {
+      "by_y": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -24,
+       "y": -14,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Script": {
+      "path": "scripts/sprite-walker.ts"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sprite-walk.scene.json",
+    "name": "mirrored",
+    "components": {
+     "Sprite": {
+      "image": "assets/walker.png",
+      "size": {
+       "x": 16,
+       "y": 16
+      },
+      "color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1
+      },
+      "layer": 0
+     },
+     "SpriteAnchor": {
+      "x": 0.5,
+      "y": 0.0
+     },
+     "SpriteSort": {
+      "by_y": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 22,
+       "y": -18,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "SpriteFlip": {
+      "x": true,
+      "y": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sprite-walk.scene.json",
+    "name": "waver",
+    "components": {
+     "Sprite": {
+      "image": "assets/walker.png",
+      "size": {
+       "x": 16,
+       "y": 16
+      },
+      "color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1
+      },
+      "layer": 0
+     },
+     "SpriteAnchor": {
+      "x": 0.5,
+      "y": 0.0
+     },
+     "SpriteSort": {
+      "by_y": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 2,
+       "y": -8,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sprite-walk.scene.json",
+    "name": "idler",
+    "components": {
+     "Sprite": {
+      "image": "assets/walker.png",
+      "size": {
+       "x": 16,
+       "y": 16
+      },
+      "color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1
+      },
+      "layer": 0
+     },
+     "SpriteAnchor": {
+      "x": 0.5,
+      "y": 0.0
+     },
+     "SpriteSort": {
+      "by_y": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 8,
+       "y": -12,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sprite-walk.scene.json",
+    "name": "still",
+    "components": {
+     "Sprite": {
+      "image": "assets/walker.png",
+      "size": {
+       "x": 16,
+       "y": 16
+      },
+      "color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1
+      },
+      "layer": 0
+     },
+     "SpriteFrame": {
+      "atlas": "assets/walker.atlas.json",
+      "name": "wave_1"
+     },
+     "SpriteAnchor": {
+      "x": 0.5,
+      "y": 0.0
+     },
+     "Transform": {
+      "translation": {
+       "x": -6,
+       "y": 4,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "sprite_sheet_import",
+   "input": {
+    "file": "examples/assets/walker.sheet.json",
+    "scene": "examples/sprite-walk.scene.json",
+    "id": 3,
+    "clip": "walk",
+    "looping": true,
+    "start_tick": 0
+   }
+  },
+  {
+   "op": "sprite_sheet_import",
+   "input": {
+    "file": "examples/assets/walker.sheet.json",
+    "scene": "examples/sprite-walk.scene.json",
+    "id": 4,
+    "clip": "walk",
+    "looping": true,
+    "start_tick": 0
+   }
+  },
+  {
+   "op": "sprite_sheet_import",
+   "input": {
+    "file": "examples/assets/walker.sheet.json",
+    "scene": "examples/sprite-walk.scene.json",
+    "id": 5,
+    "clip": "wave",
+    "looping": false,
+    "start_tick": 30
+   }
+  },
+  {
+   "op": "sprite_sheet_import",
+   "input": {
+    "file": "examples/assets/walker.sheet.json",
+    "scene": "examples/sprite-walk.scene.json",
+    "id": 6,
+    "clip": "idle",
+    "looping": true,
+    "start_tick": 0
+   }
+  }
+ ]
+}

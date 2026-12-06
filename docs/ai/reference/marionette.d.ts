@@ -77,6 +77,11 @@ interface Entity {
   playOverlay(name: string, clip: string, options?: { weight?: number; mask?: string[]; additive?: boolean; fade?: number; speed?: number; looping?: boolean }): void;
   /** Fades overlay `name` out. */
   stopOverlay(name: string, options?: { fade?: number }): void;
+  /** Plays clip `clip` of this entity's `SpriteAnim` from now (a clip already playing goes
+   *  on unless `restart`); `speed` and `looping` replace the component's when given. An event
+   *  `sprite_anim_done` follows the end of a clip that does not loop. Throws
+   *  `script.no_component` without `SpriteAnim`, `script.bad_value` for an unknown clip. */
+  playSprite(clip: string, options?: { speed?: number; looping?: boolean; restart?: boolean }): void;
   /** Sets parameter `name` of this entity's `AnimGraph` (a number, or a boolean for a bool
    *  parameter); the graph acts on it in this tick's animation step.
    *  Throws `anim.unknown_param` for a name the graph does not have. */
@@ -1494,6 +1499,11 @@ type PhysicsSettings = {
   mode: "Dim3" | "Dim2";
 };
 
+/** Pixel art (decision 0443): with `on`, sprites and UI images are sampled nearest (no blur), atlas regions use their exact edges, and each sprite is moved by less than a pixel so its corner sits on a whole pixel of the first view. Presentation only. */
+type PixelArt = {
+  on: boolean;
+};
+
 /** Walk on round worlds. Needs a `CharacterController` (its speed, jump speed, mass and actions are used; its `gravity` is used only where no `GravityWell` pulls). */
 type PlanetCharacter = {
   /** How fast up turns toward minus gravity, in radians per second (0 = at once). */
@@ -1915,12 +1925,68 @@ type Sprite = {
   };
 };
 
+/** The point of the sprite that sits at the entity's position, as fractions of its size from the bottom-left corner: `{0.5, 0.5}` is the centre (as without it), `{0.5, 0}` the middle of the bottom edge (feet). Presentation only. */
+type SpriteAnchor = {
+  x: number;
+  y: number;
+};
+
+/** Opt-in component: plays frames of the sprite's image (decision 0442). `clip` names one of `clips`; an empty `clip` (or no clips) plays every frame in order. The frame shown at game tick `now` follows from `(now - start_tick) * speed` ticks into the clip, so a restored world continues exactly and a paused game holds its frame. `looping` false holds the last frame and logs `sprite_anim_done` (detail `{ "clip": ... }`) on the tick the clip ends. Writes [`SpriteRegion`] (added when missing). Scripts switch clips with `entity.playSprite(clip, options)`. */
+type SpriteAnim = {
+  clip: string;
+  clips: Array<{
+    /** At least 1. */
+    count: number;
+    from: number;
+    name: string;
+  }>;
+  frames: Array<{
+    height: number;
+    /** At least 1. */
+    ticks: number;
+    width: number;
+    x: number;
+    y: number;
+  }>;
+  looping: boolean;
+  /** Playback rate: 1 is the frames' own lengths, 2 twice as fast, 0 holds the first frame. */
+  speed: number;
+  /** Game tick the clip started (`engine.tick` in a script). */
+  start_tick: number;
+};
+
+/** Mirrors the sprite's image: `x` left for right, `y` top for bottom. Presentation only. */
+type SpriteFlip = {
+  x: boolean;
+  y: boolean;
+};
+
+/** Uses the region `name` of an atlas regions file (`atlas`, relative to the scene file; written by the `atlas_pack` operation) as the sprite's [`SpriteRegion`]. The sprite's `image` should be the atlas image the file names. Read when the component changes; a file or name that cannot be found logs `sprite_frame_failed` with a code. */
+type SpriteFrame = {
+  atlas: string;
+  name: string;
+};
+
 /** Uses only part of a sprite's image (a texture atlas cell), in pixels from the top-left. */
 type SpriteRegion = {
   height: number;
   width: number;
   x: number;
   y: number;
+};
+
+/** Nine-slice scaling: the borders of the image (or of its region), in image pixels, keep their size while the middle stretches to fill `Sprite::size`. Borders are drawn at `pixels_per_unit` image pixels per world unit (for screen UI, per screen pixel); when the sprite is smaller than its two borders together, both shrink evenly. Presentation only. */
+type SpriteSlice = {
+  bottom: number;
+  left: number;
+  pixels_per_unit: number;
+  right: number;
+  top: number;
+};
+
+/** Sorting for top-down games: with `by_y`, the sprite draws after the plain sprites and the sprite batches of its layer, and among such sprites the one lower on the screen (smaller world Y at its position) draws on top. Presentation only. */
+type SpriteSort = {
+  by_y: boolean;
 };
 
 /** Labels on an entity, e.g. `["enemy", "flying"]`. Kept sorted and without repeats (the engine sorts a list it is given); an empty string is refused. Scripts find tagged entities with `engine.tagged(tag)` and test one with `entity.hasTag(tag)`; operations filter with `observe_query`'s `tag`. Use a component instead when the label carries data. */
@@ -2650,7 +2716,13 @@ interface Components {
   SphereFluid: SphereFluid;
   SpotLight: SpotLight;
   Sprite: Sprite;
+  SpriteAnchor: SpriteAnchor;
+  SpriteAnim: SpriteAnim;
+  SpriteFlip: SpriteFlip;
+  SpriteFrame: SpriteFrame;
   SpriteRegion: SpriteRegion;
+  SpriteSlice: SpriteSlice;
+  SpriteSort: SpriteSort;
   Tags: Tags;
   TileMap: TileMap;
   Tint: Tint;
@@ -2707,6 +2779,7 @@ interface Resources {
   NavSettings: NavSettings;
   NetPlayers: NetPlayers;
   PhysicsSettings: PhysicsSettings;
+  PixelArt: PixelArt;
   PostShader: PostShader;
   PrefabSet: PrefabSet;
   RayTracing: RayTracing;

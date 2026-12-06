@@ -1,0 +1,55 @@
+{
+  "image": "walker.png",
+  "width": 64,
+  "height": 50,
+  "regions": {
+    "idle": {
+      "x": 0,
+      "y": 0,
+      "width": 16,
+      "height": 16
+    },
+    "walk_0": {
+      "x": 17,
+      "y": 0,
+      "width": 16,
+      "height": 16
+    },
+    "walk_1": {
+      "x": 34,
+      "y": 0,
+      "width": 16,
+      "height": 16
+    },
+    "walk_2": {
+      "x": 0,
+      "y": 17,
+      "width": 16,
+      "height": 16
+    },
+    "walk_3": {
+      "x": 17,
+      "y": 17,
+      "width": 16,
+      "height": 16
+    },
+    "wave_0": {
+      "x": 34,
+      "y": 17,
+      "width": 16,
+      "height": 16
+    },
+    "wave_1": {
+      "x": 0,
+      "y": 34,
+      "width": 16,
+      "height": 16
+    },
+    "wave_2": {
+      "x": 17,
+      "y": 34,
+      "width": 16,
+      "height": 16
+    }
+  }
+}

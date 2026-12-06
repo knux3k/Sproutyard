@@ -67,6 +67,7 @@ pub const ALL: &[Skill] = &[
             "controls.md",
             "levels.md",
             "prefabs.md",
+            "sprites.md",
             "fonts.md",
             "settings.md",
             "tilemaps.md",
