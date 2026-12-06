@@ -179,9 +179,11 @@ fn import_list_and_place_a_unity_prefab() {
         .iter()
         .map(|c| c.as_str().unwrap())
         .collect();
-    assert_eq!(copied.len(), 1, "{copied:?}");
+    // The model and its license record, which package credits read (decision 0621).
+    assert_eq!(copied.len(), 2, "{copied:?}");
     assert!(copied[0].starts_with("library/gem-") && copied[0].ends_with("/model.glb"));
-    assert!(project.join(copied[0]).is_file());
+    assert!(copied[1].starts_with("library/gem-") && copied[1].ends_with("/record.json"));
+    assert!(project.join(copied[0]).is_file() && project.join(copied[1]).is_file());
 
     // Placed again further along, the files are already there.
     let (ok, v) = op(

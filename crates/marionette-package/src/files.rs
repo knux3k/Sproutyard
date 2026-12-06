@@ -240,7 +240,7 @@ pub(crate) fn readme(game: &Game, target: &Target, bin: &str) -> String {
         }
         _ => {}
     }
-    s += "\nLicenses: see the licenses folder.\n";
+    s += "\nCredits: see CREDITS.txt. Licenses: see the licenses folder.\n";
     s
 }
 

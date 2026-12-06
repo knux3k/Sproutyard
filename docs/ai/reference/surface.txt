@@ -716,6 +716,7 @@ error package.build
 error package.game
 error package.glibc
 error package.io
+error package.no_license_record
 error package.smoke
 error package.toolchain
 error package.unknown_target
@@ -1651,9 +1652,11 @@ op package_build in.targets?: array of string
 op package_build out.packages: array of Built
 op package_build: mutating
 op package_targets in.game?: string | null
+op package_targets out.credited: integer | null
 op package_targets out.game: Game | null
 op package_targets out.host: string
 op package_targets out.targets: array of TargetRow
+op package_targets out.unlicensed: array of string
 op package_targets: read-only
 op perf_compare in.base: Reports [experimental]
 op perf_compare in.new: Reports [experimental]
