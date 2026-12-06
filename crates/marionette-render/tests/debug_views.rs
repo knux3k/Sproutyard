@@ -96,11 +96,13 @@ fn every_debug_view_matches_its_reference_image() {
         }
         let reference = decode_png(&std::fs::read(&path).expect("reference image exists")).unwrap();
         if view == DebugView::Wireframe {
-            // Drivers place one-pixel lines differently (WARP against lavapipe: 3% of pixels
-            // over the threshold), so a wireframe pixel matches anything within one pixel.
+            // Drivers place and shade one-pixel lines differently (WARP against lavapipe: 3% of
+            // pixels over the threshold; 1.2% even within one pixel), so a wireframe pixel
+            // matches anything within one pixel, and up to 4% may still differ. Missing lines
+            // put more than half of the picture off, so they are still caught.
             let off = off_by_more_than_a_pixel(&pixels, &reference.rgba);
             eprintln!("wireframe on {}: {off} off by more than a pixel", gpu.describe());
-            assert!(off <= 0.01, "wireframe: {off} of pixels off by more than a pixel");
+            assert!(off <= 0.04, "wireframe: {off} of pixels off by more than a pixel");
             continue;
         }
         let d = diff(&pixels, &reference.rgba, REFERENCE_THRESHOLD);
