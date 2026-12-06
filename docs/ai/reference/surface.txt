@@ -1056,15 +1056,11 @@ op assets_reload out.state_hash: string
 op assets_reload out.tick: integer
 op assets_reload: mutating
 op atlas_pack in.images: array of string
-op atlas_pack in.max_size?: integer
 op atlas_pack in.out: string
 op atlas_pack in.padding?: integer
 op atlas_pack out.atlas: string
 op atlas_pack out.count: integer
-op atlas_pack out.height: integer
-op atlas_pack out.names: array of string
 op atlas_pack out.regions_file: string
-op atlas_pack out.width: integer
 op atlas_pack: mutating
 op audio_mix in.input?: string | null
 op audio_mix in.limit?: integer | null
@@ -2414,7 +2410,6 @@ op sprite_sheet_import in.scene?: string | null
 op sprite_sheet_import in.session?: string | null
 op sprite_sheet_import in.start_tick?: integer | null
 op sprite_sheet_import out.anim: any
-op sprite_sheet_import out.clips: array of string
 op sprite_sheet_import out.frames: integer
 op sprite_sheet_import out.image: string | null
 op sprite_sheet_import out.notes: array of string

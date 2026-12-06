@@ -17,16 +17,15 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "atlas_pack",
-            "Pack PNG files into one atlas PNG (`out`) and `<name>.atlas.json` beside it (a \
-             rectangle per file, named by file stem) for `SpriteFrame` or `SpriteRegion`.",
+            "Pack PNG files into an atlas PNG and `<name>.atlas.json` (regions named by file \
+             stem) for `SpriteFrame`.",
             true,
             atlas_pack,
         ),
         op(
             "sprite_sheet_import",
-            "Read a sprite-sheet JSON export (`frames` with rectangles and ms durations, \
-             `meta.frameTags` as clips) into a `SpriteAnim`, set on `id` in `scene` or `session`, \
-             or returned when small.",
+            "Read a sprite-sheet JSON export (frames, ms durations, `meta.frameTags`) into a \
+             `SpriteAnim` on `id`, or return it.",
             true,
             sprite_sheet_import,
         ),
@@ -39,8 +38,8 @@ fn bad(message: impl Into<String>, fix: impl Into<String>) -> Errors {
 
 /// Most files one atlas takes.
 const MAX_IMAGES: usize = 4096;
-/// Names listed in an answer at most.
-const LISTED: usize = 24;
+/// Largest atlas side in pixels.
+const MAX_SIDE: u32 = 4096;
 
 #[derive(Deserialize, JsonSchema)]
 pub struct PackInput {
@@ -48,34 +47,21 @@ pub struct PackInput {
     pub images: Vec<String>,
     /// Atlas PNG to write, e.g. `art/hero.png`.
     pub out: String,
-    /// Transparent pixels between regions (default 1).
+    /// Pixels between regions (default 1).
     #[serde(default = "one")]
     pub padding: u32,
-    /// Largest atlas side in pixels (default 4096).
-    #[serde(default = "max_side")]
-    pub max_size: u32,
 }
 
 fn one() -> u32 {
     1
 }
 
-fn max_side() -> u32 {
-    4096
-}
-
 #[derive(Serialize, JsonSchema, Debug)]
 pub struct PackOutput {
-    /// The atlas PNG written.
     pub atlas: String,
-    /// The regions file written.
     pub regions_file: String,
-    pub width: u32,
-    pub height: u32,
     /// Regions packed.
     pub count: usize,
-    /// The first region names, sorted.
-    pub names: Vec<String>,
 }
 
 /// Places rectangles of `sizes` (width, height) on shelves in an atlas `side` pixels wide,
@@ -158,22 +144,22 @@ fn atlas_pack(agent: &mut Agent, input: PackInput) -> Result<PackOutput, Errors>
         .sum();
     // The smallest power-of-two square that might hold them, doubled until it does.
     let mut side = 16u32;
-    while u64::from(side) * u64::from(side) < area && side < input.max_size {
+    while u64::from(side) * u64::from(side) < area && side < MAX_SIDE {
         side *= 2;
     }
     let (at, used) = loop {
-        if let Some(found) = shelf_pack(&sizes, side.min(input.max_size), input.padding) {
+        if let Some(found) = shelf_pack(&sizes, side.min(MAX_SIDE), input.padding) {
             break found;
         }
-        if side >= input.max_size {
+        if side >= MAX_SIDE {
             return Err(bad(
-                format!("the images do not fit in {0} x {0} pixels", input.max_size),
-                "raise `max_size`, lower `padding` or pack fewer images per atlas",
+                format!("the images do not fit in {0} x {0} pixels", MAX_SIDE),
+                "lower `padding` or pack fewer images per atlas",
             ));
         }
         side *= 2;
     };
-    let width = side.min(input.max_size);
+    let width = side.min(MAX_SIDE);
     let height = used.max(1);
     let mut rgba = vec![0u8; (width as usize) * (height as usize) * 4];
     let mut regions = BTreeMap::new();
@@ -208,10 +194,7 @@ fn atlas_pack(agent: &mut Agent, input: PackInput) -> Result<PackOutput, Errors>
     Ok(PackOutput {
         atlas: input.out,
         regions_file,
-        width,
-        height,
         count: file.regions.len(),
-        names: file.regions.keys().take(LISTED).cloned().collect(),
     })
 }
 
@@ -221,17 +204,15 @@ pub struct SheetInput {
     pub file: String,
     /// Seconds per tick (default 1/60).
     pub dt: Option<f32>,
-    /// Entity to set the `SpriteAnim` on (with `scene` or `session`).
+    /// Entity to set it on.
     pub id: Option<u64>,
-    /// Scene file to edit.
     pub scene: Option<String>,
-    /// Live session to edit instead.
     pub session: Option<String>,
-    /// Clip to start with (default the first tag, or every frame without tags).
+    /// Clip to start with (default the first tag).
     pub clip: Option<String>,
-    /// Whether the clip loops (default true).
+    /// Default true.
     pub looping: Option<bool>,
-    /// Game tick the clip starts at (default 0).
+    /// Default 0.
     pub start_tick: Option<u64>,
 }
 
@@ -240,13 +221,10 @@ pub struct SheetOutput {
     /// The sheet's `meta.image`.
     pub image: Option<String>,
     pub frames: usize,
-    /// Clip names (the first few).
-    pub clips: Vec<String>,
-    /// True when the component was set on `id`.
     pub set: bool,
     /// The value, when not set and small.
     pub anim: Option<Value>,
-    /// What was read differently from the file.
+    /// What was read differently.
     pub notes: Vec<String>,
 }
 
@@ -451,7 +429,6 @@ fn sprite_sheet_import(agent: &mut Agent, input: SheetInput) -> Result<SheetOutp
     anim.start_tick = input.start_tick.unwrap_or(0);
     let value = anim_value(&anim);
     let frames = anim.frames.len();
-    let clips = anim.clips.iter().take(LISTED).map(|c| c.name.clone()).collect();
     let set = match input.id {
         Some(id) => {
             let mut call = json!({ "id": id, "component": "SpriteAnim", "value": value });
@@ -471,7 +448,6 @@ fn sprite_sheet_import(agent: &mut Agent, input: SheetInput) -> Result<SheetOutp
     Ok(SheetOutput {
         image,
         frames,
-        clips,
         set,
         anim,
         notes,
