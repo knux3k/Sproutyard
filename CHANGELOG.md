@@ -5,7 +5,7 @@ Notable changes to Marionette, newest first. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0, a minor version (0.x) may break scenes,
 operations or the Rust API; such changes are listed under **Changed** with what to do.
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-06
 
 First public release. Feature levels (slice, usable, proven) are in `docs/ai/STATUS.md`.
 
@@ -53,6 +53,11 @@ First public release. Feature levels (slice, usable, proven) are in `docs/ai/STA
 - `marionette package`: a zip per target (Windows x64, Linux x64, Steam Deck, Steam Frame), with
   licenses and a smoke run.
 - Prebuilt `marionette` binaries for Windows x64 and Linux x64 (glibc 2.31 or newer).
+
+### Security
+
+- Dependencies checked with `cargo audit` before the release: no open vulnerability (wasmtime
+  48.0.11). Keys are kept out of the repository by a secret scan in CI.
 
 ### Known limits
 
