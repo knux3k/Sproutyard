@@ -36,13 +36,15 @@ Helper files and imports: `shared-code.md`. Easing a field, curves: `tweens.md`.
 - State lives in `self.state` or components, never in module-level variables (not saved).
 - `self.get(...)` returns a copy: change it, then `self.set(...)`, or change a few fields
   with `self.patch("Transform", { translation: { y: 2 } })`.
-- Resources: `engine.resource(n)` reads, `engine.setResource(n, v)` writes (change scene
-  with `SceneChange`, quit with `WindowControl`). Another entity's `state` is read-only.
-- Time is `engine.dt` and `engine.tick`. No wall clock.
+- Resources: `engine.resource(n)` reads, `engine.setResource(n, v)` writes (quit with
+  `WindowControl`). Another entity's `state` is read-only.
+- Scenes: `SceneChange` replaces the scene; `engine.game.set(key, v)` / `get(key)` outlive
+  it. `engine.addScene(path, tag)` / `engine.removeScene(tag)`: a shared HUD.
+- Time: `engine.dt`, `engine.tick`. No wall clock.
 - Pause: set `paused` in the scene's `TimeControl` (keep the other fields); from the next
   tick only `WhilePaused` entities' scripts run. `scale: 0.5` is half speed.
-- Random numbers come from `engine.rand()`. `Math.random` does not exist.
-- Input is actions: `engine.action(name)`, `engine.pressed(name)`, `engine.justPressed(name)`.
+- Random numbers: `engine.rand()` (no `Math.random`).
+- Input: `engine.action(name)`, `engine.pressed(name)`, `engine.justPressed(name)`.
 - Pointer (recorded, 0 to 1 from the top-left): `engine.pointer` (`x`, `y`, `inside`, `hover`).
   Click the world: `const r = engine.screenRay(p.x, p.y)` then `engine.raycast(r.origin,
   r.direction)`; `engine.worldToScreen(pos)` places a marker. Never pixels.
@@ -67,10 +69,10 @@ Helper files and imports: `shared-code.md`. Easing a field, curves: `tweens.md`.
 2. Load errors come back as `script.*` diagnostics with line and column. Runtime throws are
    events of kind script error: read them with `observe_events`, logs with `observe_logs`.
 3. Before `scene_run`, `script_check` finds misspelled component or resource names, unknown
-   `engine` members, a missing `update` and syntax errors without running (`project_validate`
-   runs it too). `types: true` adds `tsc` errors when `tsc` is installed.
+   `engine` members, a missing `update` and syntax errors without running. `types: true`
+   adds `tsc` errors when `tsc` is installed.
 
 ## Checks
 
-Run the scene twice with the same seed (`scene_run`): the hashes match. Add a scenario for
-the behaviour (skill `marionette-test-game`).
+Run the scene twice with the same seed (`scene_run`): the hashes match. Add a scenario
+(skill `marionette-test-game`).

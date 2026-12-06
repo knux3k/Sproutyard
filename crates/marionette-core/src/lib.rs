@@ -11,6 +11,7 @@ pub mod actions;
 pub mod active;
 pub mod builtin;
 pub mod compat;
+pub mod compose;
 pub mod copy;
 pub mod error;
 pub mod hierarchy;

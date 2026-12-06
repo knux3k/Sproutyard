@@ -1,0 +1,16 @@
+{
+  "format": "marionette.input-map",
+  "version": 1,
+  "actions": {
+    "collect": {
+      "bindings": [
+        {
+          "input": "key:Space"
+        },
+        {
+          "input": "pad:South"
+        }
+      ]
+    }
+  }
+}

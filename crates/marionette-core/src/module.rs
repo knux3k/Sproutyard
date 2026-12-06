@@ -71,6 +71,11 @@ pub trait Module: Send + Sync + 'static {
     fn edited(&self, _world: &mut World, _ids: &[u64]) -> Result<()> {
         Ok(())
     }
+    /// A [`SceneChange`] replaced `old` with `new`, whose `init` has run (decision 0348).
+    /// Move into `new` the runtime state that belongs to the play session rather than to the
+    /// scene, such as queued input, held keys or an input recording, so a replay or scripted
+    /// input goes on across the change. Scene state stays behind: it is the new file's.
+    fn carry_over(&self, _old: &mut World, _new: &mut World) {}
 }
 
 /// The set of modules a simulation runs with.

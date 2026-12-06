@@ -312,6 +312,19 @@ declare const engine: {
    *  lighting). Later reads in the same tick see it. Throws `script.unknown_resource` or
    *  `script.bad_value`. */
   setResource<K extends keyof Resources>(name: K, value: Resources[K]): void;
+  /** Values kept across scene changes (resource `GameState`, one JSON object; Unity
+   *  `DontDestroyOnLoad` holders, Unreal `UGameInstance`). `get` gives the value under `key`
+   *  or `undefined`; `set` writes a JSON value, and `null` or `undefined` deletes the key.
+   *  Saved and hashed; the old scene's value replaces the new file's at a `SceneChange`. */
+  readonly game: { get(key: string): any; set(key: string, value: any): void };
+  /** Adds the entities of another scene file after this tick (Unity
+   *  `LoadScene(name, Additive)`): new ids, references moved, each marked `FromScene` with
+   *  `tag` (default: the path). The file's resources are ignored. Relative paths start at the
+   *  running scene's folder. Emits `scene_added` or `scene_add_failed`. */
+  addScene(path: string, tag?: string): void;
+  /** Removes, after this tick, every entity an added scene with this tag brought, and their
+   *  children (Unity `UnloadSceneAsync`). Runs before this tick's adds. Emits `scene_removed`. */
+  removeScene(tag: string): void;
   /** Plays a sound once (Unity `PlayClipAtPoint`): a file, `builtin:` name or `bank:` name.
    *  `at` places it in the world; `follow` makes it follow an entity (use one or none: with
    *  neither it is heard at the listener, unspatialized). An entity's `SoundSpatial`,

@@ -23,6 +23,10 @@ export function update(self: Entity): void {
   engine.log(eased, curved);
   const mix = engine.resource("AudioMix");
   engine.setResource("AudioMix", mix as NonNullable<typeof mix>);
+  const score: number = (engine.game.get("score") ?? 0) + 1;
+  engine.game.set("score", score);
+  engine.addScene("hud.scene.json", "hud");
+  engine.removeScene("hud");
   engine.playSound("builtin:click", { at: { x: 0, y: 1, z: 0 }, volume: 0.5, pitch: 1 });
   engine.playSound("builtin:click", { follow: self, bus: "sfx" });
   engine.stopSound(self, 0.1);

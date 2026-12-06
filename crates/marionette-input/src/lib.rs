@@ -485,6 +485,27 @@ impl Module for InputModule {
         Ok(())
     }
 
+    /// Queued events, held devices and the recording are the play session's input, not the
+    /// scene's: they move into the next scene (decision 0348), so scripted input, a replay or
+    /// a held key goes on across a scene change. Action values move too when the new scene
+    /// has an action map, so a key held through the change is not pressed again.
+    fn carry_over(&self, old: &mut World, new: &mut World) {
+        if let Some(q) = old.remove_resource::<InputQueue>() {
+            new.insert_resource(q);
+        }
+        if let Some(d) = old.remove_resource::<DeviceState>() {
+            new.insert_resource(d);
+        }
+        if let Some(r) = old.remove_resource::<InputRecording>() {
+            new.insert_resource(r);
+        }
+        if new.contains_resource::<ActionState>()
+            && let Some(a) = old.remove_resource::<ActionState>()
+        {
+            new.insert_resource(a);
+        }
+    }
+
     fn save(&self, world: &World) -> Option<Vec<u8>> {
         let saved = Saved {
             queue: world.get_resource::<InputQueue>().cloned().unwrap_or_default(),

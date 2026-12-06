@@ -319,22 +319,34 @@ impl<'a> LiveWorld<'a> {
     /// places, then each module for the entities `ids` (`created` when they are new).
     fn settle(&mut self, ids: &[u64], created: bool) -> crate::Result<()> {
         let Sim { world, modules, .. } = &mut *self.sim;
-        let kept = world.get_resource::<OffChanges>().map_or(0, |c| c.switched.len());
-        active::refresh(world);
-        // A new entity is not a switch: it starts off, as after a reload.
-        if created && let Some(mut c) = world.get_resource_mut::<OffChanges>() {
-            let mut at = 0;
-            c.switched.retain(|(id, _)| {
-                at += 1;
-                at <= kept || !ids.contains(id)
-            });
-        }
-        hierarchy::place_loaded(world)?;
-        for m in modules.iter() {
-            m.edited(world, ids)?;
-        }
-        Ok(())
+        settle_world(world, modules, ids, created)
     }
+}
+
+/// Derived state after entities were created, changed or deleted between ticks, as a reload
+/// would build it: `Off` markers, children's places, then each module for the entities `ids`
+/// (`created` when they are new). Shared by live edits and added scenes (decision 0349).
+pub(crate) fn settle_world(
+    world: &mut World,
+    modules: &crate::Modules,
+    ids: &[u64],
+    created: bool,
+) -> crate::Result<()> {
+    let kept = world.get_resource::<OffChanges>().map_or(0, |c| c.switched.len());
+    active::refresh(world);
+    // A new entity is not a switch: it starts off, as after a reload.
+    if created && let Some(mut c) = world.get_resource_mut::<OffChanges>() {
+        let mut at = 0;
+        c.switched.retain(|(id, _)| {
+            at += 1;
+            at <= kept || !ids.contains(id)
+        });
+    }
+    hierarchy::place_loaded(world)?;
+    for m in modules.iter() {
+        m.edited(world, ids)?;
+    }
+    Ok(())
 }
 
 /// Sets or takes away an entity's name.

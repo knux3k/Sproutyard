@@ -200,7 +200,9 @@ entities with no link back. Scripts have `engine.spawn(components)` and `engine.
 
 ## CORE-5 Scene composition: carried state and added scenes
 
-- Status (CORE-5): open
+- Status (CORE-5): done 2026-12-06, PR 234, level usable
+- Proof (CORE-5): core `tests/scene_change.rs`; `marionette-physics --test scene_add` (bodies at once, flat over 25 rounds); `marionette-render --test scene_add` (window pacer draws adds, drops removals); cli `scene_compose` (levels scenario twice, save mid level 2, script add and remove); stability `levels` and `scene-add-cycle` fast in release (memory +0.18 MiB); drift hash unchanged; Linux cloud container, no GPU.
+- Unchecked (CORE-5): a real window and GPU; Windows; long stability lengths; headset and lockstep runs (same `Sim::step`); `tsc` on the new typings.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-4 (id remap helper), SCR-1. Unlocks: AST-8, UI-6.
 - Decisions: 0348, 0349.

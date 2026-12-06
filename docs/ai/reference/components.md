@@ -344,6 +344,16 @@ Rust type: `marionette_core::builtin::Follow`.
 | `gain` | number | yes |  |
 | `target` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
 
+### `FromScene`
+
+Marks an entity that an added scene brought: the tag of its [`SceneAdd`] request. Saved and hashed, so a removal after a load finds the same entities.
+
+Rust type: `marionette_core::compose::FromScene`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `tag` | string | yes |  |
+
 ### `Grabbable`
 
 Can be picked up by an [`XrHand`]. With a dynamic `RigidBody` the object is moved by velocity while held, so it still collides (it cannot pass through walls); without one its `Transform` follows the hand exactly.
@@ -1615,6 +1625,16 @@ Rust type: `marionette_core::spatial::FrameInterpolation`.
 | `on` | boolean | yes |  |
 | `snap_distance` | number | yes |  |
 
+### `GameState`
+
+Values a game keeps across scene changes (decision 0348): `data` is the text of one JSON object, e.g. `{"level":2,"score":120}`. Kept in one canonical form (keys sorted, no spaces) by its value rule, so equal values hash the same. Scripts use `engine.game.get(key)` and `engine.game.set(key, value)`; Rust code [`GameState::get`] and [`GameState::set`]. A scene change keeps the running world's value; a new file's own value is used only when the world had none.
+
+Rust type: `marionette_core::compose::GameState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `data` | string | yes |  |
+
 ### `InputConfig`
 
 Turns input on for a scene: the action map file, relative to the scene file.
@@ -1743,6 +1763,16 @@ Rust type: `marionette_save::SaveFormat`.
 | `migrations` | string | yes | Data migrations file (JSON, relative to the scene folder); empty for none. |
 | `version` | integer | yes | Save version, starting at 1. Raise it when saved data changes shape and add a migration step from the old version. |
 
+### `SceneAdd`
+
+A game's request to add scenes to the running one (decision 0349), honoured in order right after the tick that leaves it, then emptied. Resources in an added file are ignored (one `scene_add_resources_ignored` event names them). Scripts: `engine.addScene(path, tag)`.
+
+Rust type: `marionette_core::compose::SceneAdd`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `list` | array of object {path, tag} | yes |  |
+
 ### `SceneChange`
 
 A game's request to replace the running scene with another scene file (decision 0176): a title screen's Continue, Load or New game. The simulation honours it after the tick that set it, in headless and windowed runs alike, keeping the tick count, RNG and event log. A relative path resolves against the current [`SceneDir`]. Not saved with the scene beyond the tick it is set in, since the change empties it.
@@ -1752,6 +1782,16 @@ Rust type: `marionette_core::module::SceneChange`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `path` | string | yes |  |
+
+### `SceneRemove`
+
+A game's request to delete every entity an added scene brought (by [`FromScene`] tag), with their children, right after the tick that leaves it; then emptied. Scripts: `engine.removeScene(tag)`.
+
+Rust type: `marionette_core::compose::SceneRemove`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `tags` | array of string | yes |  |
 
 ### `ScreenUiCutoff`
 

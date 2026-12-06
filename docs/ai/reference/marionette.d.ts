@@ -225,6 +225,19 @@ declare const engine: {
    *  lighting). Later reads in the same tick see it. Throws `script.unknown_resource` or
    *  `script.bad_value`. */
   setResource<K extends keyof Resources>(name: K, value: Resources[K]): void;
+  /** Values kept across scene changes (resource `GameState`, one JSON object; Unity
+   *  `DontDestroyOnLoad` holders, Unreal `UGameInstance`). `get` gives the value under `key`
+   *  or `undefined`; `set` writes a JSON value, and `null` or `undefined` deletes the key.
+   *  Saved and hashed; the old scene's value replaces the new file's at a `SceneChange`. */
+  readonly game: { get(key: string): any; set(key: string, value: any): void };
+  /** Adds the entities of another scene file after this tick (Unity
+   *  `LoadScene(name, Additive)`): new ids, references moved, each marked `FromScene` with
+   *  `tag` (default: the path). The file's resources are ignored. Relative paths start at the
+   *  running scene's folder. Emits `scene_added` or `scene_add_failed`. */
+  addScene(path: string, tag?: string): void;
+  /** Removes, after this tick, every entity an added scene with this tag brought, and their
+   *  children (Unity `UnloadSceneAsync`). Runs before this tick's adds. Emits `scene_removed`. */
+  removeScene(tag: string): void;
   /** Plays a sound once (Unity `PlayClipAtPoint`): a file, `builtin:` name or `bank:` name.
    *  `at` places it in the world; `follow` makes it follow an entity (use one or none: with
    *  neither it is heard at the listener, unspatialized). An entity's `SoundSpatial`,
@@ -920,6 +933,16 @@ type Foveation = {
 type FrameInterpolation = {
   on: boolean;
   snap_distance: number;
+};
+
+/** Marks an entity that an added scene brought: the tag of its [`SceneAdd`] request. Saved and hashed, so a removal after a load finds the same entities. */
+type FromScene = {
+  tag: string;
+};
+
+/** Values a game keeps across scene changes (decision 0348): `data` is the text of one JSON object, e.g. `{"level":2,"score":120}`. Kept in one canonical form (keys sorted, no spaces) by its value rule, so equal values hash the same. Scripts use `engine.game.get(key)` and `engine.game.set(key, value)`; Rust code [`GameState::get`] and [`GameState::set`]. A scene change keeps the running world's value; a new file's own value is used only when the world had none. */
+type GameState = {
+  data: string;
 };
 
 /** Can be picked up by an [`XrHand`]. With a dynamic `RigidBody` the object is moved by velocity while held, so it still collides (it cannot pass through walls); without one its `Transform` follows the hand exactly. */
@@ -1622,9 +1645,22 @@ type SaveFormat = {
   version: number;
 };
 
+/** A game's request to add scenes to the running one (decision 0349), honoured in order right after the tick that leaves it, then emptied. Resources in an added file are ignored (one `scene_add_resources_ignored` event names them). Scripts: `engine.addScene(path, tag)`. */
+type SceneAdd = {
+  list: Array<{
+    path: string;
+    tag: string;
+  }>;
+};
+
 /** A game's request to replace the running scene with another scene file (decision 0176): a title screen's Continue, Load or New game. The simulation honours it after the tick that set it, in headless and windowed runs alike, keeping the tick count, RNG and event log. A relative path resolves against the current [`SceneDir`]. Not saved with the scene beyond the tick it is set in, since the change empties it. */
 type SceneChange = {
   path: string;
+};
+
+/** A game's request to delete every entity an added scene brought (by [`FromScene`] tag), with their children, right after the tick that leaves it; then emptied. Scripts: `engine.removeScene(tag)`. */
+type SceneRemove = {
+  tags: Array<string>;
 };
 
 /** Hides screen UI under a layer (decision 0287): with `on`, screen nodes whose `layer` is below `min_layer` are neither drawn nor clicked. A photo mode hides the game's interface while its own overlay (a higher layer) stays; nodes on world canvases are not affected. */
@@ -2553,6 +2589,7 @@ interface Components {
   ExternalForce: ExternalForce;
   ExternalImpulse: ExternalImpulse;
   Follow: Follow;
+  FromScene: FromScene;
   Grabbable: Grabbable;
   GravityWell: GravityWell;
   GravityZone: GravityZone;
@@ -2664,6 +2701,7 @@ interface Resources {
   FogHeight: FogHeight;
   Foveation: Foveation;
   FrameInterpolation: FrameInterpolation;
+  GameState: GameState;
   InputConfig: InputConfig;
   LevelOfDetail: LevelOfDetail;
   NavSettings: NavSettings;
@@ -2675,7 +2713,9 @@ interface Resources {
   RebindRequest: RebindRequest;
   RenderScale: RenderScale;
   SaveFormat: SaveFormat;
+  SceneAdd: SceneAdd;
   SceneChange: SceneChange;
+  SceneRemove: SceneRemove;
   ScreenUiCutoff: ScreenUiCutoff;
   ScreenUiScale: ScreenUiScale;
   SettingsRequest: SettingsRequest;

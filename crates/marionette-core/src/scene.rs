@@ -531,6 +531,14 @@ pub fn instantiate(scene: ValidScene<'_>, world: &mut World) -> Result<()> {
     Ok(())
 }
 
+impl<'r> ValidScene<'r> {
+    /// The checked entities as `(id, name, components)`, resources dropped: for copying a
+    /// scene into a running world under new ids (decision 0349).
+    pub(crate) fn into_entities(self) -> Vec<(u64, Option<String>, Vec<Typed<'r>>)> {
+        self.entities
+    }
+}
+
 /// Parses, validates and spawns scene text into `world`. `file` is used in errors.
 pub fn load(text: &str, file: Option<&str>, registry: &Registry, world: &mut World) -> Result<()> {
     let result = parse(text).and_then(|scene| validate(&scene, registry, Some(text)));
