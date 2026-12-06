@@ -28,6 +28,9 @@ so the owner is asked rarely and for a short, exact thing.
 - Owner does: nothing beyond allowing machine time.
 - Narrows: every line in [UNVERIFIED.md](../UNVERIFIED.md) that says "software GPU only".
   Repeat once per wave. Mostly REN and FRM packages wait for it.
+- 2026-12-06: run on one desktop GPU, results in
+  [proofs/hardware-gpu.md](../proofs/hardware-gpu.md). Everything passed but REN-12's
+  `surfaces` reference (1.6% of pixels over the threshold at texture edges).
 
 ### OWN-2 Listening
 - What: `marionette audio-check`, then a two-minute scene per feature: left and right,

@@ -32,12 +32,12 @@ numbers for this area: 0380 to 0409 (spare: 0408, 0409).
 
 ## REN-0 One file per pass
 
-- Status (REN-0): done 2026-12-02, PR 153, level usable, OWN-1 pending
+- Status (REN-0): done 2026-12-02, PR 153, level usable
 - Proof (REN-0): every render crate GPU test and reference image passes on lavapipe (cloud,
   4 cores); perf_suite quick on main and branch: `outputs_identical: true`, the 7 render image
   hashes equal, record time within noise; largest render file 754 lines (was 4,347); unit
   test `a_pass_is_one_file_and_one_line_in_the_list` (test-only pass); drift hash unchanged.
-- Unchecked (REN-0): frame times on a hardware GPU and in a headset (software GPU only).
+- Unchecked (REN-0): frame times in a headset (one desktop GPU since OWN-1, proofs/hardware-gpu.md).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: rendering packages in parallel, FRM-7.
 - Decisions: 0405.
@@ -61,14 +61,14 @@ of the list (shown by a small test pass behind a test-only flag).
 
 ## REN-1 Many lights
 
-- Status (REN-1): done 2026-12-03, PR 174, level usable, OWN-1 pending
+- Status (REN-1): done 2026-12-03, PR 174, level usable
 - Proof (REN-1): `examples/many-lights.scene.json` (256 colored lamps, 5 shadow lamps over the
   map budget) has reference `many-lights.png`; tests `many_lights` (each lamp lit in its color,
   clustered = uniform path pixel for pixel, half render scale, both eyes in one pass); every
   older reference image byte-identical to main; drift hash unchanged. Software GPU (cloud,
   4 cores), 1920x1080, `bench` p50: 16 lamps 51.0 ms vs 49.9 ms on main (noise), 64 lamps
   45 ms, 256 lamps 55 ms; light binning 0.03 to 0.08 ms record time.
-- Unchecked (REN-1): hardware GPU and headset frame times; game shaders' `local_light_diffuse`
+- Unchecked (REN-1): headset frame times (desktop GPU: OWN-1); game shaders' `local_light_diffuse`
   with more than 16 lamps (shares the tested code, no own test).
 - Tier: Opus. Size: L. Wave: 1.
 - Needs: none. Unlocks: REN-7, night and indoor scenes.
@@ -125,9 +125,9 @@ steps on a test pattern fall by a stated factor; costs recorded; RENDER-COST.md 
 
 ## REN-3 Model material completeness
 
-- Status (REN-3): done 2026-12-06, PR 207, level usable, OWN-1 pending
+- Status (REN-3): done 2026-12-06, PR 207, level usable
 - Proof (REN-3): `cargo test -p marionette-render --test model_materials` (decision 0385): a lit pixel each for occlusion (full, half, direct light untouched), transform (offset, scale, quarter turn), unlit, `COLOR_0`, `TEXCOORD_1`, and loader notes; every marionette-render test with MARIONETTE_REQUIRE_GPU=1 green, sample models and references unchanged; cloud container, Mesa software Vulkan.
-- Unchecked (REN-3): hardware GPUs and cost at 1920 by 1080 (features off set no bit; on, one uniform branch per draw as 0401); textures on two UV sets in one material (the other set's texture is left out with a note); transforms on normal or occlusion textures alone.
+- Unchecked (REN-3): GPUs other than one desktop GPU (OWN-1 timed 1920 by 1080; features off set no bit; on, one uniform branch per draw as 0401); textures on two UV sets in one material (the other set's texture is left out with a note); transforms on normal or occlusion textures alone.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0385.
@@ -162,13 +162,13 @@ at three quality levels; no halos on a pinned test pattern.
 
 ## REN-5 Post effects
 
-- Status (REN-5): done 2026-12-06, PR 209, level usable, OWN-1 pending
+- Status (REN-5): done 2026-12-06, PR 209, level usable
 - Proof (REN-5): `tests/post_effects.rs` (a reference per effect, neutral = same pixels,
   near-neutral within 1 level, auto exposure speed, grain by game time, diagnostics, stereo,
   render scale) and `post-effects` in `render.rs`; old references byte-identical to main;
   stability `render-3d-post-effects`; drift hash unchanged. 1080p p50, lavapipe, 4 cores:
   looks 173 ms, all effects +70 (sharpen +20, grading +12, post shader +12, vignette ~0).
-- Unchecked (REN-5): hardware GPU and headset cost; long soak; a real window.
+- Unchecked (REN-5): a worn headset (desktop GPU cost and long soak: OWN-1); a real window.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: A11Y-2 (filters), SHP-1 (brightness setting).
 - Decisions: 0388, 0389.
@@ -221,14 +221,14 @@ marked to refuse them; cost recorded for 64 and 512.
 
 ## REN-8 Sky, atmosphere and time of day
 
-- Status (REN-8): done 2026-12-06, PR 232, level usable, OWN-1 pending
+- Status (REN-8): done 2026-12-06, PR 232, level usable
 - Proof (REN-8): `tests/sky.rs` (sky-dawn/noon/dusk/night and sky-shader references, at most
   3 re-filter steps a frame through a 24 s day, stereo equals mono, broken shader is a
   diagnostic); core `sky::tests` pins the light direction at 9:00, 30 N; old references and
   drift hash unchanged; stability `render-3d-sky-day` (7200 frames) and
   `render-3d-sky-shader`. 1080p p50, lavapipe, release: 76 ms without `Sky`, 101 ms with,
   sun moving or not (re-filter +0.07 ms CPU).
-- Unchecked (REN-8): hardware GPU cost (software numbers only); `RenderScale` with a sky.
+- Unchecked (REN-8): a few slow frames with `sky-day` on a desktop GPU (p99 3.6 ms, p50 0.56; OWN-1); `RenderScale` with a sky.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0393, 0394.
@@ -268,12 +268,12 @@ the copies recorded and zero when nothing uses them.
 
 ## REN-10 Fog with height
 
-- Status (REN-10): done 2026-12-06, PR 216, level usable, OWN-1 pending
+- Status (REN-10): done 2026-12-06, PR 216, level usable
 - Proof (REN-10): `tests/fog_height.rs` (needs `Fog`, thins above base, sun tint also under
   bloom, particles only with `FogHeight`) and `fog-valley` in `render.rs`; old references
   unchanged; stability `render-3d-fog-valley`. 1080p p50, lavapipe: valley 125-129 ms
   without `FogHeight`, 139-148 ms with (software, not hardware).
-- Unchecked (REN-10): hardware GPU and headset cost; long soak; sprites and world quads are
+- Unchecked (REN-10): a worn headset (desktop GPU cost and long soak: OWN-1); sprites and world quads are
   not fogged (decision 0397).
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none.
@@ -304,13 +304,13 @@ reference images; bake output is the same bytes twice; cost per frame recorded.
 
 ## REN-12 Materials on entities: tint, textures, world-space tiling
 
-- Status (REN-12): done 2026-12-03, PR 183, level usable, OWN-1 pending
+- Status (REN-12): done 2026-12-03, PR 183, level usable
 - Proof (REN-12): tests `surfaces` (tint keeps texture, textured cube, tiling, occlusion,
   normal map, square world tiling) and `game_shader::bulk_copies_read_their_own_value`;
   reference `surfaces.png` (432d03ed4c38); every other reference byte-identical to main; stability
   `render-3d-surfaces`; drift hash unchanged. Cost at 1920x1080, software GPU (cloud, 4
   cores): scene p50 54 to 57.5 ms, +3.3 ms with textures on, record +0.02 ms.
-- Unchecked (REN-12): hardware GPU and headset cost (software only); skinned parts keep their
+- Unchecked (REN-12): `surfaces.png` is over tolerance on a desktop GPU (1.6% of pixels, checker edges; OWN-1); headset cost; skinned parts keep their
   own textures; ray-traced reflections show the model's own textures.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: WLD-6 blockouts with textures, kits that tint models.
@@ -334,9 +334,9 @@ keeps square bricks in a reference image.
 
 ## REN-13 Particle depth
 
-- Status (REN-13): done 2026-12-03, PR 182, level usable, soft particles pending, effect prefabs pending, OWN-1 pending
+- Status (REN-13): done 2026-12-03, PR 182, level usable, soft particles pending, effect prefabs pending
 - Proof (REN-13): `tests/particles.rs` (9 GPU tests: thinning, bursts, own-axis gravity, wrap, hooks out of the hash, every part repeats); references `particles-weather.png`, `particles-effects.png` (60 ticks); `particles.png` byte-identical. 100,000 at 1080p, MSAA 4, lavapipe (cloud, 4 cores), frame avg: none 11 ms, plain 47, all parts 72, 4-segment trails 109; plain 49 on main (noise).
-- Unchecked (REN-13): soft particles wait for REN-9, effect prefabs for the kits (AI-5); hardware GPU and headset cost; per-particle lighting (one value per emitter); stereo pass not pixel-tested.
+- Unchecked (REN-13): soft particles wait for REN-9, effect prefabs for the kits (AI-5); headset cost (desktop GPU: OWN-1); per-particle lighting (one value per emitter); stereo pass not pixel-tested.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: REN-9 for soft particles.
 - Decisions: 0403, 0404, 0406, 0407.
