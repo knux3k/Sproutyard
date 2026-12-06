@@ -103,3 +103,15 @@ Physics behaviour (decision 0273): `cargo test -p marionette-physics --test beha
 `friction_holds_a_box_on_a_slope_or_lets_it_slide`,
 `a_sensor_reports_and_does_not_block_and_a_solid_does_both`,
 `a_kinematic_body_goes_where_it_is_put_and_pushes`, `locked_rotation_keeps_a_body_from_turning`).
+
+## A character placed on a floor stays on it (decision 0718)
+
+- Test `crates/marionette-physics/tests/standing_floor.rs`: a character placed touching a box
+  floor stays within 5 mm over two seconds (it sank 0.19 m in three before), a dynamic capsule
+  and a character dropped from above rest as before.
+- Changed on purpose: the state hashes of scenes that place a character exactly on a floor
+  (`kits/locomotion` two tests, `examples/one-way-platforms`, `games/ember-run` play,
+  `games/crystal-ward` idle, `games/dust-circuit` idle and play) and the reference image
+  `kits/locomotion/tests/kit-locomotion-jump.png` (regenerated on lavapipe with
+  `marionette screenshot`, same state hash as the test). Frozen format runs and the drift hash
+  are unchanged.

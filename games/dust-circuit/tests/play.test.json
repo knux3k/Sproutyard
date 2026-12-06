@@ -11,6 +11,6 @@
     { "event": { "kind": "script_error", "at_most": 0 } },
     { "field": { "entity": 3, "path": "ScriptState.data.result", "op": "eq", "value": "won" } },
     { "field": { "entity": 30, "path": "ScriptState.data.laps", "op": "eq", "value": 3 } },
-    { "state_hash": "604ccc3130ae0a835b753073b0a285534dbbd01f53d9de6e55f873c02b1a783a" }
+    { "state_hash": "5c1dcf936939e2b92f4316b8f840b15a11f26491cf91a6e4446546939ec5d7f0" }
   ]
 }
