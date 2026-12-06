@@ -43,6 +43,12 @@ Option 3.
 
 ## Consequences
 
+The tool listing grows: `place` and the new recipe fields add about 5,050 bytes to the full
+listing and 2,050 to the lean one after their field notes were cut to a few words each. The
+pinned limits in `crates/marionette-agent/tests/output_budget.rs` go from 375,000 to 380,000
+(all) and 190,000 to 193,000 (all lean); core is unchanged, as no generation operation is in
+it (decision 0657 asks for a record of every raise).
+
 An ops file that builds and places generated art holds no measured number
 (`examples/placed-assets.ops.json`). Facing cannot be measured from a mesh: a recipe has to say
 it, or a placement passes `turn`.
