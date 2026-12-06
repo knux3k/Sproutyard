@@ -1,8 +1,8 @@
 # Roadmap: world building in 3D and 2D (WLD, TWO)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers: WLD 0425 to 0439 (spare 0439); TWO 0440 to 0449
-(spare 0447 to 0449).
+your package only. Decision numbers: WLD 0425 to 0439 (no spare; WLD-9 to WLD-14 hold numbers lent by other
+areas, decision 0333); TWO 0440 to 0449 (spare 0449).
 
 ## Area rules
 
@@ -81,7 +81,8 @@ samples meets a budget; reference image; skill text in `marionette-build-scene`.
 
 - Status (WLD-3): open
 - Tier: Opus. Size: L. Wave: 2.
-- Needs: PHY-4 (height field collider), CORE-8 (noise). Unlocks: WLD-4, NAV-1 on terrain.
+- Needs: PHY-4 (height field collider), CORE-8 (noise). Unlocks: WLD-4, WLD-9, NAV-6,
+  PHY-10.
 - Decisions: 0428, 0429, 0430.
 - Touches: a new crate `marionette-terrain`, renderer hook, agent operations.
 
@@ -101,13 +102,28 @@ table lists `Terrain` as a gap.
    `terrain_sample` (height and normal at points, so an agent can place things).
 4. Scripts and Rust: height at a point. Runtime sculpting rebuilds only touched chunks and
    their collider rows.
+5. Edits while a game runs are simulation state (third refresh, decision 0333). Heights
+   are whole steps (16-bit, a step a whole number of millimetres), sculpt and paint add
+   whole steps in the order asked, and a script or module may ask for the same edits the
+   operations make. The state hash folds in a content hash per edited chunk.
+6. The ground seam: a core hook resource of plain functions (the pattern is `TileAccess`
+   in `crates/marionette-core/src/module.rs`) that other simulation modules read without
+   depending on the terrain crate: heights and layer weights of a rectangle at a chosen
+   cell size, in millimetres, into the caller's array; a version per chunk and the
+   rectangles changed this tick; a per-layer table of numbers the game gives, stored and
+   never interpreted. PHY-10 (fluids on ground) and NAV-6 read it. Whichever of WLD-3 and
+   PHY-10 lands first adds the hook; the other fills or reads it.
 
 **Done when.** A 1 km terrain at 1 m cells holds the frame budget in PERFORMANCE.md on the
 software renderer's scale and on hardware (unchecked until owner session OWN-1); a body
 dropped anywhere rests on the surface within 1 cm; sculpting twice with the same input
 gives the same bytes; reference image; stability mode with runtime sculpting; a skill.
 
-**Not in this package.** Holes, overhangs, more than four layers, streaming of huge worlds.
+**Cost.** State it with the proof: tick cost of an edit per touched chunk, and render CPU
+for the 1 km terrain with both eyes of a headset view.
+
+**Not in this package.** Holes, overhangs, more than four layers. Tiles, streaming and
+worlds past one image are WLD-9.
 
 ## WLD-4 Scatter: many props, grass, wind
 
@@ -210,6 +226,189 @@ uses its rest pose, and the answer says so.
 
 **Done when.** A model's measured box matches its known size within a millimetre; a model
 dropped on a ramp rests on it without sinking in; answers stay under 2 KB; no hash moves.
+
+## WLD-9 Terrain in tiles: streamed, dug and painted while the game runs
+
+- Status (WLD-9): open
+- Tier: Opus. Size: L. Wave: 2.
+- Needs: WLD-3 (one terrain, its edit path and the ground seam), WLD-11 (which tiles are
+  loaded). Unlocks: NAV-6 on tiles, WLD-13's ground rings, SHP-10's parts.
+- Decisions: 0375, 0376.
+- Touches: the terrain crate, its renderer hook, agent operations.
+
+**Why.** WLD-3 is one image of 1 km: a larger world cannot keep every cell in memory or
+write the whole image at each save.
+
+**Build.**
+1. Component `TerrainTiles { folder, tile_cells, cell_mm, height_step_mm, layers }`: a
+   folder of tile files (16-bit heights, layer weights) in a format of its own with a
+   version, named by tile column and row. A tile's side is a whole multiple of 8 m, so
+   coarse grids of other modules line up with it.
+2. Tiles load and unload with the cells of WLD-11. Edits run in the fixed step through
+   WLD-3's edit path, in the order they were asked; an edit that reaches a tile that is
+   not loaded is refused with a code, never dropped silently.
+3. Edited tiles are simulation state: each loaded tile carries a version and a content
+   hash, the state hash folds in the hashes of edited tiles only, and a save writes only
+   tiles whose version changed (SHP-10).
+4. The ground seam of WLD-3 works across tiles: one rectangle read may span tiles; changed
+   rectangles and tile loaded and unloaded events are listed per tick; a per-layer table of
+   numbers the game gives (how a material soaks, wears or slows) is stored and returned,
+   never interpreted.
+5. Drawing: tiles in rings of falling detail round each view, no cracks between rings or
+   tiles, meshes and collider rows rebuilt off the tick for touched tiles only, under a
+   stated cap per frame. Operations `terrain_tiles_create`, `terrain_tiles_info`, and
+   WLD-3's sculpt, paint and sample operations accept either kind of terrain.
+
+**Cost.** Nothing while no cell changes. An edit of 64 by 64 cells: 0.5 ms of tick. Drawing
+grows with rings (the logarithm of view distance), not with world size: 1 ms of render CPU
+for a 16 km view, both eyes. Measure and record all three.
+
+**Done when.** A 64 km by 64 km world of 256 m tiles runs with a moving anchor in 1 GB;
+the same edits give the same tile bytes and state hash on 1 and 4 threads, with tiles
+loaded in a different real-time order; an edit, a save, an unload and a load give the
+bytes back; reference image at a ring border; stability mode that digs while moving; the
+budget lines above.
+
+**Not in this package.** Caves, overhangs, round planets (see WLD-12).
+
+## WLD-11 World cells: load and unload a large world by position
+
+- Status (WLD-11): open
+- Tier: Opus. Size: L. Wave: 2.
+- Needs: CORE-5 (added scenes); AST-8 for loading off the frame (without it cells load
+  inside the tick that waits, and the package says so in its status line).
+- Decisions: 0377, 0378.
+- Touches: a new crate for world cells, one call in `crates/marionette-core/src/sim.rs`,
+  agent operations.
+
+**Why.** A scene is all in memory today. Terrain tiles, crowds, fluids and weather each
+need to know which part of a world is live, and should not each invent it.
+
+**Build.**
+1. Component `StreamAnchor { radius, keep }` on simulation entities (a player, a town, a
+   camera rig), never the presentation camera, so every machine loads the same cells.
+2. Resource `WorldCells { folder, cell_m, bands }`: the world cut into square cells, each
+   an added scene file (CORE-5) plus what other modules store per cell. The loaded set is
+   a pure function of anchor positions. A cell asked for at tick T becomes live at tick
+   T + `lead` exactly; if its files are not ready by then the simulation waits, as AST-8
+   does for a scene change, so the result never depends on disk speed.
+3. Unloading writes the cell's changed entities to the save's part for that cell (SHP-10)
+   and removes them; entities that cross a border change cell in id order.
+4. Bands: `bands` are distances from the nearest anchor. A core hook answers "which band
+   is this point in" for any module, so crowds, animation, fluids and sound scale their
+   work by the same rule. Band 0 is full detail.
+5. Operations: `world_cells_info` (loaded, waiting, memory, per band counts),
+   `world_cells_bake` (cut one large scene into cell files by position), and a script
+   query for a cell's state. Events when a cell goes live or leaves.
+
+**Cost.** Anchor bookkeeping 0.1 ms a tick for 16 anchors. A cell going live adds at most
+a stated number of entities per tick (default 500), so a headset frame never takes the
+whole cell at once. Memory is bounded by anchors, not by world size.
+
+**Done when.** A 100 km world of 10,000 cells runs with two anchors moving apart, memory
+flat after an hour of ticks; the same input gives the same hash whether loading took one
+frame or a hundred (supplied-clock test) and on 1 and 4 threads; a lockstep pair in
+`net_simulate` loads the same cells; no frame longer than a stated limit on the software
+renderer; stability mode; a skill page.
+
+## WLD-12 Far from the origin: positions that stay exact, and views at any scale
+
+- Status (WLD-12): open
+- Tier: Opus. Size: L. Wave: 2. Escalate before changing what `Transform` holds.
+- Needs: WLD-11. Unlocks: worlds past about 8 km, one world seen from hand height and
+  from orbit.
+- Decisions: 0379, 0447.
+- Touches: core (a new file beside `crates/marionette-core/src/spatial.rs`), the physics
+  backend's world set-up, `crates/marionette-render/src/extract.rs`, the headset rig.
+
+**Today.** `Transform` holds 32-bit floats. At 8 km from the origin a position moves in
+steps of about 1 mm; at 1,000 km, of 6 cm; a planet's surface cannot be stood on.
+
+**Build.**
+1. New optional component `CellPosition { x, y, z }` (whole cells of WLD-11) beside
+   `Transform`, which then holds the offset inside that cell. An entity without it is at
+   cell zero, as today. The engine moves an entity to the next cell when it leaves one, by
+   an exact whole-cell subtraction.
+2. Everything that compares positions works in one frame at a time: physics runs one
+   world per live group of neighbouring cells with its own origin; rays, overlaps, sound
+   and navigation take the cell into account through one helper that returns a small
+   relative vector. Bodies outside every anchor's physics radius are asleep and keep their
+   state.
+3. Drawing is relative to the view's cell, so there is no shimmer far out; depth holds
+   from 5 cm to 1,000 km in one view (say how: reversed depth, or two ranges).
+4. `ViewScale` on a camera or headset rig: the viewer's size against the world, so a hand
+   can span a field or a continent. Pointer rays, grab reach (INP-6), sound distance and
+   eye distance follow it.
+5. Round worlds: say in the decision how tiles and cells sit on a sphere (six faces);
+   build it only if the owner asks (the modules page, open questions).
+
+**Cost.** None for a scene without `CellPosition`. With it: one compare per moving entity
+per tick (10,000 entities 0.1 ms) and a subtraction per drawn instance.
+
+**Done when.** A body dropped 5,000 km from the origin rests within 1 mm of where the same
+drop rests at the origin, with equal hashes of the offsets; a character walks across four
+cell borders without a visible step (reference images, pinned positions); a view at scale
+1 and at scale 10,000 of one scene matches references; every pinned hash is unchanged.
+
+## WLD-13 Far views: stand-ins for distant cells
+
+- Status (WLD-13): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: WLD-11; WLD-9 for the ground part. FRM-5 helps and is not needed.
+- Decisions: 0448.
+- Touches: the world cell crate, `crates/marionette-render/src/cull.rs`, a bake operation.
+
+**Today.** Detail levels exist per model (decision 0080). A cell that is not loaded draws
+nothing, so the world ends at the load radius.
+
+**Build.** `world_cells_bake` also writes, per cell and per group of 4 by 4 and 16 by 16
+cells, one merged low-detail mesh with one small texture (buildings, trees, ground). The
+renderer draws stand-ins for cells outside the loaded set and fades to the real cell over
+a set distance. Stand-ins are presentation only: nothing in the simulation reads them. A
+cell edited at run time (ground dug, a building placed) marks its stand-in stale, and it
+is rebuilt off the frame under a cap.
+
+**Cost.** One draw per far group: under 100 draws and 0.5 ms of render CPU for a 100 km
+view, both eyes.
+
+**Done when.** A 100 km world shows its far side from a high view inside the frame budget
+on the software renderer's scale; reference images near, far and at the fade; pixel-equal
+frames with the feature off inside the loaded radius; rebuilt stand-ins after an edit, in
+a test.
+
+## WLD-14 Weather: wind, cloud, rain and warmth as one field
+
+- Status (WLD-14): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: CORE-10 (slow systems), PHY-7 (`Wind` in core), CORE-8 (noise). REN-14 draws it.
+- Decisions: 0423, 0424.
+- Touches: a new crate for weather, agent operations, script host.
+
+**Today.** `Sky` and `TimeOfDay` (REN-8) turn the sun. Nothing says where it rains or
+which way the wind blows.
+
+**Build.**
+1. Resource `Weather { cell_m, size, recipe, seed }` and its state: a coarse grid (default
+   1 km cells) of integers per cell: wind (two parts), cloud cover, rain or snow rate,
+   temperature, humidity. The module moves them (wind carries cloud and wet air, set by a
+   recipe of pressure centres from seeded noise) as a slow system, a strip of cells per
+   tick.
+2. Games steer and read it: operations and script calls `weather_sample` (a point),
+   `weather_read` (a rectangle at a chosen cell size, integers, into the caller's array:
+   the read the fluid packages use), `weather_set` (paint a value or a front), events when
+   a watched cell crosses a threshold the game gave. What rain does (fill a river, wet a
+   road, grow a crop) is the game's: the module adds no water and harms nothing.
+3. It writes the global `Wind` of PHY-7 at the main anchor, and answers per-cell wind for
+   modules that ask (PHY-12, WLD-4, AUD).
+4. `TimeOfDay` may feed warmth (day against night); without it the recipe alone does.
+
+**Cost.** 256 by 256 cells, a sixteenth per tick: 0.2 ms a tick. It grows with cells per
+tick, which the game sets, never with entities.
+
+**Done when.** A front crosses a 256 km map in a pinned number of ticks with the same
+hash on 1 and 4 threads and after a save mid-way; `weather_read` at two cell sizes sums
+to the same rain; a scene without `Weather` is unchanged; the budget line; stability mode;
+a skill page.
 
 ## TWO-1 Tile maps
 

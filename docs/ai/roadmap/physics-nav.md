@@ -2,7 +2,7 @@
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
 your package only. Decision numbers: PHY 0470 to 0484 (spare 0479 to 0484); NAV 0485 to 0494
-(spare 0492 to 0494).
+(no spare).
 
 ## Area rules
 
@@ -278,3 +278,62 @@ settings, so existing scenes hash as before.
 **Done when.** In the crossing test every agent arrives within a stated time; tick cost
 stays inside the navigation budget on four cores; the same hash on 1 and 4 threads; the
 round-world crowd hashes are unchanged.
+
+## NAV-5 Crowds in the thousands
+
+- Status (NAV-5): open
+- Tier: Opus. Size: L. Wave: 2.
+- Needs: NAV-4 (passing), CORE-10 (far bands); WLD-11 for bands by distance (without it
+  every agent is in band 0); ANI-8 to draw them.
+- Decisions: 0492, 0493.
+- Touches: the navigation crate (new files), `navigation_budgets`, agent operations.
+
+**Today.** One `NavAgent` is one entity with its own search: 1,000 agents cost 1.0 ms a
+tick on a 256 by 256 area (NAV-1). Ten times that, each with a transform, a path and an
+animator, is past any budget.
+
+**Build.**
+1. Component `Crowd { area, capacity, kinds }`: agents are rows in arrays inside one
+   component (position, heading, speed, goal, kind, a few numbers the game owns), not
+   entities. `kinds` give speed, size and a model for ANI-8.
+2. Shared routes: agents with the same goal follow one flow field per goal, built over
+   the area's cells in slices and cached with a bound; a changed cell (NAV-6) repairs the
+   fields that cross it.
+3. Bands: in band 0 agents steer and avoid as NAV-4 does; further out they move along the
+   field without avoidance, then in groups counted per cell. Changing band keeps count
+   and place.
+4. The game gives meaning: operations and script calls to add, remove, set goals by
+   filter, read counts per cell and per goal, and take one agent out as a real entity
+   (picked up, spoken to) and put it back. Events: arrived, blocked.
+
+**Cost.** 10,000 agents, 2,000 of them in band 0: 2 ms a tick on four cores. Band 0 grows
+with agents; the far bands with occupied cells.
+
+**Done when.** 10,000 agents cross a 1 km map round obstacles to four goals inside the
+budget; same hash on 1 and 4 threads and after a save; an agent taken out and put back
+keeps its row; a wall added mid-run reroutes within a stated number of ticks; stability
+mode; a skill page.
+
+## NAV-6 Navigation that follows the ground as it changes
+
+- Status (NAV-6): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: WLD-3 (the ground seam); WLD-9 and WLD-11 for areas over tiles.
+- Decisions: 0494.
+- Touches: the navigation crate's bake, reads terrain through the core hook only.
+
+**Today.** `NavArea` finds ground height by shape casts and rebakes a region when a
+`NavObstacle` moves. Nothing tells it that the ground was dug.
+
+**Build.** A `NavArea` over terrain reads heights through the ground seam, not by casts,
+and rebakes the cells inside each changed rectangle, a capped number per tick, oldest
+first. Layer numbers the game gives become step costs (NAV-2's costs where they exist).
+Over tiles, an area's cells exist for loaded tiles only, and a path that leaves them ends
+at the border with a status the game can read.
+
+**Cost.** A dug 64 by 64 patch rebakes in under 1 ms spread over ticks; nothing when the
+ground is still.
+
+**Done when.** Agents route round a pit dug in their way and through a ramp raised for
+them, in scenario tests; rebake cost inside the line above; hashes equal on 1 and 4
+threads; the flat-area tests and hashes are unchanged.

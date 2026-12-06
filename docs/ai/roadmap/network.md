@@ -1,7 +1,7 @@
 # Roadmap: networking and platform services (NET)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0565 to 0584 (spare: 0578 to 0584).
+your package only. Decision numbers for this area: 0565 to 0584 (spare: 0579 to 0584).
 
 ## Area rules
 
@@ -191,6 +191,28 @@ resynced by snapshot.
 
 **Done when.** `net_simulate` drops the host mid-session and the rest finish with equal
 hashes; a rejoin within the grace time restores the same slot.
+
+## NET-10 Long replays and a report on demand
+
+- Status (NET-10): open
+- Tier: Sonnet. Size: M. Wave: 2. Escalate if a snapshot would have to skip a module.
+- Needs: NET-6 (the replay file), SHP-2.
+- Decisions: 0578.
+- Touches: `crates/marionette-agent/src/session.rs`, the crash report folders in the host
+  crate.
+
+**Why.** NET-6 replays a run from its start. A session of many hours needs a way in at
+the middle, and a bug that is not a crash needs a report too.
+
+**Build.** A replay keeps a snapshot every set number of ticks (bounded in count and
+size, oldest thinned first), so playback can start near any tick and step back. A
+`report_capture` operation, script call and menu entry writes, while the game runs, the
+folder SHP-2 writes on a crash: the last snapshot, inputs since, versions, pack set and
+settings, with no names or absolute paths. `crash_replay` opens both.
+
+**Done when.** A one-hour recorded run seeks to a tick near its end in under a stated
+time and reaches the pinned hash; a report captured mid-run replays to the hash of the
+tick it was taken at, on another platform's CI; folders stay inside their bounds.
 
 **Later, not planned now.** Voice chat, matchmaking outside stores, anti-cheat, very large
 shared worlds.

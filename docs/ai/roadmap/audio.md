@@ -1,7 +1,7 @@
 # Roadmap: audio (AUD)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0495 to 0509 (spare: 0506 to 0509).
+your package only. Decision numbers for this area: 0495 to 0509 (spare: 0509).
 
 ## Area rules
 
@@ -206,5 +206,56 @@ section or intensity land on a bar; stingers; cross-fade between two `Music` ent
 requested mid-bar starts within one tick of the next bar line; `audio_music` steers
 sections.
 
-**Later.** Spoken lines with captions (A11Y-1 supplies captions), mouth shapes, voice chat,
-and head-related (binaural) rendering for headsets.
+## AUD-8 Many sources: only what is heard is played
+
+- Status (AUD-8): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: AUD-3. Unlocks: sound for crowds, towns and weather.
+- Decisions: 0506, 0507.
+- Touches: `crates/marionette-audio/src/player.rs` (a new file beside it), the hear step.
+
+**Today.** Each `AudioSource` is a voice until the voice limit steals it (AUD-3). A town
+of 5,000 small sounds would be ranked by age, not by what the listener can hear.
+
+**Build.**
+1. Sources are ranked each tick by how loud they are at the listener (distance, bus,
+   occlusion where AUD-4 is on); the loudest up to the limit are real voices and the rest
+   keep time silently, so one that comes into earshot starts mid-sound.
+2. New optional component `SoundField { sound, count_from, radius }`: one emitter that
+   stands for many (a crowd, rain on a roof, a forest), its level and width driven by a
+   count per cell that a module or the game supplies. NAV-5 and WLD-14 can feed it.
+3. Distance bands as elsewhere: far sources are checked every few ticks.
+4. `audio_mix` reports real, silent and grouped counts.
+
+**Cost.** 5,000 sources ranked in 0.5 ms a tick; real voices capped (default 48), so the
+mixing thread's cost does not grow with the scene.
+
+**Done when.** A mixdown of 5,000 sources equals within a stated level the mixdown of
+only its loudest 48; a source that comes into earshot is in phase with one that played
+all along; replays sound the same; the budget line.
+
+## AUD-9 Direction for headsets: sound placed round the head
+
+- Status (AUD-9): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: AUD-2. OWN-2 and OWN-3 for listening.
+- Decisions: 0508.
+- Touches: the audio crate's player (a new file).
+
+**Today.** Direction is left and right panning with a low-pass behind the listener. In a
+headset, above, below and in front sound alike.
+
+**Build.** New optional component `SoundHead` on the listener: each real voice gets a
+time difference between the ears, a head-shadow filter and an elevation cue computed from
+a head model (no measured data set to license), cross-faded as the head turns; distance
+gets a near-field boost inside 1 m for sounds at the hand. It reads the head pose the
+headset module records. Player settings choose it; panning stays the default on speakers.
+
+**Cost.** Per real voice two short filters: 48 voices under a tenth of one core on the
+mixing thread; nothing on the tick.
+
+**Done when.** A mixdown test tells front from back and up from down by measured
+differences between the ears' signals; a turning head gives no clicks (level steps under
+a stated bound); listening on a headset is listed for the owner.
+
+**Later.** Spoken lines with captions (A11Y-1 supplies captions), mouth shapes, voice chat.

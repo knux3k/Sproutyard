@@ -1,7 +1,8 @@
 # Roadmap: from here to a full engine
 
 Written 2026-12-02 against main at `f552035` (decision 0330); refreshed the same day, after
-Wave 0 landed (decision 0331), and on 2026-12-06 with 58 packages done (decision 0332). It
+Wave 0 landed (decision 0331), on 2026-12-06 with 58 packages done (decision 0332), and
+the same day for ten optional world modules (decision 0333). It
 lists what a full game engine still needs, cut into
 packages one session-sized thread can take, each with the model tier that fits it. This
 page is the index. A thread doing a package reads the first five sections here, then one
@@ -150,11 +151,11 @@ Work in progress is the list of open pull requests whose titles start with a pac
 
 | Prefix | Page | Decisions | Covers |
 | --- | --- | --- | --- |
-| CORE | [core.md](roadmap/core.md) | 0340-0359 | time control, inactive entities, prefabs, scene composition, live edits, curves |
+| CORE | [core.md](roadmap/core.md) | 0340-0359 | time control, inactive entities, prefabs, scene composition, live edits, curves, slow systems |
 | SCR | [scripting.md](roadmap/scripting.md) | 0360-0374 | script API gaps, imports, cost and errors, checks, game-defined components |
 | REN | [rendering.md](roadmap/rendering.md) | 0380-0409 | lights, edges, materials, post effects, sky, decals, baked light |
 | FRM | [frame.md](roadmap/frame.md) | 0410-0424 | smooth motion, hitches, cameras and views, frame cost, render debugging |
-| WLD, TWO | [world.md](roadmap/world.md) | 0425-0449 | shapes, paths, terrain, scatter, water, blockouts; tile maps and 2D |
+| WLD, TWO | [world.md](roadmap/world.md) | 0425-0449 | shapes, paths, terrain, scatter, water, blockouts, world cells, weather; tile maps and 2D |
 | ANI | [animation.md](roadmap/animation.md) | 0450-0469 | a real character, graphs, events, IK, retargeting, ragdolls, timelines |
 | PHY, NAV | [physics-nav.md](roadmap/physics-nav.md) | 0470-0494 | characters, platforms, vehicles, shapes; navigation on flat worlds |
 | AUD | [audio.md](roadmap/audio.md) | 0495-0509 | mixdown, mixer, one-shots, reverb, made sounds, music flow |
@@ -170,8 +171,10 @@ Work in progress is the list of open pull requests whose titles start with a pac
 | DOC | [docs-releases.md](roadmap/docs-releases.md) | 0695-0704 | compatibility promise, migrations, manuals, releases |
 | OWN | [owner.md](roadmap/owner.md) | - | what only the owner can do, grouped into sessions |
 | - | [queue.md](roadmap/queue.md) | - | what to start first and which packages may run side by side |
+| - | [modules.md](roadmap/modules.md) | - | the optional world modules (terrain, large worlds, crowds, hands, time, weather, saves, mods, sound): rules, seams, order |
 
-Numbers 0330 to 0339 belong to this plan and its refreshes. Work outside the roadmap takes
+Numbers 0330 to 0339 belong to this plan and its refreshes. 0375 to 0379 lay between two
+areas and went to world packages in the third refresh (decision 0333). Work outside the roadmap takes
 the next free number from 0705 and adds a row to DECISIONS.md.
 
 ## The target
@@ -224,8 +227,9 @@ kits and templates sits in Wave 2.
 - Console ports in the open repository (PLT-5 documents the seams instead).
 - Node-graph visual scripting: agents write text. Where a graph is the natural form
   (animation, timelines, dialogue) it is a data file.
-- Matchmaking services, anti-cheat, voice chat, very large shared worlds; any service the
-  project would have to run.
+- Matchmaking services, anti-cheat, voice chat, very large shared worlds (many players in
+  one world; a large world for one session is planned, see the modules page); any service
+  the project would have to run.
 - Virtual geometry and fully dynamic global light: baked light, probes and ray tracing
   cover this engine's scale.
 - Waiting on the owner: content for AST-4, and the sessions in the owner page. The first

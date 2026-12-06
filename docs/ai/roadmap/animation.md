@@ -1,7 +1,7 @@
 # Roadmap: animation (ANI)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0450 to 0469 (spare: 0465 to 0469).
+your package only. Decision numbers for this area: 0450 to 0469 (spare: 0468, 0469).
 
 ## Area rules
 
@@ -187,5 +187,51 @@ can review a cutscene as a contact sheet without watching it).
 middle; skipping lands on the same end state as playing through (pinned hash);
 `timeline_shots` output is deterministic; a skill explains the file.
 
-**Later, not planned now.** Clip compression, crowds drawn from baked animation, mouth
-shapes from speech, skeletal animation for 2D sprites.
+## ANI-8 Many characters from baked poses
+
+- Status (ANI-8): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: ANI-1. Unlocks: drawing for NAV-5.
+- Decisions: 0465, 0466.
+- Touches: the animation crate (a bake step), a bulk draw hook beside `BulkDrawHooks` in
+  `crates/marionette-core/src/spatial.rs`, a renderer file of its own.
+
+**Today.** Every animated character is skinned on its own: 500 cost 9.2 ms a tick (ANI-2).
+
+**Build.** Operation `anim_bake_crowd`: a model's clips sampled into a pose image, with
+two reduced meshes. Component `CrowdDraw` on a `Crowd` (or a list of copies from game
+code): each copy has a clip, a phase and a tint; the vertex stage reads the pose image, so
+the CPU does no skinning. Near copies blend two clips; mid copies play one; far copies are
+a flat card. The step from a baked copy to a full character (ANI-2) is a cross-fade.
+Presentation only: nothing here enters the state hash.
+
+**Cost.** 10,000 copies: 1 ms of render CPU, both eyes; no tick cost.
+
+**Done when.** 10,000 copies of the test character meet the line above on the software
+renderer's scale; reference images at the three distances; one copy swapped for a full
+character without a jump of more than a stated distance; absent component changes nothing.
+
+## ANI-9 Hand poses and reacting bodies
+
+- Status (ANI-9): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: ANI-2, ANI-4; INP-6 for grip states.
+- Decisions: 0467.
+- Touches: the animation crate (new file, after `AnimIk`).
+
+**Build.**
+1. `HandPose { open, fist, point, pinch, grips }`: a hand model's fingers blended from
+   named poses by the hand's state (INP-6: idle, pointing, near something, holding) and by
+   a grip shape the held object names, with fingers stopped where they meet its collider.
+   Works for a tracked hand, a pad and a mouse-driven hand alike.
+2. `AnimReact` layers on any character: lean into acceleration, a flinch away from a
+   point with decay, look toward a point of interest, breathing. Each is an additive
+   layer driven by `AnimParams`, so a graph or a script sets them.
+
+**Cost.** A hand 0.05 ms; a reacting character 0.02 ms over its graph.
+
+**Done when.** `anim_pose` shows fingers closed round a ball and round a handle without
+passing through either; a flinch decays in the set time on pinned ticks; hashes hold
+across a save; cost for 2 hands and 100 characters recorded.
+
+**Later, not planned now.** Clip compression, mouth shapes from speech, skeletal animation for 2D sprites.

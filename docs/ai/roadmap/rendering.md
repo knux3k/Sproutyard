@@ -2,7 +2,7 @@
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
 your package only. Frame delivery and frame cost are in [frame.md](frame.md). Decision
-numbers for this area: 0380 to 0409 (spare: 0408, 0409).
+numbers for this area: 0380 to 0409 (spare: none; REN-14 took the last).
 
 ## Area rules
 
@@ -347,6 +347,29 @@ code draws without making them world state (`ParticleDrawHooks`, `LightDrawHooks
 
 **Done when.** One reference image per feature at a fixed tick; the same tick always gives
 the same image; 100,000 particles cost is recorded.
+
+## REN-14 Clouds, rain and snow
+
+- Status (REN-14): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: REN-8; WLD-14 for weather that varies by place (without it one global setting).
+- Decisions: 0408, 0409.
+- Touches: `crates/marionette-render/src/renderer/sky_dome.rs` (one call), new renderer
+  files.
+
+**Build.** New optional resource `Clouds { cover, height, thickness, speed }`: a cloud
+layer in the sky pass, lit by the sun and moon, casting a moving shade on the ground, its
+cover and drift read from `Weather` where there is one. New optional resource
+`Precipitation { kind, rate }`: rain or snow drawn round each view as depth-tested
+streaks, denser with rate, slanted by `Wind`, stopped by roofs through a small depth
+image from above; a wetness value materials may read. Presentation only.
+
+**Cost.** Stated per megapixel; a target of 1 ms of GPU time per eye at headset size for
+both together, with a half-resolution cloud pass as the quality setting.
+
+**Done when.** Reference images: clear, broken cloud, overcast, rain, snow, and under a
+roof; a scene without the resources is pixel-equal to today; cost recorded on the
+software renderer and listed for a hardware run.
 
 **Later, not planned now.** Temporal anti-aliasing and motion blur (need motion vectors),
 light shafts through fog, virtual geometry, dynamic global illumination, vendor upscalers.

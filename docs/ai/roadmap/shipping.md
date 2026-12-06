@@ -1,7 +1,7 @@
 # Roadmap: shipping a game to players (SHP)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0610 to 0629 (spare: 0623 to 0629).
+your package only. Decision numbers for this area: 0610 to 0629 (spare: 0626 to 0629).
 
 ## Area rules
 
@@ -168,7 +168,8 @@ peers of different variants refuse to connect with a clear message.
 
 - Status (SHP-7): open
 - Tier: Opus. Size: L. Wave: 3.
-- Needs: AST-12 (file layer), SHP-1, SCR-2.
+- Needs: AST-15 (file layer), SHP-1, SCR-2. Mods as pack files wait for AST-12: name that
+  part in the status line.
 - Decisions: 0619, 0620.
 - Touches: the file layer, packaged start-up, session handshake.
 
@@ -178,6 +179,8 @@ mods can be safe by construction, which few engines can say.
 **Build.** A mod is a folder or pack with a manifest, layered over the game's files in a
 set order: new scenes, prefabs, scripts, art, and replacements where the game allows.
 Enabled per player in settings; the active set is part of the content hash for sessions.
+Checks, load order rules, data patches and the conflict report are SHP-11 (decision 0333):
+build the manifest and the layering so that it can add them.
 
 **Done when.** A sample mod adds a level and replaces a texture in a proof game; a mod
 cannot read outside its files or stall a tick (tests); two peers with different mod sets
@@ -215,6 +218,65 @@ quality preset that holds the target frame time, store it, and let the player ch
 
 **Done when.** Supplied timings pick the expected preset in a test; the check is skipped
 after the first run and in headless runs.
+
+## SHP-10 Saves for large worlds: written in parts
+
+- Status (SHP-10): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: none for the part store; WLD-11 for cell parts.
+- Decisions: 0623, 0624.
+- Touches: `crates/marionette-save/src/store.rs`, `crates/marionette-save/src/writer.rs`,
+  the save module interface.
+
+**Today.** A save is one file with every module's bytes, replaced as a whole with a
+backup (decision 0076), with versions and migrations. That is right for a scene and wrong
+for a world of thousands of tiles, of which a few changed.
+
+**Build.** A save may be a folder: a small manifest (the existing header, plus a list of
+parts with their hashes) and one part per world cell, terrain tile or module grid. A save
+writes only parts whose content hash changed, off the tick, then replaces the manifest in
+one rename: a crash leaves the old manifest and the old parts, which are kept until the
+new manifest is on disk. Migrations run per part as it loads. A module with large state
+(terrain, fluids, crowds, weather) saves through one interface: list parts, write a part,
+read a part. Slots, autosave and the script calls work unchanged on both kinds.
+
+**Cost.** The main-thread part of a save stays under the existing 2 ms; writing grows
+with what changed, not with the world.
+
+**Done when.** A world of 10,000 parts with ten changed writes ten parts and a manifest;
+a kill at every write step (test) leaves a save that loads as old or as new, never mixed;
+an old single-file save still loads; a part from an older version migrates on load;
+budgets recorded.
+
+## SHP-11 Data packs: checked, ordered, and conflicts named
+
+- Status (SHP-11): open
+- Tier: Opus. Size: M. Wave: 3.
+- Needs: SHP-7 (layering and safety).
+- Decisions: 0625.
+- Touches: the mod loader of SHP-7, `crates/marionette-agent/src/project.rs` (validation),
+  the menus kit's settings screen.
+
+**Build.**
+1. The manifest gains an id, a version, the game versions it fits, packs it needs and
+   packs it must load after. Load order is: the game, then packs sorted by those rules
+   and by id, the same on every machine; a cycle or a missing pack is refused with a code.
+2. Data, not only files: a pack may add rows to a game's data tables or change single
+   fields through patch files (add, set, remove at a path), so two packs that touch
+   different rows of one table both apply.
+3. `mods_check`: every file of every pack validated as the game's own files are (scenes,
+   prefabs, tables against the game's schemas, scripts through the script check), and a
+   conflict report: which packs set the same field or replace the same file, and which
+   one wins. `mods_list`, `mods_order`. The same report on the player's settings screen.
+4. A save records the pack set; loading with another set says what is missing before it
+   loads.
+
+**Cost.** At load only. Nothing per tick.
+
+**Done when.** Three sample packs with one conflict and one dependency load in the pinned
+order on two machines; the report names the field and the winner; a pack with a bad
+scene is refused with the file and code and the game still starts; a save made with a
+pack refuses to load silently without it.
 
 **Later, not planned now.** Self-updating outside a store, analytics, storefront software
 kits other than the one optional crate that exists.
