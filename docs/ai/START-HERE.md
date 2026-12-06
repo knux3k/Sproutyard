@@ -1,10 +1,10 @@
 # START HERE
 
-Entry point for any agent working on Marionette, written for an AI reader. Every claim below can
+Entry point for any agent working on Sproutyard, written for an AI reader. Every claim below can
 be checked against a repo-relative path, a command or a test name.
 
 Load as little as the task needs (focus 2, decision 0061). The always-read set is small and its
-size is checked by `crates/marionette-cli/tests/doc_budget.rs`; everything else is read only
+size is checked by `crates/engine-cli/tests/doc_budget.rs`; everything else is read only
 when the task calls for it, and then only the section that matters.
 
 ## Always read (about 12 KB)
@@ -58,9 +58,9 @@ table below is for everything else.
 Generated reference in `docs/ai/reference/` (large; search it, do not read it whole):
 [operations](reference/operations.md), [components](reference/components.md),
 [CLI](reference/cli.md), [porting map](reference/porting-map.md), [jobs.d.ts](reference/jobs.d.ts),
-[marionette.d.ts](reference/marionette.d.ts), [surface](reference/surface.txt) (every promised
+[sproutyard.d.ts](reference/sproutyard.d.ts), [surface](reference/surface.txt) (every promised
 name, decision 0695). To use one operation, pick it from the summary
-table at the top of operations.md (or `marionette ops`), then search for `` ## `<name>` ``.
+table at the top of operations.md (or `sproutyard ops`), then search for `` ## `<name>` ``.
 
 `docs/DESIGN.md` is the product definition (brief, plan lines 1 to 10, principles).
 
@@ -69,7 +69,7 @@ table at the top of operations.md (or `marionette ops`), then search for `` ## `
 ```bash
 cargo build
 cargo test
-cargo run -q -p marionette-cli -- run examples/drift.scene.json --headless --ticks 1000 --seed 1
+cargo run -q -p engine-cli -- run examples/drift.scene.json --headless --ticks 1000 --seed 1
 ```
 
 The last command must print
@@ -79,7 +79,7 @@ find out why before changing anything (see the determinism section of ARCHITECTU
 ## Every session ends by
 
 1. `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.
-2. `cargo run -q -p marionette-cli -- docs` if operations, components or CLI flags changed
+2. `cargo run -q -p engine-cli -- docs` if operations, components or CLI flags changed
    (the test `generated_reference_docs_are_current` fails otherwise).
 3. Recording the work. A roadmap package: its status, proof and unchecked lines under its
    own package, as "Take a package" in [ROADMAP.md](ROADMAP.md) says; it edits no shared

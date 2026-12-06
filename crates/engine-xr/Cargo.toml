@@ -1,0 +1,18 @@
+[package]
+name = "engine-xr"
+description = "Sproutyard XR gameplay: tracked head and hands, grab and throw, comfortable locomotion. Deterministic; no headset code."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core.workspace = true
+engine-input = { path = "../engine-input" }
+engine-physics = { path = "../engine-physics" }
+bevy_ecs.workspace = true
+bevy_reflect.workspace = true
+libm = "0.2"
+
+[lints]
+workspace = true

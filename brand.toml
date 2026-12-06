@@ -2,11 +2,11 @@
 # `tools/rename-brand.sh <slug> <Name>`, never by hand: the script rewrites docs, skills,
 # scripts and code, and crates/marionette-cli/tests/brand_guard.rs fails on a stray old name.
 # Code reads these through marionette_core::brand (built from this file).
-name = "Marionette"
-slug = "marionette"
-env_prefix = "MARIONETTE"
+name = "Sproutyard"
+slug = "sproutyard"
+env_prefix = "SPROUTYARD"
 # The name before this one, so per-user folders of it are still found once ("" when none).
-legacy_slug = ""
+legacy_slug = "marionette"
 # The legal author name in licenses, pool credits and commit identities. It names the
 # contributors of the past, so a rename keeps it.
 authors = "Marionette Contributors"

@@ -5,7 +5,7 @@ your package only. Decision numbers for this area: 0565 to 0584 (spare: 0579 to 
 
 ## Area rules
 
-- Nothing in `crates/marionette-net/src/` reads the clock: callers pass `now` in microseconds,
+- Nothing in `crates/engine-net/src/` reads the clock: callers pass `now` in microseconds,
   so every protocol is testable in one process (`simulate`, the `net_simulate` operation).
   Keep it that way; a test that needs a real socket or a second machine is extra, never the
   only proof.
@@ -16,7 +16,7 @@ your package only. Decision numbers for this area: 0565 to 0584 (spare: 0579 to 
   fuzzed (TLS-8). Limits such as `DEFAULT_MAX_MESSAGE` are part of the protocol.
 - A protocol change bumps a version that both sides check, with a clear refusal message.
 - Store libraries are optional crates behind the traits in
-  `crates/marionette-platform/src/lib.rs` (the offline backend is the default and the test
+  `crates/engine-platform/src/lib.rs` (the offline backend is the default and the test
   backend). C calls need the owner's review (the Steam crate was reviewed that way).
 - Real-network and store checks are owner sessions ([owner.md](owner.md)); state plainly in
   your `Unchecked` line what has only run in one process.
@@ -27,14 +27,14 @@ your package only. Decision numbers for this area: 0565 to 0584 (spare: 0579 to 
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0565.
-- Touches: `crates/marionette-cli/tests/netplay_e2e.rs`, a CI job, `crates/marionette-net/src/udp.rs`.
+- Touches: `crates/engine-cli/tests/netplay_e2e.rs`, a CI job, `crates/engine-net/src/udp.rs`.
 
 **Why.** UNVERIFIED.md: networking has run over an in-process link and loopback UDP only. The
 first step that needs no second machine is two operating-system processes with real
 sockets and injected trouble.
 
 **Build.** A test that starts a host and two clients as separate processes of the
-`marionette` binary over UDP on one machine, with the link conditions wrapper (delay,
+`sproutyard` binary over UDP on one machine, with the link conditions wrapper (delay,
 jitter, loss, duplicates) on each socket, plays the co-op example for ten minutes of game
 time with a late join and a dropped client, and compares final hashes. A longer run in the
 nightly workflow.
@@ -48,8 +48,8 @@ logs are bounded; UNVERIFIED.md is narrowed to "two machines" and "a store clien
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: TLS-12 (the determinism matrix), SCR-2 (the module state warning).
 - Decisions: 0566, 0567, 0568.
-- Touches: a new file beside `crates/marionette-net/src/lockstep.rs`,
-  `crates/marionette-core/src/sim.rs` (cheap snapshots), `crates/marionette-net/src/simulate.rs`.
+- Touches: a new file beside `crates/engine-net/src/lockstep.rs`,
+  `crates/engine-core/src/sim.rs` (cheap snapshots), `crates/engine-net/src/simulate.rs`.
 
 **Why.** Lockstep waits for every player's input, so each player feels the slowest link.
 Fighting, sports and fast platform games need to act at once and correct later.
@@ -76,7 +76,7 @@ two-player example and a stability mode exist.
 
 **Why.** Shooters and larger worlds cannot use lockstep: one slow or cheating peer spoils
 it, and every peer simulates everything. The host-owned mode in
-`crates/marionette-net/src/hosted.rs` (the host runs the world and streams it; guests send
+`crates/engine-net/src/hosted.rs` (the host runs the world and streams it; guests send
 poses and requests) is the seed of the alternative.
 
 **Build.** A decision record, not code: what is replicated and how it is chosen per
@@ -114,7 +114,7 @@ dropped; the relay holds 1,000 idle rooms within a stated memory bound.
 - Tier: Sonnet. Size: M. Wave: 2.
 - Needs: none.
 - Decisions: 0572.
-- Touches: `crates/marionette-package/src/lib.rs` (targets), `crates/marionette-cli/src/lib.rs`
+- Touches: `crates/engine-package/src/lib.rs` (targets), `crates/engine-cli/src/lib.rs`
   (a new command).
 
 **Build.** A package target without renderer, audio or window (the lean feature set of
@@ -130,7 +130,7 @@ clients, and exits cleanly; its size and idle memory are recorded.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: SHP-2 (the replay bundle format) if it has landed; otherwise define it here.
 - Decisions: 0573.
-- Touches: `crates/marionette-agent/src/session.rs` (recordings), a new component file.
+- Touches: `crates/engine-agent/src/session.rs` (recordings), a new component file.
 
 **Why.** Input recordings already reproduce a run exactly. Players want to watch a run
 again, race their best lap and watch friends; a maker wants bug reports that replay.
@@ -150,7 +150,7 @@ in `net_simulate`.
 - Tier: Sonnet. Size: M. Wave: 3.
 - Needs: none.
 - Decisions: 0574.
-- Touches: a new backend beside `crates/marionette-platform/src/offline.rs`.
+- Touches: a new backend beside `crates/engine-platform/src/offline.rs`.
 
 **Build.** A backend that speaks a small documented HTTP interface for achievements,
 leaderboards and save files, for games sold outside stores, plus a reference server for
@@ -165,7 +165,7 @@ time-outs never block a tick; requests are bounded and retried with back-off.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: TLS-5 (`state_diff`).
 - Decisions: 0575.
-- Touches: `crates/marionette-net/src/lockstep.rs`, `crates/marionette-agent/src/netplay.rs`.
+- Touches: `crates/engine-net/src/lockstep.rs`, `crates/engine-agent/src/netplay.rs`.
 
 **Why.** When two peers' hashes differ, the session resyncs, but nobody learns why. A
 desync is the hardest bug in a deterministic engine and the report should point at a field.
@@ -183,7 +183,7 @@ its component and the tick; bundles are bounded in count and size.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: NET-1.
 - Decisions: 0576, 0577.
-- Touches: `crates/marionette-net/src/lockstep.rs`, lobby code.
+- Touches: `crates/engine-net/src/lockstep.rs`, lobby code.
 
 **Build.** When the host leaves, the remaining peer with the lowest slot becomes host from
 the last confirmed tick; a dropped player may rejoin its slot within a grace time and is
@@ -198,7 +198,7 @@ hashes; a rejoin within the grace time restores the same slot.
 - Tier: Sonnet. Size: M. Wave: 2. Escalate if a snapshot would have to skip a module.
 - Needs: NET-6 (the replay file), SHP-2.
 - Decisions: 0578.
-- Touches: `crates/marionette-agent/src/session.rs`, the crash report folders in the host
+- Touches: `crates/engine-agent/src/session.rs`, the crash report folders in the host
   crate.
 
 **Why.** NET-6 replays a run from its start. A session of many hours needs a way in at

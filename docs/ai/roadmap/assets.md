@@ -16,9 +16,9 @@ your package only. Decision numbers for this area: 0540 to 0564 (spare: 0564).
 - Spending rules are in GENERATION.md: caps set by the project owner, cached results never
   paid twice. A new paid provider needs the owner. Local model generation is not planned
   now (owner's choice).
-- Loaders live in `crates/marionette-assets/src/lib.rs` (`load_model`, `load_gltf`,
-  `load_image`), importers in `crates/marionette-import/src/`, generation in
-  `crates/marionette-generate/src/`, the pool in `crates/marionette-pool/src/`.
+- Loaders live in `crates/engine-assets/src/lib.rs` (`load_model`, `load_gltf`,
+  `load_image`), importers in `crates/engine-import/src/`, generation in
+  `crates/engine-generate/src/`, the pool in `crates/engine-pool/src/`.
 - Parsers of outside files never panic and never allocate without a bound taken from the
   file size (TLS-8 fuzzes them). A new decoder dependency needs a licence check (TLS-13) and
   must be safe Rust; a C library needs the owner's review first.
@@ -28,13 +28,13 @@ your package only. Decision numbers for this area: 0540 to 0564 (spare: 0564).
 ## AST-1 Asset hot reload
 
 - Status (AST-1): done 2026-12-02, PR 139, level usable, OWN-4 pending
-- Proof (AST-1): `cargo test -p marionette-cli --test asset_reload` (texture and model swapped on disk: screenshot changes after `assets_reload`, `state_hash` same, `TriMesh` raycast 4.5 m to 5.0 m, broken files keep old picture and collider); stability mode `agent-asset-reload` (reload every step, ~130 reloads, heap growth 0.0 MiB); Linux cloud machine, software GPU.
+- Proof (AST-1): `cargo test -p engine-cli --test asset_reload` (texture and model swapped on disk: screenshot changes after `assets_reload`, `state_hash` same, `TriMesh` raycast 4.5 m to 5.0 m, broken files keep old picture and collider); stability mode `agent-asset-reload` (reload every step, ~130 reloads, heap growth 0.0 MiB); Linux cloud machine, software GPU.
 - Unchecked (AST-1): `--watch` in a real window (`run`, `edit`; OWN-4) and a reloaded sound by ear; reloads of fonts, action maps, rigs and `.wgsl` files have no test of their own.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: fast iteration in the editor application and for agents.
 - Decisions: 0540, 0541.
-- Touches: caches in the assets crate and the renderer, `crates/marionette-audio/src/bank.rs`,
-  `crates/marionette-agent/src/session.rs`, a new operation.
+- Touches: caches in the assets crate and the renderer, `crates/engine-audio/src/bank.rs`,
+  `crates/engine-agent/src/session.rs`, a new operation.
 
 **Why.** After changing a texture, model or sound, the only way to see it is to restart the
 run. Only scripts (`script_reload`) and jobs (`jobs_reload`) reload today.
@@ -42,7 +42,7 @@ run. Only scripts (`script_reload`) and jobs (`jobs_reload`) reload today.
 **Build.** Operation `assets_reload` for a live session: given paths, or "everything that
 changed on disk", re-read images, models (meshes, skins, clips), sounds, fonts, action maps
 and shader files, and re-resolve every user (GPU textures, mesh buffers, colliders built
-from a model, animation rigs). `marionette run` and `marionette edit` get a watch option
+from a model, animation rigs). `sproutyard run` and `sproutyard edit` get a watch option
 that calls it. The world state is kept; a file that fails to load keeps the old version and
 reports the error. Not available in packaged games.
 
@@ -57,7 +57,7 @@ reloads is flat (stability mode).
 - Tier: Sonnet. Size: M. Wave: 1. Escalate importer bugs that need a design change.
 - Needs: none.
 - Decisions: 0542.
-- Touches: tests and fixtures for `crates/marionette-import/src/fbx/mod.rs`, a nightly job.
+- Touches: tests and fixtures for `crates/engine-import/src/fbx/mod.rs`, a nightly job.
 
 **Why.** UNVERIFIED.md: FBX conversion has only seen files written by two tools; the Unity
 prefab reader only hand-written files; the Unreal path nothing real.
@@ -82,7 +82,7 @@ only).
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: CORE-4 (prefabs), CORE-3 (children), ANI-2 for controllers.
 - Decisions: 0543, 0544, 0545.
-- Touches: `crates/marionette-import/src/unity.rs`, `prefab.rs`, `unity_yaml.rs`.
+- Touches: `crates/engine-import/src/unity.rs`, `prefab.rs`, `unity_yaml.rs`.
 
 **Today.** Packages and project folders import without the other engine installed: models
 (FBX to glTF with skins, blend shapes and the first animation layer), textures, text
@@ -98,7 +98,7 @@ decoded. Each unsupported thing is reported once per kind with a count.
 
 **Done when.** A project made for the test (with content of the project's own making) round
 trips: its scene draws within tolerance of a reference image, its prefabs keep parents and
-overrides, a controller drives the same states. The skill `marionette-port-unity-unreal`
+overrides, a controller drives the same states. The skill `sproutyard-port-unity-unreal`
 and PORTING.md say what is and is not read.
 
 ## AST-4 Unreal content through its own exporter
@@ -107,7 +107,7 @@ and PORTING.md say what is and is not read.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: an owner session (the other engine must be installed on a person's machine).
 - Decisions: 0546, 0547.
-- Touches: `crates/marionette-import/src/unreal.rs`, a helper script shipped as a text file.
+- Touches: `crates/engine-import/src/unreal.rs`, a helper script shipped as a text file.
 
 **Today.** Plain FBX, glTF, images and exported material text are read. The engine's binary
 package files are recognised and reported, never read. Writing a reader for them is not
@@ -128,7 +128,7 @@ is an owner session and its result is recorded as counts only.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-4; PHY-4 for child colliders.
 - Decisions: 0548, 0549.
-- Touches: `crates/marionette-assets/src/lib.rs`, a new operation in the agent crate.
+- Touches: `crates/engine-assets/src/lib.rs`, a new operation in the agent crate.
 
 **Why.** A level laid out in a modelling tool arrives as one `Model`: one entity, no
 separate objects, lights or colliders. Kit files with many pieces in one file cannot be
@@ -150,7 +150,7 @@ file draw alone.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: TLS-13 for any new dependency.
 - Decisions: 0550.
-- Touches: `crates/marionette-assets/src/lib.rs` (`load_image`), manifests.
+- Touches: `crates/engine-assets/src/lib.rs` (`load_image`), manifests.
 
 **Today.** `load_image` decodes PNG only (plus `.hdr` and `.exr` for environments). Model
 loading enables one glTF extension.
@@ -183,7 +183,7 @@ filtering, compression, model scale and up axis, sound streaming.
 
 **Done when.** Fixtures trigger each check with a stable code; outputs stay under 2 KB by
 default; the six proof games report no errors; `project_validate` runs the cheap checks;
-skill `marionette-find-assets` names the operations.
+skill `sproutyard-find-assets` names the operations.
 
 ## AST-8 Loading without freezing
 
@@ -191,7 +191,7 @@ skill `marionette-find-assets` names the operations.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-5, FRM-2.
 - Decisions: 0552, 0553.
-- Touches: `crates/marionette-core/src/sim.rs` (scene change), the window loop, asset caches.
+- Touches: `crates/engine-core/src/sim.rs` (scene change), the window loop, asset caches.
 
 **Today.** Work outside the roadmap already takes one-off work off the frame in windowed
 runs: `Jobs::later` (decision 0716), background file writes (0708, 0712) and fonts made
@@ -211,12 +211,12 @@ frame or a hundred (supplied-clock test); memory after ten changes is flat.
 ## AST-9 Generation that needs no hand measuring
 
 - Status (AST-9): done 2026-12-06, PR 240, level usable, rig step pending
-- Proof (AST-9): `cargo test -p marionette-generate` (sprite box, grounded and turned model, environment seam, texture-set maps, style line, rig refusal); `-p marionette-cli --test placed_assets` (ops file rebuilds scene byte for byte, every asset on the ground, reference placed-assets.png on lavapipe); stability `placed-assets` fast and long. Linux cloud container.
+- Proof (AST-9): `cargo test -p engine-generate` (sprite box, grounded and turned model, environment seam, texture-set maps, style line, rig refusal); `-p engine-cli --test placed_assets` (ops file rebuilds scene byte for byte, every asset on the ground, reference placed-assets.png on lavapipe); stability `placed-assets` fast and long. Linux cloud container.
 - Unchecked (AST-9): live Qwen and Tripo runs (need the owner's keys); a hardware GPU render of the reference; facing must be given per recipe (not measured).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none; rigging depends on what the chosen provider offers.
 - Decisions: 0554, 0555.
-- Touches: `crates/marionette-generate/src/` (`texture.rs`, `model.rs`, `recipe.rs`).
+- Touches: `crates/engine-generate/src/` (`texture.rs`, `model.rs`, `recipe.rs`).
 
 **Today.** Every generated sprite needs a hand-measured `SpriteRegion` and every model a
 hand-measured `ModelPlacement` (gap G6).
@@ -252,12 +252,12 @@ pool records.
 ## AST-11 Bring the porting tables up to date
 
 - Status (AST-11): done 2026-12-02, PR 131, level usable
-- Proof (AST-11): `cargo test -p marionette-port` and `cargo test -p marionette-cli --features port --test port_e2e`; `cargo test -p marionette-port --test table_names` is the new name check, run on a Linux cloud machine. Gaps went from 98 (Unity 54, Unreal 44) to 41 (Unity 31, Unreal 10); rewrites were checked too. Remaining gaps by package (a gap naming two counts for both): CORE-3 6, TLS-2 6, ANI-2 4, INP-2 3, CORE-1 2, CORE-2 2, CORE-5 2, CORE-7 2, FRM-4 2, AST-8 1, AUD-3 1, CORE-8 1, FRM-6 1, PHY-5 1, WLD-3 1, Not planned 6.
+- Proof (AST-11): `cargo test -p engine-port` and `cargo test -p engine-cli --features port --test port_e2e`; `cargo test -p engine-port --test table_names` is the new name check, run on a Linux cloud machine. Gaps went from 98 (Unity 54, Unreal 44) to 41 (Unity 31, Unreal 10); rewrites were checked too. Remaining gaps by package (a gap naming two counts for both): CORE-3 6, TLS-2 6, ANI-2 4, INP-2 3, CORE-1 2, CORE-2 2, CORE-5 2, CORE-7 2, FRM-4 2, AST-8 1, AUD-3 1, CORE-8 1, FRM-6 1, PHY-5 1, WLD-3 1, Not planned 6.
 - Unchecked (AST-11): no real Unity or Unreal project was ported with the new tables; saving from a script is still a `rewrite` (scripts cannot trigger a save).
 - Tier: Sonnet. Size: M. Wave: 0.
 - Needs: none.
 - Decisions: 0557.
-- Touches: `crates/marionette-port/data/unity.json`, `crates/marionette-port/data/unreal.json`,
+- Touches: `crates/engine-port/data/unity.json`, `crates/engine-port/data/unreal.json`,
   the generated porting map in `docs/ai/reference/`.
 
 **Why.** The tables say what an outside API becomes here. About a hundred entries are
@@ -267,13 +267,13 @@ scripts, world text, ray casts in scripts, cursor lock. An agent porting a game 
 work around things that exist.
 
 **Build.** Go through every `gap` and `rewrite` entry in both files against the reference
-docs (`docs/ai/reference/components.md`, `operations.md`, `marionette.d.ts`). Fix the status,
+docs (`docs/ai/reference/components.md`, `operations.md`, `sproutyard.d.ts`). Fix the status,
 the target and the note. Where a real gap remains, name the roadmap package that closes it
 (for example `Time.timeScale`: CORE-1). Regenerate the porting map.
 
 **Done when.** No entry says a feature is missing when the reference docs list it (a test
-checks that every component or call named in a `marionette` field exists); the porting
-tests in `crates/marionette-cli/tests/port_e2e.rs` pass; a count of remaining gaps per
+checks that every component or call named in a `sproutyard` field exists); the porting
+tests in `crates/engine-cli/tests/port_e2e.rs` pass; a count of remaining gaps per
 package is in the pull request.
 
 ## AST-12 Packed, prepared game data
@@ -283,7 +283,7 @@ package is in the pull request.
 - Needs: AST-6, AST-7, AST-15 (step 1 below, taken out by decision 0333: build the pack
   and memory roots on it). Unlocks: PLT-2, PLT-3, faster starts, smaller patches.
 - Decisions: 0558, 0559, 0560.
-- Touches: `crates/marionette-package/src/`, `crates/marionette-host/src/file.rs`, every loader's
+- Touches: `crates/engine-package/src/`, `crates/engine-host/src/file.rs`, every loader's
   file access.
 
 **Today.** A packaged game is a zip of the game folder: scenes as JSON, PNG, GLB, script
@@ -309,7 +309,7 @@ texture changes one blob; a corrupted pack is detected and reported, not crashed
 - Tier: Sonnet. Size: M. Wave: 2.
 - Needs: a machine that can reach the CC0 sources.
 - Decisions: 0561.
-- Touches: `crates/marionette-pool/src/sources/`, the assets repository.
+- Touches: `crates/engine-pool/src/sources/`, the assets repository.
 
 **Build.** Run the online adapters against the real sites once and fix what differs from
 the scripted answers (UNVERIFIED.md); a coverage report per category (rigged characters,
@@ -322,20 +322,20 @@ coverage report is a pool operation; each category meets its target.
 ## AST-14 Porting gaps close with their package
 
 - Status (AST-14): done 2026-12-02, PR 166, level usable
-- Proof (AST-14): `cargo test -p marionette-port`: `every_gap_names_a_package_or_says_not_planned` now fails on a gap whose packages are all done (unit test plants one); today's 3 rows turned over (`OnDisable`, `gameObject.SetActive`, `AudioSource.PlayClipAtPoint`) plus the `OnEnable` row, the two save rows corrected, porting map regenerated. Gaps left: 32 by package: TLS-2 6, ANI-2 4, INP-2 3, CORE-1 2, CORE-5 2, CORE-7 2, FRM-4 2, AST-8 1, CORE-8 1, FRM-6 1, PHY-5 1, WLD-3 1, Not planned 6. Linux cloud machine.
+- Proof (AST-14): `cargo test -p engine-port`: `every_gap_names_a_package_or_says_not_planned` now fails on a gap whose packages are all done (unit test plants one); today's 3 rows turned over (`OnDisable`, `gameObject.SetActive`, `AudioSource.PlayClipAtPoint`) plus the `OnEnable` row, the two save rows corrected, porting map regenerated. Gaps left: 32 by package: TLS-2 6, ANI-2 4, INP-2 3, CORE-1 2, CORE-5 2, CORE-7 2, FRM-4 2, AST-8 1, CORE-8 1, FRM-6 1, PHY-5 1, WLD-3 1, Not planned 6. Linux cloud machine.
 - Unchecked (AST-14): the Unreal table has no row for these calls, so none turned over there.
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none.
 - Decisions: 0562.
-- Touches: `crates/marionette-port/tests/table_names.rs`, the two tables under
-  `crates/marionette-port/data/`, the regenerated porting map, the skill
+- Touches: `crates/engine-port/tests/table_names.rs`, the two tables under
+  `crates/engine-port/data/`, the regenerated porting map, the skill
   `engine-finish-change`.
 
 **Why.** AST-11 made every remaining gap in the porting tables name the package that closes
 it, and nothing turns a row over when that package lands: CORE-2 is done and the rows for
 `SetActive` and `OnDisable` still say gap. Two rows (`PlayerPrefs`, `SaveGameToSlot`) also
 say a script cannot ask for a save, while `engine.emit("save_request", ...)` has done that
-since the save module landed (`crates/marionette-save/src/autosave.rs`). Found by the first
+since the save module landed (`crates/engine-save/src/autosave.rs`). Found by the first
 plan refresh (decision 0331).
 
 **Build.**
@@ -360,7 +360,7 @@ gaps by package as AST-11's does.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: none. Unlocks: SHP-7, AST-12, WLD-11's cell files off the main thread.
 - Decisions: 0563.
-- Touches: `crates/marionette-host/src/file.rs`, every loader's file access.
+- Touches: `crates/engine-host/src/file.rs`, every loader's file access.
 
 **Why.** This is step 1 of AST-12, taken out so that mods and streamed worlds do not wait
 for the pack format. Loaders open files each in their own way today.

@@ -26,11 +26,11 @@ This is about the AI that works on the engine and on games made with it. A task 
 little text loaded as possible.
 
 - Docs are small and split by task. Always-read docs stay under the budget in
-  `crates/marionette-cli/tests/doc_budget.rs` (decision 0061). Long proof lists, logs and
+  `crates/engine-cli/tests/doc_budget.rs` (decision 0061). Long proof lists, logs and
   references are read only when a task needs them.
 - Operation outputs are compact by default: paged lists, paths instead of pixels, summaries
   before details, no repeated input.
-- MCP clients can load only the operation groups they need (`marionette mcp --tools`), and
+- MCP clients can load only the operation groups they need (`sproutyard mcp --tools`), and
   tool listings can leave out output schemas (`--lean`).
 - Procedures are skills (`.claude/skills/`, decision 0160): descriptions always in context,
   bodies loaded when the task matches.
@@ -58,12 +58,12 @@ Each line is one session of work; mark it done on landing.
 | Focus | Gap | Status |
 | --- | --- | --- |
 | Tokens | START-HERE read order loaded about 75 KB (STATE.md alone 40 KB) before any task | done: 18.7 KB always-read set, budget test (decision 0061) |
-| Tokens | `marionette mcp` listed all 72 operations with input and output schemas (158 KB) | done: `--tools core --lean` is 27.6 KB (decision 0061) |
+| Tokens | `sproutyard mcp` listed all 72 operations with input and output schemas (158 KB) | done: `--tools core --lean` is 27.6 KB (decision 0061) |
 | Graphics | No shadows; directional lights only (no point or spot lights) | done (decisions 0063, 0065, 0090, 0093) |
 | Graphics | No HDR or tone mapping (colors clamp at 1.0); no emissive materials; no bloom | done (decisions 0063, 0064, 0067) |
 | Graphics | No sky, environment lighting or fog (ambient is a flat color) | done (decisions 0063, 0066, 0091 to 0093) |
-| Modularity | The module set and operation table are fixed in `marionette-agent`: a game cannot add a Rust module or operation without editing the engine | done: `Engine::builder()`, `marionette_cli::main_with`, template `examples/rust-module` (decision 0062) |
-| Modularity | `marionette-agent` links every crate: no cargo features to leave out import, pool, generation, porting or job TypeScript | done: features for every optional part, CI lean build (decisions 0062, 0290) |
+| Modularity | The module set and operation table are fixed in `engine-agent`: a game cannot add a Rust module or operation without editing the engine | done: `Engine::builder()`, `engine_cli::main_with`, template `examples/rust-module` (decision 0062) |
+| Modularity | `engine-agent` links every crate: no cargo features to leave out import, pool, generation, porting or job TypeScript | done: features for every optional part, CI lean build (decisions 0062, 0290) |
 | Modularity | Job TypeScript cannot be called from scenes or scripts yet (WJ next) | done: `JobData`, `JobSchedule`, `engine.jobs`, `JobDraw` (decision 0070) |
 | Tokens | Procedures reached an agent only as docs it had to find and read; games in their own repositories got none | done: 16 task skills, loaded by description, installed into games, checked by a test (decision 0160) |
 | Modularity | A game project had no handoff files and no way for parallel agents to claim work | done: handoff files, claims, session notes, `handoff_*` operations (decision 0161) |

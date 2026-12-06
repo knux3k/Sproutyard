@@ -2,40 +2,40 @@
 resolver = "3"
 exclude = ["spikes"]
 members = [
-    "crates/marionette-agent",
-    "crates/marionette-anim",
-    "crates/marionette-assets",
-    "crates/marionette-audio",
-    "crates/marionette-cli",
-    "crates/marionette-core",
-    "crates/marionette-editor",
-    "crates/marionette-gamepad",
-    "crates/marionette-generate",
-    "crates/marionette-host",
-    "crates/marionette-import",
-    "crates/marionette-input",
-    "crates/marionette-jobs",
-    "crates/marionette-jobs-ts",
-    "crates/marionette-nav",
-    "crates/marionette-net",
-    "crates/marionette-openxr",
-    "crates/marionette-package",
-    "crates/marionette-physics",
-    "crates/marionette-platform",
-    "crates/marionette-pool",
-    "crates/marionette-port",
-    "crates/marionette-providers",
-    "crates/marionette-render",
-    "crates/marionette-save",
-    "crates/marionette-script",
-    "crates/marionette-settings",
-    "crates/marionette-starter",
-    "crates/marionette-steam",
-    "crates/marionette-studio",
-    "crates/marionette-synth",
-    "crates/marionette-tilemap",
-    "crates/marionette-ui3d",
-    "crates/marionette-xr",
+    "crates/engine-agent",
+    "crates/engine-anim",
+    "crates/engine-assets",
+    "crates/engine-audio",
+    "crates/engine-cli",
+    "crates/engine-core",
+    "crates/engine-editor",
+    "crates/engine-gamepad",
+    "crates/engine-generate",
+    "crates/engine-host",
+    "crates/engine-import",
+    "crates/engine-input",
+    "crates/engine-jobs",
+    "crates/engine-jobs-ts",
+    "crates/engine-nav",
+    "crates/engine-net",
+    "crates/engine-openxr",
+    "crates/engine-package",
+    "crates/engine-physics",
+    "crates/engine-platform",
+    "crates/engine-pool",
+    "crates/engine-port",
+    "crates/engine-providers",
+    "crates/engine-render",
+    "crates/engine-save",
+    "crates/engine-script",
+    "crates/engine-settings",
+    "crates/engine-starter",
+    "crates/engine-steam",
+    "crates/engine-studio",
+    "crates/engine-synth",
+    "crates/engine-tilemap",
+    "crates/engine-ui3d",
+    "crates/engine-xr",
     "examples/factory",
     "examples/rust-module",
 ]
@@ -54,11 +54,11 @@ rust-version = "1.95"
 unsafe_code = "deny"
 
 [workspace.dependencies]
-marionette-core = { path = "crates/marionette-core" }
-marionette-host = { path = "crates/marionette-host" }
-marionette-synth = { path = "crates/marionette-synth" }
-marionette-jobs = { path = "crates/marionette-jobs" }
-marionette-save = { path = "crates/marionette-save" }
+engine-core = { path = "crates/engine-core" }
+engine-host = { path = "crates/engine-host" }
+engine-synth = { path = "crates/engine-synth" }
+engine-jobs = { path = "crates/engine-jobs" }
+engine-save = { path = "crates/engine-save" }
 bevy_ecs = { version = "0.20.1", default-features = false, features = ["std", "bevy_reflect"] }
 bevy_reflect = { version = "0.20.1", default-features = false, features = ["std", "reflect_documentation"] }
 serde = { version = "1", features = ["derive"] }
@@ -78,7 +78,7 @@ opt-level = 1
 # simulation results and images as `release` (checked by `perf_compare`), 5 to 30 percent less
 # CPU time in scripts, physics, game ticks and loading, about twice the build time, so daily
 # builds and CI stay on `release`. Panics still unwind (stability tests catch them).
-# `cargo build --profile dist -p marionette-cli` -> target/dist/marionette
+# `cargo build --profile dist -p engine-cli` -> target/dist/sproutyard
 [profile.dist]
 inherits = "release"
 lto = "fat"

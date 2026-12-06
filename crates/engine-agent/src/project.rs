@@ -1,0 +1,575 @@
+//! Project operations: init from a template, validate every file, schema, plus single-scene
+//! validate / format / headless run.
+
+use crate::{Agent, Op, codes, op, read_text, write_atomic};
+use engine_core::{Diagnostic, Errors, Sim, scene};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::path::Path;
+
+pub(crate) fn ops() -> Vec<Op> {
+    vec![
+        op(
+            "project_init",
+            "Create a new project from the template: PROTOCOL.md (the owner's rules; read it first), \
+             AGENTS.md, marionette.json, scenes/main.scene.json, tests/main.test.json, the handoff files (docs/ai, \
+             docs/decisions) and the game skills (`.claude/skills`, `.agents/skills`).",
+            true,
+            init,
+        ),
+        op(
+            "project_validate",
+            "Validate every *.scene.json, *.prefab.json, *.animgraph.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.",
+            false,
+            validate_all,
+        ),
+        op(
+            "project_ci",
+            "Write a game repository's checks: `.github/workflows/sproutyard.yml` (build the engine at the pinned `engine_rev`, or the game's own binary; on Linux and Windows run `.github/sproutyard-ci.sh`: project_validate, test_run, fast stability; package on a `v*` tag) and, when missing, `stability/suite.json`. Rerun to move the pin.",
+            true,
+            crate::project_ci::project_ci,
+        ),
+        op(
+            "project_schema",
+            "Component and resource types: counts per group, then a page of names; `types` for \
+             their schemas.",
+            false,
+            crate::listing::schema_op,
+        ),
+        op(
+            "scene_create",
+            "Create a new scene file (empty, or `basic` with camera, light and ground).",
+            true,
+            create,
+        ),
+        op(
+            "scene_validate",
+            "Validate one scene file. Also reports whether it is in canonical form.",
+            false,
+            validate_one,
+        ),
+        op(
+            "scene_format",
+            "Rewrite one scene file in canonical form.",
+            true,
+            format,
+        ),
+        op(
+            "scene_run",
+            "Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Writes only \
+             `record`, and with `bindings` or `settings` the player's file when the scene asks to change it.",
+            false,
+            run,
+        ),
+    ]
+}
+
+const MANIFEST: &str = "marionette.json";
+const AGENTS_TEMPLATE: &str = include_str!("../templates/AGENTS.md");
+const PROTOCOL_TEMPLATE: &str = include_str!("../../../docs/PROTOCOL.md");
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct InitInput {
+    /// Directory to create (relative to the current project root). Must not exist or be empty.
+    pub path: String,
+    /// Project name (default: the directory name).
+    pub name: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct InitOutput {
+    pub path: String,
+    pub files: Vec<String>,
+}
+
+fn transform(x: f32, y: f32, z: f32, s: f32) -> Value {
+    json!({
+        "translation": { "x": x, "y": y, "z": z },
+        "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+        "scale": { "x": s, "y": s, "z": s }
+    })
+}
+
+/// The `basic` scene: camera (1), sun (2), ground (3).
+pub(crate) fn basic_scene() -> Value {
+    json!({
+        "format": scene::FORMAT,
+        "version": scene::VERSION,
+        "resources": {
+            "FixedStep": { "dt": 1.0 / 60.0 },
+            "AmbientLight": { "color": { "r": 0.6, "g": 0.7, "b": 1.0, "a": 1 }, "intensity": 0.35 }
+        },
+        "entities": [
+            { "id": 1, "name": "camera", "components": {
+                "Transform": transform(0.0, 3.0, 8.0, 1.0),
+                "LookAt": { "target": { "x": 0, "y": 0.5, "z": 0 }, "up": { "x": 0, "y": 1, "z": 0 } },
+                "Camera": {
+                    "projection": { "Perspective": { "fov_y_degrees": 50, "near": 0.1, "far": 200 } },
+                    "clear_color": { "r": 0.35, "g": 0.5, "b": 0.75, "a": 1 }
+                }
+            }},
+            { "id": 2, "name": "sun", "components": {
+                "DirectionalLight": {
+                    "direction": { "x": -0.4, "y": -1, "z": -0.5 },
+                    "color": { "r": 1, "g": 0.95, "b": 0.85, "a": 1 },
+                    "illuminance": 1.1
+                }
+            }},
+            { "id": 3, "name": "ground", "components": {
+                "Transform": { "translation": { "x": 0, "y": 0, "z": 0 }, "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+                               "scale": { "x": 20, "y": 1, "z": 20 } },
+                "Model": { "asset": "primitive:plane" },
+                "Material": { "base_color": { "r": 0.35, "g": 0.36, "b": 0.38, "a": 1 }, "metallic": 0, "roughness": 0.9 }
+            }}
+        ]
+    })
+}
+
+fn canonical(agent: &Agent, doc: &Value) -> Result<String, Errors> {
+    scene::format_text(&doc.to_string(), agent.registry())
+}
+
+fn init(agent: &mut Agent, input: InitInput) -> Result<InitOutput, Errors> {
+    let dir = agent.resolve(&input.path)?;
+    if dir.exists()
+        && std::fs::read_dir(&dir)
+            .map(|mut d| d.next().is_some())
+            .unwrap_or(true)
+    {
+        return Err(
+            Diagnostic::error(codes::EXISTS, format!("`{}` exists and is not empty", input.path))
+                .fix("choose a new directory name")
+                .into(),
+        );
+    }
+    let name = input.name.unwrap_or_else(|| {
+        dir.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "game".into())
+    });
+    let mut main = basic_scene();
+    let ball = json!({
+        "id": 4, "name": "ball", "components": {
+            "Transform": transform(0.0, 0.5, 0.0, 1.0),
+            "Model": { "asset": "primitive:sphere" },
+            "Material": { "base_color": { "r": 0.9, "g": 0.3, "b": 0.2, "a": 1 }, "metallic": 0, "roughness": 0.4 },
+            "Position": { "x": -2.0, "y": 0.5, "z": 0.0 },
+            "Velocity": { "x": 1.0, "y": 0.0, "z": 0.0 }
+        }
+    });
+    if let Some(list) = main["entities"].as_array_mut() {
+        list.push(ball);
+    }
+    let test = json!({
+        "scene": "scenes/main.scene.json",
+        "seed": 1,
+        "ticks": 60,
+        "assertions": [
+            { "count": { "with": ["Camera"], "equals": 1 } },
+            { "field": { "entity": 4, "path": "Position.x", "op": "gt", "value": -1.5 } }
+        ]
+    });
+    let manifest = json!({ "format": "marionette.project", "version": 1, "name": name });
+    let files: Vec<(&str, String)> = vec![
+        (MANIFEST, crate::json_text(&manifest)?),
+        ("PROTOCOL.md", PROTOCOL_TEMPLATE.to_string()),
+        ("AGENTS.md", AGENTS_TEMPLATE.to_string()),
+        ("CLAUDE.md", AGENTS_TEMPLATE.to_string()),
+        ("scenes/main.scene.json", canonical(agent, &main)?),
+        ("tests/main.test.json", crate::json_text(&test)?),
+    ];
+    for (rel, text) in &files {
+        let shown = format!("{}/{rel}", input.path);
+        write_atomic(&dir.join(rel), &shown, text.as_bytes())?;
+    }
+    let mut files: Vec<String> = files.iter().map(|(f, _)| f.to_string()).collect();
+    files.extend(crate::handoff::write_templates(agent, &input.path)?);
+    for (_, folder) in crate::skills::TARGETS {
+        crate::skills::install_into(agent, &[format!("{}/{folder}", input.path)])?;
+        files.push(format!("{folder}/"));
+    }
+    Ok(InitOutput {
+        path: input.path,
+        files,
+    })
+}
+
+#[derive(Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Empty {}
+
+#[derive(Serialize, JsonSchema)]
+pub struct FileReport {
+    pub path: String,
+    pub ok: bool,
+    #[schemars(with = "Vec<Value>")]
+    pub diagnostics: Errors,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct ValidateAllOutput {
+    pub ok: bool,
+    pub files: Vec<FileReport>,
+}
+
+/// All files under `dir` with the given suffix, sorted, skipping hidden and build directories.
+pub(crate) fn find_files(dir: &Path, suffix: &str) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().into_owned();
+            if p.is_dir() {
+                if !name.starts_with('.') && name != "target" {
+                    stack.push(p);
+                }
+            } else if name.ends_with(suffix) {
+                out.push(p);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+pub(crate) fn rel(agent: &Agent, p: &Path) -> String {
+    p.strip_prefix(agent.root())
+        .unwrap_or(p)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+pub(crate) fn validate_all(agent: &mut Agent, _: Empty) -> Result<ValidateAllOutput, Errors> {
+    let root = agent.root().to_path_buf();
+    let mut files = Vec::new();
+    for p in find_files(&root, ".scene.json") {
+        let shown = rel(agent, &p);
+        let mut diagnostics = match check_scene(agent, &p, &shown) {
+            Ok((_, _, warnings)) => Errors(warnings),
+            Err(e) => e,
+        };
+        // Prefab copies and the prefab set (decision 0345): missing files, stale copies.
+        if let Ok(scene) = read_text(&p, &shown).and_then(|t| scene::parse(&t)) {
+            diagnostics
+                .0
+                .extend(crate::prefab::scene_problems(agent, &shown, &scene));
+        }
+        files.push(FileReport {
+            ok: !diagnostics.has_errors(),
+            path: shown,
+            diagnostics,
+        });
+    }
+    for p in find_files(&root, engine_core::prefab::EXT) {
+        let shown = rel(agent, &p);
+        let diagnostics = crate::prefab::file_problems(agent, &p, &shown);
+        files.push(FileReport {
+            ok: !diagnostics.has_errors(),
+            path: shown,
+            diagnostics,
+        });
+    }
+    // Animation graphs (decision 0451): each file on its own; clips are checked when a scene
+    // that uses it loads, or by `anim_graph_check` with a model.
+    #[cfg(feature = "anim")]
+    for p in find_files(&root, engine_anim::graph::EXT) {
+        let shown = rel(agent, &p);
+        let dir = p.parent().map(Path::to_path_buf).unwrap_or_default();
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let diagnostics = match engine_anim::graph::load(&name, &dir) {
+            Ok(g) => Errors(g.lint().into_iter().map(|d| d.file(shown.as_str())).collect()),
+            Err(e) => Errors(e.into_iter().map(|d| d.file(shown.as_str())).collect()),
+        };
+        files.push(FileReport {
+            ok: !diagnostics.has_errors(),
+            path: shown,
+            diagnostics,
+        });
+    }
+    // The cheap script checks (decision 0368): one report per script file with something to say.
+    #[cfg(feature = "script")]
+    {
+        let mut by_file: std::collections::BTreeMap<String, Vec<Diagnostic>> = Default::default();
+        for d in crate::script::check_project(agent).diagnostics {
+            by_file
+                .entry(d.file.clone().unwrap_or_default())
+                .or_default()
+                .push(d);
+        }
+        for (path, found) in by_file {
+            let diagnostics = Errors(found);
+            files.push(FileReport {
+                ok: !diagnostics.has_errors(),
+                path,
+                diagnostics,
+            });
+        }
+    }
+    for p in find_files(&root, ".test.json") {
+        let shown = rel(agent, &p);
+        let diagnostics = match crate::scenario::load_file(agent, &p, &shown) {
+            Ok(_) => Errors::default(),
+            Err(e) => e,
+        };
+        files.push(FileReport {
+            ok: !diagnostics.has_errors(),
+            path: shown,
+            diagnostics,
+        });
+    }
+    Ok(ValidateAllOutput {
+        ok: files.iter().all(|f| f.ok),
+        files,
+    })
+}
+
+/// Validates a scene file; returns (entity count, canonical?).
+/// Warnings (`lint.rs`) come back beside the result; they never make it an error.
+fn check_scene(agent: &Agent, path: &Path, shown: &str) -> Result<(usize, bool, Vec<Diagnostic>), Errors> {
+    let text = read_text(path, shown)?;
+    let formatted = scene::format_text(&text, agent.registry()).map_err(|e| e.with_file(shown))?;
+    let parsed = scene::parse(&formatted).ok();
+    let entities = parsed.as_ref().map_or(0, |s| s.entities.len());
+    let warnings = parsed
+        .map(|s| {
+            crate::lint::lint(&s, path.parent())
+                .into_iter()
+                .map(|d| d.file(shown))
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok((entities, formatted == text, warnings))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateInput {
+    /// Scene file to create, e.g. `scenes/level1.scene.json`.
+    pub scene: String,
+    /// `empty` (default) or `basic` (camera, light, ground).
+    #[serde(default)]
+    pub template: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct CreateOutput {
+    pub scene: String,
+    pub entities: usize,
+}
+
+fn create(agent: &mut Agent, input: CreateInput) -> Result<CreateOutput, Errors> {
+    let path = agent.resolve(&input.scene)?;
+    if !input.scene.ends_with(".scene.json") {
+        return Err(
+            Diagnostic::error(codes::PATH, "scene files must end in `.scene.json`")
+                .fix(format!(
+                    "use `{}.scene.json`",
+                    input.scene.trim_end_matches(".json")
+                ))
+                .into(),
+        );
+    }
+    if path.exists() {
+        return Err(
+            Diagnostic::error(codes::EXISTS, format!("`{}` already exists", input.scene))
+                .file(&input.scene)
+                .fix("edit it with entity_* / component_* operations, or pick another name")
+                .into(),
+        );
+    }
+    let doc = match input.template.as_deref().unwrap_or("empty") {
+        "empty" => json!({ "format": scene::FORMAT, "version": scene::VERSION, "entities": [] }),
+        "basic" => basic_scene(),
+        other => {
+            return Err(
+                Diagnostic::error(codes::BAD_INPUT, format!("unknown template `{other}`"))
+                    .fix("use `empty` or `basic`")
+                    .into(),
+            );
+        }
+    };
+    let text = canonical(agent, &doc)?;
+    let entities = doc["entities"].as_array().map_or(0, Vec::len);
+    write_atomic(&path, &input.scene, text.as_bytes())?;
+    Ok(CreateOutput {
+        scene: input.scene,
+        entities,
+    })
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SceneInput {
+    pub scene: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct ValidateOneOutput {
+    pub scene: String,
+    pub entities: usize,
+    /// True when the file is byte-identical to its canonical form.
+    pub canonical: bool,
+    /// Things that are valid but probably not what was meant (`lint.rs`). Absent when none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(with = "Vec<Value>")]
+    pub warnings: Vec<Diagnostic>,
+}
+
+fn validate_one(agent: &mut Agent, input: SceneInput) -> Result<ValidateOneOutput, Errors> {
+    let path = agent.resolve(&input.scene)?;
+    let (entities, canonical, warnings) = check_scene(agent, &path, &input.scene)?;
+    Ok(ValidateOneOutput {
+        scene: input.scene,
+        entities,
+        canonical,
+        warnings,
+    })
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct FormatOutput {
+    pub scene: String,
+    pub changed: bool,
+}
+
+fn format(agent: &mut Agent, input: SceneInput) -> Result<FormatOutput, Errors> {
+    let path = agent.resolve(&input.scene)?;
+    let text = read_text(&path, &input.scene)?;
+    let formatted = scene::format_text(&text, agent.registry()).map_err(|e| e.with_file(&input.scene))?;
+    let changed = formatted != text;
+    if changed {
+        write_atomic(&path, &input.scene, formatted.as_bytes())?;
+    }
+    Ok(FormatOutput {
+        scene: input.scene,
+        changed,
+    })
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RunInput {
+    pub scene: String,
+    #[serde(default)]
+    pub seed: u64,
+    #[serde(default)]
+    pub ticks: u64,
+    /// Scripted input or a recording to replay (`*.inputs.json`, relative to the project root).
+    pub input: Option<String>,
+    /// Extra input events (absolute ticks).
+    #[serde(default)]
+    pub events: Vec<engine_input::InputEvent>,
+    /// Write the recording of every action change to this file.
+    pub record: Option<String>,
+    /// Player bindings file (decision 0510): device events pass through the rebind capture
+    /// and rebinds are written, as in a window.
+    pub bindings: Option<String>,
+    /// Player settings file (decision 0611): requests answered and written as in a window.
+    pub settings: Option<String>,
+    /// Save folder for save and load requests (decision 0370).
+    pub saves: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct RunOutput {
+    pub scene: String,
+    pub seed: u64,
+    pub ticks: u64,
+    pub state_hash: String,
+    /// `state_hash` without the tick counter: equal for worlds reached in different numbers
+    /// of ticks (decision 0354).
+    pub content_hash: String,
+    /// Number of action changes recorded (only with `record`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recorded_events: Option<usize>,
+    /// The last rebind or reset (only with `bindings`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rebind: Option<crate::input_bind::RebindOutput>,
+    /// The last settings change the scene asked for (only with `settings`): key, value and
+    /// answer (1 applied, -1 unknown key, -2 bad value, -3 not saved).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<serde_json::Value>")]
+    pub setting: Option<serde_json::Value>,
+    /// Problems with the bindings or settings file (only with `bindings` or `settings`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub problems: Vec<String>,
+    // Saves written, the last load and its answer (only with `saves`); no schema text, as
+    // the tool listing has a pinned size.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<serde_json::Value>")]
+    pub saves: Option<serde_json::Value>,
+}
+
+pub(crate) fn load_sim(agent: &Agent, scene: &str, seed: u64) -> Result<Sim, Errors> {
+    agent.load_sim(scene, seed)
+}
+
+fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
+    let mut sim = load_sim(agent, &input.scene, input.seed)?;
+    let mut rebind = None;
+    let mut problems = Vec::new();
+    let mut setting = None;
+    let mut saves = None;
+    if input.bindings.is_none() && input.settings.is_none() && input.saves.is_none() {
+        crate::engine::feed(agent, &mut sim, input.input.as_deref(), &input.events)?;
+        sim.run(input.ticks);
+    } else {
+        let bindings = input.bindings.as_deref().map(|b| agent.resolve(b)).transpose()?;
+        let mut settings = match &input.settings {
+            Some(f) => Some(engine_settings::HostSettings::for_project(
+                Some(agent.resolve(f)?),
+                agent.root(),
+            )),
+            None => None,
+        };
+        let mut save_host = match &input.saves {
+            Some(dir) => Some(crate::save_host::Saves::open(agent, dir, &mut sim)?),
+            None => None,
+        };
+        let host = crate::input_bind::run_with_bindings(
+            agent,
+            &mut sim,
+            &input,
+            bindings.as_deref(),
+            settings.as_mut(),
+            save_host.as_mut(),
+        )?;
+        saves = save_host.map(crate::save_host::Saves::finish);
+        if input.bindings.is_some() {
+            rebind = host.last.as_ref().map(crate::input_bind::RebindOutput::from);
+            problems = host.problems;
+        }
+        if let Some(s) = settings {
+            setting = s
+                .last
+                .map(|c| serde_json::json!({ "key": c.key, "value": c.value, "answer": c.answer }));
+            problems.extend(s.problems);
+        }
+    }
+    let recorded_events = match &input.record {
+        Some(out) => Some(crate::engine::write_recording(agent, &sim, out)?),
+        None => None,
+    };
+    let (state_hash, content_hash) = sim.hashes();
+    Ok(RunOutput {
+        scene: input.scene,
+        seed: input.seed,
+        ticks: input.ticks,
+        state_hash,
+        content_hash,
+        recorded_events,
+        rebind,
+        setting,
+        problems,
+        saves,
+    })
+}

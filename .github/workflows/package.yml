@@ -45,7 +45,7 @@ jobs:
       - name: Link-time sysroots (glibc 2.31 ALSA)
         run: scripts/package-sysroots.sh target/sysroots >> "$GITHUB_ENV"
       - name: Package
-        run: cargo run --locked -q -p marionette-cli -- --json package "$GAME" --target linux-x64 --target steamdeck --target steam-frame --out target/packages
+        run: cargo run --locked -q -p engine-cli -- --json package "$GAME" --target linux-x64 --target steamdeck --target steam-frame --out target/packages
       - uses: actions/upload-artifact@v4
         with:
           name: packages-linux
@@ -63,7 +63,7 @@ jobs:
           key: package
       - name: Package
         shell: bash
-        run: cargo run --locked -q -p marionette-cli -- --json package "$GAME" --target windows-x64 --out target/packages
+        run: cargo run --locked -q -p engine-cli -- --json package "$GAME" --target windows-x64 --out target/packages
       - uses: actions/upload-artifact@v4
         with:
           name: packages-windows
@@ -102,7 +102,7 @@ jobs:
         run: cargo fetch --locked
       - name: State hash of the example scene (must equal x86-64)
         run: |
-          hash=$(cargo run --locked -q -p marionette-cli -- run examples/drift.scene.json --headless --ticks 1000 --seed 1)
+          hash=$(cargo run --locked -q -p engine-cli -- run examples/drift.scene.json --headless --ticks 1000 --seed 1)
           echo "$hash"
           test "$hash" = 7441258fdf64141911d44e0608c48498897564168684fdd86cd244e149926558
       # Decision 0260, update "a red run names everything": every test file runs after one
@@ -111,9 +111,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo test --locked --no-fail-fast -- --test-threads=1
         env:
-          MARIONETTE_REQUIRE_GPU: "1"
+          SPROUTYARD_REQUIRE_GPU: "1"
           WGPU_BACKEND: vulkan
           # Mesa 25.2 llvmpipe on ARM64 crashes inside its own JIT code when ray queries are on
           # (backtrace 2026-11-13: SIGSEGV in generated shader code, no engine frame); without
           # them the whole suite passes. Ray tracing stays tested on x86-64 lavapipe (ci.yml).
-          MARIONETTE_RAY_TRACING: "0"
+          SPROUTYARD_RAY_TRACING: "0"

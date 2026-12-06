@@ -1365,6 +1365,514 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-agent"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-anim",
+ "engine-assets",
+ "engine-audio",
+ "engine-core",
+ "engine-editor",
+ "engine-generate",
+ "engine-host",
+ "engine-import",
+ "engine-input",
+ "engine-jobs",
+ "engine-jobs-ts",
+ "engine-nav",
+ "engine-net",
+ "engine-package",
+ "engine-physics",
+ "engine-platform",
+ "engine-pool",
+ "engine-port",
+ "engine-providers",
+ "engine-render",
+ "engine-save",
+ "engine-script",
+ "engine-settings",
+ "engine-starter",
+ "engine-synth",
+ "engine-tilemap",
+ "engine-ui3d",
+ "engine-xr",
+ "glam 0.34.3",
+ "rmcp",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tokio",
+]
+
+[[package]]
+name = "engine-anim"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-assets",
+ "engine-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-assets"
+version = "0.1.0"
+dependencies = [
+ "engine-host",
+ "exr",
+ "fontdue",
+ "glam 0.34.3",
+ "gltf",
+ "intel_tex_2",
+ "png",
+ "sha2 0.11.1",
+ "ttf-parser",
+]
+
+[[package]]
+name = "engine-audio"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-core",
+ "engine-synth",
+ "kira",
+ "libm",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-cli"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "clap",
+ "engine-agent",
+ "engine-core",
+ "engine-editor",
+ "engine-gamepad",
+ "engine-generate",
+ "engine-host",
+ "engine-input",
+ "engine-jobs",
+ "engine-net",
+ "engine-openxr",
+ "engine-package",
+ "engine-providers",
+ "engine-render",
+ "engine-save",
+ "engine-settings",
+ "engine-studio",
+ "engine-xr",
+ "glam 0.34.3",
+ "serde",
+ "serde_json",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "engine-core"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "libm",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+]
+
+[[package]]
+name = "engine-editor"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "engine-core",
+ "engine-render",
+ "glam 0.34.3",
+ "serde_json",
+ "winit",
+]
+
+[[package]]
+name = "engine-gamepad"
+version = "0.1.0"
+dependencies = [
+ "gilrs",
+]
+
+[[package]]
+name = "engine-generate"
+version = "0.1.0"
+dependencies = [
+ "engine-assets",
+ "engine-core",
+ "engine-providers",
+ "glam 0.34.3",
+ "gltf",
+ "image",
+ "meshopt",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+]
+
+[[package]]
+name = "engine-host"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "engine-import"
+version = "0.1.0"
+dependencies = [
+ "engine-assets",
+ "engine-core",
+ "engine-host",
+ "flate2",
+ "glam 0.34.3",
+ "gltf",
+ "image",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+]
+
+[[package]]
+name = "engine-input"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-core",
+ "engine-host",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-jobs"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "rayon",
+]
+
+[[package]]
+name = "engine-jobs-ts"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "bytemuck",
+ "engine-core",
+ "engine-jobs",
+ "engine-script",
+ "libm",
+ "oxc",
+ "rquickjs",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "wasm-encoder 0.243.0",
+ "wasmtime",
+]
+
+[[package]]
+name = "engine-nav"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-core",
+ "engine-input",
+ "engine-jobs",
+ "engine-physics",
+ "postcard",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-net"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-core",
+ "engine-input",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-openxr"
+version = "0.1.0"
+dependencies = [
+ "ash",
+ "bevy_ecs",
+ "engine-core",
+ "engine-input",
+ "engine-render",
+ "engine-xr",
+ "glam 0.34.3",
+ "openxr",
+ "serde_json",
+ "wgpu",
+]
+
+[[package]]
+name = "engine-package"
+version = "0.1.0"
+dependencies = [
+ "engine-core",
+ "engine-host",
+ "flate2",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+]
+
+[[package]]
+name = "engine-physics"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-assets",
+ "engine-core",
+ "libm",
+ "postcard",
+ "rapier2d",
+ "rapier3d",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-platform"
+version = "0.1.0"
+dependencies = [
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+]
+
+[[package]]
+name = "engine-pool"
+version = "0.1.0"
+dependencies = [
+ "engine-assets",
+ "engine-core",
+ "engine-generate",
+ "engine-host",
+ "engine-import",
+ "engine-providers",
+ "flate2",
+ "image",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+]
+
+[[package]]
+name = "engine-port"
+version = "0.1.0"
+dependencies = [
+ "engine-core",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-providers"
+version = "0.1.0"
+dependencies = [
+ "engine-assets",
+ "engine-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "ureq",
+]
+
+[[package]]
+name = "engine-render"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bytemuck",
+ "engine-assets",
+ "engine-core",
+ "engine-host",
+ "glam 0.34.3",
+ "libm",
+ "meshopt",
+ "png",
+ "pollster",
+ "rayon",
+ "serde",
+ "serde_json",
+ "wgpu",
+ "winit",
+]
+
+[[package]]
+name = "engine-save"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-core",
+ "engine-host",
+ "engine-input",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+]
+
+[[package]]
+name = "engine-script"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "bytemuck",
+ "engine-anim",
+ "engine-core",
+ "libm",
+ "oxc",
+ "rquickjs",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-settings"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-core",
+ "engine-host",
+ "engine-input",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-starter"
+version = "0.1.0"
+dependencies = [
+ "engine-core",
+ "image",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-steam"
+version = "0.1.0"
+dependencies = [
+ "engine-net",
+ "engine-platform",
+ "libloading 0.8.9",
+]
+
+[[package]]
+name = "engine-studio"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "egui",
+ "egui-wgpu",
+ "egui-winit",
+ "engine-core",
+ "engine-editor",
+ "engine-host",
+ "engine-render",
+ "glam 0.34.3",
+ "png",
+ "pollster",
+ "serde_json",
+ "wgpu",
+ "winit",
+]
+
+[[package]]
+name = "engine-synth"
+version = "0.1.0"
+dependencies = [
+ "engine-host",
+ "rtrb",
+ "serde",
+ "serde_json",
+ "symphonia",
+]
+
+[[package]]
+name = "engine-tilemap"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-assets",
+ "engine-core",
+ "engine-input",
+ "engine-physics",
+ "postcard",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-ui3d"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-agent",
+ "engine-assets",
+ "engine-core",
+ "engine-input",
+ "engine-render",
+ "glam 0.34.3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-xr"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-core",
+ "engine-input",
+ "engine-physics",
+ "libm",
+]
+
+[[package]]
 name = "epaint"
 version = "0.38.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2568,546 +3076,6 @@ name = "mach2"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
-
-[[package]]
-name = "marionette-agent"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bevy_reflect",
- "glam 0.34.3",
- "marionette-anim",
- "marionette-assets",
- "marionette-audio",
- "marionette-core",
- "marionette-editor",
- "marionette-generate",
- "marionette-host",
- "marionette-import",
- "marionette-input",
- "marionette-jobs",
- "marionette-jobs-ts",
- "marionette-nav",
- "marionette-net",
- "marionette-package",
- "marionette-physics",
- "marionette-platform",
- "marionette-pool",
- "marionette-port",
- "marionette-providers",
- "marionette-render",
- "marionette-save",
- "marionette-script",
- "marionette-settings",
- "marionette-starter",
- "marionette-synth",
- "marionette-tilemap",
- "marionette-ui3d",
- "marionette-xr",
- "rmcp",
- "schemars",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "tokio",
-]
-
-[[package]]
-name = "marionette-anim"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bevy_reflect",
- "marionette-assets",
- "marionette-core",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "marionette-assets"
-version = "0.1.0"
-dependencies = [
- "exr",
- "fontdue",
- "glam 0.34.3",
- "gltf",
- "intel_tex_2",
- "marionette-host",
- "png",
- "sha2 0.11.1",
- "ttf-parser",
-]
-
-[[package]]
-name = "marionette-audio"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bevy_reflect",
- "kira",
- "libm",
- "marionette-core",
- "marionette-synth",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "marionette-cli"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "clap",
- "glam 0.34.3",
- "marionette-agent",
- "marionette-core",
- "marionette-editor",
- "marionette-gamepad",
- "marionette-generate",
- "marionette-host",
- "marionette-input",
- "marionette-jobs",
- "marionette-net",
- "marionette-openxr",
- "marionette-package",
- "marionette-providers",
- "marionette-render",
- "marionette-save",
- "marionette-settings",
- "marionette-studio",
- "marionette-xr",
- "serde",
- "serde_json",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "marionette-core"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bevy_reflect",
- "libm",
- "serde",
- "serde_json",
- "sha2 0.11.1",
-]
-
-[[package]]
-name = "marionette-editor"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "glam 0.34.3",
- "marionette-core",
- "marionette-render",
- "serde_json",
- "winit",
-]
-
-[[package]]
-name = "marionette-example-factory"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bevy_reflect",
- "marionette-agent",
- "marionette-cli",
- "marionette-core",
- "marionette-host",
- "marionette-jobs",
- "marionette-render",
- "schemars",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "marionette-example-rust-module"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bevy_reflect",
- "marionette-agent",
- "marionette-cli",
- "marionette-core",
- "marionette-host",
- "schemars",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "marionette-gamepad"
-version = "0.1.0"
-dependencies = [
- "gilrs",
-]
-
-[[package]]
-name = "marionette-generate"
-version = "0.1.0"
-dependencies = [
- "glam 0.34.3",
- "gltf",
- "image",
- "marionette-assets",
- "marionette-core",
- "marionette-providers",
- "meshopt",
- "schemars",
- "serde",
- "serde_json",
- "sha2 0.11.1",
-]
-
-[[package]]
-name = "marionette-host"
-version = "0.1.0"
-dependencies = [
- "libc",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "marionette-import"
-version = "0.1.0"
-dependencies = [
- "flate2",
- "glam 0.34.3",
- "gltf",
- "image",
- "marionette-assets",
- "marionette-core",
- "marionette-host",
- "schemars",
- "serde",
- "serde_json",
- "sha2 0.11.1",
-]
-
-[[package]]
-name = "marionette-input"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bevy_reflect",
- "marionette-core",
- "marionette-host",
- "schemars",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "marionette-jobs"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "rayon",
-]
-
-[[package]]
-name = "marionette-jobs-ts"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bevy_reflect",
- "bytemuck",
- "libm",
- "marionette-core",
- "marionette-jobs",
- "marionette-script",
- "oxc",
- "rquickjs",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "wasm-encoder 0.243.0",
- "wasmtime",
-]
-
-[[package]]
-name = "marionette-nav"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bevy_reflect",
- "marionette-core",
- "marionette-input",
- "marionette-jobs",
- "marionette-physics",
- "postcard",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "marionette-net"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bevy_reflect",
- "marionette-core",
- "marionette-input",
- "schemars",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "marionette-openxr"
-version = "0.1.0"
-dependencies = [
- "ash",
- "bevy_ecs",
- "glam 0.34.3",
- "marionette-core",
- "marionette-input",
- "marionette-render",
- "marionette-xr",
- "openxr",
- "serde_json",
- "wgpu",
-]
-
-[[package]]
-name = "marionette-package"
-version = "0.1.0"
-dependencies = [
- "flate2",
- "marionette-core",
- "marionette-host",
- "schemars",
- "serde",
- "serde_json",
- "sha2 0.11.1",
-]
-
-[[package]]
-name = "marionette-physics"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bevy_reflect",
- "libm",
- "marionette-assets",
- "marionette-core",
- "postcard",
- "rapier2d",
- "rapier3d",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "marionette-platform"
-version = "0.1.0"
-dependencies = [
- "schemars",
- "serde",
- "serde_json",
- "sha2 0.11.1",
-]
-
-[[package]]
-name = "marionette-pool"
-version = "0.1.0"
-dependencies = [
- "flate2",
- "image",
- "marionette-assets",
- "marionette-core",
- "marionette-generate",
- "marionette-host",
- "marionette-import",
- "marionette-providers",
- "schemars",
- "serde",
- "serde_json",
- "sha2 0.11.1",
-]
-
-[[package]]
-name = "marionette-port"
-version = "0.1.0"
-dependencies = [
- "marionette-core",
- "schemars",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "marionette-providers"
-version = "0.1.0"
-dependencies = [
- "marionette-assets",
- "marionette-core",
- "schemars",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "ureq",
-]
-
-[[package]]
-name = "marionette-render"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bytemuck",
- "glam 0.34.3",
- "libm",
- "marionette-assets",
- "marionette-core",
- "marionette-host",
- "meshopt",
- "png",
- "pollster",
- "rayon",
- "serde",
- "serde_json",
- "wgpu",
- "winit",
-]
-
-[[package]]
-name = "marionette-save"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bevy_reflect",
- "marionette-core",
- "marionette-host",
- "marionette-input",
- "serde",
- "serde_json",
- "sha2 0.11.1",
-]
-
-[[package]]
-name = "marionette-script"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bevy_reflect",
- "bytemuck",
- "libm",
- "marionette-anim",
- "marionette-core",
- "oxc",
- "rquickjs",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "marionette-settings"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bevy_reflect",
- "marionette-core",
- "marionette-host",
- "marionette-input",
- "serde_json",
-]
-
-[[package]]
-name = "marionette-starter"
-version = "0.1.0"
-dependencies = [
- "image",
- "marionette-core",
- "schemars",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "marionette-steam"
-version = "0.1.0"
-dependencies = [
- "libloading 0.8.9",
- "marionette-net",
- "marionette-platform",
-]
-
-[[package]]
-name = "marionette-studio"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "egui",
- "egui-wgpu",
- "egui-winit",
- "glam 0.34.3",
- "marionette-core",
- "marionette-editor",
- "marionette-host",
- "marionette-render",
- "png",
- "pollster",
- "serde_json",
- "wgpu",
- "winit",
-]
-
-[[package]]
-name = "marionette-synth"
-version = "0.1.0"
-dependencies = [
- "marionette-host",
- "rtrb",
- "serde",
- "serde_json",
- "symphonia",
-]
-
-[[package]]
-name = "marionette-tilemap"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bevy_reflect",
- "marionette-assets",
- "marionette-core",
- "marionette-input",
- "marionette-physics",
- "postcard",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "marionette-ui3d"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bevy_reflect",
- "glam 0.34.3",
- "marionette-agent",
- "marionette-assets",
- "marionette-core",
- "marionette-input",
- "marionette-render",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "marionette-xr"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "bevy_reflect",
- "libm",
- "marionette-core",
- "marionette-input",
- "marionette-physics",
-]
 
 [[package]]
 name = "matrixmultiply"
@@ -5410,6 +5378,38 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d9571ea910ebd84c86af4b3ed27f9dbdc6ad06f17c5f96146b2b671e2976744f"
 dependencies = [
  "bitflags 2.13.2",
+]
+
+[[package]]
+name = "sproutyard-example-factory"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-agent",
+ "engine-cli",
+ "engine-core",
+ "engine-host",
+ "engine-jobs",
+ "engine-render",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "sproutyard-example-rust-module"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-agent",
+ "engine-cli",
+ "engine-core",
+ "engine-host",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

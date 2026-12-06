@@ -4,12 +4,12 @@
 
 1. Read `PROTOCOL.md` first and follow it. It is the project owner's rules: what to ask before
    building, what needs approval, who to hand work to.
-2. Work through Marionette operations, from the CLI (`marionette op <name> '<json>' --json`,
-   list them with `marionette ops`) or the MCP server (`marionette mcp`). Both run the same
+2. Work through Sproutyard operations, from the CLI (`sproutyard op <name> '<json>' --json`,
+   list them with `sproutyard ops`) or the MCP server (`sproutyard mcp`). Both run the same
    operations.
 3. Start every session with `handoff_status` and `docs/ai/START-HERE.md`; claim work with
    `handoff_claim` when others may be working too; end every session with `handoff_note`
-   (skill `marionette-handoff`).
+   (skill `sproutyard-handoff`).
 4. Before a task, check for a skill: a tested procedure for one kind of task (build a scene,
    find or generate assets, write a script or a job, port Unity or Unreal code, light a scene,
    animate, test, find a slowdown, add Rust code). Agents that read skills find them in

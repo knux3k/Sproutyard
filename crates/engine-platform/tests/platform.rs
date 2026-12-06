@@ -1,0 +1,210 @@
+use engine_platform::*;
+
+const DEFS: &str = r#"{ "format": "marionette.achievements", "version": 1,
+  "achievements": [
+    { "id": "FIRST_BUILD", "name": "First build" },
+    { "id": "BUILD_10", "name": "Builder", "stat": "built", "at": 10 } ],
+  "stats": [ { "id": "built", "kind": "int", "max": 1000 }, { "id": "distance", "kind": "float" } ] }"#;
+
+fn tmp(name: &str) -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("sproutyard-platform-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    d
+}
+
+#[test]
+fn definitions_are_checked() {
+    assert!(parse_definitions(DEFS).is_ok());
+    let dup = DEFS.replace("BUILD_10", "FIRST_BUILD");
+    assert_eq!(parse_definitions(&dup).unwrap_err().code, codes::DEFINITIONS);
+    let bad_stat = DEFS.replace("\"stat\": \"built\"", "\"stat\": \"nope\"");
+    assert!(
+        parse_definitions(&bad_stat)
+            .unwrap_err()
+            .message
+            .contains("undefined stat")
+    );
+    let bad_id = DEFS.replace("FIRST_BUILD", "first build");
+    assert!(parse_definitions(&bad_id).is_err());
+}
+
+#[test]
+fn tracker_unlocks_from_stats_and_persists() {
+    let dir = tmp("tracker");
+    let defs = parse_definitions(DEFS).unwrap();
+    let mut t = Tracker::new(defs, OfflinePlatform::open(&dir).unwrap());
+    assert!(t.unlock("FIRST_BUILD").unwrap());
+    assert!(!t.unlock("FIRST_BUILD").unwrap(), "once");
+    assert_eq!(t.unlock("NOPE").unwrap_err().code, codes::UNKNOWN);
+    assert_eq!(t.add_stat("built", 4).unwrap(), Vec::<String>::new());
+    assert_eq!(t.add_stat("built", 6).unwrap(), vec!["BUILD_10".to_string()]);
+    assert_eq!(t.add_stat("built", 5000).unwrap(), Vec::<String>::new());
+    assert_eq!(
+        t.backend.stat("built").unwrap(),
+        Some(StatValue::Int(1000)),
+        "clamped"
+    );
+    assert_eq!(
+        t.set_stat("distance", StatValue::Int(3)).unwrap_err().code,
+        codes::KIND
+    );
+    t.store().unwrap();
+    let again = OfflinePlatform::open(&dir).unwrap();
+    assert!(again.is_unlocked("BUILD_10").unwrap());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn save_folder_sync_two_machines() {
+    let root = tmp("sync");
+    let cloud_dir = root.join("platform");
+    let pc = root.join("pc");
+    let deck = root.join("deck");
+    std::fs::create_dir_all(&pc).unwrap();
+    std::fs::create_dir_all(&deck).unwrap();
+    let mut cloud = OfflinePlatform::open(&cloud_dir).unwrap();
+    std::fs::write(pc.join("slot1.save"), b"pc v1").unwrap();
+    std::fs::write(pc.join("notes.txt"), b"not synced").unwrap();
+    let r = sync_dir(&pc, &[".save"], &mut cloud).unwrap();
+    assert_eq!(r.uploaded, vec!["slot1.save"]);
+    // Second machine gets it.
+    let r = sync_dir(&deck, &[".save"], &mut cloud).unwrap();
+    assert_eq!(r.downloaded, vec!["slot1.save"]);
+    assert_eq!(std::fs::read(deck.join("slot1.save")).unwrap(), b"pc v1");
+    // Deck plays on; PC picks it up.
+    std::fs::write(deck.join("slot1.save"), b"deck v2").unwrap();
+    assert_eq!(
+        sync_dir(&deck, &[".save"], &mut cloud).unwrap().uploaded,
+        vec!["slot1.save"]
+    );
+    assert_eq!(
+        sync_dir(&pc, &[".save"], &mut cloud).unwrap().downloaded,
+        vec!["slot1.save"]
+    );
+    assert_eq!(std::fs::read(pc.join("slot1.save")).unwrap(), b"deck v2");
+    // Nothing changed: nothing moves.
+    assert_eq!(
+        sync_dir(&pc, &[".save"], &mut cloud).unwrap(),
+        SyncReport::default()
+    );
+    // Both change offline: conflict, nothing lost.
+    std::fs::write(pc.join("slot1.save"), b"pc v3").unwrap();
+    std::fs::write(deck.join("slot1.save"), b"deck v3").unwrap();
+    sync_dir(&deck, &[".save"], &mut cloud).unwrap();
+    let r = sync_dir(&pc, &[".save"], &mut cloud).unwrap();
+    assert_eq!(r.conflicts, vec!["slot1.save"]);
+    assert_eq!(std::fs::read(pc.join("slot1.save")).unwrap(), b"pc v3");
+    assert_eq!(
+        std::fs::read(pc.join("slot1.save.cloud-conflict")).unwrap(),
+        b"deck v3"
+    );
+    // Deleting a save deletes it everywhere.
+    std::fs::remove_file(deck.join("slot1.save")).unwrap();
+    std::fs::write(deck.join("slot2.save"), b"x").unwrap();
+    let r = sync_dir(&deck, &[".save"], &mut cloud).unwrap();
+    assert_eq!(r.deleted_cloud, vec!["slot1.save"]);
+    // A cloud copy says when it was written; a missing one says nothing.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let at = cloud.modified("slot2.save").unwrap().unwrap();
+    assert!(at + 60 >= now && at <= now + 60);
+    assert_eq!(cloud.modified("slot1.save").unwrap(), None);
+    // Cloud off: sync does nothing.
+    cloud.set_cloud_enabled(false);
+    assert_eq!(
+        sync_dir(&pc, &[".save"], &mut cloud).unwrap(),
+        SyncReport::default()
+    );
+    assert_eq!(cloud.write("x.save", b"").unwrap_err().code, codes::UNAVAILABLE);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn bad_cloud_names() {
+    for n in ["", "a/b", "..", "c:\\x"] {
+        assert_eq!(check_name(n).unwrap_err().code, codes::NAME);
+    }
+}
+
+#[test]
+fn offline_leaderboards_keep_best_and_answer_every_request() {
+    use engine_platform::{
+        BoardEvent, Leaderboards, MAX_BOARD_NAME, Presence, RowRange, ScoreDisplay, SortOrder,
+    };
+    let root = tmp("boards");
+    let mut p = OfflinePlatform::open(&root).unwrap();
+    p.set_player(42, "Sam");
+    // Missing without create; made with it.
+    let a = p.find("week_1_time", None);
+    let b = p.find(
+        "week_1_time",
+        Some((SortOrder::Ascending, ScoreDisplay::TimeMilliseconds)),
+    );
+    let long = "x".repeat(MAX_BOARD_NAME);
+    let c = p.find(&long, Some((SortOrder::Descending, ScoreDisplay::Numeric)));
+    let ev = p.poll();
+    assert_eq!(
+        ev,
+        vec![
+            BoardEvent::Found {
+                request: a,
+                board: "week_1_time".into(),
+                found: false
+            },
+            BoardEvent::Found {
+                request: b,
+                board: "week_1_time".into(),
+                found: true
+            },
+            BoardEvent::Found {
+                request: c,
+                board: long.clone(),
+                found: false
+            },
+        ]
+    );
+    // Ascending (times): lower is better; keep-best ignores a slower run.
+    p.upload("week_1_time", 9000, true, &[1, 2]);
+    p.upload("week_1_time", 9500, true, &[3]);
+    p.upload("week_1_time", 8000, true, &(0..100).collect::<Vec<_>>());
+    let ups: Vec<(bool, bool, i32)> = p
+        .poll()
+        .into_iter()
+        .filter_map(|e| match e {
+            BoardEvent::Uploaded {
+                ok, changed, rank, ..
+            } => Some((ok, changed, rank)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ups, vec![(true, true, 1), (true, false, 1), (true, true, 1)]);
+    p.download("week_1_time", RowRange::Friends);
+    match &p.poll()[..] {
+        [BoardEvent::Rows { rows, .. }] => {
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].score, 8000);
+            assert_eq!(rows[0].name, "Sam");
+            assert_eq!(rows[0].details.len(), 64, "details capped");
+        }
+        other => panic!("{other:?}"),
+    }
+    // Uploading to a board never found fails cleanly.
+    p.upload("nope", 1, true, &[]);
+    assert!(matches!(&p.poll()[..], [BoardEvent::Uploaded { ok: false, .. }]));
+    // Kept on disk.
+    let mut again = OfflinePlatform::open(&root).unwrap();
+    again.find("week_1_time", None);
+    assert!(matches!(
+        &again.poll()[..],
+        [BoardEvent::Found { found: true, .. }]
+    ));
+    // Presence.
+    p.set_presence("status", "Building").unwrap();
+    assert_eq!(p.presence().get("status").map(String::as_str), Some("Building"));
+    assert!(p.set_presence("", "x").is_err());
+    p.clear_presence();
+    assert!(p.presence().is_empty());
+    let _ = std::fs::remove_dir_all(&root);
+}

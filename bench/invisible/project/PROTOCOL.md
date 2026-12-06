@@ -5,7 +5,7 @@ other) must read it before doing any work here and follow it. If something here 
 an agent's own defaults, this file wins. If something is unclear, ask the owner instead of
 guessing.
 
-Edit the sections below to suit your project. `marionette project init` copies this template
+Edit the sections below to suit your project. `sproutyard project init` copies this template
 into every new project.
 
 ## 1. The game
@@ -54,7 +54,7 @@ Only CC0 or self-made assets go in the project, each with its source recorded ne
 
 1. Read this file, then `AGENTS.md` and `docs/ai/START-HERE.md`; run `handoff_status`. Claim
    work with `handoff_claim` when others may be working too; end with `handoff_note`.
-2. `marionette op project_validate` before and after changes.
+2. `sproutyard op project_validate` before and after changes.
 3. Change scenes only through edit operations (`entity_*`, `component_*`, `scene_*`), which
    validate before writing and keep files canonical.
 4. Run headless (`session_start`, `session_step`), observe (`observe_query`, `observe_entity`,

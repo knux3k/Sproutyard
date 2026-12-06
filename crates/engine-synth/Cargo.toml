@@ -1,0 +1,19 @@
+[package]
+name = "engine-synth"
+description = "Sproutyard synth: real-time procedural audio (voices, filters, envelopes), streamed music, sample-accurate scheduling and offline rendering with numeric checks. No sound card needed."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+rtrb = "0.4.1"
+symphonia = { version = "0.6.1", default-features = false, features = ["ogg", "vorbis", "wav", "pcm"] }
+
+[dev-dependencies]
+engine-host.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

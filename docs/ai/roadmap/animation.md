@@ -6,7 +6,7 @@ your package only. Decision numbers for this area: 0450 to 0469 (spare: 0468, 04
 ## Area rules
 
 - Animation advances on the tick in `Stage::Effects` (`animate` in
-  `crates/marionette-anim/src/lib.rs`) and is deterministic: sampling and blending are pure
+  `crates/engine-anim/src/lib.rs`) and is deterministic: sampling and blending are pure
   functions (decision 0028), math is `+ - * /` and `libm`. A pose at a tick is the same on
   every machine, so `anim_pose` numbers can be pinned in tests.
 - `Animator`, `BlendSpaces` and `AnimOverlays` keep their fields. New behaviour is a new
@@ -16,19 +16,19 @@ your package only. Decision numbers for this area: 0450 to 0469 (spare: 0468, 04
   claim "works on real characters" use the character from ANI-1.
 - Anything that reads files (graphs, event lists, timelines) is validated at load with
   stable error codes that name the file, and is covered by `project_validate`.
-- Rigs live in `crates/marionette-assets/src/rig.rs` (`Rig`, `Skin`, clips); skinned drawing in
-  `crates/marionette-render/src/skinning.rs`.
+- Rigs live in `crates/engine-assets/src/rig.rs` (`Rig`, `Skin`, clips); skinned drawing in
+  `crates/engine-render/src/skinning.rs`.
 
 ## ANI-1 A real rigged character as the proof
 
 - Status (ANI-1): done 2026-12-03, PR 171, level usable, FBX route pending
-- Proof (ANI-1): `cargo test -p marionette-cli --test animation knight` (clips, 5 bones at ticks 0/30/90, vertex bounds, hash, image) on the software GPU; decision 0450.
+- Proof (ANI-1): `cargo test -p engine-cli --test animation knight` (clips, 5 bones at ticks 0/30/90, vertex bounds, hash, image) on the software GPU; decision 0450.
 - Unchecked (ANI-1): hardware GPU, a paid-tool rig, a real FBX rig, morphs on a real character.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: none. Unlocks: honest proof for every other package here.
 - Decisions: 0450.
 - Touches: `examples/assets/` (one model and its licence line), tests in
-  `crates/marionette-cli/tests/animation.rs`, a new example scene.
+  `crates/engine-cli/tests/animation.rs`, a new example scene.
 
 **Why.** UNVERIFIED.md says skinned and morphed characters, blend spaces and overlays were
 only ever checked on a generated puppet. Nobody knows yet whether a normal game character
@@ -48,13 +48,13 @@ is still unchecked (hardware GPU, a rig from a paid tool).
 ## ANI-2 Animation graphs
 
 - Status (ANI-2): done 2026-12-06, PR 235, level usable
-- Proof (ANI-2): PRs 230 and 235. `cargo test -p marionette-cli --test animation graph parameters` (knight states per tick, 6 transitions, hash, snapshot and save mid-fade, missing clip refused, check warnings); `--test kits` (kit `locomotion`, 2 scenarios with image); `engine_budgets animation_graph` (500 knights 9.2 ms, graph 0.8 ms); decisions 0451-0453; cloud Linux, lavapipe.
+- Proof (ANI-2): PRs 230 and 235. `cargo test -p engine-cli --test animation graph parameters` (knight states per tick, 6 transitions, hash, snapshot and save mid-fade, missing clip refused, check warnings); `--test kits` (kit `locomotion`, 2 scenarios with image); `engine_budgets animation_graph` (500 knights 9.2 ms, graph 0.8 ms); decisions 0451-0453; cloud Linux, lavapipe.
 - Unchecked (ANI-2): hardware GPU; a model other than the knight; graph hot reload in a window; Windows (CI only).
 - Tier: Opus. Size: L. Wave: 1.
 - Needs: ANI-1; SCR-1 merged (script files).
 - Decisions: 0451, 0452, 0453.
 - Touches: the animation crate (new files), script prelude and typings,
-  `crates/marionette-agent/src/anim.rs`.
+  `crates/engine-agent/src/anim.rs`.
 
 **Why.** Today a script must say which clip plays, when to fade, and when a jump ends. Every
 character repeats that logic, and it is the most common source of animation bugs. The
@@ -78,7 +78,7 @@ porting table lists animator parameters and state machines as gaps.
 parameters alone in a scenario test with pinned states per tick; save and restore
 mid-transition continue identically; a graph with a missing clip is refused with the file
 and state named; a budget test covers 500 graph-driven characters; a locomotion graph ships
-as a kit (AI-5); skill `marionette-animate-model` updated.
+as a kit (AI-5); skill `sproutyard-animate-model` updated.
 
 ## ANI-3 Clip events and root motion
 
@@ -107,7 +107,7 @@ stable across save and restore.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: ANI-1.
 - Decisions: 0456, 0457.
-- Touches: `crates/marionette-anim/src/blend.rs` (after overlays), a new file.
+- Touches: `crates/engine-anim/src/blend.rs` (after overlays), a new file.
 
 **Build.** New optional component `AnimIk { chains }` applied after overlays: two-bone
 chains (a hand to a target, a foot to the ground), look-at with angle limits (head, eyes),
@@ -124,7 +124,7 @@ are respected in a pinned test; cost for 100 characters recorded.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: ANI-1, ANI-2; AST-9 for rigging generated models.
 - Decisions: 0458, 0459, 0460.
-- Touches: `crates/marionette-assets/src/rig.rs`, a new offline operation, the generation
+- Touches: `crates/engine-assets/src/rig.rs`, a new offline operation, the generation
   recipes.
 
 **Why.** This is where an AI-first engine can be clearly better than a hand-first one: a
@@ -172,7 +172,7 @@ budget for 20 ragdolls recorded.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-7, FRM-3 (camera choice), WLD-2 (paths) for camera rails; AUD-3 for sound cues.
 - Decisions: 0463, 0464.
-- Touches: a new crate `marionette-timeline` (module), agent operations.
+- Touches: a new crate `sproutyard-timeline` (module), agent operations.
 
 **Why.** Intros, endings, boss entrances and tutorials are sequences over time across many
 entities. Scripts can do it with timers, but nobody can read or check the result.
@@ -194,7 +194,7 @@ middle; skipping lands on the same end state as playing through (pinned hash);
 - Needs: ANI-1. Unlocks: drawing for NAV-5.
 - Decisions: 0465, 0466.
 - Touches: the animation crate (a bake step), a bulk draw hook beside `BulkDrawHooks` in
-  `crates/marionette-core/src/spatial.rs`, a renderer file of its own.
+  `crates/engine-core/src/spatial.rs`, a renderer file of its own.
 
 **Today.** Every animated character is skinned on its own: 500 cost 9.2 ms a tick (ANI-2).
 

@@ -11,11 +11,11 @@ description: Close out an engine change - format, lint, tests, drift hash, refer
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 cargo test
-cargo run -q -p marionette-cli -- run examples/drift.scene.json --headless --ticks 1000 --seed 1
+cargo run -q -p engine-cli -- run examples/drift.scene.json --headless --ticks 1000 --seed 1
 ```
 
 The last line must print the drift hash in `CLAUDE.md`. If operations, components or CLI
-flags changed: `cargo run -q -p marionette-cli -- docs`, and commit `docs/ai/reference/`.
+flags changed: `cargo run -q -p engine-cli -- docs`, and commit `docs/ai/reference/`.
 Once per clone, check messages as you commit: `git config core.hooksPath scripts/git-hooks`.
 
 ## Records
@@ -36,7 +36,7 @@ under its own package. It leaves the shared files below alone. Other work:
 4. Mark gaps you closed in `docs/ai/FOCUSES.md`.
 
 Either way: a skill that names what you changed is updated in the same change
-(`crates/marionette-cli/tests/skills.rs` fails on stale names).
+(`crates/engine-cli/tests/skills.rs` fails on stale names).
 
 ## Hygiene (tests enforce these)
 
@@ -46,7 +46,7 @@ Either way: a skill that names what you changed is updated in the same change
 - Commit identity `Marionette Contributors`; AI credit is a plain `Co-Authored-By: Claude`
   trailer with no address and no links.
 - The always-read docs stay under their size budget
-  (`crates/marionette-cli/tests/doc_budget.rs`): move detail out instead of raising a limit.
+  (`crates/engine-cli/tests/doc_budget.rs`): move detail out instead of raising a limit.
 - Nothing measured on one machine is stated as general: say where a number came from, and
   list what was not checked (`docs/ai/UNVERIFIED.md`; a roadmap package: its own
   "Unchecked" line).
@@ -58,9 +58,9 @@ without pushing:
 
 ```bash
 git fetch origin main && git merge --no-commit --no-ff "$(git ls-remote origin refs/heads/main | cut -f1)"
-cargo test -p marionette-cli --test compat --test doc_budget --test repo_hygiene --test skills
-cargo test -p marionette-script --test typings_check   # needs tsc; else it skips
-cargo test -p marionette-port --test table_names
+cargo test -p engine-cli --test compat --test doc_budget --test repo_hygiene --test skills
+cargo test -p engine-script --test typings_check   # needs tsc; else it skips
+cargo test -p engine-port --test table_names
 ```
 
 Already up to date, or all pass: `git merge --abort` if a merge is open, then merge the

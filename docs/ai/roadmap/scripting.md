@@ -8,28 +8,28 @@ your package only. Decision numbers for this area: 0360 to 0374 (spare: 0371 to 
 - Scripts are deterministic: no clock, no `Math.random`, `libm` math (ARCHITECTURE.md). A new
   call must give the same result on every machine and after save and restore.
 - Every new call needs four things in the same change: the host function in
-  `crates/marionette-script/src/lib.rs`, the wrapper in `crates/marionette-script/src/prelude.js`,
-  the typing in `crates/marionette-script/src/typings.rs`, and a test in
-  `crates/marionette-cli/tests/script_e2e.rs`. Then regenerate the reference docs and update
-  the skill `marionette-write-script` (body limit 4,000 bytes: replace, do not append).
-- Values cross between Rust and the script engine through `crates/marionette-script/src/convert.rs`
+  `crates/engine-script/src/lib.rs`, the wrapper in `crates/engine-script/src/prelude.js`,
+  the typing in `crates/engine-script/src/typings.rs`, and a test in
+  `crates/engine-cli/tests/script_e2e.rs`. Then regenerate the reference docs and update
+  the skill `sproutyard-write-script` (body limit 4,000 bytes: replace, do not append).
+- Values cross between Rust and the script engine through `crates/engine-script/src/convert.rs`
   (decision 0271). The text path stays the reference; a fast path is tested against it.
-- The script budgets in `crates/marionette-cli/tests/engine_budgets.rs` (`script_budgets`) must
-  still pass. The state hashes of the proof games (`crates/marionette-cli/tests/proof_scenes.rs`)
+- The script budgets in `crates/engine-cli/tests/engine_budgets.rs` (`script_budgets`) must
+  still pass. The state hashes of the proof games (`crates/engine-cli/tests/proof_scenes.rs`)
   must not change; do not edit the proof games' scripts in these packages.
-- No new `unsafe`. `crates/marionette-script/src/lib.rs` is on the reviewed list for its typed
-  array calls only (`crates/marionette-cli/tests/repo_hygiene.rs`).
+- No new `unsafe`. `crates/engine-script/src/lib.rs` is on the reviewed list for its typed
+  array calls only (`crates/engine-cli/tests/repo_hygiene.rs`).
 
 ## SCR-1 Script API gaps
 
 - Status (SCR-1): done 2026-12-02, PR 122, level usable
-- Proof (SCR-1): `cargo test -p marionette-cli --test script_e2e` (one test per call with refusals, scene change); fmt, clippy, full `cargo test`, drift hash unchanged; Linux cloud container.
+- Proof (SCR-1): `cargo test -p engine-cli --test script_e2e` (one test per call with refusals, scene change); fmt, clippy, full `cargo test`, drift hash unchanged; Linux cloud container.
 - Unchecked (SCR-1): Windows run (CI after merge); `tsc` type check of the new typings.
 - Tier: Sonnet. Size: M. Wave: 0.
 - Needs: none. Unlocks: CORE-1 (script example), CORE-3, CORE-4, CORE-5, CORE-7, AI-5, UI-6.
 - Decisions: 0360.
-- Touches: the four script files in the area rules, `crates/marionette-core/src/module.rs` (query
-  hooks), `crates/marionette-physics/src/game.rs`. Collides with: SCR-2 (same crate, other
+- Touches: the four script files in the area rules, `crates/engine-core/src/module.rs` (query
+  hooks), `crates/engine-physics/src/game.rs`. Collides with: SCR-2 (same crate, other
   functions; whoever merges second merges main first).
 
 **Why.** A game written only in scripts cannot do several basic things, and each proof game
@@ -68,7 +68,7 @@ replaces a whole component. Another entity's `state` reads as `{}`. Scripts have
 ## SCR-2 Imports between script files
 
 - Status (SCR-2): done 2026-12-02, PR 126, level usable
-- Proof (SCR-2): `cargo test -p marionette-script --test imports` (shared helper, helper
+- Proof (SCR-2): `cargo test -p engine-script --test imports` (shared helper, helper
   chain, cycle, one instance per file, inlined = imported `state_hash`, five refusal codes,
   helper error at its TypeScript line, reload `changed`/`reached`, spawned script, `tsc`);
   `script_e2e` agent reload and packaged-game smoke. Cloud Linux container.
@@ -77,8 +77,8 @@ replaces a whole component. Another entity's `state` reads as `{}`. Scripts have
 - Tier: Opus. Size: M. Wave: 0.
 - Needs: none. Unlocks: AI-5 (kits), AI-6.
 - Decisions: 0361, 0362.
-- Touches: `crates/marionette-script/src/lib.rs` (`declare`, `reload`),
-  `crates/marionette-script/src/strip.rs`, `crates/marionette-agent/src/script.rs`. Collides
+- Touches: `crates/engine-script/src/lib.rs` (`declare`, `reload`),
+  `crates/engine-script/src/strip.rs`, `crates/engine-agent/src/script.rs`. Collides
   with: SCR-1 (see there).
 
 **Why.** Shared code is copied into every script today (gap G13). Kits and templates cannot
@@ -112,7 +112,7 @@ or changes them.
 - A type-check test with `tsc` (skipped when it is not installed, like the existing ones).
 - Skill updated.
 
-**Not in this package.** Imports in job TypeScript (`crates/marionette-jobs-ts/src/compile.rs`
+**Not in this package.** Imports in job TypeScript (`crates/engine-jobs-ts/src/compile.rs`
 is a separate compiler; open a follow-up). JSON imports.
 
 ## SCR-3 Script cost and script errors
@@ -123,8 +123,8 @@ is a separate compiler; open a follow-up). JSON imports.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: SCR-1 and SCR-2 merged (same files).
 - Decisions: 0363, 0364.
-- Touches: the script crate, `crates/marionette-agent/src/observe.rs`,
-  `crates/marionette-cli/tests/engine_budgets.rs`, `docs/ai/proofs/performance.md`.
+- Touches: the script crate, `crates/engine-agent/src/observe.rs`,
+  `crates/engine-cli/tests/engine_budgets.rs`, `docs/ai/proofs/performance.md`.
 
 **Why.** FOCUSES.md lists "script games allocate 900 to 2,200 times per tick" as an open
 performance gap, and decision 0271 says allocations were not measured again. An agent also
@@ -135,7 +135,7 @@ needs to see which script is slow and exactly where one failed.
 
 **Build.**
 1. Measure first: allocations and time per tick for the six proof games with the counting
-   allocator (`crates/marionette-host/src/alloc.rs`). Put the table in the proofs file.
+   allocator (`crates/engine-host/src/alloc.rs`). Put the table in the proofs file.
 2. Cut the largest sources. The method is yours; the rule is fixed: whenever anything
    outside the script stage reads `ScriptState`, `ScriptTimers` or `ScriptInbox` (hash, save,
    snapshot, observe, another script), the bytes equal what today's code would hold.
@@ -150,18 +150,18 @@ needs to see which script is slow and exactly where one failed.
   decision says what blocks it; every pinned hash is unchanged.
 - An allocation budget joins `script_budgets`; the `Proof` line carries the new numbers.
 - A test pins an error's file, line and column for a script and for an imported helper.
-- The skill `marionette-find-slowdown` names the new `observe_stats` option.
+- The skill `sproutyard-find-slowdown` names the new `observe_stats` option.
 
 ## SCR-4 Script check before running
 
 - Status (SCR-4): done 2026-12-02, PR 157, level usable
-- Proof (SCR-4): `cargo test -p marionette-cli --test script_e2e script_check` (fixture folder with one file per code, paging, `tsc` type error, proof games, examples and both starter templates report nothing); fmt, clippy, full `cargo test`, drift hash unchanged; Linux cloud container, `tsc` present.
+- Proof (SCR-4): `cargo test -p engine-cli --test script_e2e script_check` (fixture folder with one file per code, paging, `tsc` type error, proof games, examples and both starter templates report nothing); fmt, clippy, full `cargo test`, drift hash unchanged; Linux cloud container, `tsc` present.
 - Unchecked (SCR-4): Windows `tsc.cmd` start; names held in variables are not followed.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: SCR-2 (follows imports).
 - Decisions: 0368.
-- Touches: `crates/marionette-script/src/strip.rs` (reuse the parser), a new file in the script
-  crate, `crates/marionette-agent/src/script.rs`.
+- Touches: `crates/engine-script/src/strip.rs` (reuse the parser), a new file in the script
+  crate, `crates/engine-agent/src/script.rs`.
 
 **Why.** An agent finds a misspelled component name only by running the game and reading an
 error. The typings catch it, but only where `tsc` is installed. A built-in check saves a run
@@ -178,7 +178,7 @@ report with file, line and code
   imported needs none);
 - the `script.module_state` warning from SCR-2;
 - when `tsc` is on the machine and `types: true` is passed, its errors too (run through
-  `marionette_host::spawn`); otherwise the output says types were not checked.
+  `engine_host::spawn`); otherwise the output says types were not checked.
 `project_validate` runs the cheap checks.
 
 **Done when.** A fixture folder with one file per problem gives exactly the expected codes;
@@ -191,8 +191,8 @@ the script skill says to run it before `scene_run`.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: SCR-1, SCR-2. Unlocks: richer kits (AI-5), editor panels for game data.
 - Decisions: 0365, 0366, 0367.
-- Touches: core registry and scene validation (`crates/marionette-core/src/registry.rs`,
-  `crates/marionette-core/src/scene.rs`), the script crate, `crates/marionette-agent/src/project.rs`.
+- Touches: core registry and scene validation (`crates/engine-core/src/registry.rs`,
+  `crates/engine-core/src/scene.rs`), the script crate, `crates/engine-agent/src/project.rs`.
 
 **Why.** A script game keeps all its data in `self.state`, one JSON blob per entity. Nothing
 validates it, `observe_query` cannot filter on it, and one script cannot ask "every entity
@@ -227,8 +227,8 @@ without an entity (open question for the plan refresh after wave 1).
 - Tier: Opus. Size: S. Wave: 2.
 - Needs: SCR-2 (its rules for paths, cycles and error codes).
 - Decisions: 0369.
-- Touches: `crates/marionette-jobs-ts/src/compile.rs` and what it calls, the skill
-  `marionette-write-job`.
+- Touches: `crates/engine-jobs-ts/src/compile.rs` and what it calls, the skill
+  `sproutyard-write-job`.
 
 **Why.** SCR-2 gave script files imports and left jobs out, because a job is compiled to
 WebAssembly by its own compiler. Two jobs that need the same helper (a hash, a noise
@@ -247,13 +247,13 @@ SCR-2's codes; the job benchmarks do not move; the skill says how.
 ## SCR-7 Scripts load a save and read the slot list
 
 - Status (SCR-7): done 2026-12-06, PR 221, level usable, OWN-4 pending
-- Proof (SCR-7): `cargo test -p marionette-cli --test script_e2e` (checkpoint load has the save's hash in `scene_run` and a `test_run` scenario; damaged slot answers -2 and play goes on; a slot menu recording replays to the session's hash beside another slot folder; no host: only an event, lockstep peers agree); `marionette-save` host unit tests; drift hash unchanged; Linux cloud container, no GPU.
+- Proof (SCR-7): `cargo test -p engine-cli --test script_e2e` (checkpoint load has the save's hash in `scene_run` and a `test_run` scenario; damaged slot answers -2 and play goes on; a slot menu recording replays to the session's hash beside another slot folder; no host: only an event, lockstep peers agree); `engine-save` host unit tests; drift hash unchanged; Linux cloud container, no GPU.
 - Unchecked (SCR-7): F9 and `--saves` in a real window with a person (OWN-4); `{save:}` text drawn on screen; a recording across a migrated load (module state dropped, so it does not replay from the start).
 - Tier: Opus. Size: S. Wave: 1.
 - Needs: nothing. Unlocks: the save slot screen and "Continue" in UI-6.
 - Decisions: 0370.
-- Touches: `crates/marionette-save/src/autosave.rs` (the pattern to follow), the runner
-  that calls it (`crates/marionette-cli/src/render.rs`), script typings.
+- Touches: `crates/engine-save/src/autosave.rs` (the pattern to follow), the runner
+  that calls it (`crates/engine-cli/src/render.rs`), script typings.
 
 **Why.** A script can ask for a save (`engine.emit("save_request")`, read by the
 autosaver), but it cannot ask for a load or see which slots exist. A title screen with

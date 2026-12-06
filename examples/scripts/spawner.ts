@@ -1,6 +1,6 @@
 // Drops a crate every quarter second until it has dropped 40, then stops its timer.
 // Shows engine.every / engine.cancel (timers), engine.spawn and engine.clone (spawning).
-// Hooks and engine API: docs/ai/reference/marionette.d.ts.
+// Hooks and engine API: docs/ai/reference/sproutyard.d.ts.
 
 const LIMIT = 40;
 

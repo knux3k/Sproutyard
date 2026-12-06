@@ -3,7 +3,7 @@
 # formats of the providers the engine talks to. Allowlists are narrow: one field name, one
 # test file; never a whole folder of real code.
 
-title = "Marionette secret scan"
+title = "Sproutyard secret scan"
 
 [extend]
 useDefault = true
@@ -40,4 +40,4 @@ regexTarget = "match"
 # (decision 0672: the first one in the repository; "access" in a file name read as a key).
 regexes = ['''cache_key"?:\s*"[0-9a-f]{64}''', '''[A-Za-z0-9_\-]+\.(prefab\.json|json|ts)"?:\s*"?[0-9a-f]{64}''']
 # Key-file parser tests use obviously fake keys (0123456789...).
-paths = ['''crates/marionette-providers/src/keys\.rs''']
+paths = ['''crates/engine-providers/src/keys\.rs''']

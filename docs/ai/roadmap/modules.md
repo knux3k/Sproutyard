@@ -24,7 +24,7 @@ They add to "Rules every package follows" in ROADMAP.md.
   What rain does, what a villager wants, what a material is worth are the game's:
   numbers the game gives are stored and handed back, never interpreted.
 - One module never depends on another's crate. They meet through hook resources in core
-  (the pattern is `TileAccess` in `crates/marionette-core/src/module.rs`): the first
+  (the pattern is `TileAccess` in `crates/engine-core/src/module.rs`): the first
   package to land adds the hook, the other fills or reads it, and each runs without the
   other.
 - Position-based detail comes from simulation anchors (WLD-11), never from the camera, so

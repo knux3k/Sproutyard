@@ -1,6 +1,6 @@
 # Realistic benchmark in Unity (decision 0284)
 
-These scripts build the scene that `marionette op perf_realistic_scene` writes as a Unity
+These scripts build the scene that `sproutyard op perf_realistic_scene` writes as a Unity
 scene and Windows player, so both engines can be timed on the same machine with the same
 meshes, textures, materials, instances, motion, camera, sun and shadow settings.
 
@@ -9,27 +9,27 @@ meshes, textures, materials, instances, motion, camera, sun and shadow settings.
 1. Generate the scene once (about 30 s, 190 MB):
 
    ```bash
-   cargo build --profile dist -p marionette-cli
-   target/dist/marionette op perf_realistic_scene '{"out":"bench/realistic.scene.json"}'
+   cargo build --profile dist -p engine-cli
+   target/dist/sproutyard op perf_realistic_scene '{"out":"bench/realistic.scene.json"}'
    ```
 
-2. Time Marionette (the first run encodes the 99 textures to BC7 and caches them; time the
+2. Time Sproutyard (the first run encodes the 99 textures to BC7 and caches them; time the
    second run):
 
    ```bash
-   target/dist/marionette bench bench/realistic.scene.json --frames 1000 --json
-   target/dist/marionette bench bench/realistic.scene.json --headset --frames 600 --json
+   target/dist/sproutyard bench bench/realistic.scene.json --frames 1000 --json
+   target/dist/sproutyard bench bench/realistic.scene.json --headset --frames 600 --json
    ```
 
 3. Make an empty Unity project with the Universal Render Pipeline (Unity Hub's URP template,
    or an empty project with the `com.unity.render-pipelines.universal` package). Never use a
    game's own project.
-4. Copy this folder (`Editor/`, `Runtime/`) into the project as `Assets/MarionetteBench/`.
+4. Copy this folder (`Editor/`, `Runtime/`) into the project as `Assets/SproutyardBench/`.
 5. Build the scene and a player without opening a window:
 
    ```text
    Unity -batchmode -quit -projectPath <project> -logFile build.log
-         -executeMethod MarionetteBench.RealisticBenchBuilder.Build
+         -executeMethod SproutyardBench.RealisticBenchBuilder.Build
          -benchFolder <repo>/bench/realistic -benchPlayer <out>/RealisticBench.exe
    ```
 
@@ -44,7 +44,7 @@ meshes, textures, materials, instances, motion, camera, sun and shadow settings.
 
 ## What matches and what does not
 
-| | Marionette | Unity |
+| | Sproutyard | Unity |
 | --- | --- | --- |
 | Meshes | `models/*.glb` | `meshes/*.bin`, the same vertices and triangles, X mirrored for Unity's axes |
 | Textures | 99 PNGs, 2048x2048, mipmaps, BC7 (`TextureCompression`), 16x anisotropic | the same PNGs imported as BC7, mipmaps, 16x anisotropic |

@@ -1,4 +1,4 @@
-# Marionette: design baseline
+# Sproutyard: design baseline
 
 Confirmed by the project owner on 2026-11-11. This file is the source of truth for what the engine is and
 in what order it is built. Current status and how to continue: `docs/ai/START-HERE.md`.
@@ -15,7 +15,7 @@ in what order it is built. Current status and how to continue: `docs/ai/START-HE
 8. Assets: search in this order: the project's own files, the user's owned library (a per-user folder shared across projects), the CC0 pool, known free CC0 libraries online (Poly Haven, ambientCG, Kenney, Quaternius), and only then generate with Qwen and Tripo (spending credits). Only CC0 goes in the pool, with the source recorded. (Updated 2026-11-11.)
 8a. Importing owned assets: an importer brings in assets the user owns from Unity and Unreal projects. Unity first, by reading project files and `.unitypackage` archives; Unreal through the Unreal Editor's glTF/FBX export. Imported assets record their license, stay private to the user, and are blocked from the CC0 pool. (Added 2026-11-11.)
 9. Platforms and builds: Windows and Linux. Builds and headless tests on every change. Graphics-card and headset checks run on a desktop machine with a real GPU. Other coding agents help wherever they can do the work at the same quality.
-10. Name and license: Marionette. MIT OR Apache-2.0 (both offered). Asset pool is CC0. Two future repositories: the engine repository and the assets repository. The bare `marionette` crate name belongs to Mozilla, so crates are named `marionette-*` (for example `marionette-core`, `marionette-cli`).
+10. Name and license: Sproutyard. MIT OR Apache-2.0 (both offered). Asset pool is CC0. Two future repositories: the engine repository and the assets repository. The bare `sproutyard` crate name belongs to Mozilla, so crates are named `sproutyard-*` (for example `engine-core`, `engine-cli`).
 11. Proof, part 1: six small playable scenes built by Claude with no hand edits: an FPS, a racing game, a platformer, a top-down game in 3D, a top-down game in 2D and a side-scroller in 2D.
 12. Proof, parts 2 and 3: each scene uses pooled CC0 assets or Qwen -> Tripo assets rebuilt from recipes; each runs headless with scripted input, passes its tests twice with identical results, and holds 90 frames per second on a mid-range desktop GPU.
 
@@ -47,15 +47,15 @@ in what order it is built. Current status and how to continue: `docs/ai/START-HE
 
 ## Architecture
 
-- `marionette-core`: world (ECS), schema registry, scene format and validator, fixed-step loop, seeded RNG, structured errors and logs. No graphics, no network.
-- `marionette-render`: wgpu renderer (3D PBR forward, 2D sprites), glTF loading, offscreen capture. Stereo-ready.
-- `marionette-script`: scripting host and typings generator (language decided by the spike).
-- `marionette-physics`, `marionette-audio`, `marionette-input`: Rapier, kira, live/scripted/recorded input.
-- `marionette-agent`: the operation set shared by CLI and MCP server: project, edit, run, observe, test, assets.
-- `marionette-assets`: recipes, cache, post-processing, validation, import (including owned Unity and Unreal assets into a per-user library, never into the pool), CC0 pool and library search.
-- `marionette-providers`: language, image and 3D traits; Claude, Qwen, Tripo behind feature flags; keys from env only.
-- `marionette-ai-runtime`: optional, off by default.
-- `marionette-cli`: the single binary, named `marionette`. Every command accepts `--json`.
+- `engine-core`: world (ECS), schema registry, scene format and validator, fixed-step loop, seeded RNG, structured errors and logs. No graphics, no network.
+- `engine-render`: wgpu renderer (3D PBR forward, 2D sprites), glTF loading, offscreen capture. Stereo-ready.
+- `engine-script`: scripting host and typings generator (language decided by the spike).
+- `engine-physics`, `engine-audio`, `engine-input`: Rapier, kira, live/scripted/recorded input.
+- `engine-agent`: the operation set shared by CLI and MCP server: project, edit, run, observe, test, assets.
+- `engine-assets`: recipes, cache, post-processing, validation, import (including owned Unity and Unreal assets into a per-user library, never into the pool), CC0 pool and library search.
+- `engine-providers`: language, image and 3D traits; Claude, Qwen, Tripo behind feature flags; keys from env only.
+- `sproutyard-ai-runtime`: optional, off by default.
+- `engine-cli`: the single binary, named `sproutyard`. Every command accepts `--json`.
 
 Tech choices: ECS is `bevy_ecs` used standalone (reflection feeds the schema) unless it proves too heavy, in
 which case `hecs` plus a hand-written registry. Scene format is RON or JSON with a published schema; pick one
@@ -69,6 +69,6 @@ in the core milestone and record why in `docs/decisions/`. Models are glTF 2.0 /
 
 ## State hash requirement
 
-`marionette run <scene> --headless --ticks N --seed S --json` prints a hash of all simulation state after N
+`sproutyard run <scene> --headless --ticks N --seed S --json` prints a hash of all simulation state after N
 ticks. Two runs with the same inputs must print the same hash on the same machine, and should across
 Windows and Linux.

@@ -237,7 +237,7 @@ A top-down town and field on tile maps, talk, fetch and return.
 
 ### TPL-11 Physics toy
 - Status (TPL-11): done 2026-12-06, PR 244, level usable
-- Proof (TPL-11): cloud Linux, debug: `cargo test -p marionette-starter` (courses: each piece, start, goal); `-p marionette-cli --test starter` (made from a prompt, autopilot wins, 4 tests pass; digest moved only by the third genre; flow 381 sent, 6,268 read); test 9 draws `examples/reference/starter-physics.png` (llvmpipe). Autopilot won 56 of 56 sampled courses on the first seed. Release stability: `starter-physics` 216,000 ticks, tick p99 0.74 ms, no memory growth; `starter-physics-render` passes. Decision 0672.
+- Proof (TPL-11): cloud Linux, debug: `cargo test -p engine-starter` (courses: each piece, start, goal); `-p engine-cli --test starter` (made from a prompt, autopilot wins, 4 tests pass; digest moved only by the third genre; flow 381 sent, 6,268 read); test 9 draws `examples/reference/starter-physics.png` (llvmpipe). Autopilot won 56 of 56 sampled courses on the first seed. Release stability: `starter-physics` 216,000 ticks, tick p99 0.74 ms, no memory growth; `starter-physics-render` passes. Decision 0672.
 - Unchecked (TPL-11): feel on a real pad and keyboard by a person (OWN-4); frame budget on a hardware GPU; Windows hash of the example on main.
 - Size: S. Wave: 2. Needs: AI-6.
 - Decisions: 0672.

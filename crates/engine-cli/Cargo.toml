@@ -1,0 +1,104 @@
+[package]
+name = "engine-cli"
+description = "The sproutyard command line tool."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "sproutyard"
+path = "src/main.rs"
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+# Optional engine parts, passed to engine-agent (decision 0062).
+default = [
+    "anim",
+    "audio",
+    "editor",
+    "gamepad",
+    "generate",
+    "import",
+    "jobs-ts",
+    "nav",
+    "netplay",
+    "package",
+    "physics",
+    "pool",
+    "port",
+    "save",
+    "script",
+    "starter",
+    "studio",
+    "tilemap",
+    "ui3d",
+    "xr",
+]
+# Physics, sound and the synth, skeletal animation (decision 0290).
+physics = ["engine-agent/physics"]
+audio = ["engine-agent/audio"]
+anim = ["engine-agent/anim"]
+script = ["engine-agent/script"]
+import = ["engine-agent/import"]
+pool = ["engine-agent/pool"]
+generate = ["engine-agent/generate", "dep:engine-generate"]
+port = ["engine-agent/port"]
+jobs-ts = ["engine-agent/jobs-ts"]
+package = ["engine-agent/package", "dep:engine-package"]
+save = ["engine-agent/save", "dep:engine-save"]
+# Headsets through OpenXR (`sproutyard xr`; decision 0190). The OpenXR loader is opened at
+# run time, so this adds no system dependency.
+xr = ["engine-agent/xr", "dep:engine-openxr"]
+# Controllers in windowed play (decision 0172; Linux builds need libudev).
+gamepad = ["dep:engine-gamepad"]
+netplay = ["engine-agent/netplay"]
+starter = ["engine-agent/starter"]
+# Widget panels on the screen and in the world (default since decision 0524).
+ui3d = ["engine-agent/ui3d"]
+# Scene editor window (`sproutyard edit`) and the `editor_view` operation (decision 0130).
+editor = ["engine-agent/editor", "dep:engine-editor"]
+# Sproutyard Studio (`sproutyard studio`), the chat-first window (decision 0131). Games never
+# link it: game binaries depend on the CLI with default features off.
+studio = ["editor", "dep:engine-studio"]
+nav = ["engine-agent/nav"]
+# Tile maps (decision 0440).
+tilemap = ["engine-agent/tilemap"]
+# Network transport for paid providers (off by default; decision 0045).
+net = ["generate", "engine-agent/net"]
+
+[dependencies]
+glam = "0.34"
+engine-core.workspace = true
+engine-host.workspace = true
+engine-jobs.workspace = true
+engine-input = { path = "../engine-input" }
+engine-render = { path = "../engine-render" }
+engine-settings = { path = "../engine-settings" }
+engine-agent = { path = "../engine-agent", default-features = false }
+engine-generate = { path = "../engine-generate", optional = true }
+engine-package = { path = "../engine-package", optional = true }
+engine-editor = { path = "../engine-editor", optional = true }
+engine-studio = { path = "../engine-studio", optional = true }
+engine-save = { workspace = true, optional = true }
+engine-openxr = { path = "../engine-openxr", optional = true }
+engine-gamepad = { path = "../engine-gamepad", optional = true }
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Console", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+bevy_ecs.workspace = true
+engine-xr = { path = "../engine-xr" }
+engine-net = { path = "../engine-net" }
+engine-providers = { path = "../engine-providers" }
+
+# Calls C libraries or the OS, so `unsafe_code` is not forbidden here; only the files listed in
+# `repo_hygiene` may hold `unsafe`, each block with a SAFETY comment (decision 0104).
+[lints.rust]
+unsafe_code = "allow"

@@ -1,11 +1,11 @@
 //! The example game's module and operation, through the library and through its own binary.
 
-use marionette_agent::{Agent, Engine, Op, codes, op};
-use marionette_core::Module;
-use marionette_core::builtin::Position;
-use marionette_core::spatial::Vec3;
-use marionette_example_rust_module::{Spring, SpringModule, engine, spawn_bob};
+use engine_agent::{Agent, Engine, Op, codes, op};
+use engine_core::Module;
+use engine_core::builtin::Position;
+use engine_core::spatial::Vec3;
 use serde_json::{Value, json};
+use sproutyard_example_rust_module::{Spring, SpringModule, engine, spawn_bob};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -13,7 +13,7 @@ fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn bob(sim: &mut marionette_core::Sim) -> Position {
+fn bob(sim: &mut engine_core::Sim) -> Position {
     *sim.world.query::<&Position>().single(&sim.world).unwrap()
 }
 
@@ -55,9 +55,7 @@ fn rust_code_spawns_a_scene_entity_that_saves_and_settles() {
     sim.restore(&snap).unwrap();
     sim.run(1200);
     assert_eq!(sim.state_hash(), settled);
-    let mut q = sim
-        .world
-        .query::<(&marionette_core::scene::SceneName, &Position)>();
+    let mut q = sim.world.query::<(&engine_core::scene::SceneName, &Position)>();
     let p = q.iter(&sim.world).find(|(n, _)| n.0 == "bob2").unwrap().1;
     assert!(
         p.x.abs() < 0.01 && (p.y - 1.0).abs() < 0.01 && p.z.abs() < 0.01,
@@ -122,7 +120,7 @@ impl Module for Named {
     }
 }
 
-fn noop(_: &mut Agent, _: marionette_agent::session::SessionInput) -> Result<Value, marionette_core::Errors> {
+fn noop(_: &mut Agent, _: engine_agent::session::SessionInput) -> Result<Value, engine_core::Errors> {
     Ok(Value::Null)
 }
 
@@ -192,7 +190,7 @@ fn the_game_binary_has_every_command_with_the_game_parts() {
     assert!(names.contains(&"spring_set") && names.contains(&"scene_run"));
     // Optional parts are in only when their cargo feature is. This crate asks for `script`
     // alone; a workspace-wide build unifies features, so CI also tests this crate on its own.
-    let features = marionette_agent::FEATURES;
+    let features = engine_agent::FEATURES;
     for (feature, op) in [
         ("pool", "asset_search"),
         ("import", "library_info"),

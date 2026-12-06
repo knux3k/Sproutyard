@@ -1,10 +1,10 @@
-// The manifest written by Marionette's `perf_realistic_scene` operation (decision 0284), in
+// The manifest written by Sproutyard's `perf_realistic_scene` operation (decision 0284), in
 // the shape JsonUtility reads. Axes are glTF's (right-handed, +Y up); `RealisticBenchAxes`
 // converts to Unity's left-handed frame by mirroring X.
 using System;
 using UnityEngine;
 
-namespace MarionetteBench
+namespace SproutyardBench
 {
     [Serializable] public class Textures { public string color, normal, metal_roughness, metal_smoothness; }
     [Serializable] public class MaterialInfo { public string name; public float[] tint; public float metallic, roughness; }

@@ -1,23 +1,23 @@
 //! Timing budgets (decision 0023). Wall-clock numbers depend on the machine, so these run
 //! only when asked, in a release build, one test at a time:
 //!
-//! `cargo test --release -p marionette-example-factory --test perf_budgets -- --ignored --test-threads=1`
+//! `cargo test --release -p sproutyard-example-factory --test perf_budgets -- --ignored --test-threads=1`
 //!
 //! CI runs them on every push (job `perf`). Each budget is the per-frame share a large VR
 //! factory game can spend at 90 Hz (docs/ai/PERFORMANCE.md); the measured value is printed
 //! so a regression shows long before it fails.
 
-use marionette_agent::{Agent, Engine};
-use marionette_core::Sim;
-use marionette_render::{Gpu, Offscreen, extract};
+use engine_agent::{Agent, Engine};
+use engine_core::Sim;
+use engine_render::{Gpu, Offscreen, extract};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 fn factory_engine() -> Engine {
-    marionette_example_factory::engine().unwrap()
+    sproutyard_example_factory::engine().unwrap()
 }
 
-fn load(path: &Path, shown: &str, seed: u64) -> Result<Sim, marionette_core::Errors> {
+fn load(path: &Path, shown: &str, seed: u64) -> Result<Sim, engine_core::Errors> {
     factory_engine().load_file(path, shown, seed)
 }
 use std::time::Instant;
@@ -38,7 +38,7 @@ const SAVE_GAME_4X_MS: f64 = 2.0;
 const RENDER_CPU_32X_STEREO_MS: f64 = 4.0;
 
 fn dir() -> PathBuf {
-    let d = std::env::temp_dir().join(format!("marionette-budget-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("sproutyard-budget-{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
     d
 }
@@ -59,9 +59,9 @@ fn factory(agent: &mut Agent, dir: &Path, scale: u32) -> String {
 }
 
 /// Shared CI runners are slower and noisier than the reference desktop, so CI sets
-/// `MARIONETTE_BUDGET_SCALE=2` (decision 0023); on the reference desktop it is 1.
+/// `SPROUTYARD_BUDGET_SCALE=2` (decision 0023); on the reference desktop it is 1.
 fn scale() -> f64 {
-    std::env::var("MARIONETTE_BUDGET_SCALE")
+    std::env::var("SPROUTYARD_BUDGET_SCALE")
         .ok()
         .and_then(|v| v.parse::<f64>().ok())
         .filter(|s| *s >= 1.0)
@@ -159,7 +159,7 @@ fn save_game_budget() {
 fn render_cpu_budget() {
     let gpu = match Gpu::headless() {
         Ok(g) => g,
-        Err(e) if std::env::var("MARIONETTE_REQUIRE_GPU").as_deref() != Ok("1") => {
+        Err(e) if std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1") => {
             eprintln!("skipping GPU budget: {e}");
             return;
         }

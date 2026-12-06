@@ -1,0 +1,542 @@
+//! Proofs for the game starter (decision 0150): a prompt or a brief becomes a playable,
+//! tested project through the operation table (the code the CLI and the MCP server run).
+//!
+//! 1. Every template and view: `game_make` from a prompt writes a project whose autopilot test
+//!    wins and whose idle test does not, and `test_run` passes in the new project.
+//! 2. The same brief makes byte-identical files (levels, scripts, tests, hashes).
+//! 3. `refresh` keeps edits outside the script's CONFIG block and re-pins the tests.
+//! 4. Bad briefs are refused with every problem listed.
+//! 5. The interview (decision 0151): a bare prompt is refused until the person was asked;
+//!    answers change the brief and are kept in interview.json.
+//! 9. The physics toy (decision 0672): its example game draws its reference image.
+
+use engine_agent::Agent;
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+
+fn temp_root(tag: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("sproutyard-starter-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(
+        d.join("marionette.json"),
+        r#"{"format":"marionette.project","name":"t","version":1}"#,
+    )
+    .unwrap();
+    d
+}
+
+fn files(dir: &Path, base: &Path, out: &mut Vec<(String, Vec<u8>)>) {
+    let mut entries: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    entries.sort();
+    for p in entries {
+        if p.is_dir() {
+            files(&p, base, out);
+        } else {
+            out.push((
+                p.strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/"),
+                std::fs::read(&p).unwrap(),
+            ));
+        }
+    }
+}
+
+const PROMPTS: [(&str, &str, &str); 4] = [
+    (
+        "maze2d",
+        "a cozy game where you play as a moth who collects paper lanterns and avoids bats",
+        "2d",
+    ),
+    (
+        "maze3d",
+        "a 3d neon city maze: a courier robot collects data chips and dodges drones",
+        "3d",
+    ),
+    (
+        "platformer",
+        "a space platformer, jump over alien slime and collect star crystals",
+        "2d",
+    ),
+    (
+        "physics",
+        "a marble rolling down ramps and seesaws, bouncing off springs to collect gems",
+        "2d",
+    ),
+];
+
+#[test]
+fn every_template_makes_a_game_the_autopilot_wins() {
+    let root = temp_root("make");
+    let mut agent = Agent::new(&root, false);
+    for (name, prompt, view) in PROMPTS {
+        let out = agent
+            .call(
+                "game_make",
+                json!({"path": name, "prompt": prompt, "skip_interview": true}),
+            )
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(out["view"], view, "{name}");
+        assert_eq!(out["autoplay"]["won"], true, "{name}");
+        // The autopilot and idle tests, and the title and pause tests of the menus kit.
+        assert_eq!(out["tests_passed"], 4, "{name}: {out}");
+        // The game starts on the title screen; the kit's files are in the game.
+        let project: Value =
+            serde_json::from_str(&std::fs::read_to_string(root.join(name).join("marionette.json")).unwrap())
+                .unwrap();
+        assert_eq!(project["package"]["entry"], "scenes/title.scene.json", "{name}");
+        assert!(project["kits"]["menus"].is_object(), "{name}: kit not recorded");
+        for f in [
+            "scenes/title.scene.json",
+            "scenes/kits/menus/menus.ts",
+            "scenes/kits/menus/pause.prefab.json",
+        ] {
+            assert!(root.join(name).join(f).is_file(), "{name}: {f}");
+        }
+        assert_eq!(out["tests_failed"], 0, "{name}: {out}");
+        // Sounds for the main events: files, a licence record and the script's event map.
+        let script = std::fs::read_to_string(root.join(name).join("scenes/scripts/game.ts")).unwrap();
+        assert!(script.contains("\"sfx\": {"), "{name}: no sfx map in CONFIG");
+        for f in ["coin", "win", "lose", "hurt"] {
+            let wav = root.join(name).join(format!("assets/sfx/{f}.wav"));
+            assert!(wav.metadata().unwrap().len() > 1000, "{name}: no {f}.wav");
+        }
+        let record: Value = serde_json::from_str(
+            &std::fs::read_to_string(root.join(name).join("assets/sfx/asset.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(record["format"], "marionette.pool_asset/1", "{name}");
+        assert!(record["files"].as_array().unwrap().len() >= 5, "{name}: {record}");
+        // Nothing is generated here, so every slot waits for art with a recipe.
+        let pending = out["pending"].as_array().unwrap();
+        assert!(!pending.is_empty());
+        for slot in pending {
+            assert!(
+                root.join(name)
+                    .join(format!("assets/generated/{}.recipe.json", slot.as_str().unwrap()))
+                    .is_file(),
+                "{name}: no recipe for {slot}"
+            );
+        }
+        // The project stands on its own: its tests pass from its own root.
+        let mut game = Agent::new(root.join(name), false);
+        let t = game.call("test_run", json!({})).unwrap();
+        assert_eq!(t["failed"], 0, "{name}: {t}");
+        assert_eq!(t["passed"], 4, "{name}: {t}");
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn the_same_brief_makes_the_same_files() {
+    let root = temp_root("same");
+    let mut agent = Agent::new(&root, false);
+    let brief = agent.call("game_brief", json!({"prompt": PROMPTS[2].1})).unwrap()["brief"].clone();
+    for dir in ["a", "b"] {
+        agent
+            .call("game_make", json!({"path": dir, "brief": brief}))
+            .unwrap();
+    }
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    files(&root.join("a"), &root.join("a"), &mut a);
+    files(&root.join("b"), &root.join("b"), &mut b);
+    assert_eq!(a.len(), b.len());
+    for ((pa, ba), (pb, bb)) in a.iter().zip(&b) {
+        assert_eq!(pa, pb);
+        // The project name in marionette.json is the folder name.
+        if pa != "marionette.json" {
+            assert!(ba == bb, "{pa} differs between two makes of the same brief");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn refresh_keeps_edits_outside_the_config_block() {
+    let root = temp_root("refresh");
+    let mut agent = Agent::new(&root, false);
+    let out = agent
+        .call(
+            "game_make",
+            json!({"path": "g", "prompt": PROMPTS[0].1,
+                   "answers": {"style": "soft watercolor", "extra": "a lantern counter that glows"}}),
+        )
+        .unwrap();
+    assert_eq!(out["wishes"], "a lantern counter that glows");
+    let iv: Value =
+        serde_json::from_str(&std::fs::read_to_string(root.join("g/interview.json")).unwrap()).unwrap();
+    assert_eq!(iv["answers"]["style"], "soft watercolor");
+    let brief0: Value =
+        serde_json::from_str(&std::fs::read_to_string(root.join("g/brief.json")).unwrap()).unwrap();
+    assert_eq!(brief0["style"], "soft watercolor");
+    let title = out["title"].as_str().unwrap().to_string();
+    let script = root.join("g/scenes/scripts/game.ts");
+    let edited = std::fs::read_to_string(&script).unwrap().replace(
+        "// Everything that changes",
+        "// MY NOTE\n// Everything that changes",
+    );
+    std::fs::write(&script, &edited).unwrap();
+    // A new word for the pickups goes through brief.json.
+    let brief_path = root.join("g/brief.json");
+    let mut brief: Value = serde_json::from_str(&std::fs::read_to_string(&brief_path).unwrap()).unwrap();
+    brief["words"]["pickups"] = json!("fireflies");
+    std::fs::write(&brief_path, serde_json::to_string_pretty(&brief).unwrap()).unwrap();
+
+    let again = agent
+        .call("game_make", json!({"path": "g", "refresh": true}))
+        .unwrap();
+    assert_eq!(again["title"], title.as_str());
+    assert_eq!(again["tests_failed"], 0, "{again}");
+    let text = std::fs::read_to_string(&script).unwrap();
+    assert!(
+        text.contains("// MY NOTE"),
+        "an edit outside the CONFIG block was lost"
+    );
+    assert!(
+        text.contains("\"FIREFLIES\""),
+        "the CONFIG block was not rewritten"
+    );
+
+    // Without the markers, refresh refuses instead of overwriting the script.
+    std::fs::write(&script, text.replace("// BEGIN GAME CONFIG", "")).unwrap();
+    let e = agent
+        .call("game_make", json!({"path": "g", "refresh": true}))
+        .unwrap_err();
+    assert_eq!(e.0[0].code, "starter.no_config_block");
+    // A new make never writes over an existing folder.
+    let e = agent
+        .call("game_make", json!({"path": "g", "prompt": "anything"}))
+        .unwrap_err();
+    assert_eq!(e.0[0].code, "agent.exists");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn bad_briefs_list_every_problem() {
+    let mut agent = Agent::new(temp_root("bad"), false);
+    let e = agent
+        .call(
+            "game_brief",
+            json!({"brief": {"title": "", "template": "platformer", "view": "3d",
+                "colors": {"background": "blue"}, "assets": {"dragon": {"describe": "x"}}}}),
+        )
+        .unwrap_err();
+    let msgs: Vec<&str> = e.0.iter().map(|d| d.message.as_str()).collect();
+    assert_eq!(e.0.len(), 4, "{msgs:?}");
+    assert!(e.0.iter().all(|d| d.code == "starter.bad_brief"));
+}
+
+#[test]
+fn a_bare_prompt_needs_the_interview() {
+    let root = temp_root("interview");
+    let mut agent = Agent::new(&root, false);
+    let e = agent
+        .call("game_make", json!({"path": "g", "prompt": PROMPTS[0].1}))
+        .unwrap_err();
+    assert_eq!(e.0[0].code, "starter.interview_needed");
+    assert!(
+        !root.join("g").exists(),
+        "nothing is written before the interview"
+    );
+
+    let iv = agent
+        .call("game_interview", json!({"prompt": PROMPTS[0].1}))
+        .unwrap();
+    let ids: Vec<&str> = iv["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|q| q["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids[0], "genre");
+    assert!(ids.contains(&"extra"));
+    // Answered questions drop out; a platformer has no view question.
+    let iv = agent
+        .call(
+            "game_interview",
+            json!({"prompt": PROMPTS[0].1, "answers": {"genre": "platformer", "title": "Moth Run"}}),
+        )
+        .unwrap();
+    assert_eq!(iv["answered"], 2);
+    assert!(
+        iv["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|q| q["id"] != "genre" && q["id"] != "view")
+    );
+    let b = agent
+        .call(
+            "game_brief",
+            json!({"prompt": PROMPTS[0].1, "answers": {"genre": "platformer", "title": "Moth Run"}}),
+        )
+        .unwrap();
+    assert_eq!(b["brief"]["template"], "platformer");
+    assert_eq!(b["brief"]["title"], "Moth Run");
+    let e = agent
+        .call(
+            "game_interview",
+            json!({"prompt": "x", "answers": {"genre": "racing"}}),
+        )
+        .unwrap_err();
+    assert_eq!(e.0[0].code, "starter.bad_answer");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 6. Counts (decision 0152): a number in the prompt or an answer sets the maze's pickups and
+///    enemies exactly; the README and STATE.md state the real counts; a refresh refuses to
+///    erase a hand-edited CONFIG block unless told to, and keeps a backup when it does.
+#[test]
+fn counts_are_exact_and_refresh_protects_hand_edits() {
+    let root = temp_root("counts");
+    let mut agent = Agent::new(&root, false);
+    let out = agent
+        .call(
+            "game_make",
+            json!({"path": "g", "prompt": "a garden maze: collect 3 gems then reach the exit",
+                   "template": "maze",
+                   "answers": {"pickups": "gems", "enemy_count": "1", "length": "small"}}),
+        )
+        .unwrap();
+    assert_eq!(out["tests_failed"], 0, "{out}");
+    let script = root.join("g/scenes/scripts/game.ts");
+    let text = std::fs::read_to_string(&script).unwrap();
+    // The map rows are quoted in the CONFIG block: count the marks there.
+    let marks = |m: char| {
+        text.lines()
+            .filter(|l| l.trim_start().starts_with('"') && l.contains('#'))
+            .flat_map(|l| l.chars())
+            .filter(|c| *c == m)
+            .count()
+    };
+    assert_eq!(marks('*'), 3, "pickup count");
+    assert_eq!(marks('G'), 1, "enemy count");
+    let readme = std::fs::read_to_string(root.join("g/README.md")).unwrap();
+    assert!(readme.contains("This level has 3 gems, 1 enemy"), "{readme}");
+    let state = std::fs::read_to_string(root.join("g/docs/ai/STATE.md")).unwrap();
+    assert!(state.contains("3 gems, 1 enemy"), "{state}");
+    assert!(state.contains("autoplay.test.json") && !state.contains("main.test.json"));
+
+    // Out-of-range counts are refused.
+    let brief_path = root.join("g/brief.json");
+    let mut brief: Value = serde_json::from_str(&std::fs::read_to_string(&brief_path).unwrap()).unwrap();
+    brief["pickup_count"] = json!(40);
+    std::fs::write(&brief_path, serde_json::to_string_pretty(&brief).unwrap()).unwrap();
+    let e = agent
+        .call("game_make", json!({"path": "g", "refresh": true}))
+        .unwrap_err();
+    assert_eq!(e.0[0].code, "starter.bad_brief");
+    brief["pickup_count"] = json!(4);
+    std::fs::write(&brief_path, serde_json::to_string_pretty(&brief).unwrap()).unwrap();
+
+    // A hand edit inside the CONFIG block stops the refresh.
+    std::fs::write(&script, text.replace("\"lives\"", "\"lives\": 9, \"oldlives\"")).unwrap();
+    let e = agent
+        .call("game_make", json!({"path": "g", "refresh": true}))
+        .unwrap_err();
+    assert_eq!(e.0[0].code, "starter.config_edited");
+    assert!(std::fs::read_to_string(&script).unwrap().contains("\"lives\": 9"));
+    // Told to overwrite, it does, and keeps the old block.
+    let again = agent
+        .call(
+            "game_make",
+            json!({"path": "g", "refresh": true, "overwrite_config": true}),
+        )
+        .unwrap();
+    assert_eq!(again["tests_failed"], 0, "{again}");
+    assert!(
+        std::fs::read_to_string(root.join("g/.config.backup"))
+            .unwrap()
+            .contains("\"lives\": 9")
+    );
+    // A plain refresh works again, and the handoff and README state the new count.
+    agent
+        .call("game_make", json!({"path": "g", "refresh": true}))
+        .unwrap();
+    let state = std::fs::read_to_string(root.join("g/docs/ai/STATE.md")).unwrap();
+    assert!(state.contains("4 gems, 1 enemy"), "{state}");
+    let readme = std::fs::read_to_string(root.join("g/README.md")).unwrap();
+    assert!(readme.contains("This level has 4 gems, 1 enemy"), "{readme}");
+    assert!(!readme.contains("collect 3 gems"), "{readme}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// FNV-1a over bytes, folded into `h`: a digest with no extra dependency.
+fn fnv(mut h: u64, bytes: &[u8]) -> u64 {
+    for b in bytes {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    h
+}
+
+/// 7. Templates as data (decision 0663): the maze and the platformer make the same games
+///    they made before templates moved to their own folders. One digest covers what the
+///    starter writes (the files `game_make` lists, the level, script, scene, tests and their
+///    hashes) and what it answers (`game_brief` slots, `game_interview` questions) for every
+///    view, difficulty and size. The handoff files and skills are left out: they belong to
+///    other features and change with them. A template change that moves this digest is a
+///    change to games already made, and says so in its decision.
+#[test]
+fn templates_make_the_same_games_as_before() {
+    let root = temp_root("golden");
+    let mut agent = Agent::new(&root, false);
+    let cases: [(&str, Value); 6] = [
+        ("m2", json!({"prompt": PROMPTS[0].1, "skip_interview": true})),
+        ("m3", json!({"prompt": PROMPTS[1].1, "skip_interview": true})),
+        ("p1", json!({"prompt": PROMPTS[2].1, "skip_interview": true})),
+        (
+            "m2s",
+            json!({"prompt": "a garden maze: collect 3 gems", "template": "maze",
+                   "answers": {"enemy_count": "1", "length": "small", "difficulty": "easy"}}),
+        ),
+        (
+            "m3h",
+            json!({"prompt": "a huge hard 3d dungeon maze", "answers": {"view": "3d", "style": "glowing neon"}}),
+        ),
+        (
+            "p2",
+            json!({"prompt": "a short easy candy platformer", "answers": {"genre": "platformer", "pickups": "gumdrops"}}),
+        ),
+    ];
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for (name, mut input) in cases {
+        let iv = agent
+            .call("game_interview", json!({"prompt": input["prompt"]}))
+            .unwrap();
+        h = fnv(h, iv.to_string().as_bytes());
+        let mut ask = json!({"prompt": input["prompt"]});
+        for k in ["template", "answers"] {
+            if !input[k].is_null() {
+                ask[k] = input[k].clone();
+            }
+        }
+        let b = agent.call("game_brief", ask).unwrap();
+        h = fnv(h, b.to_string().as_bytes());
+        input["path"] = json!(name);
+        let out = agent
+            .call("game_make", input)
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(out["tests_failed"], 0, "{name}: {out}");
+        for f in out["files"].as_array().unwrap() {
+            let f = f.as_str().unwrap();
+            if f == "marionette.json" {
+                continue;
+            }
+            h = fnv(h, f.as_bytes());
+            // The kit's own files change with the kit, not with the starter: names only.
+            // The controls page is the starter's rewrite of one of them, so it counts.
+            if f.starts_with("scenes/kits/") && !f.ends_with("controls.prefab.json") {
+                continue;
+            }
+            // Sound files hold samples made with the platform's `sin`: names only.
+            if f.ends_with(".wav") {
+                continue;
+            }
+            h = fnv(h, &std::fs::read(root.join(name).join(f)).unwrap());
+        }
+        h = fnv(h, out["autoplay"].to_string().as_bytes());
+    }
+    let _ = std::fs::remove_dir_all(&root);
+    // Decision 0672 moved it from `fe7dcf35b18df95c`: the interview lists a third genre. With
+    // the physics template unregistered the old digest comes back, so no made game changed.
+    assert_eq!(format!("{h:016x}"), "c854c66f02a6d848", "starter output moved");
+}
+
+/// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game
+///    from an idea, per template. Three calls: `game_interview` (questions to ask the
+///    person), `game_brief` (the brief to read and improve) and `game_make`. The bytes are
+///    the JSON of each request and answer; the ceilings are the measured sizes plus about a
+///    fifth, so a template that makes the flow dearer says so here.
+#[test]
+fn the_make_flow_costs_three_calls_and_few_bytes() {
+    let root = temp_root("cost");
+    let mut agent = Agent::new(&root, false);
+    for (name, prompt, answers) in [
+        ("maze", PROMPTS[0].1, json!({"genre": "maze", "length": "small"})),
+        (
+            "platformer",
+            PROMPTS[2].1,
+            json!({"genre": "platformer", "length": "small"}),
+        ),
+        (
+            "physics",
+            PROMPTS[3].1,
+            json!({"genre": "physics", "length": "small"}),
+        ),
+    ] {
+        let mut sent = 0;
+        let mut read = 0;
+        let mut each = Vec::new();
+        let mut call = |op: &str, input: Value| {
+            sent += input.to_string().len();
+            let out = agent
+                .call(op, input)
+                .unwrap_or_else(|e| panic!("{name} {op}: {e}"));
+            read += out.to_string().len();
+            each.push(format!("{op} {}", out.to_string().len()));
+            out
+        };
+        let iv = call("game_interview", json!({"prompt": prompt}));
+        let questions = iv["questions"].as_array().unwrap().len();
+        call("game_brief", json!({"prompt": prompt, "answers": answers}));
+        let out = call(
+            "game_make",
+            json!({"path": name, "prompt": prompt, "answers": answers}),
+        );
+        assert_eq!(out["tests_failed"], 0, "{name}: {out}");
+        println!(
+            "cost {name}: 3 calls, {questions} questions, {sent} bytes sent, {read} bytes read ({})",
+            each.join(", ")
+        );
+        // Measured 2026-12-06 with the menus kit (decision 0717): maze 381 sent, 6566 read;
+        // platformer 360 sent, 6305 read (the made files list grew by the kit's). With the
+        // physics toy (decision 0672): maze 6870, platformer 6626 (a third genre choice),
+        // physics 381 sent, 6268 read.
+        assert!(sent < 460, "{name}: {sent} bytes sent");
+        assert!(read < 7_000, "{name}: {read} bytes read");
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 9. The physics toy (decision 0672): `examples/starter-physics`, made by `game_make`, drawn
+///    after 15 seconds of its autopilot (the ball on the course, seesaws, a flap and a pad in
+///    view) matches `examples/reference/starter-physics.png`. Skipped without a GPU unless
+///    SPROUTYARD_REQUIRE_GPU=1; SPROUTYARD_UPDATE_REFERENCES=1 rewrites the image.
+#[test]
+fn the_physics_example_matches_its_reference_image() {
+    use engine_render::assets::{decode_png, encode_png};
+    use engine_render::compare::{REFERENCE_THRESHOLD, diff, within_reference_tolerance};
+    if let Err(e) = engine_render::Gpu::headless() {
+        assert!(
+            std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1"),
+            "GPU required but unavailable: {e}"
+        );
+        eprintln!("skipping GPU test: {e}");
+        return;
+    }
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let out = temp_root("physics-shot").join("shot.png");
+    std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+    let mut agent = Agent::new(repo.join("examples/starter-physics"), false);
+    agent
+        .call(
+            "observe_screenshot",
+            json!({"scene": "scenes/main.scene.json", "seed": 1, "ticks": 900,
+                   "input": "tests/autoplay.inputs.json", "size": "640x360",
+                   "out": out.to_string_lossy()}),
+        )
+        .unwrap();
+    let pixels = decode_png(&std::fs::read(&out).unwrap()).unwrap();
+    let reference = repo.join("examples/reference/starter-physics.png");
+    if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(pixels.width, pixels.height, &pixels.rgba)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    assert_eq!((pixels.width, pixels.height), (expected.width, expected.height));
+    let d = diff(&pixels.rgba, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "starter-physics.png: {d:?}");
+    let _ = std::fs::remove_dir_all(out.parent().unwrap());
+}

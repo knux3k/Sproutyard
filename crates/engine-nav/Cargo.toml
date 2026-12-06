@@ -1,0 +1,23 @@
+[package]
+name = "engine-nav"
+description = "Sproutyard navigation on round, flat and 2D changing worlds: cube-sphere and flat cell grids, path searches for many agents, crowd steering."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core.workspace = true
+engine-jobs.workspace = true
+bevy_ecs.workspace = true
+bevy_reflect.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+postcard = { version = "1.1", features = ["use-std"] }
+
+[dev-dependencies]
+engine-physics = { path = "../engine-physics" }
+engine-input = { path = "../engine-input" }
+
+[lints]
+workspace = true

@@ -1,7 +1,7 @@
 // Fills the swarm's job arrays on the first tick (engine.jobs.set, then the job function
 // `seed`) and reports the swarm's kinetic energy once a second (engine.jobs.sum). The
 // per-tick motion is the `step` job in the entity's JobSchedule, not script code.
-// Engine API: docs/ai/reference/marionette.d.ts; job files: docs/ai/JOBS-TS.md.
+// Engine API: docs/ai/reference/sproutyard.d.ts; job files: docs/ai/JOBS-TS.md.
 
 const COUNT = 4096;
 const JOB = "jobs/swarm.job.ts";

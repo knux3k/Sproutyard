@@ -1,0 +1,20 @@
+[package]
+name = "engine-audio"
+description = "Sproutyard audio: sound components, a headless log of what played, kira playback in windowed mode."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core.workspace = true
+bevy_ecs.workspace = true
+bevy_reflect.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+engine-synth.workspace = true
+libm = "0.2"
+kira = { version = "0.12.6", default-features = false, features = ["cpal", "wav", "pcm", "ogg", "vorbis"] }
+
+[lints]
+workspace = true

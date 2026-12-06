@@ -1,0 +1,661 @@
+//! Sproutyard skeletal animation.
+//!
+//! An `Animator` component plays clips from the entity's glTF `Model`. Each tick (in
+//! [`Stage::Effects`], after logic and physics) the module advances every layer by the fixed
+//! step, moves layer weights toward their targets (cross-fades), samples and blends the clips,
+//! and writes a [`Pose`] (one model-space matrix per glTF node). The renderer skins meshes
+//! with that pose on the GPU.
+//!
+//! Determinism: layer times and weights live in the `Animator` component, so they are saved,
+//! hashed and restored with the scene. The pose is recomputed from them with plain
+//! arithmetic (no `sin`/`cos`/`slerp`), on one thread, in scene-id order. Model files are
+//! read only in [`Module::init`], never during a tick.
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![deny(clippy::clone_on_ref_ptr)]
+
+pub mod blend;
+pub mod graph;
+pub mod sample;
+
+pub use blend::{AnimOverlay, AnimOverlays, BlendPoint, BlendSpace, BlendSpaces};
+pub use graph::{AnimGraph, AnimGraphLayer, AnimGraphState, AnimParam, AnimParams, Graphs};
+
+use bevy_ecs::prelude::*;
+use bevy_reflect::Reflect;
+use engine_assets::rig::{Rig, load_rig};
+use engine_core::builtin::{DEFAULT_DT, FixedStep, SimClock};
+use engine_core::module::{EventLog, Module, SceneDir, Stage};
+use engine_core::scene::SceneId;
+use engine_core::spatial::{Model, Pose};
+use engine_core::{Diagnostic, Errors, Registry, Result};
+use serde_json::json;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+pub mod codes {
+    /// The model file of an animated entity cannot be read.
+    pub const ASSET: &str = "anim.asset";
+    /// A layer names a clip the model does not have.
+    pub const UNKNOWN_CLIP: &str = "anim.unknown_clip";
+    /// The entity has an `Animator` but no `Model`.
+    pub const NO_MODEL: &str = "anim.no_model";
+}
+
+/// One clip playing on an `Animator`.
+#[derive(Reflect, Debug, Clone, PartialEq)]
+pub struct AnimLayer {
+    /// Clip name in the model file; `#0`, `#1`, ... pick unnamed clips by position.
+    pub clip: String,
+    /// Seconds into the clip.
+    pub time: f32,
+    /// Playback rate: 1 is normal speed, 0 holds, negative plays backwards.
+    pub speed: f32,
+    /// Wraps around at the end; otherwise holds the last frame (and logs `anim_finished`).
+    pub looping: bool,
+    /// Blend weight now (0..1). Layer poses are averaged by weight.
+    pub weight: f32,
+    /// Weight this layer moves toward. A layer whose weight and target are both 0 is removed.
+    pub target_weight: f32,
+    /// Seconds a full 0 to 1 weight change takes (0 = immediate).
+    pub fade: f32,
+}
+
+/// Plays skeletal animation clips of the entity's `Model` (a glTF file with animations),
+/// blended by layer weight. Change it through the `anim_play`, `anim_blend` and `anim_stop`
+/// operations or by editing the layers directly. An empty list shows the rest pose.
+#[derive(Component, Reflect, Debug, Clone, Default, PartialEq)]
+pub struct Animator {
+    pub layers: Vec<AnimLayer>,
+}
+
+impl Animator {
+    /// Plays `clip` from the start, fading every other layer out over `fade` seconds. If
+    /// `clip` is already playing it keeps its time and fades back to full weight. `clip` may
+    /// name a blend space of the entity's `BlendSpaces`.
+    pub fn play(&mut self, clip: &str, fade: f32, speed: f32, looping: bool) {
+        play_layers(&mut self.layers, clip, fade, speed, looping);
+    }
+
+    /// Sets the target weight of `clip` (adding it, from time 0, if missing) without
+    /// touching other layers: for mixing, e.g. 70 % walk and 30 % run.
+    pub fn blend(&mut self, clip: &str, weight: f32, fade: f32, speed: f32, looping: bool) {
+        blend_layers(&mut self.layers, clip, weight, fade, speed, looping);
+    }
+
+    /// Fades out `clip` (or every layer when `None`) over `fade` seconds.
+    pub fn stop(&mut self, clip: Option<&str>, fade: f32) {
+        stop_layers(&mut self.layers, clip, fade);
+    }
+}
+
+impl AnimOverlay {
+    /// [`Animator::play`] on this overlay's own layers.
+    pub fn play(&mut self, clip: &str, fade: f32, speed: f32, looping: bool) {
+        play_layers(&mut self.layers, clip, fade, speed, looping);
+    }
+
+    /// [`Animator::stop`] on this overlay's own layers.
+    pub fn stop(&mut self, clip: Option<&str>, fade: f32) {
+        stop_layers(&mut self.layers, clip, fade);
+    }
+}
+
+/// See [`Animator::play`].
+pub fn play_layers(layers: &mut Vec<AnimLayer>, clip: &str, fade: f32, speed: f32, looping: bool) {
+    let fade = fade.max(0.0);
+    for l in layers.iter_mut() {
+        l.target_weight = 0.0;
+        l.fade = fade;
+    }
+    match layers.iter_mut().find(|l| l.clip == clip) {
+        Some(l) => {
+            l.target_weight = 1.0;
+            l.speed = speed;
+            l.looping = looping;
+        }
+        None => {
+            let weight = if fade > 0.0 && !layers.is_empty() {
+                0.0
+            } else {
+                1.0
+            };
+            layers.push(AnimLayer {
+                clip: clip.to_string(),
+                time: 0.0,
+                speed,
+                looping,
+                weight,
+                target_weight: 1.0,
+                fade,
+            })
+        }
+    }
+    if fade == 0.0 {
+        for l in layers.iter_mut() {
+            l.weight = l.target_weight;
+        }
+        layers.retain(|l| l.weight > 0.0);
+    }
+}
+
+/// See [`Animator::blend`].
+pub fn blend_layers(
+    layers: &mut Vec<AnimLayer>,
+    clip: &str,
+    weight: f32,
+    fade: f32,
+    speed: f32,
+    looping: bool,
+) {
+    let weight = weight.max(0.0);
+    match layers.iter_mut().find(|l| l.clip == clip) {
+        Some(l) => {
+            l.target_weight = weight;
+            l.fade = fade.max(0.0);
+            l.speed = speed;
+            l.looping = looping;
+            if fade <= 0.0 {
+                l.weight = weight;
+            }
+        }
+        None => layers.push(AnimLayer {
+            clip: clip.to_string(),
+            time: 0.0,
+            speed,
+            looping,
+            weight: if fade > 0.0 { 0.0 } else { weight },
+            target_weight: weight,
+            fade: fade.max(0.0),
+        }),
+    }
+    layers.retain(|l| l.weight > 0.0 || l.target_weight > 0.0);
+}
+
+/// See [`Animator::stop`].
+pub fn stop_layers(layers: &mut Vec<AnimLayer>, clip: Option<&str>, fade: f32) {
+    for l in layers.iter_mut() {
+        if clip.is_none_or(|c| c == l.clip) {
+            l.target_weight = 0.0;
+            l.fade = fade.max(0.0);
+            if fade <= 0.0 {
+                l.weight = 0.0;
+            }
+        }
+    }
+    layers.retain(|l| l.weight > 0.0 || l.target_weight > 0.0);
+}
+
+/// Rigs loaded in [`Module::init`], keyed by model asset string. Runtime state, not scene
+/// data: rebuilt from files whenever a scene is loaded, reloaded or restored.
+#[derive(Resource, Default)]
+pub struct Rigs(pub BTreeMap<String, Arc<Rig>>);
+
+pub struct AnimModule;
+
+impl Module for AnimModule {
+    fn name(&self) -> &'static str {
+        "anim"
+    }
+
+    fn register(&self, r: &mut Registry) {
+        r.register_component::<Animator>();
+        r.register_component::<BlendSpaces>();
+        r.register_component::<AnimOverlays>();
+        r.register_component::<AnimGraph>();
+        r.register_component::<AnimParams>();
+        r.register_component::<AnimGraphState>();
+    }
+
+    fn add_systems(&self, schedule: &mut Schedule) {
+        // The graph sets the Animator's layers, then the same tick samples them.
+        schedule.add_systems((graph::step, animate).chain().in_set(Stage::Effects));
+    }
+
+    fn init(&self, world: &mut World) -> Result<()> {
+        let dir = world
+            .get_resource::<SceneDir>()
+            .map(|d| d.0.clone())
+            .unwrap_or_default();
+        let mut errors = Vec::new();
+        let mut rigs: BTreeMap<String, Arc<Rig>> = BTreeMap::new();
+        // Every glTF model of the scene, animated now or not: scripts and operations may add
+        // an `Animator` later, and files are never read during a tick. Files that fail to
+        // load are reported here only for animated entities (the renderer reports the rest).
+        let mut q = world.query::<&Model>();
+        let assets: std::collections::BTreeSet<String> = q
+            .iter(world)
+            .filter(|m| !m.asset.starts_with("primitive:"))
+            .map(|m| m.asset.clone())
+            .collect();
+        for asset in assets {
+            if let Ok(rig) = load_rig(&asset, &dir) {
+                rigs.insert(asset, Arc::new(rig));
+            }
+        }
+        let mut graphs = BTreeMap::new();
+        graph::load_for(world, None, &mut graphs, &rigs, &dir, &mut errors);
+        for (id, entity) in animated(world) {
+            check(world, id, entity, &mut rigs, &dir, &mut errors);
+        }
+        if !errors.is_empty() {
+            return Err(Errors(errors));
+        }
+        world.insert_resource(Rigs(rigs));
+        world.insert_resource(Graphs(graphs));
+        // Pose straight away, so a loaded or restored scene renders posed before its first tick.
+        write_poses(world, None);
+        Ok(())
+    }
+
+    /// A live edit (decision 0351): a new glTF `Model` gets its rig read now, as at load, and
+    /// a touched animated entity gets the checks of load. Poses are written again, as after
+    /// a reload.
+    fn edited(&self, world: &mut World, ids: &[u64]) -> Result<()> {
+        let mut q = world.query::<(Entity, &SceneId, Option<&Model>, Has<Animator>)>();
+        let touched: Vec<(u64, Entity, Option<String>, bool)> = q
+            .iter(world)
+            .filter(|(_, id, _, _)| ids.contains(&id.0))
+            .map(|(e, id, m, a)| (id.0, e, m.map(|m| m.asset.clone()), a))
+            .collect();
+        let Some(mut rigs) = world.remove_resource::<Rigs>().map(|r| r.0) else {
+            return Ok(());
+        };
+        let dir = world
+            .get_resource::<SceneDir>()
+            .map(|d| d.0.clone())
+            .unwrap_or_default();
+        let mut errors = Vec::new();
+        let mut any_animated = false;
+        for (id, entity, asset, animated) in touched {
+            if let Some(asset) = asset.filter(|a| !a.starts_with("primitive:") && !rigs.contains_key(a))
+                && let Ok(rig) = load_rig(&asset, &dir)
+            {
+                rigs.insert(asset, Arc::new(rig));
+            }
+            if animated {
+                any_animated = true;
+                check(world, id, entity, &mut rigs, &dir, &mut errors);
+            }
+        }
+        // A graph file is read once per run of the world: a touched entity naming a new file
+        // gets it read now, as at load (decision 0451).
+        let mut graphs = world.remove_resource::<Graphs>().map(|g| g.0).unwrap_or_default();
+        graph::load_for(world, Some(ids), &mut graphs, &rigs, &dir, &mut errors);
+        world.insert_resource(Graphs(graphs));
+        world.insert_resource(Rigs(rigs));
+        if !errors.is_empty() {
+            return Err(Errors(errors));
+        }
+        if any_animated {
+            write_poses(world, None);
+        }
+        Ok(())
+    }
+
+    /// Rigs (skeleton and clips) of changed model files are read again (decision 0540). A
+    /// file that fails keeps its old rig. Poses follow at the next tick.
+    fn reload_assets(&self, world: &mut World, changed: &engine_core::reload::AssetChanges) -> Result<()> {
+        let dir = world
+            .get_resource::<SceneDir>()
+            .map(|d| d.0.clone())
+            .unwrap_or_default();
+        let Some(mut rigs) = world.remove_resource::<Rigs>() else {
+            return Ok(());
+        };
+        let mut errors = Vec::new();
+        for (asset, rig) in rigs.0.iter_mut() {
+            if !changed.reloads_model(asset) {
+                continue;
+            }
+            match load_rig(asset, &dir) {
+                Ok(new) => *rig = Arc::new(new),
+                Err(msg) => errors.push(
+                    Diagnostic::error(codes::ASSET, msg)
+                        .file(asset)
+                        .fix("fix the file; the old skeleton and clips stay in use"),
+                ),
+            }
+        }
+        world.insert_resource(rigs);
+        // Changed graph files are read again; one that fails keeps its old graph.
+        if let Some(mut graphs) = world.remove_resource::<Graphs>() {
+            for (file, g) in graphs.0.iter_mut() {
+                if !changed.touches(file) {
+                    continue;
+                }
+                match graph::load(file, &dir) {
+                    Ok(new) => *g = Arc::new(new),
+                    Err(e) => errors.extend(e),
+                }
+            }
+            world.insert_resource(graphs);
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(Errors(errors))
+        }
+    }
+}
+
+/// The fix text listing a model's clips.
+pub fn clip_names_fix(rig: &Rig) -> String {
+    let names: Vec<&str> = rig.clips.iter().map(|c| c.name.as_str()).collect();
+    if names.is_empty() {
+        "this model has no animation clips".to_string()
+    } else {
+        format!("clips in this model: {}", names.join(", "))
+    }
+}
+
+/// Entities with an `Animator`, sorted by scene id.
+/// The checks load makes on an animated entity: it has a glTF `Model` whose rig loads (read
+/// now when `rigs` lacks it), and every clip its layers name is in that rig.
+fn check(
+    world: &World,
+    id: u64,
+    entity: Entity,
+    rigs: &mut BTreeMap<String, Arc<Rig>>,
+    dir: &std::path::Path,
+    errors: &mut Vec<Diagnostic>,
+) {
+    let Some(model) = world.get::<Model>(entity) else {
+        errors.push(
+            Diagnostic::error(
+                codes::NO_MODEL,
+                format!("entity {id} has an Animator but no Model"),
+            )
+            .entity(id)
+            .component("Animator")
+            .fix("add a Model whose asset is a glTF file with animations"),
+        );
+        return;
+    };
+    let asset = model.asset.clone();
+    if !rigs.contains_key(&asset) {
+        match load_rig(&asset, dir) {
+            Ok(rig) => {
+                rigs.insert(asset.clone(), Arc::new(rig));
+            }
+            Err(msg) => {
+                errors.push(
+                    Diagnostic::error(codes::ASSET, msg)
+                        .entity(id)
+                        .component("Model")
+                        .fix("check the path (relative to the scene file)"),
+                );
+                return;
+            }
+        }
+    }
+    let rig = &rigs[&asset];
+    let spaces = world.get::<BlendSpaces>(entity);
+    let mut layers: Vec<(&'static str, String, &AnimLayer)> = Vec::new();
+    if let Some(animator) = world.get::<Animator>(entity) {
+        for (i, l) in animator.layers.iter().enumerate() {
+            layers.push(("Animator", format!("layers/{i}/clip"), l));
+        }
+    }
+    if let Some(o) = world.get::<AnimOverlays>(entity) {
+        for (k, ov) in o.overlays.iter().enumerate() {
+            for (i, l) in ov.layers.iter().enumerate() {
+                layers.push(("AnimOverlays", format!("overlays/{k}/layers/{i}/clip"), l));
+            }
+        }
+    }
+    for (component, field, layer) in layers {
+        if let Some(missing) = blend::missing_clip(rig, spaces, &layer.clip) {
+            errors.push(
+                Diagnostic::error(codes::UNKNOWN_CLIP, format!("`{asset}` has no clip `{missing}`"))
+                    .entity(id)
+                    .component(component)
+                    .field(field)
+                    .fix(clip_names_fix(rig)),
+            );
+        }
+    }
+}
+
+fn animated(world: &mut World) -> Vec<(u64, Entity)> {
+    let mut q = world.query_filtered::<(Entity, &SceneId), With<Animator>>();
+    let mut v: Vec<(u64, Entity)> = q.iter(world).map(|(e, id)| (id.0, e)).collect();
+    v.sort_by_key(|(id, _)| *id);
+    v
+}
+
+/// Advances one layer by `dt`. Returns true when a non-looping clip reaches its end now.
+#[cfg(test)]
+fn advance(layer: &mut AnimLayer, duration: f32, dt: f32) -> bool {
+    let finished = advance_time(layer, duration, dt);
+    step_weight(&mut layer.weight, layer.target_weight, layer.fade, dt);
+    finished
+}
+
+/// Moves a layer's time by `dt * speed`, wrapping or holding at `duration`. Returns true when
+/// a non-looping layer reaches its end now.
+fn advance_time(layer: &mut AnimLayer, duration: f32, dt: f32) -> bool {
+    let before = layer.time;
+    layer.time += dt * layer.speed;
+    let mut finished = false;
+    if duration > 0.0 {
+        if layer.looping {
+            if layer.time >= duration || layer.time < 0.0 {
+                layer.time = layer.time.rem_euclid(duration);
+            }
+        } else if layer.time >= duration {
+            layer.time = duration;
+            finished = before < duration;
+        } else if layer.time <= 0.0 {
+            layer.time = 0.0;
+            finished = before > 0.0 && layer.speed < 0.0;
+        }
+    } else {
+        layer.time = 0.0;
+    }
+    finished
+}
+
+/// Moves `weight` toward `target` at `1 / fade` per second (immediately when `fade` is 0).
+fn step_weight(weight: &mut f32, target: f32, fade: f32, dt: f32) {
+    if *weight == target {
+        return;
+    }
+    if fade <= 0.0 {
+        *weight = target;
+        return;
+    }
+    let step = dt / fade;
+    *weight = if *weight < target {
+        (*weight + step).min(target)
+    } else {
+        (*weight - step).max(target)
+    };
+    // Land exactly on the target instead of one rounding error short of it.
+    if (*weight - target).abs() < 1e-5 {
+        *weight = target;
+    }
+}
+
+/// Advances `layers` (clips or blend spaces) by `dt`; finished clip names go to `finished`.
+fn advance_layers(
+    rig: &Rig,
+    spaces: Option<&BlendSpaces>,
+    layers: &mut Vec<AnimLayer>,
+    dt: f32,
+    finished: &mut Vec<String>,
+) {
+    for layer in layers.iter_mut() {
+        let (duration, rate) =
+            blend::resolve(rig, spaces, &layer.clip).map_or((0.0, 1.0), |s| blend::timing(&s));
+        if advance_time(layer, duration, dt * rate) {
+            finished.push(layer.clip.clone());
+        }
+        step_weight(&mut layer.weight, layer.target_weight, layer.fade, dt);
+    }
+    layers.retain(|l| l.weight > 0.0 || l.target_weight > 0.0);
+}
+
+/// The animation step: advance layers, then pose every animated entity.
+fn animate(world: &mut World) {
+    let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt);
+    write_poses(world, Some(dt));
+}
+
+/// Poses every animated entity; with `dt`, advances its layers first.
+fn write_poses(world: &mut World, dt: Option<f32>) {
+    let Some(rigs) = world.get_resource::<Rigs>().map(|r| r.0.clone()) else {
+        return;
+    };
+    let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+    let mut finished: Vec<(u64, String)> = Vec::new();
+    for (id, entity) in animated(world) {
+        // An off entity's clips hold where they are (decision 0342); load still poses it.
+        if dt.is_some() && engine_core::active::is_off(world, entity) {
+            continue;
+        }
+        let Some(rig) = world
+            .get::<Model>(entity)
+            .and_then(|m| rigs.get(&m.asset))
+            .cloned()
+        else {
+            continue;
+        };
+        let Some(mut animator) = world.get::<Animator>(entity).cloned() else {
+            continue;
+        };
+        let mut spaces = world.get::<BlendSpaces>(entity).cloned();
+        let mut overlays = world.get::<AnimOverlays>(entity).cloned();
+        if let Some(dt) = dt {
+            if let Some(s) = spaces.as_mut() {
+                s.advance(dt);
+            }
+            let mut done = Vec::new();
+            advance_layers(&rig, spaces.as_ref(), &mut animator.layers, dt, &mut done);
+            if let Some(o) = overlays.as_mut() {
+                for ov in &mut o.overlays {
+                    step_weight(&mut ov.weight, ov.target_weight, ov.fade, dt);
+                    advance_layers(&rig, spaces.as_ref(), &mut ov.layers, dt, &mut done);
+                }
+            }
+            finished.extend(done.into_iter().map(|c| (id, c)));
+            if world.get::<Animator>(entity) != Some(&animator) {
+                world.entity_mut(entity).insert(animator.clone());
+            }
+            if let Some(s) = &spaces
+                && world.get::<BlendSpaces>(entity) != Some(s)
+            {
+                world.entity_mut(entity).insert(s.clone());
+            }
+            if let Some(o) = &overlays
+                && world.get::<AnimOverlays>(entity) != Some(o)
+            {
+                world.entity_mut(entity).insert(o.clone());
+            }
+        }
+        let base = blend::expand(&rig, spaces.as_ref(), &animator.layers, false);
+        let mut local = sample::blend(&rig, &base);
+        if let Some(o) = &overlays {
+            for ov in &o.overlays {
+                if ov.weight <= 0.0 {
+                    continue;
+                }
+                let clips = blend::expand(&rig, spaces.as_ref(), &ov.layers, false);
+                let reference = ov
+                    .additive
+                    .then(|| blend::expand(&rig, spaces.as_ref(), &ov.layers, true));
+                blend::apply_overlay(
+                    &rig,
+                    &mut local,
+                    &clips,
+                    reference.as_deref(),
+                    &ov.mask,
+                    ov.weight,
+                );
+            }
+        }
+        let pose = Pose {
+            nodes: local.model_space(&rig),
+            morph_weights: local.morph_weights,
+        };
+        world.entity_mut(entity).insert(pose);
+    }
+    if !finished.is_empty()
+        && let Some(mut log) = world.get_resource_mut::<EventLog>()
+    {
+        for (id, clip) in finished {
+            log.push(tick, "anim_finished", Some(id), None, json!({ "clip": clip }));
+        }
+    }
+}
+
+/// Model-space matrix (column-major) of the node called `node` in `entity`'s current pose,
+/// or of the rest pose if the entity is not animated.
+pub fn node_matrix(world: &World, entity: Entity, node: &str) -> Option<[f32; 16]> {
+    let model = world.get::<Model>(entity)?;
+    let rig = Arc::clone(world.get_resource::<Rigs>()?.0.get(&model.asset)?);
+    let i = rig.node(node)?;
+    match world.get::<Pose>(entity) {
+        Some(p) => p.nodes.get(i).copied(),
+        None => rig.rest_pose().get(i).copied(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn layer(clip: &str, weight: f32) -> AnimLayer {
+        AnimLayer {
+            clip: clip.into(),
+            time: 0.0,
+            speed: 1.0,
+            looping: true,
+            weight,
+            target_weight: weight,
+            fade: 0.0,
+        }
+    }
+
+    #[test]
+    fn play_cross_fades_and_removes_faded_layers() {
+        let mut a = Animator {
+            layers: vec![layer("walk", 1.0)],
+        };
+        a.play("wave", 0.5, 1.0, true);
+        assert_eq!(a.layers.len(), 2);
+        assert_eq!((a.layers[0].target_weight, a.layers[1].weight), (0.0, 0.0));
+        for _ in 0..30 {
+            for l in &mut a.layers {
+                advance(l, 1.0, 1.0 / 60.0);
+            }
+        }
+        assert_eq!(a.layers[0].weight, 0.0);
+        assert_eq!(a.layers[1].weight, 1.0);
+        a.stop(Some("walk"), 0.0);
+        assert_eq!(a.layers.len(), 1);
+        a.play("idle", 0.0, 1.0, false);
+        assert_eq!(
+            a.layers,
+            vec![layer("idle", 1.0)]
+                .into_iter()
+                .map(|mut l| {
+                    l.looping = false;
+                    l
+                })
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn looping_wraps_and_one_shot_finishes_once() {
+        let mut l = layer("x", 1.0);
+        l.time = 0.99;
+        assert!(!advance(&mut l, 1.0, 0.02));
+        assert!((l.time - 0.01).abs() < 1e-6);
+        l.looping = false;
+        l.time = 0.99;
+        assert!(advance(&mut l, 1.0, 0.02));
+        assert_eq!(l.time, 1.0);
+        assert!(!advance(&mut l, 1.0, 0.02));
+    }
+}
