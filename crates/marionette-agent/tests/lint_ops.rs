@@ -73,3 +73,35 @@ fn a_character_on_a_capsule_or_rounded_box_is_quiet() {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+/// One fixture scene per lint code (decision 0635): each raises exactly its own code through
+/// `scene_validate`, and `quiet.scene.json` (a camera, light, body on ground, a bound action,
+/// an on-screen node) raises none.
+#[test]
+fn each_fixture_raises_exactly_its_own_code() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lints");
+    let mut agent = Agent::new(dir.clone(), true);
+    let mut seen = Vec::new();
+    for code in marionette_agent::lint::CODES {
+        let file = format!("{code}.scene.json");
+        assert!(dir.join(&file).exists(), "no fixture for `{code}`");
+        let out = agent.call("scene_validate", json!({ "scene": file })).unwrap();
+        let codes: Vec<&str> = out["warnings"]
+            .as_array()
+            .map(|w| w.iter().filter_map(|d| d["code"].as_str()).collect())
+            .unwrap_or_default();
+        assert_eq!(codes, [*code], "{file}: {out}");
+        let w = &out["warnings"][0];
+        assert!(w["fix"].as_str().is_some_and(|f| !f.is_empty()), "{file}: no fix");
+        assert!(
+            w["pointer"].as_str().is_some_and(|p| p.starts_with("/entities/")),
+            "{file}: no pointer"
+        );
+        seen.push(*code);
+    }
+    let out = agent
+        .call("scene_validate", json!({ "scene": "quiet.scene.json" }))
+        .unwrap();
+    assert!(out.get("warnings").is_none(), "quiet scene: {out}");
+    assert_eq!(seen.len(), marionette_agent::lint::CODES.len());
+}
