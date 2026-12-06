@@ -234,7 +234,7 @@ Rust type: `marionette_core::hierarchy::ChildOf`.
 
 ### `Collider`
 
-The shape and surface of a body. An entity with a `Collider` but no `RigidBody` is fixed.
+The shape and surface of a body. An entity with a `Collider` but no `RigidBody` is fixed, unless its `ChildOf` chain reaches an entity with a `RigidBody` (decision 0475): then the collider is a part of that body (a compound body; Unity's child colliders), placed where the chain puts it, adding its mass by `density`. A `RigidBody` whose entity has no `Collider` of its own is allowed when at least one such part joins it. Queries, rays and collision events name the part's entity. A part follows changes of its `ChildOf` chain at the next tick: it moves, joins another body or, with no body above it any more, follows its parent as a kinematic collider, as a child without a body always has.
 
 Rust type: `marionette_physics::components::Collider`.
 
@@ -244,7 +244,18 @@ Rust type: `marionette_physics::components::Collider`.
 | `friction` | number | yes |  |
 | `restitution` | number | yes |  |
 | `sensor` | boolean | yes | Detects overlaps (collision events) without pushing. |
-| `shape` | {Cuboid: {half_extents: object {x, y, z}}} \| {RoundCuboid: object {border, half_extents}} \| {Ball: {radius: number}} \| {Capsule: object {half_height, radius}} \| {Cylinder: object {half_height, radius}} \| {ConvexHull: {model: string}} \| {TriMesh: {model: string}} | yes | Collision shape. Sizes are before `Transform.scale` is applied. |
+| `shape` | {Cuboid: {half_extents: object {x, y, z}}} \| {RoundCuboid: object {border, half_extents}} \| {Ball: {radius: number}} \| {Capsule: object {half_height, radius}} \| {Cylinder: object {half_height, radius}} \| {ConvexHull: {model: string}} \| {TriMesh: {model: string}} \| {HeightField: object {heights, size}} \| {ConvexParts: object {max_parts, model}} | yes | Collision shape. Sizes are before `Transform.scale` is applied. |
+
+### `ColliderOffset`
+
+Moves an entity's collider away from the entity's origin (decision 0475; Unity's collider `center`): `translation` in the entity's own space, scaled by its `Transform.scale` like the shape's sizes, and `rotation` turning the shape there. A dynamic body's centre of mass moves with it. Read when the body is built, like `CollisionLayers`. Without it the collider is centred on the entity, as before.
+
+Rust type: `marionette_physics::components::ColliderOffset`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `rotation` | object {w, x, y, z} | yes | Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). |
+| `translation` | object {x, y, z} | yes |  |
 
 ### `CollisionLayers`
 

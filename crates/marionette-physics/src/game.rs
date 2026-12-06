@@ -16,6 +16,7 @@
 use crate::Physics;
 use crate::components::{BodyKind, ColliderShape, CollisionLayers};
 use bevy_ecs::world::World;
+use marionette_core::mesh::GameMeshes;
 
 /// What a query or contact found: a scene entity (its scene id) or a game body (its key).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -253,8 +254,9 @@ pub fn body_contacts(world: &World) -> Vec<Contact> {
     dispatch!(world, game_contacts()).unwrap_or_default()
 }
 
-/// Every collider overlapping `shape` placed at `position` and `rotation`, sorted. Model
-/// shapes are not supported here.
+/// Every collider overlapping `shape` placed at `position` and `rotation`, sorted.
+/// `ConvexParts` and `HeightField` load from the scene folder or game meshes; `ConvexHull`
+/// and `TriMesh` are not supported here.
 pub fn overlap(
     world: &World,
     shape: &ColliderShape,
@@ -262,7 +264,17 @@ pub fn overlap(
     rotation: [f32; 4],
     options: QueryOptions,
 ) -> Result<Vec<Target>, String> {
-    dispatch!(world, overlap(shape, position, rotation, options)).unwrap_or_else(|| Ok(Vec::new()))
+    let dir = scene_dir(world);
+    let meshes = world.get_resource::<GameMeshes>();
+    dispatch!(world, overlap(dir, meshes, shape, position, rotation, options))
+        .unwrap_or_else(|| Ok(Vec::new()))
+}
+
+/// The folder model and image names in query shapes are relative to.
+fn scene_dir(world: &World) -> &std::path::Path {
+    world
+        .get_resource::<marionette_core::module::SceneDir>()
+        .map_or(std::path::Path::new(""), |d| d.0.as_path())
 }
 
 /// Sweeps `shape` from `position` along `direction` up to `max_distance`: the first hit.
@@ -275,9 +287,20 @@ pub fn shape_cast(
     max_distance: f32,
     options: QueryOptions,
 ) -> Result<Option<Hit>, String> {
+    let dir = scene_dir(world);
+    let meshes = world.get_resource::<GameMeshes>();
     dispatch!(
         world,
-        shape_cast(shape, position, rotation, direction, max_distance, options)
+        shape_cast(
+            dir,
+            meshes,
+            shape,
+            position,
+            rotation,
+            direction,
+            max_distance,
+            options
+        )
     )
     .unwrap_or(Ok(None))
 }

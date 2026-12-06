@@ -14,6 +14,7 @@ pub mod components;
 mod dims;
 pub mod game;
 pub mod planet;
+mod shapes;
 
 use bevy_ecs::prelude::*;
 use components::*;
@@ -155,6 +156,7 @@ impl Module for PhysicsModule {
         r.register_component::<RigidBody>();
         r.register_component::<Collider>();
         r.set_check("Collider", components::check_collider);
+        r.register_component::<ColliderOffset>();
         r.register_component::<AngularVelocity>();
         r.register_component::<CharacterController>();
         r.register_component::<CharacterOptions>();
@@ -251,19 +253,19 @@ impl Module for PhysicsModule {
             .get_resource::<SceneDir>()
             .map(|d| d.0.clone())
             .unwrap_or_default();
-        let mut q = world.query_filtered::<(Entity, &SceneId), Without<Off>>();
-        let found: BTreeMap<u64, Entity> = q
-            .iter(world)
-            .filter(|(_, id)| ids.contains(&id.0))
-            .map(|(e, id)| (id.0, e))
+        let all = scene_ids(world);
+        let found: BTreeMap<u64, Entity> = all
+            .iter()
+            .filter(|(id, _)| ids.contains(id))
+            .map(|(id, e)| (*id, *e))
             .collect();
         let Some(mut physics) = world.remove_resource::<Physics>() else {
             return Ok(());
         };
         let mut track = world.remove_resource::<BodyTracking>().unwrap_or_default();
         let result = match &mut physics {
-            Physics::D3(s) => dims::d3::rebuild(s, world, &found, ids, &dir, &mut track),
-            Physics::D2(s) => dims::d2::rebuild(s, world, &found, ids, &dir, &mut track),
+            Physics::D3(s) => dims::d3::rebuild(s, world, &all, &found, ids, &dir, &mut track),
+            Physics::D2(s) => dims::d2::rebuild(s, world, &all, &found, ids, &dir, &mut track),
         };
         world.insert_resource(physics);
         world.insert_resource(track);

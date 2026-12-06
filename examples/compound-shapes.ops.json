@@ -1,0 +1,689 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/compound-shapes.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/compound-shapes.scene.json",
+    "resource": "PhysicsSettings",
+    "value": {
+     "mode": "Dim3",
+     "gravity": {
+      "x": 0.0,
+      "y": -9.81,
+      "z": 0.0
+     }
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/compound-shapes.scene.json",
+    "resource": "FixedStep",
+    "value": {
+     "dt": 0.016666666666666666
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/compound-shapes.scene.json",
+    "name": "hills",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "Collider": {
+      "shape": {
+       "HeightField": {
+        "heights": "assets/hills.png",
+        "size": {
+         "x": 40.0,
+         "y": 6.0,
+         "z": 40.0
+        }
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/compound-shapes.scene.json",
+    "name": "table",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": -18.5,
+       "y": 2.6,
+       "z": -18.8
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "RigidBody": {
+      "kind": "Dynamic",
+      "linear_damping": 0.0,
+      "angular_damping": 0.05,
+      "gravity_scale": 1.0,
+      "lock_rotations": false
+     },
+     "Velocity": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "AngularVelocity": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/compound-shapes.scene.json",
+    "name": "table top",
+    "components": {
+     "ChildOf": {
+      "translation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      },
+      "parent": 2
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 1.0,
+         "y": 0.05,
+         "z": 0.5
+        }
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/compound-shapes.scene.json",
+    "name": "table leg 1",
+    "components": {
+     "ChildOf": {
+      "translation": {
+       "x": 0.9,
+       "y": -0.5,
+       "z": 0.4
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      },
+      "parent": 2
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.05,
+         "y": 0.45,
+         "z": 0.05
+        }
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/compound-shapes.scene.json",
+    "name": "table leg 2",
+    "components": {
+     "ChildOf": {
+      "translation": {
+       "x": -0.9,
+       "y": -0.5,
+       "z": 0.4
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      },
+      "parent": 2
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.05,
+         "y": 0.45,
+         "z": 0.05
+        }
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/compound-shapes.scene.json",
+    "name": "table leg 3",
+    "components": {
+     "ChildOf": {
+      "translation": {
+       "x": 0.9,
+       "y": -0.5,
+       "z": -0.4
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      },
+      "parent": 2
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.05,
+         "y": 0.45,
+         "z": 0.05
+        }
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/compound-shapes.scene.json",
+    "name": "table leg 4",
+    "components": {
+     "ChildOf": {
+      "translation": {
+       "x": -0.9,
+       "y": -0.5,
+       "z": -0.4
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      },
+      "parent": 2
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.05,
+         "y": 0.45,
+         "z": 0.05
+        }
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/compound-shapes.scene.json",
+    "name": "lifted crate",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 15.0,
+       "y": 6.0,
+       "z": -15.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "RigidBody": {
+      "kind": "Dynamic",
+      "linear_damping": 0.0,
+      "angular_damping": 0.05,
+      "gravity_scale": 1.0,
+      "lock_rotations": false
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.5,
+         "y": 0.5,
+         "z": 0.5
+        }
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     },
+     "ColliderOffset": {
+      "translation": {
+       "x": 0.0,
+       "y": 1.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      }
+     },
+     "Velocity": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "AngularVelocity": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/compound-shapes.scene.json",
+    "name": "ball 1",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 3.0,
+       "y": 9.0,
+       "z": 4.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "RigidBody": {
+      "kind": "Dynamic",
+      "linear_damping": 0.0,
+      "angular_damping": 0.05,
+      "gravity_scale": 1.0,
+      "lock_rotations": false
+     },
+     "Collider": {
+      "shape": {
+       "Ball": {
+        "radius": 0.5
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     },
+     "Velocity": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "AngularVelocity": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/compound-shapes.scene.json",
+    "name": "ball 2",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": -4.0,
+       "y": 9.0,
+       "z": 3.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "RigidBody": {
+      "kind": "Dynamic",
+      "linear_damping": 0.0,
+      "angular_damping": 0.05,
+      "gravity_scale": 1.0,
+      "lock_rotations": false
+     },
+     "Collider": {
+      "shape": {
+       "Ball": {
+        "radius": 0.5
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     },
+     "Velocity": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "AngularVelocity": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/compound-shapes.scene.json",
+    "name": "wall north",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 4.0,
+       "z": -20.5
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 20.0,
+         "y": 4.0,
+         "z": 0.5
+        }
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/compound-shapes.scene.json",
+    "name": "wall south",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 4.0,
+       "z": 20.5
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 20.0,
+         "y": 4.0,
+         "z": 0.5
+        }
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/compound-shapes.scene.json",
+    "name": "wall west",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": -20.5,
+       "y": 4.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.5,
+         "y": 4.0,
+         "z": 20.0
+        }
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/compound-shapes.scene.json",
+    "name": "wall east",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 20.5,
+       "y": 4.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.5,
+         "y": 4.0,
+         "z": 20.0
+        }
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  }
+ ]
+}

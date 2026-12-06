@@ -46,7 +46,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `observe_logs` | no | Session log entries since `cursor`; returns `next_cursor`. |
 | `observe_stats` | no | Tick, entity count and step / render timings of a session. With `scripts: true`, also time and turns per script file since the scripts loaded, slowest first, paged. |
 | `observe_raycast` | no | Cast a ray through the physics scene; returns the first entity hit, distance, point and normal. |
-| `observe_overlap` | no | Every entity and game body overlapping a shape (Ball, Cuboid, Capsule, Cylinder) at a pose, sorted; optional layer mask. |
+| `observe_overlap` | no | Every entity and game body overlapping a shape at a pose, sorted; optional layer mask. |
 | `observe_shape_cast` | no | Sweep a shape along a direction; returns the first entity or game body hit, distance, point and normal. |
 | `observe_events` | no | Engine events so far (sound, jump, collision_started, collision_stopped), filtered and paged. Sounds carry gain and pan: this is the headless audio log. |
 | `ui_layout` | no | Lay out screen UI at window sizes as the renderer does (ScreenUiScale, a player's `player_scale`, UiClip, UiRotate): each node's rectangle per size (paged) and warnings ui.text_overflow, ui.outside_window, ui.buttons_overlap (decision 0522). |
@@ -1160,7 +1160,7 @@ Output:
 
 ## `observe_overlap`
 
-Every entity and game body overlapping a shape (Ball, Cuboid, Capsule, Cylinder) at a pose, sorted; optional layer mask.
+Every entity and game body overlapping a shape at a pose, sorted; optional layer mask.
 
 Mutating: no.
 
@@ -1168,12 +1168,12 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `direction` | array \| null |  | Shape cast only: direction (need not be unit length) and distance (default 1000). |
+| `direction` | array \| null |  | Shape cast only: direction and distance (default 1000). |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
-| `layers` | integer \| null |  | Only colliders on these layers (`CollisionLayers.member` bits); default every layer. |
+| `layers` | integer \| null |  | `CollisionLayers.member` bits to see; default all. |
 | `max_distance` | number \| null |  |  |
 | `position` | array of number | yes |  |
-| `rotation` | array \| null |  | Quaternion x, y, z, w; default upright. |
+| `rotation` | array \| null |  | Quaternion x, y, z, w; default none. |
 | `scene` | string \| null |  |  |
 | `seed` | integer |  |  |
 | `session` | string \| null |  |  |
@@ -1197,12 +1197,12 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `direction` | array \| null |  | Shape cast only: direction (need not be unit length) and distance (default 1000). |
+| `direction` | array \| null |  | Shape cast only: direction and distance (default 1000). |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
-| `layers` | integer \| null |  | Only colliders on these layers (`CollisionLayers.member` bits); default every layer. |
+| `layers` | integer \| null |  | `CollisionLayers.member` bits to see; default all. |
 | `max_distance` | number \| null |  |  |
 | `position` | array of number | yes |  |
-| `rotation` | array \| null |  | Quaternion x, y, z, w; default upright. |
+| `rotation` | array \| null |  | Quaternion x, y, z, w; default none. |
 | `scene` | string \| null |  |  |
 | `seed` | integer |  |  |
 | `session` | string \| null |  |  |

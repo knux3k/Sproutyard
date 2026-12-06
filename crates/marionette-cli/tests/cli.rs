@@ -89,6 +89,7 @@ fn every_example_is_valid_and_canonical() {
         "scripted",
         "moving-platforms",
         "one-way-platforms",
+        "compound-shapes",
         "lighting",
         "many-lights",
         "looks",

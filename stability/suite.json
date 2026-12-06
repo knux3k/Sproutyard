@@ -43,6 +43,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "compound-shapes",
+      "description": "A table of five child colliders, a crate with an offset collider and two balls falling onto height-field hills inside four walls.",
+      "kind": "sim",
+      "scene": "examples/compound-shapes.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "planet-3d",
       "description": "Round world: point gravity, planet character with jetpack, falling crates, navigation agents and physics walkers, random player input.",
       "kind": "sim",

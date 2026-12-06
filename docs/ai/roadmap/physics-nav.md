@@ -110,7 +110,9 @@ run is hash-stable across Windows and Linux in CI.
 
 ## PHY-4 More collider shapes
 
-- Status (PHY-4): open
+- Status (PHY-4): done 2026-12-06, PR 231, level usable
+- Proof (PHY-4): `cargo test -p marionette-physics --test collider_shapes` (17: five-part table lands on its legs, weighs the sum, 2D, restore, run-time relinking; offset box 3D/2D, turned offset, offset character; height field axes, valley 3D/2D, game-mesh rebuild; U-shaped `ConvexParts` keeps its hollow, lands on a height field, pinned hash; queries take both shapes); `--test compound_shapes` in marionette-cli pins `examples/compound-shapes.test.json`. Drift hash and old scenes unchanged. Cloud Linux, 4 cores.
+- Unchecked (PHY-4): the convex split's hash on Windows (full suite after merge; decision 0476 says what follows if it differs); AST-5 collider naming not built.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: none. Unlocks: WLD-3, AST-5 (collider naming on import).
 - Decisions: 0475, 0476.
