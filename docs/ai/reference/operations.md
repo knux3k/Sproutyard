@@ -296,6 +296,7 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `content_hash` | string | yes | `state_hash` without the tick counter: equal for worlds reached in different numbers of ticks (decision 0354). |
 | `problems` | array of string | yes | Problems with the bindings or settings file (only with `bindings` or `settings`). |
 | `rebind` | RebindOutput \| null |  | The last rebind or reset (only with `bindings`). |
 | `recorded_events` | integer \| null |  | Number of action changes recorded (only with `record`). |
@@ -770,6 +771,7 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `content_hash` | string | yes | `state_hash` without the tick counter: equal for worlds reached in different numbers of ticks (decision 0354). |
 | `session` | string | yes |  |
 | `snapshot` | string | yes |  |
 | `state_hash` | string | yes |  |

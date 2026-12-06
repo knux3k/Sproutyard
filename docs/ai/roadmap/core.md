@@ -310,7 +310,9 @@ TypeScript.
 
 ## CORE-9 Small helpers for Rust game modules
 
-- Status (CORE-9): open
+- Status (CORE-9): done 2026-12-06, PR 205, level usable
+- Proof (CORE-9): `copy::tests::spawn_scene_entity_shares_the_counter_and_never_reuses_an_id`, `sim::tests::content_hash_leaves_out_only_the_tick`, rust-module `spring` test `rust_code_spawns_a_scene_entity_that_saves_and_settles`; reference docs regenerated; drift hash unchanged; fmt, clippy; Linux cloud container, no GPU.
+- Unchecked (CORE-9): the full `cargo test` (runs on main after the merge).
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none.
 - Decisions: 0354.
@@ -319,9 +321,10 @@ TypeScript.
 **Why.** Rust game modules (decision 0062) hit two small walls that scripts do not.
 
 **Build.**
-1. Move `SpawnIds` to core (the script crate re-exports it) and add
-   `spawn_scene_entity(world, name) -> SceneId`, so Rust code and scripts share one id
-   counter even in a build without the script feature. Scene files keep loading unchanged.
+1. `SpawnIds` is in core already (`marionette_core::copy`, decision 0345; the script crate
+   re-exports it). Add `spawn_scene_entity(world, name) -> (Entity, SceneId)`, so Rust code
+   and scripts share one id counter even in a build without the script feature. Scene files
+   keep loading unchanged.
 2. Add a `content_hash` beside `state_hash` in `session_snapshot` and `scene_run` output: the
    same hash without the tick counter, for comparing worlds reached by different routes.
    `state_hash` itself never changes meaning.

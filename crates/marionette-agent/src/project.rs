@@ -503,6 +503,9 @@ pub struct RunOutput {
     pub seed: u64,
     pub ticks: u64,
     pub state_hash: String,
+    /// `state_hash` without the tick counter: equal for worlds reached in different numbers
+    /// of ticks (decision 0354).
+    pub content_hash: String,
     /// Number of action changes recorded (only with `record`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recorded_events: Option<usize>,
@@ -562,11 +565,13 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
         Some(out) => Some(crate::engine::write_recording(agent, &sim, out)?),
         None => None,
     };
+    let (state_hash, content_hash) = sim.hashes();
     Ok(RunOutput {
         scene: input.scene,
         seed: input.seed,
         ticks: input.ticks,
-        state_hash: sim.state_hash(),
+        state_hash,
+        content_hash,
         recorded_events,
         rebind,
         setting,
