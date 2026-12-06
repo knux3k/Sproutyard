@@ -22,9 +22,19 @@ pub type Answers = BTreeMap<String, String>;
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Choice {
     pub value: &'static str,
-    /// What picking it means for the game.
+    /// What picking it means for the game. Absent on genre choices past [`GENRE_BYTES`].
+    #[serde(skip_serializing_if = "no_text")]
     pub means: &'static str,
 }
+
+fn no_text(s: &&str) -> bool {
+    s.is_empty()
+}
+
+/// Bytes the genre choices may spend on what each template means (package AI-11, decision
+/// 0670). The list grows with every template; past this the rest are listed by name only,
+/// still each a valid answer, so the interview stays about the same size as templates come.
+pub const GENRE_BYTES: usize = 800;
 
 /// One interview question. Static text is borrowed from the question table; only the guess
 /// and the answer are owned, because they depend on the prompt.
@@ -210,12 +220,27 @@ const SPECS: &[Spec] = &[
 
 /// The genre question's choices: every registered template.
 fn genres() -> Vec<Choice> {
-    Template::all()
-        .map(|t| Choice {
-            value: t.name(),
-            means: t.def().means,
-        })
-        .collect()
+    fit_means(
+        Template::all()
+            .map(|t| Choice {
+                value: t.name(),
+                means: t.def().means,
+            })
+            .collect(),
+    )
+}
+
+/// Keeps `means` on the first choices while they fit in [`GENRE_BYTES`], names the rest only.
+fn fit_means(mut choices: Vec<Choice>) -> Vec<Choice> {
+    let mut bytes = 0usize;
+    for c in &mut choices {
+        // The JSON of one choice: two keys, quotes, braces and a comma.
+        bytes += c.value.len() + c.means.len() + 26;
+        if bytes > GENRE_BYTES {
+            c.means = "";
+        }
+    }
+    choices
 }
 
 /// "a maze or a platformer" (with "an" before a vowel, commas before the last "or").
@@ -555,6 +580,23 @@ mod tests {
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect()
+    }
+
+    /// Twice today's templates keep every meaning; twelve times as many keep the genre
+    /// choices under 1.5 KB, every template still a choice (package AI-11).
+    #[test]
+    fn many_templates_keep_the_genre_choices_small() {
+        let today = genres();
+        for times in [2, 12] {
+            let many: Vec<Choice> = (0..times).flat_map(|_| today.iter().cloned()).collect();
+            let fitted = fit_means(many);
+            let bytes = serde_json::to_string(&fitted).unwrap().len();
+            assert_eq!(fitted.len(), times * today.len());
+            assert!(bytes <= 1536, "{times}x: {bytes} bytes");
+            if times == 2 {
+                assert!(fitted.iter().all(|c| !c.means.is_empty()), "{fitted:?}");
+            }
+        }
     }
 
     #[test]
