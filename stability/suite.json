@@ -458,6 +458,15 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "knight-graph",
+      "description": "An animation graph drives the CC0 knight from parameters a script sets: a speed blend space, jump, fall, land and an upper-body cheer layer, on the fixed tick.",
+      "kind": "sim",
+      "scene": "examples/knight-graph.scene.json",
+      "fast_ticks": 480,
+      "long_ticks": 18000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "blend-and-sound",
       "description": "Blend spaces with phase sync, a masked additive overlay, an orbiting 3D sound and layered music driven by scripts, rendered every tick.",
       "kind": "render",

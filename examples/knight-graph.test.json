@@ -1,0 +1,19 @@
+{
+  "scene": "examples/knight-graph.scene.json",
+  "seed": 1,
+  "ticks": 480,
+  "assertions": [
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "event": { "kind": "anim_state", "tick": 180, "entity": 4 } },
+    { "event": { "kind": "anim_state", "tick": 213, "entity": 4 } },
+    { "event": { "kind": "anim_state", "tick": 260, "entity": 4 } },
+    { "event": { "kind": "anim_state", "tick": 292, "entity": 4 } },
+    { "event": { "kind": "anim_state", "tick": 330, "entity": 4 } },
+    { "event": { "kind": "anim_state", "tick": 431, "entity": 4 } },
+    { "event": { "kind": "anim_state", "at_least": 6, "at_most": 6 } },
+    { "field": { "entity": 4, "path": "AnimGraphState.layers.0.state", "op": "eq", "value": "move" } },
+    { "field": { "entity": 4, "path": "AnimGraphState.layers.1.state", "op": "eq", "value": "none" } },
+    { "field": { "entity": 4, "path": "BlendSpaces.spaces.0.x", "op": "eq", "value": 0 } },
+    { "state_hash": "233dc3b2a70ada456c6d26f9701d78062ee233a64c3808af7f75b318a1d91d15" }
+  ]
+}

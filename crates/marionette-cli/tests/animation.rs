@@ -558,3 +558,325 @@ fn knight_renders_posed_and_matches_the_reference() {
     let d = diff(&posed, &expected.rgba, REFERENCE_THRESHOLD);
     assert!(within_reference_tolerance(&d), "knight.png: {d:?}");
 }
+
+// ---- Animation graphs (ANI-2) ----
+//
+// `examples/knight-graph.scene.json`: the knight driven by `examples/knight.animgraph.json`.
+// Its script (`examples/scripts/knight-driver.ts`) only sets parameters (speed, grounded,
+// jump, cheer) at fixed ticks; the graph picks every clip and fade.
+
+const GRAPH_SCENE: &str = "examples/knight-graph.scene.json";
+const GRAPH_TICKS: u64 = 480;
+
+/// State hash after 480 ticks, seed 1. A change here changes simulation results.
+const GRAPH_HASH_480: &str = "233dc3b2a70ada456c6d26f9701d78062ee233a64c3808af7f75b318a1d91d15";
+
+/// (tick, base state, the state base fades from, upper state) from `anim_graph_state`.
+#[rustfmt::skip]
+const GRAPH_STATES: [(u64, &str, &str, &str); 12] = [
+    (1, "move", "", "none"),      // idle: speed 0
+    (100, "move", "", "none"),    // walk: speed 1.5 from tick 60
+    (170, "move", "", "none"),    // run: speed 4 from tick 120
+    (181, "jump", "move", "none"),// jump triggered at 180, 0.1 s fade
+    (200, "jump", "", "none"),
+    (214, "fall", "jump", "none"),// exit time 0.9 of Jump_Start
+    (240, "fall", "", "none"),
+    (261, "land", "fall", "none"),// grounded again at 260
+    (300, "move", "land", "none"),// exit time 0.8 of Jump_Land, 0.25 s fade
+    (331, "move", "", "cheer"),   // cheer triggered at 330 on the upper body
+    (440, "move", "", "none"),    // Cheer ran to its end at 431
+    (480, "move", "", "none"),    // idle again: speed 0 from 380
+];
+
+/// Every transition of the run: (tick, layer, from, to), from the `anim_state` events.
+#[rustfmt::skip]
+const GRAPH_EVENTS: [(u64, &str, &str, &str); 6] = [
+    (180, "base", "move", "jump"),
+    (213, "base", "jump", "fall"),
+    (260, "base", "fall", "land"),
+    (292, "base", "land", "move"),
+    (330, "upper", "none", "cheer"),
+    (431, "upper", "cheer", "none"),
+];
+
+#[test]
+fn knight_graph_runs_idle_walk_run_jump_fall_land_from_parameters() {
+    let mut a = agent();
+    for (ticks, base, from, upper) in GRAPH_STATES {
+        let s = call(
+            &mut a,
+            "anim_graph_state",
+            json!({ "scene": GRAPH_SCENE, "seed": 1, "ticks": ticks, "id": 4 }),
+        );
+        let layers = &s["layers"];
+        assert_eq!(layers[0]["state"], base, "tick {ticks}: {s}");
+        assert_eq!(
+            layers[0]["from"].as_str().unwrap_or(""),
+            from,
+            "tick {ticks}: {s}"
+        );
+        assert_eq!(layers[1]["state"], upper, "tick {ticks}: {s}");
+    }
+    let events = call(
+        &mut a,
+        "observe_events",
+        json!({ "scene": GRAPH_SCENE, "seed": 1, "ticks": GRAPH_TICKS, "kind": "anim_state" }),
+    );
+    let got: Vec<(u64, String, String, String)> = events["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            assert_eq!(e["entity"], 4);
+            let d = &e["detail"];
+            let s = |k: &str| d[k].as_str().unwrap().to_string();
+            (e["tick"].as_u64().unwrap(), s("layer"), s("from"), s("to"))
+        })
+        .collect();
+    let want: Vec<(u64, String, String, String)> = GRAPH_EVENTS
+        .iter()
+        .map(|(t, l, f, to)| (*t, l.to_string(), f.to_string(), to.to_string()))
+        .collect();
+    assert_eq!(got, want);
+    // The blend space follows `speed`: walking at tick 100, running at 170, back to idle.
+    let space_x = |a: &mut Agent, ticks: u64| {
+        call(
+            a,
+            "observe_entity",
+            json!({ "scene": GRAPH_SCENE, "seed": 1, "ticks": ticks, "id": 4 }),
+        )["components"]["BlendSpaces"]["spaces"][0]["x"]
+            .as_f64()
+            .unwrap()
+    };
+    assert_eq!(space_x(&mut a, 100), 1.5);
+    assert_eq!(space_x(&mut a, 170), 4.0);
+    assert_eq!(space_x(&mut a, 480), 0.0);
+    let run = |a: &mut Agent| {
+        hash(&call(
+            a,
+            "scene_run",
+            json!({ "scene": GRAPH_SCENE, "seed": 1, "ticks": GRAPH_TICKS }),
+        ))
+    };
+    let first = run(&mut a);
+    assert_eq!(first, run(&mut a), "two runs differ");
+    assert_eq!(first, GRAPH_HASH_480, "hash changed");
+}
+
+/// A copy of the graph example in its own folder, so saves and broken graphs stay out of
+/// the repository.
+fn graph_project(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("marionette-animgraph-{tag}-{}", std::process::id()));
+    for sub in ["assets", "scripts"] {
+        std::fs::create_dir_all(dir.join(sub)).unwrap();
+    }
+    for f in [
+        "assets/knight.glb",
+        "scripts/knight-driver.ts",
+        "knight.animgraph.json",
+        "knight-graph.scene.json",
+    ] {
+        std::fs::copy(repo().join("examples").join(f), dir.join(f)).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn knight_graph_save_and_restore_mid_transition_continue_identically() {
+    let mut a = agent();
+    let uninterrupted = hash(&call(
+        &mut a,
+        "scene_run",
+        json!({ "scene": GRAPH_SCENE, "seed": 1, "ticks": GRAPH_TICKS }),
+    ));
+    // Tick 183: half way through the 0.1 s fade from `move` into `jump`.
+    let s = call(
+        &mut a,
+        "session_start",
+        json!({ "scene": GRAPH_SCENE, "seed": 1, "ticks": 183 }),
+    );
+    let id = s["session"].as_str().unwrap().to_string();
+    let mid = call(&mut a, "anim_graph_state", json!({ "session": id, "id": 4 }));
+    assert_eq!(mid["layers"][0]["from"], "move", "{mid}");
+    assert!(mid["layers"][0]["progress"].as_f64().unwrap() < 1.0, "{mid}");
+    call(
+        &mut a,
+        "session_snapshot",
+        json!({ "session": id, "name": "mid" }),
+    );
+    let rest = GRAPH_TICKS - 183;
+    let straight = hash(&call(
+        &mut a,
+        "session_step",
+        json!({ "session": id, "ticks": rest }),
+    ));
+    assert_eq!(straight, uninterrupted, "session run differs from scene_run");
+    for round in 0..2 {
+        call(
+            &mut a,
+            "session_restore",
+            json!({ "session": id, "snapshot": "mid" }),
+        );
+        let again = call(&mut a, "anim_graph_state", json!({ "session": id, "id": 4 }));
+        assert_eq!(again, mid, "restore {round}: graph state differs");
+        let h = hash(&call(
+            &mut a,
+            "session_step",
+            json!({ "session": id, "ticks": rest }),
+        ));
+        assert_eq!(h, uninterrupted, "restore {round} diverged");
+    }
+    // The same through a save slot, in a copy of the example.
+    let dir = graph_project("save");
+    let mut b = Agent::new(&dir, false);
+    let s = call(
+        &mut b,
+        "session_start",
+        json!({ "scene": "knight-graph.scene.json", "seed": 1, "ticks": 183 }),
+    );
+    let sid = s["session"].as_str().unwrap().to_string();
+    call(&mut b, "save_write", json!({ "session": sid, "slot": "mid" }));
+    call(&mut b, "session_step", json!({ "session": sid, "ticks": 50 }));
+    call(&mut b, "save_load", json!({ "session": sid, "slot": "mid" }));
+    let loaded = call(&mut b, "anim_graph_state", json!({ "session": sid, "id": 4 }));
+    assert_eq!(loaded, mid, "loaded graph state differs");
+    let h = hash(&call(
+        &mut b,
+        "session_step",
+        json!({ "session": sid, "ticks": rest }),
+    ));
+    assert_eq!(h, uninterrupted, "run after a save load diverged");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_graph_naming_a_missing_clip_is_refused_with_the_file_and_state() {
+    let dir = graph_project("missing");
+    let graph = dir.join("knight.animgraph.json");
+    let text = std::fs::read_to_string(&graph).unwrap();
+    std::fs::write(&graph, text.replace("\"Jump_Idle\"", "\"Jump_Loop\"")).unwrap();
+    let mut a = Agent::new(&dir, false);
+    let err = a
+        .call(
+            "scene_run",
+            json!({ "scene": "knight-graph.scene.json", "seed": 1, "ticks": 1 }),
+        )
+        .unwrap_err();
+    let d = err
+        .0
+        .iter()
+        .find(|d| d.code == "anim.graph_clip")
+        .unwrap_or_else(|| panic!("no anim.graph_clip in {err}"));
+    assert_eq!(d.file.as_deref(), Some("knight.animgraph.json"));
+    assert_eq!(d.pointer.as_deref(), Some("/layers/0/states/2/clip"));
+    assert_eq!(d.entity, Some(4));
+    assert!(
+        d.message.contains("state `fall`") && d.message.contains("Jump_Loop"),
+        "{d:?}"
+    );
+    // The check operation says the same before any scene loads, beside its warnings.
+    let check = call(
+        &mut a,
+        "anim_graph_check",
+        json!({ "file": "knight.animgraph.json", "asset": "assets/knight.glb" }),
+    );
+    assert_eq!(check["ok"], false, "{check}");
+    assert_eq!(check["problems"][0]["code"], "anim.graph_clip", "{check}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn graph_check_lists_states_and_flags_dead_parts() {
+    let mut a = agent();
+    let ok = call(
+        &mut a,
+        "anim_graph_check",
+        json!({ "scene": GRAPH_SCENE, "id": 4 }),
+    );
+    assert_eq!(ok["ok"], true, "{ok}");
+    assert_eq!(ok["problems"], json!([]), "{ok}");
+    assert_eq!(ok["params"], json!(["speed", "grounded", "jump", "cheer"]));
+    assert_eq!(ok["layers"][0]["states"], json!(["move", "jump", "fall", "land"]));
+    assert!(serde_json::to_string(&ok).unwrap().len() < 2048);
+    // A state nothing reaches, and a transition whose conditions contradict.
+    let dir = graph_project("lint");
+    let graph = dir.join("knight.animgraph.json");
+    let text = std::fs::read_to_string(&graph)
+        .unwrap()
+        .replace(
+            r#"{ "from": "move", "to": "jump", "when": [ { "param": "jump" } ], "fade": 0.1 },"#,
+            r#"{ "from": "move", "to": "jump", "when": [ { "param": "speed", "op": ">", "value": 5 }, { "param": "speed", "op": "<", "value": 1 } ] },"#,
+        )
+        .replace(
+            r#"{ "name": "land", "clip": "Jump_Land", "loop": false }"#,
+            r#"{ "name": "land", "clip": "Jump_Land", "loop": false }, { "name": "swim", "clip": "Idle" }"#,
+        );
+    std::fs::write(&graph, text).unwrap();
+    let mut b = Agent::new(&dir, false);
+    let lint = call(
+        &mut b,
+        "anim_graph_check",
+        json!({ "file": "knight.animgraph.json" }),
+    );
+    assert_eq!(lint["ok"], true, "warnings do not stop it loading: {lint}");
+    let codes: Vec<&str> = lint["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["code"].as_str().unwrap())
+        .collect();
+    assert!(codes.contains(&"anim.graph_never_fires"), "{lint}");
+    assert!(codes.contains(&"anim.graph_unreachable"), "{lint}");
+    // project_validate reports the same file.
+    let v = call(&mut b, "project_validate", json!({}));
+    let report = v["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["path"] == "knight.animgraph.json")
+        .unwrap_or_else(|| panic!("graph not validated: {v}"));
+    assert!(!report["diagnostics"].as_array().unwrap().is_empty(), "{report}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn parameters_set_by_component_edits_drive_a_live_session() {
+    let dir = graph_project("param");
+    // Without the driver script, so only the operation sets parameters.
+    let scene = dir.join("knight-graph.scene.json");
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&scene).unwrap()).unwrap();
+    for e in v["entities"].as_array_mut().unwrap() {
+        e["components"].as_object_mut().unwrap().remove("Script");
+    }
+    std::fs::write(&scene, serde_json::to_string_pretty(&v).unwrap()).unwrap();
+    let mut a = Agent::new(&dir, false);
+    let s = call(
+        &mut a,
+        "session_start",
+        json!({ "scene": "knight-graph.scene.json", "seed": 1, "ticks": 5 }),
+    );
+    let id = s["session"].as_str().unwrap().to_string();
+    let params = |speed: f64, jump: f64, extra: Option<&str>| {
+        let mut values = vec![
+            json!({ "name": "speed", "value": speed }),
+            json!({ "name": "grounded", "value": 1.0 }),
+            json!({ "name": "jump", "value": jump }),
+            json!({ "name": "cheer", "value": 0.0 }),
+        ];
+        if let Some(name) = extra {
+            values.push(json!({ "name": name, "value": 1.0 }));
+        }
+        json!({ "session": id, "id": 4, "component": "AnimParams", "value": { "values": values } })
+    };
+    call(&mut a, "component_set", params(4.0, 1.0, None));
+    call(&mut a, "session_step", json!({ "session": id, "ticks": 1 }));
+    let st = call(&mut a, "anim_graph_state", json!({ "session": id, "id": 4 }));
+    assert_eq!(st["layers"][0]["state"], "jump", "{st}");
+    assert_eq!(st["params"]["jump"], 0.0, "a trigger lasts one tick: {st}");
+    assert_eq!(st["params"]["speed"], 4.0, "{st}");
+    let err = a
+        .call("component_set", params(4.0, 0.0, Some("sped")))
+        .unwrap_err();
+    assert_eq!(err.0[0].code, "anim.unknown_param", "{err}");
+    std::fs::remove_dir_all(&dir).ok();
+}

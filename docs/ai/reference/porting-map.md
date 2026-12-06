@@ -22,7 +22,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `MonoBehaviour` | A TypeScript script on the entity (`Script { path }` component). | script |  |
 | `NetworkBehaviour` | `A TypeScript script; NetPlayers resource` | rewrite | Co-op play is lockstep: every player runs the same simulation, so there are no RPCs or owner objects. Server-authoritative play: NET-3. |
 | `ScriptableObject` | A JSON data file loaded by the scene, or constants in the script. | rewrite | Marionette has no asset-object type yet; keep the values as script constants or entity components. |
-| `StateMachineBehaviour` | No animator state machines. | gap | Animation graphs: ANI-2. Until then the script is the state machine and calls `entity.playClip`. |
+| `StateMachineBehaviour` | `AnimGraph states, read with entity.animState()` | rewrite | Graph states have no enter or exit callbacks: the entity's script compares `entity.animState()` with the state it saw last tick. |
 
 ### Lifecycle hooks and events
 
@@ -61,7 +61,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | C# | Marionette | Status | Note |
 | --- | --- | --- | --- |
 | `Animation` | `Animator` | rewrite | Legacy clip playback: `entity.playClip(name)`. |
-| `Animator` | `Animator (clips cross-faded by weight), BlendSpaces, AnimOverlays` | rewrite | Clips, blending, blend spaces and masked overlays are there: `entity.playClip`, `blendClip`, `setBlend`, `playOverlay`. A controller graph (states, transitions, parameters) is rewritten as script state until ANI-2. |
+| `Animator` | `Animator (clips cross-faded by weight), BlendSpaces, AnimOverlays` | rewrite | Clips, blending, blend spaces and masked overlays are there: `entity.playClip`, `blendClip`, `setBlend`, `playOverlay`. An Animator Controller (states, transitions, parameters) becomes an `*.animgraph.json` named by `AnimGraph`; scripts call `setParam` and `trigger`. |
 | `AudioListener` | `AudioListener` | ready |  |
 | `AudioSource` | `AudioSource` | ready | playOnAwake -> trigger OnStart; loop -> looping. Play() from code: use trigger OnAction or OnCollision, or engine.emit. Playing any sound from a script: AUD-3. |
 | `BoxCollider` | `Collider { shape: Cuboid }` | ready | half_extents = size / 2. isTrigger -> sensor: true. PhysicMaterial -> friction / restitution. |
@@ -149,9 +149,9 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Allocator.Temp` |  | ready | Not needed: Rust frees memory when the owner is dropped. |
 | `Allocator.TempJob` |  | ready | Not needed: Rust frees memory when the owner is dropped. |
 | `Animator.Play` | `self.playClip` | rewrite | `entity.playClip(clip, { fade, speed, looping })`. |
-| `Animator.SetBool` |  | gap | Parameters and transitions (an animation graph): ANI-2. Until then call `entity.playClip` from the script state machine. |
-| `Animator.SetFloat` | `self.setBlend` | rewrite | Steer a blend space with `entity.setBlend(space, x, y)`; define it with `anim_space`. A plain float parameter: ANI-2. |
-| `Animator.SetTrigger` |  | gap | Parameters and transitions (an animation graph): ANI-2. Until then call `entity.playClip` from the script state machine. |
+| `Animator.SetBool` | `self.setParam` | script | `entity.setParam(name, true)` on an entity with an `AnimGraph`. |
+| `Animator.SetFloat` | `self.setParam` | script | `entity.setParam(name, value)` on an entity with an `AnimGraph`; without a graph, steer a blend space with `entity.setBlend(space, x, y)`. |
+| `Animator.SetTrigger` | `self.trigger` | script | `entity.trigger(name)` on an entity with an `AnimGraph`; a trigger lasts one tick (Unity keeps it until a transition uses it). |
 | `Application.Quit` | `engine.setResource` | script | `engine.setResource("WindowControl", { close: true, lock_cursor: false })`. |
 | `AudioSource.Play` | `AudioSource with trigger OnAction / OnCollision / OnJump` | rewrite | Sounds are triggered by data; playing any sound from script is a gap. |
 | `AudioSource.PlayClipAtPoint` | `engine.playSound` | script | `engine.playSound(sound, { at })` plays a file, `builtin:` or `bank:` sound once at a point. |
@@ -406,7 +406,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `APawn` | An entity with a script; possession is not a concept, input actions are global. | script |  |
 | `APlayerController` | The action map file plus a script on the player entity. | rewrite |  |
 | `UActorComponent` | A TypeScript script on the owning entity (one script per entity today; merge several components into one script). | script |  |
-| `UAnimInstance` |  | gap | Animation graphs: ANI-2. Until then the script calls `entity.playClip`. |
+| `UAnimInstance` | `AnimGraph, AnimParams` | rewrite | The state machine becomes an `*.animgraph.json` named by `AnimGraph`; the event graph's variable updates become script `setParam` and `trigger` calls. |
 | `UDataAsset` | Constants in the script or a JSON data file. | rewrite |  |
 | `UGameInstance` |  | gap | Carried state across scene changes: CORE-5. One scene runs at a time. |
 | `UObject` | Plain TypeScript data or self.state. | rewrite |  |

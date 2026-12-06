@@ -34,7 +34,10 @@ gaps.
   finds what loads but is probably wrong: states nothing reaches, transitions that can
   never fire. `project_validate` checks every graph file of a project.
 - Scripts: `entity.setParam(name, value)`, `entity.trigger(name)`, `entity.animState()`.
-  Operations: `anim_graph_check`, `anim_graph_state`, `anim_param`.
+  Operations: `anim_graph_check`, `anim_graph_state`. An agent sets parameters by editing
+  `AnimParams` like any component (`component_set`, which the load checks refuse for an
+  unknown name); a separate `anim_param` operation was built and dropped, because the full
+  tool listing had about 1 KB left under its pinned size (decision 0657).
 
 ## Alternatives
 

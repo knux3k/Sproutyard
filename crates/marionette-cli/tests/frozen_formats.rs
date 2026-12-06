@@ -224,6 +224,7 @@ fn project_files_of_every_version_load_and_pass() {
     put(&file_of("marionette.scene"), "scenes/main.scene.json");
     put(&file_of("marionette.prefab"), "prefabs/frozen.prefab.json");
     put(&file_of("scenario"), "tests/frozen.test.json");
+    put(&file_of("marionette.animgraph"), "scenes/frozen.animgraph.json");
     let mut agent = Agent::new(&d, false);
     let v = agent.call("project_validate", json!({})).unwrap();
     assert_eq!(v["ok"], json!(true), "{v}");

@@ -25,9 +25,9 @@
     {
       "name": "StateMachineBehaviour",
       "role": "other",
-      "marionette": "No animator state machines.",
-      "status": "gap",
-      "note": "Animation graphs: ANI-2. Until then the script is the state machine and calls `entity.playClip`."
+      "marionette": "AnimGraph states, read with entity.animState()",
+      "status": "rewrite",
+      "note": "Graph states have no enter or exit callbacks: the entity's script compares `entity.animState()` with the state it saw last tick."
     },
     {
       "name": "Editor",
@@ -407,7 +407,7 @@
       "name": "Animator",
       "marionette": "Animator (clips cross-faded by weight), BlendSpaces, AnimOverlays",
       "status": "rewrite",
-      "note": "Clips, blending, blend spaces and masked overlays are there: `entity.playClip`, `blendClip`, `setBlend`, `playOverlay`. A controller graph (states, transitions, parameters) is rewritten as script state until ANI-2."
+      "note": "Clips, blending, blend spaces and masked overlays are there: `entity.playClip`, `blendClip`, `setBlend`, `playOverlay`. An Animator Controller (states, transitions, parameters) becomes an `*.animgraph.json` named by `AnimGraph`; scripts call `setParam` and `trigger`."
     },
     {
       "name": "Animation",
@@ -1463,21 +1463,21 @@
     },
     {
       "pattern": "Animator.SetTrigger",
-      "marionette": "",
-      "status": "gap",
-      "note": "Parameters and transitions (an animation graph): ANI-2. Until then call `entity.playClip` from the script state machine."
+      "marionette": "self.trigger",
+      "status": "script",
+      "note": "`entity.trigger(name)` on an entity with an `AnimGraph`; a trigger lasts one tick (Unity keeps it until a transition uses it)."
     },
     {
       "pattern": "Animator.SetFloat",
-      "marionette": "self.setBlend",
-      "status": "rewrite",
-      "note": "Steer a blend space with `entity.setBlend(space, x, y)`; define it with `anim_space`. A plain float parameter: ANI-2."
+      "marionette": "self.setParam",
+      "status": "script",
+      "note": "`entity.setParam(name, value)` on an entity with an `AnimGraph`; without a graph, steer a blend space with `entity.setBlend(space, x, y)`."
     },
     {
       "pattern": "Animator.SetBool",
-      "marionette": "",
-      "status": "gap",
-      "note": "Parameters and transitions (an animation graph): ANI-2. Until then call `entity.playClip` from the script state machine."
+      "marionette": "self.setParam",
+      "status": "script",
+      "note": "`entity.setParam(name, true)` on an entity with an `AnimGraph`."
     },
     {
       "pattern": "Animator.Play",
