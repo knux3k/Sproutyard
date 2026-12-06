@@ -2,17 +2,23 @@ name: Dependency audit
 
 # Security advisories for the crates in Cargo.lock (decision 0648). The licence check is a
 # test in the normal gate; this job needs the network (the advisory database), so it runs
-# nightly and on demand, with a tool installed here only. A finding goes to the same
-# `nightly` issue as the stability soak (decision 0630).
+# nightly and on demand, with a tool installed here only. A finding goes to its own issue,
+# label `nightly-audit`, and a scheduled clean night closes it (decision 0651).
 
 on:
   schedule:
     - cron: "43 6 * * *"
   workflow_dispatch:
+    inputs:
+      plant_fault:
+        description: Dry run of the alarm. Pretends the audit found something; the issue text is printed, no issue is made.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   issues: write
+  actions: read
 
 jobs:
   audit:
@@ -36,22 +42,69 @@ jobs:
         shell: bash
         run: |
           { echo '### Dependency audit'; echo '```'; head -c 6000 audit.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Report to the nightly issue
-        if: steps.audit.outputs.code != '0'
+      - name: Look at the stability soak's newest scheduled run
+        # The nightly alarms watch each other (decision 0651).
+        id: stale
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh label create nightly --color B60205 --description "Nightly soak is red" 2>/dev/null || true
-          number=$(gh issue list --label nightly --state open --json number --jq '.[0].number')
-          body="Dependency audit found advisories (run ${GITHUB_RUN_NUMBER}): ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
-
-          $(head -c 3000 audit.txt)"
-          if [ -n "$number" ]; then
-            gh issue comment "$number" --body "$body"
+          set +e
+          last=$(gh run list --workflow stability-soak.yml --event schedule --limit 1 \
+            --json createdAt,url --jq '.[0] | "\(.createdAt) \(.url)"' 2>/dev/null)
+          notice=""
+          if [ -z "$last" ] || [ "$last" = "null" ]; then
+            notice="No scheduled run of the stability soak was found."
           else
-            gh issue create --title "Nightly soak is red" --label nightly --body "$body"
+            age_h=$(( ( $(date +%s) - $(date -d "${last%% *}" +%s) ) / 3600 ))
+            if [ "$age_h" -ge 36 ]; then
+              notice="The stability soak's newest scheduled run is $age_h hours old (limit 36): ${last#* }"
+            fi
           fi
+          echo "$notice" > stale.txt
+          if [ -n "$notice" ]; then echo "> **Stale:** $notice" >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Report to the audit issue
+        # A dry run (plant_fault) touches no issue. Only a scheduled clean run closes one.
+        if: github.event.inputs.plant_fault != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ steps.audit.outputs.code }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          gh label create nightly-audit --color B60205 --description "Dependency audit found advisories" 2>/dev/null || true
+          title="Dependency audit found advisories"
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          number=$(gh issue list --label nightly-audit --state open --json number --jq '.[0].number')
+          stale=$(cat stale.txt)
+          if [ "$CODE" != "0" ]; then
+            body="Dependency audit found advisories (run ${GITHUB_RUN_NUMBER}): $run_url
+
+          $(head -c 3000 audit.txt)${stale:+
+
+          $stale}"
+            if [ -n "$number" ]; then
+              gh issue comment "$number" --body "$body"
+            else
+              gh issue create --title "$title" --label nightly-audit --body "$body"
+            fi
+          elif [ "$EVENT" = "schedule" ] && [ -n "$number" ]; then
+            gh issue close "$number" --comment "Clean on run $GITHUB_RUN_NUMBER: $run_url ${stale:+
+          $stale}"
+          fi
+      - name: Print what a dry run would say
+        if: github.event.inputs.plant_fault == 'true'
+        shell: bash
+        run: |
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          echo "Issue title: Dependency audit found advisories (label nightly-audit)"
+          echo "--- red text ---"
+          echo "Dependency audit found advisories (run ${GITHUB_RUN_NUMBER}): $run_url"
+          echo "--- closing line on a scheduled clean run ---"
+          echo "Clean on run $GITHUB_RUN_NUMBER: $run_url"
+          echo "--- stale notice ---"
+          cat stale.txt
+          echo "(no issue was touched)"
       - name: Turn the run red
         if: steps.audit.outputs.code != '0'
         run: exit 1

@@ -109,7 +109,7 @@ cargo run --release -q -p marionette-cli -- stability-join --in reports --expect
 - `report.json` is rewritten after every run, `finished: false` until the last. A cancelled job's
   upload still holds every finished run; the join job reads `finished: false` as a red night.
 - The join job is red for a failed run, a shard that did not finish, an unreadable or missing
-  report. It opens or updates one issue labelled `nightly` with the failing modes and their
+  report. It opens or updates one issue labelled `nightly` (a scheduled green night closes it, decision 0651) with the failing modes and their
   reproduce commands. Dispatch the workflow with `plant_fault` to test the alarm: shard 1 gets a
   panic, the run turns red, the issue text is printed and no issue is made.
 
