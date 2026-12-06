@@ -2541,6 +2541,10 @@ resource ActionState: fields
 resource AmbientLight.color: object {a, b, g, r}
 resource AmbientLight.intensity: number
 resource AmbientLight: fields
+resource AntiAliasing.cutouts: boolean
+resource AntiAliasing.post: boolean
+resource AntiAliasing.specular: number
+resource AntiAliasing: fields
 resource AudioMix.buses: array of object {duck, highpass_hz, lowpass_hz, mute, name, parent, pause_with_game, reverb_send, volume}
 resource AudioMix: fields
 resource AutoExposure.compensation: number

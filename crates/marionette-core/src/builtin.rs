@@ -163,6 +163,9 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.set_check("AutoExposure", crate::post::check_auto_exposure);
     registry.register_resource::<crate::post::PostShader>();
     registry.set_check("PostShader", crate::post::check_post_shader);
+    // Edge quality (REN-2, decisions 0383, 0384).
+    registry.register_resource::<crate::post::AntiAliasing>();
+    registry.set_check("AntiAliasing", crate::post::check_anti_aliasing);
     registry.register_component::<spatial::CastShadows>();
     registry.register_component::<spatial::Hidden>();
     registry.register_resource::<spatial::Environment>();

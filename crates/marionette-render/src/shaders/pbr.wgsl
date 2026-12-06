@@ -34,6 +34,9 @@ const MAX_LOCAL: u32 = 16u;
 const FLAG_CLUSTERS: u32 = 512u;
 // Fog thins with height and warms toward the sun (decision 0397); only with FLAG_FOG.
 const FLAG_FOG_HEIGHT: u32 = 1024u;
+// Roughness raised where the normal changes within a pixel (REN-2, decision 0384);
+// strength in `env.z`.
+const FLAG_SPECULAR_AA: u32 = 2048u;
 // Light grid per view: tiles across, tiles down (slices are in `ViewU::cluster`).
 const TILES_X: u32 = 16u;
 const TILES_Y: u32 = 9u;
@@ -54,7 +57,7 @@ struct LightsU {
     // z = shadow texel size (uv), w = softness (texels)
     local_shadow: array<vec4<f32>, 16>,
     shadow_mats: array<mat4x4<f32>, 24>, // view-projection per shadow layer
-    env: vec4<f32>,                      // intensity, last mip level
+    env: vec4<f32>,                      // intensity, last mip level, specular AA variance
     sh: array<vec4<f32>, 9>,             // environment irradiance / PI (SH9, rgb)
     cascade_mats: array<mat4x4<f32>, 3>, // sun shadow cascades 1 to 3 (decision 0090)
     cascade_offsets: vec4<f32>,          // normal offset (m) per cascade
@@ -729,6 +732,28 @@ fn transform_uv(uv: vec2<f32>) -> vec2<f32> {
 
 @fragment
 fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    return lit_pixel(in, front, false);
+}
+
+// Cut-out materials under multisampling with `AntiAliasing.cutouts` (REN-2, decision 0384):
+// the pipeline turns the returned alpha into sample coverage, so an edge is as soft as the
+// samples allow instead of a hard cut.
+@fragment
+fn fs_coverage(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    return lit_pixel(in, front, true);
+}
+
+// Raises the GGX roughness by the normal's variance across the pixel footprint
+// (Kaplanyan and Hoffman 2016, as Filament does it), capped so flat areas keep their look.
+// `dn` holds the normal's change to the next pixel across and down.
+fn specular_aa_roughness(roughness: f32, dn: mat2x3<f32>) -> f32 {
+    let variance = lights.env.z * (dot(dn[0], dn[0]) + dot(dn[1], dn[1]));
+    let kernel = min(2.0 * variance, 0.18);
+    let a = roughness * roughness;
+    return sqrt(sqrt(clamp(a * a + kernel, 0.0, 1.0)));
+}
+
+fn lit_pixel(in: VsOut, front: bool, coverage: bool) -> vec4<f32> {
     let bits = u32(in.params.w + 0.5);
     var tint = in.base_color;
     if ((bits & PARAM_VERTEX_COLORS) != 0u) {
@@ -756,6 +781,11 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
     if ((bits & PARAM_NORMAL_MAP) != 0u) {
         n0 = perturb_normal(n0, in.world_pos, uv, nm, in.params.z);
     }
+    // Screen-space changes for edge quality (REN-2), taken here while every pixel of the
+    // quad still runs (a game's surface function may discard): the alpha's change for
+    // coverage, the normal's for specular anti-aliasing. Unused unless those are on.
+    let alpha_width = fwidth(base0.a);
+    let dn = mat2x3<f32>(dpdx(n0), dpdy(n0));
     var s = Surface(
         base0,
         clamp(in.params.x * mr.b, 0.0, 1.0),
@@ -765,13 +795,19 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         select(0.0, 1.0, (surface_bits & SURFACE_UNLIT) != 0u),
     );
     surface_hook(&s, SurfaceIn(in.world_pos, geo, in.uv, in.color, view.eye.xyz, view.eye.w, in.value));
-    // Cut-out materials (decision 0280): nothing under the cutoff is drawn.
-    if (s.base_color.a < material.emissive.w) {
+    // Cut-out materials (decision 0280): nothing under the cutoff is drawn. With coverage
+    // the alpha is sharpened to one pixel around the cutoff and becomes the sample mask.
+    var base = s.base_color;
+    if (coverage) {
+        base.a = clamp((base.a - material.emissive.w) / max(alpha_width, 1e-4) + 0.5, 0.0, 1.0);
+    } else if (base.a < material.emissive.w) {
         discard;
     }
-    let base = s.base_color;
     let metallic = clamp(s.metallic, 0.0, 1.0);
-    let roughness = clamp(s.roughness, 0.045, 1.0);
+    var roughness = clamp(s.roughness, 0.045, 1.0);
+    if ((lights.count.z & FLAG_SPECULAR_AA) != 0u) {
+        roughness = specular_aa_roughness(roughness, dn);
+    }
     let n = s.normal;
     // Debug views (decision 0420): one value of the surface instead of its lighting. Off (0)
     // in every frame but those `observe_screenshot` draws with `view`.

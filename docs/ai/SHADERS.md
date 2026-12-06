@@ -131,7 +131,10 @@ scene until it compiles. Example: `examples/shaders/sky-bands.wgsl` in
   decision 0185) get a skinned variant of the game shader; its `vertex` function does not run
   in shadow passes.
 - Blended draws are not sorted back to front between objects.
-- Alpha-cutout (discarding pixels) does not cut shadows.
+- Alpha-cutout (discarding pixels) does not cut shadows. On a cut-out model (alpha mode
+  MASK) with `AntiAliasing.cutouts` under multisampling, an opaque game shader draws with
+  alpha to coverage (REN-2): the edge comes from the texture's alpha, read before `surface`
+  runs. Skinned game-shaded parts and its one-pass stereo form keep the hard cut.
 - Textures are 8-bit color images. A post shader has no textures of its own and reads no `game_frame` values yet.
 - In ray-traced frames (decision 0090) game-shaded draws use the standard shadow maps, not
   ray-traced shadows, and game meshes are left out of the ray-traced scene.

@@ -165,6 +165,8 @@ pub struct Renderer {
     post: crate::post::Post,
     /// Post effects (REN-5); made on the first frame that has one.
     effects: Option<crate::effects::EffectsGpu>,
+    /// Post anti-aliasing of 1x frames (REN-2); made on the first frame that asks.
+    fxaa: Option<crate::fxaa::Fxaa>,
     /// Render scale and foveation (decisions 0081, 0082).
     scale: crate::scale::Scale,
     /// Static mesh instances and the arrays reused to prepare them.
@@ -436,6 +438,7 @@ impl Renderer {
             lit,
             post,
             effects: None,
+            fxaa: None,
             scale,
             instances: Default::default(),
             material_sampler,
@@ -891,6 +894,7 @@ impl Renderer {
                 empty_group: r.game.as_ref().map(|g| &g.empty_group),
                 game_lights: Some(&r.lighting.group),
                 masked_empty: &r.shadows.masked.1,
+                coverage: frame.anti_aliasing.cutouts && r.sample_count > 1,
             },
             shadows: shadow_plan,
             lit,

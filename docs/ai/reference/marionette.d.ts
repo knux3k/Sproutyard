@@ -459,6 +459,16 @@ type Animator = {
   }>;
 };
 
+/** Smoother edges (REN-2, decisions 0383 and 0384). Each part works only where it can help: `post` on frames drawn without multisampling, `cutouts` on frames drawn with it, so one setting serves every quality preset. Neutral: `post` and `cutouts` false, `specular` 0. */
+type AntiAliasing = {
+  /** Cut-out materials (alpha mode `MASK`: leaves, fences, hair) get soft edges from their alpha under multisampling (alpha to coverage) instead of a hard cut. */
+  cutouts: boolean;
+  /** One image pass (FXAA) that softens stair-stepped edges of frames drawn at 1x multisampling (the `low` preset, a 1x window or shot). Sprites and UI are drawn after it and stay crisp. */
+  post: boolean;
+  /** Calms shimmering highlights on curved or bumpy shiny surfaces by roughening them where the normal changes within a pixel. 0 = off, 1 = the usual strength, up to 4. */
+  specular: number;
+};
+
 /** Where sounds are heard from (usually on the camera, or the head in VR). Pan follows the listener's right (+X) axis; front is its -Z axis. Without a `SoundSpatial` on the source, gain falls off as `1 / (1 + distance)`. */
 type AudioListener = {
   /** Master gain. */
@@ -2689,6 +2699,7 @@ interface Components {
 interface Resources {
   ActionState: ActionState;
   AmbientLight: AmbientLight;
+  AntiAliasing: AntiAliasing;
   AudioMix: AudioMix;
   AutoExposure: AutoExposure;
   Bloom: Bloom;

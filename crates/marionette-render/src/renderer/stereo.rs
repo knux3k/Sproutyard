@@ -18,6 +18,7 @@ pub(super) fn draw(
             && r.shared.multiview
             && !plan.post.capture
             && !plan.post.hdr()
+            && !plan.post.fxaa
             && plan.post.scaled.is_none()
             && !plan.traced
             && plan.sprites.is_empty()

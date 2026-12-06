@@ -367,6 +367,17 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-edges",
+      "description": "Edge quality (REN-2, decisions 0383, 0384): crossed leaf cards and a fence drawn with alpha to coverage, chrome balls with the specular clamp, both eyes of an emulated headset in one pass (the FXAA pass is idle under multisampling).",
+      "kind": "render",
+      "scene": "examples/edges.scene.json",
+      "views": 2,
+      "size": "640x360",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-primitives",
       "description": "Built-in cylinder, cone and capsule meshes (decision 0425) sized by scale and by capsule radius and half height.",
       "kind": "render",

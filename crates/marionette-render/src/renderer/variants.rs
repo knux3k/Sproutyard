@@ -1,15 +1,19 @@
 //! Lit pipeline variants per material (decision 0280): single- or double-sided, opaque or
 //! blended. Cut-outs need no variant (the fragment shader discards below the material's
-//! cutoff). Variants other than the plain one are built the first time a frame draws them,
-//! so scenes without such materials pay nothing.
+//! cutoff), except under multisampling with `AntiAliasing.cutouts` (REN-2, decision 0384):
+//! the coverage variant turns alpha into sample coverage. Variants other than the plain one
+//! are built the first time a frame draws them, so scenes without such materials pay
+//! nothing.
 
 use crate::assets::{AlphaMode, MaterialData};
 use std::sync::OnceLock;
 
-/// Number of variants: bit 0 = both faces drawn, bit 1 = blended.
-pub(crate) const VARIANTS: usize = 4;
+/// Number of variants: bit 0 = both faces drawn, bit 1 = blended, bit 2 = alpha to coverage
+/// (cut-outs only, never with bit 1).
+pub(crate) const VARIANTS: usize = 8;
 pub(crate) const DOUBLE_SIDED: usize = 1;
 pub(crate) const BLENDED: usize = 2;
+pub(crate) const COVERAGE: usize = 4;
 
 /// How one drawn part looks to the pipelines: its variant and whether it is cut out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -21,6 +25,17 @@ pub(crate) struct Look {
 impl Look {
     pub fn blended(self) -> bool {
         self.variant as usize & BLENDED != 0
+    }
+
+    /// The variant to draw with: a cut-out takes the coverage variant when the frame asks
+    /// for it (`coverage` is only true when the renderer multisamples).
+    pub fn variant_with(self, coverage: bool) -> usize {
+        let v = self.variant as usize;
+        if coverage && self.masked && v & BLENDED == 0 {
+            v | COVERAGE
+        } else {
+            v
+        }
     }
 
     /// The look of a part drawn with its own material `m`, or with a `Material` override:
@@ -68,6 +83,23 @@ pub(crate) fn state(
         (cull, Some(wgpu::BlendState::ALPHA_BLENDING), depth)
     } else {
         (cull, None, depth.clone())
+    }
+}
+
+/// Fragment entry point and multisampling of a variant: the coverage variant runs
+/// `fs_coverage` with alpha to coverage on (which needs more than one sample).
+pub(crate) fn fragment(
+    variant: usize,
+    multisample: wgpu::MultisampleState,
+) -> (&'static str, wgpu::MultisampleState) {
+    if variant & COVERAGE != 0 && multisample.count > 1 {
+        let ms = wgpu::MultisampleState {
+            alpha_to_coverage_enabled: true,
+            ..multisample
+        };
+        ("fs_coverage", ms)
+    } else {
+        ("fs_main", multisample)
     }
 }
 
