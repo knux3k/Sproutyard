@@ -47,6 +47,7 @@ static INFO: ProviderInfo = ProviderInfo {
     network: true,
     default_models: &[(Kind::Image, DEFAULT_MODEL)],
     verified: false,
+    rigging: false,
     notes: "Images only. Asynchronous job: submit, poll, download. Priced per image.",
 };
 

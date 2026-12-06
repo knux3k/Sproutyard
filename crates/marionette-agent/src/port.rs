@@ -191,7 +191,7 @@ struct ScaffoldOutput {
 }
 
 /// `to` relative to the folder of `from` (both relative to the project root).
-fn relative(from_file: &str, to: &str) -> String {
+pub(crate) fn relative(from_file: &str, to: &str) -> String {
     let from: Vec<_> = Path::new(from_file)
         .parent()
         .map(|p| p.components().collect())

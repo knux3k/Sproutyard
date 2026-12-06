@@ -1,0 +1,55 @@
+{
+  "scene": "scenes/kit-platformer.scene.json",
+  "seed": 1,
+  "ticks": 130,
+  "input": "tests/kit-platformer-jump.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "platformer.jump",
+        "tick": 10
+      }
+    },
+    {
+      "event": {
+        "kind": "platformer.jump",
+        "tick": 60
+      }
+    },
+    {
+      "event": {
+        "kind": "platformer.jump",
+        "at_least": 2,
+        "at_most": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "platformer.land",
+        "tick": 38
+      }
+    },
+    {
+      "event": {
+        "kind": "platformer.land",
+        "tick": 108
+      }
+    },
+    {
+      "event": {
+        "kind": "platformer.land",
+        "at_least": 2,
+        "at_most": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "35898310aa50665fd804e7d9e1ade7aae2a4309efae9732d6a6f1f34cfa2a1a2"
+    }
+  ]
+}

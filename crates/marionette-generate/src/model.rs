@@ -4,10 +4,15 @@
 //! y = 0), centers it on x and z, and optionally scales it to a height in meters. Before that,
 //! a model over its triangle budget or texture size is slimmed ([`crate::slim`], decision
 //! 0048); otherwise mesh data is never rewritten. The result is deterministic.
+//!
+//! Measuring for placement (decision 0554): the report gives the normalized size, where the
+//! model touches the ground and which way its front points, so a scene places it without
+//! hand-measured numbers ([`crate::place`]). A recipe that names the provider's `facing`
+//! has the model turned so its front points along -Z, the engine's forward.
 
 use crate::codes;
-use crate::recipe::ModelOptions;
-use glam::{DMat4, DVec3};
+use crate::recipe::{ColliderKind, Facing, ModelOptions};
+use glam::{DMat4, DQuat, DVec3};
 use marionette_core::{Diagnostic, Errors};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -33,6 +38,41 @@ pub struct ModelReport {
     pub animations: usize,
     /// Problems worth a person's attention (for example a triangle budget exceeded).
     pub notes: Vec<String>,
+    /// Size after normalization `[x, y, z]`, meters: what a scene fits to its collider.
+    #[serde(default)]
+    pub size: [f64; 3],
+    /// Where the model touches the ground after normalization: the box `[[min_x, min_z],
+    /// [max_x, max_z]]` of the vertices within 2 percent of its height above y = 0. Bounds
+    /// are centered on x and z; a model leaning to one side has its contact off center.
+    #[serde(default)]
+    pub ground_contact: [[f64; 2]; 2],
+    /// Where the model's front points after normalization: `-z` (the engine's forward) when
+    /// the recipe gave the provider's `facing`, absent when unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facing: Option<Facing>,
+    /// The collider the recipe asked for, as scene component values (`Collider`, and
+    /// `ColliderOffset` for a box). A model file in it is named relative to the recipe folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collider: Option<Value>,
+}
+
+/// Name of the reduced model file a `hull` or `parts` collider uses.
+pub fn collider_file_name(name: &str) -> String {
+    format!("{name}_collider.glb")
+}
+
+/// Triangle budget of the reduced model a hull or parts collider is built from.
+pub const COLLIDER_TRIANGLES: u64 = 1000;
+
+/// Most pieces of a `parts` collider.
+pub const COLLIDER_PARTS: u32 = 8;
+
+/// A processed model and, for a hull or parts collider, the reduced copy it is built from.
+pub struct Processed {
+    pub glb: Vec<u8>,
+    pub report: ModelReport,
+    /// `<name>_collider.glb`, when the reduced copy differs from the model.
+    pub collider_glb: Option<Vec<u8>>,
 }
 
 fn post_err(msg: impl Into<String>) -> Errors {
@@ -122,8 +162,13 @@ fn local_matrix(node: &gltf::Node) -> DMat4 {
 }
 
 /// Bounds of every mesh in the default scene, through node transforms, from the POSITION
-/// accessors' `min`/`max` (required by glTF 2.0). Also counts triangles.
-fn measure(doc: &gltf::Document) -> Result<([DVec3; 2], u64), Errors> {
+/// accessors' `min`/`max` (required by glTF 2.0). Also counts triangles, and with `blob`
+/// collects every vertex position in model space into `points` (for the ground contact).
+fn measure(
+    doc: &gltf::Document,
+    blob: Option<&[u8]>,
+    points: &mut Vec<DVec3>,
+) -> Result<([DVec3; 2], u64), Errors> {
     let scene = doc
         .default_scene()
         .or_else(|| doc.scenes().next())
@@ -166,6 +211,18 @@ fn measure(doc: &gltf::Document) -> Result<([DVec3; 2], u64), Errors> {
                     lo = lo.min(p);
                     hi = hi.max(p);
                 }
+                if let Some(blob) = blob {
+                    let reader = prim.reader(|b| (b.index() == 0).then_some(blob));
+                    if let Some(it) = reader.read_positions() {
+                        points.extend(it.map(|p| {
+                            world.transform_point3(DVec3::new(
+                                f64::from(p[0]),
+                                f64::from(p[1]),
+                                f64::from(p[2]),
+                            ))
+                        }));
+                    }
+                }
                 if prim.mode() == gltf::mesh::Mode::Triangles {
                     let n = prim.indices().map_or(pos.count(), |i| i.count());
                     triangles += (n / 3) as u64;
@@ -182,15 +239,17 @@ fn measure(doc: &gltf::Document) -> Result<([DVec3; 2], u64), Errors> {
 
 /// Rounds to 1e-6 so reports do not carry float noise.
 fn r6(v: f64) -> f64 {
-    (v * 1e6).round() / 1e6
+    // Adding 0.0 turns -0.0 into 0.0, so files never show a negative zero.
+    (v * 1e6).round() / 1e6 + 0.0
 }
 
 fn arr(v: DVec3) -> [f64; 3] {
     [r6(v.x), r6(v.y), r6(v.z)]
 }
 
-/// Validates, measures and normalizes a generated GLB.
-pub fn process(glb: &[u8], options: Option<&ModelOptions>) -> Result<(Vec<u8>, ModelReport), Errors> {
+/// Validates, measures and normalizes a generated GLB. `name` is the recipe's (for the
+/// collider file).
+pub fn process(glb: &[u8], options: Option<&ModelOptions>, name: &str) -> Result<Processed, Errors> {
     let opts = options.cloned().unwrap_or_default();
     let slimmed = crate::slim::slim(glb, opts.max_triangles, opts.max_texture_px);
     let mut notes = slimmed.notes;
@@ -209,7 +268,25 @@ pub fn process(glb: &[u8], options: Option<&ModelOptions>) -> Result<(Vec<u8>, M
             "the model refers to external files; a generated GLB must be self-contained",
         ));
     }
-    let ([lo, hi], triangles) = measure(doc)?;
+    let mut points = Vec::new();
+    let ([lo0, hi0], triangles) = measure(doc, gltf.blob.as_deref(), &mut points)?;
+    // Turn first, so height, centering and grounding apply to the turned model. A quarter or
+    // half turn about Y keeps the box axis-aligned, so its corners give the turned bounds.
+    let turn = opts
+        .facing
+        .map(|f| DQuat::from_rotation_y(f.turn_to_forward_degrees().to_radians()))
+        .unwrap_or(DQuat::IDENTITY);
+    let (mut lo, mut hi) = (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY));
+    for i in 0..8 {
+        let c = DVec3::new(
+            if i & 1 == 0 { lo0.x } else { hi0.x },
+            if i & 2 == 0 { lo0.y } else { hi0.y },
+            if i & 4 == 0 { lo0.z } else { hi0.z },
+        );
+        let p = turn * c;
+        lo = lo.min(p);
+        hi = hi.max(p);
+    }
     let size = hi - lo;
     let scale = match opts.height_m {
         Some(h) if size.y > 1e-9 => h / size.y,
@@ -240,12 +317,15 @@ pub fn process(glb: &[u8], options: Option<&ModelOptions>) -> Result<(Vec<u8>, M
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    let root = json!({
+    let mut root = json!({
         "name": ROOT_NAME,
         "children": roots,
         "translation": [r6(translation.x), r6(translation.y), r6(translation.z)],
         "scale": [r6(scale), r6(scale), r6(scale)],
     });
+    if opts.facing.is_some_and(|f| f != Facing::NegZ) {
+        root["rotation"] = json!([r6(turn.x), r6(turn.y), r6(turn.z), r6(turn.w)]);
+    }
     match json.get_mut("nodes").and_then(Value::as_array_mut) {
         Some(n) => n.push(root),
         None => json["nodes"] = json!([root]),
@@ -257,9 +337,67 @@ pub fn process(glb: &[u8], options: Option<&ModelOptions>) -> Result<(Vec<u8>, M
     gltf::Gltf::from_slice(&out)
         .map_err(|e| post_err(format!("normalization produced invalid glTF: {e}")))?;
 
-    Ok((
-        out,
-        ModelReport {
+    // Ground contact: vertices within 2 % of the height above the ground, after the root's
+    // transform (turn, scale, move). Without readable vertices, the whole footprint.
+    let height = new_hi.y - new_lo.y;
+    let place = |p: DVec3| (turn * p) * scale + translation;
+    let mut c_lo = [f64::INFINITY; 2];
+    let mut c_hi = [f64::NEG_INFINITY; 2];
+    for p in points.iter().map(|&p| place(p)) {
+        if p.y <= new_lo.y + height * 0.02 {
+            c_lo = [c_lo[0].min(p.x), c_lo[1].min(p.z)];
+            c_hi = [c_hi[0].max(p.x), c_hi[1].max(p.z)];
+        }
+    }
+    if !(c_lo[0].is_finite() && c_hi[0].is_finite()) {
+        c_lo = [new_lo.x, new_lo.z];
+        c_hi = [new_hi.x, new_hi.z];
+    }
+    let new_size = new_hi - new_lo;
+
+    let mut collider_glb = None;
+    let collider = match opts.collider {
+        None => None,
+        Some(ColliderKind::Box) => Some(json!({
+            "Collider": {
+                "shape": {"Cuboid": {"half_extents": {
+                    "x": r6(new_size.x * 0.5), "y": r6(new_size.y * 0.5), "z": r6(new_size.z * 0.5)
+                }}},
+                "friction": 0.5, "restitution": 0.0, "density": 1.0, "sensor": false
+            },
+            "ColliderOffset": {
+                "translation": {
+                    "x": r6((new_lo.x + new_hi.x) * 0.5), "y": r6((new_lo.y + new_hi.y) * 0.5),
+                    "z": r6((new_lo.z + new_hi.z) * 0.5)
+                },
+                "rotation": {"x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0}
+            }
+        })),
+        Some(kind) => {
+            // A reduced copy keeps hull and piece building cheap; a model already under the
+            // budget is used as it is.
+            let reduced = crate::slim::slim(&out, Some(COLLIDER_TRIANGLES), None);
+            let file = match reduced.glb {
+                Some(g) => {
+                    collider_glb = Some(g);
+                    collider_file_name(name)
+                }
+                None => format!("{name}.glb"),
+            };
+            let shape = match kind {
+                ColliderKind::Parts => json!({"ConvexParts": {"model": file, "max_parts": COLLIDER_PARTS}}),
+                _ => json!({"ConvexHull": {"model": file}}),
+            };
+            Some(json!({
+                "Collider": {"shape": shape, "friction": 0.5, "restitution": 0.0, "density": 1.0, "sensor": false}
+            }))
+        }
+    };
+
+    Ok(Processed {
+        glb: out,
+        collider_glb,
+        report: ModelReport {
             source_bounds: [arr(lo), arr(hi)],
             bounds: [arr(new_lo), arr(new_hi)],
             scale: r6(scale),
@@ -270,6 +408,10 @@ pub fn process(glb: &[u8], options: Option<&ModelOptions>) -> Result<(Vec<u8>, M
             skins: doc.skins().count(),
             animations: doc.animations().count(),
             notes,
+            size: arr(new_size),
+            ground_contact: [[r6(c_lo[0]), r6(c_lo[1])], [r6(c_hi[0]), r6(c_hi[1])]],
+            facing: opts.facing.map(|_| Facing::NegZ),
+            collider,
         },
-    ))
+    })
 }

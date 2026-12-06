@@ -93,8 +93,11 @@ them. Done when: each has a reference image and a pinned path; no jitter at 144 
 second with 60 ticks (FRM-1's test).
 
 ### KIT-7 Platformer movement
-- Status (KIT-7): open
+- Status (KIT-7): done 2026-12-06, PR 239, level usable
+- Proof (KIT-7): `kits/platformer/tests/`: one pinned replay per rule (run, jump held and tapped, coyote and late, buffer and late, wall slide with image, wall jump, dash), hashes pinned; stability mode `kit-platformer`; 100 characters 5.6 ms p50 (`kit.json`). Template: 18 levels (3 sizes, 3 difficulties, 2 seeds) give the same autopilot result and path, compared every 30 ticks. Cloud Linux, 4 cores.
+- Unchecked (KIT-7): played by hand with keys or a pad; Windows hashes (CI); riding moving platforms; slopes over 45 degrees read as walls.
 - Tier: Opus. Size: S. Wave: 2. Needs: AI-5, PHY-1, PHY-2.
+- Decisions: 0675.
 Run with acceleration, variable jump height, a short grace after leaving a ledge, a jump
 pressed slightly early still counts, wall slide and wall jump, dash. Done when: each rule
 has a pinned replay, and the platformer template uses the kit with unchanged level proofs.

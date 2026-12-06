@@ -5,8 +5,12 @@
 //! - Language: a short reply naming the model and a digest of the prompt, then the prompt's
 //!   first line.
 //! - Image: a two-color checkerboard PNG at the requested size; colors and cell size come
-//!   from the digest.
-//! - 3D: a GLB box; proportions and color come from the digest.
+//!   from the digest. A model whose name starts with `mock-sprite` draws a checkered subject
+//!   on a plain background with uneven padding instead, the shape image providers give for a
+//!   sprite (decision 0554).
+//! - 3D: a GLB box; proportions and color come from the digest. A model whose name starts
+//!   with `mock-figure` makes a body that floats above its origin, off center, with a nose on
+//!   its +X side, the shape 3D providers give before measuring and placing (decision 0554).
 
 use crate::{Ctx, Generated, Kind, Output, Provider, ProviderInfo, Request, Usage, glb, sha256, sha256_hex};
 use marionette_core::Errors;
@@ -25,12 +29,63 @@ static INFO: ProviderInfo = ProviderInfo {
         (Kind::Model3d, "mock-model"),
     ],
     verified: true,
+    rigging: false,
     notes: "Default for every kind. Free, needs no key or network; any model name is accepted and changes the output.",
 };
 
 /// The digest that drives every mock output.
 fn digest(model: &str, kind: Kind, text: &str) -> [u8; 32] {
     sha256(format!("{model}\n{}\n{text}", kind.as_str()).as_bytes())
+}
+
+/// A plain light background with a dark checkered rectangle on it (colours from the digest),
+/// padded 6 to 25 percent on each side by different amounts. Integer arithmetic only.
+fn sprite_png(d: &[u8; 32], w: u32, h: u32) -> Vec<u8> {
+    // A light background and a dark subject: every subject pixel differs from the key colour
+    // by at least 112 in each channel, so a cut-out keeps it fully opaque.
+    let bg = [192 + d[0] / 4, 192 + d[1] / 4, 192 + d[2] / 4, 255];
+    let a = [d[0] / 4, d[1] / 4, d[2] / 4, 255];
+    let b = [80 - d[0] / 4, 80 - d[1] / 4, 80 - d[2] / 4, 255];
+    let pad = |v: u8, n: u32| n * (6 + u32::from(v) % 20) / 100;
+    let (x0, x1) = (pad(d[7], w), w - pad(d[8], w));
+    let (y0, y1) = (pad(d[9], h), h - pad(d[10], h));
+    let cell = 4 + u32::from(d[6]) % 13;
+    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let c = if !(x0..x1).contains(&x) || !(y0..y1).contains(&y) {
+                bg
+            } else if ((x / cell) + (y / cell)).is_multiple_of(2) {
+                a
+            } else {
+                b
+            };
+            rgba.extend_from_slice(&c);
+        }
+    }
+    marionette_assets::encode_png(w, h, &rgba)
+}
+
+/// A body lifted 0.2 to 0.5 m above the origin and moved off center, and a nose on its +X
+/// side, all sizes from the digest.
+fn figure(d: &[u8; 32]) -> [glb::BoxPart; 2] {
+    let f = |i: usize, lo: f32, span: f32| lo + f32::from(d[i]) * (span / 255.0);
+    let half = [f(0, 0.25, 0.25), f(1, 0.4, 0.4), f(2, 0.2, 0.2)];
+    let lift = f(6, 0.2, 0.3);
+    let center = [f(7, -0.5, 1.0), lift + half[1], f(8, -0.5, 1.0)];
+    let nose_half = [half[0] * 0.3, half[1] * 0.15, half[2] * 0.3];
+    let nose = [
+        center[0] + half[0] + nose_half[0],
+        center[1] + half[1] * 0.5,
+        center[2],
+    ];
+    [
+        glb::BoxPart { center, half },
+        glb::BoxPart {
+            center: nose,
+            half: nose_half,
+        },
+    ]
 }
 
 impl Provider for Mock {
@@ -60,6 +115,14 @@ impl Provider for Mock {
                     output: Output::Text(reply),
                     cost_usd: 0.0,
                     usage: Some(usage),
+                }
+            }
+            Request::Image(i) if model.starts_with("mock-sprite") => {
+                let d = digest(model, Kind::Image, &i.prompt);
+                Generated {
+                    output: Output::Image(sprite_png(&d, i.width, i.height)),
+                    cost_usd: 0.0,
+                    usage: None,
                 }
             }
             Request::Image(i) => {
@@ -97,6 +160,15 @@ impl Provider for Mock {
                     text.push_str(&sha256_hex(png));
                 }
                 let d = digest(model, Kind::Model3d, &text);
+                if model.starts_with("mock-figure") {
+                    let color = [d[3] as f32 / 255.0, d[4] as f32 / 255.0, d[5] as f32 / 255.0, 1.0];
+                    let name = format!("mock-{}", &sha256_hex(text.as_bytes())[..8]);
+                    return Ok(Generated {
+                        output: Output::Model(glb::boxes_glb(&figure(&d), color, &name)),
+                        cost_usd: 0.0,
+                        usage: None,
+                    });
+                }
                 // Half extents 0.25 to 1.0 m in 1/256 steps; color channels from bytes.
                 let half = [0, 1, 2].map(|i| 0.25 + (d[i] as f32) * (0.75 / 255.0));
                 let color = [d[3] as f32 / 255.0, d[4] as f32 / 255.0, d[5] as f32 / 255.0, 1.0];

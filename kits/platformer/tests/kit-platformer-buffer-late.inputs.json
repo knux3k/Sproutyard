@@ -1,0 +1,1 @@
+{"format": "marionette.input-events", "version": 1, "events": [{"tick": 10, "input": "key:Space", "value": 1}, {"tick": 40, "input": "key:Space", "value": 0}, {"tick": 49, "input": "key:Space", "value": 1}, {"tick": 70, "input": "key:Space", "value": 0}]}

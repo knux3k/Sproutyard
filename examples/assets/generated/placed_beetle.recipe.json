@@ -1,0 +1,18 @@
+{
+  "format": "marionette.recipe/1",
+  "name": "placed_beetle",
+  "output": "texture",
+  "prompt": "a beetle seen from the side, plain background",
+  "size": [
+    128,
+    128
+  ],
+  "texture": {
+    "remove_background": true
+  },
+  "provider": {
+    "provider": "mock",
+    "model": "mock-sprite"
+  },
+  "notes": "AST-9 example: a sprite on a padded canvas; generate_run place crops it (decision 0554)."
+}

@@ -28,6 +28,7 @@ static INFO: ProviderInfo = ProviderInfo {
     network: true,
     default_models: &[(Kind::Language, DEFAULT_MODEL)],
     verified: false,
+    rigging: false,
     notes: "Text and code. Priced per token from the reported usage.",
 };
 

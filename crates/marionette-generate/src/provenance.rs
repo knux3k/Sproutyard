@@ -78,6 +78,19 @@ pub struct Provenance {
     /// Always `blocked`.
     pub pool: String,
     pub pool_reason: String,
+    /// Other files the run wrote beside the asset (a texture set's maps, a model's reduced
+    /// collider copy), each checked like the asset when deciding whether it is up to date.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_files: Vec<ExtraFile>,
+}
+
+/// A file written beside a generated asset.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ExtraFile {
+    /// Relative to the recipe folder.
+    pub file: String,
+    pub sha256: String,
 }
 
 impl Provenance {

@@ -491,7 +491,7 @@ mod tests {
         let img = image::load_from_memory(&blob[view.offset()..view.offset() + view.length()]).unwrap();
         assert_eq!((img.width(), img.height()), (64, 64));
         // The full pipeline accepts it, and the same input gives the same bytes.
-        crate::model::process(&slim_glb, None).unwrap();
+        crate::model::process(&slim_glb, None, "slim").unwrap();
         assert_eq!(slim(&glb, Some(1000), Some(64)).glb.unwrap(), slim_glb);
     }
 

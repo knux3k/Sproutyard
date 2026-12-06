@@ -34,6 +34,7 @@ static INFO: ProviderInfo = ProviderInfo {
     network: true,
     default_models: &[(Kind::Model3d, DEFAULT_MODEL)],
     verified: false,
+    rigging: false,
     notes: "3D models as GLB from text or an image URL. Asynchronous job: submit, poll, download. Model `default` lets the service choose its version.",
 };
 

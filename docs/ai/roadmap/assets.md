@@ -210,7 +210,9 @@ frame or a hundred (supplied-clock test); memory after ten changes is flat.
 
 ## AST-9 Generation that needs no hand measuring
 
-- Status (AST-9): open
+- Status (AST-9): done 2026-12-06, PR 240, level usable, rig step pending
+- Proof (AST-9): `cargo test -p marionette-generate` (sprite box, grounded and turned model, environment seam, texture-set maps, style line, rig refusal); `-p marionette-cli --test placed_assets` (ops file rebuilds scene byte for byte, every asset on the ground, reference placed-assets.png on lavapipe); stability `placed-assets` fast and long. Linux cloud container.
+- Unchecked (AST-9): live Qwen and Tripo runs (need the owner's keys); a hardware GPU render of the reference; facing must be given per recipe (not measured).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none; rigging depends on what the chosen provider offers.
 - Decisions: 0554, 0555.
@@ -222,7 +224,8 @@ hand-measured `ModelPlacement` (gap G6).
 **Build.** `generate_run` reports each sprite's opaque bounds and each model's size, ground
 contact and facing, and can write the matching `SpriteRegion` or `ModelPlacement`. New
 recipe kinds: an environment image for `Environment`; a texture set (base colour, normal,
-roughness) that tiles; reduced-detail meshes and a collider for a model. A recipe step for
+roughness) that tiles; a collider for a model (reduced-detail meshes are already made when a model loads,
+`LevelOfDetail`, so the recipe makes none). A recipe step for
 a rigged model when the provider supports it, feeding ANI-5. A per-project style line that
 every recipe inherits.
 

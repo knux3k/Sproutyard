@@ -20,6 +20,7 @@
 pub mod approval;
 pub mod cache;
 pub mod model;
+pub mod place;
 pub mod provenance;
 pub mod recipe;
 pub mod slim;
@@ -56,6 +57,53 @@ pub mod codes {
     pub const POSTPROCESS: &str = "generate.postprocess";
     /// The model step waits for its reference image, which this run did not produce.
     pub const WAITS_FOR_IMAGE: &str = "generate.waits_for_image";
+    /// A recipe asks for a rigged model and its 3D provider cannot rig.
+    pub const RIG_UNSUPPORTED: &str = "generate.rig_unsupported";
+    /// A built asset cannot be placed as asked (`generate_run`'s `place`).
+    pub const PLACE: &str = "generate.place";
+}
+
+/// The project's style line (`style.txt` in the recipe folder), if there is one: its first
+/// non-empty line, trimmed. Longer than [`recipe::MAX_STYLE_BYTES`] is refused.
+pub fn style_line(dir: &Path, shown_dir: &str) -> Result<Option<String>, Errors> {
+    let shown = format!("{shown_dir}/{}", recipe::STYLE_FILE);
+    let text = match std::fs::read_to_string(dir.join(recipe::STYLE_FILE)) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => {
+            return Err(Diagnostic::error(
+                marionette_core::error::codes::IO_READ,
+                format!("cannot read {shown}: {e}"),
+            )
+            .into());
+        }
+    };
+    let Some(line) = text.lines().map(str::trim).find(|l| !l.is_empty()) else {
+        return Ok(None);
+    };
+    if line.len() > recipe::MAX_STYLE_BYTES {
+        return Err(Diagnostic::error(
+            codes::BAD_RECIPE,
+            format!(
+                "the style line in {shown} is {} bytes; the most is {}",
+                line.len(),
+                recipe::MAX_STYLE_BYTES
+            ),
+        )
+        .file(shown)
+        .fix("keep the style to one short line: medium, palette, lighting")
+        .into());
+    }
+    Ok(Some(line.to_string()))
+}
+
+/// The prompt sent for a recipe: its own, then the style line unless it opts out.
+pub fn effective_prompt(r: &Recipe, style: Option<&str>) -> Option<String> {
+    let prompt = r.prompt.as_deref().map(str::trim).filter(|p| !p.is_empty())?;
+    Some(match style {
+        Some(s) if r.style => format!("{prompt}. {s}"),
+        _ => prompt.to_string(),
+    })
 }
 
 /// Lowercase hex SHA-256.
@@ -266,15 +314,29 @@ fn prepare(
     dir: &Path,
     l: &Loaded,
     image: Option<(&str, &[u8])>,
+    style: Option<&str>,
 ) -> Result<Prepared, Errors> {
     let r = &l.recipe;
     let config = config_for(base, dir, l);
     let kind = r.output.provider_kind();
     let (provider, model) = providers::resolve(&config, kind)?;
-    let prompt = r.prompt.as_deref().map(str::trim).filter(|p| !p.is_empty());
+    if r.model.as_ref().is_some_and(|m| m.rig) && !provider.info().rigging {
+        return Err(Diagnostic::error(
+            codes::RIG_UNSUPPORTED,
+            format!(
+                "`{}` asks for a rigged model, and provider `{}` cannot rig",
+                r.name,
+                provider.info().name
+            ),
+        )
+        .fix("remove `model.rig`, or pin a 3D provider whose `rigging` is true in `provider_list`")
+        .into());
+    }
+    let full_prompt = effective_prompt(r, style);
+    let prompt = full_prompt.as_deref();
     let image_sha = image.map(|(_, b)| sha256_hex(b));
     let (request, size) = match r.output {
-        OutputKind::Image | OutputKind::Texture => {
+        OutputKind::Image | OutputKind::Texture | OutputKind::Environment | OutputKind::TextureSet => {
             let [width, height] = r.size();
             (
                 Request::Image(ImageRequest {
@@ -368,21 +430,93 @@ fn up_to_date(dir: &Path, l: &Loaded, key: &str) -> bool {
     let Ok(bytes) = std::fs::read(dir.join(r.output_file_name())) else {
         return false;
     };
-    p.sha256 == sha256_hex(&bytes) && p.recipe_sha256 == l.sha256 && p.source.cache_key == key
+    let extras_match = p
+        .extra_files
+        .iter()
+        .all(|x| std::fs::read(dir.join(&x.file)).is_ok_and(|b| sha256_hex(&b) == x.sha256));
+    p.sha256 == sha256_hex(&bytes) && p.recipe_sha256 == l.sha256 && p.source.cache_key == key && extras_match
 }
 
-/// Post-processes provider bytes for a recipe. Returns the asset bytes and the report.
-fn postprocess(r: &Recipe, raw: &[u8]) -> Result<(Vec<u8>, serde_json::Value), Errors> {
+/// A post-processed asset: its bytes, the report, and extra files (name, bytes) written
+/// beside it (a texture set's maps, a model's reduced collider copy).
+struct Post {
+    asset: Vec<u8>,
+    report: serde_json::Value,
+    extras: Vec<(String, Vec<u8>)>,
+}
+
+/// Post-processes provider bytes for a recipe.
+fn postprocess(r: &Recipe, raw: &[u8]) -> Result<Post, Errors> {
     Ok(match r.output {
-        OutputKind::Image | OutputKind::Texture => {
-            let (b, rep) = texture::process(raw, r.output, r.texture.as_ref())?;
-            (b, serde_json::to_value(rep).unwrap_or_default())
-        }
         OutputKind::Model => {
-            let (b, rep) = model::process(raw, r.model.as_ref())?;
-            (b, serde_json::to_value(rep).unwrap_or_default())
+            let p = model::process(raw, r.model.as_ref(), &r.name)?;
+            Post {
+                asset: p.glb,
+                report: serde_json::to_value(p.report).unwrap_or_default(),
+                extras: p
+                    .collider_glb
+                    .map(|g| (model::collider_file_name(&r.name), g))
+                    .into_iter()
+                    .collect(),
+            }
+        }
+        _ => {
+            let p = texture::process(raw, r.output, r.texture.as_ref())?;
+            Post {
+                asset: p.png,
+                report: serde_json::to_value(p.report).unwrap_or_default(),
+                extras: r.extra_file_names().into_iter().zip(p.extras).collect(),
+            }
         }
     })
+}
+
+/// What a scene needs from a built asset to use it without hand-measured numbers (decision
+/// 0554), taken from its post-processing report.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, JsonSchema)]
+pub struct Measured {
+    /// Image size in pixels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_size: Option<[u32; 2]>,
+    /// The visible box `[x, y, width, height]` of an image with see-through pixels: its
+    /// `SpriteRegion`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opaque_bounds: Option<[u32; 4]>,
+    /// Model size after normalization, meters (its origin is the middle of its footprint).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<[f64; 3]>,
+    /// Model: the box `[[min_x, min_z], [max_x, max_z]]` where it touches the ground.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ground_contact: Option<[[f64; 2]; 2]>,
+    /// Model: `-z` when its front was turned to the engine's forward.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub facing: Option<recipe::Facing>,
+    /// Model: the collider the recipe asked for, as component values.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub collider: Option<serde_json::Value>,
+}
+
+impl Measured {
+    pub fn from_report(output: OutputKind, report: &serde_json::Value) -> Measured {
+        fn get<T: serde::de::DeserializeOwned>(report: &serde_json::Value, k: &str) -> Option<T> {
+            report.get(k).and_then(|v| T::deserialize(v).ok())
+        }
+        if output == OutputKind::Model {
+            Measured {
+                size: get(report, "size"),
+                ground_contact: get(report, "ground_contact"),
+                facing: get(report, "facing"),
+                collider: report.get("collider").cloned(),
+                ..Measured::default()
+            }
+        } else {
+            Measured {
+                image_size: get(report, "size"),
+                opaque_bounds: get(report, "opaque_bounds"),
+                ..Measured::default()
+            }
+        }
+    }
 }
 
 /// Checks that would refuse a paid call, in the order the run applies them: approval of the
@@ -458,6 +592,7 @@ pub fn plan(target: &Target, env: &Env) -> Result<Plan, Errors> {
     let dir = target.dir_path();
     let all = recipe::load_dir(&dir, target.dir)?;
     let selected = select(all, target.names, target.dir)?;
+    let style = style_line(&dir, target.dir)?;
     let (base, _) = ProvidersConfig::load(target.root)?;
     let base = providers::endpoints::apply_models(base, env.var);
     let entries = spend::entries(&target.ledger()).unwrap_or_default();
@@ -518,6 +653,7 @@ pub fn plan(target: &Target, env: &Env) -> Result<Plan, Errors> {
             &dir,
             l,
             image.as_ref().map(|(f, b)| (f.as_str(), b.as_slice())),
+            style.as_deref(),
         )?;
         let mut step = info_step(r, &p);
         let cached = cache::get(target.root, &p.key, r.output.provider_kind())?;
@@ -556,7 +692,7 @@ pub fn plan(target: &Target, env: &Env) -> Result<Plan, Errors> {
         if r.output != OutputKind::Model {
             let processed = match (&cached, step.status) {
                 (_, StepStatus::UpToDate) => std::fs::read(dir.join(r.output_file_name())).ok(),
-                (Some((raw, _)), _) => postprocess(r, raw).ok().map(|(b, _)| b),
+                (Some((raw, _)), _) => postprocess(r, raw).ok().map(|p| p.asset),
                 _ => None,
             };
             images.insert(r.name.clone(), processed);
@@ -592,6 +728,12 @@ pub struct Built {
     pub cost_usd: f64,
     /// Post-processing notes worth a person's attention.
     pub notes: Vec<String>,
+    /// Other files written beside the asset, relative to the recipe folder (a texture set's
+    /// maps, a model's reduced collider copy).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub extra_files: Vec<String>,
+    /// What a scene needs to use the asset without hand-measured numbers.
+    pub measured: Measured,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
@@ -611,6 +753,20 @@ pub struct RunReport {
     pub cost_usd: f64,
     /// Ledger total after the run.
     pub spent_usd: f64,
+    /// Entities and resources `generate_run`'s `place` wrote, one entry per request.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub placed: Vec<Placed>,
+}
+
+/// What one `place` request wrote.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct Placed {
+    pub recipe: String,
+    pub scene: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entity: Option<u64>,
+    /// Components set on the entity (or the resource set on the scene).
+    pub set: Vec<String>,
 }
 
 /// Builds the selected recipes. Images first, then models. Cached calls are reused; with
@@ -622,6 +778,7 @@ pub fn run(target: &Target, env: &Env, offline: bool) -> Result<RunReport, Error
     let dir = target.dir_path();
     let all = recipe::load_dir(&dir, target.dir)?;
     let selected = select(all, target.names, target.dir)?;
+    let style = style_line(&dir, target.dir)?;
     let (base, _) = ProvidersConfig::load(target.root)?;
     let base = providers::endpoints::apply_models(base, env.var);
     let ledger = target.ledger();
@@ -664,6 +821,7 @@ pub fn run(target: &Target, env: &Env, offline: bool) -> Result<RunReport, Error
         calls: 0,
         cost_usd: 0.0,
         spent_usd: 0.0,
+        placed: Vec::new(),
     };
     let mut images: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     for l in &selected {
@@ -676,6 +834,7 @@ pub fn run(target: &Target, env: &Env, offline: bool) -> Result<RunReport, Error
             l,
             &images,
             offline,
+            style.as_deref(),
             &mut report,
         ) {
             Ok(Some(bytes)) => {
@@ -718,6 +877,7 @@ fn leak(code: &str) -> &'static str {
         codes::CACHE,
         codes::POSTPROCESS,
         codes::WAITS_FOR_IMAGE,
+        codes::RIG_UNSUPPORTED,
         providers::codes::UNKNOWN_PROVIDER,
         providers::codes::KIND_UNSUPPORTED,
         providers::codes::KEY_MISSING,
@@ -751,6 +911,7 @@ fn build_one(
     l: &Loaded,
     images: &BTreeMap<String, Vec<u8>>,
     offline: bool,
+    style: Option<&str>,
     report: &mut RunReport,
 ) -> Result<Option<Vec<u8>>, Problem> {
     let r = &l.recipe;
@@ -767,7 +928,7 @@ fn build_one(
         },
         None => None,
     };
-    let p = prepare(base, dir, l, image.as_ref().map(|(f, b)| (f.as_str(), *b)))
+    let p = prepare(base, dir, l, image.as_ref().map(|(f, b)| (f.as_str(), *b)), style)
         .map_err(|e| Problem::from(&e))?;
     let kind = r.output.provider_kind();
     let file = r.output_file_name();
@@ -776,6 +937,14 @@ fn build_one(
     if up_to_date(dir, l, &p.key) {
         let bytes = std::fs::read(dir.join(&file))
             .map_err(|e| problem("io.read", e.to_string(), "check the file"))?;
+        let rec = provenance::read(dir, &r.name);
+        let measured = rec
+            .as_ref()
+            .map(|p| Measured::from_report(r.output, &p.postprocess))
+            .unwrap_or_default();
+        let extra_files = rec
+            .map(|p| p.extra_files.into_iter().map(|x| x.file).collect())
+            .unwrap_or_default();
         report.built.push(Built {
             name: r.name.clone(),
             output: r.output,
@@ -787,6 +956,8 @@ fn build_one(
             how: "up_to_date".into(),
             cost_usd: 0.0,
             notes: Vec::new(),
+            extra_files,
+            measured,
         });
         return Ok((r.output != OutputKind::Model).then_some(bytes));
     }
@@ -836,7 +1007,12 @@ fn build_one(
             }
         };
 
-    let (asset, post) = postprocess(r, &raw).map_err(|e| Problem::from(&e))?;
+    let Post {
+        asset,
+        report: post,
+        extras,
+    } = postprocess(r, &raw).map_err(|e| Problem::from(&e))?;
+    let measured = Measured::from_report(r.output, &post);
     let notes: Vec<String> = post
         .get("notes")
         .and_then(|n| serde_json::from_value(n.clone()).ok())
@@ -865,13 +1041,8 @@ fn build_one(
             model: meta.model.clone(),
             provider_verified: meta.provider_verified,
             kind,
-            prompt: r
-                .prompt
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(String::from),
-            size: (r.output != OutputKind::Model).then(|| r.size()),
+            prompt: effective_prompt(r, style),
+            size: r.output.is_image().then(|| r.size()),
             from,
             cache_key: p.key,
             raw_sha256: meta.sha256.clone(),
@@ -884,8 +1055,18 @@ fn build_one(
         },
         pool: provenance::POOL_BLOCKED.into(),
         pool_reason: provenance::POOL_REASON.into(),
+        extra_files: extras
+            .iter()
+            .map(|(f, b)| provenance::ExtraFile {
+                file: f.clone(),
+                sha256: sha256_hex(b),
+            })
+            .collect(),
     };
     let shown = |f: &str| format!("{}/{f}", target.dir);
+    for (f, b) in &extras {
+        write_file(&dir.join(f), &shown(f), b).map_err(|e| Problem::from(&e))?;
+    }
     write_file(&dir.join(&file), &shown(&file), &asset).map_err(|e| Problem::from(&e))?;
     write_file(
         &dir.join(&provenance_file),
@@ -914,6 +1095,8 @@ fn build_one(
         how: how.into(),
         cost_usd: cost_now,
         notes,
+        extra_files: extras.into_iter().map(|(f, _)| f).collect(),
+        measured,
     });
     Ok((r.output != OutputKind::Model).then_some(asset))
 }

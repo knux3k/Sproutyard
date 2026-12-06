@@ -30,6 +30,7 @@ pub static DEF: TemplateDef = TemplateDef {
     goal: "the autopilot rolls the ball to the goal before the time limit without losing every life",
     controls: "Arrows or A/D push the ball, in the air too. R restarts after a win or loss. F1 toggles the autopilot.",
     // No enemies: a mark the course never holds.
+    readme: "",
     enemy_mark: 'e',
     sfx: &[("pickup", "coin"), ("bounce", "jump"), ("fall", "hurt"), ("won", "win"), ("lost", "lose")],
     counts: None,

@@ -1,0 +1,105 @@
+{
+  "format": "marionette.generated_asset/1",
+  "name": "placed_robot",
+  "output": "model",
+  "file": "placed_robot.glb",
+  "sha256": "e531ce72d9d9079ef8caa18d93ec9cc318ee0f96a8451f85b57c21fd08fc6d20",
+  "recipe": "placed_robot.recipe.json",
+  "recipe_sha256": "276cfdc23c571010ed5e51a6ca9273ebffb62fd18aca13a24832893a0bafb62d",
+  "source": {
+    "provider": "mock",
+    "model": "mock-figure",
+    "provider_verified": true,
+    "kind": "model3d",
+    "prompt": "a small boxy robot with a nose",
+    "cache_key": "1c03bdb2dd7785fa97b7610f58deeb22c39a3cba4d88da15df47b733543dc639",
+    "raw_sha256": "284747c661bdc7445b321574fd50d87e5229ead39a81ea27248c9c97fc203463",
+    "cost_usd": 0.0
+  },
+  "postprocess": {
+    "animations": 0,
+    "bounds": [
+      [
+        -0.31451,
+        0.0,
+        -0.618137
+      ],
+      [
+        0.31451,
+        1.057255,
+        0.618137
+      ]
+    ],
+    "collider": {
+      "Collider": {
+        "density": 1.0,
+        "friction": 0.5,
+        "restitution": 0.0,
+        "sensor": false,
+        "shape": {
+          "Cuboid": {
+            "half_extents": {
+              "x": 0.31451,
+              "y": 0.528627,
+              "z": 0.618137
+            }
+          }
+        }
+      },
+      "ColliderOffset": {
+        "rotation": {
+          "w": 1.0,
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "translation": {
+          "x": 0.0,
+          "y": 0.528627,
+          "z": 0.0
+        }
+      }
+    },
+    "facing": "-z",
+    "ground_contact": [
+      [
+        -0.31451,
+        -0.332843
+      ],
+      [
+        0.31451,
+        0.618137
+      ]
+    ],
+    "materials": 1,
+    "meshes": 1,
+    "notes": [],
+    "scale": 1.0,
+    "size": [
+      0.62902,
+      1.057255,
+      1.236275
+    ],
+    "skins": 0,
+    "source_bounds": [
+      [
+        -0.418431,
+        0.477647,
+        -0.95098
+      ],
+      [
+        0.210588,
+        1.534902,
+        0.285294
+      ]
+    ],
+    "textures": 0,
+    "triangles": 24
+  },
+  "license": {
+    "status": "generated",
+    "terms": "made by the offline mock provider; no third-party terms apply"
+  },
+  "pool": "blocked",
+  "pool_reason": "generated assets are not offered to the CC0 pool: the provider's terms decide who owns the output, so it is not CC0 by default (decision 0045)"
+}

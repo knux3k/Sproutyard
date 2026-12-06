@@ -1,7 +1,10 @@
 //! Image post-processing, in integer arithmetic only so the result is the same byte for byte
 //! on every platform: decode (any PNG color type to RGBA8), optional box resampling to a new
 //! size, optional seam blending so the texture tiles, and a canonical re-encode (which also
-//! drops any metadata chunks the provider embedded).
+//! drops any metadata chunks the provider embedded). It also measures what a scene needs to
+//! use the image without hand-measured numbers: the box of a sprite's visible pixels
+//! (decision 0554). Environment images get their left and right edges blended, and a texture
+//! set gets a normal map and a roughness map worked out from its colour (decision 0555).
 
 use crate::codes;
 use crate::recipe::{OutputKind, TextureOptions};
@@ -21,7 +24,29 @@ pub struct ImageReport {
     /// The flat background was made transparent (`remove_background`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub background_removed: bool,
+    /// For an image with see-through pixels: the box of its visible pixels (alpha 16 or more)
+    /// as `[x, y, width, height]` from the top-left, the `SpriteRegion` that crops the padding
+    /// a provider leaves around a sprite. Absent when every pixel is opaque or none is visible.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opaque_bounds: Option<[u32; 4]>,
+    /// Environment image: the left and right edges were blended to meet behind the camera.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wraps: bool,
+    /// Texture set: a normal map and a roughness map were made from the colour.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub maps: bool,
 }
+
+/// A post-processed image and the extra files of a texture set, in the order of
+/// [`crate::recipe::Recipe::extra_file_names`].
+pub struct Processed {
+    pub png: Vec<u8>,
+    pub report: ImageReport,
+    pub extras: Vec<Vec<u8>>,
+}
+
+/// Alpha at or above which a pixel counts as visible for [`ImageReport::opaque_bounds`].
+pub const VISIBLE_ALPHA: u8 = 16;
 
 fn post_err(msg: impl Into<String>) -> Errors {
     Diagnostic::error(codes::POSTPROCESS, msg)
@@ -34,12 +59,12 @@ fn floor_pow2(v: u32) -> u32 {
     (1u32 << (31 - v.max(16).leading_zeros())).max(16)
 }
 
-/// Post-processes a generated PNG for an image or texture recipe.
+/// Post-processes a generated PNG for an image, texture, environment or texture set recipe.
 pub fn process(
     png: &[u8],
     output: OutputKind,
     options: Option<&TextureOptions>,
-) -> Result<(Vec<u8>, ImageReport), Errors> {
+) -> Result<Processed, Errors> {
     let img = marionette_assets::decode_png(png)
         .map_err(|e| post_err(format!("the image cannot be decoded: {e}")))?;
     let source_size = [img.width, img.height];
@@ -48,7 +73,9 @@ pub fn process(
     let mut resized = false;
     let mut tileable = false;
     let mut background_removed = false;
-    if output == OutputKind::Texture {
+    let mut wraps = false;
+    let mut extras = Vec::new();
+    if matches!(output, OutputKind::Texture | OutputKind::TextureSet) {
         let opts = options.cloned().unwrap_or_default();
         let [tw, th] = opts.resize.unwrap_or([floor_pow2(w), floor_pow2(h)]);
         if [tw, th] != [w, h] {
@@ -60,21 +87,146 @@ pub fn process(
             remove_background(&mut rgba, w, h);
             background_removed = true;
         }
-        if opts.tileable {
+        // A texture set always tiles: it covers surfaces.
+        if opts.tileable || output == OutputKind::TextureSet {
             rgba = make_tileable(&rgba, w, h);
             tileable = true;
         }
     }
-    Ok((
-        marionette_assets::encode_png(w, h, &rgba),
-        ImageReport {
+    if output == OutputKind::Environment {
+        wrap_edges(&mut rgba, w, h);
+        wraps = true;
+    }
+    if output == OutputKind::TextureSet {
+        extras.push(marionette_assets::encode_png(w, h, &normal_map(&rgba, w, h)));
+        extras.push(marionette_assets::encode_png(w, h, &roughness_map(&rgba)));
+    }
+    let opaque_bounds = match output {
+        OutputKind::Image | OutputKind::Texture => opaque_bounds(&rgba, w, h),
+        _ => None,
+    };
+    Ok(Processed {
+        png: marionette_assets::encode_png(w, h, &rgba),
+        report: ImageReport {
             source_size,
             size: [w, h],
             resized,
             tileable,
             background_removed,
+            opaque_bounds,
+            wraps,
+            maps: output == OutputKind::TextureSet,
         },
-    ))
+        extras,
+    })
+}
+
+/// The box `[x, y, width, height]` of the pixels with alpha of at least [`VISIBLE_ALPHA`],
+/// when some pixel is see-through and some is visible.
+pub fn opaque_bounds(rgba: &[u8], w: u32, h: u32) -> Option<[u32; 4]> {
+    if rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 255) {
+        return None;
+    }
+    let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0u32, 0u32);
+    for (i, p) in rgba.as_chunks::<4>().0.iter().enumerate() {
+        if p[3] >= VISIBLE_ALPHA {
+            let (x, y) = (i as u32 % w, i as u32 / w);
+            x0 = x0.min(x);
+            y0 = y0.min(y);
+            x1 = x1.max(x);
+            y1 = y1.max(y);
+        }
+    }
+    (x0 <= x1 && y0 <= y1 && y1 < h).then(|| [x0, y0, x1 - x0 + 1, y1 - y0 + 1])
+}
+
+/// Blends a band of `w / 16` columns at each side with the mirrored columns across the seam,
+/// so the first and last columns meet: half and half at the seam, the image itself at the
+/// band's inner edge. Integer weights.
+pub fn wrap_edges(rgba: &mut [u8], w: u32, h: u32) {
+    let (w, h) = (w as usize, h as usize);
+    let band = (w / 16).max(1).min(w / 2);
+    let src = rgba.to_vec();
+    for y in 0..h {
+        for x in 0..band {
+            // Weight of the other side: 128 (of 256) at the seam, falling to 0 at the band edge.
+            let t = (128 * (band - x) / band) as u32;
+            for (a, b) in [(x, w - 1 - x), (w - 1 - x, x)] {
+                let (ia, ib) = ((y * w + a) * 4, (y * w + b) * 4);
+                for c in 0..4 {
+                    let v = u32::from(src[ia + c]) * (256 - t) + u32::from(src[ib + c]) * t;
+                    rgba[ia + c] = ((v + 128) / 256) as u8;
+                }
+            }
+        }
+    }
+}
+
+/// Integer luminance (Rec. 709 weights over 256).
+fn luma(p: &[u8; 4]) -> i64 {
+    (54 * i64::from(p[0]) + 183 * i64::from(p[1]) + 19 * i64::from(p[2])) >> 8
+}
+
+/// Integer square root (floor).
+fn isqrt(v: u64) -> u64 {
+    if v < 2 {
+        return v;
+    }
+    let mut x = (v as f64).sqrt() as u64;
+    // Correct the float guess so the result is exact on every machine.
+    while x * x > v {
+        x -= 1;
+    }
+    while (x + 1) * (x + 1) <= v {
+        x += 1;
+    }
+    x
+}
+
+/// Tangent-space normal map (glTF: green points up the image) from the colour's brightness
+/// taken as height, with Sobel slopes that wrap around the edges so the map tiles like the
+/// colour. Integer arithmetic.
+pub fn normal_map(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
+    let (w, h) = (w as usize, h as usize);
+    let height: Vec<i64> = rgba.as_chunks::<4>().0.iter().map(luma).collect();
+    let at = |x: usize, y: usize, dx: isize, dy: isize| {
+        let xx = (x as isize + dx).rem_euclid(w as isize) as usize;
+        let yy = (y as isize + dy).rem_euclid(h as isize) as usize;
+        height[yy * w + xx]
+    };
+    let mut out = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        for x in 0..w {
+            let gx = at(x, y, 1, -1) + 2 * at(x, y, 1, 0) + at(x, y, 1, 1)
+                - at(x, y, -1, -1)
+                - 2 * at(x, y, -1, 0)
+                - at(x, y, -1, 1);
+            let gy = at(x, y, -1, 1) + 2 * at(x, y, 0, 1) + at(x, y, 1, 1)
+                - at(x, y, -1, -1)
+                - 2 * at(x, y, 0, -1)
+                - at(x, y, 1, -1);
+            // Surface z = h(u, v) with v up the image: n ~ (-dh/dx, +dh/dy_image, k). k = 510
+            // keeps the steepest slope near 63 degrees.
+            let n = [-gx, gy, 510i64];
+            let len = isqrt((n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) as u64).max(1) as i64;
+            for c in n {
+                out.push((128 + 127 * c / len).clamp(0, 255) as u8);
+            }
+            out.push(255);
+        }
+    }
+    out
+}
+
+/// glTF metallic-roughness map: roughness in green from the colour's brightness (darker is
+/// rougher, 0.55 to 0.94), no metal in blue, red unused (255).
+pub fn roughness_map(rgba: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(rgba.len());
+    for p in rgba.as_chunks::<4>().0 {
+        let rough = 140 + (255 - luma(p)) * 100 / 255;
+        out.extend_from_slice(&[255, rough as u8, 0, 255]);
+    }
+    out
 }
 
 /// Box resampling along one axis with exact integer weights. Source pixel `i` covers
