@@ -8,6 +8,7 @@
 //! 4. Bad briefs are refused with every problem listed.
 //! 5. The interview (decision 0151): a bare prompt is refused until the person was asked;
 //!    answers change the brief and are kept in interview.json.
+//! 9. The physics toy (decision 0672): its example game draws its reference image.
 
 use marionette_agent::Agent;
 use serde_json::{Value, json};
@@ -43,7 +44,7 @@ fn files(dir: &Path, base: &Path, out: &mut Vec<(String, Vec<u8>)>) {
     }
 }
 
-const PROMPTS: [(&str, &str, &str); 3] = [
+const PROMPTS: [(&str, &str, &str); 4] = [
     (
         "maze2d",
         "a cozy game where you play as a moth who collects paper lanterns and avoids bats",
@@ -57,6 +58,11 @@ const PROMPTS: [(&str, &str, &str); 3] = [
     (
         "platformer",
         "a space platformer, jump over alien slime and collect star crystals",
+        "2d",
+    ),
+    (
+        "physics",
+        "a marble rolling down ramps and seesaws, bouncing off springs to collect gems",
         "2d",
     ),
 ];
@@ -434,7 +440,11 @@ fn templates_make_the_same_games_as_before() {
         h = fnv(h, out["autoplay"].to_string().as_bytes());
     }
     let _ = std::fs::remove_dir_all(&root);
-    assert_eq!(format!("{h:016x}"), "c8a3308555fd5b32", "starter output moved");
+    // Decision 0672 moved it from `fe7dcf35b18df95c`: the interview lists a third genre. With
+    // the physics template unregistered the old digest comes back, so no made game changed.
+    // Decision 0674 moved it again: the platformer's script calls the platformer kit (its
+    // autopilot paths are the same, compared every 30 ticks on 18 levels).
+    assert_eq!(format!("{h:016x}"), "6d8c5e958b8d0eba", "starter output moved");
 }
 
 /// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game
@@ -452,6 +462,11 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
             "platformer",
             PROMPTS[2].1,
             json!({"genre": "platformer", "length": "small"}),
+        ),
+        (
+            "physics",
+            PROMPTS[3].1,
+            json!({"genre": "physics", "length": "small"}),
         ),
     ] {
         let mut sent = 0;
@@ -479,9 +494,51 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
             each.join(", ")
         );
         // Measured 2026-12-06 with the menus kit (decision 0717): maze 381 sent, 6566 read;
-        // platformer 360 sent, 6305 read (the made files list grew by the kit's).
+        // platformer 360 sent, 6305 read (the made files list grew by the kit's). With the
+        // physics toy (decision 0672): maze 6870, platformer 6626 (a third genre choice),
+        // physics 381 sent, 6268 read.
         assert!(sent < 460, "{name}: {sent} bytes sent");
         assert!(read < 7_000, "{name}: {read} bytes read");
     }
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 9. The physics toy (decision 0672): `examples/starter-physics`, made by `game_make`, drawn
+///    after 15 seconds of its autopilot (the ball on the course, seesaws, a flap and a pad in
+///    view) matches `examples/reference/starter-physics.png`. Skipped without a GPU unless
+///    MARIONETTE_REQUIRE_GPU=1; MARIONETTE_UPDATE_REFERENCES=1 rewrites the image.
+#[test]
+fn the_physics_example_matches_its_reference_image() {
+    use marionette_render::assets::{decode_png, encode_png};
+    use marionette_render::compare::{REFERENCE_THRESHOLD, diff, within_reference_tolerance};
+    if let Err(e) = marionette_render::Gpu::headless() {
+        assert!(
+            std::env::var("MARIONETTE_REQUIRE_GPU").as_deref() != Ok("1"),
+            "GPU required but unavailable: {e}"
+        );
+        eprintln!("skipping GPU test: {e}");
+        return;
+    }
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let out = temp_root("physics-shot").join("shot.png");
+    std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+    let mut agent = Agent::new(repo.join("examples/starter-physics"), false);
+    agent
+        .call(
+            "observe_screenshot",
+            json!({"scene": "scenes/main.scene.json", "seed": 1, "ticks": 900,
+                   "input": "tests/autoplay.inputs.json", "size": "320x180",
+                   "out": out.to_string_lossy()}),
+        )
+        .unwrap();
+    let pixels = decode_png(&std::fs::read(&out).unwrap()).unwrap();
+    let reference = repo.join("examples/reference/starter-physics.png");
+    if std::env::var("MARIONETTE_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(pixels.width, pixels.height, &pixels.rgba)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    assert_eq!((pixels.width, pixels.height), (expected.width, expected.height));
+    let d = diff(&pixels.rgba, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "starter-physics.png: {d:?}");
+    let _ = std::fs::remove_dir_all(out.parent().unwrap());
 }

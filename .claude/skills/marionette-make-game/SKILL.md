@@ -1,6 +1,6 @@
 ---
 name: marionette-make-game
-description: Interview the person, then make a playable, tested Marionette game (maze or platformer) from an idea or brief and add art. Use when asked to make a game, or change a made game's brief or art.
+description: Interview the person, then make a playable, tested Marionette game (maze, platformer, physics toy) from an idea or brief and add art. Use when asked to make a game, or change a made game's brief or art.
 ---
 
 # Make a game from an idea

@@ -34,6 +34,10 @@ const INPUTS: &[(&str, &str)] = &[
     ("observe_tree", r#"{"session":"$session"}"#),
     ("observe_query", r#"{"session":"$session"}"#),
     ("anim_pose", r#"{"scene":"$scene","id":1}"#),
+    (
+        "observe_explain",
+        r#"{"scene":"$scene","id":1,"question":"visible"}"#,
+    ),
 ];
 
 /// Operations allowed over [`LIMIT`] with the bytes they may use and why. Empty since AI-11
@@ -229,12 +233,14 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// by 1,000 to 111,000 on 2026-12-06 (decision 0670): main stood at 109,978, and paging
 /// `project_schema` adds 262 bytes of inputs and outputs that keep its answer small. All went
 /// from 360,000 to 375,000 and all lean from 185,000 to 190,000 the same day (decision 0453):
-/// the animation graph's two operations put them at 362,000 and 185,263.
+/// the animation graph's two operations put them at 362,000 and 185,263. Core went to 112,500
+/// with `observe_explain` (decision 0636): 110,379 before it, 112,206 with its 1,827 bytes;
+/// core lean went from 63,000 to 64,500 with it (63,266).
 const LISTING_LIMITS: &[(&str, usize)] = &[
     ("all", 375_000),
     ("all lean", 190_000),
-    ("core", 111_000),
-    ("core lean", 63_000),
+    ("core", 112_500),
+    ("core lean", 64_500),
 ];
 /// Longest tool description, and biggest single tool (description and both schemas).
 const DESCRIPTION_LIMIT: usize = 700;

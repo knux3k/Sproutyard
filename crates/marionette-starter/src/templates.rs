@@ -83,7 +83,7 @@ macro_rules! templates {
 }
 
 // The registration line: one name per template folder.
-templates![maze, platformer];
+templates![maze, platformer, physics];
 
 #[cfg(test)]
 mod tests {

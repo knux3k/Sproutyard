@@ -9,6 +9,7 @@ use crate::{Agent, Op, op};
 use marionette_core::Errors;
 use marionette_generate::recipe::{self, ModelOptions, OutputKind, Recipe, TextureOptions};
 use marionette_generate::{self as generate, Listed, Plan, RunReport, Target};
+use marionette_providers::http::{HttpRequest, HttpResponse, Transport};
 use marionette_providers::{Choice, spend};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -51,13 +52,52 @@ fn check_dir(agent: &Agent, dir: &str) -> Result<(), Errors> {
     agent.resolve(dir).map(|_| ())
 }
 
+/// The network transport as the agent sees it: every provider request reports progress, and
+/// once the caller cancelled (decision 0668) every request fails at once without touching the
+/// network, so the run ends its remaining steps as blocked within a moment instead of polling
+/// a provider for minutes. A borrowed trait object (a pointer plus a vtable, like a struct of
+/// C function pointers) because the provider code takes `&dyn Transport`.
+struct Watched<'a> {
+    inner: &'a dyn Transport,
+    agent: &'a Agent,
+    requests: std::cell::Cell<u64>,
+}
+
+impl Transport for Watched<'_> {
+    fn available(&self) -> bool {
+        self.inner.available()
+    }
+    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
+        let n = self.requests.get() + 1;
+        self.requests.set(n);
+        if self
+            .agent
+            .step(n, 0, || format!("provider request {n}").into())
+            .is_err()
+        {
+            return Err("cancelled by the caller".into());
+        }
+        self.inner.send(request)
+    }
+}
+
 fn with_env<T>(agent: &Agent, f: impl FnOnce(&generate::Env) -> Result<T, Errors>) -> Result<T, Errors> {
     let env_var = crate::env_lookup(agent.root());
-    let transport = marionette_providers::http::default_transport();
-    let wait = |_: u32| std::thread::sleep(std::time::Duration::from_secs(3));
+    let network = marionette_providers::http::default_transport();
+    let transport = Watched {
+        inner: network.as_ref(),
+        agent,
+        requests: std::cell::Cell::new(0),
+    };
+    // A cancelled run does not sleep between status checks (each check then fails at once).
+    let wait = |_: u32| {
+        if !agent.cancelled() {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+        }
+    };
     let env = generate::Env {
         var: &env_var,
-        transport: transport.as_ref(),
+        transport: &transport,
         cap: spend::resolve_cap(&env_var)?,
         provider_caps: &spend::resolve_provider_caps(&env_var)?,
         max_polls: 200,
@@ -174,7 +214,12 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunReport, Errors> {
         dir: &input.dir,
         names: &input.names,
     };
-    with_env(agent, |env| generate::run(&target, env, input.offline))
+    let report = with_env(agent, |env| generate::run(&target, env, input.offline));
+    // Steps blocked by the stop are not a provider's answer: say it was cancelled.
+    if agent.cancelled() {
+        return Err(crate::progress::cancelled());
+    }
+    report
 }
 
 #[derive(Serialize, JsonSchema)]

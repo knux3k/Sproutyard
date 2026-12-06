@@ -1,0 +1,95 @@
+{
+  "format": "marionette.scene",
+  "version": 1,
+  "resources": {},
+  "entities": [
+    {
+      "id": 1,
+      "name": "camera",
+      "components": {
+        "Transform": {
+          "translation": {
+            "x": 0,
+            "y": 2,
+            "z": 8
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "up": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "Camera": {
+          "projection": {
+            "Perspective": {
+              "fov_y_degrees": 50,
+              "near": 0.1,
+              "far": 100
+            }
+          },
+          "clear_color": {
+            "r": 0.3,
+            "g": 0.4,
+            "b": 0.6,
+            "a": 1
+          }
+        }
+      }
+    },
+    {
+      "id": 3,
+      "name": "cube",
+      "components": {
+        "Transform": {
+          "translation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Material": {
+          "base_color": {
+            "r": 0.8,
+            "g": 0.8,
+            "b": 0.8,
+            "a": 1
+          },
+          "metallic": 0,
+          "roughness": 0.8
+        }
+      }
+    }
+  ]
+}

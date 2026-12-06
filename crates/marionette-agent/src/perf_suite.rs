@@ -823,7 +823,8 @@ fn suite(agent: &mut Agent, input: SuiteInput) -> Result<SuiteOutput, Errors> {
         machine.gpu_kind = Some(format!("{:?}", info.device_type));
     }
     let mut between_max: Option<f64> = None;
-    for case in &cases {
+    for (i, case) in cases.iter().enumerate() {
+        agent.step(i as u64, cases.len() as u64, || case.name.into())?;
         // Others' load while this process is idle, so a disturbed run shows in the report.
         if !quick
             && let Some(b) = marionette_host::machine::cpu_busy_pct(std::time::Duration::from_millis(300))

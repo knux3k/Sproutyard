@@ -80,6 +80,13 @@ pub fn slots(template: Template, view: View) -> Vec<Slot> {
     (template.def().slots)(view).to_vec()
 }
 
+/// Whether the brief's template has enemies: an `enemy` slot in its view.
+pub fn has_enemies(brief: &Brief) -> bool {
+    (brief.template.def().slots)(brief.view)
+        .iter()
+        .any(|s| s.name == "enemy")
+}
+
 /// The description used for a slot: the brief's, or the template default.
 pub fn describe<'a>(brief: &'a Brief, slot: &Slot) -> &'a str {
     match brief.assets.get(slot.name) {
@@ -468,16 +475,17 @@ pub fn readme(brief: &Brief, map: &[String]) -> String {
             .count()
     };
     let enemy_mark = brief.template.def().enemy_mark;
+    // A template without enemies does not count them.
+    let enemies = if has_enemies(brief) {
+        let n = count(&[enemy_mark]);
+        format!(", {n} {}", if n == 1 { "enemy" } else { "enemies" })
+    } else {
+        String::new()
+    };
     let contents = format!(
-        "This level has {} {}, {} {} and {} rows by {} columns (seed {}).\n\n",
+        "This level has {} {}{enemies} and {} rows by {} columns (seed {}).\n\n",
         count(&['*']),
         brief.words.pickups,
-        count(&[enemy_mark]),
-        if count(&[enemy_mark]) == 1 {
-            "enemy"
-        } else {
-            "enemies"
-        },
         map.len(),
         map.first().map_or(0, |r| r.chars().count()),
         brief.seed,
