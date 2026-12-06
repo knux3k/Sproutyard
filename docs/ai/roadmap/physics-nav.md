@@ -1,7 +1,7 @@
 # Roadmap: physics and navigation (PHY, NAV)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers: PHY 0470 to 0484 (spare 0479 to 0484); NAV 0485 to 0494
+your package only. Decision numbers: PHY 0470 to 0484 (no spare); NAV 0485 to 0494
 (no spare).
 
 ## Area rules
@@ -135,22 +135,44 @@ run is hash-stable across Windows and Linux in CI.
 a table made of five child colliders behaves as one body; shapes appear in `observe_overlap`
 and `observe_shape_cast` inputs; old scenes keep their hashes.
 
-## PHY-5 Fluids, wind and blasts
+## PHY-5 Fluid grid: an optional module of integer columns
 
 - Status (PHY-5): open
-- Tier: Sonnet. Size: M. Wave: 2. Escalate if a force must be applied inside the solver.
-- Needs: none. Unlocks: WLD-4, WLD-5.
+- Tier: Opus. Size: L. Wave: 2.
+- Needs: none. Unlocks: PHY-8, PHY-9, PHY-10, PHY-11, PHY-12, WLD-10.
 - Decisions: 0477.
-- Touches: `crates/marionette-physics/src/planet.rs` (pattern: `SphereFluid`), components,
-  script host.
+- Touches: a new crate `marionette-fluid`, the agent crate's new `fluid.rs`,
+  one feature line in `crates/marionette-agent/Cargo.toml` and one in `engine.rs`, a hook in
+  `crates/marionette-core/src/module.rs`, the script host (`engine.fluid` calls).
 
-**Build.** `Fluid` box volume (buoyancy, drag, flow) for flat worlds following the
-`SphereFluid` code; `Wind` resource and `WindZone` volumes that push dynamic bodies by
-exposed area; `engine.blast(at, radius, impulse, options)` and the same as an operation
-input for tests, applying falloff impulses in id order.
+**Why.** A game wants water (and lava, oil) that flows over the world, fills holes and
+floods, conserved and deterministic, and other games want to pay nothing for it. The design
+is decision 0719: read it first; this package builds its core at one scale.
 
-**Done when.** A crate floats at the depth its density predicts within 5%; a blast moves
-ten boxes identically in two runs; each has a variant scene and a stability mode.
+**Build.**
+1. The crate and an agent feature `fluid` that is not in the default list. A scene without
+   a `FluidField` inserts nothing and runs no step: all pinned hashes stay.
+2. A types file (`"format": 1`; per type `density`, `viscosity`, `rest_depth`, `color`;
+   unknown keys refused with a stable code naming the file), loaded at init and on reload.
+3. Component `FluidField { types, cells, cell_mm, ground, edges, every, chunks }` on an
+   entity whose `Transform` places the grid in the XZ plane: ground flat, from a height
+   image, or from the core ground hook when one is present (PHY-10 fills it); per-chunk
+   state strings as decision 0719 says (canonical, only changed chunks encoded again).
+4. The step in `Stage::Logic`: integer virtual pipes per layer, up to four layers by
+   density, outflow cut to what a cell holds, chunks of 32 x 32 on `Jobs`, sleeping chunks.
+5. `FluidSource`, `FluidSink`, open edges, and resource `FluidLedger` (only with a field).
+6. Operations `fluid_create`, `fluid_add`, `fluid_remove`, `fluid_fill_level`,
+   `fluid_sample`, `fluid_volume`, `fluid_summary`; a core hook for scripts (depth, sample,
+   volume, add, remove) and the same as Rust functions.
+7. A variant scene (a dam breaks into a valley with a pond of oil on it), a stability mode,
+   lines in `engine_budgets`, a page for the build-scene skill, an ARCHITECTURE.md row.
+
+**Done when.** Over 10,000 ticks of random sources, sinks and edits the ledger holds exactly
+every tick; a U-tube settles to equal levels within 1 mm; a dam-break front is within 10% of
+the analytic (Ritter) position at three times; oil ends above water; the same hash on 1 and
+4 job threads and after save, load and continue; a still lake's step costs under 5% of a
+moving one; 256 x 256 awake cells of one layer step within the budget the package records;
+a build without the feature and scenes without a field keep every pinned hash.
 
 ## PHY-6 Tuning and seeing physics
 
@@ -170,6 +192,124 @@ joints through TLS-2; budget tests for 1,000 and 5,000 bodies with the numbers r
 `engine_budgets`; `marionette-find-slowdown` names the operation.
 
 **Later, not planned now.** Destruction, soft bodies and cloth.
+
+## PHY-7 Wind and blasts
+
+- Status (PHY-7): open
+- Tier: Sonnet. Size: M. Wave: 2. Escalate if a force must be applied inside the solver.
+- Needs: none. Unlocks: WLD-4 (its grass reads the same `Wind`), PHY-12.
+- Decisions: 0479.
+- Touches: `crates/marionette-physics/src/planet.rs` (pattern: `SphereFluid`), components,
+  a new file in core for `Wind`, script host.
+
+**Build.** Resource `Wind { direction, strength, gustiness }` in core, so physics, scatter,
+fluid gases and a weather module read one wind without depending on each other;
+`WindZone` volumes in physics that push dynamic bodies by exposed area;
+`engine.blast(at, radius, impulse, options)` and the same as an operation input for tests,
+applying falloff impulses in id order. Split from PHY-5 by decision 0719.
+
+**Done when.** Wind moves a light box faster than a heavy one by the ratio its area and mass
+predict within 5%; a blast moves ten boxes identically in two runs; each has a variant scene
+and a stability mode.
+
+## PHY-8 Fluid mixing, dissolved fluids and meetings
+
+- Status (PHY-8): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: PHY-5.
+- Decisions: 0480.
+- Touches: the `marionette-fluid` crate (a new file), the agent crate's new `fluid.rs`.
+
+**Build.** Types file keys `dissolves_in` (a list of types) and `meet` (pairs of types and
+an event name). A dissolving type entering a layer of its carrier becomes a dissolved amount
+of that layer (up to two per layer), carried with the flow in proportion, floor; samples
+and volumes report it; drawing tints by it. A `meet` pair reports cells where both are
+present as `fluid.meet` events (at most 32 a tick, by cell order) and through operation
+`fluid_meets`. The module does nothing else with a meeting: a game decides.
+
+**Done when.** A pollutant spill into a river keeps its volume exactly over 10,000 ticks and
+its fraction falls downstream; dissolved amounts survive save and load; meeting events are
+the same in two runs; a variant scene and a stability mode.
+
+## PHY-9 Fluid at two scales
+
+- Status (PHY-9): open
+- Tier: Opus. Size: L. Wave: 2.
+- Needs: PHY-5.
+- Decisions: 0481.
+- Touches: the `marionette-fluid` crate (new files), the agent crate's new `fluid.rs`.
+
+**Build.** Component `FluidFine { ratio, tile_cells, radius, keep_ticks, tiles }` on the
+field entity, and `FluidFocus { field, radius }` on any simulated entity (a player
+character, a dig site), never the render camera. Fine tiles open around foci with
+hysteresis and close after `keep_ticks`; the coarse grid steps every `every` ticks, tiles
+every tick; seam exchange, opening by level fill and closing by sum as decision 0719 says.
+`fluid_summary` lists tiles; `fluid_sample` answers from the finest grid at a point.
+
+**Done when.** A focus walking through a moving flood for 20,000 ticks keeps the ledger
+exact; a wave crossing the seam arrives within 10% of an all-fine run of the same scene;
+two foci whose tiles meet share them; hashes equal on 1 and 4 threads and after save and
+load mid-flood; the reference size in decision 0719 meets the budget the package records on
+the cloud machine (headset hardware unchecked until OWN-1).
+
+## PHY-10 Fluid over changing terrain
+
+- Status (PHY-10): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: PHY-5; WLD-3 (the terrain ground seam); PHY-9 for the fine part.
+- Decisions: 0482.
+- Touches: the `marionette-fluid` crate (a new file), the core ground hook (added here if
+  terrain has not added it yet), `crates/marionette-physics` for the `FluidBlock` probe.
+
+**Build.** Read the ground through the terrain ground seam (integer millimetre heights over
+a rectangle at a chosen cell size, a version, this tick's changed rectangles, tile load and
+unload); rebuild only changed cells; keep volume above ground, so raised ground lifts water
+and a dug hole fills; per coarse cell a short volume-to-level table from fine heights; fluid
+on unloaded tiles freezes with them; fixed colliders marked `FluidBlock` are raised ground.
+
+**Done when.** A hole dug in a lake bed fills and the lake drops by the hole's volume over
+the lake's area within 1 mm; ground raised under water lifts the surface with the volume
+exact; water floods round a block of `FluidBlock` houses; a pond smaller than one coarse
+cell holds its fine level within 2 cm; a stability mode that sculpts while water flows.
+
+## PHY-11 Bodies in fluid
+
+- Status (PHY-11): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: PHY-5; PHY-9 for bodies in fine tiles.
+- Decisions: 0483.
+- Touches: the `marionette-fluid` crate (a new file), `crates/marionette-physics/src/game.rs` (a
+  per-step force accumulator), components, a core hook for body poses and shapes.
+
+**Build.** Buoyancy from the submerged part of a dynamic body's collider (up to eight sample
+points), drag against the local flow, angular damping; displacement in cells of 1 m or less
+(the submerged volume adds to the head, fluid volume exact); `FluidIgnore` to opt a body
+out; a swimming state for characters in a new optional component; static `FluidVolume`
+boxes (density, drag, flow; no simulation) for games that only need a pool. Forces enter
+through the accumulator, never inside the solver.
+
+**Done when.** A crate floats at the depth its density predicts within 5% in a field and in
+a `FluidVolume`; a float drifts with a river's flow; a dropped box raises the level by its
+submerged volume over the area within 2% and makes a wave; two runs give one hash; a
+variant scene, a stability mode and a budget for 200 bodies.
+
+## PHY-12 Airborne quantities
+
+- Status (PHY-12): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: PHY-5, PHY-7 (`Wind` in core).
+- Decisions: 0484.
+- Touches: the `marionette-fluid` crate (a new file), the agent crate's new `fluid.rs`.
+
+**Build.** Types with `phase: "gas"` (keys `diffusion`, `settle`); component
+`FluidAir { gases, chunks }` on the field entity holding per cell the column total of up to
+four gases; integer upwind transfer by the wind (a weather field's per-cell wind when one
+is present, else the global `Wind`) and diffusion, optional settling toward low ground; the
+same sources, sinks, ledger, samples and volumes. Not an atmosphere: no pressure or layers.
+
+**Done when.** The ledger holds exactly with sources and sinks; a plume moves downwind at the
+wind speed within 10%; a heavy gas gathers in a valley; one hash on 1 and 4 threads and
+after save and load; a stability mode.
 
 ## NAV-1 Navigation on flat worlds and in 2D
 

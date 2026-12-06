@@ -99,6 +99,7 @@ fn every_example_is_valid_and_canonical() {
         "sky-shader",
         "game-shader",
         "materials",
+        "edges",
         "nav-room",
         "nav-topdown2d",
         "nav-flat-crowd",

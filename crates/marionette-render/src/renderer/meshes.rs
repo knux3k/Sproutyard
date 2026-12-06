@@ -91,6 +91,9 @@ pub(super) struct MeshCalls<'a> {
     pub game_lights: Option<&'a wgpu::BindGroup>,
     /// Empty group 1 of the cut-out shadow pipeline (decision 0280).
     pub masked_empty: &'a wgpu::BindGroup,
+    /// Cut-outs draw with alpha to coverage (REN-2, decision 0384): `AntiAliasing.cutouts`
+    /// on a multisampled renderer.
+    pub coverage: bool,
 }
 
 impl MeshCalls<'_> {
@@ -228,7 +231,9 @@ impl MeshCalls<'_> {
                 let one_sided = call.look.variant as usize & variants::DOUBLE_SIDED == 0;
                 // The standard pipeline for this call's material, or none (left out).
                 let standard = match pipes {
-                    Pipes::Lit(pbr, _, target) => Some(pbr.get(call.look.variant as usize, target)),
+                    Pipes::Lit(pbr, _, target) => {
+                        Some(pbr.get(call.look.variant_with(self.coverage), target))
+                    }
                     Pipes::Depth(_, _, masked, _) if call.look.masked && call.game.is_none() => masked,
                     // Shadow maps skip the back faces of one-sided materials, as the lit pass
                     // does (decision 0302).
@@ -246,7 +251,12 @@ impl MeshCalls<'_> {
                         Some(p) => p,
                         None => continue,
                     },
-                    (true, Some((g, _)), _) => &g.lit[hdr as usize],
+                    (true, Some((g, _)), _) => {
+                        match g.coverage(hdr).filter(|_| self.coverage && call.look.masked) {
+                            Some(p) => p,
+                            None => &g.lit[hdr as usize],
+                        }
+                    }
                     (false, Some((g, _)), Some(plain)) if in_view => {
                         if g.options.blend != marionette_core::shader::ShaderBlend::Opaque
                             || g.shadow.is_some()
@@ -332,7 +342,9 @@ impl MeshCalls<'_> {
                         Some(p) => p,
                         None => continue,
                     },
-                    (Pipes::Lit(_, skinned, target), _) => skinned.get(call.look.variant as usize, target),
+                    (Pipes::Lit(_, skinned, target), _) => {
+                        skinned.get(call.look.variant_with(self.coverage), target)
+                    }
                     (Pipes::Depth(..), Some((g, _))) if !g.options.casts_shadows() => continue,
                     (Pipes::Depth(..), Some((g, _))) if in_view && g.shadow.is_some() => continue,
                     (Pipes::Depth(.., skinned), _) => skinned,

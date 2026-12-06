@@ -275,6 +275,67 @@ pub fn fence() -> Vec<u8> {
     )
 }
 
+/// A leafy bush card for edge tests (REN-2): three crossed double-sided quads with a texture
+/// of leaves on a clear background (alpha mode `MASK`), the shape foliage takes in games.
+pub fn leaves() -> Vec<u8> {
+    // Leaves at fixed places (a small integer hash, so the image never changes).
+    let mut placed = Vec::new();
+    let mut h: u32 = 0x9e37_79b9;
+    let mut next = || {
+        h ^= h << 13;
+        h ^= h >> 17;
+        h ^= h << 5;
+        (h % 10_000) as f32 / 10_000.0
+    };
+    for _ in 0..22 {
+        let (x, y, a, shade) = (
+            0.12 + 0.76 * next(),
+            0.1 + 0.8 * next(),
+            std::f32::consts::TAU * next(),
+            next(),
+        );
+        placed.push((x, y, a.cos(), a.sin(), shade));
+    }
+    let base = texture(128, |u, v| {
+        for &(x, y, c, s, shade) in &placed {
+            let (dx, dy) = (u - x, v - y);
+            let (along, across) = (dx * c + dy * s, -dx * s + dy * c);
+            if (along / 0.13).powi(2) + (across / 0.045).powi(2) < 1.0 {
+                return [(40.0 + 50.0 * shade) as u8, (95.0 + 70.0 * shade) as u8, 35, 255];
+            }
+        }
+        [60, 110, 40, 0]
+    });
+    let mut mesh = Mesh::default();
+    for k in 0..3u32 {
+        let a = k as f32 * std::f32::consts::PI / 3.0;
+        let (c, s) = (a.cos(), a.sin());
+        let first = mesh.pos.len() as u32;
+        for (x, y, u, v) in [
+            (-0.5, -0.5, 0.0, 1.0),
+            (0.5, -0.5, 1.0, 1.0),
+            (0.5, 0.5, 1.0, 0.0),
+            (-0.5, 0.5, 0.0, 0.0),
+        ] {
+            mesh.pos.push([x * c, y, x * s]);
+            mesh.nrm.push([-s, 0.0, c]);
+            mesh.uv.push([u, v]);
+        }
+        mesh.idx
+            .extend([first, first + 1, first + 2, first, first + 2, first + 3]);
+    }
+    glb(
+        "leaves",
+        &mesh,
+        &Material {
+            base: Some(base),
+            alpha_mode: "MASK",
+            double_sided: true,
+            ..Default::default()
+        },
+    )
+}
+
 /// A see-through blue glass pane (alpha mode `BLEND`), single-sided.
 pub fn glass() -> Vec<u8> {
     glb(

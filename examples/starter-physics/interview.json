@@ -1,0 +1,8 @@
+{
+  "answers": {
+    "player": "a glass marble",
+    "title": "Marble Workshop"
+  },
+  "format": "marionette.interview/1",
+  "prompt": "a marble run physics toy in a cosy workshop: roll a glass marble down ramps, over seesaws and off springs to collect stars"
+}

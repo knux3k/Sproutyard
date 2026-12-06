@@ -141,7 +141,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | C# | Marionette | Status | Note |
 | --- | --- | --- | --- |
 | `AddComponent` | `self.set("<Component>", value)` | script |  |
-| `AddExplosionForce` |  | gap | Blasts: PHY-5. Until then query the bodies in range and set `ExternalImpulse` on each. |
+| `AddExplosionForce` |  | gap | Blasts: PHY-7. Until then query the bodies in range and set `ExternalImpulse` on each. |
 | `AddForce` | `ExternalForce, ExternalImpulse` | rewrite | Set `ExternalForce` (held) or `ExternalImpulse` (one push) with `self.set(...)`. Dynamic bodies only. |
 | `AddTorque` | `ExternalForce, ExternalImpulse` | rewrite | `ExternalForce.torque`, or `ExternalImpulse.angular` for one push. |
 | `Addressables` |  | gap | Loading without freezing: AST-8. Assets are named by path in scene data. |

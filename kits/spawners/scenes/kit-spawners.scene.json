@@ -1,0 +1,190 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.75,
+            "g": 0.5,
+            "r": 0.35
+          },
+          "projection": {
+            "Perspective": {
+              "far": 200.0,
+              "fov_y_degrees": 50.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0,
+            "y": 1.5,
+            "z": 0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0,
+            "y": 1.5,
+            "z": 9
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.95,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.4,
+            "y": -1.0,
+            "z": -0.5
+          },
+          "illuminance": 1.1
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.3,
+            "r": 0.9
+          },
+          "metallic": 0.0,
+          "roughness": 0.5
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Script": {
+          "path": "kits/spawners/spawner_body.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"spawner\":{\"prefab\":\"kits/spawners/shot.prefab.json\",\"every_seconds\":0.0166667,\"times\":10000,\"cap\":20,\"life_seconds\":0.1666667,\"at\":{\"x\":0,\"y\":1,\"z\":0},\"velocity\":{\"x\":0,\"y\":6,\"z\":0}}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          },
+          "translation": {
+            "x": -2,
+            "y": 0,
+            "z": 0
+          }
+        }
+      },
+      "id": 10,
+      "name": "stream"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.4,
+            "r": 0.2
+          },
+          "metallic": 0.0,
+          "roughness": 0.5
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Script": {
+          "path": "kits/spawners/spawner_body.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"spawner\":{\"prefab\":\"kits/spawners/shot.prefab.json\",\"every_seconds\":1,\"wave_size\":3,\"times\":3,\"cap\":6,\"life_seconds\":0.5,\"pool\":false,\"at\":{\"x\":0,\"y\":1,\"z\":0},\"velocity\":{\"x\":0,\"y\":0.5,\"z\":0}}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          },
+          "translation": {
+            "x": 2,
+            "y": 0,
+            "z": 0
+          }
+        }
+      },
+      "id": 11,
+      "name": "waves"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 1.0,
+        "g": 0.7,
+        "r": 0.6
+      },
+      "intensity": 0.35
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    },
+    "PrefabSet": {
+      "files": [
+        "kits/spawners/shot.prefab.json"
+      ]
+    }
+  },
+  "version": 1
+}

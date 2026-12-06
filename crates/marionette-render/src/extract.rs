@@ -64,6 +64,8 @@ pub struct FrameData {
     pub bloom: Option<(f32, f32)>,
     /// Post effects (REN-5, decision 0388); all `None` takes the plain path.
     pub effects: crate::effects::Effects,
+    /// Edge quality (REN-2, decisions 0383 and 0384); the default changes nothing.
+    pub anti_aliasing: marionette_core::post::AntiAliasing,
     /// Environment lighting and reflections (decision 0066).
     pub environment: Option<EnvironmentData>,
     /// The `Sky` background (REN-8, decision 0393); with `environment` and its image empty,
@@ -615,6 +617,10 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         .get_resource::<Bloom>()
         .map(|b| (b.threshold.max(0.0), b.intensity.max(0.0)));
     frame.effects = crate::effects::Effects::from_world(world);
+    frame.anti_aliasing = world
+        .get_resource::<marionette_core::post::AntiAliasing>()
+        .copied()
+        .unwrap_or_default();
     frame.texture_compression = world.get_resource::<TextureCompression>().map(|t| t.normal_maps);
     frame.lod = world.get_resource::<LevelOfDetail>().map(|l| crate::cull::Lod {
         medium_below: l.medium_below.max(0.0),
@@ -1266,7 +1272,7 @@ pub struct FogHeightData {
 }
 
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 58] = [
+pub const READS: [(&str, Kind); 59] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
@@ -1302,6 +1308,7 @@ pub const READS: [(&str, Kind); 58] = [
     ("Sharpen", Kind::Resource),
     ("AutoExposure", Kind::Resource),
     ("PostShader", Kind::Resource),
+    ("AntiAliasing", Kind::Resource),
     ("CastShadows", Kind::Component),
     ("Hidden", Kind::Component),
     ("Inactive", Kind::Component),
