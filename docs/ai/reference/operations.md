@@ -41,7 +41,8 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `observe_query` | no | Find entities that have all `with` components, the `tag` (in `Tags`) if given, and match every `where` predicate (path like `Position.x`, op eq\|ne\|lt\|le\|gt\|ge\|exists). `select` picks component values to return. |
 | `observe_entity` | no | All components of one entity. |
 | `observe_text` | no | Lay out one screen `UiText` as the renderer does: lines (text and width), measured size, whether it overflows its node, characters no font has (decision 0521). |
-| `observe_screenshot` | no | Render the world from a camera with no window and save a PNG; returns its path (not the pixels). |
+| `observe_screenshot` | no | Render the world from a camera with no window and save a PNG; returns its path (not the pixels). `view` picks a debug view. |
+| `observe_frame` | no | Draw one frame with no window: draw calls, triangles, instances drawn and culled, textures and GPU bytes (largest first, paged), GPU ms per pass. |
 | `observe_logs` | no | Session log entries since `cursor`; returns `next_cursor`. |
 | `observe_stats` | no | Tick, entity count and step / render timings of a session. With `scripts: true`, also time and turns per script file since the scripts loaded, slowest first, paged. |
 | `observe_raycast` | no | Cast a ray through the physics scene; returns the first entity hit, distance, point and normal. |
@@ -989,7 +990,7 @@ Output:
 
 ## `observe_screenshot`
 
-Render the world from a camera with no window and save a PNG; returns its path (not the pixels).
+Render the world from a camera with no window and save a PNG; returns its path (not the pixels). `view` picks a debug view.
 
 Mutating: no.
 
@@ -1007,6 +1008,7 @@ Input:
 | `size` | string \| null |  | Image size `WIDTHxHEIGHT` (default 640x360). |
 | `ticks` | integer |  |  |
 | `ui_scale` | number \| null |  | Draw screen UI at this player's scale (decision 0522), 0.75 to 2; the world keeps whatever it had afterwards. |
+| `view` | ScreenshotView |  | Debug view (decision 0420; keys in skill `marionette-tune-render-cost`). |
 
 Output:
 
@@ -1020,6 +1022,48 @@ Output:
 | `state_hash` | string | yes | State hash of the world that was rendered (rendering never changes it). |
 | `tick` | integer | yes |  |
 | `width` | integer | yes |  |
+
+## `observe_frame`
+
+Draw one frame with no window: draw calls, triangles, instances drawn and culled, textures and GPU bytes (largest first, paged), GPU ms per pass.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `camera` | integer \| null |  | Camera entity id (default: the lowest-id camera, or every camera view). |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `limit` | integer \| null |  | Entries of `texture_list` (default 8). |
+| `msaa` | integer \| null |  | MSAA samples, 1 or 4 (default 4). |
+| `offset` | integer |  | First entry of `texture_list` (default 0). |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `size` | string \| null |  | Image size `WIDTHxHEIGHT` (default 640x360). |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `draw_calls` | integer | yes |  |
+| `gpu_wait_ms` | number | yes |  |
+| `instances_culled` | integer | yes |  |
+| `instances_drawn` | integer | yes |  |
+| `local_lights` | integer | yes |  |
+| `next_offset` | integer \| null |  |  |
+| `pass_timing` | boolean | yes |  |
+| `passes` | array of PassTime | yes |  |
+| `record_ms` | number | yes |  |
+| `shadow_instances` | integer | yes |  |
+| `texture_bytes` | integer | yes |  |
+| `texture_list` | array of TextureEntry | yes |  |
+| `textures` | integer | yes |  |
+| `tick` | integer | yes |  |
+| `triangles` | integer | yes |  |
+| `views` | integer | yes |  |
 
 ## `observe_logs`
 

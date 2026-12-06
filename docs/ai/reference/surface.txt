@@ -782,6 +782,7 @@ error render.no_adapter
 error render.no_camera
 error render.shader
 error render.surface
+error render.unsupported
 error save.bad_slot
 error save.corrupt
 error save.format
@@ -1489,6 +1490,33 @@ op observe_events out.next_offset: integer | null
 op observe_events out.tick: integer
 op observe_events out.total: integer
 op observe_events: read-only
+op observe_frame in.camera?: integer | null
+op observe_frame in.input?: string | null
+op observe_frame in.limit?: integer | null
+op observe_frame in.msaa?: integer | null
+op observe_frame in.offset?: integer
+op observe_frame in.scene?: string | null
+op observe_frame in.seed?: integer
+op observe_frame in.session?: string | null
+op observe_frame in.size?: string | null
+op observe_frame in.ticks?: integer
+op observe_frame out.draw_calls: integer
+op observe_frame out.gpu_wait_ms: number
+op observe_frame out.instances_culled: integer
+op observe_frame out.instances_drawn: integer
+op observe_frame out.local_lights: integer
+op observe_frame out.next_offset: integer | null
+op observe_frame out.pass_timing: boolean
+op observe_frame out.passes: array of PassTime
+op observe_frame out.record_ms: number
+op observe_frame out.shadow_instances: integer
+op observe_frame out.texture_bytes: integer
+op observe_frame out.texture_list: array of TextureEntry
+op observe_frame out.textures: integer
+op observe_frame out.tick: integer
+op observe_frame out.triangles: integer
+op observe_frame out.views: integer
+op observe_frame: read-only
 op observe_logs in.cursor?: integer
 op observe_logs in.limit?: integer | null
 op observe_logs in.session: string
@@ -1546,6 +1574,7 @@ op observe_screenshot in.session?: string | null
 op observe_screenshot in.size?: string | null
 op observe_screenshot in.ticks?: integer
 op observe_screenshot in.ui_scale?: number | null
+op observe_screenshot in.view?: ScreenshotView
 op observe_screenshot out.gpu: string
 op observe_screenshot out.height: integer
 op observe_screenshot out.path: string
