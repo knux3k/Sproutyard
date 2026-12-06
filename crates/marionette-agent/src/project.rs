@@ -340,7 +340,12 @@ fn check_scene(agent: &Agent, path: &Path, shown: &str) -> Result<(usize, bool, 
     let parsed = scene::parse(&formatted).ok();
     let entities = parsed.as_ref().map_or(0, |s| s.entities.len());
     let warnings = parsed
-        .map(|s| crate::lint::lint(&s).into_iter().map(|d| d.file(shown)).collect())
+        .map(|s| {
+            crate::lint::lint(&s, path.parent())
+                .into_iter()
+                .map(|d| d.file(shown))
+                .collect()
+        })
         .unwrap_or_default();
     Ok((entities, formatted == text, warnings))
 }

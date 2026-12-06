@@ -1,0 +1,13 @@
+{
+  "format": "marionette.recipe/1",
+  "name": "background",
+  "notes": "Starter slot `background` of \"Marble Workshop\" (game_make, decision 0150).",
+  "output": "texture",
+  "prompt": "a starry nebula over a cratered moon, bright sci-fi cartoon, clean shapes, glowing accents, wide side-scrolling game background landscape, no characters, no text",
+  "texture": {
+    "resize": [
+      1024,
+      512
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "events": [
+    {
+      "input": "key:Escape",
+      "tick": 5,
+      "value": 1
+    },
+    {
+      "input": "key:Escape",
+      "tick": 6,
+      "value": 0
+    },
+    {
+      "input": "key:Escape",
+      "tick": 15,
+      "value": 1
+    },
+    {
+      "input": "key:Escape",
+      "tick": 16,
+      "value": 0
+    }
+  ],
+  "format": "marionette.input-events",
+  "version": 1
+}

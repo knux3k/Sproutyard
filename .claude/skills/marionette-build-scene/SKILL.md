@@ -9,11 +9,11 @@ Never hand-edit `*.scene.json`: operations check every edit against the schema, 
 canonical JSON and return a diff. A refused edit changes nothing and returns diagnostics
 (code, JSON pointer, entity, fix): apply the fix and retry.
 
-Run operations as `marionette op <name> '<json>' --json`, or as MCP tools of that name.
+Run operations as `marionette op <name> '<json>' --json`, or as MCP tools.
 
 ## Loop
 
-1. `project_validate` before and after a batch of edits.
+1. `project_validate` before and after a batch of edits; warnings name likely mistakes.
 2. Before using a type, `project_schema` `{"types": ["Collider"]}` gives its JSON Schema
    (`{}`: counts per group; `group`: names). All fields required; entity references: ids.
 3. Edit:
@@ -29,10 +29,10 @@ Run operations as `marionette op <name> '<json>' --json`, or as MCP tools of tha
    - Levels: blockouts (page `levels.md`); grid maps as one `TileMap` (page `tilemaps.md`).
 4. Run: `scene_run` gives a state hash for scene, seed and ticks. To look again and again,
    `session_start`, then `session_step`; edits with `session` change only the live world,
-   in place (one value costs that value), and `session_save` writes it back.
+   in place, and `session_save` writes it back.
 5. Observe: `observe_tree`, `observe_query`, `observe_entity`, `observe_events`,
-   `observe_raycast`, `observe_screenshot` (a PNG path; open it only when the picture is
-   the question). Lists are paged: pass `offset` for more.
+   `observe_raycast`, `observe_screenshot` (a PNG path; open it only when needed). Lists are
+   paged (`offset`). Why it does not show or move: `observe_explain`.
 
 Many edits at once: a `*.ops.json` file run by `batch_run`; keep it beside the scene as the
 recipe that rebuilds it. A batch writes the file once.
