@@ -329,3 +329,74 @@ fn counts_are_exact_and_refresh_protects_hand_edits() {
     assert!(!readme.contains("collect 3 gems"), "{readme}");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// FNV-1a over bytes, folded into `h`: a digest with no extra dependency.
+fn fnv(mut h: u64, bytes: &[u8]) -> u64 {
+    for b in bytes {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    h
+}
+
+/// 7. Templates as data (decision 0663): the maze and the platformer make the same games
+///    they made before templates moved to their own folders. One digest covers what the
+///    starter writes (the files `game_make` lists, the level, script, scene, tests and their
+///    hashes) and what it answers (`game_brief` slots, `game_interview` questions) for every
+///    view, difficulty and size. The handoff files and skills are left out: they belong to
+///    other features and change with them. A template change that moves this digest is a
+///    change to games already made, and says so in its decision.
+#[test]
+fn templates_make_the_same_games_as_before() {
+    let root = temp_root("golden");
+    let mut agent = Agent::new(&root, false);
+    let cases: [(&str, Value); 6] = [
+        ("m2", json!({"prompt": PROMPTS[0].1, "skip_interview": true})),
+        ("m3", json!({"prompt": PROMPTS[1].1, "skip_interview": true})),
+        ("p1", json!({"prompt": PROMPTS[2].1, "skip_interview": true})),
+        (
+            "m2s",
+            json!({"prompt": "a garden maze: collect 3 gems", "template": "maze",
+                   "answers": {"enemy_count": "1", "length": "small", "difficulty": "easy"}}),
+        ),
+        (
+            "m3h",
+            json!({"prompt": "a huge hard 3d dungeon maze", "answers": {"view": "3d", "style": "glowing neon"}}),
+        ),
+        (
+            "p2",
+            json!({"prompt": "a short easy candy platformer", "answers": {"genre": "platformer", "pickups": "gumdrops"}}),
+        ),
+    ];
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for (name, mut input) in cases {
+        let iv = agent
+            .call("game_interview", json!({"prompt": input["prompt"]}))
+            .unwrap();
+        h = fnv(h, iv.to_string().as_bytes());
+        let mut ask = json!({"prompt": input["prompt"]});
+        for k in ["template", "answers"] {
+            if !input[k].is_null() {
+                ask[k] = input[k].clone();
+            }
+        }
+        let b = agent.call("game_brief", ask).unwrap();
+        h = fnv(h, b.to_string().as_bytes());
+        input["path"] = json!(name);
+        let out = agent
+            .call("game_make", input)
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(out["tests_failed"], 0, "{name}: {out}");
+        for f in out["files"].as_array().unwrap() {
+            let f = f.as_str().unwrap();
+            if f == "marionette.json" {
+                continue;
+            }
+            h = fnv(h, f.as_bytes());
+            h = fnv(h, &std::fs::read(root.join(name).join(f)).unwrap());
+        }
+        h = fnv(h, out["autoplay"].to_string().as_bytes());
+    }
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(format!("{h:016x}"), "5eeb4f0b0702c74c", "starter output moved");
+}
