@@ -136,7 +136,8 @@ pub fn factory_scene_json(scale: u32) -> (Value, FactorySceneOutput) {
         next_id += layout.len() as u64;
         for (from, to) in links {
             let (a, b) = (layout[from], layout[to]);
-            let dist = ((b.2 - a.2).powi(2) + (b.3 - a.3).powi(2)).sqrt();
+            let (dx, dz) = (b.2 - a.2, b.3 - a.3);
+            let dist = (dx * dx + dz * dz).sqrt();
             let n = (dist / SLOT_M).round().max(1.0) as u32;
             entities.push(json!({ "id": next_id, "components": {
                 "FactoryBelt": { "from": ids[from], "to": ids[to], "slots": n, "step_milliticks": 4000 },

@@ -164,7 +164,8 @@ Forbidden in simulation code (systems and anything they call):
   rules (decision 0024);
 - relying on ECS query order where order matters (sort by `SceneId`);
 - `sin`, `cos`, `powf`, `exp`, `atan2` and other platform math in per-tick code (plain
-  `+ - * /` and `sqrt` are fine; physics 2D converts angles with `atan2` only at load);
+  `+ - * /`, `sqrt` and `mul_add` are exact everywhere; use `libm`, as physics 2D does for
+  `atan2`);
 - unseeded randomness (only `SimRng`, seeded from `--seed` / `seed`);
 - reading files during a tick (load in `Module::init`). Two exceptions, each read once when
   first needed: a script file first used by a spawned entity, and a mesh a spawned
@@ -177,6 +178,30 @@ chunks from the data, results in chunk order (decision 0030, `docs/ai/JOBS-TS.md
 
 Rapier runs with `enhanced-determinism`. Test: same scene, seed, ticks and input give the same
 hash (`crates/marionette-core/tests/acceptance.rs`, `crates/marionette-cli/tests/agent_e2e.rs`).
+
+The list above is checked, not only reviewed (decision 0646): `marionette op
+state_source_check` reads the folders in `determinism/source-check.json` (every crate with
+a module, and the example game modules) for the wall clock, hash maps, platform float functions,
+unseeded randomness and threads of their own. Each use that cannot change a result is in that
+file's allow list with its reason; test `crates/marionette-cli/tests/determinism.rs`. A game's
+own Rust module can run the same operation with a configuration of its own.
+
+What is promised (decision 0647), held nightly by `.github/workflows/determinism.yml` over the
+hash set `determinism/hashset.json` (`marionette op state_hashset`):
+
+| Same hashes | Promised |
+| --- | --- |
+| Same build, run again | yes |
+| Debug, release and distribution profiles of one engine version | yes |
+| Any job thread count (`MARIONETTE_JOB_THREADS`) | yes |
+| x86-64 with or without fused multiply-add, ARM64 | yes |
+| Linux and Windows | yes |
+| Different engine versions | no: a change that alters a hash says so (RULES.md rule 10) |
+| A windowed run against a headless one | only through a recording: live input differs |
+| Different saved module state formats | no: restore needs the module's own version |
+
+A red night names the run, the axis and the tick window; a dispatched run with `explain`
+narrows it to one tick and the differing fields (the workflow's header says how).
 
 ## What feeds the state hash
 
