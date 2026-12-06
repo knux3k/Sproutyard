@@ -178,7 +178,7 @@ Rapier runs with `enhanced-determinism`. Test: same scene, seed, ticks and input
 hash (`crates/marionette-core/tests/acceptance.rs`, `crates/marionette-cli/tests/agent_e2e.rs`).
 
 The list above is checked, not only reviewed (decision 0646): `marionette op
-test_determinism_source` reads the folders in `determinism/source-check.json` (every crate with
+state_source_check` reads the folders in `determinism/source-check.json` (every crate with
 a module, and the example game modules) for the wall clock, hash maps, platform float functions,
 unseeded randomness and threads of their own. Each use that cannot change a result is in that
 file's allow list with its reason; test `crates/marionette-cli/tests/determinism.rs`. A game's

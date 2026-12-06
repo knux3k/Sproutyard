@@ -28,7 +28,7 @@ fn call(agent: &mut Agent, op: &str, input: Value) -> Value {
 #[test]
 fn simulation_source_holds_nothing_the_rules_forbid() {
     let mut agent = Agent::new(repo(), true);
-    let r = call(&mut agent, "test_determinism_source", json!({"limit": 20}));
+    let r = call(&mut agent, "state_source_check", json!({"limit": 20}));
     assert!(r["files"].as_u64().unwrap() > 50, "{r}");
     assert_eq!(
         r["ok"], true,
@@ -59,11 +59,7 @@ fn a_planted_standard_library_sin_in_a_system_fails_the_check() {
     });
     std::fs::write(root.join("check.json"), config.to_string()).unwrap();
     let mut agent = Agent::new(&root, true);
-    let r = call(
-        &mut agent,
-        "test_determinism_source",
-        json!({"config": "check.json"}),
-    );
+    let r = call(&mut agent, "state_source_check", json!({"config": "check.json"}));
     assert_eq!(r["ok"], false, "{r}");
     assert_eq!(r["total"], 1, "{r}");
     let f = &r["findings"][0];
@@ -82,11 +78,7 @@ fn a_planted_standard_library_sin_in_a_system_fails_the_check() {
         ],
     });
     std::fs::write(root.join("check.json"), config.to_string()).unwrap();
-    let r = call(
-        &mut agent,
-        "test_determinism_source",
-        json!({"config": "check.json"}),
-    );
+    let r = call(&mut agent, "state_source_check", json!({"config": "check.json"}));
     assert_eq!(r["ok"], true, "{r}");
     assert_eq!(r["stale"], json!(["game/src/gone.rs HashMap"]));
     let _ = std::fs::remove_dir_all(&root);

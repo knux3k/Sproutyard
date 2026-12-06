@@ -6,7 +6,7 @@
 //! Windows) writes its own trace; one build then reads the others' traces with `against` and
 //! names, for each run that ends differently, the first different tick through `state_bisect`.
 //!
-//! `test_determinism_source` reads simulation source for what ARCHITECTURE.md
+//! `state_source_check` reads simulation source for what ARCHITECTURE.md
 //! ("Determinism") forbids there: wall clock, hash map iteration, platform float functions,
 //! unseeded randomness and threads of their own. Each use that is fine has an entry with a
 //! reason in an allow list, as the `unsafe` list has.
@@ -26,13 +26,13 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "state_hashset",
-            "Run the determinism hash set, recording state hashes per tick; with `against`, compare other builds' traces and name each differing run's first different tick (state_bisect).",
+            "Run the determinism hash set, recording state hashes per tick; with `against`, compare other builds' traces and name each differing run's first different tick (state_bisect). Answers runs, ticks, digest, build, compared, mismatches.",
             false,
             hashset,
         ),
         op(
-            "test_determinism_source",
-            "Find what the determinism rules forbid in simulation source (clock, hash maps, platform float math, unseeded randomness, threads), less an allow list.",
+            "state_source_check",
+            "Find what the determinism rules forbid in simulation source (clock, hash maps, platform float math, unseeded randomness, threads), less an allow list. Answers ok, files, total, findings, stale.",
             false,
             source_check,
         ),
@@ -232,25 +232,27 @@ pub struct HashsetInput {
     pub limit: usize,
 }
 
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize)]
 pub struct Compared {
     pub label: String,
-    pub build: Build,
     pub same: usize,
     pub differ: usize,
     pub skipped: usize,
 }
 
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize)]
 pub struct Mismatch {
     pub label: String,
     pub run: String,
-    pub bisect: state::BisectOutput,
+    /// The `state_bisect` answer against that trace.
+    pub bisect: serde_json::Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
 }
 
-#[derive(Serialize, JsonSchema)]
+/// The answer of `state_hashset`. Handed out as plain JSON (its schema would cost every
+/// client 2 KB of tool listing; decision 0657): the description names the fields.
+#[derive(Serialize)]
 pub struct HashsetOutput {
     pub runs: usize,
     pub ticks: u64,
@@ -329,7 +331,15 @@ fn record(
     })
 }
 
-fn hashset(agent: &mut Agent, input: HashsetInput) -> Result<HashsetOutput, Errors> {
+fn hashset(agent: &mut Agent, input: HashsetInput) -> Result<serde_json::Value, Errors> {
+    to_json(&hashset_run(agent, input)?)
+}
+
+fn to_json(v: &impl Serialize) -> Result<serde_json::Value, Errors> {
+    serde_json::to_value(v).map_err(|e| Errors::from(Diagnostic::error(codes::INTERNAL, e.to_string())))
+}
+
+fn hashset_run(agent: &mut Agent, input: HashsetInput) -> Result<HashsetOutput, Errors> {
     let text = crate::read_text(&agent.resolve(&input.file)?, &input.file)?;
     let set: HashSetFile = parse(&text, &input.file)?;
     if set.format != "marionette.hashset" {
@@ -378,7 +388,6 @@ fn hashset(agent: &mut Agent, input: HashsetInput) -> Result<HashsetOutput, Erro
         let other = load_trace(agent, file)?;
         let mut c = Compared {
             label: other.label.clone(),
-            build: other.build.clone(),
             same: 0,
             differ: 0,
             skipped: 0,
@@ -419,7 +428,7 @@ fn hashset(agent: &mut Agent, input: HashsetInput) -> Result<HashsetOutput, Erro
             mismatches.push(Mismatch {
                 label: other.label.clone(),
                 run: mine.name.clone(),
-                bisect: found,
+                bisect: to_json(&found)?,
                 next,
             });
         }
@@ -539,7 +548,7 @@ pub struct SourceInput {
     pub limit: usize,
 }
 
-#[derive(Serialize, JsonSchema, Debug, PartialEq)]
+#[derive(Serialize, Debug, PartialEq)]
 pub struct Finding {
     pub file: String,
     pub line: usize,
@@ -548,7 +557,8 @@ pub struct Finding {
     pub fix: String,
 }
 
-#[derive(Serialize, JsonSchema)]
+/// The answer of `state_source_check`, as plain JSON for the same reason.
+#[derive(Serialize)]
 pub struct SourceOutput {
     pub ok: bool,
     pub files: usize,
@@ -647,7 +657,11 @@ pub fn scan_text(file: &str, text: &str) -> Vec<Finding> {
     out
 }
 
-fn source_check(agent: &mut Agent, input: SourceInput) -> Result<SourceOutput, Errors> {
+fn source_check(agent: &mut Agent, input: SourceInput) -> Result<serde_json::Value, Errors> {
+    to_json(&source_run(agent, input)?)
+}
+
+fn source_run(agent: &mut Agent, input: SourceInput) -> Result<SourceOutput, Errors> {
     let text = crate::read_text(&agent.resolve(&input.config)?, &input.config)?;
     let config: SourceConfig = parse(&text, &input.config)?;
     if config.format != "marionette.determinism-source" {

@@ -111,8 +111,8 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `state_hashes` | no | A hash per component and resource type of a state (live session, session snapshot, save slot or scene file), so a diff can start from the types that differ. |
 | `state_diff` | no | The first differences between two states (entity, component, field, both values, in a stable order, with counts per type) and the module that owns each differing type. |
 | `state_bisect` | no | Run two runs that should agree and find the first tick where their states differ; returns the diff at that tick and the owning module. Starts from a scene or from a live session's current state. |
-| `state_hashset` | no | Run the determinism hash set, recording state hashes per tick; with `against`, compare other builds' traces and name each differing run's first different tick (state_bisect). |
-| `test_determinism_source` | no | Find what the determinism rules forbid in simulation source (clock, hash maps, platform float math, unseeded randomness, threads), less an allow list. |
+| `state_hashset` | no | Run the determinism hash set, recording state hashes per tick; with `against`, compare other builds' traces and name each differing run's first different tick (state_bisect). Answers runs, ticks, digest, build, compared, mismatches. |
+| `state_source_check` | no | Find what the determinism rules forbid in simulation source (clock, hash maps, platform float math, unseeded randomness, threads), less an allow list. Answers ok, files, total, findings, stale. |
 | `asset_search` | no | Finds an asset in the required order: (1) project files, (2) the owned library, (3) the CC0 pool, (4) online CC0 libraries (Poly Haven, ambientCG; only with `online: true`), (5) generation (a pointer to generate_plan). Stops at the first step with results unless `all_steps` is set. Read-only. |
 | `pool_info` | no | Where the CC0 pool is (operation input, MARIONETTE_POOL, or cc0_pool in the user config file), how many assets it holds, and the CC0 libraries it knows with their license pages. |
 | `pool_list` | no | Lists pooled CC0 assets (id, kind, name, tags, origin), sorted by id, paged. |
@@ -2882,7 +2882,7 @@ Output:
 
 ## `state_hashset`
 
-Run the determinism hash set, recording state hashes per tick; with `against`, compare other builds' traces and name each differing run's first different tick (state_bisect).
+Run the determinism hash set, recording state hashes per tick; with `against`, compare other builds' traces and name each differing run's first different tick (state_bisect). Answers runs, ticks, digest, build, compared, mismatches.
 
 Mutating: no.
 
@@ -2902,19 +2902,11 @@ Input:
 
 Output:
 
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `build` | Build | yes |  |
-| `compared` | array of Compared | yes |  |
-| `digest` | string | yes | Over every run's final hash. |
-| `mismatches` | array of Mismatch | yes |  |
-| `more_mismatches` | integer | yes |  |
-| `runs` | integer | yes |  |
-| `ticks` | integer | yes |  |
+No fields.
 
-## `test_determinism_source`
+## `state_source_check`
 
-Find what the determinism rules forbid in simulation source (clock, hash maps, platform float math, unseeded randomness, threads), less an allow list.
+Find what the determinism rules forbid in simulation source (clock, hash maps, platform float math, unseeded randomness, threads), less an allow list. Answers ok, files, total, findings, stale.
 
 Mutating: no.
 
@@ -2927,13 +2919,7 @@ Input:
 
 Output:
 
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `files` | integer | yes |  |
-| `findings` | array of Finding | yes |  |
-| `ok` | boolean | yes |  |
-| `stale` | array of string | yes | Allow entries matching nothing. |
-| `total` | integer | yes |  |
+No fields.
 
 ## `asset_search`
 

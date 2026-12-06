@@ -2340,14 +2340,10 @@ op state_hashset in.limit?: integer
 op state_hashset in.only?: array | null
 op state_hashset in.out?: string | null
 op state_hashset in.ticks?: integer | null
-op state_hashset out.build: Build
-op state_hashset out.compared: array of Compared
-op state_hashset out.digest: string
-op state_hashset out.mismatches: array of Mismatch
-op state_hashset out.more_mismatches: integer
-op state_hashset out.runs: integer
-op state_hashset out.ticks: integer
 op state_hashset: read-only
+op state_source_check in.config?: string
+op state_source_check in.limit?: integer
+op state_source_check: read-only
 op synth_patches in.all?: boolean
 op synth_patches in.preset?: string | null
 op synth_patches out.default: any
@@ -2365,14 +2361,6 @@ op synth_render out.report: any
 op synth_render out.stats: any
 op synth_render out.wav: string | null
 op synth_render: read-only
-op test_determinism_source in.config?: string
-op test_determinism_source in.limit?: integer
-op test_determinism_source out.files: integer
-op test_determinism_source out.findings: array of Finding
-op test_determinism_source out.ok: boolean
-op test_determinism_source out.stale: array of string
-op test_determinism_source out.total: integer
-op test_determinism_source: read-only
 op test_run in.path?: string | null
 op test_run in.scenario?: Scenario | null
 op test_run out.failed: integer

@@ -13,7 +13,9 @@ said it happened only at load.
 
 ## Decision
 
-- An operation, `test_determinism_source` (group `test`), not only a repository test, so a
+- An operation, `state_source_check` (group `state`, beside the hash tools; the `core` preset
+  that holds `test` has no room left in its listing size, decision 0657), not only a
+  repository test, so a
   game's own Rust module can be checked the same way. Its configuration
   (`determinism/source-check.json`, format `marionette.determinism-source`) names the folders
   and an allow list of `{file, token, reason}`, as the `unsafe` list has. An entry that no
