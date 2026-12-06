@@ -1,0 +1,22 @@
+{
+  "format": "marionette.kit",
+  "name": "checkpoints",
+  "version": 1,
+  "purpose": "Touch a checkpoint, die or fall out of the world, come back at the last one touched with velocity reset.",
+  "parameters": {
+    "respawn": { "kill_y": -3, "up": 0.5, "velocity": { "x": 0, "y": 0, "z": 0 } },
+    "checkpoint": { "tag": "player" }
+  },
+  "set_parameters": "starting state in the entity's ScriptInit, e.g. {\"data\":\"{\\\"respawn\\\":{\\\"kill_y\\\":-20}}\"}",
+  "files": {
+    "respawn.ts": "import into your player script: init, onMessage, update, reach, respawn",
+    "runner.ts": "whole script for an entity that only respawns",
+    "checkpoint.ts": "whole script: a tagged toucher gets `checkpoint`",
+    "checkpoint.prefab.json": "a green pad (sensor)"
+  },
+  "messages": { "in": ["checkpoint {id, x, y, z}", "died", "respawn"], "out": ["respawned {deaths, checkpoint}, to the entity itself"] },
+  "events": ["checkpoint.reached", "checkpoint.respawned"],
+  "needs": { "components": ["Script", "ScriptInit", "Collider", "Tags"], "actions": [], "kits": [] },
+  "example": "tag the player `player`; prefab_instantiate {scene, file: kits/checkpoints/checkpoint.prefab.json, at}; the player's script imports ../kits/checkpoints/respawn and calls respawn.onMessage and respawn.update; with the health kit, call health.revive on `respawned`",
+  "cost": "COST"
+}
