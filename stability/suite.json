@@ -190,6 +190,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-scoreboard",
+      "description": "Scoreboard kit: score, lives and a count-down timer with a pause in the middle, shown by three HUD texts.",
+      "kind": "sim",
+      "scene": "kits/scoreboard/scenes/kit-scoreboard.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "kit-spawners",
       "description": "Spawners kit: a stream of pooled shots is spawned and released every tick, and a wave spawner makes three waves of unpooled ones.",
       "kind": "sim",

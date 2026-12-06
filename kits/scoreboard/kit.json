@@ -1,0 +1,22 @@
+{
+  "format": "marionette.kit",
+  "name": "scoreboard",
+  "version": 1,
+  "purpose": "Score, lives and a timer with events at the limits, and HUD texts that fit any window.",
+  "parameters": {
+    "board": { "score": 0, "goal": 0, "lives": 3, "lives_max": 3, "timer": "off | down | up", "limit": 60 },
+    "hud": { "show": "score | lives | time", "tag": "rules", "label": "" }
+  },
+  "set_parameters": "starting state in the entity's ScriptInit, e.g. {\"data\":\"{\\\"board\\\":{\\\"lives\\\":5,\\\"timer\\\":\\\"down\\\",\\\"limit\\\":90}}\"}",
+  "files": {
+    "scoreboard.ts": "import into your rules script: init, onMessage, update, add, life, reset",
+    "rules.ts": "whole script for the rules entity (tag it `rules`)",
+    "hud.ts": "whole script on a UiText: shows score, lives or time",
+    "hud_score, hud_time, hud_lives .prefab.json": "ready corner texts"
+  },
+  "messages": { "in": ["score {n}", "life {n}", "timer_start", "timer_stop", "reset"], "out": [] },
+  "events": ["board.score", "board.life", "board.goal", "board.out", "board.time_up"],
+  "needs": { "components": ["Script", "ScriptInit", "Tags", "UiNode", "UiText"], "actions": [], "kits": [] },
+  "example": "tag the rules entity `rules`; prefab_instantiate the three hud prefabs; add resource ScreenUiScale (reference 640x360) so texts fit any window; send `score` {n} from anything",
+  "cost": "100 boards, each with 3 HUD texts and a running timer (400 scripts): 5.4 ms p50 a tick, 11.8 ms p99 (release, 4-core cloud CPU)"
+}
