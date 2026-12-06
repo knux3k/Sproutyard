@@ -8,8 +8,8 @@ name: Determinism
 # reads every trace with `against`, which names each run's first different tick through
 # `state_bisect`.
 #
-# Heavy, so it runs nightly (about 25 runner minutes in all; the debug axis is the longest at
-# about 12), on demand, and on a pull request that changes this file or the set. Not part of
+# Heavy, so it runs nightly (about 80 runner minutes in all; the debug axis is the longest at
+# about 31, measured 2026-12-06), on demand, and on a pull request that changes this file or the set. Not part of
 # the pull request gate (decision 0260).
 #
 # A red night: the summary names the run, the axis and the tick window. Start the workflow by
