@@ -650,6 +650,7 @@ error cli.bad_present
 error cli.bad_size
 error cli.no_saves
 error cli.no_scene
+error cli.quick_load
 error cli.write_failed
 error docs.stale
 error docs.surface_break
@@ -2102,6 +2103,7 @@ op scene_run in.bindings?: string | null
 op scene_run in.events?: array of InputEvent
 op scene_run in.input?: string | null
 op scene_run in.record?: string | null
+op scene_run in.saves?: string | null
 op scene_run in.scene: string
 op scene_run in.seed?: integer
 op scene_run in.settings?: string | null
@@ -2110,6 +2112,7 @@ op scene_run out.content_hash: string
 op scene_run out.problems: array of string
 op scene_run out.rebind: RebindOutput | null
 op scene_run out.recorded_events: integer | null
+op scene_run out.saves: any
 op scene_run out.scene: string
 op scene_run out.seed: integer
 op scene_run out.setting: any
@@ -2603,6 +2606,7 @@ script engine.every: every(seconds: number, fn: TimerCallback, arg?: unknown, fi
 script engine.find: find(name: string): Entity | null
 script engine.jobs: readonly jobs: Jobs
 script engine.justPressed: justPressed(name: string): boolean
+script engine.load: load(slot?: string): void
 script engine.log: log(...parts: unknown[]): void
 script engine.overlap: overlap(shape: QueryShape, at: Vec3, options?: QueryOptions): Entity[]
 script engine.pending: pending(which?: number | TimerCallback): number
@@ -2613,6 +2617,8 @@ script engine.rand: rand(): number
 script engine.raycast: raycast(origin: Vec3, direction: Vec3, maxDistance?: number, exclude?: Entity | number): RayHit | null
 script engine.raycastAll: raycastAll(origin: Vec3, direction: Vec3, max?: number, options?: QueryOptions): RayHit[]
 script engine.resource: resource<K extends keyof Resources>(name: K): Resources[K] | undefined
+script engine.save: save(slot?: string, label?: string): void
+script engine.saveSlot: saveSlot(slot: string): number
 script engine.send: send(target: Entity | number, kind: string, detail?: unknown): void
 script engine.setResource: setResource<K extends keyof Resources>(name: K, value: Resources[K]): void
 script engine.setTile: setTile(map: Entity | number, x: number, y: number, symbol: string, layer?: number): void

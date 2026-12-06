@@ -501,6 +501,9 @@ pub struct RunInput {
     /// A player's settings file (`marionette.settings`, decision 0611): the game's
     /// `SettingsRequest` is answered and the file written, as in a window.
     pub settings: Option<String>,
+    /// A save folder (decision 0370): `save_request` and `load_request` are acted on after
+    /// the tick that asked, and the slot actions fed. Replay a recording without it.
+    pub saves: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -526,6 +529,10 @@ pub struct RunOutput {
     /// Problems with the bindings or settings file (only with `bindings` or `settings`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub problems: Vec<String>,
+    /// Saves written, the last load and its answer (only with `saves`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<serde_json::Value>")]
+    pub saves: Option<serde_json::Value>,
 }
 
 pub(crate) fn load_sim(agent: &Agent, scene: &str, seed: u64) -> Result<Sim, Errors> {
@@ -537,7 +544,8 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
     let mut rebind = None;
     let mut problems = Vec::new();
     let mut setting = None;
-    if input.bindings.is_none() && input.settings.is_none() {
+    let mut saves = None;
+    if input.bindings.is_none() && input.settings.is_none() && input.saves.is_none() {
         crate::engine::feed(agent, &mut sim, input.input.as_deref(), &input.events)?;
         sim.run(input.ticks);
     } else {
@@ -549,13 +557,19 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
             )),
             None => None,
         };
+        let mut save_host = match &input.saves {
+            Some(dir) => Some(crate::save_host::Saves::open(agent, dir, &mut sim)?),
+            None => None,
+        };
         let host = crate::input_bind::run_with_bindings(
             agent,
             &mut sim,
             &input,
             bindings.as_deref(),
             settings.as_mut(),
+            save_host.as_mut(),
         )?;
+        saves = save_host.map(crate::save_host::Saves::finish);
         if input.bindings.is_some() {
             rebind = host.last.as_ref().map(crate::input_bind::RebindOutput::from);
             problems = host.problems;
@@ -582,5 +596,6 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
         rebind,
         setting,
         problems,
+        saves,
     })
 }

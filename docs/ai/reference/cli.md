@@ -153,7 +153,7 @@ Options:
           Windowed mode: do not open the audio device
 
       --saves <SAVES>
-          Windowed mode: save folder. Turns on autosave (scene `SaveFormat`), `save_request` events, F5 quick save and F9 quick load (slot `quick`)
+          Save folder. Turns on autosave (scene `SaveFormat`), `save_request` and `load_request` events and the slot list; in a window also F5 quick save and F9 quick load (slot `quick`). Replay a recording without it
 
       --bindings <BINDINGS>
           The player's bindings file (`marionette.input-bindings`, decision 0510): laid over the action map, and written when the game asks for a rebind. Headless runs pass device events of --input through it, so a script can rebind

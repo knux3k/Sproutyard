@@ -224,6 +224,15 @@ declare const engine: {
   justPressed(name: string): boolean;
   /** Records an event (`observe_events`, test assertions) for the current entity. */
   emit(kind: string, detail?: unknown): void;
+  /** Asks the host to save after this tick (`save_request`); no slot: an autosave. */
+  save(slot?: string, label?: string): void;
+  /** Asks the host to load a slot after this tick (`load_request`); no slot: the newest
+   *  that would load. Answer: action `save.load` for one tick (1 loaded, -1 not found,
+   *  -2 damaged, -3 newer, -4 other game, -5 bad name, -6 migration, -7 other). */
+  load(slot?: string): void;
+  /** Action `save.slot.<slot>`: 1 would load, -1 would not, 0 empty (`save.slots` counts
+   *  the ones that load). Text shows a slot with `{save:<slot>}`. */
+  saveSlot(slot: string): number;
   /** Records a `script_log` event. `console.log` does the same. */
   log(...parts: unknown[]): void;
   entity(id: number): Entity | null;

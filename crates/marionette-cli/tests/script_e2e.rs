@@ -1062,3 +1062,187 @@ fn script_check_is_quiet_on_the_proof_games_and_starter_templates() {
     }
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+/// A project for the save tests (decision 0370): a probe running `script`, an action map (so
+/// both a run with a save folder and one without hold `ActionState` from the start) and a
+/// `SaveFormat`.
+#[cfg(feature = "save")]
+fn save_project(tag: &str, script: &str) -> PathBuf {
+    let d = probe_project(tag, script, &[]);
+    let map = json!({ "format": "marionette.input-map", "version": 1,
+                      "actions": { "jump": { "bindings": [ { "input": "key:Space", "scale": 1 } ] } } });
+    std::fs::write(d.join("probe.actions.json"), map.to_string()).unwrap();
+    let path = d.join("probe.scene.json");
+    let mut scene: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    scene["resources"]["InputConfig"] = json!({ "action_map": "probe.actions.json" });
+    scene["resources"]["SaveFormat"] = json!({ "game": "probe", "version": 1, "autosave_every": 0,
+                                               "autosave_slots": 3, "migrations": "" });
+    std::fs::write(&path, serde_json::to_string_pretty(&scene).unwrap()).unwrap();
+    d
+}
+
+/// Saves at a checkpoint, changes the world, then loads from the script.
+#[cfg(feature = "save")]
+const CHECKPOINT_SCRIPT: &str = r#"export function update(self: Entity): void {
+  self.state.n = (self.state.n ?? 0) + 1;
+  if (engine.tick === 10) engine.save("checkpoint", "Gate");
+  if (engine.tick === 20) self.patch("Transform", { translation: { x: 99 } });
+  if (engine.tick === 30) engine.load("checkpoint");
+  const answer = engine.action("save.load");
+  if (answer !== 0) self.patch("Transform", { translation: { y: answer } });
+}
+"#;
+
+#[cfg(feature = "save")]
+#[test]
+fn a_script_loads_its_checkpoint_and_the_world_has_the_hash_of_the_save() {
+    let d = save_project("saveload", CHECKPOINT_SCRIPT);
+    let mut a = Agent::new(&d, false);
+    let b = call(
+        &mut a,
+        "scene_run",
+        json!({ "scene": "probe.scene.json", "seed": 1, "ticks": 31, "saves": "saves" }),
+    );
+    let load = &b["saves"]["load"];
+    assert_eq!(load["answer"], 1.0, "{b}");
+    assert_eq!(load["slot"], "checkpoint", "{b}");
+    let saved_tick = load["loaded"]["tick"].as_u64().unwrap();
+    assert!(load["loaded"]["exact"].as_bool().unwrap(), "{b}");
+    // The same scene run to the save's tick without any save folder.
+    let plain = call(
+        &mut a,
+        "scene_run",
+        json!({ "scene": "probe.scene.json", "seed": 1, "ticks": saved_tick }),
+    );
+    assert_eq!(
+        b["state_hash"], plain["state_hash"],
+        "after the load the world is the saved one"
+    );
+    // A scenario says the same: the load, its event, and the save's hash.
+    let r = call(
+        &mut a,
+        "test_run",
+        json!({ "scenario": { "scene": "probe.scene.json", "seed": 1, "ticks": 31, "saves": "saves2",
+            "assertions": [ { "state_hash": plain["state_hash"] },
+                            { "event": { "kind": "save_loaded", "at_least": 1 } } ] } }),
+    );
+    assert_eq!(r["passed"], 1, "{r}");
+    // The game goes on after the load and sees the answer on the next tick.
+    let on = call(
+        &mut a,
+        "test_run",
+        json!({ "scenario": { "scene": "probe.scene.json", "seed": 1, "ticks": 40, "saves": "saves3",
+            "assertions": [ { "field": { "entity": 10, "path": "Transform.translation.y", "op": "eq", "value": 1 } },
+                            { "field": { "entity": 10, "path": "Transform.translation.x", "op": "eq", "value": 5 } } ] } }),
+    );
+    assert_eq!(on["passed"], 1, "{on}");
+}
+
+#[cfg(feature = "save")]
+#[test]
+fn a_damaged_slot_answers_with_its_code_and_the_game_goes_on() {
+    let d = save_project("savedamaged", CHECKPOINT_SCRIPT);
+    std::fs::create_dir_all(d.join("saves")).unwrap();
+    std::fs::write(d.join("saves/checkpoint.msave"), "MARIONETTE-SAVE 1\nnot json\n").unwrap();
+    // The script's own save at tick 10 would repair the slot: use a script that only loads.
+    let script =
+        CHECKPOINT_SCRIPT.replace("engine.save(\"checkpoint\", \"Gate\")", "engine.log(\"no save\")");
+    std::fs::write(d.join("probe.ts"), script).unwrap();
+    let mut a = Agent::new(&d, false);
+    let r = call(
+        &mut a,
+        "scene_run",
+        json!({ "scene": "probe.scene.json", "seed": 1, "ticks": 40, "saves": "saves" }),
+    );
+    let load = &r["saves"]["load"];
+    assert_eq!(load["answer"], -2.0, "{r}");
+    assert_eq!(load["code"], "save.corrupt", "{r}");
+    let t = call(
+        &mut a,
+        "test_run",
+        json!({ "scenario": { "scene": "probe.scene.json", "seed": 1, "ticks": 40, "saves": "saves",
+            "assertions": [ { "field": { "entity": 10, "path": "Transform.translation.y", "op": "eq", "value": -2 } },
+                            { "field": { "entity": 10, "path": "Transform.translation.x", "op": "eq", "value": 99 } },
+                            { "event": { "kind": "save_load_failed", "at_least": 1 } } ] } }),
+    );
+    assert_eq!(t["passed"], 1, "{t}");
+}
+
+#[cfg(feature = "save")]
+#[test]
+fn a_slot_menu_recording_replays_to_the_same_hash_on_a_machine_with_other_slots() {
+    // The menu copies what it may branch on into hashed state every tick.
+    let menu = r#"export function update(self: Entity): void {
+  self.patch("Transform", { translation: { x: engine.action("save.slots"), y: engine.saveSlot("slot-1"), z: engine.saveSlot("slot-2") } });
+}
+"#;
+    let d = save_project("savemenu", menu);
+    // This machine: slot-1 saved, slot-2 damaged.
+    std::fs::write(d.join("saver.ts"), "export function update(self: Entity): void {\n  if (engine.tick === 1) engine.save(\"slot-1\", \"Gate\");\n}\n").unwrap();
+    let scene_text = std::fs::read_to_string(d.join("probe.scene.json")).unwrap();
+    std::fs::write(
+        d.join("saver.scene.json"),
+        scene_text.replace("probe.ts", "saver.ts"),
+    )
+    .unwrap();
+    let mut a = Agent::new(&d, false);
+    call(
+        &mut a,
+        "scene_run",
+        json!({ "scene": "saver.scene.json", "ticks": 3, "saves": "mine" }),
+    );
+    std::fs::write(d.join("mine/slot-2.msave"), "damaged").unwrap();
+    let live = call(
+        &mut a,
+        "scene_run",
+        json!({ "scene": "probe.scene.json", "seed": 1, "ticks": 20, "saves": "mine", "record": "menu.inputs.json" }),
+    );
+    let t = call(
+        &mut a,
+        "test_run",
+        json!({ "scenario": { "scene": "probe.scene.json", "seed": 1, "ticks": 20, "saves": "mine",
+            "assertions": [ { "field": { "entity": 10, "path": "Transform.translation.x", "op": "eq", "value": 1 } },
+                            { "field": { "entity": 10, "path": "Transform.translation.y", "op": "eq", "value": 1 } },
+                            { "field": { "entity": 10, "path": "Transform.translation.z", "op": "eq", "value": -1 } } ] } }),
+    );
+    assert_eq!(t["passed"], 1, "the menu saw this machine's slots: {t}");
+    // Another machine: other slots. Run live there, the menu sees them and hashes differently...
+    std::fs::create_dir_all(d.join("theirs")).unwrap();
+    let theirs = call(
+        &mut a,
+        "scene_run",
+        json!({ "scene": "probe.scene.json", "seed": 1, "ticks": 20, "saves": "theirs" }),
+    );
+    assert_ne!(theirs["state_hash"], live["state_hash"]);
+    // ...but the recording replays (without a save folder) to the hash of the session.
+    let replay = call(
+        &mut a,
+        "scene_run",
+        json!({ "scene": "probe.scene.json", "seed": 1, "ticks": 20, "input": "menu.inputs.json" }),
+    );
+    assert_eq!(replay["state_hash"], live["state_hash"], "{replay}");
+}
+
+#[cfg(feature = "save")]
+#[test]
+fn without_a_save_host_a_load_request_is_only_an_event_headless_and_in_lockstep() {
+    let d = save_project("savenohost", CHECKPOINT_SCRIPT);
+    let mut a = Agent::new(&d, false);
+    let t = call(
+        &mut a,
+        "test_run",
+        json!({ "scenario": { "scene": "probe.scene.json", "seed": 1, "ticks": 40,
+            "assertions": [ { "event": { "kind": "load_request", "at_least": 1 } },
+                            { "event": { "kind": "save_loaded", "at_most": 0 } },
+                            { "field": { "entity": 10, "path": "Transform.translation.x", "op": "eq", "value": 99 } } ] } }),
+    );
+    assert_eq!(t["passed"], 1, "{t}");
+    // Lockstep: no peer hosts saves, so the request changes nothing and every peer agrees.
+    let n = call(
+        &mut a,
+        "net_simulate",
+        json!({ "scene": "probe.scene.json", "players": 2, "ticks": 60, "hash_interval": 10 }),
+    );
+    assert_eq!(n["all_equal"], true, "{n}");
+    assert_eq!(n["desyncs"], json!([]), "{n}");
+}

@@ -107,6 +107,9 @@ pub struct Scenario {
     pub image: Option<ImageCheck>,
     /// Scripted input or a recording to replay (relative to the project root).
     pub input: Option<String>,
+    /// A save folder (relative to the project root, decision 0370): save and load requests
+    /// are acted on after the tick that asked, as in `scene_run`.
+    pub saves: Option<String>,
 }
 
 pub(crate) fn load_file(_agent: &Agent, path: &Path, shown: &str) -> Result<Scenario, Errors> {
@@ -284,7 +287,24 @@ fn run_one(agent: &mut Agent, s: &Scenario) -> Result<Outcome, Errors> {
     let mut sim = crate::project::load_sim(agent, &s.scene, s.seed)?;
     crate::engine::feed(agent, &mut sim, s.input.as_deref(), &[])?;
     // With an audio assertion the ticks run inside the mixdown (the same steps, plus sound).
-    let heard = if s.assertions.iter().any(|a| matches!(a, Assertion::Audio { .. })) {
+    let audio = s.assertions.iter().any(|a| matches!(a, Assertion::Audio { .. }));
+    let heard = if let Some(dir) = &s.saves {
+        if audio {
+            return Err(Diagnostic::error(
+                codes::BAD_INPUT,
+                "a scenario with `saves` has no audio assertions",
+            )
+            .fix("check the sound in a scenario without `saves`")
+            .into());
+        }
+        let mut host = crate::save_host::Saves::open(agent, dir, &mut sim)?;
+        for _ in 0..s.ticks {
+            sim.step();
+            host.after_step(&mut sim)?;
+        }
+        host.finish();
+        Err(String::new())
+    } else if audio {
         mixdown(&mut sim, s.ticks)
     } else {
         sim.run(s.ticks);

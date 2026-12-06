@@ -863,8 +863,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         bevy_ecs::query::Without<Off>,
     )>() {
         let cutoff = world.get_resource::<marionette_core::ui::ScreenUiCutoff>();
-        let labels = world.get_resource::<marionette_core::tokens::BindingLabels>();
-        let settings = world.get_resource::<marionette_core::tokens::SettingLabels>();
+        let labels = marionette_core::tokens::TextLabels::of(world);
         frame.ui_scale = world
             .get_resource::<marionette_core::ui::ScreenUiScale>()
             .copied();
@@ -883,7 +882,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
                 Some(UiLook::Rect { color: rgba(r.color) })
             } else if let Some(t) = t {
                 Some(UiLook::Text {
-                    text: marionette_core::tokens::resolve_all(&t.text, labels, settings).into_owned(),
+                    text: labels.resolve(&t.text).into_owned(),
                     size: t.size,
                     color: rgba(t.color),
                 })

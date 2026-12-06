@@ -315,6 +315,7 @@ Input:
 | `events` | array of InputEvent |  | Extra input events (absolute ticks). |
 | `input` | string \| null |  | Scripted input or a recording to replay (`*.inputs.json`, relative to the project root). |
 | `record` | string \| null |  | Write the recording of every action change to this file. |
+| `saves` | string \| null |  | A save folder (decision 0370): `save_request` and `load_request` are acted on after the tick that asked, and the slot actions fed. Replay a recording without it. |
 | `scene` | string | yes |  |
 | `seed` | integer |  |  |
 | `settings` | string \| null |  | A player's settings file (`marionette.settings`, decision 0611): the game's `SettingsRequest` is answered and the file written, as in a window. |
@@ -328,6 +329,7 @@ Output:
 | `problems` | array of string | yes | Problems with the bindings or settings file (only with `bindings` or `settings`). |
 | `rebind` | RebindOutput \| null |  | The last rebind or reset (only with `bindings`). |
 | `recorded_events` | integer \| null |  | Number of action changes recorded (only with `record`). |
+| `saves` | any |  | Saves written, the last load and its answer (only with `saves`). |
 | `scene` | string | yes |  |
 | `seed` | integer | yes |  |
 | `setting` | any |  | The last settings change the scene asked for (only with `settings`): key, value and answer (1 applied, -1 unknown key, -2 bad value, -3 not saved). |

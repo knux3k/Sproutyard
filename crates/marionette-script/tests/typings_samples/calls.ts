@@ -6,6 +6,12 @@ export function update(self: Entity): void {
   const down: boolean = engine.pressed("fire") || engine.justPressed("jump");
   engine.emit("sample", { t, a, down });
   engine.log("sample", t);
+  engine.save("slot-1", "Gate");
+  engine.save();
+  engine.load("slot-1");
+  engine.load();
+  const slot: number = engine.saveSlot("slot-1");
+  engine.log(slot);
   const byId: Entity | null = engine.entity(1);
   const byName: Entity | null = engine.find("player");
   const withTransform: Entity[] = engine.query("Transform");

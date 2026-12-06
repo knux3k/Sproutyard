@@ -229,6 +229,16 @@
     // A missing detail must not be passed as `undefined` (the native side takes an optional
     // string and refuses an explicit undefined).
     emit: (kind, detail) => (detail === undefined ? h.emit(String(kind)) : h.emit(String(kind), JSON.stringify(detail))),
+    // Requests are events the save host reads after the tick (decision 0370); no detail
+    // keys are sent for missing arguments, so `save()` stays an autosave.
+    save: (slot, label) => {
+      const d = {};
+      if (slot !== undefined && slot !== null) d.slot = String(slot);
+      if (label !== undefined && label !== null) d.label = String(label);
+      return Object.keys(d).length === 0 ? h.emit("save_request") : h.emit("save_request", JSON.stringify(d));
+    },
+    load: (slot) => (slot === undefined || slot === null ? h.emit("load_request") : h.emit("load_request", JSON.stringify({ slot: String(slot) }))),
+    saveSlot: (slot) => h.action("save.slot." + String(slot)),
     log: (...parts) => h.log(parts.map((p) => (typeof p === "string" ? p : JSON.stringify(p))).join(" ")),
     entity: (id) => (h.exists(id) ? new Entity(id) : null),
     find: (name) => {

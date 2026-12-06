@@ -26,14 +26,15 @@ that differs per machine is drawn from tokens no system reads.
 3. **The answer is recorded input**: the direct action `save.load` for one tick, 1 loaded or a
    stable negative value per error code (-1 `save.not_found`, -2 `save.corrupt`, `save.io`
    or `save.format`, -3 `save.newer`, -4 `save.other_game`, -5 `save.bad_slot`, -6
-   `save.migration`). The events `save_loaded` and `save_load_failed` (with the stable code)
+   `save.migration`, -7 anything else). The events `save_loaded` and `save_load_failed` (with the stable code)
    go to the event log for agents and tests. A failed load leaves the world as it was.
 4. **The slot list** is presentation: the host fills the unregistered resource `SaveSlots`
    (slot, label, tick, time saved, whether it would load) at start and after every write,
    load or delete. It is never registered, saved or hashed, and no system reads it. Text
    shows it through tokens drawn at draw time beside `{bind:}` and `{setting:}`:
-   `{save:<slot>}` (label, or `Empty`), `{save:<slot>.label}`, `.tick`, `.time` (UTC) and
-   `.state`. What a script may branch on reaches it as recorded direct actions:
+   `{save:<slot>}` (the label, the slot name when it has none, or `Damaged`),
+   `{save:<slot>.label}`, `.tick`, `.time` (UTC, `YYYY-MM-DD HH:MM`) and `.state` (`ready` or
+   `damaged`); a slot with no file leaves the token as written. What a script may branch on reaches it as recorded direct actions:
    `save.slot.<slot>` (1 would load, -1 present but would not load, 0 or unset empty) and
    `save.slots` (how many would load). Scripts read them with `engine.saveSlot(slot)` and
    `engine.action("save.slots")`.
@@ -41,8 +42,10 @@ that differs per machine is drawn from tokens no system reads.
    replays to the same hashes without a save folder, on a machine with other slots. An exact
    load restores the input module's state, recording included, so the recording after a load
    is the save's own history plus what followed it, and replays from the scene's start. A
-   replay runs without `saves`: with a host attached, that host's own slot list would be fed
-   instead.
+   migrated load drops module state, so a recording across it does not replay from the
+   start. A replay runs without `saves`: with a host attached, that host's own slot list
+   would be fed instead. "Would load" is judged from the header; a damaged body is found when
+   loading, after the backup was tried.
 6. **Headless runs** write synchronously (the writer is flushed after each request), so the
    slot actions arrive on the same tick on every run. Without `saves` there is no host: a
    load request is an event and nothing else, and no answer comes.

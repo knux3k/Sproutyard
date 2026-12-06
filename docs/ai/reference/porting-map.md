@@ -249,7 +249,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Physics.gravity` | `RigidBody.gravity_scale / CharacterController.gravity` | ready |  |
 | `Physics2D.Raycast` | `engine.raycast(origin, direction, maxDistance, exclude)` | script | In 2D the z of origin and direction is ignored. |
 | `PlayOneShot` | `AudioSource trigger` | rewrite |  |
-| `PlayerPrefs` | `SaveFormat resource, save_write, save_load, ScriptState` | rewrite | Game values kept in `self.state` are saved and loaded with the world by the save operations (slots, autosave, migrations). A script asks for a save with `engine.emit("save_request")`; it cannot ask for a load. |
+| `PlayerPrefs` | `SaveFormat resource, engine.save, engine.load, ScriptState` | script | Game values kept in `self.state` are saved and loaded with the whole world: `engine.save(slot)`, `engine.load(slot)`, `engine.saveSlot(slot)` (slots, autosave, migrations). Player options belong in settings (`SettingsRequest`), not in saves. |
 | `Quaternion` | `{ x, y, z, w }` | script | Convert with port_convert (x, y flip sign). |
 | `Quaternion.Euler` | `a precomputed quaternion constant` | hazard | Needs sin/cos at run time; precompute. |
 | `Quaternion.LookRotation` | `LookAt component` | rewrite |  |
@@ -690,11 +690,11 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `UGameplayStatics.GetPlayerController` |  | rewrite | No controllers; input actions are global. |
 | `UGameplayStatics.GetPlayerPawn` | `engine.find("player")` | script |  |
 | `UGameplayStatics.GetTimeSeconds` | `engine.tick * engine.dt` | script |  |
-| `UGameplayStatics.LoadGameFromSlot` | `save_load, SaveFormat` | rewrite | The save operations load a slot and migrate old saves. A script asks for one with `engine.emit("save_request", { slot })`. |
+| `UGameplayStatics.LoadGameFromSlot` | `engine.load, engine.saveSlot` | script | `engine.load(slot)` loads after the tick and migrates old saves; the answer is the action `save.load`. `engine.saveSlot(slot)` says whether a slot would load; `{save:<slot>}` text shows it. |
 | `UGameplayStatics.OpenLevel` | `engine.setResource` | script | `engine.setResource("SceneChange", { path })`; the scene is replaced after the tick. |
 | `UGameplayStatics.PlaySound2D` | `AudioSource trigger` | rewrite | Sounds are triggered by data; any sound from a script: AUD-3. |
 | `UGameplayStatics.PlaySoundAtLocation` | `AudioSource trigger` | rewrite | Sounds are triggered by data; any sound from a script: AUD-3. |
-| `UGameplayStatics.SaveGameToSlot` | `save_write, SaveFormat` | rewrite | The save operations write the whole world to a slot (crash-safe, with a backup); game values live in `self.state`. A script asks for one with `engine.emit("save_request", { slot })`. |
+| `UGameplayStatics.SaveGameToSlot` | `engine.save, SaveFormat` | script | `engine.save(slot, label)` saves the whole world to a slot after the tick (crash-safe, with a backup); game values live in `self.state`, not in a save object. |
 | `UGameplayStatics.SetGlobalTimeDilation` | `engine.setResource` | script | `TimeControl.scale` (0.05 to 8) sets ticks per real second; `paused` stops play while `WhilePaused` scripts run; `dt` never changes. |
 | `UGameplayStatics.SpawnEmitterAtLocation` | `engine.spawn({ ParticleEmitter, Transform }), engine.destroy` | rewrite | Spawn an entity with a `ParticleEmitter` and remove it after the lifetime with `engine.destroy(e, seconds)`. |
 | `UInputAction` | `an action name` | ready |  |

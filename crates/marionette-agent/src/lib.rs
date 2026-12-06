@@ -58,6 +58,7 @@ pub mod project_ci;
 pub mod providers;
 #[cfg(feature = "save")]
 pub mod save;
+mod save_host;
 pub mod scenario;
 #[cfg(feature = "script")]
 pub mod script;
