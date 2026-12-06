@@ -67,7 +67,9 @@ fn game_scripts(root: &Path) -> Vec<PathBuf> {
     for example in folders(&root.join("examples")) {
         all.extend(ts_files(&example.join("scenes/scripts")));
     }
-    all.extend(ts_files(&root.join("crates/marionette-starter/templates")));
+    for template in folders(&root.join("crates/marionette-starter/src/templates")) {
+        all.extend(ts_files(&template));
+    }
     all
 }
 

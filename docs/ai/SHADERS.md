@@ -32,7 +32,7 @@ fn vertex(v: ptr<function, Vertex>) { ... }                    // optional
 
 | Type | Fields |
 | --- | --- |
-| `Surface` (read and write) | `base_color: vec4` (linear rgb, alpha), `metallic: f32`, `roughness: f32`, `normal: vec3` (world, normalized, facing the viewer), `emissive: vec3` (added after lighting), `unlit: f32` (> 0.5: result is `base_color.rgb + emissive`) |
+| `Surface` (read and write) | `base_color: vec4` (linear rgb, alpha), `metallic: f32`, `roughness: f32`, `normal: vec3` (world, normalized, facing the viewer), `emissive: vec3` (added after lighting), `unlit: f32` (> 0.5: result is `base_color.rgb + emissive`; starts at 1 on a glTF unlit material) |
 | `SurfaceIn` | `world_pos: vec3`, `normal: vec3` (geometric), `uv: vec2`, `color: vec4` (vertex color, white if none), `eye: vec3`, `time: f32` (game seconds), `value: vec4` (the bulk copy's value as `vertex` left it; zero for other draws) |
 | `Vertex` (read and write, world space) | `position: vec3`, `normal: vec3` (need not be normalized), `uv`, `color`, `base_color`, `params` (instance values), `time: f32`, `value: vec4` (the bulk copy's `BulkDraw::values` entry; zero for other draws) |
 

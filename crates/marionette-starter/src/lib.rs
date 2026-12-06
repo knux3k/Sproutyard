@@ -21,9 +21,11 @@ pub mod interview;
 pub mod level;
 pub mod prompt;
 pub mod template;
+pub mod templates;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 /// Stable error codes of the starter.
@@ -44,26 +46,92 @@ pub mod codes {
 
 pub const BRIEF_FORMAT: &str = "marionette.brief/1";
 
-/// The genre template a game starts from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum Template {
-    /// Walk a maze, collect every pickup while enemies wander, then reach the goal.
-    /// 2D (top-down sprites) or 3D (models, shadows, glow).
-    Maze,
-    /// Side-scrolling 2D: run and jump over gaps, spikes and walking enemies (stomp them),
-    /// collect pickups, reach the goal before time runs out.
-    Platformer,
-}
+/// The genre template a game starts from: one entry of the template table
+/// ([`templates::ALL`]). In JSON it is the template's name (`"maze"`); the schema lists every
+/// registered name with its one-line description.
+#[derive(Clone, Copy)]
+pub struct Template(&'static templates::TemplateDef);
 
 impl Template {
-    pub const ALL: [Template; 2] = [Template::Maze, Template::Platformer];
+    /// Every registered template, in table order.
+    pub fn all() -> impl Iterator<Item = Template> {
+        templates::ALL.iter().map(|d| Template(d))
+    }
+
+    /// The template with this name, if one is registered.
+    pub fn named(name: &str) -> Option<Template> {
+        Self::all().find(|t| t.name() == name)
+    }
+
+    /// The first template of the table: the keyword reader's fallback.
+    pub fn first() -> Template {
+        Template(templates::ALL[0])
+    }
 
     pub fn name(self) -> &'static str {
-        match self {
-            Template::Maze => "maze",
-            Template::Platformer => "platformer",
-        }
+        self.0.name
+    }
+
+    /// The template's table entry: its data and functions.
+    pub fn def(self) -> &'static templates::TemplateDef {
+        self.0
+    }
+
+    /// Registered names joined for a message ("maze, platformer").
+    pub fn names() -> String {
+        Self::all().map(Template::name).collect::<Vec<_>>().join(", ")
+    }
+}
+
+// Two entries are the same template when they are the same static entry; comparing the
+// addresses is enough because every entry is a distinct `static`.
+impl PartialEq for Template {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self.0, other.0)
+    }
+}
+impl Eq for Template {}
+
+impl std::fmt::Debug for Template {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+impl Serialize for Template {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.name())
+    }
+}
+
+impl<'de> Deserialize<'de> for Template {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        // Borrowed when the input allows it, owned otherwise (escaped JSON strings).
+        let name = Cow::<'de, str>::deserialize(d)?;
+        Template::named(&name).ok_or_else(|| {
+            serde::de::Error::custom(format!(
+                "unknown template `{name}`, expected one of: {}",
+                Template::names()
+            ))
+        })
+    }
+}
+
+impl JsonSchema for Template {
+    fn schema_name() -> Cow<'static, str> {
+        "Template".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let one_of: Vec<serde_json::Value> = Template::all()
+            .map(
+                |t| serde_json::json!({"const": t.name(), "description": t.def().describe, "type": "string"}),
+            )
+            .collect();
+        schemars::json_schema!({
+            "description": "The genre template a game starts from.",
+            "oneOf": one_of,
+        })
     }
 }
 
@@ -75,6 +143,16 @@ pub enum View {
     TwoD,
     #[serde(rename = "3d")]
     ThreeD,
+}
+
+impl View {
+    /// The name in a brief (`2d`, `3d`).
+    pub fn name(self) -> &'static str {
+        match self {
+            View::TwoD => "2d",
+            View::ThreeD => "3d",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
@@ -193,7 +271,7 @@ pub struct Brief {
     #[serde(default)]
     pub pitch: String,
     pub template: Template,
-    /// `2d` (default) or `3d` (maze only).
+    /// `2d` (default) or `3d`, where the template has it.
     #[serde(default)]
     pub view: View,
     /// Art style added to every generation prompt ("hand-painted, cozy, soft light").
@@ -203,10 +281,10 @@ pub struct Brief {
     pub difficulty: Difficulty,
     #[serde(default)]
     pub size: Size,
-    /// Exactly this many pickups in the level (maze only, 1 to 12). Default: set by `size`.
+    /// Exactly this many pickups in the level (templates that take counts, 1 to 12). Default: set by `size`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pickup_count: Option<u32>,
-    /// Exactly this many enemies in the level (maze only, 0 to 6). Default: set by `difficulty`
+    /// Exactly this many enemies in the level (templates that take counts, 0 to 6). Default: set by `difficulty`
     /// and `size`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enemy_count: Option<u32>,
@@ -248,16 +326,32 @@ impl Brief {
                 "give the game a short title",
             ));
         }
-        if self.template == Template::Platformer && self.view == View::ThreeD {
+        let def = self.template.def();
+        if !def.views.contains(&self.view) {
+            let with: Vec<&str> = Template::all()
+                .filter(|t| t.def().views.contains(&self.view))
+                .map(Template::name)
+                .collect();
             problems.push(bad(
-                "the platformer template is 2D only".into(),
-                "use \"view\": \"2d\", or the maze template for 3D",
+                format!("the {} template has no {} view", def.name, self.view.name()),
+                &format!(
+                    "use \"view\": \"{}\", or a template with it: {}",
+                    def.views.first().map_or("2d", |v| v.name()),
+                    with.join(", ")
+                ),
             ));
         }
-        if self.template != Template::Maze && (self.pickup_count.is_some() || self.enemy_count.is_some()) {
+        if def.counts.is_none() && (self.pickup_count.is_some() || self.enemy_count.is_some()) {
+            let with: Vec<&str> = Template::all()
+                .filter(|t| t.def().counts.is_some())
+                .map(Template::name)
+                .collect();
             problems.push(bad(
-                "pickup_count and enemy_count are for the maze template only".into(),
-                "remove them, or use the maze template",
+                format!(
+                    "the {} template does not take pickup_count or enemy_count",
+                    def.name
+                ),
+                &format!("remove them, or use a template that does: {}", with.join(", ")),
             ));
         }
         if self.pickup_count.is_some_and(|n| !(1..=12).contains(&n)) {

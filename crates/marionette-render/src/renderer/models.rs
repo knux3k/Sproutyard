@@ -27,7 +27,8 @@ pub(crate) struct MaterialUniform {
     pub emissive: [f32; 4],
     /// Tiling (xy) and offset (zw) of texture coordinates (decision 0401).
     pub uv: [f32; 4],
-    /// x = metres per repeat in world tiling (0: mesh coordinates), y = `SURFACE_*` bits.
+    /// x = metres per repeat in world tiling (0: mesh coordinates), y = `SURFACE_*` bits,
+    /// z = 1 - occlusion strength, w = rotation of texture coordinates in radians.
     pub surface: [f32; 4],
 }
 
@@ -36,9 +37,13 @@ pub(crate) struct MaterialUniform {
 pub(crate) const SURFACE_UV: f32 = 1.0;
 /// Bit in `MaterialUniform::surface[1]`: the occlusion texture darkens ambient light.
 pub(crate) const SURFACE_OCCLUSION: f32 = 2.0;
+/// Bit in `MaterialUniform::surface[1]`: no lighting, base color plus emissive (decision 0385).
+pub(crate) const SURFACE_UNLIT: f32 = 4.0;
 
 impl MaterialUniform {
-    /// The uniform of a model's own material: no tiling, no occlusion.
+    /// The uniform of a model's own material: its texture transform, occlusion texture and
+    /// unlit flag (decision 0385). A material with none of them sets no bit, so it draws
+    /// exactly as before them.
     pub fn of(m: &MaterialData) -> Self {
         let e = m.emissive;
         // A cutoff of exactly zero would keep every fragment anyway.
@@ -46,10 +51,24 @@ impl MaterialUniform {
             assets::AlphaMode::Mask { cutoff } => cutoff.clamp(1e-4, 1.0),
             _ => 0.0,
         };
+        let mut bits = 0.0;
+        let mut uv = [1.0, 1.0, 0.0, 0.0];
+        let mut rotation = 0.0;
+        if let Some(t) = m.uv_transform {
+            bits += SURFACE_UV;
+            uv = [t.scale[0], t.scale[1], t.offset[0], t.offset[1]];
+            rotation = t.rotation;
+        }
+        if m.occlusion_texture.is_some() {
+            bits += SURFACE_OCCLUSION;
+        }
+        if m.unlit {
+            bits += SURFACE_UNLIT;
+        }
         Self {
             emissive: [e[0].max(0.0), e[1].max(0.0), e[2].max(0.0), cutoff],
-            uv: [1.0, 1.0, 0.0, 0.0],
-            surface: [0.0; 4],
+            uv,
+            surface: [0.0, bits, 1.0 - m.occlusion_strength.clamp(0.0, 1.0), rotation],
         }
     }
 }
@@ -339,6 +358,7 @@ fn texture_mips(model: &ModelData) -> Vec<Vec<Vec<u8>>> {
         set(m.emissive_texture, MipKind::Color { coverage: None });
         set(m.metallic_roughness_texture, MipKind::Linear);
         set(m.normal_texture, MipKind::Normal);
+        set(m.occlusion_texture, MipKind::Linear);
     }
     model
         .images
@@ -522,6 +542,7 @@ impl Renderer {
                 let mut m = m.clone();
                 // A normal texture index that points nowhere means "no normal map".
                 m.normal_texture = m.normal_texture.filter(|&i| i < views.len());
+                m.occlusion_texture = m.occlusion_texture.filter(|&i| i < views.len());
                 (group, m)
             })
             .collect();
@@ -649,7 +670,7 @@ pub(super) struct MaterialViews<'v> {
 }
 
 impl<'v> MaterialViews<'v> {
-    /// A model material's own textures (defaults where it has none; no occlusion).
+    /// A model material's own textures (defaults where it has none).
     pub fn of(
         m: &MaterialData,
         views: &'v [wgpu::TextureView],
@@ -662,7 +683,7 @@ impl<'v> MaterialViews<'v> {
             metallic_roughness: pick(m.metallic_roughness_texture, 1),
             normal: pick(m.normal_texture, 2),
             emissive: pick(m.emissive_texture, 0),
-            occlusion: &defaults[1],
+            occlusion: pick(m.occlusion_texture, 1),
         }
     }
 }

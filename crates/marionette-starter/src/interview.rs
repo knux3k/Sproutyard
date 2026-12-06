@@ -8,10 +8,11 @@
 //! is cheap. Answers are plain strings keyed by question id; [`brief_from_answers`] folds them
 //! into a [`Brief`].
 
-use crate::{Brief, Difficulty, Size, Template, View, codes, level, prompt};
+use crate::{Brief, Difficulty, Size, Template, View, codes, prompt};
 use marionette_core::{Diagnostic, Errors};
 use schemars::JsonSchema;
 use serde::Serialize;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 /// Replies by question id ("genre" -> "platformer", "player" -> "a moth with glowing wings").
@@ -32,9 +33,9 @@ pub struct Question {
     /// Key for `answers`.
     pub id: &'static str,
     /// The question, ready to ask a person.
-    pub ask: &'static str,
+    pub ask: Cow<'static, str>,
     /// What the answer changes in the game.
-    pub why: &'static str,
+    pub why: Cow<'static, str>,
     /// Fixed choices; empty for a free-text question.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<Choice>,
@@ -57,16 +58,6 @@ struct Spec {
     examples: &'static [&'static str],
 }
 
-const GENRES: &[Choice] = &[
-    Choice {
-        value: "maze",
-        means: "move in four directions (WASD, arrows or left stick), collect every pickup while enemies wander, then reach the goal; 2D top-down or 3D",
-    },
-    Choice {
-        value: "platformer",
-        means: "2D side view: run (A/D, arrows, stick) and jump (Space, W, Up, pad South) over gaps and spikes, stomp enemies, collect pickups and reach the goal before time runs out",
-    },
-];
 const VIEWS: &[Choice] = &[
     Choice {
         value: "2d",
@@ -111,14 +102,15 @@ const LENGTHS: &[Choice] = &[
 const SPECS: &[Spec] = &[
     Spec {
         id: "genre",
-        ask: "What kind of game is it: a maze or a platformer?",
+        // The choices are the registered templates (`choices_of`).
+        ask: "What kind of game is it: {genres}?",
         why: "Picks the template: the core loop, the controls and the autopilot that proves the level can be won.",
-        choices: GENRES,
+        choices: &[],
         examples: &[],
     },
     Spec {
         id: "view",
-        ask: "Should the maze be 2D (sprites from above) or 3D (models)?",
+        ask: "Should the {template} be 2D (sprites from above) or 3D (models)?",
         why: "2D draws sprites; 3D draws models with shadows and lighting (and costs more to generate).",
         choices: VIEWS,
         examples: &[],
@@ -149,7 +141,7 @@ const SPECS: &[Spec] = &[
     Spec {
         id: "pickup_count",
         ask: "How many must the player collect? (a number from 1 to 12)",
-        why: "Exactly this many pickups are placed in the maze; the HUD and win check use the real count.",
+        why: "Exactly this many pickups are placed in the {template}; the HUD and win check use the real count.",
         choices: &[],
         examples: &["3", "7"],
     },
@@ -163,7 +155,7 @@ const SPECS: &[Spec] = &[
     Spec {
         id: "enemy_count",
         ask: "How many enemies? (a number from 0 to 6)",
-        why: "Exactly this many enemies are placed in the maze.",
+        why: "Exactly this many enemies are placed in the {template}.",
         choices: &[],
         examples: &["1", "3"],
     },
@@ -216,6 +208,52 @@ const SPECS: &[Spec] = &[
     },
 ];
 
+/// The genre question's choices: every registered template.
+fn genres() -> Vec<Choice> {
+    Template::all()
+        .map(|t| Choice {
+            value: t.name(),
+            means: t.def().means,
+        })
+        .collect()
+}
+
+/// "a maze or a platformer" (with "an" before a vowel, commas before the last "or").
+fn genre_list() -> String {
+    let named: Vec<String> = Template::all()
+        .map(|t| {
+            let an = t.name().starts_with(['a', 'e', 'i', 'o', 'u']);
+            format!("{} {}", if an { "an" } else { "a" }, t.name())
+        })
+        .collect();
+    match named.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+        Some((last, _)) => last.clone(),
+        None => String::new(),
+    }
+}
+
+/// A question's text with `{template}` (the brief's template) and `{genres}` (every
+/// template) filled in; borrowed when it has neither.
+fn fill(text: &'static str, template: Template) -> Cow<'static, str> {
+    if !text.contains('{') {
+        return Cow::Borrowed(text);
+    }
+    Cow::Owned(
+        text.replace("{template}", template.name())
+            .replace("{genres}", &genre_list()),
+    )
+}
+
+/// The choices of a question: the template table for `genre`, the fixed list otherwise.
+fn choices_of(spec: &Spec) -> Vec<Choice> {
+    if spec.id == "genre" {
+        genres()
+    } else {
+        spec.choices.to_vec()
+    }
+}
+
 /// Every question id, in asking order.
 pub fn ids() -> Vec<&'static str> {
     SPECS.iter().map(|s| s.id).collect()
@@ -235,17 +273,17 @@ pub fn questions(
     for spec in SPECS {
         // A forced template or view is already decided: no need to ask.
         if (spec.id == "genre" && template.is_some())
-            || (spec.id == "view" && (view.is_some() || brief.template != Template::Maze))
-            || (matches!(spec.id, "pickup_count" | "enemy_count") && brief.template != Template::Maze)
+            || (spec.id == "view" && (view.is_some() || brief.template.def().views.len() < 2))
+            || (matches!(spec.id, "pickup_count" | "enemy_count") && brief.template.def().counts.is_none())
         {
             continue;
         }
         let guess = guess_of(spec.id, prompt_text, answers, &brief);
         out.push(Question {
             id: spec.id,
-            ask: spec.ask,
-            why: spec.why,
-            choices: spec.choices.to_vec(),
+            ask: fill(spec.ask, brief.template),
+            why: fill(spec.why, brief.template),
+            choices: choices_of(spec),
             examples: if spec.id == "setting" {
                 prompt::settings()
             } else {
@@ -259,13 +297,24 @@ pub fn questions(
     let other = prompt::other_genres(prompt_text);
     if !other.is_empty() {
         notes.push(format!(
-            "The idea mentions {}; the starter has maze and platformer templates only. Ask which \
+            "The idea mentions {}; the starter has {} templates only. Ask which \
              is closer, then build the rest as game code after making it (skills \
              marionette-write-script, marionette-add-rust-code).",
-            other.join(", ")
+            other.join(", "),
+            template_names_and()
         ));
     }
     Ok((out, notes))
+}
+
+/// "maze and platformer": the registered names for a sentence.
+fn template_names_and() -> String {
+    let names: Vec<&str> = Template::all().map(Template::name).collect();
+    match names.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        Some((last, _)) => (*last).to_string(),
+        None => String::new(),
+    }
 }
 
 /// What a question's value is in `brief` (the brief already folds in the answers).
@@ -291,17 +340,19 @@ fn guess_of(id: &str, prompt_text: &str, answers: &Answers, brief: &Brief) -> St
             .to_string(),
         "player" | "enemy" | "goal" => slot(id),
         "pickups" => brief.words.pickups.clone(),
-        "pickup_count" => brief
-            .pickup_count
-            .map_or_else(|| level::default_pickups(brief.size), |n| n as usize)
-            .to_string(),
-        "enemy_count" => brief
-            .enemy_count
-            .map_or_else(
-                || level::default_enemies(brief.size, brief.difficulty),
-                |n| n as usize,
-            )
-            .to_string(),
+        "pickup_count" | "enemy_count" => {
+            let (pickups, enemies) = brief
+                .template
+                .def()
+                .counts
+                .map_or((0, 0), |f| f(brief.size, brief.difficulty));
+            let (set, default) = if id == "pickup_count" {
+                (brief.pickup_count, pickups)
+            } else {
+                (brief.enemy_count, enemies)
+            };
+            set.map_or(default, |n| n as usize).to_string()
+        }
         "style" => brief.style.clone(),
         "difficulty" => match brief.difficulty {
             Difficulty::Easy => "easy",
@@ -337,8 +388,9 @@ pub fn check(answers: &Answers) -> Result<(), Errors> {
             continue;
         };
         let v = value.trim();
-        if !spec.choices.is_empty() && !spec.choices.iter().any(|c| c.value.eq_ignore_ascii_case(v)) {
-            let values: Vec<&str> = spec.choices.iter().map(|c| c.value).collect();
+        let choices = choices_of(spec);
+        if !choices.is_empty() && !choices.iter().any(|c| c.value.eq_ignore_ascii_case(v)) {
+            let values: Vec<&str> = choices.iter().map(|c| c.value).collect();
             problems.push(bad(
                 format!("`{id}` is `{v}`, not one of {}", values.join(", ")),
                 if id == "genre" {
@@ -372,11 +424,7 @@ pub fn brief_from_answers(
 ) -> Result<Brief, Errors> {
     check(answers)?;
     let lower = |id: &str| answer(answers, id).map(str::to_ascii_lowercase);
-    let template = template.or(match lower("genre").as_deref() {
-        Some("platformer") => Some(Template::Platformer),
-        Some("maze") => Some(Template::Maze),
-        _ => None,
-    });
+    let template = template.or(lower("genre").as_deref().and_then(Template::named));
     let view = view.or(match lower("view").as_deref() {
         Some("3d") => Some(View::ThreeD),
         Some("2d") => Some(View::TwoD),
@@ -425,7 +473,7 @@ pub fn brief_from_answers(
         Some("medium") => b.size = Size::Medium,
         _ => {}
     }
-    if b.template == Template::Maze {
+    if b.template.def().counts.is_some() {
         // A count answer wins; else a number the prompt gave ("3 gems") is the guess.
         let count = |id: &str| -> Result<Option<u32>, Errors> {
             match answer(answers, id) {
@@ -487,10 +535,7 @@ fn pitch(b: &Brief, prompt_text: &str) -> String {
             .unwrap_or("")
             .to_string()
     };
-    let verb = match b.template {
-        Template::Maze => "collect all the",
-        Template::Platformer => "run, jump and grab the",
-    };
+    let verb = b.template.def().verb;
     format!(
         "Play as {}: {verb} {}, avoid {} and reach {}. From the prompt: \"{}\"",
         d("player"),
@@ -542,7 +587,7 @@ mod tests {
             ("extra", "a double jump"),
         ]);
         let b = brief_from_answers("a game about a bird", &a, None, None).unwrap();
-        assert_eq!(b.template, Template::Platformer);
+        assert_eq!(b.template.name(), "platformer");
         assert_eq!(b.difficulty, Difficulty::Hard);
         assert_eq!(b.assets["player"].describe, "a penguin in a red scarf");
         assert_eq!(b.assets["pickup"].describe, "a fish");
@@ -580,7 +625,7 @@ mod tests {
         let (qs, notes) = questions(
             "a racing game with cars",
             &Answers::new(),
-            Some(Template::Maze),
+            Template::named("maze"),
             Some(View::TwoD),
         )
         .unwrap();

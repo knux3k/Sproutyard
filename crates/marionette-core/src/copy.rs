@@ -32,6 +32,23 @@ pub fn take_ids(world: &mut World, count: u64, max_live: u64) -> u64 {
     first
 }
 
+/// Spawns an empty scene entity for Rust game code (decision 0354): a fresh id from
+/// [`SpawnIds`], the counter scripts and prefabs use too, so ids from both never meet, also in
+/// a build without scripts. `name` becomes its [`SceneName`]. Insert components on the
+/// returned entity; it is saved, hashed and found by scripts like any scene entity.
+///
+/// Visits every scene entity to find the largest id (an entity added by an edit may sit above
+/// the counter). To spawn many in one tick, take a block with [`take_ids`] instead.
+pub fn spawn_scene_entity(world: &mut World, name: Option<&str>) -> (Entity, SceneId) {
+    let max_live = max_scene_id(world);
+    let id = SceneId(take_ids(world, 1, max_live));
+    let mut ent = world.spawn(id);
+    if let Some(n) = name {
+        ent.insert(SceneName(n.to_owned()));
+    }
+    (ent.id(), id)
+}
+
 /// The largest scene id in `world` (0 when there is none). Visits every scene entity.
 pub fn max_scene_id(world: &mut World) -> u64 {
     let mut q = world.query::<&SceneId>();
@@ -315,5 +332,23 @@ mod tests {
         assert!(spawn_entities(&mut w, &r, &[b], 0).is_err());
         assert_eq!(w.entities().len(), before);
         assert_eq!(w.resource::<SpawnIds>().next, 11);
+    }
+
+    #[test]
+    fn spawn_scene_entity_shares_the_counter_and_never_reuses_an_id() {
+        let r = crate::default_registry();
+        let mut w = World::new();
+        r.init_world(&mut w);
+        w.spawn(SceneId(5));
+        let (e, id) = spawn_scene_entity(&mut w, Some("crate"));
+        assert_eq!(id, SceneId(6));
+        assert_eq!(w.get::<SceneName>(e).map(|n| n.0.as_str()), Some("crate"));
+        // Prefab copies take the next id after it, then the helper after them.
+        let a = ent(1, json!({"Position": {"x": 0, "y": 0, "z": 0}}));
+        let copied = spawn_entities(&mut w, &r, &[a], 0).unwrap();
+        assert_eq!(copied[0].0, 7);
+        w.despawn(e);
+        assert_eq!(spawn_scene_entity(&mut w, None).1, SceneId(8));
+        assert_eq!(w.resource::<SpawnIds>().next, 9);
     }
 }
