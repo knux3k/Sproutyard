@@ -55,6 +55,11 @@ impl Module for Ui3dModule {
         );
     }
 
+    /// The font file `UiFontConfig` names is read when the world is built (decision 0351).
+    fn reload_on_edit(&self) -> &'static [&'static str] {
+        &["UiFontConfig"]
+    }
+
     fn init(&self, world: &mut World) -> Result<()> {
         let mut errors = Vec::new();
         let config = world.get_resource::<UiFontConfig>().cloned().unwrap_or_default();

@@ -233,7 +233,9 @@ as an open question first). Loading in the background (AST-8). Streaming by dist
 
 ## CORE-6 Live session edits that cost the change
 
-- Status (CORE-6): open
+- Status (CORE-6): done 2026-12-06, PR 204, level usable
+- Proof (CORE-6): agent `tests/live_edits.rs`: 1,000 random edit sequences from every registered type's schema, in place vs reload, equal hash after each edit, refused edits leave the hash (cloud container, debug). `engine_budgets` (release, cloud container): one `component_set` on a 10,000 entity session 1.7 ms, reload 103 ms (1.6%). Drift hash unchanged.
+- Unchecked (CORE-6): Windows; the reference desktop; a game module that builds state in `init` without listing its types (decision 0351).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: the editor application's edit speed, TLS-6.
 - Decisions: 0350, 0351.

@@ -22,6 +22,8 @@ the data needs structs, 64-bit integers, or the last factor of speed.
    validator catches dangling ids.
 3. Write a module: a unique `name`, `register` for the types, `add_systems` placing each
    system in a stage. State kept outside components needs the module's `save` and `load`.
+   State built in `init` from components: list those types in `reload_on_edit`, or follow
+   live session edits in `edited` (decision 0351).
 4. Operations: `marionette_agent::op("group_verb", "description", mutating, handler)`. Input
    and output structs derive the serde traits and `JsonSchema`; inputs deny unknown fields.
    Handlers get `&mut Agent` and return diagnostics with stable codes, never panic on input.

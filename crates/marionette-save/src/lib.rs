@@ -107,6 +107,11 @@ impl Module for SaveModule {
         registry.register_resource::<SaveFormat>();
     }
 
+    /// The migrations file `SaveFormat` names is read when the world is built (decision 0351).
+    fn reload_on_edit(&self) -> &'static [&'static str] {
+        &["SaveFormat"]
+    }
+
     fn init(&self, world: &mut World) -> marionette_core::Result<()> {
         // Once per session start: the module keeps its Rust steps for the next init.
         let mut all = (*self.rust).clone();

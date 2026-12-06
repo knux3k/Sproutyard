@@ -422,6 +422,11 @@ impl Module for InputModule {
         schedule.add_systems(apply_input.in_set(Stage::Input).in_set(InputApplied));
     }
 
+    /// The action map file `InputConfig` names is read when the world is built (decision 0351).
+    fn reload_on_edit(&self) -> &'static [&'static str] {
+        &["InputConfig"]
+    }
+
     fn init(&self, world: &mut World) -> Result<()> {
         let Some(cfg) = world.get_resource::<InputConfig>().cloned() else {
             return Ok(());

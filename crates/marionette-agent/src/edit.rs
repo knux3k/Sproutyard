@@ -9,6 +9,7 @@
 use crate::{Agent, Op, codes, op, read_text, write_atomic};
 use marionette_core::builtin::SceneRef;
 use marionette_core::hierarchy::{self, ChildOf};
+use marionette_core::live_edit::{LiveIds, LiveWorld};
 use marionette_core::scene::{self, Scene, SceneEntity};
 use marionette_core::scene_index::{Changed, SceneIndex};
 use marionette_core::spatial::{Quat, Transform, Vec3};
@@ -139,6 +140,7 @@ pub(crate) fn load_pending(agent: &mut Agent, id: &str) -> Result<(), Errors> {
         session.edits = Some(edits);
         return Ok(());
     }
+    session.live = None;
     match session.sim.reload_scene(&edits.index.to_scene()) {
         Ok(()) => {
             for line in edits.pending.drain(..) {
@@ -166,7 +168,7 @@ pub(crate) fn has_pending(agent: &Agent, id: &str) -> bool {
 fn indexed_session<T>(
     agent: &mut Agent,
     id: &str,
-    edit: impl FnOnce(&mut SceneIndex, &Registry) -> Option<T>,
+    mut edit: impl FnMut(&mut Edits) -> Option<T>,
     line: impl FnOnce(&T) -> String,
 ) -> Result<Option<(String, T)>, Errors> {
     let deferred = agent.scenes.deferred;
@@ -186,9 +188,11 @@ fn indexed_session<T>(
     };
     let mut out = None;
     if let Some(e) = &mut edits
-        && let Some(t) = edit(&mut e.index, registry)
+        && let Some(t) = edit(&mut Edits::Index(&mut e.index, registry))
     {
         let line = line(&t);
+        // The world is built again now or when the batch loads it: entities change.
+        session.live = None;
         if deferred {
             e.pending.push(line);
             out = Some(t);
@@ -202,6 +206,96 @@ fn indexed_session<T>(
     }
     session.edits = edits;
     Ok(out.map(|t| (format!("session {id}"), t)))
+}
+
+/// Edits of a live session made in place (decision 0350). `Ok(None)`: not taken, nothing
+/// changed, and the caller goes on to the reload paths, which report any problem.
+fn live_session<T>(
+    agent: &mut Agent,
+    id: &str,
+    edit: &mut impl FnMut(&mut Edits) -> Option<T>,
+    line: impl FnOnce(&T) -> String,
+) -> Result<Option<(String, T)>, Errors> {
+    // A batch that already holds edits for one reload goes on holding them: loading them now
+    // would cost a reload per edit, and edits must keep their order.
+    if has_pending(agent, id) {
+        return Ok(None);
+    }
+    let Some(session) = agent.sessions.get_mut(id) else {
+        return Ok(None);
+    };
+    let mut ids = match session.live.take() {
+        Some(ids) => ids,
+        None => LiveIds::of(&mut session.sim.world),
+    };
+    let out = edit(&mut Edits::Live(LiveWorld::new(&mut session.sim, &mut ids)));
+    session.live = Some(ids);
+    let Some(t) = out else {
+        return Ok(None);
+    };
+    // The indexed copy no longer matches the world.
+    session.edits = None;
+    session.log("edit", line(&t));
+    Ok(Some((format!("session {id}"), t)))
+}
+
+/// What an edit's fast path works on: a scene file's index, or a live world changed in place.
+/// Both answer the same calls the same way (`None`: not taken, nothing changed).
+pub(crate) enum Edits<'a> {
+    Index(&'a mut SceneIndex, &'a Registry),
+    Live(LiveWorld<'a>),
+}
+
+impl Edits<'_> {
+    fn entity(&self, id: u64) -> Option<SceneEntity> {
+        match self {
+            // A copy: the caller changes it into the edit's new value.
+            Edits::Index(index, _) => index.entity(id).cloned(),
+            Edits::Live(live) => live.entity(id),
+        }
+    }
+
+    fn next_id(&self) -> u64 {
+        match self {
+            Edits::Index(index, _) => index.next_id(),
+            Edits::Live(live) => live.next_id(),
+        }
+    }
+
+    fn create(&mut self, e: &SceneEntity) -> Option<Changed> {
+        match self {
+            Edits::Index(index, registry) => index.create(e, registry),
+            Edits::Live(live) => live.create(e),
+        }
+    }
+
+    fn replace(&mut self, e: &SceneEntity) -> Option<Changed> {
+        match self {
+            Edits::Index(index, registry) => index.replace(e, registry),
+            Edits::Live(live) => live.replace(e),
+        }
+    }
+
+    fn delete(&mut self, id: u64) -> Option<Changed> {
+        match self {
+            Edits::Index(index, _) => index.delete(id),
+            Edits::Live(live) => live.delete(id),
+        }
+    }
+
+    fn set_resource(&mut self, name: &str, value: &Value) -> Option<bool> {
+        match self {
+            Edits::Index(index, registry) => index.set_resource(name, value, registry),
+            Edits::Live(live) => live.set_resource(name, value),
+        }
+    }
+
+    fn remove_resource(&mut self, name: &str) -> Option<()> {
+        match self {
+            Edits::Index(index, _) => index.remove_resource(name),
+            Edits::Live(live) => live.remove_resource(name),
+        }
+    }
 }
 
 struct CachedScene {
@@ -311,13 +405,16 @@ fn change_of(c: &Changed) -> Diff {
 fn indexed<T>(
     agent: &mut Agent,
     target: &EditTarget,
-    edit: impl FnOnce(&mut SceneIndex, &Registry) -> Option<T>,
-    line: impl FnOnce(&T) -> String,
+    mut edit: impl FnMut(&mut Edits) -> Option<T>,
+    line: impl Fn(&T) -> String,
 ) -> Result<Option<(String, T)>, Errors> {
     if agent.scenes.off {
         return Ok(None);
     }
     if let (None, Some(id)) = (&target.scene, &target.session) {
+        if let Some(out) = live_session(agent, id, &mut edit, &line)? {
+            return Ok(Some(out));
+        }
         return indexed_session(agent, id, edit, line);
     }
     let (Some(file), None) = (&target.scene, &target.session) else {
@@ -332,7 +429,7 @@ fn indexed<T>(
     if !entry.dirty && !std::fs::read(&path).is_ok_and(|bytes| bytes == entry.disk.as_bytes()) {
         return Ok(None); // changed underneath: the entry is dropped
     }
-    let Some(out) = edit(&mut entry.index, agent.registry()) else {
+    let Some(out) = edit(&mut Edits::Index(&mut entry.index, agent.registry())) else {
         // Unchanged; keep it for the whole-scene path's flush and for later edits.
         agent.scenes.keep(entry)?;
         return Ok(None);
@@ -352,7 +449,7 @@ fn indexed<T>(
 fn entity_edit(
     agent: &mut Agent,
     target: &EditTarget,
-    fast: impl FnOnce(&mut SceneIndex, &Registry) -> Option<Changed>,
+    fast: impl FnMut(&mut Edits) -> Option<Changed>,
     change: impl FnOnce(&mut Scene, &str) -> Result<(), Errors>,
 ) -> Result<(String, Diff, Option<u64>), Errors> {
     if let Some((shown, c)) = indexed(agent, target, fast, |c| format!("{:?}", change_of(c)))? {
@@ -366,13 +463,13 @@ fn entity_edit(
 /// The entity `id` with `set` added or replaced and `remove` taken away, as the indexed
 /// path's form of an update. `None` when the entity or a component to remove is missing.
 fn updated(
-    index: &SceneIndex,
+    edits: &Edits,
     id: u64,
     name: Option<&String>,
     set: &Map<String, Value>,
     remove: &[String],
 ) -> Option<SceneEntity> {
-    let mut e = index.entity(id)?.clone();
+    let mut e = edits.entity(id)?;
     if let Some(name) = name {
         e.name = (!name.is_empty()).then(|| name.clone());
     }
@@ -564,15 +661,13 @@ pub struct EntityCreateInput {
 
 fn entity_create(agent: &mut Agent, input: EntityCreateInput) -> Result<EditOutput, Errors> {
     let mut new_id = 0;
-    let fast = |index: &mut SceneIndex, registry: &Registry| {
-        index.create(
-            &SceneEntity {
-                id: input.id.unwrap_or_else(|| index.next_id()),
-                name: input.name.clone(),
-                components: input.components.clone().into_iter().collect(),
-            },
-            registry,
-        )
+    let fast = |edits: &mut Edits| {
+        let id = input.id.unwrap_or_else(|| edits.next_id());
+        edits.create(&SceneEntity {
+            id,
+            name: input.name.clone(),
+            components: input.components.clone().into_iter().collect(),
+        })
     };
     let (target, diff, fast_id) = entity_edit(agent, &input.target, fast, |s, t| {
         let id = input
@@ -618,9 +713,9 @@ pub struct EntityUpdateInput {
 
 fn entity_update(agent: &mut Agent, input: EntityUpdateInput) -> Result<EditOutput, Errors> {
     let id = input.id;
-    let fast = |index: &mut SceneIndex, registry: &Registry| {
-        let e = updated(index, id, input.name.as_ref(), &input.set, &input.remove)?;
-        index.replace(&e, registry)
+    let fast = |edits: &mut Edits| {
+        let e = updated(edits, id, input.name.as_ref(), &input.set, &input.remove)?;
+        edits.replace(&e)
     };
     let (target, diff, _) = entity_edit(agent, &input.target, fast, |s, t| {
         let e = entity_mut(s, id, t)?;
@@ -680,7 +775,7 @@ fn descendants_in(s: &Scene, id: u64) -> BTreeSet<u64> {
 fn entity_delete(agent: &mut Agent, input: EntityDeleteInput) -> Result<EditOutput, Errors> {
     let id = input.id;
     // The indexed path removes an entity nothing refers to, so it never has children.
-    let fast = |index: &mut SceneIndex, _: &Registry| index.delete(id);
+    let fast = |edits: &mut Edits| edits.delete(id);
     let (target, diff, _) = entity_edit(agent, &input.target, fast, |s, t| {
         entity_mut(s, id, t)?;
         if input.keep_children {
@@ -839,9 +934,10 @@ pub struct ComponentSetInput {
 
 fn component_set(agent: &mut Agent, input: ComponentSetInput) -> Result<EditOutput, Errors> {
     let id = input.id;
-    let fast = |index: &mut SceneIndex, registry: &Registry| {
+    let fast = |edits: &mut Edits| {
         let set = Map::from_iter([(input.component.clone(), input.value.clone())]);
-        index.replace(&updated(index, id, None, &set, &[])?, registry)
+        let e = updated(edits, id, None, &set, &[])?;
+        edits.replace(&e)
     };
     let (target, diff, _) = entity_edit(agent, &input.target, fast, |s, t| {
         let e = entity_mut(s, id, t)?;
@@ -862,9 +958,10 @@ pub struct ComponentRemoveInput {
 
 fn component_remove(agent: &mut Agent, input: ComponentRemoveInput) -> Result<EditOutput, Errors> {
     let id = input.id;
-    let fast = |index: &mut SceneIndex, registry: &Registry| {
+    let fast = |edits: &mut Edits| {
         let gone = [input.component.clone()];
-        index.replace(&updated(index, id, None, &Map::new(), &gone)?, registry)
+        let e = updated(edits, id, None, &Map::new(), &gone)?;
+        edits.replace(&e)
     };
     let (target, diff, _) = entity_edit(agent, &input.target, fast, |s, t| {
         let e = entity_mut(s, id, t)?;
@@ -903,9 +1000,7 @@ pub struct ResourceEditOutput {
 }
 
 fn resource_set(agent: &mut Agent, input: ResourceSetInput) -> Result<ResourceEditOutput, Errors> {
-    let fast = |index: &mut SceneIndex, registry: &Registry| {
-        index.set_resource(&input.resource, &input.value, registry)
-    };
+    let fast = |edits: &mut Edits| edits.set_resource(&input.resource, &input.value);
     if let Some((target, replaced)) =
         indexed(agent, &input.target, fast, |_| format!("{:?}", Diff::default()))?
     {
@@ -938,7 +1033,7 @@ pub struct ResourceRemoveInput {
 }
 
 fn resource_remove(agent: &mut Agent, input: ResourceRemoveInput) -> Result<ResourceEditOutput, Errors> {
-    let fast = |index: &mut SceneIndex, _: &Registry| index.remove_resource(&input.resource);
+    let fast = |edits: &mut Edits| edits.remove_resource(&input.resource);
     if let Some((target, ())) = indexed(agent, &input.target, fast, |_| format!("{:?}", Diff::default()))? {
         return Ok(ResourceEditOutput {
             target,

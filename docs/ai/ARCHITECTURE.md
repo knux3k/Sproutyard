@@ -103,8 +103,9 @@ Planned crates (not created yet): marionette-ai-runtime (line 10).
 
 A session (`session_start`) is an in-memory copy of a scene with its own tick and RNG, alive as
 long as the process holding it (the MCP server). Edits name exactly one target: `scene` (file:
-validated, written atomically, canonical) or `session` (live world: validated, reloaded keeping
-tick and RNG). File edits never touch sessions; session edits never touch files;
+validated, written atomically, canonical) or `session` (live world: the change is checked and
+made in place, decision 0350; types a module can only follow by a rebuild reload the world,
+keeping tick and RNG). File edits never touch sessions; session edits never touch files;
 `session_save` writes a session to a file. Save games (`save_*`, decision 0076) write the same
 state as snapshots into crash-safe `.msave` slot files. Snapshots (`session_snapshot`, `session_restore`) use
 `Sim::save_state` / `Sim::restore`. See decision 0009.
