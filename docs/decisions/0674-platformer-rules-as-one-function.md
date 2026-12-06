@@ -1,4 +1,4 @@
-# 0671: Platformer movement rules as one function over plain numbers
+# 0674: Platformer movement rules as one function over plain numbers
 
 Date: 2026-12-06. Status: accepted. Package KIT-7. Focus 1 (modularity, including custom
 code) first, focus 3 (performance) second.
