@@ -215,7 +215,7 @@ A turn-based game with a hand, a board and a simple computer opponent.
 A top-down town and field on tile maps, talk, fetch and return.
 
 ### TPL-11 Physics toy
-- Status (TPL-11): open
+- Status (TPL-11): in progress (claimed 2026-12-06)
 - Size: S. Wave: 2. Needs: AI-6.
 Roll a ball through a generated course of ramps, hinges and springs to a goal.
 
