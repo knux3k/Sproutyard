@@ -46,9 +46,9 @@ pub enum OutputKind {
     Texture,
     /// A GLB model: from a prompt, from an approved image recipe (`from`), or both.
     Model,
-    /// A 2:1 sky image for `Environment`, edges blended to meet.
+    /// 2:1 sky for `Environment`.
     Environment,
-    /// A tiling colour PNG plus `<name>_normal.png` and `<name>_metallic_roughness.png`.
+    /// Tiling colour, normal and roughness PNGs.
     TextureSet,
 }
 
@@ -117,18 +117,18 @@ pub struct ModelOptions {
     /// re-encoded (JPEG when opaque, PNG otherwise).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_texture_px: Option<u32>,
-    /// Where the provider's front points; given, the model is turned to face -Z (forward).
+    /// Provider's front; the model is turned to face -Z.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub facing: Option<Facing>,
-    /// Also make a collider (`place` writes it on an entity that has none).
+    /// Also make a collider.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collider: Option<ColliderKind>,
-    /// Rig the model for animation; refused unless the provider can rig.
+    /// Rig it (needs a provider that rigs).
     #[serde(default, skip_serializing_if = "is_false")]
     pub rig: bool,
 }
 
-/// An axis direction in the model's own space.
+/// An axis in the model's space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum Facing {
     #[serde(rename = "+x")]
@@ -153,15 +153,15 @@ impl Facing {
     }
 }
 
-/// A collider made for a generated model.
+/// A collider for a generated model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ColliderKind {
-    /// `Cuboid` around the model.
+    /// `Cuboid`.
     Box,
-    /// `ConvexHull` of a reduced copy.
+    /// `ConvexHull`.
     Hull,
-    /// `ConvexParts` (up to 8) of a reduced copy.
+    /// `ConvexParts`.
     Parts,
 }
 
@@ -204,7 +204,7 @@ pub struct Recipe {
     /// Free text for people (not sent to the provider).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
-    /// `false`: leave out the folder's `style.txt` line.
+    /// `false`: no `style.txt` line.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub style: bool,
 }

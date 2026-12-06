@@ -11,16 +11,16 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// How a model is sized to the box.
+/// How a model is sized to the collider's box.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Fit {
-    /// One scale for every axis, as large as fits inside the box (keeps proportions).
+    /// Uniform, fits inside.
     #[default]
     Contain,
-    /// Each axis scaled to the box (a car stretched to its collider).
+    /// Each axis to the box.
     Stretch,
-    /// One scale for every axis that makes the model as tall as the box.
+    /// Uniform, as tall as the box.
     Height,
 }
 

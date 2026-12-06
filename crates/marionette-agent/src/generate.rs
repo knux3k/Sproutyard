@@ -32,7 +32,7 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "generate_run",
-            "Builds recipes into engine-ready assets with a provenance record each and `measured` (a sprite's visible box, a model's size, ground contact, facing). `place` writes `Sprite` + `SpriteRegion`, a `ModelPlacement` fitted to the entity's collider (or the recipe's collider), `MaterialTextures` or `Environment`: never measure by hand. Cached outputs are reused, so nothing is paid twice; `offline` refuses uncached calls. Paid calls need the owner's spend cap; a model from an image needs that image approved by a person.",
+            "Builds recipes into engine-ready assets with provenance and `measured` sizes. `place` writes `SpriteRegion`, a `ModelPlacement` fitted to the collider, `MaterialTextures` or `Environment`: never measure by hand. Cached outputs are reused, so nothing is paid twice; `offline` refuses uncached calls. Paid calls need the owner's spend cap; a model from an image needs that image approved by a person.",
             true,
             run,
         ),
@@ -131,7 +131,7 @@ struct RecipeInput {
     provider: Option<Choice>,
     #[serde(default)]
     notes: Option<String>,
-    /// `false`: leave out the folder's `style.txt` line.
+    /// `false`: no `style.txt` line.
     #[serde(default = "yes")]
     style: bool,
     /// Recipe folder (default `assets/generated`).
@@ -215,36 +215,25 @@ struct RunInput {
     /// Use cached provider outputs only; refuse any step that would call a provider.
     #[serde(default)]
     offline: bool,
-    /// Put built assets on entities (or scenes) with the numbers measured from them
-    /// (decision 0554). Each named recipe is built by this run too.
+    /// Write built assets into scenes with their measured numbers.
     #[serde(default)]
     place: Vec<PlaceInput>,
 }
 
-/// One asset to put in a scene.
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct PlaceInput {
-    /// The recipe whose output to place.
     recipe: String,
-    /// Scene file, relative to the project root.
     scene: String,
-    /// The entity id. Image and texture: gets `Sprite` (image, width from the visible box)
-    /// and `SpriteRegion`. Model: gets `Model` and, with a box-like `Collider` (cuboid,
-    /// round cuboid, ball, capsule, cylinder, cone), a `ModelPlacement` that stands the model
-    /// on the bottom of that box; without a collider, the recipe's collider if it made one.
-    /// Texture set: gets `MaterialTextures`. Not used for an environment image, which sets
-    /// the scene's `Environment`.
+    /// Not for an environment (it sets the scene's `Environment`).
     #[serde(default)]
     entity: Option<u64>,
-    /// How a model is sized to the collider's box (default `contain`).
     #[serde(default)]
     fit: Fit,
-    /// Extra turn of a model about +Y in degrees (a multiple of 90), for a model whose recipe
-    /// did not give the provider's `facing`.
+    /// Model turn about +Y, degrees (multiple of 90).
     #[serde(default)]
     turn: f64,
-    /// Sprite height in world units (default: the sprite's current height, else 1).
+    /// Sprite height (default: current, else 1).
     #[serde(default)]
     height: Option<f64>,
 }
