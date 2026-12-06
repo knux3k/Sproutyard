@@ -1,5 +1,5 @@
-//! The module: scene types, the tick system (anchors, facing, pointer interaction) and the
-//! draw hook that turns panels into world-space quads.
+//! The module: scene types, the tick systems (placement in `Stage::Logic`; pointers, clicks
+//! and focus in `Stage::Input`) and the draw hook that turns panels into world-space quads.
 
 use crate::canvas;
 use crate::components::*;
@@ -51,9 +51,15 @@ impl Module for Ui3dModule {
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
-        schedule.add_systems(ui_tick.in_set(Stage::Logic));
+        // Placement follows the game, so it stops with it while paused (decision 0535).
+        schedule.add_systems(ui_place.in_set(Stage::Logic));
+        // Pointers and focus run right after this tick's input is applied: a button's action
+        // is then pressed before scripts run, and a pause menu still takes input while
+        // `Stage::Logic` is stopped (decision 0535). Chained so the order of the two
+        // `ActionState` writers is fixed.
         schedule.add_systems(
-            canvas_taps
+            (canvas_taps, ui_step)
+                .chain()
                 .in_set(Stage::Input)
                 .after(marionette_input::InputApplied),
         );
@@ -438,7 +444,18 @@ pub(crate) struct TickOut {
     pub(crate) clicks: Vec<String>,
 }
 
-fn ui_tick(world: &mut World) {
+/// Anchors and facing, in `Stage::Logic` after scripts moved what panels follow.
+fn ui_place(world: &mut World) {
+    if world.get_resource::<UiRuntime>().is_none() || idle(world) {
+        return;
+    }
+    let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |f| f.dt);
+    anchors_and_facing(world, dt);
+}
+
+/// Pointers, clicks and focus, in `Stage::Input` after `InputApplied` (decision 0535). Panels
+/// are hit where the last tick left them, which is where they were drawn.
+fn ui_step(world: &mut World) {
     let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |f| f.dt);
     if world.get_resource::<UiRuntime>().is_none() {
         return;
@@ -460,7 +477,6 @@ fn ui_tick(world: &mut World) {
         }
         return;
     }
-    anchors_and_facing(world, dt);
 
     let mut infos: Vec<PanelInfo> = Vec::new();
     {
@@ -549,7 +565,7 @@ fn ui_tick(world: &mut World) {
                         && rt.taps.len() < MAX_EVENTS
                     {
                         // Like a mouse click on a screen button: pressed for the whole next
-                        // tick, so menu code that reads it before `Stage::Logic` sees it.
+                        // tick, from its input stage on.
                         rt.taps.push(a);
                     }
                 }
