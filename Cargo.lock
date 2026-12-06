@@ -2979,6 +2979,7 @@ dependencies = [
  "bevy_reflect",
  "marionette-core",
  "marionette-host",
+ "marionette-input",
  "serde",
  "serde_json",
  "sha2 0.11.1",

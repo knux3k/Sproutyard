@@ -60,17 +60,18 @@ Decision 0076; code `crates/marionette-save`.
    `autosave_every` (ticks, 0 for requests only), `autosave_slots`, `migrations` (file
    relative to the scene, or `""`). Everything the player keeps must be in registered
    components or resources; anything else is lost on load.
-2. Ask for saves at safe moments from scripts: `engine.emit("save_request")` (autosave slot)
-   or `engine.emit("save_request", { slot: "checkpoint", label: "Gate" })`.
+2. Ask for saves at safe moments from scripts: `engine.save()` (autosave slot) or
+   `engine.save("checkpoint", "Gate")`; load with `engine.load(slot)` (none: the newest), read
+   slots with `engine.saveSlot(slot)` and show them with `{save:<slot>}` text (decision 0370).
 3. Changing saved data: raise `version` and add a step `{ "from": <old>, "changes": [...] }`
    to the migrations file (`rename_type`, `remove_type`, `rename_field`, `set_field`,
    `remove_field`), or a Rust step with `SaveModule::with(Migrations::new().rust(old, f))`
    and `Engine::builder().replace(...)`. Test it: keep an old save under `tests/` and run
    `save_check`, then `save_load`.
 4. Agents: `save_write`, `save_load`, `save_list`, `save_check`, `save_delete` on a live
-   session. Windowed: `marionette run <scene> --saves <dir>` (autosave, F5, F9). A game's
-   own binary: `SaveWriter::new(SaveStore::open(dir)?, registry)` plus
-   `Autosaver::after_step` after each step, and `marionette_save::load` to load.
+   session. `marionette run <scene> --saves <dir>` (autosave, requests, F5, F9), `scene_run`
+   and `test_run` with `saves`. A game's own binary: `SaveHost::open(dir, &sim, registry,
+   false)` and, after each step, feed what `SaveHost::after_step` returns.
 ## Network a game (co-op lockstep, Steam, achievements)
 
 Decisions 0210 to 0213; skill `marionette-multiplayer`.

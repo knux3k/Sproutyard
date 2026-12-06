@@ -80,8 +80,9 @@ enum Command {
         /// Windowed mode: do not open the audio device.
         #[arg(long)]
         mute: bool,
-        /// Windowed mode: save folder. Turns on autosave (scene `SaveFormat`), `save_request`
-        /// events, F5 quick save and F9 quick load (slot `quick`).
+        /// Save folder. Turns on autosave (scene `SaveFormat`), `save_request` and
+        /// `load_request` events and the slot list; in a window also F5 quick save and F9
+        /// quick load (slot `quick`). Replay a recording without it.
         #[arg(long)]
         saves: Option<String>,
         /// The player's bindings file (`marionette.input-bindings`, decision 0510): laid over
@@ -645,13 +646,14 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             record,
             bindings,
             settings,
+            saves,
             ..
         } => agent
             .call(
                 "scene_run",
                 json!({ "scene": scene, "seed": seed, "ticks": ticks.unwrap_or(1000),
                         "input": input, "record": record, "bindings": bindings,
-                        "settings": settings }),
+                        "settings": settings, "saves": saves }),
             )
             .map(|v| merge("run", v)),
         Command::Run {

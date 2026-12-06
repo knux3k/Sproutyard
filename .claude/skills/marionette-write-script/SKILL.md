@@ -55,8 +55,9 @@ Helper files and `import` rules: page `shared-code.md`.
 - Tags and children: `engine.tagged("enemy")` and `e.hasTag("enemy")` read the `Tags`
   component; `e.parent` and `e.children` follow `ChildOf`. `engine.destroy(e)` removes `e`'s
   children too, each after its own `onDestroy`.
-- Sound: `engine.playSound(sound, {at, follow, volume, pitch, bus})` once, `engine.stopSound(e, fade)`
-  (skill `marionette-synth-audio`).
+- Sound: `engine.playSound(sound, {at, follow, volume, pitch, bus})`, `engine.stopSound(e, fade)`
+  (skill `marionette-synth-audio`). Saves: `engine.save(slot)`, `engine.load(slot)`,
+  `engine.saveSlot(slot)` (skill `marionette-save-games`).
 - `sin`, `cos`, `pow` are the same on every machine; plain-object iteration order must never decide state.
 - A loop over thousands of items every tick belongs in a job (skill `marionette-write-job`).
 

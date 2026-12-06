@@ -1,0 +1,520 @@
+//! What a runner does with saves between ticks (decision 0370): autosave and `save_request`
+//! (decision 0076), `load_request`, and the slot list.
+//!
+//! - **Asking** is simulation: a script emits `save_request` or `load_request` with an
+//!   optional `slot` (`engine.save`, `engine.load`). A load request without a slot loads the
+//!   newest slot that would load ("Continue").
+//! - **The host** ([`SaveHost`]: the window with `--saves`, `scene_run` and `test_run` with
+//!   `saves`) acts after the tick that asked: the saves first, then the load, which waits for
+//!   the writer so it reads what was just saved.
+//! - **The answer is recorded input**: the direct action [`LOAD_ACTION`] for one tick
+//!   ([`answer`] values), so a replay sees it without any save folder. The events
+//!   `save_loaded` and `save_load_failed` (with the stable code) are for agents and tests.
+//! - **The slot list** is presentation: [`SaveSlots`] and the core's `SaveLabels`
+//!   (`{save:<slot>}` text tokens) are never registered, saved or hashed, and no system reads
+//!   them. What a script may branch on arrives as the recorded direct actions
+//!   `save.slot.<slot>` ([`slot_state`] values) and [`COUNT_ACTION`].
+//!
+//! The host owns its writer thread (the window writes off the tick; headless runs flush after
+//! each request so the slot actions land on the same tick on every run) and keeps a copy of
+//! the slot actions it fed, so it feeds only changes.
+
+use crate::store::{SaveStore, SlotInfo, check_slot};
+use crate::writer::{SaveWriter, WriteResult};
+use crate::{Autosaver, Loaded, Pending, SaveFormat, SaveInfo, codes, format_of};
+use bevy_ecs::prelude::*;
+use marionette_core::module::EventLog;
+use marionette_core::tokens::SaveLabels;
+use marionette_core::{Errors, Registry, Sim};
+use marionette_input::{DeviceState, InputEvent};
+use serde::Serialize;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// Event kind that asks for a load.
+pub const LOAD_REQUEST: &str = "load_request";
+/// Event recorded when a load worked.
+pub const LOADED_EVENT: &str = "save_loaded";
+/// Event recorded when a load failed (the world is unchanged).
+pub const LOAD_FAILED_EVENT: &str = "save_load_failed";
+/// The direct action that answers a load request for one tick.
+pub const LOAD_ACTION: &str = "save.load";
+/// The direct action holding how many slots would load.
+pub const COUNT_ACTION: &str = "save.slots";
+/// Prefix of the direct action per slot: `save.slot.<slot>`.
+pub const SLOT_ACTION: &str = "save.slot.";
+
+/// Values of [`LOAD_ACTION`]: stable, never reused for another meaning.
+pub mod answer {
+    pub const LOADED: f32 = 1.0;
+    pub const NOT_FOUND: f32 = -1.0;
+    /// Damaged file and backup (`save.corrupt`, `save.format`, `save.io`).
+    pub const DAMAGED: f32 = -2.0;
+    pub const NEWER: f32 = -3.0;
+    pub const OTHER_GAME: f32 = -4.0;
+    pub const BAD_SLOT: f32 = -5.0;
+    pub const MIGRATION: f32 = -6.0;
+    /// Any other refusal (the scene in the save does not load in this build).
+    pub const OTHER: f32 = -7.0;
+}
+
+/// Values of `save.slot.<slot>`: stable, never reused for another meaning.
+pub mod slot_state {
+    /// No file (the action is unset or 0).
+    pub const EMPTY: f32 = 0.0;
+    /// The header says this game and a version it reads.
+    pub const LOADS: f32 = 1.0;
+    /// A file whose header cannot be read, or of another game or a newer version.
+    pub const WOULD_NOT_LOAD: f32 = -1.0;
+}
+
+/// One slot as a menu shows it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SaveSlot {
+    pub slot: String,
+    pub label: String,
+    pub tick: u64,
+    /// Seconds since 1970 when written (wall clock).
+    pub saved_unix: u64,
+    /// Judged from the header only: a damaged body is found when loading (the backup is
+    /// tried then).
+    pub loads: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+}
+
+/// The save folder's slots, sorted by name. Filled by the host; never registered, saved or
+/// hashed, and no system reads it (it differs per machine).
+#[derive(Resource, Debug, Clone, Default, PartialEq, Serialize)]
+pub struct SaveSlots {
+    pub slots: Vec<SaveSlot>,
+}
+
+/// What the last load request did.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LoadAnswer {
+    pub slot: String,
+    /// The tick the request was answered at.
+    pub at: u64,
+    pub answer: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub loaded: Option<Loaded>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// The [`LOAD_ACTION`] value for a load error.
+pub fn answer_for(e: &Errors) -> f32 {
+    match e.0.first().map(|d| d.code) {
+        Some(codes::NOT_FOUND) => answer::NOT_FOUND,
+        Some(codes::CORRUPT | codes::FORMAT | codes::IO) => answer::DAMAGED,
+        Some(codes::NEWER) => answer::NEWER,
+        Some(codes::OTHER_GAME) => answer::OTHER_GAME,
+        Some(codes::BAD_SLOT) => answer::BAD_SLOT,
+        Some(codes::MIGRATION) => answer::MIGRATION,
+        _ => answer::OTHER,
+    }
+}
+
+/// Saves, loads and the slot list for one running simulation.
+pub struct SaveHost {
+    writer: SaveWriter,
+    auto: Autosaver,
+    events_seen: u64,
+    /// Wait for each write before the next tick (headless runs: deterministic slot actions).
+    sync: bool,
+    /// The slot actions as last fed, so only changes are fed.
+    fed: BTreeMap<String, f32>,
+    pub written: u64,
+    pub last_write: Option<WriteResult>,
+    pub last_load: Option<LoadAnswer>,
+    /// Write and request problems (at most [`SaveHost::PROBLEMS`]).
+    pub problems: Vec<String>,
+}
+
+impl SaveHost {
+    pub const PROBLEMS: usize = 20;
+
+    /// A host for `sim` writing into `dir`. `registry` must be the registry of `sim`'s
+    /// modules. With `sync`, each requested save is on disk before the next tick.
+    pub fn open(
+        dir: impl Into<std::path::PathBuf>,
+        sim: &Sim,
+        registry: Arc<Registry>,
+        sync: bool,
+    ) -> Result<Self, Errors> {
+        let store = SaveStore::open(dir)?;
+        Ok(Self {
+            auto: Autosaver::new(sim, &store),
+            writer: SaveWriter::new(store, registry)?,
+            events_seen: sim.events().end(),
+            sync,
+            fed: BTreeMap::new(),
+            written: 0,
+            last_write: None,
+            last_load: None,
+            problems: Vec::new(),
+        })
+    }
+
+    pub fn store(&self) -> &SaveStore {
+        self.writer.store()
+    }
+
+    fn problem(&mut self, m: String) {
+        if self.problems.len() < Self::PROBLEMS {
+            self.problems.push(m);
+        }
+    }
+
+    /// Fills the slot list and returns the slot actions to queue at the current tick. Call
+    /// once before the first tick; [`SaveHost::after_step`] calls it again when needed.
+    pub fn attach(&mut self, sim: &mut Sim) -> Vec<InputEvent> {
+        // What the world holds now (a load or scene change may have replaced it).
+        self.fed = sim
+            .world
+            .get_resource::<DeviceState>()
+            .map(|d| {
+                d.direct
+                    .iter()
+                    .filter(|(k, _)| k.starts_with(SLOT_ACTION) || k.as_str() == COUNT_ACTION)
+                    .map(|(k, v)| (k.clone(), *v))
+                    .collect()
+            })
+            .unwrap_or_default();
+        self.refresh(sim)
+    }
+
+    /// Reads the folder's headers into [`SaveSlots`] and the labels, and returns the slot
+    /// actions that changed.
+    fn refresh(&mut self, sim: &mut Sim) -> Vec<InputEvent> {
+        let format = format_of(&sim.world);
+        let listed = match self.writer.store().list() {
+            Ok(l) => l,
+            Err(e) => {
+                self.problem(e.to_string());
+                Vec::new()
+            }
+        };
+        let slots = SaveSlots {
+            slots: listed.iter().map(|i| slot_entry(i, &format)).collect(),
+        };
+        let mut want: BTreeMap<String, f32> = BTreeMap::new();
+        for s in &slots.slots {
+            let v = if s.loads {
+                slot_state::LOADS
+            } else {
+                slot_state::WOULD_NOT_LOAD
+            };
+            want.insert(format!("{SLOT_ACTION}{}", s.slot), v);
+        }
+        let count = slots.slots.iter().filter(|s| s.loads).count() as f32;
+        want.insert(COUNT_ACTION.to_string(), count);
+        let tick = sim.tick();
+        let mut events = Vec::new();
+        for (k, v) in &want {
+            if self.fed.get(k).copied().unwrap_or(0.0) != *v {
+                events.push(direct(tick, k, *v));
+            }
+        }
+        for (k, v) in &self.fed {
+            if *v != 0.0 && !want.contains_key(k) {
+                events.push(direct(tick, k, 0.0));
+            }
+        }
+        want.retain(|_, v| *v != 0.0);
+        self.fed = want;
+        sim.world.insert_resource(SaveLabels {
+            labels: labels(&slots),
+        });
+        sim.world.insert_resource(slots);
+        events
+    }
+
+    /// After each tick: queues the saves it asked for (and due autosaves), then honours its
+    /// last load request, collects finished writes and refreshes the slot list when anything
+    /// changed. Returns the input events to queue (slot actions and the load answer).
+    pub fn after_step(&mut self, sim: &mut Sim) -> Vec<InputEvent> {
+        let mut events = Vec::new();
+        // A scene change drops the unregistered resources: lay them over again.
+        if !sim.world.contains_resource::<SaveLabels>() {
+            events.extend(self.attach(sim));
+        }
+        let load = self.load_requested(sim);
+        if let Err(e) = self.auto.after_step(sim, &self.writer) {
+            self.problem(e.to_string());
+        }
+        if self.sync {
+            self.writer.flush();
+        }
+        if let Some(slot) = load {
+            events.extend(self.load(sim, slot.as_deref()));
+            return events;
+        }
+        if self.collect() > 0 {
+            events.extend(self.refresh(sim));
+        }
+        events
+    }
+
+    /// The last `load_request` since the previous call: `Some(None)` for "newest".
+    fn load_requested(&mut self, sim: &Sim) -> Option<Option<String>> {
+        let mut found = None;
+        for e in sim.events().since(self.events_seen) {
+            if e.kind == LOAD_REQUEST {
+                found = Some(e.detail["slot"].as_str().map(str::to_string));
+            }
+        }
+        self.events_seen = sim.events().end();
+        found
+    }
+
+    /// Finished writes since the last call; returns how many.
+    fn collect(&mut self) -> usize {
+        let results = self.writer.take_results();
+        let n = results.len();
+        for r in results {
+            match &r.error {
+                Some(e) => {
+                    let m = format!("save {}: {e}", r.slot);
+                    self.problem(m);
+                }
+                None => self.written += 1,
+            }
+            self.last_write = Some(r);
+        }
+        n
+    }
+
+    /// Saves `slot` now (F5 quick save): queued like a requested save.
+    pub fn save(&mut self, sim: &mut Sim, slot: &str, label: &str) -> Result<(), Errors> {
+        let info = SaveInfo {
+            label: label.to_string(),
+            meta: serde_json::Value::Null,
+        };
+        self.writer.submit(slot, Pending::capture(sim, info))?;
+        if self.sync {
+            self.writer.flush();
+        }
+        Ok(())
+    }
+
+    /// Loads `slot` (`None`: the newest that would load) into `sim`, records the event and
+    /// returns the input events to queue: the answer for one tick and the slot actions. A
+    /// failed load leaves `sim` as it was.
+    pub fn load(&mut self, sim: &mut Sim, slot: Option<&str>) -> Vec<InputEvent> {
+        self.writer.flush();
+        self.collect();
+        // Fresh headers, so "newest" sees a save written this tick.
+        let _ = self.refresh(sim);
+        let chosen = match slot {
+            Some(s) => Some(s.to_string()),
+            None => newest(sim.world.get_resource::<SaveSlots>()),
+        };
+        let asked = sim.tick();
+        let result = match &chosen {
+            Some(s) => check_slot(s).and_then(|()| crate::load(sim, self.writer.store(), s)),
+            None => Err(
+                marionette_core::Diagnostic::error(codes::NOT_FOUND, "no slot would load")
+                    .fix("save first; `save.slots` is 0 while no slot would load")
+                    .into(),
+            ),
+        };
+        let slot_name = chosen.unwrap_or_default();
+        let at = sim.tick();
+        let answer = match result {
+            Ok(loaded) => {
+                // The world, its event log and its input state are the save's now.
+                self.auto = Autosaver::new(sim, self.writer.store());
+                push_event(
+                    sim,
+                    LOADED_EVENT,
+                    serde_json::json!({ "slot": slot_name, "tick": loaded.tick, "from_version": loaded.from_version,
+                                        "exact": loaded.exact, "asked_at": asked }),
+                );
+                LoadAnswer {
+                    slot: slot_name,
+                    at,
+                    answer: answer::LOADED,
+                    loaded: Some(loaded),
+                    code: None,
+                    error: None,
+                }
+            }
+            Err(e) => {
+                let code = e.0.first().map_or(codes::IO, |d| d.code).to_string();
+                let error = e.to_string();
+                push_event(
+                    sim,
+                    LOAD_FAILED_EVENT,
+                    serde_json::json!({ "slot": slot_name, "code": code, "error": error }),
+                );
+                LoadAnswer {
+                    slot: slot_name,
+                    at,
+                    answer: answer_for(&e),
+                    loaded: None,
+                    code: Some(code),
+                    error: Some(error),
+                }
+            }
+        };
+        self.events_seen = sim.events().end();
+        let mut events = vec![
+            direct(at, LOAD_ACTION, answer.answer),
+            direct(at + 1, LOAD_ACTION, 0.0),
+        ];
+        self.last_load = Some(answer);
+        events.extend(self.attach(sim));
+        events
+    }
+
+    /// Waits for every write and reports what the host did.
+    pub fn finish(mut self) -> serde_json::Value {
+        self.writer.flush();
+        self.collect();
+        serde_json::json!({
+            "written": self.written,
+            "last": self.last_write,
+            "load": self.last_load,
+            "problems": self.problems,
+        })
+    }
+}
+
+fn direct(tick: u64, action: &str, value: f32) -> InputEvent {
+    InputEvent {
+        tick,
+        input: None,
+        action: Some(action.to_string()),
+        value,
+    }
+}
+
+fn push_event(sim: &mut Sim, kind: &str, detail: serde_json::Value) {
+    let tick = sim.tick();
+    if let Some(mut log) = sim.world.get_resource_mut::<EventLog>() {
+        log.push(tick, kind, None, None, detail);
+    }
+}
+
+/// The newest slot that would load (latest write time, then the higher tick, then the name).
+fn newest(slots: Option<&SaveSlots>) -> Option<String> {
+    slots?
+        .slots
+        .iter()
+        .filter(|s| s.loads)
+        .max_by(|a, b| {
+            (a.saved_unix, a.tick)
+                .cmp(&(b.saved_unix, b.tick))
+                .then_with(|| b.slot.cmp(&a.slot))
+        })
+        .map(|s| s.slot.clone())
+}
+
+fn slot_entry(i: &SlotInfo, format: &SaveFormat) -> SaveSlot {
+    match &i.header {
+        Some(h) => {
+            let problem = if h.game != format.game {
+                Some(format!("save of game `{}`", h.game))
+            } else if h.version > format.version {
+                Some(format!(
+                    "save version {} is newer than {}",
+                    h.version, format.version
+                ))
+            } else {
+                None
+            };
+            SaveSlot {
+                slot: i.slot.clone(),
+                label: h.label.clone(),
+                tick: h.tick,
+                saved_unix: h.saved_unix,
+                loads: problem.is_none(),
+                problem,
+            }
+        }
+        None => SaveSlot {
+            slot: i.slot.clone(),
+            label: String::new(),
+            tick: 0,
+            saved_unix: 0,
+            // Only the backup can be loaded; the menu shows the slot as damaged.
+            loads: false,
+            problem: Some(i.problem.clone().unwrap_or_else(|| "no header".into())),
+        },
+    }
+}
+
+/// `{save:<slot>}` and `{save:<slot>.<field>}` texts.
+fn labels(slots: &SaveSlots) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for s in &slots.slots {
+        let state = if s.loads { "ready" } else { "damaged" };
+        let shown = if !s.loads {
+            "Damaged".to_string()
+        } else if s.label.is_empty() {
+            s.slot.clone()
+        } else {
+            s.label.clone()
+        };
+        out.insert(s.slot.clone(), shown);
+        out.insert(format!("{}.label", s.slot), s.label.clone());
+        out.insert(format!("{}.tick", s.slot), s.tick.to_string());
+        out.insert(format!("{}.time", s.slot), utc_text(s.saved_unix));
+        out.insert(format!("{}.state", s.slot), state.to_string());
+    }
+    out
+}
+
+/// `YYYY-MM-DD HH:MM` (UTC) for seconds since 1970.
+pub fn utc_text(unix: u64) -> String {
+    let days = (unix / 86_400) as i64;
+    let secs = unix % 86_400;
+    // Days to a civil date (proleptic Gregorian), after H. Hinnant's `civil_from_days`.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!(
+        "{y:04}-{m:02}-{d:02} {:02}:{:02}",
+        secs / 3_600,
+        (secs % 3_600) / 60
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn utc_text_matches_known_dates() {
+        assert_eq!(utc_text(0), "1970-01-01 00:00");
+        assert_eq!(utc_text(951_782_400), "2000-02-29 00:00");
+        assert_eq!(utc_text(1_796_540_400), "2026-12-06 07:00");
+    }
+
+    #[test]
+    fn newest_takes_the_latest_loadable_slot() {
+        let s = |slot: &str, t: u64, loads: bool| SaveSlot {
+            slot: slot.into(),
+            label: String::new(),
+            tick: 1,
+            saved_unix: t,
+            loads,
+            problem: None,
+        };
+        let slots = SaveSlots {
+            slots: vec![s("a", 5, true), s("b", 9, false), s("c", 7, true)],
+        };
+        assert_eq!(newest(Some(&slots)).as_deref(), Some("c"));
+        assert_eq!(newest(Some(&SaveSlots::default())), None);
+    }
+}

@@ -246,7 +246,9 @@ SCR-2's codes; the job benchmarks do not move; the skill says how.
 
 ## SCR-7 Scripts load a save and read the slot list
 
-- Status (SCR-7): open
+- Status (SCR-7): done 2026-12-06, PR 221, level usable, OWN-4 pending
+- Proof (SCR-7): `cargo test -p marionette-cli --test script_e2e` (checkpoint load has the save's hash in `scene_run` and a `test_run` scenario; damaged slot answers -2 and play goes on; a slot menu recording replays to the session's hash beside another slot folder; no host: only an event, lockstep peers agree); `marionette-save` host unit tests; drift hash unchanged; Linux cloud container, no GPU.
+- Unchecked (SCR-7): F9 and `--saves` in a real window with a person (OWN-4); `{save:}` text drawn on screen; a recording across a migrated load (module state dropped, so it does not replay from the start).
 - Tier: Opus. Size: S. Wave: 1.
 - Needs: nothing. Unlocks: the save slot screen and "Continue" in UI-6.
 - Decisions: 0370.

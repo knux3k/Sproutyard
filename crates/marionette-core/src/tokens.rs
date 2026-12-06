@@ -1,8 +1,10 @@
 //! Text tokens resolved at draw time (decision 0510): `{bind:<action>}` in any `UiText` is
-//! drawn as the action's current binding, and `{setting:<key>}` as a player setting's value
-//! (decision 0611). The labels come from the host (the player's bindings, the device used last,
-//! the player's settings file), so they differ per machine: [`BindingLabels`] and
-//! [`SettingLabels`] are never registered, saved or hashed, and no system reads them.
+//! drawn as the action's current binding, `{setting:<key>}` as a player setting's value
+//! (decision 0611) and `{save:<slot>}` or `{save:<slot>.<field>}` as a save slot's entry
+//! (decision 0370). The labels come from the host (the player's bindings, the device used last,
+//! the player's settings file, the save folder), so they differ per machine: [`BindingLabels`],
+//! [`SettingLabels`] and [`SaveLabels`] are never registered, saved or hashed, and no system
+//! reads them. [`TextLabels`] draws all three.
 
 use bevy_ecs::prelude::*;
 use std::borrow::Cow;
@@ -18,6 +20,39 @@ pub struct BindingLabels {
 #[derive(Resource, Debug, Clone, Default, PartialEq)]
 pub struct SettingLabels {
     pub labels: BTreeMap<String, String>,
+}
+
+/// Each save slot's menu text by `<slot>` and `<slot>.<field>` (`label`, `tick`, `time`,
+/// `state`), filled by the save host (decision 0370).
+#[derive(Resource, Debug, Clone, Default, PartialEq)]
+pub struct SaveLabels {
+    pub labels: BTreeMap<String, String>,
+}
+
+/// The three label sets of a world, looked up once for drawing many texts.
+#[derive(Clone, Copy, Default)]
+pub struct TextLabels<'w> {
+    pub bind: Option<&'w BindingLabels>,
+    pub settings: Option<&'w SettingLabels>,
+    pub saves: Option<&'w SaveLabels>,
+}
+
+impl<'w> TextLabels<'w> {
+    pub fn of(world: &'w World) -> Self {
+        Self {
+            bind: world.get_resource::<BindingLabels>(),
+            settings: world.get_resource::<SettingLabels>(),
+            saves: world.get_resource::<SaveLabels>(),
+        }
+    }
+
+    /// [`resolve_all`], then every `{save:<slot>}` and `{save:<slot>.<field>}`.
+    pub fn resolve<'a>(&self, text: &'a str) -> Cow<'a, str> {
+        match resolve_all(text, self.bind, self.settings) {
+            Cow::Borrowed(t) => replace(t, "{save:", self.saves.map(|l| &l.labels)),
+            Cow::Owned(t) => Cow::Owned(replace(&t, "{save:", self.saves.map(|l| &l.labels)).into_owned()),
+        }
+    }
 }
 
 /// `text` with every `{bind:<action>}` replaced by that action's label. A token without a
@@ -104,5 +139,20 @@ mod tests {
             resolve_all("plain", Some(&b), Some(&s)),
             Cow::Borrowed(_)
         ));
+    }
+
+    #[test]
+    fn save_tokens_follow_the_others() {
+        let mut v = SaveLabels::default();
+        v.labels.insert("slot-1".into(), "Gate".into());
+        v.labels.insert("slot-1.tick".into(), "600".into());
+        let mut w = World::new();
+        w.insert_resource(v);
+        let l = TextLabels::of(&w);
+        assert_eq!(
+            l.resolve("{save:slot-1} at {save:slot-1.tick} {save:slot-2}"),
+            "Gate at 600 {save:slot-2}"
+        );
+        assert!(matches!(l.resolve("plain"), Cow::Borrowed(_)));
     }
 }
