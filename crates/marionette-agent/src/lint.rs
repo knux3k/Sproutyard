@@ -839,7 +839,7 @@ fn ui_nodes(w: &World, out: &mut Out) {
             ));
             continue;
         }
-        if off_screen(w, i, node, size) {
+        if node_off_screen(w, i, node, size) {
             out.push(warn(
                 "ui.off_screen",
                 w,
@@ -854,10 +854,20 @@ fn ui_nodes(w: &World, out: &mut Out) {
     }
 }
 
-fn off_screen(w: &World, i: usize, node: &Value, size: [f32; 2]) -> bool {
+/// The screen rectangle (x, y, width, height; y down) of node `i` on a `sw` x `sh` screen.
+pub fn node_rect(w: &World, i: usize, sw: f32, sh: f32) -> Option<(f32, f32, f32, f32)> {
+    let node = w.get(i, "UiNode")?;
     let offset = v2(node.get("offset")).unwrap_or([0.0, 0.0]);
-    let anchor = node.get("anchor").and_then(Value::as_str).unwrap_or("TopLeft");
-    let (fx, fy) = match anchor {
+    let size = v2(node.get("size")).unwrap_or([0.0, 0.0]);
+    let (fx, fy) = anchor(node);
+    let x = fx * sw + offset[0] - fx * size[0];
+    let y = fy * sh + offset[1] - fy * size[1];
+    Some((x, y, size[0], size[1]))
+}
+
+/// `marionette_core::ui::Anchor::fraction` over the JSON name.
+fn anchor(node: &Value) -> (f32, f32) {
+    match node.get("anchor").and_then(Value::as_str).unwrap_or("TopLeft") {
         "Top" => (0.5, 0.0),
         "TopRight" => (1.0, 0.0),
         "Left" => (0.0, 0.5),
@@ -867,7 +877,14 @@ fn off_screen(w: &World, i: usize, node: &Value, size: [f32; 2]) -> bool {
         "Bottom" => (0.5, 1.0),
         "BottomRight" => (1.0, 1.0),
         _ => (0.0, 0.0),
-    };
+    }
+}
+
+/// Node `i` lies outside the screen on every screen size tried (or outside its world
+/// canvas's pixels).
+pub fn node_off_screen(w: &World, i: usize, node: &Value, size: [f32; 2]) -> bool {
+    let offset = v2(node.get("offset")).unwrap_or([0.0, 0.0]);
+    let (fx, fy) = anchor(node);
     // A node on a world canvas is laid out on the canvas's own pixels.
     let canvas = w
         .get(i, "UiOnCanvas")
@@ -1063,8 +1080,8 @@ fn missing_files(w: &World, _files: &Files, out: &mut Out) {
     }
 }
 
-/// Mesh count of a glTF file (`.gltf` or `.glb`): only the JSON part is read.
-pub fn gltf_meshes(path: &Path) -> Option<usize> {
+/// The JSON part of a glTF file (`.gltf`, or the first chunk of a `.glb`), read capped.
+pub fn gltf_json(path: &Path) -> Option<Value> {
     let bytes = read_capped(path)?;
     let json: &[u8] = if bytes.starts_with(b"glTF") {
         // Header (12 bytes), then the first chunk: length, type `JSON`, data.
@@ -1073,7 +1090,12 @@ pub fn gltf_meshes(path: &Path) -> Option<usize> {
     } else {
         &bytes
     };
-    let doc: Value = serde_json::from_slice(json).ok()?;
+    serde_json::from_slice(json).ok()
+}
+
+/// Mesh count of a glTF file.
+pub fn gltf_meshes(path: &Path) -> Option<usize> {
+    let doc = gltf_json(path)?;
     Some(doc.get("meshes").and_then(Value::as_array).map_or(0, Vec::len))
 }
 
