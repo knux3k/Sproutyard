@@ -1,0 +1,36 @@
+{
+  "scene": "scenes/kit-menus.scene.json",
+  "seed": 1,
+  "ticks": 6,
+  "assertions": [
+    {
+      "event": {
+        "kind": "menu.opened",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "count": {
+        "with": [
+          "Inactive"
+        ],
+        "equals": 11
+      }
+    },
+    {
+      "state_hash": "044cce4c3c011a9f9a02d6444c62adce011c48e771af55d70b698ae392138f62"
+    }
+  ],
+  "image": {
+    "reference": "tests/kit-menus-title.png",
+    "camera": 1,
+    "size": "640x360"
+  }
+}

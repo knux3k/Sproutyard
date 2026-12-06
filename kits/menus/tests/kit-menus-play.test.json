@@ -1,0 +1,64 @@
+{
+  "scene": "scenes/kit-menus.scene.json",
+  "seed": 1,
+  "ticks": 139,
+  "input": "tests/kit-menus-play.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "menu.new_game",
+        "tick": 3
+      }
+    },
+    {
+      "event": {
+        "kind": "menu.resumed",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "menu.quit",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "menu.save",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "menu.opened",
+        "at_least": 6,
+        "at_most": 6
+      }
+    },
+    {
+      "field": {
+        "entity": 2,
+        "path": "Transform.translation.x",
+        "op": "eq",
+        "value": 22
+      }
+    },
+    {
+      "state_hash": "cf91a7f92bbde56ac1fdc37f3ae5ec1531dd03b8edd84bf1df1ca96ac24315cc"
+    }
+  ],
+  "image": {
+    "reference": "tests/kit-menus-play.png",
+    "camera": 1,
+    "size": "640x360"
+  }
+}

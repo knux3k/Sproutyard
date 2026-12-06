@@ -1,6 +1,6 @@
 # Kits: gameplay parts that are ready to use
 
-A kit is tested gameplay (health and damage, pickups and keys, ...) that a game adds with one
+A kit is tested gameplay (health and damage, pickups and keys, menus, ...) that a game adds with one
 call instead of writing it. The files become the game's own; change them freely.
 
 1. See what exists: `kit_list` (name, version, purpose, the version this project added).
@@ -30,6 +30,10 @@ call instead of writing it. The files become the game's own; change them freely.
      `{"tags": ["player"]}`.
 5. Kits talk through messages (`damage`, `pickup`, `take`, `died`) and record events
    (`health.died`, `pickup.taken`, `lock.opened`): assert them in tests with `event`.
+
+Menus (`menus`): add the screens you use with `prefab_instantiate`, copy the resources and
+`ui.*` bindings from the kit's `kit.json` `needs`, set `play` to the game scene. Buttons are
+widget panels; focus works with a pad. Restyle in `theme.ts`.
 
 ## Updating and checking
 

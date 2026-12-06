@@ -68,6 +68,36 @@ pub const ALL: &[Kit] = &[
         ]
     ),
     kit!(
+        "menus",
+        [
+            "scenes/kit-menus.scene.json",
+            "scenes/kits/menus/access.prefab.json",
+            "scenes/kits/menus/confirm.prefab.json",
+            "scenes/kits/menus/controls.prefab.json",
+            "scenes/kits/menus/credits.prefab.json",
+            "scenes/kits/menus/demo_game.ts",
+            "scenes/kits/menus/language.prefab.json",
+            "scenes/kits/menus/loading.prefab.json",
+            "scenes/kits/menus/menus.actions.json",
+            "scenes/kits/menus/menus.prefab.json",
+            "scenes/kits/menus/menus.ts",
+            "scenes/kits/menus/pause.prefab.json",
+            "scenes/kits/menus/settings.prefab.json",
+            "scenes/kits/menus/slots.prefab.json",
+            "scenes/kits/menus/sound.prefab.json",
+            "scenes/kits/menus/theme.ts",
+            "scenes/kits/menus/title.prefab.json",
+            "scenes/kits/menus/video.prefab.json",
+            "tests/kit-menus-play.inputs.json",
+            "tests/kit-menus-play.png",
+            "tests/kit-menus-play.test.json",
+            "tests/kit-menus-settings.inputs.json",
+            "tests/kit-menus-settings.test.json",
+            "tests/kit-menus-title.png",
+            "tests/kit-menus.test.json",
+        ]
+    ),
+    kit!(
         "pickups",
         [
             "scenes/kit-pickups.scene.json",
