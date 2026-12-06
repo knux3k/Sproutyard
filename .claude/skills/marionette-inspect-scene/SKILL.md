@@ -16,6 +16,10 @@ Both need the `editor` cargo feature (on by default).
    (counts, cameras, lights, scripts), `scene_find` (by `name` pattern, `component`, `script`
    or `region`) and `observe_describe` (what the camera shows: rectangles, distance, share
    hidden, screen texts, what lies just outside). Take a picture only for what they cannot say.
+   When something does not show, move, collide, sound, take clicks or animate, ask
+   `observe_explain` (`id`, `question`: `visible`, `moving`, `colliding`, `audible`,
+   `clickable`, `animating`): the facts that decide it, the first failing one as `cause`,
+   and a `fix`. `scene_validate` warnings (stable codes) catch the same mistakes before a run.
 1. Picture from the scene's camera, with an entity selected:
    `marionette op editor_view '{"scene": "scenes/main.scene.json", "select": 3}'`.
    The PNG goes to `.marionette/screenshots/<name>-editor.png` (the only place allowed in

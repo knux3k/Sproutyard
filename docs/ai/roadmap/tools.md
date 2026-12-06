@@ -120,7 +120,9 @@ format test; `marionette-find-slowdown` uses it.
 
 ## TLS-4 "Why" diagnostics
 
-- Status (TLS-4): open
+- Status (TLS-4): done 2026-12-06, PR 241, level usable
+- Proof (TLS-4): `cargo test -p marionette-agent --test lint_ops --test explain --test output_budget` (cloud Linux, debug): each of 15 lint fixtures raises exactly its code, a quiet scene none; `observe_explain` names 16 planted causes, answers under 2 KB, a session's hash unchanged. `project_validate` on the 8 proof and starter games: only Ember Run's older `physics.character_cuboid`. Decisions 0635, 0636.
+- Unchecked (TLS-4): script imports are not followed for actions and `find` names; file models count as 5 m across for camera views; `speed` only on bodies with `Velocity`; not used by a real agent client yet (OWN-4).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: WLD-1 merged (it creates the lint file). SCR-4 adds the script check when it lands.
 - Decisions: 0635, 0636.
