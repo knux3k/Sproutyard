@@ -99,7 +99,9 @@ fn check_reference(gpu: &Gpu, name: &str, pixels: &[u8]) {
 /// Mean of the red, green and blue values of an image.
 fn mean(pixels: &[u8]) -> f64 {
     let sum: u64 = pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|p| u64::from(p[0]) + u64::from(p[1]) + u64::from(p[2]))
         .sum();
     sum as f64 / (pixels.len() / 4 * 3) as f64
