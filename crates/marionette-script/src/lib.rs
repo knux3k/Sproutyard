@@ -53,6 +53,7 @@ use marionette_core::pointer;
 use marionette_core::rng::SimRng;
 use marionette_core::scene::{SceneId, SceneName};
 use marionette_core::tags::Tags;
+use marionette_core::tween;
 use marionette_core::{Diagnostic, Errors, Kind, Registry, Severity};
 use rquickjs::function::Opt;
 /// A script string argument read in place (no Rust copy): `.as_str()` borrows it.
@@ -1462,6 +1463,46 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                             .to_string(),
                     )
                 })
+            },
+        )?,
+    )?;
+    // `engine.ease` and `engine.curve` (decision 0352): pure functions of the core module, so
+    // a script samples exactly what the `Tweens` system writes.
+    h.set(
+        "ease",
+        Function::new(ctx.clone(), |ctx: Ctx<'_>, name: JsStr<'_>, t: f64| -> rquickjs::Result<f64> {
+            let easing = tween::Easing::from_name(name.as_str()).ok_or_else(|| {
+                throw(
+                    &ctx,
+                    format!(
+                        "script.bad_value: unknown easing `{}`; use one of Linear, QuadIn, QuadOut, QuadInOut, CubicIn, CubicOut, CubicInOut, BackIn, BackOut, BackInOut, BounceIn, BounceOut, BounceInOut, ElasticIn, ElasticOut, ElasticInOut",
+                        name.as_str()
+                    ),
+                )
+            })?;
+            Ok(f64::from(tween::ease(easing, t as f32)))
+        })?,
+    )?;
+    // Keys come flat as `[time, value, mode, ...]` (mode 0 step, 1 linear, 2 cubic).
+    h.set(
+        "curve_at",
+        Function::new(
+            ctx.clone(),
+            |ctx: Ctx<'_>, flat: Vec<f64>, t: f64| -> rquickjs::Result<f64> {
+                let keys = (0..flat.len() / 3)
+                    .map(|i| tween::CurveKey {
+                        t: flat[3 * i] as f32,
+                        v: flat[3 * i + 1] as f32,
+                        mode: match flat[3 * i + 2] as u8 {
+                            0 => tween::CurveMode::Step,
+                            2 => tween::CurveMode::Cubic,
+                            _ => tween::CurveMode::Linear,
+                        },
+                    })
+                    .collect();
+                let curve =
+                    tween::Curve::new(keys).map_err(|e| throw(&ctx, format!("script.bad_value: {e}")))?;
+                Ok(f64::from(curve.at(t as f32)))
             },
         )?,
     )?;

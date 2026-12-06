@@ -61,6 +61,7 @@ cli op <input>?: value
 cli op <name>: value
 cli op: command
 cli ops --brief?: switch
+cli ops --offset?: value
 cli ops --tools?: value
 cli ops: command
 cli package --debug?: switch
@@ -514,6 +515,8 @@ component Transform.rotation: object {w, x, y, z}
 component Transform.scale: object {x, y, z}
 component Transform.translation: object {x, y, z}
 component Transform: fields
+component Tweens.list: array of object {ease, forever, from, length, path, repeat, start, to, yoyo}
+component Tweens: fields
 component UiAnchor.offset: object {x, y, z}
 component UiAnchor.relative: boolean
 component UiAnchor.smoothing: number
@@ -1351,8 +1354,11 @@ op kit_info out.files: array of string
 op kit_info out.kit: any
 op kit_info out.name: string
 op kit_info: read-only
+op kit_list in.offset?: integer
 op kit_list in.path?: string | null
 op kit_list out.kits: array of KitRow
+op kit_list out.next_offset: integer | null
+op kit_list out.total: integer
 op kit_list: read-only
 op kit_status in.name?: string | null
 op kit_status in.path?: string | null
@@ -1989,11 +1995,17 @@ op project_overview out.tests: integer
 op project_overview out.truncated: boolean
 op project_overview: read-only
 op project_schema in.full?: boolean
+op project_schema in.group?: string | null
+op project_schema in.limit?: integer | null
+op project_schema in.offset?: integer
 op project_schema in.types?: array of string
 op project_schema out.components: array of string
 op project_schema out.defs: object
+op project_schema out.groups: object
+op project_schema out.next_offset: integer | null
 op project_schema out.resources: array of string
 op project_schema out.schema: any
+op project_schema out.total: integer
 op project_schema: read-only
 op project_validate out.files: array of FileReport
 op project_validate out.ok: boolean
@@ -2596,6 +2608,7 @@ resource WindowControl.close: boolean
 resource WindowControl.lock_cursor: boolean
 resource WindowControl: fields
 script DeepPartial: type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T
+script Easing: type Easing =
 script Entity.active: readonly active: boolean
 script Entity.blendClip: blendClip(clip: string, weight: number, options?: { fade?: number; speed?: number; looping?: boolean }): void
 script Entity.children: readonly children: Entity[]
@@ -2663,8 +2676,10 @@ script engine.after: after(seconds: number, fn: TimerCallback, arg?: unknown): n
 script engine.afterTicks: afterTicks(ticks: number, fn: TimerCallback, arg?: unknown): number
 script engine.cancel: cancel(which?: number | TimerCallback): number
 script engine.clone: clone(source: Entity | number, overrides?: Partial<Components>, name?: string, state?: Record<string, any>): Entity
+script engine.curve: curve(keys: { t: number; v: number; mode?: "step" | "linear" | "cubic" }[]): { at(t: number): number }
 script engine.destroy: destroy(entity: Entity | number, seconds?: number): void
 script engine.dt: readonly dt: number
+script engine.ease: ease(name: Easing, t: number): number
 script engine.emit: emit(kind: string, detail?: unknown): void
 script engine.entity: entity(id: number): Entity | null
 script engine.every: every(seconds: number, fn: TimerCallback, arg?: unknown, firstSeconds?: number): number
@@ -2699,4 +2714,5 @@ script engine.stopSound: stopSound(entity: Entity | number, fade?: number): void
 script engine.tagged: tagged(tag: string): Entity[]
 script engine.tick: readonly tick: number
 script engine.tile: tile(map: Entity | number, x: number, y: number, layer?: number): string
+script engine.tween: tween(entity: Entity | number, path: string, to: number, seconds: number, options?: { from?: number; ease?: Easing; delay?: number; repeat?: number; yoyo?: boolean }): void
 script engine.worldToScreen: worldToScreen(position: Vec3, camera?: Entity | number): ScreenPoint | null

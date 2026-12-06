@@ -96,6 +96,9 @@ pub fn register_builtins(registry: &mut Registry) {
     // Tags (decision 0344): sorted, no repeats, no empty string, on every value read.
     registry.register_component::<crate::tags::Tags>();
     registry.set_check("Tags", crate::tags::check);
+    // Curves and tweens (decision 0352): opt-in easing of component fields.
+    registry.register_component::<crate::tween::Tweens>();
+    registry.set_check("Tweens", crate::tween::check);
     registry.register_component::<spatial::LookAt>();
     registry.register_component::<spatial::Camera>();
     registry.register_component::<spatial::CameraView>();
@@ -206,6 +209,8 @@ pub fn register_builtins(registry: &mut Registry) {
 /// Adds the built-in systems to `schedule`, in a fixed order.
 pub fn add_builtin_systems(schedule: &mut Schedule) {
     schedule.add_systems((random_impulse, follow, integrate).chain().in_set(Stage::Logic));
+    // Tweens write last, so an easing wins over the integration of the same tick (0352).
+    schedule.add_systems(crate::tween::run.in_set(Stage::Logic).after(integrate));
     // Children follow their parents (decision 0272): before physics, so colliders on children
     // are where they belong, and after it, so the finished tick is consistent.
     use crate::hierarchy::place;

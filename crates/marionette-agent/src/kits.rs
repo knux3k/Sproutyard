@@ -164,7 +164,7 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "kit_list",
-            "Kits (tested gameplay parts) and the version added here.",
+            "Kits (tested gameplay parts) and the version added here, paged.",
             false,
             list,
         ),
@@ -190,9 +190,12 @@ pub(crate) fn ops() -> Vec<Op> {
 pub struct ListInput {
     /// Project folder relative to the root (default: the root).
     pub path: Option<String>,
+    /// Where the page starts (`next_offset` of the page before).
+    #[serde(default)]
+    pub offset: usize,
 }
 
-#[derive(Serialize, JsonSchema)]
+#[derive(Clone, Serialize, JsonSchema)]
 pub struct KitRow {
     pub name: String,
     pub version: u64,
@@ -205,6 +208,9 @@ pub struct KitRow {
 #[derive(Serialize, JsonSchema)]
 pub struct ListOutput {
     pub kits: Vec<KitRow>,
+    pub total: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_offset: Option<usize>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -320,19 +326,29 @@ fn list(agent: &mut Agent, input: ListInput) -> Result<ListOutput, Errors> {
     // A folder that is not a project lists kits without the `added` column.
     let manifest = read_manifest(agent, input.path.as_deref().unwrap_or("")).ok();
     let added = manifest.as_ref().and_then(record);
-    Ok(ListOutput {
-        kits: ALL
-            .iter()
-            .map(|k| KitRow {
-                name: k.name.to_string(),
-                version: k.version(),
-                purpose: k.purpose(),
-                added: added
-                    .and_then(|r| r.get(k.name))
-                    .and_then(|v| v["version"].as_u64()),
-            })
-            .collect(),
-    })
+    let rows = ALL
+        .iter()
+        .map(|k| KitRow {
+            name: k.name.to_string(),
+            version: k.version(),
+            purpose: k.purpose(),
+            added: added
+                .and_then(|r| r.get(k.name))
+                .and_then(|v| v["version"].as_u64()),
+        })
+        .collect();
+    Ok(list_page(rows, input.offset))
+}
+
+/// One page of `rows` (package AI-11): the kit list grows with every kit, so it is paged by
+/// bytes like the other listings (`crate::page`).
+fn list_page(rows: Vec<KitRow>, offset: usize) -> ListOutput {
+    let (kits, next_offset) = crate::page(&rows, offset, None);
+    ListOutput {
+        kits,
+        total: rows.len(),
+        next_offset,
+    }
 }
 
 fn info(_: &mut Agent, input: NameInput) -> Result<InfoOutput, Errors> {
@@ -498,6 +514,35 @@ mod tests {
         )
         .unwrap();
         d
+    }
+
+    /// Twice today's kits answer in 2 KB (package AI-11), and so does every page of twenty
+    /// times as many; paging reaches every kit.
+    #[test]
+    fn many_kits_keep_the_list_under_2kb() {
+        for times in [2, 20] {
+            let rows = || {
+                (0..times).flat_map(|i| {
+                    ALL.iter().map(move |k| KitRow {
+                        name: format!("{}{i}", k.name),
+                        version: k.version(),
+                        purpose: k.purpose(),
+                        added: Some(1),
+                    })
+                })
+            };
+            let mut seen = 0;
+            let mut offset = Some(0);
+            while let Some(o) = offset {
+                let page = list_page(rows().collect(), o);
+                let bytes = serde_json::to_string(&page).unwrap().len();
+                assert!(bytes <= 2048, "{times}x page at {o}: {bytes} bytes");
+                assert_eq!(page.total, times * ALL.len());
+                seen += page.kits.len();
+                offset = page.next_offset;
+            }
+            assert_eq!(seen, times * ALL.len());
+        }
     }
 
     #[test]

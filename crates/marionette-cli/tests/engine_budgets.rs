@@ -559,6 +559,42 @@ fn hierarchy_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Decision 0352 (CORE-7): a tick with 10,000 tweens running (one `Position.x` each, an
+/// elastic easing that yoyos without end), the whole step including the lookup of each target by
+/// name and field path. Median of 200 ticks; measured 1.6 ms on a 4-core cloud machine.
+const TWEENS_10K_MS: f64 = 4.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn tween_budgets() {
+    let entities: Vec<Value> = (0..10_000u32)
+        .map(|i| {
+            json!({ "id": i + 1, "components": {
+                "Position": { "x": 0.0, "y": 0.0, "z": 0.0 },
+                "Tweens": { "list": [{ "path": "Position.x", "from": 0.0, "to": 100.0, "start": 0,
+                    "length": 120, "ease": "ElasticInOut", "repeat": 0, "forever": true, "yoyo": true }] } } })
+        })
+        .collect();
+    let scene = json!({ "format": "marionette.scene", "version": 1, "entities": entities });
+    let mut sim =
+        marionette_core::Sim::from_text(&scene.to_string(), None, marionette_core::default_registry(), 1)
+            .unwrap_or_else(|e| panic!("{e}"));
+    sim.run(30);
+    let mut ms: Vec<f64> = (0..200)
+        .map(|_| {
+            let t = Instant::now();
+            sim.step();
+            t.elapsed().as_secs_f64() * 1000.0
+        })
+        .collect();
+    ms.sort_by(f64::total_cmp);
+    check(
+        "a tick with 10,000 tweens running",
+        ms[ms.len() / 2],
+        TWEENS_10K_MS,
+    );
+}
+
 /// Decision 0521: laying out 2,000 glyphs of screen text in real fonts (47 texts of 50
 /// characters, 43 of them letters, wrapped and kerned, atlas warm), which is the CPU part of drawing them; the GPU
 /// draws all font text of a frame in one call per run of layers. Measured 0.10 ms on a 4-core

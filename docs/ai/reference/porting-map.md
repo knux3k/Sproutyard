@@ -101,7 +101,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 
 | C# | Marionette | Status | Note |
 | --- | --- | --- | --- |
-| `AnimationCurve` |  | gap | Curves and tweens: CORE-7. Until then sample it into an array of numbers. |
+| `AnimationCurve` | `engine.curve(keys).at(t)` | rewrite | Keys are { t, v, mode } with step, linear or cubic segments (slopes come from the neighbouring keys, no hand-set tangents); named easings are engine.ease(name, t), and engine.tween eases a component field. |
 | `AudioClip` | `string (sound path or builtin:)` | ready |  |
 | `Color` | `{ r: number, g: number, b: number, a: number }` | ready | Marionette colors are linear; convert sRGB inspector colors. |
 | `Color32` | `{ r: number, g: number, b: number, a: number }` | ready | Divide by 255; linear. |
@@ -494,7 +494,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `FVector` | `{ x: number, y: number, z: number }` | ready | Convert axes and units: Marionette (x, y, z) = Unreal (Y, Z, -X) / 100. |
 | `FVector2D` | `{ x: number, y: number }` | ready |  |
 | `TSubclassOf` | `a template entity name for engine.clone, or a components object for engine.spawn` | rewrite | Entities have no classes: pick the template by name (engine.find) and clone it. |
-| `UCurveFloat` |  | gap | Curves and tweens: CORE-7. Until then sample into an array. |
+| `UCurveFloat` | `engine.curve(keys).at(t)` | rewrite | Keys are { t, v, mode } with step, linear or cubic segments (no hand-set tangents); named easings are engine.ease(name, t), and engine.tween eases a component field. |
 | `UMaterialInterface` | `Material component values` | ready |  |
 | `USoundBase` | `string (sound path or builtin:)` | ready |  |
 | `USoundCue` | `string (sound path)` | rewrite | Cues become single sounds. |

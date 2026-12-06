@@ -269,7 +269,9 @@ edit costs the whole scene and rebuilds each module's runtime state.
 
 ## CORE-7 Curves and tweens
 
-- Status (CORE-7): open
+- Status (CORE-7): done 2026-12-06, PR 233, level usable
+- Proof (CORE-7): `cargo test -p marionette-core --lib tween` (16 easings pinned at 11 points, save and restore mid-way, pause); `-p marionette-script --test tween`; `tween_budgets` (10,000 tweens 1.6 ms, budget 4); stability mode `tweens`; drift hash unchanged; Linux cloud, no GPU.
+- Unchecked (CORE-7): `tween_budgets` runs in CI's perf job after the merge; only `f32` fields can be eased (0352).
 - Tier: Sonnet. Size: M. Wave: 2. Escalate if a field path cannot be written through
   reflection without `unsafe` or a new dependency.
 - Needs: SCR-1. Unlocks: UI-7, ANI-7, AI-5.

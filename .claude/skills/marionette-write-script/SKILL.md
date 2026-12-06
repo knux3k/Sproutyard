@@ -27,9 +27,9 @@ Optional hooks: `onCollisionEnter`, `onCollisionExit`, `onTriggerEnter`, `onTrig
 with `sensor: true`. `e.setActive(false)` switches an entity and its children off (no turn,
 body, sound or drawing; timers wait) after the script stage; `e.active` reads it.
 
-## Shared code
+## Pages
 
-Helper files and `import` rules: page `shared-code.md`.
+Helper files and imports: `shared-code.md`. Easing a field, curves: `tweens.md`.
 
 ## Rules
 
@@ -44,7 +44,7 @@ Helper files and `import` rules: page `shared-code.md`.
 - Pause: set `paused` in the scene's `TimeControl` (keep the other fields); from the next
   tick only `WhilePaused` entities' scripts run. `scale: 0.5` is half speed.
 - Random numbers: `engine.rand()` (no `Math.random`).
-- Input is actions: `engine.action(name)`, `engine.pressed(name)`, `engine.justPressed(name)`.
+- Input: `engine.action(name)`, `engine.pressed(name)`, `engine.justPressed(name)`.
 - Pointer (recorded, 0 to 1 from the top-left): `engine.pointer` (`x`, `y`, `inside`, `hover`).
   Click the world: `const r = engine.screenRay(p.x, p.y)` then `engine.raycast(r.origin,
   r.direction)`; `engine.worldToScreen(pos)` places a marker. Never pixels.

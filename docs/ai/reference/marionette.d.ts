@@ -136,6 +136,12 @@ interface ScriptHooks {
  *  when the timer was set (null if none). */
 type TimerCallback = ((self: Entity, arg: any) => void) | string;
 
+/** The easing names: `In` starts slow, `Out` ends slow, `InOut` both. */
+type Easing =
+  | "Linear" | "QuadIn" | "QuadOut" | "QuadInOut" | "CubicIn" | "CubicOut" | "CubicInOut"
+  | "BackIn" | "BackOut" | "BackInOut" | "BounceIn" | "BounceOut" | "BounceInOut"
+  | "ElasticIn" | "ElasticOut" | "ElasticInOut";
+
 declare const engine: {
   /** Ticks simulated so far. */
   readonly tick: number;
@@ -186,6 +192,24 @@ declare const engine: {
   /** Every entity whose `Tags` list has `tag`, in id order (Unity
    *  `FindGameObjectsWithTag`). */
   tagged(tag: string): Entity[];
+  /** The easing named `name` at progress `t` (clamped to 0..1): 0 at 0 and 1 at 1, back and
+   *  elastic overshoot between. The same function `engine.tween` and `Tweens` use. Throws
+   *  `script.bad_value` for an unknown name. */
+  ease(name: Easing, t: number): number;
+  /** A value over time from keys (times strictly increasing, 1 to 256 keys). A key's `mode`
+   *  is how it reaches the next key: `step` holds, `linear` (default) or `cubic` (smooth).
+   *  `at(t)` holds the first value before the first key and the last after the last. */
+  curve(keys: { t: number; v: number; mode?: "step" | "linear" | "cubic" }[]): { at(t: number): number };
+  /** Eases a number (`f32`) field of one of `entity`'s components to `to` over `seconds`,
+   *  starting from its value now (or `options.from`). `path` is a component, then dotted
+   *  fields: `"Transform.translation.y"`, `"Tint.a"`. Options: `ease` (default `"Linear"`),
+   *  `delay` seconds, `repeat` extra plays (`Infinity` for no end), `yoyo` (every second play
+   *  runs backwards). A new tween on the same path replaces the old one. It writes the value
+   *  each tick from its own start (nothing accumulates) in game time, so a paused game or a
+   *  saved game continues exactly; an event `tween_done` follows the last write. Needs
+   *  `Tweens` to be a known component, and the field to exist: otherwise the entry is
+   *  dropped with a `tween_failed` event. */
+  tween(entity: Entity | number, path: string, to: number, seconds: number, options?: { from?: number; ease?: Easing; delay?: number; repeat?: number; yoyo?: boolean }): void;
   resource<K extends keyof Resources>(name: K): Resources[K] | undefined;
   /** Adds or replaces a resource, checked like the `resource_set` operation (so a game can
    *  change scene with `SceneChange`, lock the cursor or quit with `WindowControl`, or change
@@ -1890,6 +1914,30 @@ type Transform = {
   };
 };
 
+/** Opt-in component: the tweens running on this entity (decision 0352). Finished entries are removed after a `tween_done` event (`entity` the entity, detail `{ "path": ... }`); an entry that cannot write (no such component or field, not an `f32`) is removed after a `tween_failed` event with `code` and `path`. Scripts add entries with `engine.tween`. */
+type Tweens = {
+  list: Array<{
+    /** The named easing functions (easings.net). `In` starts slow, `Out` ends slow, `InOut` does both. Written in scenes and scripts by variant name, e.g. `"QuadInOut"`. */
+    ease: "Linear" | "QuadIn" | "QuadOut" | "QuadInOut" | "CubicIn" | "CubicOut" | "CubicInOut" | "BackIn" | "BackOut" | "BackInOut" | "BounceIn" | "BounceOut" | "BounceInOut" | "ElasticIn" | "ElasticOut" | "ElasticInOut";
+    /** Plays without end. */
+    forever: boolean;
+    /** The value at progress 0. */
+    from: number;
+    /** Length of one play in ticks, at least 1. */
+    length: number;
+    /** Where to write: a component name, then a field path to a number, e.g. `"Transform.translation.y"` or `"Tint.a"`. The field is an `f32`. */
+    path: string;
+    /** Extra plays after the first (0 plays once). Ignored when `forever`. */
+    repeat: number;
+    /** Game tick the tween starts at. Before it, nothing is written. */
+    start: number;
+    /** The value at progress 1. */
+    to: number;
+    /** Every second play runs backwards (back and forth instead of jumping to the start). */
+    yoyo: boolean;
+  }>;
+};
+
 /** Places the panel relative to another entity each tick (a wrist panel, a panel that follows the head). `offset` is in the target's own axes when `relative`, else in world axes. `smoothing` is a time constant in seconds (0: no lag). */
 type UiAnchor = {
   offset: {
@@ -2486,6 +2534,7 @@ interface Components {
   TileMap: TileMap;
   Tint: Tint;
   Transform: Transform;
+  Tweens: Tweens;
   UiAnchor: UiAnchor;
   UiButton: UiButton;
   UiCanvas: UiCanvas;
