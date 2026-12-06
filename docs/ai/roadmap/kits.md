@@ -72,7 +72,14 @@ Switches and pressure plates that send a message; doors, lifts and platforms tha
 with all three, and a character rides a lift without sliding.
 
 ### KIT-5 Spawners, waves and pools
-- Status (KIT-5): open
+- Status (KIT-5): done 2026-12-06, PR 247, level usable
+- Proof (KIT-5): `kits/spawners/tests/kit-spawners.test.json`: 10,000 spawns over 10,005
+  ticks make at most 21 entity ids (`high_id` under 30, hash pinned), three unpooled waves
+  of three, reference image; `--test kits`; stability mode `kit-spawners`; 100 spawners
+  8.8 ms p50 a tick at one spawn and release each a tick (`kit.json`). Cloud Linux. Decision 0673.
+- Unchecked (KIT-5): heap growth over the long stability length (CI's nightly soak); a
+  prefab with children in the pool (rules say the switch-off covers them, no test).
+- Decisions: 0673.
 - Size: S. Wave: 2. Needs: AI-5, CORE-2 (inactive entities), CORE-4.
 Spawn a prefab on a timer, in waves or on a message, with a cap; reuse entities instead of
 making new ones. Done when: 10,000 spawns over a long run grow neither memory nor ids.

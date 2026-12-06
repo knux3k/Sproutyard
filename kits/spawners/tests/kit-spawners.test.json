@@ -1,0 +1,15 @@
+{
+  "scene": "scenes/kit-spawners.scene.json",
+  "seed": 1,
+  "ticks": 10005,
+  "assertions": [
+    { "event": { "kind": "spawner.done", "at_least": 1, "at_most": 1 } },
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "field": { "entity": 10, "path": "ScriptState.data.spawner.total", "op": "eq", "value": 10000 } },
+    { "field": { "entity": 10, "path": "ScriptState.data.spawner.high_id", "op": "lt", "value": 30 } },
+    { "field": { "entity": 11, "path": "ScriptState.data.spawner.total", "op": "eq", "value": 9 } },
+    { "count": { "with": ["Tags"], "equals": 10 } },
+    { "state_hash": "878ac836b58793f7e152f97874aa81997710c403f4a289366ff4957c44c7b794" }
+  ],
+  "image": { "reference": "tests/kit-spawners.png", "camera": 1, "size": "320x180" }
+}
