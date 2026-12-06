@@ -1,0 +1,113 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Inactive": {},
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "ask",
+              "span": 2,
+              "widget": {
+                "Label": {
+                  "align": "Center",
+                  "size": 0.04,
+                  "text": "ARE YOU SURE?"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "yes",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.yes",
+                  "text": "YES"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "no",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.no",
+                  "text": "NO"
+                }
+              }
+            }
+          ]
+        },
+        "UiFocusLinks": {
+          "first": "no",
+          "links": []
+        },
+        "UiFocusTrap": {
+          "cancel_action": "menu.no"
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 2,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 270,
+            "y": 135
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.72,
+            "r": 1
+          },
+          "background": {
+            "a": 0.92,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 2,
+          "face": "Fixed",
+          "gap": 0.012,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.5,
+            "y": 0.25
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 1,
+      "name": "menu confirm"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}
