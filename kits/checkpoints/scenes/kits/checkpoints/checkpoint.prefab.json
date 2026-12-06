@@ -1,0 +1,64 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": true,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.9,
+            "r": 0.2
+          },
+          "metallic": 0.0,
+          "roughness": 0.5
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Script": {
+          "path": "kits/checkpoints/checkpoint.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"checkpoint\":{\"tag\":\"player\"}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 0.5,
+            "z": 1.5
+          },
+          "translation": {
+            "x": 0,
+            "y": 0.25,
+            "z": 0
+          }
+        }
+      },
+      "id": 1,
+      "name": "checkpoint"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}

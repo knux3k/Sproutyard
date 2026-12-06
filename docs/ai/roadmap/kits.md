@@ -52,7 +52,14 @@ Things to collect, a counted inventory in script state, items that unlock someth
 count. Done when: collect, save, load and the count is the same.
 
 ### KIT-3 Checkpoints and respawn
-- Status (KIT-3): open
+- Status (KIT-3): done 2026-12-06, PR 246, level usable
+- Proof (KIT-3): `kits/checkpoints/tests/kit-checkpoints.test.json`: a runner touches two
+  checkpoints, falls out of the world twice and is back at the second one, 190 ticks, hash
+  pinned, reference image; `--test kits` (new project gets the kit, test passes); stability
+  mode `kit-checkpoints`; 100 runners 1.4 ms p50 a tick (`kit.json`). Cloud Linux; the image
+  drew on a software Vulkan adapter. Decision 0671.
+- Unchecked (KIT-3): the health kit's `revive` after `respawned` (documented, not in a test).
+- Decisions: 0671.
 - Size: S. Wave: 2. Needs: AI-5, KIT-1.
 Touch a checkpoint, die, come back there with stated things reset. Done when: a pinned
 replay dies twice and ends at the second checkpoint.

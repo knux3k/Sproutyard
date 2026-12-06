@@ -165,7 +165,10 @@ fn build(agent: &mut Agent, input: BuildInput) -> Result<BuildOutput, Errors> {
             .map(|(k, v)| (k, PathBuf::from(v)))
             .collect(),
     };
-    Ok(BuildOutput {
-        packages: pkg::package(&opts)?,
-    })
+    // Progress and cancel between targets (decision 0668); a target's own cargo build runs
+    // to its end once started.
+    let packages = pkg::package_with(&opts, |i, n, name| {
+        agent.step(i as u64, n as u64, || format!("building {name}").into())
+    })?;
+    Ok(BuildOutput { packages })
 }

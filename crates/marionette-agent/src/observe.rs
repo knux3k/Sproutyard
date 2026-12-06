@@ -47,6 +47,7 @@ pub(crate) fn ops() -> Vec<Op> {
             screenshot,
         ),
         crate::observe_frame::op_frame(),
+        crate::explain::op_explain(),
         op(
             "observe_logs",
             "Session log entries since `cursor`; returns `next_cursor`.",

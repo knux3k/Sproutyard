@@ -43,6 +43,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `observe_text` | no | Lay out one screen `UiText` as the renderer does: lines (text and width), measured size, whether it overflows its node, characters no font has (decision 0521). |
 | `observe_screenshot` | no | Render the world from a camera with no window and save a PNG; returns its path (not the pixels). `view` picks a debug view. |
 | `observe_frame` | no | Draw one frame with no window: draw calls, triangles, instances drawn and culled, textures and GPU bytes (largest first, paged), GPU ms per pass. |
+| `observe_explain` | no | Why entity `id` is or is not visible, moving, colliding, audible, clickable or animating: the deciding facts in order, the first failing one as `cause` with a `fix`. |
 | `observe_logs` | no | Session log entries since `cursor`; returns `next_cursor`. |
 | `observe_stats` | no | Tick, entity count and step / render timings of a session. With `scripts: true`, also time and turns per script file since the scripts loaded, slowest first, paged. |
 | `observe_raycast` | no | Cast a ray through the physics scene; returns the first entity hit, distance, point and normal. |
@@ -1079,6 +1080,35 @@ Output:
 | `tick` | integer | yes |  |
 | `triangles` | integer | yes |  |
 | `views` | integer | yes |  |
+
+## `observe_explain`
+
+Why entity `id` is or is not visible, moving, colliding, audible, clickable or animating: the deciding facts in order, the first failing one as `cause` with a `fix`.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | integer | yes |  |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `question` | Question | yes |  |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `answer` | boolean | yes | True when every fact holds. |
+| `cause` | string \| null |  | The first fact that does not hold. |
+| `facts` | array of Fact | yes |  |
+| `fix` | string \| null |  |  |
+| `id` | integer | yes |  |
+| `tick` | integer | yes |  |
 
 ## `observe_logs`
 

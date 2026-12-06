@@ -264,7 +264,7 @@ pages; at least 500 bytes of description budget are free again.
 
 ## AI-9 Every agent, not one client
 
-- Status (AI-9): open
+- Status (AI-9): done 2026-12-06, PR 243, level slice, OWN-4 pending
 - Tier: Sonnet. Size: M. Wave: 2.
 - Needs: AI-8.
 - Decisions: 0668.
@@ -281,6 +281,15 @@ with a real client goes to [owner.md](owner.md).
 
 **Done when.** The scripted client reads a resource, runs a prompt, sees progress and
 cancels a long run; listing sizes stay inside AI-2's limits.
+
+- Proof (AI-9): `cargo test -p marionette-agent --test mcp_client` (the SDK's client reads a
+  skill, a schema type and every prompt, sees `perf_sim` progress, cancels a 3,000,000-tick
+  run and sees it recorded as `agent.cancelled`, gets the tool-list notice after
+  `set_engine`); resources/list 10,121 of 12,000 bytes, prompts/list 1,453 of 2,000;
+  `--test output_budget` unchanged; decision 0668. Linux cloud machine.
+- Unchecked (AI-9): any real client (OWN-4); the 2026-07-28 `subscriptions/listen` path of
+  the notice (tests use the handshake); cancel of `generate_run`, `package_build` and
+  `stability_run` (a stop waits for the running target or mode run).
 
 ## AI-10 Looking with numbers
 
