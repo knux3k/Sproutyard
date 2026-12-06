@@ -75,7 +75,9 @@ fn sim(agent: &mut Agent, input: SimInput) -> Result<SimOutput, Errors> {
     sim.run(input.warmup);
     let mut times = Vec::with_capacity(input.ticks as usize);
     let before = marionette_host::alloc::stats().total_allocs;
-    for _ in 0..input.ticks {
+    for i in 0..input.ticks {
+        // Outside the timed part: an atomic load, and a report about once per percent.
+        agent.step(i, input.ticks, || "ticks".into())?;
         let t = Instant::now();
         sim.step();
         times.push(t.elapsed().as_secs_f64() * 1000.0);

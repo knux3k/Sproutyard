@@ -55,6 +55,7 @@ pub mod pool;
 #[cfg(feature = "port")]
 pub mod port;
 pub mod prefab;
+pub mod progress;
 pub mod project;
 pub mod project_ci;
 #[cfg(feature = "generate")]
@@ -123,6 +124,9 @@ pub mod codes {
     /// An answer carried more diagnostics than an agent should read; the rest are counted,
     /// not listed (decision 0657).
     pub const TRUNCATED: &str = "agent.errors_truncated";
+    /// A long operation stopped because its caller cancelled it (MCP
+    /// `notifications/cancelled`, decision 0668).
+    pub const CANCELLED: &str = "agent.cancelled";
 }
 
 type Handler = Box<dyn Fn(&mut Agent, Value) -> Result<Value, Errors> + Send + Sync>;
@@ -323,6 +327,8 @@ pub struct Agent {
     stats: Option<budget::CallStats>,
     /// The operation `ops_call` is running, so the records name it rather than the wrapper.
     forwarded: Option<String>,
+    /// Progress and cancel for the call that is running, set by the host (decision 0668).
+    run: Option<progress::RunControl>,
 }
 
 impl Agent {
@@ -346,6 +352,7 @@ impl Agent {
             depth: 0,
             stats: None,
             forwarded: None,
+            run: None,
         }
     }
 
@@ -398,6 +405,40 @@ impl Agent {
     /// `marionette mcp` do it when `MARIONETTE_CALL_LOG` is set).
     pub fn record_calls(&mut self, log: bench::CallLog) {
         self.calls = Some(log);
+    }
+
+    /// Progress reports and the cancel flag for the calls that follow, until set to `None`
+    /// (the MCP server sets one per call; decision 0668).
+    pub fn set_run_control(&mut self, run: Option<progress::RunControl>) {
+        self.run = run;
+    }
+
+    /// Long operations call this between units of work: reports `done` of `total` (0 when
+    /// not known) to the host when the share moved, and fails with `agent.cancelled` once
+    /// the host cancelled the call. Without a host control it does nothing.
+    pub fn step(
+        &self,
+        done: u64,
+        total: u64,
+        message: impl FnOnce() -> std::borrow::Cow<'static, str>,
+    ) -> Result<(), Errors> {
+        match &self.run {
+            Some(run) => run.step(done, total, message),
+            None => Ok(()),
+        }
+    }
+
+    /// True once the host cancelled the running call.
+    pub fn cancelled(&self) -> bool {
+        self.run.as_ref().is_some_and(progress::RunControl::cancelled)
+    }
+
+    /// Swaps in another engine (a game host that rebuilt its own modules and operations).
+    /// Live sessions keep the simulations they already have. The MCP server's
+    /// `McpServer::set_engine` calls it and tells clients that the tool list changed.
+    pub fn set_engine(&mut self, engine: Engine) {
+        self.ops = engine.ops();
+        self.engine = engine;
     }
 
     /// Every operation, in a stable order.

@@ -615,6 +615,8 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
     };
     let mut results: Vec<ModeResult> = Vec::new();
     let mut skipped: Vec<Skipped> = Vec::new();
+    let total_runs = selected.len() as u64 * u64::from(seeds.max(1));
+    let mut run_index = 0u64;
     for mode in selected {
         let ticks = input.ticks.unwrap_or(match input.length {
             Length::Fast => mode.fast_ticks,
@@ -654,6 +656,10 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
         };
         for k in 0..seeds.max(1) {
             let seed = first_seed + u64::from(k);
+            agent.step(run_index, total_runs, || {
+                format!("{} seed {seed}", mode.name).into()
+            })?;
+            run_index += 1;
             // A later seed starts only if the one before it says it would fit.
             let out_of_time = input.time_limit_s.is_some_and(|limit| {
                 started.elapsed().as_secs_f64() + estimate(last_seconds, &results) >= limit
