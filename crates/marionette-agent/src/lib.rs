@@ -42,6 +42,7 @@ pub mod nav;
 #[cfg(feature = "netplay")]
 pub mod netplay;
 pub mod observe;
+pub mod observe_frame;
 pub mod orient;
 #[cfg(feature = "package")]
 pub mod package;
@@ -59,6 +60,7 @@ pub mod project_ci;
 pub mod providers;
 #[cfg(feature = "save")]
 pub mod save;
+mod save_host;
 pub mod scenario;
 #[cfg(feature = "script")]
 pub mod script;

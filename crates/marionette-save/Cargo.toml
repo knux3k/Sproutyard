@@ -9,6 +9,7 @@ rust-version.workspace = true
 [dependencies]
 marionette-core.workspace = true
 marionette-host.workspace = true
+marionette-input = { path = "../marionette-input" }
 bevy_ecs.workspace = true
 bevy_reflect.workspace = true
 serde.workspace = true

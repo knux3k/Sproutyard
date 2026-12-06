@@ -1405,9 +1405,9 @@
     },
     {
       "pattern": "PlayerPrefs",
-      "marionette": "SaveFormat resource, save_write, save_load, ScriptState",
-      "status": "rewrite",
-      "note": "Game values kept in `self.state` are saved and loaded with the world by the save operations (slots, autosave, migrations). A script asks for a save with `engine.emit(\"save_request\")`; it cannot ask for a load."
+      "marionette": "SaveFormat resource, engine.save, engine.load, ScriptState",
+      "status": "script",
+      "note": "Game values kept in `self.state` are saved and loaded with the whole world: `engine.save(slot)`, `engine.load(slot)`, `engine.saveSlot(slot)` (slots, autosave, migrations). Player options belong in settings (`SettingsRequest`), not in saves."
     },
     {
       "pattern": "Resources.Load",

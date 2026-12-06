@@ -1531,6 +1531,18 @@ Rust type: `marionette_core::spatial::Fog`.
 | `color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
 | `density` | number | yes | Higher is thicker; about 2 / density meters is where fog is nearly opaque. |
 
+### `FogHeight`
+
+Makes `Fog` thin out with height and warm toward the sun (decision 0397): below `base` the fog has its full `Fog.density`; above, it thins by a factor of e every `1 / falloff` meters, so low ground and valleys fill while hills and sky stay clear. Looking toward the first `DirectionalLight` (the sun), the fog color turns toward `sun_tint`; set it to `Fog.color` for no warming. Does nothing without `Fog`. Also fogs particles.
+
+Rust type: `marionette_core::spatial::FogHeight`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `base` | number | yes | World height (meters) below which fog has its full density. |
+| `falloff` | number | yes | How fast fog thins above `base`, per meter: 0.1 halves it every 7 m. Must be above 0. |
+| `sun_tint` | object {a, b, g, r} | yes | Fog color looking straight at the sun (linear RGB; alpha is ignored). |
+
 ### `Foveation`
 
 Foveated rendering for headsets (decision 0082): outside an inner ellipse, every other 2x2 pixel block is not shaded and is filled in from its neighbours, which the eye does not notice in a headset lens's blurry edge. `inner_radius` is the ellipse size as a share of the half width and height (1.0 touches the edges; 0.6 to 0.8 for a headset). Meant for stereo views; on a flat screen the edges look slightly soft.

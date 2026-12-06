@@ -32,6 +32,8 @@ const FLAG_PROBES: u32 = 256u; // reflection probes (decision 0092)
 const MAX_LOCAL: u32 = 16u;
 // Point and spot lights come from the clustered lists below (decision 0380).
 const FLAG_CLUSTERS: u32 = 512u;
+// Fog thins with height and warms toward the sun (decision 0397); only with FLAG_FOG.
+const FLAG_FOG_HEIGHT: u32 = 1024u;
 // Light grid per view: tiles across, tiles down (slices are in `ViewU::cluster`).
 const TILES_X: u32 = 16u;
 const TILES_Y: u32 = 9u;
@@ -61,6 +63,8 @@ struct LightsU {
     probe_ext: array<vec4<f32>, 4>,      // probe box half size
     local_fade: array<vec4<f32>, 4>,     // shadow strength of the 16 lights (decision 0381)
     clusters: vec4<u32>,                 // lights in `cluster_lights`
+    fog_height: vec4<f32>,               // base height (m), falloff per meter (FLAG_FOG_HEIGHT)
+    fog_sun: vec4<f32>,                  // rgb = fog color toward the sun (FLAG_FOG_HEIGHT)
 };
 
 // One point or spot light, from the uniform arrays or the clustered list.
@@ -769,8 +773,14 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
     let metallic = clamp(s.metallic, 0.0, 1.0);
     let roughness = clamp(s.roughness, 0.045, 1.0);
     let n = s.normal;
+    // Debug views (decision 0420): one value of the surface instead of its lighting. Off (0)
+    // in every frame but those `observe_screenshot` draws with `view`.
+    let debug = (lights.count.z >> DEBUG_SHIFT) & 15u;
+    if (debug != 0u) {
+        return vec4<f32>(debug_color(debug, base.rgb, metallic, roughness, n, in.world_pos, bits), 1.0);
+    }
     if (s.unlit > 0.5) {
-        return finish(base.rgb + s.emissive, GAME_FOG * length(view.eye.xyz - in.world_pos), base.a);
+        return finish(base.rgb + s.emissive, in.world_pos - view.eye.xyz, GAME_FOG * length(view.eye.xyz - in.world_pos), base.a);
     }
 
     let v = normalize(view.eye.xyz - in.world_pos);
@@ -878,18 +888,172 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         color += ambient_light * (base.rgb * (1.0 - metallic) + f0 * (1.0 - 0.5 * roughness));
     }
     color += s.emissive;
-    return finish(color, GAME_FOG * length(view.eye.xyz - in.world_pos), base.a);
+    return finish(color, in.world_pos - view.eye.xyz, GAME_FOG * length(view.eye.xyz - in.world_pos), base.a);
+}
+
+// Fog column above `base` up to relative height `h`, in meters of full-density fog per meter
+// climbed: full density below `base`, thinning by e every `1 / k` meters above (decision 0397).
+fn fog_column(h: f32, k: f32) -> f32 {
+    if (h <= 0.0) {
+        return h;
+    }
+    let kh = k * h;
+    if (kh < 1e-2) {
+        return h * (1.0 - 0.5 * kh); // (1 - exp(-kh)) / k loses its digits here in f32
+    }
+    return (1.0 - exp(-kh)) / k;
+}
+
+// Fog between the camera and a point `distance` meters away along `ray` (any length), and
+// its color. Without FLAG_FOG_HEIGHT: exponential squared in distance, one color (the old
+// look, bit for bit). With it: the distance counts only as much fog as the heights it passes through hold (the
+// mean density along the ray, exactly), and the color turns toward `fog_sun` near the sun.
+// Returns rgb = fog color, a = how much of the surface still shows (1: no fog).
+fn fog_at(ray: vec3<f32>, distance: f32) -> vec4<f32> {
+    var dist = distance * lights.fog.w;
+    var color = lights.fog.rgb;
+    if ((lights.count.z & FLAG_FOG_HEIGHT) != 0u) {
+        let k = lights.fog_height.y;
+        let h0 = view.eye.y - lights.fog_height.x;
+        let len = length(ray);
+        let dir = select(vec3<f32>(0.0), ray / len, len > 0.0);
+        let dh = dir.y * distance;
+        var mean: f32;
+        if (abs(dh) < 1e-3) {
+            mean = exp(-k * max(h0 + 0.5 * dh, 0.0));
+        } else {
+            mean = (fog_column(h0 + dh, k) - fog_column(h0, k)) / dh;
+        }
+        dist = dist * mean;
+        if (lights.count.x > 0u) {
+            let toward = max(dot(dir, -normalize(lights.direction[0].xyz)), 0.0);
+            let t2 = toward * toward;
+            let t4 = t2 * t2;
+            color = mix(color, lights.fog_sun.rgb, t4 * t4);
+        }
+    }
+    return vec4<f32>(color, exp(-dist * dist));
+}
+
+// Debug views (decision 0420), numbered as `DebugView::code` in debug_view.rs. Linear
+// colours: the sRGB target encodes them, and nothing is tone mapped or fogged.
+const DEBUG_SHIFT: u32 = 16u;
+// `InstIn.params.w` holds the level of detail drawn above the flag bits, in the level of
+// detail view only (decision 0420).
+const PARAM_LOD_SHIFT: u32 = 3u;
+
+fn debug_color(mode: u32, base: vec3<f32>, metallic: f32, roughness: f32, n: vec3<f32>, p: vec3<f32>, bits: u32) -> vec3<f32> {
+    switch mode {
+        case 1u: { return base; }
+        case 2u: { return n * 0.5 + 0.5; }
+        // Distance from the eye: 1 / (1 + d / 10), so white at the eye, half grey at 10 m.
+        case 3u: { return vec3<f32>(1.0 / (1.0 + 0.1 * length(view.eye.xyz - p))); }
+        case 4u: { return vec3<f32>(roughness, metallic, 0.0); }
+        case 5u: { return debug_ramp(debug_light_count(p, n)); }
+        case 6u: { return debug_cascade(p, n); }
+        case 7u: { return debug_ramp((bits >> PARAM_LOD_SHIFT) & 7u); }
+        // Overdraw: black here; its own pass adds a layer per fragment over it.
+        case 8u: { return vec3<f32>(0.0); }
+        // Wireframe: base colour dimmed under the lines its own pass draws.
+        case 9u: { return base * 0.3; }
+        default: { return vec3<f32>(1.0, 0.0, 1.0); }
+    }
+}
+
+// 0 dark blue, 1 blue, 2 cyan, 3 green, 4 yellow-green, 5 yellow, 6 orange, 7 red, 8+ white.
+fn debug_ramp(k: u32) -> vec3<f32> {
+    var ramp = array<vec3<f32>, 9>(
+        vec3<f32>(0.0, 0.0, 0.1),
+        vec3<f32>(0.0, 0.0, 1.0),
+        vec3<f32>(0.0, 1.0, 1.0),
+        vec3<f32>(0.0, 1.0, 0.0),
+        vec3<f32>(0.5, 1.0, 0.0),
+        vec3<f32>(1.0, 1.0, 0.0),
+        vec3<f32>(1.0, 0.4, 0.0),
+        vec3<f32>(1.0, 0.0, 0.0),
+        vec3<f32>(1.0, 1.0, 1.0),
+    );
+    return ramp[min(k, 8u)];
+}
+
+// Lights reaching `p`: every directional light, and each point or spot light whose range,
+// cone and shadow let some of its light reach it.
+fn debug_light_count(p: vec3<f32>, n: vec3<f32>) -> u32 {
+    var count = lights.count.x;
+    for (var j = 0u; j < min(lights.count.y, MAX_LOCAL); j = j + 1u) {
+        let to_light = lights.local_pos[j].xyz - p;
+        let dist2 = max(dot(to_light, to_light), 1e-4);
+        if (local_attenuation(j, p, n, to_light * inverseSqrt(dist2), dist2) > 0.0) {
+            count = count + 1u;
+        }
+    }
+    if ((lights.count.z & FLAG_CLUSTERS) != 0u) {
+        let list = cluster_list(p);
+        for (var k = 0u; k < list.y; k = k + 1u) {
+            let lt = cluster_light(list, k);
+            let to_light = lt.pos_range.xyz - p;
+            let dist2 = max(dot(to_light, to_light), 1e-4);
+            if (cluster_attenuation(lt, p, n, to_light * inverseSqrt(dist2), dist2) > 0.0) {
+                count = count + 1u;
+            }
+        }
+    }
+    return count;
+}
+
+// The sun shadow cascade `shadow_factor` reads at `p` (1 red, 2 green, 3 blue, 4 yellow;
+// grey outside every map or without shadows), darkened where the sun is shadowed.
+fn debug_cascade(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    if ((lights.count.z & FLAG_SHADOWS) == 0u || lights.count.x == 0u) {
+        return vec3<f32>(0.5);
+    }
+    var colors = array<vec3<f32>, 4>(
+        vec3<f32>(1.0, 0.2, 0.2),
+        vec3<f32>(0.2, 1.0, 0.2),
+        vec3<f32>(0.2, 0.4, 1.0),
+        vec3<f32>(1.0, 1.0, 0.2),
+    );
+    let l = -normalize(lights.direction[0].xyz);
+    let count = max(lights.count.w, 1u);
+    let margin = select(0.0, lights.post.y * lights.post.z + lights.post.y, count > 1u);
+    for (var c = 0u; c < count; c = c + 1u) {
+        var m = lights.shadow_view_proj;
+        if (c > 0u) {
+            m = lights.cascade_mats[c - 1u];
+        }
+        let clip = m * vec4<f32>(p, 1.0);
+        let ndc = clip.xyz / clip.w;
+        let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+        if (uv.x < margin || uv.x > 1.0 - margin || uv.y < margin || uv.y > 1.0 - margin || ndc.z > 1.0 || ndc.z < 0.0) {
+            continue;
+        }
+        return colors[min(c, 3u)] * (0.35 + 0.65 * shadow_factor(p, n, l));
+    }
+    return vec3<f32>(0.5);
+}
+
+// Debug view passes (decision 0420): a constant per fragment, over the views' own pictures.
+// Overdraw adds 1/16 per layer (16 or more layers are white); wireframe lines are white.
+@fragment
+fn fs_debug_overdraw() -> @location(0) vec4<f32> {
+    return vec4<f32>(0.0625, 0.0625, 0.0625, 1.0);
+}
+
+@fragment
+fn fs_debug_wire() -> @location(0) vec4<f32> {
+    return vec4<f32>(1.0, 1.0, 1.0, 1.0);
 }
 
 // Tone mapping and fog, or (for bloom) fog only, in linear light: `fog.rgb` then holds the
 // fog color mapped back through the tone curve, so fully fogged pixels end up the same.
-fn finish(lit: vec3<f32>, distance: f32, alpha: f32) -> vec4<f32> {
+// The surface is `distance` meters from the camera along `ray` (distance 0: no fog).
+fn finish(lit: vec3<f32>, ray: vec3<f32>, distance: f32, alpha: f32) -> vec4<f32> {
     let flags = lights.count.z;
     var color = lit;
     if ((flags & FLAG_HDR) != 0u) {
         if ((flags & FLAG_FOG) != 0u) {
-            let dist = distance * lights.fog.w;
-            color = mix(lights.fog.rgb, color, exp(-dist * dist));
+            let f = fog_at(ray, distance);
+            color = mix(f.rgb, color, f.a);
         }
         return vec4<f32>(max(color, vec3<f32>(0.0)), alpha);
     }
@@ -897,8 +1061,8 @@ fn finish(lit: vec3<f32>, distance: f32, alpha: f32) -> vec4<f32> {
         color = tonemap(color * lights.post.x);
     }
     if ((flags & FLAG_FOG) != 0u) {
-        let dist = distance * lights.fog.w;
-        color = mix(lights.fog.rgb, color, exp(-dist * dist));
+        let f = fog_at(ray, distance);
+        color = mix(f.rgb, color, f.a);
     }
     return vec4<f32>(clamp(color, vec3<f32>(0.0), vec3<f32>(1.0)), alpha);
 }
@@ -927,5 +1091,5 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     let color = textureSampleLevel(env_tex, env_samp, env_uv(d), 0.0).rgb;
     // Fog: as if the sky were 3 / density meters away at the horizon, farther upward.
     let up = max(d.y, 0.0);
-    return finish(color, 3.0 / max(lights.fog.w, 1e-4) / (1.0 + 8.0 * up), 1.0);
+    return finish(color, d, 3.0 / max(lights.fog.w, 1e-4) / (1.0 + 8.0 * up), 1.0);
 }

@@ -167,6 +167,15 @@ declare const engine: {
   worldToScreen(position: Vec3, camera?: Entity | number): ScreenPoint | null;
   /** Records an event (`observe_events`, test assertions) for the current entity. */
   emit(kind: string, detail?: unknown): void;
+  /** Asks the host to save after this tick (`save_request`); no slot: an autosave. */
+  save(slot?: string, label?: string): void;
+  /** Asks the host to load a slot after this tick (`load_request`); no slot: the newest
+   *  that would load. Answer: action `save.load` for one tick (1 loaded, -1 not found,
+   *  -2 damaged, -3 newer, -4 other game, -5 bad name, -6 migration, -7 other). */
+  load(slot?: string): void;
+  /** Action `save.slot.<slot>`: 1 would load, -1 would not, 0 empty (`save.slots` counts
+   *  the ones that load). Text shows a slot with `{save:<slot>}`. */
+  saveSlot(slot: string): number;
   /** Records a `script_log` event. `console.log` does the same. */
   log(...parts: unknown[]): void;
   entity(id: number): Entity | null;
@@ -784,6 +793,21 @@ type Fog = {
   };
   /** Higher is thicker; about 2 / density meters is where fog is nearly opaque. */
   density: number;
+};
+
+/** Makes `Fog` thin out with height and warm toward the sun (decision 0397): below `base` the fog has its full `Fog.density`; above, it thins by a factor of e every `1 / falloff` meters, so low ground and valleys fill while hills and sky stay clear. Looking toward the first `DirectionalLight` (the sun), the fog color turns toward `sun_tint`; set it to `Fog.color` for no warming. Does nothing without `Fog`. Also fogs particles. */
+type FogHeight = {
+  /** World height (meters) below which fog has its full density. */
+  base: number;
+  /** How fast fog thins above `base`, per meter: 0.1 halves it every 7 m. Must be above 0. */
+  falloff: number;
+  /** Fog color looking straight at the sun (linear RGB; alpha is ignored). */
+  sun_tint: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
 };
 
 /** Accelerates toward `target` with acceleration `gain * offset`. */
@@ -2467,6 +2491,7 @@ interface Resources {
   FilmGrain: FilmGrain;
   FixedStep: FixedStep;
   Fog: Fog;
+  FogHeight: FogHeight;
   Foveation: Foveation;
   FrameInterpolation: FrameInterpolation;
   InputConfig: InputConfig;

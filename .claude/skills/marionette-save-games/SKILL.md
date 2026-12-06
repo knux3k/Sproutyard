@@ -15,10 +15,23 @@ never stopped. Anything not in a component or resource is not saved.
    `{"game": "<id>", "version": 1, "autosave_every": 0, "autosave_slots": 3, "migrations": ""}`.
    `autosave_every` is in ticks (3600 = one minute at 60 Hz; 0 = only when asked).
 2. Ask for a save at safe moments (checkpoint, level change, never mid-action) from a script:
-   `engine.emit("save_request")` for the next autosave slot, or
-   `engine.emit("save_request", { slot: "checkpoint", label: "Gate" })` for a named slot.
+   `engine.save()` for the next autosave slot, or `engine.save("checkpoint", "Gate")` for a
+   named slot.
 3. Play with saving on: `marionette run <scene> --saves saves` (autosave, F5 quick save,
-   F9 quick load, slot `quick`).
+   F9 quick load, slot `quick`). `scene_run` and `test_run` take `saves` too.
+
+## Load and slot menus from a script
+
+- `engine.load("slot-1")` loads after this tick; `engine.load()` loads the newest slot that
+  would load ("Continue"). The answer is the action `save.load` for one tick: 1 loaded, -1
+  not found, -2 damaged, -3 newer, -4 other game. A failed load changes nothing.
+- `engine.saveSlot("slot-1")`: 1 would load, -1 would not, 0 empty; `engine.action("save.slots")`
+  counts the slots that load (grey out "Continue" at 0).
+- Show a slot in any `UiText` with `{save:slot-1}` (the label, or "Damaged") and
+  `{save:slot-1.time}`, `.tick`, `.label`, `.state`. Never copy labels into state: they differ
+  per machine, so the tokens are drawn, not simulated.
+- Replays: a recording keeps the slot values and answers; replay it without `saves`.
+  Lockstep sessions host no saves: load before the session starts.
 
 ## Save and load from an agent
 
