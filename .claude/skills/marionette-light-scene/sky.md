@@ -5,13 +5,13 @@ A sky behind the scene, a clock that moves the sun, and ambient light that follo
 
 | Resource | Fields | Use |
 | --- | --- | --- |
-| `Sky` | `kind` (`Gradient`, `Atmosphere`, `Shader`), `zenith`, `horizon`, `ground` colours, `haze` 0 clear to 1 hazy, `sun_size_degrees` (0.53 real, 0 none), `stars` (0 none, 1 normal), `shader`, `intensity` (1) | the background in place of the camera's clear colour |
+| `Sky` | `kind` ("Gradient", "Atmosphere", "Shader"), `zenith`, `horizon`, `ground` colours, `haze` 0 clear to 1 hazy, `sun_size_degrees` (0.53 real, 0 none), `stars` (0 none, 1 normal), `shader`, `intensity` (1) | the background in place of the camera's clear colour |
 | `TimeOfDay` | `hours` 0 to 24, `day_length_seconds` (0 stops the clock), `latitude` -90 to 90 | moves the sun: rises east at 6, highest at 12, sets west at 18 |
 
-- `Atmosphere`: blue overhead, pale horizon, orange and red at sunrise and sunset, dark
+- "Atmosphere": blue overhead, pale horizon, orange and red at sunrise and sunset, dark
   with stars and a moon at night. `zenith` and `horizon` are not used; `ground` is.
-- `Gradient`: the three colours, darker while the sun is down: stylised games.
-- `Shader`: your own WGSL `sky` function (docs/ai/SHADERS.md, "Game skies").
+- "Gradient": the three colours, darker while the sun is down: stylised games.
+- "Shader": your own WGSL `sky` function (docs/ai/SHADERS.md, "Game skies").
 - The sun is the first `DirectionalLight` (lowest id). With `TimeOfDay` the engine turns it
   every tick and sets its colour (white at noon, orange low, a dim blue moon at night);
   keep its `illuminance` as the noon brightness. It changes one tick after `hours` is set.
