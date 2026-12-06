@@ -154,7 +154,13 @@ at three quality levels; no halos on a pinned test pattern.
 
 ## REN-5 Post effects
 
-- Status (REN-5): open
+- Status (REN-5): done 2026-12-06, PR 209, level usable, OWN-1 pending
+- Proof (REN-5): `tests/post_effects.rs` (a reference per effect, neutral = same pixels,
+  near-neutral within 1 level, auto exposure speed, grain by game time, diagnostics, stereo,
+  render scale) and `post-effects` in `render.rs`; old references byte-identical to main;
+  stability `render-3d-post-effects`; drift hash unchanged. 1080p p50, lavapipe, 4 cores:
+  looks 173 ms, all effects +70 (sharpen +20, grading +12, post shader +12, vignette ~0).
+- Unchecked (REN-5): hardware GPU and headset cost; long soak; a real window.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: A11Y-2 (filters), SHP-1 (brightness setting).
 - Decisions: 0388, 0389.

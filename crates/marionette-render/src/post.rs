@@ -34,6 +34,10 @@ pub(crate) struct PostTargets {
     read_hdr: wgpu::BindGroup,
     read_level: Vec<wgpu::BindGroup>,
     composite: wgpu::BindGroup,
+    /// The HDR image with a black glow: what the effects pass reads without bloom (REN-5).
+    plain: wgpu::BindGroup,
+    /// Post effects state of this size (REN-5); empty until a frame has effects.
+    pub extra: crate::effects::EffectTargets,
     /// This size's settings: the intensity is divided by its own level count, so views of
     /// different sizes in one frame each get theirs (decision 0286).
     uniform: wgpu::Buffer,
@@ -50,6 +54,8 @@ pub(crate) struct Post {
     /// Stand-in for the unused glow binding of the chain passes.
     dummy: wgpu::TextureView,
     sample_count: u32,
+    /// Depth state of the composite: the final pass's depth, neither tested nor written.
+    composite_depth: wgpu::DepthStencilState,
     targets: BTreeMap<(u32, u32), PostTargets>,
 }
 
@@ -175,9 +181,10 @@ impl Post {
                 "fs_composite",
                 color_format,
                 None,
-                Some(composite_depth),
+                Some(composite_depth.clone()),
                 sample_count,
             ),
+            composite_depth,
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("post"),
                 mag_filter: wgpu::FilterMode::Linear,
@@ -264,6 +271,8 @@ impl Post {
             read_hdr: group(&hdr, &self.dummy),
             read_level: levels.iter().map(|l| group(l, &self.dummy)).collect(),
             composite: group(&hdr, &levels[0]),
+            plain: group(&hdr, &self.dummy),
+            extra: Default::default(),
             msaa,
             hdr,
             levels,
@@ -274,6 +283,29 @@ impl Post {
 
     pub fn targets(&self, size: (u32, u32)) -> &PostTargets {
         &self.targets[&size]
+    }
+
+    /// Every size's HDR image, size and effects state, for the effects to prepare.
+    pub fn effect_targets(
+        &mut self,
+    ) -> impl Iterator<Item = (&wgpu::TextureView, (u32, u32), &mut crate::effects::EffectTargets)> {
+        self.targets
+            .iter_mut()
+            .map(|(size, t)| (&t.hdr, *size, &mut t.extra))
+    }
+
+    /// Group 0 of the post passes, for the effects to share.
+    pub fn layout(&self) -> &wgpu::BindGroupLayout {
+        &self.layout
+    }
+
+    pub fn composite_depth(&self) -> wgpu::DepthStencilState {
+        self.composite_depth.clone()
+    }
+
+    /// Group 0 of the effects pass: with the glow when the frame has bloom.
+    pub fn effects_group(t: &PostTargets, bloom: bool) -> &wgpu::BindGroup {
+        if bloom { &t.composite } else { &t.plain }
     }
 
     /// Writes this frame's settings. `exposure` is `Some` with tone mapping on.

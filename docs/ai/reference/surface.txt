@@ -2393,13 +2393,31 @@ resource AmbientLight.intensity: number
 resource AmbientLight: fields
 resource AudioMix.buses: array of object {duck, highpass_hz, lowpass_hz, mute, name, parent, pause_with_game, reverb_send, volume}
 resource AudioMix: fields
+resource AutoExposure.compensation: number
+resource AutoExposure.max: number
+resource AutoExposure.min: number
+resource AutoExposure.speed_down: number
+resource AutoExposure.speed_up: number
+resource AutoExposure: fields
 resource Bloom.intensity: number
 resource Bloom.threshold: number
 resource Bloom: fields
+resource ChromaticAberration.intensity: number
+resource ChromaticAberration: fields
+resource ColorGrading.contrast: number
+resource ColorGrading.exposure: number
+resource ColorGrading.lookup: string
+resource ColorGrading.saturation: number
+resource ColorGrading.temperature: number
+resource ColorGrading.tint: number
+resource ColorGrading: fields
 resource Environment.background: boolean
 resource Environment.image: string
 resource Environment.intensity: number
 resource Environment: fields
+resource FilmGrain.intensity: number
+resource FilmGrain.size: number
+resource FilmGrain: fields
 resource FixedStep.dt: number
 resource FixedStep: fields
 resource Fog.color: object {a, b, g, r}
@@ -2426,6 +2444,9 @@ resource NetPlayers: fields
 resource PhysicsSettings.gravity: object {x, y, z}
 resource PhysicsSettings.mode: "Dim3" | "Dim2"
 resource PhysicsSettings: fields
+resource PostShader.params: array of number
+resource PostShader.shader: string
+resource PostShader: fields
 resource PrefabSet.files: array of string
 resource PrefabSet: fields
 resource RayTracing.max_roughness: number
@@ -2466,6 +2487,8 @@ resource Shadows.distance: number
 resource Shadows.resolution: integer
 resource Shadows.softness: number
 resource Shadows: fields
+resource Sharpen.amount: number
+resource Sharpen: fields
 resource SkyLight.ground: object {a, b, g, r}
 resource SkyLight.intensity: number
 resource SkyLight.sky: object {a, b, g, r}
@@ -2493,6 +2516,9 @@ resource UiNavigation.repeat_delay: number
 resource UiNavigation.repeat_interval: number
 resource UiNavigation.slider_steps: integer
 resource UiNavigation: fields
+resource Vignette.intensity: number
+resource Vignette.smoothness: number
+resource Vignette: fields
 resource WindowControl.close: boolean
 resource WindowControl.lock_cursor: boolean
 resource WindowControl: fields

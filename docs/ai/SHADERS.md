@@ -77,6 +77,32 @@ Options are comment lines anywhere in the source:
 
 A `vertex` function also runs in shadow passes, so moved vertices cast moved shadows.
 
+## Post shaders (decision 0389)
+
+A full-screen pass over the scene light, before bloom and the other post effects (page
+`.claude/skills/marionette-light-scene/post-effects.md`). Resource
+`PostShader { shader, params }`: `shader` is a name stored in `GameShaders` or a `.wgsl` file
+relative to the scene; `params` up to 16 numbers, read as `post_params.values[k]` (`vec4`,
+numbers `4k` to `4k+3`). The source defines one function:
+
+```wgsl
+fn post(i: PostIn) -> vec3<f32> { ... }   // the new linear scene light at this pixel
+```
+
+| Name | What it is |
+| --- | --- |
+| `PostIn` | `uv: vec2` (0 to 1, top left 0), `pixel: vec2` (pixel centre), `size: vec2` (width, height in pixels), `color: vec3` (linear scene light here, before exposure and bloom), `depth: f32` (depth buffer value, 0 near to 1 far plane and sky), `time: f32` (game seconds) |
+| `scene_color(p: vec2<i32>)` | scene light at another pixel (clamped to the image) |
+| `scene_color_uv(uv: vec2<f32>)` | the same between pixels (bilinear) |
+| `scene_depth(p: vec2<i32>)` | depth at another pixel; distance = `near * far / (far - depth * (far - near))` with the camera's planes (pass them in `params`) |
+| `post_params.size`, `post_params.time` | as in `PostIn` |
+
+The result is clamped at 0; values above 1 are fine (bloom and the tone curve follow).
+Sprites and UI are drawn later and never pass through it. Errors are `render.shader`
+diagnostics naming `PostShader`; the frame is drawn without the pass until it compiles.
+Example: `examples/shaders/ink-outline.wgsl` (outlines where depth jumps), in
+`examples/post-effects.scene.json`.
+
 ## Limits (v1)
 
 - Morphed glTF parts keep the standard shader. Skinned parts (glTF and skinned game meshes,
@@ -84,6 +110,6 @@ A `vertex` function also runs in shadow passes, so moved vertices cast moved sha
   in shadow passes.
 - Blended draws are not sorted back to front between objects.
 - Alpha-cutout (discarding pixels) does not cut shadows.
-- No full-screen or sky shaders yet (draw a sky as an inverted dome with `// @no_fog` and `// @backdrop`, unlit); textures are 8-bit color images.
+- No sky shaders yet (draw a sky as an inverted dome with `// @no_fog` and `// @backdrop`, unlit); textures are 8-bit color images. A post shader has no textures of its own and reads no `game_frame` values yet.
 - In ray-traced frames (decision 0090) game-shaded draws use the standard shadow maps, not
   ray-traced shadows, and game meshes are left out of the ray-traced scene.

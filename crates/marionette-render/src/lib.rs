@@ -10,6 +10,7 @@ pub use marionette_assets as assets;
 pub mod compare;
 pub mod cull;
 pub mod device_lost;
+pub mod effects;
 mod environment;
 pub mod extract;
 pub mod frame_stats;

@@ -77,7 +77,11 @@ pub const ALL: &[Skill] = &[
     skill!("marionette-generate-assets", Some("generate")),
     skill!("marionette-handoff"),
     skill!("marionette-inspect-scene", Some("editor")),
-    skill!("marionette-light-scene", None, ["particles.md"]),
+    skill!(
+        "marionette-light-scene",
+        None,
+        ["particles.md", "post-effects.md"]
+    ),
     skill!("marionette-make-game", Some("starter"), ["kits.md"]),
     skill!("marionette-make-vr"),
     skill!("marionette-multiplayer", Some("netplay"), ["platform.md"]),

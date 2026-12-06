@@ -17,7 +17,7 @@ pub(super) fn draw(
         views.len() == 2
             && r.shared.multiview
             && !plan.post.capture
-            && plan.post.bloom.is_none()
+            && !plan.post.hdr()
             && plan.post.scaled.is_none()
             && !plan.traced
             && plan.sprites.is_empty()
