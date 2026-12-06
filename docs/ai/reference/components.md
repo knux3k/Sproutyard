@@ -1086,6 +1086,16 @@ Rust type: `marionette_core::spatial::Transform`.
 | `scale` | object {x, y, z} | yes |  |
 | `translation` | object {x, y, z} | yes |  |
 
+### `Tweens`
+
+Opt-in component: the tweens running on this entity (decision 0352). Finished entries are removed after a `tween_done` event (`entity` the entity, detail `{ "path": ... }`); an entry that cannot write (no such component or field, not an `f32`) is removed after a `tween_failed` event with `code` and `path`. Scripts add entries with `engine.tween`.
+
+Rust type: `marionette_core::tween::Tweens`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `list` | array of object {ease, forever, from, length, path, repeat, start, to, yoyo} | yes |  |
+
 ### `UiAnchor`
 
 Places the panel relative to another entity each tick (a wrist panel, a panel that follows the head). `offset` is in the target's own axes when `relative`, else in world axes. `smoothing` is a time constant in seconds (0: no lag).
