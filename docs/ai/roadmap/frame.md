@@ -2,7 +2,7 @@
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
 your package only. How the picture looks is in [rendering.md](rendering.md). Decision
-numbers for this area: 0410 to 0424 (spare: 0423, 0424).
+numbers for this area: 0410 to 0424 (spare: none; lent to WLD-14, decision 0333).
 
 ## Area rules
 

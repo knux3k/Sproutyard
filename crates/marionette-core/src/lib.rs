@@ -38,6 +38,7 @@ pub mod shots;
 pub mod sim;
 pub mod sky;
 pub mod spatial;
+pub mod sprite;
 pub mod state_diff;
 pub mod tags;
 pub mod time;

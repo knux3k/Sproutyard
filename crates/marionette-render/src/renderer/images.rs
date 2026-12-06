@@ -9,6 +9,8 @@ use crate::assets::{self, Image};
 
 pub(crate) struct GpuTexture {
     pub bind_group: wgpu::BindGroup,
+    /// The same texture with nearest sampling, for `PixelArt` (decision 0443).
+    pub nearest: wgpu::BindGroup,
     pub width: u32,
     pub height: u32,
 }
@@ -24,24 +26,13 @@ impl Renderer {
             self.live_views.insert(name.to_string(), view.clone());
             self.live_serial += 1;
         }
-        let bind_group = self.shared.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("shot image"),
-            layout: &self.shared.sprite_tex_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&self.sprite_sampler),
-                },
-            ],
-        });
+        let bind_group = self.texture_group(view, &self.sprite_sampler);
+        let nearest = self.texture_group(view, &self.nearest_sampler);
         self.sprite_textures.insert(
             name.to_string(),
             Ok(GpuTexture {
                 bind_group,
+                nearest,
                 width,
                 height,
             }),
@@ -82,20 +73,8 @@ impl Renderer {
                     &self.sprite_sampler
                 };
                 GpuTexture {
-                    bind_group: self.shared.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: Some("sprite texture"),
-                        layout: &self.shared.sprite_tex_layout,
-                        entries: &[
-                            wgpu::BindGroupEntry {
-                                binding: 0,
-                                resource: wgpu::BindingResource::TextureView(&view),
-                            },
-                            wgpu::BindGroupEntry {
-                                binding: 1,
-                                resource: wgpu::BindingResource::Sampler(sampler),
-                            },
-                        ],
-                    }),
+                    bind_group: self.texture_group(&view, sampler),
+                    nearest: self.texture_group(&view, &self.nearest_sampler),
                     width,
                     height,
                 }
@@ -124,6 +103,33 @@ impl Renderer {
             .get(image)
             .and_then(|t| t.as_ref().ok())
             .map(|t| &t.bind_group)
+    }
+
+    /// The bind group of a loaded image, with nearest sampling when `nearest` (`PixelArt`,
+    /// decision 0443).
+    pub(super) fn image_group_for(&self, image: &str, nearest: bool) -> Option<&wgpu::BindGroup> {
+        self.sprite_textures
+            .get(image)
+            .and_then(|t| t.as_ref().ok())
+            .map(|t| if nearest { &t.nearest } else { &t.bind_group })
+    }
+
+    /// A sprite texture bind group of `view` with `sampler`.
+    fn texture_group(&self, view: &wgpu::TextureView, sampler: &wgpu::Sampler) -> wgpu::BindGroup {
+        self.shared.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("sprite texture"),
+            layout: &self.shared.sprite_tex_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(sampler),
+                },
+            ],
+        })
     }
 }
 

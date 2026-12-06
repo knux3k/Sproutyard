@@ -104,6 +104,7 @@ fn every_example_is_valid_and_canonical() {
         "nav-topdown2d",
         "nav-flat-crowd",
         "tile-keeper",
+        "sprite-walk",
         "primitives",
         "particles",
         "surfaces",

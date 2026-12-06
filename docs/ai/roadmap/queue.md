@@ -101,6 +101,31 @@ as places come free, top first.
 | TLS-11 performance history | Sonnet | [tools.md](tools.md) | the performance lead is held by budgets only; this shows a slow drift | start when TLS-12 has merged (`ci.yml`) |
 | WLD-2 paths and swept meshes | Opus | [world.md](world.md) | rails, roads and camera paths; ANI-7 and TPL-6 wait for it | a new crate |
 
+## Optional world modules (third refresh, decision 0333)
+
+Nineteen packages for large simulated worlds; how they fit is in [modules.md](modules.md),
+"Order". They take about four of the eight places unless the owner says otherwise. The
+table above stays as it is; this one is beside it. Ready on main on 2026-12-06, in the
+order to start them:
+
+| Package | Tier | Page | Why now | Watch for |
+| --- | --- | --- | --- | --- |
+| CORE-8 noise helpers | Sonnet | [core.md](core.md) | head of the longest chain: terrain, then tiles, fluids on ground and weather wait for it | script prelude and typings are shared |
+| WLD-11 world cells | Opus | [world.md](world.md) | terrain tiles, precision, far views, crowd bands and saves in parts wait for it | size L; one call in `sim.rs`: not beside CORE-10 or CORE-11; AST-8 is not on main, so cells load inside the waiting tick |
+| CORE-10 slow systems | Opus | [core.md](core.md) | weather and far crowds wait for it | the Tick lane: after it, CORE-11 |
+| INP-6 hands with any device | Opus | [input-ui.md](input-ui.md) | hand poses and XR-3 wait for it; needs nothing new | size L; moves grab out of the headset module: its hashes must not move; rumble waits for INP-4 |
+| ANI-4 reaching and looking | Opus | [animation.md](animation.md) | hand poses and XR-3 wait for it | the Animation lane |
+| NAV-4 crowds that pass | Opus | [physics-nav.md](physics-nav.md) | NAV-5 waits for it | the navigation crate: one thread at a time |
+| AUD-8 many sources | Opus | [audio.md](audio.md) | needs nothing new | the Sound lane: AUD-4 and AUD-9 after it |
+| AST-15 one file layer | Opus | [assets.md](assets.md) | mods and off-thread cell files wait for it | touches every loader: not beside AST-6 |
+| ANI-8 many characters from baked poses | Opus | [animation.md](animation.md) | NAV-5's drawing; a renderer file of its own | after ANI-4 in the Animation lane, or beside it: different files |
+| NET-6 replays | Sonnet | [network.md](network.md) | NET-10 waits for it | the Network lane, after NET-1 |
+
+Then, as their needs land: WLD-3 (CORE-8), CORE-11 (after CORE-10), WLD-12 and SHP-10
+(WLD-11), WLD-14 (CORE-10, PHY-7), SHP-7 (AST-15), ANI-9 (ANI-4, INP-6), NAV-5 (NAV-4,
+CORE-10), NET-10 (NET-6), AUD-9; then WLD-9, NAV-6, REN-14, SHP-11; last WLD-13. The fluid
+packages (PHY-5, PHY-7 to PHY-12, WLD-10) are queued by their own thread's plan.
+
 ## Lanes
 
 Packages in one lane touch the same files, so a lane runs one thread at a time, in the
@@ -109,33 +134,37 @@ is satisfied on main; a package named in brackets is what an entry waits for.
 
 | Lane | Order | Tier |
 | --- | --- | --- |
-| Tick | CORE-5, TLS-3, AST-8 | Opus, Sonnet, Opus |
+| Tick | CORE-5, TLS-3, AST-8, WLD-11, CORE-10, CORE-11 | Opus, Sonnet, Opus, Opus, Opus, Opus |
 | Small core | CORE-7, CORE-8 | Sonnet |
 | Scripts | SCR-7, SCR-5, SCR-6 | Opus |
 | Menus | UI-6 | Sonnet |
 | Kits: rules | KIT-3, KIT-5, KIT-14 (one thread); KIT-10, KIT-11 (one thread); KIT-12; KIT-13 (CORE-5); KIT-4 (CORE-7); KIT-8 and KIT-18 (INP-2); KIT-15 (AUD-5); KIT-16 (UI-5); KIT-17 (REN-8); KIT-19 (PHY-3) | Sonnet |
 | Kits: feel | KIT-7; KIT-6 (CORE-7); KIT-9 (KIT-6; its third-person body after ANI-2) | Opus |
 | Templates | TPL-11 alone first. Then two at a time: TPL-7 (KIT-7), TPL-5 (KIT-5, KIT-10), TPL-8 (KIT-12), TPL-1 (KIT-8, KIT-10, KIT-11), TPL-4 (KIT-18), TPL-10 (KIT-12, KIT-13), TPL-3 (KIT-9, KIT-16), TPL-9 (KIT-18, UI-8), TPL-2 (KIT-4, KIT-9, ANI-2) | Sonnet; TPL-2 Opus |
-| Renderer | Three chains side by side, one thread at a time in each: the lit shader (REN-10, REN-7, REN-9, then WLD-5 after PHY-5), the post chain (REN-2, REN-4, REN-6), the sky (REN-8) | Opus; REN-10 Sonnet |
+| Renderer | Three chains side by side, one thread at a time in each: the lit shader (REN-10, REN-7, REN-9, then WLD-5 after PHY-11), the post chain (REN-2, REN-4, REN-6), the sky (REN-8) | Opus; REN-10 Sonnet |
 | Frame | FRM-7; FRM-8; FRM-4 | Sonnet, Opus, Sonnet |
 | Frame cost | FRM-5, FRM-6 | Opus |
 | Observe | FRM-7 (the same thread as in Frame), TLS-4, TLS-2, AI-10, PHY-6 | TLS-4 Opus; rest Sonnet |
 | Screen UI | UI-8 (its themed images after TWO-2), UI-5 (CORE-5), UI-7 (CORE-7), UI-9, INP-3, TLS-6 (INP-3) | UI-8, UI-9, INP-3 Opus; rest Sonnet |
 | Input | INP-2 and INP-4 side by side; INP-5; A11Y-3 | Sonnet |
 | Shipping | SHP-8, SHP-3, SHP-6, SHP-9, SHP-4, NET-5 | Sonnet |
+| Mods | SHP-7 (AST-15), SHP-11 | Opus |
 | Checks | TLS-12; then TLS-11, NET-1's CI job, DOC-6, DOC-3 one after another (`ci.yml`, `repo_hygiene.rs`) | TLS-12 Opus; rest Sonnet |
 | Nightly | TLS-16, AST-2, TLS-10 | Sonnet |
 | Safety nets | TLS-8; DOC-2 | Sonnet; Opus |
 | Agents | AI-11, AI-9, AI-4 | Opus, Sonnet, Opus |
 | Playtests | TLS-7 | Opus |
 | 2D | TWO-2, TWO-4, TWO-3, WLD-7 | Sonnet, Sonnet, Opus, Opus |
-| World | WLD-2; WLD-3 (PHY-4, CORE-8); WLD-4 | Opus |
-| Animation | ANI-2; then ANI-3, ANI-4, ANI-5; ANI-7 (CORE-7; camera rails after WLD-2) | Opus |
-| Sound | AUD-5, AUD-4, AUD-7 (CORE-5), AUD-6, A11Y-1 | AUD-4 and AUD-7 Opus; rest Sonnet |
-| Assets | AST-9 beside one Sonnet chain: AST-10, AST-7, AST-6. Then AST-5 (PHY-4), AST-3 (ANI-2), AST-12 | AST-9, AST-5, AST-3, AST-12 Opus |
-| Network | NET-1, NET-8, NET-6; then NET-9, NET-4 | Sonnet; NET-9 and NET-4 Opus |
-| Physics | PHY-4, PHY-3, PHY-5 | Opus, Opus, Sonnet |
-| Navigation | NAV-2, NAV-4 | Opus |
+| World | WLD-2; WLD-3 (PHY-4, CORE-8); WLD-9 (WLD-11); WLD-4; WLD-13 | Opus |
+| World cells | WLD-11 (its `sim.rs` call in the Tick lane); WLD-12; SHP-10 | Opus |
+| Weather | WLD-14 (CORE-10, PHY-7, CORE-8); REN-14 in the sky chain of the Renderer lane | Opus |
+| Hands | INP-6; then ANI-9 (ANI-4) and XR-3 | Opus |
+| Animation | ANI-2; then ANI-4, ANI-3, ANI-5; ANI-8 beside them (its own files); ANI-7 (CORE-7; camera rails after WLD-2) | Opus |
+| Sound | AUD-5, AUD-8, AUD-4, AUD-9, AUD-7 (CORE-5), AUD-6, A11Y-1 | AUD-8, AUD-4, AUD-9 and AUD-7 Opus; rest Sonnet |
+| Assets | AST-9 beside one Sonnet chain: AST-10, AST-7, AST-6. Then AST-15, AST-5 (PHY-4), AST-3 (ANI-2), AST-12 | AST-9, AST-15, AST-5, AST-3, AST-12 Opus |
+| Network | NET-1, NET-6, NET-10, NET-8; then NET-9, NET-4 | Sonnet; NET-9 and NET-4 Opus |
+| Physics | PHY-3; PHY-7. Fluids (decision 0719), one thread: PHY-5, then PHY-8, PHY-11, PHY-9, WLD-10, PHY-12 (after PHY-7), PHY-10 (after WLD-3) | Opus; PHY-7 Sonnet |
+| Navigation | NAV-4, NAV-2, NAV-5 (CORE-10), NAV-6 (WLD-3) | Opus |
 | Docs | DOC-4, DOC-5 | Sonnet |
 | Devices | PLT-4 | Sonnet |
 | Words | L10N-1 (UI-5), A11Y-2 (AI-10) | Opus, Sonnet |
@@ -172,7 +201,8 @@ records), and AUD-2's pause part (pull request 176).
 
 Wave 3, and what waits for a person or a device, stays out of the lanes until a refresh
 puts it in: AI-7, ANI-6, AST-4 (the owner's choice), AST-13, L10N-2, NET-2 (after TLS-12),
-NET-3, NET-7, PLT-1, PLT-2, PLT-3, PLT-5, REN-11, SHP-7, TPL-6, TPL-12, XR-2, XR-3, XR-4.
+NET-3, NET-7, PLT-1, PLT-2, PLT-3, PLT-5, REN-11, TPL-6, TPL-12, XR-2, XR-4. SHP-7 and
+XR-3 left this list in the third refresh (the Mods and Hands lanes).
 A thread may still take one whose needs are on main when its lane above is empty.
 
 ## Owner asks to collect

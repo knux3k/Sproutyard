@@ -1,0 +1,15 @@
+{
+  "scene": "scenes/kit-scoreboard.scene.json",
+  "seed": 1,
+  "ticks": 230,
+  "assertions": [
+    {
+      "state_hash": "989d1f79f0b7c9465fd52299fb1468c186ac6daa3ef775cd97604925334a77ea"
+    }
+  ],
+  "image": {
+    "reference": "tests/kit-scoreboard-960x540.png",
+    "camera": 1,
+    "size": "960x540"
+  }
+}

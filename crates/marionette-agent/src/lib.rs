@@ -72,6 +72,7 @@ pub mod settings;
 #[cfg(any(feature = "audio", feature = "starter"))]
 pub mod sfx;
 pub mod skills;
+pub mod sprite;
 pub mod stability;
 #[cfg(feature = "starter")]
 pub mod starter;
@@ -273,6 +274,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         audio::ops(),
         #[cfg(feature = "nav")]
         nav::ops(),
+        sprite::ops(),
         #[cfg(feature = "tilemap")]
         tilemap::ops(),
         #[cfg(feature = "audio")]

@@ -1,7 +1,7 @@
 # Roadmap: core building blocks (CORE)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0340 to 0359 (spare: 0355 to 0359).
+your package only. Decision numbers for this area: 0340 to 0359 (spare: 0358, 0359).
 
 ## Area rules
 
@@ -338,3 +338,67 @@ TypeScript.
 **Done when.** The `examples/rust-module` template spawns an entity through the helper in a
 test; two worlds that differ only in tick count share a `content_hash`; reference docs
 regenerated.
+
+## CORE-10 Slow systems: work in slices, on a budget
+
+- Status (CORE-10): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: CORE-1. Unlocks: WLD-14, NAV-5's far bands, any game's growth or economy step.
+- Decisions: 0355, 0356.
+- Touches: `crates/marionette-core/src/module.rs` (a new file beside it), script host,
+  `crates/marionette-agent/src/observe.rs`.
+
+**Why.** Weather, growth, an economy or a far crowd need not run every tick, and run all
+at once they stall the frame that gets them. Each module would otherwise write its own
+"every N ticks, a part at a time".
+
+**Build.**
+1. A slow system is registered with a period in ticks and a count of work units (cells,
+   towns, agents). Each tick the scheduler hands it the next slice of units, so one full
+   pass takes one period. The slice is a pure function of the tick and the unit count:
+   never of measured time, so every machine does the same work in the same tick.
+2. Resource `SlowSystems { budget_units }` and a hashed cursor per system. When the
+   slices of all systems due in a tick exceed `budget_units`, the later ones (by name)
+   wait a tick; nothing is skipped.
+3. Rust API for modules, and for scripts `engine.everySliced(period, count, fn)`. A slow
+   system sees game time, so pause and speed (CORE-1) apply.
+4. `observe_stats` lists each slow system: period, units per tick, last cost in
+   microseconds, ticks it waited. Cost is reported, never used to decide.
+
+**Cost.** The scheduler itself under 0.05 ms a tick for 64 systems.
+
+**Done when.** A test system over 100,000 units touches every unit exactly once per
+period at speeds 0.5, 1 and 8, across a save and a pause; two systems over budget
+alternate in a pinned order; same hash on 1 and 4 threads; a scene with no slow system is
+unchanged; stability mode.
+
+## CORE-11 Time groups: a paused world with live hands, and faster fast forward
+
+- Status (CORE-11): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: CORE-1.
+- Decisions: 0357.
+- Touches: `crates/marionette-core/src/time.rs`, `crates/marionette-core/src/sim.rs`, the
+  runners named in the area rules.
+
+**Today.** While `TimeControl.paused` is set only `WhilePaused` scripts run: animation,
+particles, world panels and tracked hands stay frozen (CORE-1's unchecked line). `scale`
+stops at 8.
+
+**Build.**
+1. `WhilePaused` on an entity keeps all of it alive in a pause: its animation, physics as
+   a kinematic body, particles, panels and hand tracking, each on `SimClock`. A player's
+   hands and menus then work in a stopped world. Write down what a live entity may do to
+   a paused one (it may hold and move it; forces wait).
+2. New optional resource `TimeLimits { max_scale }` up to 64. Above what the machine can
+   run, the runners run as many ticks as fit the frame and report the speed reached; the
+   simulation is the same either way. Lockstep peers agree on the speed as they do today.
+3. `time_info` operation and script value: asked speed, reached speed, game time.
+
+**Cost.** None at speed 1. At speed N a frame costs up to N ticks, cut off at the frame's
+share (default 8 ms on a screen, 4 ms in a headset).
+
+**Done when.** In a paused test scene a held object follows a scripted hand and a
+character on `WhilePaused` keeps animating, with the paused world's hash parts unchanged;
+speed 64 on a small scene and on one that cannot keep up give the same hash at the same
+tick; the headset loop holds its rate while fast forward is asked (simulated headset).

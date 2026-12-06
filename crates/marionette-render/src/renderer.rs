@@ -282,6 +282,8 @@ struct FramePlan<'a> {
     env: bool,
     post: post_chain::PostPlan,
     sprites: sprites::SpriteBatches<'a>,
+    /// `PixelArt` (decision 0443): sprites and UI images use their nearest-sampling groups.
+    pixel_art: bool,
     /// Screen UI per view.
     ui: Vec<Vec<ui::UiBatch<'a>>>,
     /// The first `ui_views` views are screens; the rest are shots (decision 0286).
@@ -904,6 +906,7 @@ impl Renderer {
             env,
             post,
             sprites,
+            pixel_art: frame.pixel_art,
             ui,
             ui_views,
             traced,
