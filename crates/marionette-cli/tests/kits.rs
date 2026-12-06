@@ -148,6 +148,7 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
         "menus",
         "pickups",
         "platformer",
+        "spawners",
     ] {
         let out = call(&mut agent, "kit_add", json!({ "name": name }));
         assert!(out["kept"].as_array().unwrap().is_empty(), "{out}");
@@ -156,8 +157,8 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     let results = run_tests(&mut agent, &game);
     assert_eq!(
         results.len(),
-        1 + 9 + 9,
-        "the project's own test, nine of the first five kits and nine of the platformer kit"
+        1 + 10 + 9,
+        "the project's own test, ten of the other six kits and nine of the platformer kit"
     );
     let valid = call(&mut agent, "project_validate", json!({}));
     assert_eq!(valid["ok"], true, "{valid}");

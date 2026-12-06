@@ -200,6 +200,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-spawners",
+      "description": "Spawners kit: a stream of pooled shots is spawned and released every tick, and a wave spawner makes three waves of unpooled ones.",
+      "kind": "sim",
+      "scene": "kits/spawners/scenes/kit-spawners.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "inactive-toggle",
       "description": "Entities switched off and on every few ticks: dynamic bodies, a parent with a light, a scripted child with timers, and sounds (decision 0342).",
       "kind": "sim",
