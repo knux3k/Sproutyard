@@ -3,6 +3,7 @@
 //! "avoid bats", "reach the moon gate") fill the asset slots. An agent writes better briefs;
 //! this keeps `marionette make "<idea>"` working with nothing else installed.
 
+use crate::template::Guess;
 use crate::{Brief, Colors, Difficulty, Size, SlotBrief, Template, View, Words};
 use std::collections::BTreeMap;
 
@@ -212,7 +213,13 @@ pub(crate) fn other_genres(prompt: &str) -> Vec<&'static str> {
         "roguelike",
     ];
     let ws = words(prompt);
-    OTHER.iter().copied().filter(|g| has(&ws, &[g])).collect()
+    // A genre that has a template by now is not "other".
+    let has_template = |g: &str| Template::all().any(|t| t.name() == g || t.def().keywords.contains(&g));
+    OTHER
+        .iter()
+        .copied()
+        .filter(|g| has(&ws, &[g]) && !has_template(g))
+        .collect()
 }
 
 fn words(prompt: &str) -> Vec<String> {
@@ -266,21 +273,10 @@ fn subject_before(ws: &[String], verbs: &[&str]) -> Option<String> {
         .rev()
         .find(|w| !["who", "that", "which"].contains(&w.as_str()))?;
     let skip = [
-        "you",
-        "i",
-        "we",
-        "player",
-        "a",
-        "an",
-        "the",
-        "game",
-        "maze",
-        "platformer",
-        "level",
-        "3d",
-        "2d",
+        "you", "i", "we", "player", "a", "an", "the", "game", "level", "3d", "2d",
     ];
-    (!STOP.contains(&w.as_str()) && !skip.contains(&w.as_str())).then(|| w.clone())
+    let game_word = skip.contains(&w.as_str()) || Template::named(w).is_some();
+    (!STOP.contains(&w.as_str()) && !game_word).then(|| w.clone())
 }
 
 pub(crate) fn singular(plural: &str) -> String {
@@ -301,6 +297,14 @@ pub(crate) fn singular(plural: &str) -> String {
     };
     words.push(&one);
     words.join(" ")
+}
+
+/// `s` with its first letter in upper case.
+fn capitalized(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map_or(String::new(), |f| {
+        f.to_uppercase().collect::<String>() + c.as_str()
+    })
 }
 
 pub(crate) fn title_case(s: &str) -> String {
@@ -329,32 +333,21 @@ fn seed_of(prompt: &str) -> u64 {
 /// A brief for `prompt`. Template, view, difficulty and size may be forced.
 pub fn brief_from_prompt(prompt: &str, template: Option<Template>, view: Option<View>) -> Brief {
     let ws = words(prompt);
-    let template = template.unwrap_or(
-        if has(
-            &ws,
-            &[
-                "platform",
-                "platformer",
-                "jump",
-                "side-scroller",
-                "sidescroller",
-                "scroller",
-                "runner",
-                "side",
-            ],
-        ) {
-            Template::Platformer
-        } else {
-            Template::Maze
-        },
-    );
-    let view = match template {
-        Template::Platformer => View::TwoD,
-        Template::Maze => view.unwrap_or(if has(&ws, &["3d", "3-d", "three-d", "isometric"]) {
+    // The first template whose words the prompt has; the table's first is the fallback.
+    let template = template.unwrap_or_else(|| {
+        Template::all()
+            .find(|t| !t.def().keywords.is_empty() && has(&ws, t.def().keywords))
+            .unwrap_or_else(Template::first)
+    });
+    let views = template.def().views;
+    let fallback = views.first().copied().unwrap_or_default();
+    let view = match view {
+        Some(v) if views.contains(&v) => v,
+        Some(_) => fallback,
+        None if views.contains(&View::ThreeD) && has(&ws, &["3d", "3-d", "three-d", "isometric"]) => {
             View::ThreeD
-        } else {
-            View::TwoD
-        }),
+        }
+        None => fallback,
     };
     let difficulty = if has(&ws, &["easy", "relaxing", "cozy", "chill", "kids", "gentle"]) {
         Difficulty::Easy
@@ -457,23 +450,26 @@ pub fn brief_from_prompt(prompt: &str, template: Option<Template>, view: Option<
             },
         );
     };
-    put("player", player.clone().unwrap_or_else(|| theme.slots[0].into()));
-    put("enemy", enemy.unwrap_or_else(|| theme.slots[1].into()));
-    put("pickup", pickup_one);
-    put("goal", goal.unwrap_or_else(|| theme.slots[4].into()));
-    match (template, view) {
-        (Template::Maze, View::TwoD) => {
-            put("wall", theme.slots[5].into());
-            put("floor", theme.slots[6].into());
-        }
-        (Template::Maze, View::ThreeD) => put(
-            "wall",
-            format!("a square block of {}", theme.slots[5].trim_start_matches("a ")),
-        ),
-        (Template::Platformer, _) => {
-            put("ground", theme.slots[6].into());
-            put("spikes", "a row of sharp spikes".into());
-            put("background", theme.slots[7].into());
+    let mut read = [
+        ("player", player.clone().unwrap_or_else(|| theme.slots[0].into())),
+        ("enemy", enemy.unwrap_or_else(|| theme.slots[1].into())),
+        ("pickup", pickup_one),
+        ("goal", goal.unwrap_or_else(|| theme.slots[4].into())),
+    ];
+    for slot in (template.def().slots)(view) {
+        match slot.guess {
+            // Only the slots the template has: a template without enemies gets no enemy.
+            Guess::Reader => {
+                if let Some((_, text)) = read.iter_mut().find(|(name, _)| *name == slot.name) {
+                    put(slot.name, std::mem::take(text));
+                }
+            }
+            Guess::Theme(i) => put(slot.name, theme.slots[i].into()),
+            Guess::BlockOf(i) => put(
+                slot.name,
+                format!("a square block of {}", theme.slots[i].trim_start_matches("a ")),
+            ),
+            Guess::Text(t) => put(slot.name, t.into()),
         }
     }
 
@@ -489,11 +485,7 @@ pub fn brief_from_prompt(prompt: &str, template: Option<Template>, view: Option<
         .unwrap_or_else(|| theme.slots[0].rsplit(' ').next().unwrap_or("hero").to_string());
     let last = pickups_plural.rsplit(' ').next().unwrap_or("gems").to_string();
     let title = title_case(&format!("{hero} and the {last}"));
-    let verb = if template == Template::Maze {
-        "Collect all the"
-    } else {
-        "Run, jump and grab the"
-    };
+    let verb = capitalized(template.def().verb);
     Brief {
         format: crate::BRIEF_FORMAT.into(),
         title: title.chars().take(60).collect(),
@@ -566,7 +558,7 @@ mod tests {
             None,
             None,
         );
-        assert_eq!(b.template, Template::Maze);
+        assert_eq!(b.template.name(), "maze");
         assert_eq!(b.view, View::ThreeD);
         assert_eq!(b.difficulty, Difficulty::Easy);
         assert_eq!(b.assets["player"].describe, "a moth");
@@ -589,7 +581,7 @@ mod tests {
     #[test]
     fn platformer_keywords_and_themes() {
         let b = brief_from_prompt("a hard space platformer, jump over alien slime", None, None);
-        assert_eq!(b.template, Template::Platformer);
+        assert_eq!(b.template.name(), "platformer");
         assert_eq!(b.view, View::TwoD);
         assert_eq!(b.difficulty, Difficulty::Hard);
         assert_eq!(b.colors.background, "#0b0d1f");

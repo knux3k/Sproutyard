@@ -291,15 +291,26 @@ impl Renderer {
         if given(Slot::Emissive).is_some() && uniform.emissive[..3].iter().all(|&e| e == 0.0) {
             uniform.emissive[..3].copy_from_slice(&[1.0; 3]);
         }
+        // Entity tiling replaces the model's own texture transform (decision 0385).
+        let mut rotation = uniform.surface[3];
         if let Some(t) = look.textures.as_ref() {
             uniform.uv = [t.tiling.x, t.tiling.y, t.offset.x, t.offset.y];
+            rotation = 0.0;
         }
-        let occlusion = if given(Slot::Occlusion).is_some() {
-            SURFACE_OCCLUSION
+        // The material's own occlusion and unlit bits stay; a given occlusion texture applies
+        // in full.
+        let own = uniform.surface[1] as u32 & !(SURFACE_UV as u32);
+        let (bits, keep) = if given(Slot::Occlusion).is_some() {
+            (own | SURFACE_OCCLUSION as u32, 0.0)
         } else {
-            0.0
+            (own, uniform.surface[2])
         };
-        uniform.surface = [look.world_metres.max(0.0), SURFACE_UV + occlusion, 0.0, 0.0];
+        uniform.surface = [
+            look.world_metres.max(0.0),
+            (bits | SURFACE_UV as u32) as f32,
+            keep,
+            rotation,
+        ];
         material_group(
             &self.shared.device,
             &self.shared.material_layout,

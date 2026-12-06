@@ -208,11 +208,17 @@ impl Ctx<'_> {
         if p.validate_gltf {
             if self.dry_run {
                 p.notes.push("glTF not validated in a dry run".into());
-            } else if let Some(main) = &p.main
-                && let Err(e) = marionette_assets::load_gltf(&dir.join(main))
-            {
-                p.engine_ready = false;
-                p.notes.push(format!("the engine could not load the glTF: {e}"));
+            } else if let Some(main) = &p.main {
+                match marionette_assets::load_gltf(&dir.join(main)) {
+                    Err(e) => {
+                        p.engine_ready = false;
+                        p.notes.push(format!("the engine could not load the glTF: {e}"));
+                    }
+                    // What the engine reads but does not draw (decision 0385).
+                    Ok(model) => p
+                        .notes
+                        .extend(model.notes.into_iter().map(|n| format!("glTF: {n}"))),
+                }
             }
         }
         let record = AssetRecord {

@@ -234,6 +234,41 @@ impl Module for PhysicsModule {
         }
     }
 
+    /// The world is built from the settings: a change rebuilds it (decision 0350).
+    fn reload_on_edit(&self) -> &'static [&'static str] {
+        &["PhysicsSettings"]
+    }
+
+    /// Entities a live edit touched get their bodies built again from their components now,
+    /// as a reload would build them, so a combination a load refuses (a body with `Position`,
+    /// a dynamic child) is refused at once and the edit undone. Every other body is kept.
+    fn edited(&self, world: &mut World, ids: &[u64]) -> Result<()> {
+        if ids.is_empty() || !world.contains_resource::<Physics>() {
+            return Ok(());
+        }
+        let dir = world
+            .get_resource::<SceneDir>()
+            .map(|d| d.0.clone())
+            .unwrap_or_default();
+        let mut q = world.query_filtered::<(Entity, &SceneId), Without<Off>>();
+        let found: BTreeMap<u64, Entity> = q
+            .iter(world)
+            .filter(|(_, id)| ids.contains(&id.0))
+            .map(|(e, id)| (id.0, e))
+            .collect();
+        let Some(mut physics) = world.remove_resource::<Physics>() else {
+            return Ok(());
+        };
+        let mut track = world.remove_resource::<BodyTracking>().unwrap_or_default();
+        let result = match &mut physics {
+            Physics::D3(s) => dims::d3::rebuild(s, world, &found, ids, &dir, &mut track),
+            Physics::D2(s) => dims::d2::rebuild(s, world, &found, ids, &dir, &mut track),
+        };
+        world.insert_resource(physics);
+        world.insert_resource(track);
+        result
+    }
+
     fn save(&self, world: &World) -> Option<Vec<u8>> {
         let p = world.get_resource::<Physics>()?;
         // The world first, then joints and game bodies: a snapshot from before they existed

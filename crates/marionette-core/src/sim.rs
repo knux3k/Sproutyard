@@ -39,8 +39,8 @@ impl StateCapture {
 pub struct Sim {
     pub world: World,
     schedule: Schedule,
-    registry: Registry,
-    modules: Modules,
+    pub(crate) registry: Registry,
+    pub(crate) modules: Modules,
     scene_dir: PathBuf,
 }
 
@@ -356,16 +356,58 @@ impl Sim {
     /// counter and RNG state.
     pub fn state_hash(&mut self) -> String {
         let text = self.snapshot().to_text();
+        self.hash_text(&text, true)
+    }
+
+    /// [`Sim::state_hash`] without the tick counter (decision 0354): equal for two worlds that
+    /// hold the same entities, resources and RNG state but were reached in a different number
+    /// of ticks, for example by a script and by a Rust module. `state_hash` keeps its meaning.
+    pub fn content_hash(&mut self) -> String {
+        let text = self.snapshot().to_text();
+        self.hash_text(&text, false)
+    }
+
+    /// `(state_hash, content_hash)` from one snapshot: the scene text is the costly part, so
+    /// an answer that reports both builds it once.
+    pub fn hashes(&mut self) -> (String, String) {
+        let text = self.snapshot().to_text();
+        (self.hash_text(&text, true), self.hash_text(&text, false))
+    }
+
+    fn hash_text(&self, text: &str, with_tick: bool) -> String {
         let mut h = Sha256::new();
         h.update(text.as_bytes());
-        h.update(
-            format!(
-                "tick={}\nrng={}\n",
-                self.tick(),
-                self.world.resource::<SimRng>().state()
-            )
-            .as_bytes(),
-        );
+        // Fed in two pieces; SHA-256 sees the same bytes as the one "tick=..\nrng=..\n" piece
+        // it was always given, so pinned state hashes do not move.
+        if with_tick {
+            h.update(format!("tick={}\n", self.tick()).as_bytes());
+        }
+        h.update(format!("rng={}\n", self.world.resource::<SimRng>().state()).as_bytes());
         h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const STILL: &str = r#"{"format":"marionette.scene","version":1,"entities":[{"id":1,"name":"rock","components":{"Position":{"x":1.0,"y":2.0,"z":3.0}}}]}"#;
+
+    fn still(ticks: u64) -> Sim {
+        let mut s = Sim::from_text(STILL, None, crate::default_registry(), 1).unwrap();
+        s.run(ticks);
+        s
+    }
+
+    #[test]
+    fn content_hash_leaves_out_only_the_tick() {
+        let (mut a, mut b) = (still(3), still(10));
+        assert_ne!(a.state_hash(), b.state_hash());
+        assert_eq!(a.content_hash(), b.content_hash());
+        assert_eq!(a.hashes(), (a.state_hash(), a.content_hash()));
+        // A different world still differs.
+        let (e, _) = crate::copy::spawn_scene_entity(&mut b.world, Some("pebble"));
+        b.world.entity_mut(e).insert(crate::builtin::Position::default());
+        assert_ne!(a.content_hash(), b.content_hash());
     }
 }

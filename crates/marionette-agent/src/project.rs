@@ -25,6 +25,12 @@ pub(crate) fn ops() -> Vec<Op> {
             validate_all,
         ),
         op(
+            "project_ci",
+            "Write a game repository's checks: `.github/workflows/marionette.yml` (build the engine at the pinned `engine_rev`, or the game's own binary; on Linux and Windows run `.github/marionette-ci.sh`: project_validate, test_run, fast stability; package on a `v*` tag) and, when missing, `stability/suite.json`. Rerun to move the pin.",
+            true,
+            crate::project_ci::project_ci,
+        ),
+        op(
             "project_schema",
             "List component and resource types. Pass `types` for their JSON Schemas, or `full: true` \
              for the whole scene-file schema.",
@@ -503,6 +509,9 @@ pub struct RunOutput {
     pub seed: u64,
     pub ticks: u64,
     pub state_hash: String,
+    /// `state_hash` without the tick counter: equal for worlds reached in different numbers
+    /// of ticks (decision 0354).
+    pub content_hash: String,
     /// Number of action changes recorded (only with `record`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recorded_events: Option<usize>,
@@ -562,11 +571,13 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
         Some(out) => Some(crate::engine::write_recording(agent, &sim, out)?),
         None => None,
     };
+    let (state_hash, content_hash) = sim.hashes();
     Ok(RunOutput {
         scene: input.scene,
         seed: input.seed,
         ticks: input.ticks,
-        state_hash: sim.state_hash(),
+        state_hash,
+        content_hash,
         recorded_events,
         rebind,
         setting,

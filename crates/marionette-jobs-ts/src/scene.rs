@@ -118,6 +118,12 @@ impl Module for JobsModule {
     fn add_systems(&self, schedule: &mut Schedule) {
         schedule.add_systems(run_schedules.in_set(Stage::Logic));
     }
+    /// Schedules are compiled and their steps checked against `JobData` when the world is built
+    /// (decision 0351).
+    fn reload_on_edit(&self) -> &'static [&'static str] {
+        &["JobSchedule", "JobData"]
+    }
+
     fn init(&self, world: &mut World) -> marionette_core::Result<()> {
         let dir = world
             .get_resource::<SceneDir>()
