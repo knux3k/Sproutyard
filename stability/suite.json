@@ -251,6 +251,26 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-sky-day",
+      "description": "Sky and time of day (REN-8, decisions 0393, 0394): an atmosphere sky over a village through a two-minute day (sunrise, noon, sunset, stars), the sun light turned by TimeOfDay, environment light re-filtered as the sun moves, both eyes of an emulated headset.",
+      "kind": "render",
+      "scene": "examples/sky-day.scene.json",
+      "views": 2,
+      "size": "640x360",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-3d-sky-shader",
+      "description": "A game's own WGSL sky (REN-8, decision 0394): painted bands, a ringed sun and drifting clouds behind pillars and a mirror ball, lighting them through the environment.",
+      "kind": "render",
+      "scene": "examples/sky-shader.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-settings",
       "description": "Options screen over the looks scene: setting buttons and {setting:...} labels, random player input (decisions 0610, 0611).",
       "kind": "render",

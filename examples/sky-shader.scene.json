@@ -1,0 +1,335 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "projection": {
+            "Perspective": {
+              "far": 300.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 4.0,
+            "z": -20.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 2.0,
+            "z": 8.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.55,
+            "g": 0.75,
+            "r": 1.0
+          },
+          "direction": {
+            "x": 0.2,
+            "y": -0.25,
+            "z": 0.95
+          },
+          "illuminance": 2.5
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.3,
+            "r": 0.35
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:plane"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 300.0,
+            "y": 1.0,
+            "z": 300.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "ground"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.8,
+            "r": 0.8
+          },
+          "metallic": 0.0,
+          "roughness": 0.5
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2,
+            "y": 4.0,
+            "z": 1.2
+          },
+          "translation": {
+            "x": -6.0,
+            "y": 2.0,
+            "z": -18.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "pillar 0"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.8,
+            "r": 0.8
+          },
+          "metallic": 0.0,
+          "roughness": 0.5
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2,
+            "y": 5.2,
+            "z": 1.2
+          },
+          "translation": {
+            "x": -2.0,
+            "y": 2.6,
+            "z": -14.0
+          }
+        }
+      },
+      "id": 5,
+      "name": "pillar 1"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.8,
+            "r": 0.8
+          },
+          "metallic": 0.0,
+          "roughness": 0.5
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2,
+            "y": 6.4,
+            "z": 1.2
+          },
+          "translation": {
+            "x": 2.0,
+            "y": 3.2,
+            "z": -14.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "pillar 2"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.8,
+            "r": 0.8
+          },
+          "metallic": 0.0,
+          "roughness": 0.5
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2,
+            "y": 7.6,
+            "z": 1.2
+          },
+          "translation": {
+            "x": 6.0,
+            "y": 3.8,
+            "z": -18.0
+          }
+        }
+      },
+      "id": 7,
+      "name": "pillar 3"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.95,
+            "g": 0.95,
+            "r": 0.95
+          },
+          "metallic": 1.0,
+          "roughness": 0.1
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 2.4,
+            "y": 2.4,
+            "z": 2.4
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.2,
+            "z": -4.0
+          }
+        }
+      },
+      "id": 8,
+      "name": "mirror ball"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "Environment": {
+      "background": false,
+      "image": "",
+      "intensity": 0.8
+    },
+    "Sky": {
+      "ground": {
+        "a": 1.0,
+        "b": 0.3,
+        "g": 0.2,
+        "r": 0.25
+      },
+      "haze": 0.0,
+      "horizon": {
+        "a": 1.0,
+        "b": 0.45,
+        "g": 0.6,
+        "r": 0.95
+      },
+      "intensity": 1.0,
+      "kind": "Shader",
+      "shader": "shaders/sky-bands.wgsl",
+      "stars": 0.0,
+      "sun_size_degrees": 0.0,
+      "zenith": {
+        "a": 1.0,
+        "b": 0.6,
+        "g": 0.3,
+        "r": 0.2
+      }
+    },
+    "ToneMapping": {
+      "exposure": 1.0
+    }
+  },
+  "version": 1
+}

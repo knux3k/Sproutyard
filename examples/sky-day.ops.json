@@ -1,0 +1,1334 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "resource": "Sky",
+    "value": {
+     "kind": "Atmosphere",
+     "zenith": {
+      "r": 0.25,
+      "g": 0.45,
+      "b": 0.85,
+      "a": 1.0
+     },
+     "horizon": {
+      "r": 0.7,
+      "g": 0.78,
+      "b": 0.88,
+      "a": 1.0
+     },
+     "ground": {
+      "r": 0.32,
+      "g": 0.3,
+      "b": 0.26,
+      "a": 1.0
+     },
+     "haze": 0.15,
+     "sun_size_degrees": 1.2,
+     "stars": 1.0,
+     "shader": "",
+     "intensity": 1.0
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "resource": "TimeOfDay",
+    "value": {
+     "hours": 12.0,
+     "day_length_seconds": 120.0,
+     "latitude": 40.0
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "resource": "Environment",
+    "value": {
+     "image": "",
+     "intensity": 0.6,
+     "background": false
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "resource": "ToneMapping",
+    "value": {
+     "exposure": 0.8
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "resource": "Shadows",
+    "value": {
+     "distance": 40.0,
+     "resolution": 2048,
+     "softness": 1.5
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0,
+       "g": 0,
+       "b": 0,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 600.0,
+        "fov_y_degrees": 55.0,
+        "near": 0.1
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 20,
+       "y": 7.0,
+       "z": 20
+      },
+      "up": {
+       "x": 0,
+       "y": 1,
+       "z": 0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": -6,
+       "y": 2.2,
+       "z": -6
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1.0
+      },
+      "direction": {
+       "x": 0,
+       "y": -1,
+       "z": 0
+      },
+      "illuminance": 2.2
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "ground",
+    "components": {
+     "Model": {
+      "asset": "primitive:plane"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.2,
+       "g": 0.3,
+       "b": 0.12,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 1.0
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 600,
+       "y": 1,
+       "z": 600
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "house 0",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.75,
+       "g": 0.68,
+       "b": 0.58,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.8
+     },
+     "Transform": {
+      "translation": {
+       "x": 4,
+       "y": 1.2,
+       "z": 6
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 3,
+       "y": 2.4,
+       "z": 3.6
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "roof 0",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.55,
+       "g": 0.22,
+       "b": 0.16,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.7
+     },
+     "Transform": {
+      "translation": {
+       "x": 4,
+       "y": 2.65,
+       "z": 6
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 3.3,
+       "y": 0.5,
+       "z": 3.9
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "house 1",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.75,
+       "g": 0.68,
+       "b": 0.58,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.8
+     },
+     "Transform": {
+      "translation": {
+       "x": 9,
+       "y": 1.2,
+       "z": 3
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.21643961393810288,
+       "z": 0,
+       "w": 0.9762960071199334
+      },
+      "scale": {
+       "x": 3,
+       "y": 2.4,
+       "z": 3.6
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "roof 1",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.55,
+       "g": 0.22,
+       "b": 0.16,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.7
+     },
+     "Transform": {
+      "translation": {
+       "x": 9,
+       "y": 2.65,
+       "z": 3
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.21643961393810288,
+       "z": 0,
+       "w": 0.9762960071199334
+      },
+      "scale": {
+       "x": 3.3,
+       "y": 0.5,
+       "z": 3.9
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "house 2",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.75,
+       "g": 0.68,
+       "b": 0.58,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.8
+     },
+     "Transform": {
+      "translation": {
+       "x": 3,
+       "y": 1.2,
+       "z": 12
+      },
+      "rotation": {
+       "x": 0,
+       "y": -0.13052619222005157,
+       "z": 0,
+       "w": 0.9914448613738104
+      },
+      "scale": {
+       "x": 3,
+       "y": 2.4,
+       "z": 3.6
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "roof 2",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.55,
+       "g": 0.22,
+       "b": 0.16,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.7
+     },
+     "Transform": {
+      "translation": {
+       "x": 3,
+       "y": 2.65,
+       "z": 12
+      },
+      "rotation": {
+       "x": 0,
+       "y": -0.13052619222005157,
+       "z": 0,
+       "w": 0.9914448613738104
+      },
+      "scale": {
+       "x": 3.3,
+       "y": 0.5,
+       "z": 3.9
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "house 3",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.75,
+       "g": 0.68,
+       "b": 0.58,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.8
+     },
+     "Transform": {
+      "translation": {
+       "x": 12,
+       "y": 1.2,
+       "z": 10
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.3420201433256687,
+       "z": 0,
+       "w": 0.9396926207859084
+      },
+      "scale": {
+       "x": 3,
+       "y": 2.4,
+       "z": 3.6
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "roof 3",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.55,
+       "g": 0.22,
+       "b": 0.16,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.7
+     },
+     "Transform": {
+      "translation": {
+       "x": 12,
+       "y": 2.65,
+       "z": 10
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.3420201433256687,
+       "z": 0,
+       "w": 0.9396926207859084
+      },
+      "scale": {
+       "x": 3.3,
+       "y": 0.5,
+       "z": 3.9
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "house 4",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.75,
+       "g": 0.68,
+       "b": 0.58,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.8
+     },
+     "Transform": {
+      "translation": {
+       "x": 15,
+       "y": 1.2,
+       "z": 4
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.08715574274765817,
+       "z": 0,
+       "w": 0.9961946980917455
+      },
+      "scale": {
+       "x": 3,
+       "y": 2.4,
+       "z": 3.6
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "roof 4",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.55,
+       "g": 0.22,
+       "b": 0.16,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.7
+     },
+     "Transform": {
+      "translation": {
+       "x": 15,
+       "y": 2.65,
+       "z": 4
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.08715574274765817,
+       "z": 0,
+       "w": 0.9961946980917455
+      },
+      "scale": {
+       "x": 3.3,
+       "y": 0.5,
+       "z": 3.9
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "house 5",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.75,
+       "g": 0.68,
+       "b": 0.58,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.8
+     },
+     "Transform": {
+      "translation": {
+       "x": 7,
+       "y": 1.2,
+       "z": 17
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.043619387365336,
+       "z": 0,
+       "w": 0.9990482215818578
+      },
+      "scale": {
+       "x": 3,
+       "y": 2.4,
+       "z": 3.6
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "roof 5",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.55,
+       "g": 0.22,
+       "b": 0.16,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.7
+     },
+     "Transform": {
+      "translation": {
+       "x": 7,
+       "y": 2.65,
+       "z": 17
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.043619387365336,
+       "z": 0,
+       "w": 0.9990482215818578
+      },
+      "scale": {
+       "x": 3.3,
+       "y": 0.5,
+       "z": 3.9
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "chrome ball",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.95,
+       "g": 0.95,
+       "b": 0.95,
+       "a": 1.0
+      },
+      "metallic": 1.0,
+      "roughness": 0.08
+     },
+     "Transform": {
+      "translation": {
+       "x": 3,
+       "y": 1.0,
+       "z": 2.5
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 2,
+       "y": 2,
+       "z": 2
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "pale ball",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.85,
+       "g": 0.85,
+       "b": 0.85,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.6
+     },
+     "Transform": {
+      "translation": {
+       "x": 6,
+       "y": 0.75,
+       "z": 1
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1.5,
+       "y": 1.5,
+       "z": 1.5
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "tree 0",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.18,
+       "g": 0.32,
+       "b": 0.15,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": 18,
+       "y": 2.2,
+       "z": 24
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 3,
+       "y": 4.4,
+       "z": 3
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "tree 1",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.18,
+       "g": 0.32,
+       "b": 0.15,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": 25,
+       "y": 2.2,
+       "z": 26
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 3,
+       "y": 4.4,
+       "z": 3
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "tree 2",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.18,
+       "g": 0.32,
+       "b": 0.15,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": 32,
+       "y": 2.2,
+       "z": 28
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 3,
+       "y": 4.4,
+       "z": 3
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "tree 3",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.18,
+       "g": 0.32,
+       "b": 0.15,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": 39,
+       "y": 2.2,
+       "z": 24
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 3,
+       "y": 4.4,
+       "z": 3
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "tree 4",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.18,
+       "g": 0.32,
+       "b": 0.15,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": 46,
+       "y": 2.2,
+       "z": 26
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 3,
+       "y": 4.4,
+       "z": 3
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "tree 5",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.18,
+       "g": 0.32,
+       "b": 0.15,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": 18,
+       "y": 2.2,
+       "z": 37
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 3,
+       "y": 4.4,
+       "z": 3
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "tree 6",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.18,
+       "g": 0.32,
+       "b": 0.15,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": 25,
+       "y": 2.2,
+       "z": 33
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 3,
+       "y": 4.4,
+       "z": 3
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "tree 7",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.18,
+       "g": 0.32,
+       "b": 0.15,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": 32,
+       "y": 2.2,
+       "z": 35
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 3,
+       "y": 4.4,
+       "z": 3
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "tree 8",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.18,
+       "g": 0.32,
+       "b": 0.15,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": 39,
+       "y": 2.2,
+       "z": 37
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 3,
+       "y": 4.4,
+       "z": 3
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "tree 9",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.18,
+       "g": 0.32,
+       "b": 0.15,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": 46,
+       "y": 2.2,
+       "z": 33
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 3,
+       "y": 4.4,
+       "z": 3
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "hill 0",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.26,
+       "g": 0.33,
+       "b": 0.2,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.95
+     },
+     "Transform": {
+      "translation": {
+       "x": 70,
+       "y": 0,
+       "z": 60
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 60,
+       "y": 28,
+       "z": 50
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "hill 1",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.26,
+       "g": 0.33,
+       "b": 0.2,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.95
+     },
+     "Transform": {
+      "translation": {
+       "x": 40,
+       "y": 0,
+       "z": 90
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 60,
+       "y": 40,
+       "z": 50
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "hill 2",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.26,
+       "g": 0.33,
+       "b": 0.2,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.95
+     },
+     "Transform": {
+      "translation": {
+       "x": 95,
+       "y": 0,
+       "z": 30
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 60,
+       "y": 22,
+       "z": 50
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-day.scene.json",
+    "name": "hill 3",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.26,
+       "g": 0.33,
+       "b": 0.2,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.95
+     },
+     "Transform": {
+      "translation": {
+       "x": 10,
+       "y": 0,
+       "z": 110
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 60,
+       "y": 34,
+       "z": 50
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "scene_validate",
+   "input": {
+    "scene": "examples/sky-day.scene.json"
+   }
+  }
+ ]
+}

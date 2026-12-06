@@ -46,6 +46,7 @@ mod prepass;
 mod see_through;
 mod shadows;
 mod sky;
+mod sky_dome;
 mod sprites;
 mod stereo;
 mod surfaces;
@@ -121,6 +122,9 @@ pub struct RenderStats {
     pub local_lights: u32,
     /// Lights or light list entries left out because a soft cap was reached (decision 0380).
     pub light_overflow: u32,
+    /// Steps of a `Sky` environment re-filter run while preparing this frame, at most 3
+    /// (decision 0394).
+    pub sky_steps: u32,
 }
 
 /// Color, resolve and depth views for one render.
@@ -144,6 +148,8 @@ pub struct Renderer {
     game: Option<game_shader::GameShading>,
     /// Group 1 and the environment.
     lighting: lights::Lighting,
+    /// The `Sky` background (REN-8); made when a scene first has one.
+    sky_dome: sky_dome::SkyDome,
     shadows: shadows::Shadows,
     /// Lit model and sky pipelines into the final and the HDR target.
     lit: LitPipelines,
@@ -421,6 +427,7 @@ impl Renderer {
             base_dir,
             game: None,
             lighting,
+            sky_dome: sky_dome::SkyDome::default(),
             shadows,
             rt: None,
             probes,
@@ -652,12 +659,19 @@ impl Renderer {
             self.rebuild_lights_group();
         }
         if let Some(env) = &frame.environment
-            && let Err(msg) = self.ensure_environment(env)
+            && let Err(msg) = self.ensure_environment(env, frame.sky_dome.as_ref())
         {
             errors.push(
                 Diagnostic::error(codes::ASSET, msg)
                     .component("Environment")
                     .fix("give an equirectangular PNG, .hdr or .exr image (2:1) relative to the scene file, or \"\" for a sky from SkyLight colors"),
+            );
+        }
+        if let Some(msg) = sky_dome::prepare(self, frame) {
+            errors.push(
+                Diagnostic::error(codes::SHADER, msg)
+                    .component("Sky")
+                    .fix("see docs/ai/SHADERS.md, \"Game skies\"; nothing is drawn behind the scene until this is fixed"),
             );
         }
         if let Err(msg) = self.update_probes(frame) {
@@ -803,7 +817,9 @@ impl Renderer {
             both.is_some(),
             &self.light_lists.grids,
         );
-        let env = lights::finish(self, frame, rt_cfg, &mut lu);
+        // A `Sky` is the background in place of the environment picture (decision 0393).
+        let env = lights::finish(self, frame, rt_cfg, &mut lu) && frame.sky_dome.is_none();
+        stats.sky_steps = self.lighting.steps;
         let post = post_chain::prepare(self, frame, (views, ui_views, window), &mut lu);
         lights::write(&self.shared, &lu);
         // From here the draw calls borrow the model cache: the steps get the fields they use.
@@ -941,6 +957,7 @@ fn draw_world(r: &Renderer, plan: &FramePlan, pass: &mut wgpu::RenderPass, at: &
     prepass::draw(r, plan, pass, at, stats);
     opaque::draw(r, plan, pass, at, stats);
     sky::draw(r, plan, pass, at, stats);
+    sky_dome::draw(r, plan, pass, at, stats);
     see_through::draw(r, plan, pass, at, stats);
     particles_pass::draw(r, plan, pass, at, stats);
     debug_pass::draw(r, plan, pass, at, stats);

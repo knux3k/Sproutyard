@@ -1624,6 +1624,43 @@ type Sharpen = {
   amount: number;
 };
 
+/** Draws a sky behind everything (REN-8, decision 0393), in place of the camera's clear colour. The sun is the first `DirectionalLight` (lowest entity id), or the sun of `TimeOfDay` when the scene has one. With `Environment { image: "" }` the sky also lights and reflects on surfaces, and that light follows the sun as it moves (decision 0394). */
+type Sky = {
+  /** Colour of the ground below the horizon (every kind). */
+  ground: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** `Atmosphere`: 0 is clear mountain air, 1 a hazy summer day. */
+  haze: number;
+  /** Colour at the horizon (`Gradient`, `Shader` environment light). */
+  horizon: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Brightness of the whole sky, background and environment light alike. */
+  intensity: number;
+  /** How a [`Sky`] is drawn. */
+  kind: "Gradient" | "Atmosphere" | "Shader";
+  /** `Shader`: a `.wgsl` file relative to the scene, or a name stored in `GameShaders`. */
+  shader: string;
+  /** Brightness of the stars at night (0 none, 1 normal). */
+  stars: number;
+  /** Size of the sun's disc in degrees (the real sun is 0.53; 0 hides it). */
+  sun_size_degrees: number;
+  /** Colour straight up (`Gradient`; also the environment light of a `Shader` sky). */
+  zenith: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+};
+
 /** Replaces flat `AmbientLight` with sky light: surfaces facing up get `sky`, surfaces facing down get `ground`, blended by the surface direction, times `intensity`. */
 type SkyLight = {
   /** Linear RGBA color, each channel 0..1. */
@@ -1815,6 +1852,16 @@ type TimeControl = {
   paused: boolean;
   paused_ticks: number;
   scale: number;
+};
+
+/** A clock that turns the sun (REN-8, decision 0393). Each tick adds `24 * dt / day_length_seconds` to `hours` (wrapping at 24) and points the first `DirectionalLight` (lowest entity id) along the sun of an equinox day at `latitude`: rising due east at 6, highest at 12, setting due west at 18. The light's colour follows the air the sunlight crosses (white at noon, orange when low); below the horizon the same light becomes a dim blue moon opposite the sun. Its `illuminance` is left as set: the brightness at noon. Stopped while the game is paused. */
+type TimeOfDay = {
+  /** Real seconds one whole day takes; 0 stops the clock. */
+  day_length_seconds: number;
+  /** Hour of the day, 0 to 24 (12.5 is half past noon). */
+  hours: number;
+  /** Degrees north (positive) or south of the equator, -90 to 90. */
+  latitude: number;
 };
 
 /** Multiplies the base color of a `Model` (every part) by `color` and keeps the model's own textures, unlike `Material`, which replaces its whole look (decision 0401). With `Material` the tint multiplies that color. Alpha below 1 draws the model see-through. White changes nothing. */
@@ -2512,10 +2559,12 @@ interface Resources {
   ShadowCascades: ShadowCascades;
   Shadows: Shadows;
   Sharpen: Sharpen;
+  Sky: Sky;
   SkyLight: SkyLight;
   SpawnIds: SpawnIds;
   TextureCompression: TextureCompression;
   TimeControl: TimeControl;
+  TimeOfDay: TimeOfDay;
   ToneMapping: ToneMapping;
   UiFocus: UiFocus;
   UiFontConfig: UiFontConfig;

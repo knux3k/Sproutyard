@@ -138,6 +138,11 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_resource::<spatial::FogHeight>();
     registry.set_check("FogHeight", spatial::check_fog_height);
     registry.register_resource::<spatial::SkyLight>();
+    // Sky and time of day (REN-8, decision 0393).
+    registry.register_resource::<crate::sky::Sky>();
+    registry.set_check("Sky", crate::sky::check_sky);
+    registry.register_resource::<crate::sky::TimeOfDay>();
+    registry.set_check("TimeOfDay", crate::sky::check_time_of_day);
     // More opt-in looks (decisions 0064 to 0066).
     registry.register_resource::<spatial::Bloom>();
     // Post effects (REN-5, decisions 0388, 0389): one resource each, combined in one order.
@@ -208,6 +213,8 @@ pub fn add_builtin_systems(schedule: &mut Schedule) {
     // Time control (decision 0340): a paused tick is counted before the clock advances.
     schedule.add_systems((crate::time::count, advance_clock).chain().in_set(Stage::End));
     crate::time::add_systems(schedule);
+    // The clock of `TimeOfDay` turns the sun (decision 0393).
+    crate::sky::add_systems(schedule);
     // Inactive entities (decision 0342): `Off` follows `Inactive` at the tick's start and
     // after scripts.
     crate::active::add_systems(schedule);
