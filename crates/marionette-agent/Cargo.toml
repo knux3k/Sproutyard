@@ -43,7 +43,12 @@ serde_json.workspace = true
 sha2.workspace = true
 schemars = "1.2"
 rmcp = { version = "3.9.0", default-features = false, features = ["server", "transport-io"] }
-tokio = { version = "1", features = ["rt"] }
+tokio = { version = "1", features = ["rt", "sync"] }
+
+[dev-dependencies]
+# The SDK's own client drives the server in tests (decision 0668).
+rmcp = { version = "3.9.0", default-features = false, features = ["client", "server", "transport-io"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 
 [features]
 # Optional engine parts (decision 0062). A game that does not use one builds without it:

@@ -641,6 +641,7 @@ component XrTracked: fields
 error agent.asset_reload
 error agent.bad_input
 error agent.bad_name
+error agent.cancelled
 error agent.duplicate
 error agent.errors_truncated
 error agent.exists

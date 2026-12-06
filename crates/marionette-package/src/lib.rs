@@ -519,13 +519,23 @@ struct Binary {
 
 /// Builds every requested target.
 pub fn package(opts: &Options) -> Result<Vec<Built>, Errors> {
+    package_with(opts, |_, _, _| Ok(()))
+}
+
+/// [`package`], calling `before(index, count, target name)` before each target is built, so
+/// a host can report progress and stop between targets (an error from it ends the run).
+pub fn package_with(
+    opts: &Options,
+    mut before: impl FnMut(usize, usize, &str) -> Result<(), Errors>,
+) -> Result<Vec<Built>, Errors> {
     let game = read_game(&opts.game)?;
     // Before any build: an asset without a license record refuses the package (decision 0621).
     let credits = credits::collect(&opts.game, &game.files);
     credits.check()?;
     let mut binaries: BTreeMap<&'static str, Binary> = BTreeMap::new();
     let mut out = Vec::new();
-    for target in &opts.targets {
+    for (i, target) in opts.targets.iter().enumerate() {
+        before(i, opts.targets.len(), target.name)?;
         let builder = can_build(target)?;
         let binary = match binaries.get(target.triple) {
             Some(b) => b.clone(),

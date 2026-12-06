@@ -107,6 +107,20 @@ Every tool an agent can see costs part of its context on every request. The flag
 - `--read-only` gives an agent that can look and test but not change anything:
   `marionette --project . --read-only mcp`.
 
+### Skills, prompts and long runs
+
+Besides tools, the server offers what clients that show resources and prompts can use:
+
+- Resources: each game skill (`marionette://skills/<name>`) and its pages
+  (`marionette://skills/<name>/<page>`), and the scene schema (`marionette://schema/scene`, or
+  one type at `marionette://schema/scene/<Type>`).
+- Prompts: the core loop of the main skills (`build_scene`, `write_script`, `test_game`,
+  `find_slowdown`, `make_game`, `port_code`, `start_session`), each with an optional `task`.
+- Long operations (`generate_run`, `package_build`, `perf_sim`, `perf_suite`, `stability_run`)
+  report progress when the client asks for it, and stop when the client cancels the call.
+- A game whose own operations change while the server runs tells the client to list its tools
+  again.
+
 ### Several agents at once
 
 Each project carries handoff files in `docs/ai/`. An agent starts a session with
