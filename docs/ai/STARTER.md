@@ -33,7 +33,7 @@ seed, test counts, handoff status.
 
 ## Menus (decision 0717)
 
-Both templates list the `menus` kit in `TemplateDef.kits`; a template with kits gets them
+Every template lists the `menus` kit in `TemplateDef.kits`; a template with kits gets them
 copied into `scenes/kits/<name>/` by `game_make`. For `menus` that means
 `scenes/title.scene.json` (the package entry), a pause menu in `main.scene.json` (Esc or pad
 Start; restart is R or pad North), `tests/title.test.json` and `tests/pause.test.json`. The
@@ -42,12 +42,21 @@ title scene is rebuilt by refresh together with `main`; change the look in
 
 ## Brief (`brief.json`)
 
-`template` `maze` | `platformer`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
+`template` `maze` | `platformer` | `physics`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
 hard; `size` small | medium | large; `seed`; `style` (added to every art prompt); `words`
 {`pickups`, `win`, `lose`}; `colors` {`background`, `accent`} as `#rrggbb`; `assets.<slot>`
 {`describe`, `use` (path or `pool:<id>`), `search` (lookup words)}. Slots: maze 2D player,
 enemy, pickup, goal, wall, floor; maze 3D player, enemy, pickup, goal, wall (models); platformer
-player, enemy, pickup, goal, spikes, ground, background.
+player, enemy, pickup, goal, spikes, ground, background; physics player, pickup, goal, plank,
+spring, background.
+
+## Physics toy (decision 0672)
+
+Template `physics`: a 2D side view on the engine's rigid bodies and joints. The player pushes a
+ball (A/D, also in the air) down ramps, over seesaws and through flaps on hinges and off spring
+pads to the goal. The map legend and the tuned numbers are in its folder's `mod.rs` and CONFIG.
+No enemies: the pitch and README leave them out for a template without an `enemy` slot. Example:
+`examples/starter-physics`.
 
 ## A made game
 

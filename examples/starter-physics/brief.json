@@ -1,0 +1,40 @@
+{
+  "format": "marionette.brief/1",
+  "title": "Marble Workshop",
+  "pitch": "Play as a glass marble: roll down the course and grab the stars and reach a swirling warp portal. From the prompt: \"a marble run physics toy in a cosy workshop: roll a glass marble down ramps, over seesaws and off springs to collect stars\"",
+  "template": "physics",
+  "view": "2d",
+  "style": "bright sci-fi cartoon, clean shapes, glowing accents",
+  "difficulty": "normal",
+  "size": "medium",
+  "seed": 894,
+  "words": {
+    "pickups": "stars",
+    "win": "YOU MADE IT",
+    "lose": "GAME OVER"
+  },
+  "colors": {
+    "background": "#0b0d1f",
+    "accent": "#7ee8ff"
+  },
+  "assets": {
+    "background": {
+      "describe": "a starry nebula over a cratered moon"
+    },
+    "goal": {
+      "describe": "a swirling warp portal"
+    },
+    "pickup": {
+      "describe": "a star"
+    },
+    "plank": {
+      "describe": "a dark metal deck plate"
+    },
+    "player": {
+      "describe": "a glass marble"
+    },
+    "spring": {
+      "describe": "a springy bounce pad"
+    }
+  }
+}
