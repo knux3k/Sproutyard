@@ -1,0 +1,177 @@
+name: Determinism
+
+# Package TLS-12 (decisions 0646 and 0647, ARCHITECTURE.md "Determinism"): the hash set in
+# `determinism/hashset.json` (scenes and recordings for 10,000 ticks) on every axis the engine
+# promises equal hashes on: debug, release and distribution profiles; one job thread and many;
+# CPUs with and without fused multiply-add; x86-64 and ARM64; Linux and Windows. Each axis
+# writes a hash trace; the compare job runs the set again in the plain x86-64 release build and
+# reads every trace with `against`, which names each run's first different tick through
+# `state_bisect`.
+#
+# Heavy, so it runs nightly (about 25 runner minutes in all; the debug axis is the longest at
+# about 12), on demand, and on a pull request that changes this file or the set. Not part of
+# the pull request gate (decision 0260).
+#
+# A red night: the summary names the run, the axis and the tick window. Start the workflow by
+# hand with `explain` set to `run:tick` (the window's end, as the summary prints it): every
+# axis then records that run at every tick and keeps its states there, and the summary names
+# the exact tick and the differing entity, component and field.
+
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+    inputs:
+      explain:
+        description: "run:tick to explain (from a red summary; empty = none)"
+        default: ""
+      ticks:
+        description: Ticks per run (empty = the set's)
+        default: ""
+  pull_request:
+    paths:
+      - .github/workflows/determinism.yml
+      - determinism/**
+
+concurrency:
+  group: determinism-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Ticks between recorded hashes. Hashing a large scene costs about a tick in a debug build.
+  EVERY: "10"
+
+jobs:
+  axis:
+    name: ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: linux-x64-debug
+            os: ubuntu-latest
+            profile: dev
+            dir: debug
+            threads: "1"
+            rustflags: ""
+          - label: linux-x64-dist
+            os: ubuntu-latest
+            profile: dist
+            dir: dist
+            threads: "0"
+            rustflags: ""
+          - label: linux-x64-fma
+            os: ubuntu-latest
+            profile: release
+            dir: release
+            threads: "16"
+            rustflags: "-C target-cpu=x86-64-v3"
+          - label: windows-x64
+            os: windows-latest
+            profile: release
+            dir: release
+            threads: "0"
+            rustflags: ""
+          - label: linux-arm64
+            os: ubuntu-24.04-arm
+            profile: release
+            dir: release
+            threads: "3"
+            rustflags: ""
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      RUSTFLAGS: ${{ matrix.rustflags }}
+      MARIONETTE_JOB_THREADS: ${{ matrix.threads }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: determinism-${{ matrix.label }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: System libraries on Linux (ALSA)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config
+      - name: Build
+        run: cargo build --locked --profile ${{ matrix.profile }} -p marionette-cli
+      - name: Run the hash set
+        shell: bash
+        run: |
+          input=$(jq -nc --arg label "${{ matrix.label }}" --arg every "$EVERY" \
+            --arg ticks "${{ inputs.ticks }}" --arg explain "${{ inputs.explain }}" '
+            {label: $label, every: ($every | tonumber), out: "target/det/trace-\($label).json"}
+            + (if $ticks == "" then {} else {ticks: ($ticks | tonumber)} end)
+            + (if $explain == "" then {} else
+                {explain: {run: ($explain | split(":")[0]), tick: ($explain | split(":")[1] | tonumber)}} end)')
+          echo "$input"
+          mkdir -p target/det
+          target/${{ matrix.dir }}/marionette --json op state_hashset "$input" | tee "target/det/answer-${{ matrix.label }}.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trace-${{ matrix.label }}
+          path: target/det/trace-${{ matrix.label }}.json
+          if-no-files-found: error
+
+  compare:
+    name: compare every axis
+    needs: axis
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: determinism-compare
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: System libraries (ALSA)
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config
+      - name: Build (release, plain x86-64 without fused multiply-add)
+        run: cargo build --locked --release -p marionette-cli
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: trace-*
+          path: target/det/in
+          merge-multiple: true
+      - name: Run the hash set and compare every trace
+        run: |
+          traces=$(ls target/det/in/trace-*.json | jq -R . | jq -sc .)
+          input=$(jq -nc --argjson against "$traces" --arg every "$EVERY" \
+            --arg ticks "${{ inputs.ticks }}" '
+            {label: "linux-x64-release", every: ($every | tonumber), against: $against,
+             out: "target/det/trace-linux-x64-release.json", limit: 8}
+            + (if $ticks == "" then {} else {ticks: ($ticks | tonumber)} end)')
+          target/release/marionette --json op state_hashset "$input" > target/det/report.json
+          jq . target/det/report.json
+      - name: Verdict
+        run: |
+          r=target/det/report.json
+          axes=5
+          {
+            echo "## Determinism: $(jq -r '.result.runs' $r) runs, $(jq -r '.result.ticks' $r) ticks per axis, digest $(jq -r '.result.digest' $r)"
+            echo
+            echo "| axis | same | differ | skipped |"
+            echo "| --- | --- | --- | --- |"
+            jq -r '.result.compared[] | "| \(.label) | \(.same) | \(.differ) | \(.skipped) |"' $r
+            echo
+            jq -r '.result.mismatches[]? | "- **\(.run)** on \(.label): first different tick \(.bisect.first_tick) (equal at \(.bisect.last_equal_tick)). \(.next // "")"' $r
+          } >> "$GITHUB_STEP_SUMMARY"
+          compared=$(jq '.result.compared | length' $r)
+          bad=$(jq '[.result.compared[] | .differ + .skipped] | add // 0' $r)
+          if [ "$compared" != "$axes" ]; then echo "only $compared of $axes axes wrote a trace"; exit 1; fi
+          if [ "$bad" != "0" ]; then echo "$bad runs differ or are missing; see the summary"; exit 1; fi
+          echo "every axis agrees on every run"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: determinism-report
+          path: |
+            target/det/report.json
+            target/det/trace-linux-x64-release.json
+          if-no-files-found: ignore

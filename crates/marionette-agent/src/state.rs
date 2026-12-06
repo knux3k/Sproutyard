@@ -6,6 +6,7 @@
 //! These read states; they never change a live session. `state_bisect` runs its own fresh
 //! simulations, so a session it starts from keeps its tick and hash.
 
+use crate::determinism::{self, TraceRun};
 use crate::{Agent, Op, codes, op};
 use marionette_core::state_diff::{self, StateDiff};
 use marionette_core::{Diagnostic, Errors, Sim, SimSnapshot};
@@ -187,7 +188,8 @@ fn to_json<T: Serialize>(v: &T) -> Result<serde_json::Value, Errors> {
 }
 
 /// One of the two runs. Give `scene` (a fresh run) or `session` (start from that session's
-/// current state, which the search does not change).
+/// current state, which the search does not change). As `b` only: `trace` and `name`, a run
+/// another build or machine recorded with `state_hashset` (decision 0647).
 #[derive(Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Run {
@@ -197,6 +199,10 @@ pub struct Run {
     /// Scripted input or a recording, as for `session_start`.
     pub input: Option<String>,
     pub session: Option<String>,
+    /// A hash trace file written by `state_hashset` with `out`.
+    pub trace: Option<String>,
+    /// With `trace`: the run in it.
+    pub name: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -224,6 +230,10 @@ pub struct BisectOutput {
     pub last_equal_tick: Option<u64>,
     /// Ticks simulated in all, per run (the search cost).
     pub ticks_run: u64,
+    /// Against a trace that records every N ticks (N above 1): N. The first different tick
+    /// then lies after `last_equal_tick` and at or before `first_tick`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recorded_every: Option<u64>,
     /// The differences at `first_tick`, with the owning module of each type.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diff: Option<DiffOutput>,
@@ -257,6 +267,22 @@ fn agree(a: &mut Sim, b: &mut Sim) -> bool {
 }
 
 fn bisect(agent: &mut Agent, input: BisectInput) -> Result<BisectOutput, Errors> {
+    if input.a.trace.is_some() {
+        return Err(bad(
+            "a recorded run can only be `b`",
+            "give this build's run as `a` (scene or session) and the trace as `b`",
+        ));
+    }
+    if let Some(file) = &input.b.trace {
+        let Some(name) = &input.b.name else {
+            return Err(bad(
+                "`trace` needs `name`, the run in the trace",
+                "for example {\"trace\": \"other.json\", \"name\": \"drift\"}",
+            ));
+        };
+        let rec = determinism::run_of(determinism::load_trace(agent, file)?, file, name)?;
+        return bisect_recorded(agent, &input.a, &rec, input.ticks, input.limit);
+    }
     let mut a = start(agent, &input.a)?;
     let mut b = start(agent, &input.b)?;
     if a.tick() != b.tick() {
@@ -280,6 +306,7 @@ fn bisect(agent: &mut Agent, input: BisectInput) -> Result<BisectOutput, Errors>
             first_tick: Some(first),
             last_equal_tick: last,
             ticks_run: ran,
+            recorded_every: None,
             diff: Some(diff_output(agent, d)?),
         })
     };
@@ -296,6 +323,7 @@ fn bisect(agent: &mut Agent, input: BisectInput) -> Result<BisectOutput, Errors>
             first_tick: None,
             last_equal_tick: Some(hi),
             ticks_run: ran,
+            recorded_every: None,
             diff: None,
         });
     }
@@ -322,4 +350,92 @@ fn bisect(agent: &mut Agent, input: BisectInput) -> Result<BisectOutput, Errors>
     b.run(1);
     ran += 1;
     finish(agent, &mut a, &mut b, hi, Some(lo), ran)
+}
+
+/// `state_bisect` of a live run against a run another build recorded (decision 0647). The
+/// trace holds a hash prefix every `every` ticks, so the search compares this run's state with
+/// the recorded hash at each probe instead of running a second simulation, and probes only
+/// recorded ticks. The diff needs the other build's state at the first different tick: it is
+/// there when that build kept it (`explain`). Module state is left out on both sides, as a
+/// trace does not carry it.
+pub(crate) fn bisect_recorded(
+    agent: &mut Agent,
+    run: &Run,
+    rec: &TraceRun,
+    ticks: u64,
+    limit: usize,
+) -> Result<BisectOutput, Errors> {
+    let mut a = start(agent, run)?;
+    if a.tick() != rec.start {
+        return Err(bad(
+            format!(
+                "the run starts at tick {} and the trace at {}",
+                a.tick(),
+                rec.start
+            ),
+            "start both from the same tick",
+        ));
+    }
+    let step = rec.every.max(1);
+    let mut lo = a.tick();
+    let mut hi = lo + ticks.min(rec.ticks);
+    let every = (step > 1).then_some(step);
+    let finish = |agent: &Agent, a: &mut Sim, first: u64, last: Option<u64>, ran: u64| {
+        let diff = match rec.snapshot_at(first) {
+            Some(s) => {
+                let mut mine = a.save_state();
+                mine.modules.clear(); // the other side carries none
+                let theirs = SimSnapshot {
+                    scene: s.scene.clone(), // the trace keeps its copy
+                    tick: s.tick,
+                    rng: s.rng,
+                    modules: BTreeMap::new(),
+                };
+                Some(diff_output(agent, state_diff::diff(&mine, &theirs, limit)?)?)
+            }
+            None => None,
+        };
+        Ok::<_, Errors>(BisectOutput {
+            differ: true,
+            first_tick: Some(first),
+            last_equal_tick: last,
+            ticks_run: ran,
+            recorded_every: every,
+            diff,
+        })
+    };
+    if !determinism::same_hash(&a.state_hash(), rec.hash_at(lo)) {
+        return finish(agent, &mut a, lo, None, 0);
+    }
+    let mut lo_a = a.save_state();
+    a.run(hi - lo);
+    let mut ran = hi - lo;
+    if determinism::same_hash(&a.state_hash(), rec.hash_at(hi)) {
+        return Ok(BisectOutput {
+            differ: false,
+            first_tick: None,
+            last_equal_tick: Some(hi),
+            ticks_run: ran,
+            recorded_every: every,
+            diff: None,
+        });
+    }
+    // Invariant: this run matches the trace at `lo` and not at `hi`, both recorded ticks
+    // (`hi` is the run's last tick, which a trace always records).
+    while hi - lo > step {
+        let mid = lo + (hi - lo) / step / 2 * step;
+        a.restore(&lo_a)?;
+        a.run(mid - lo);
+        ran += mid - lo;
+        if determinism::same_hash(&a.state_hash(), rec.hash_at(mid)) {
+            lo = mid;
+            lo_a = a.save_state();
+        } else {
+            hi = mid;
+        }
+    }
+    a.restore(&lo_a)?;
+    a.run(hi - lo);
+    ran += hi - lo;
+    finish(agent, &mut a, hi, Some(lo), ran)
 }

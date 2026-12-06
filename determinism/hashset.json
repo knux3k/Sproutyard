@@ -1,0 +1,173 @@
+{
+  "format": "marionette.hashset",
+  "ticks": 10000,
+  "runs": [
+    {
+      "name": "drift",
+      "scene": "examples/drift.scene.json",
+      "seed": 1,
+      "covers": "core transforms and velocities (the pinned drift scene)"
+    },
+    {
+      "name": "cloudstep",
+      "scene": "games/cloudstep/scenes/main.scene.json",
+      "seed": 1,
+      "input": "games/cloudstep/tests/play.inputs.json",
+      "covers": "proof game: scripts, physics and its recording"
+    },
+    {
+      "name": "comet-hopper",
+      "scene": "games/comet-hopper/scenes/main.scene.json",
+      "seed": 1,
+      "input": "games/comet-hopper/tests/autoplay.inputs.json",
+      "covers": "proof game: scripts, physics and its recording"
+    },
+    {
+      "name": "crystal-ward",
+      "scene": "games/crystal-ward/scenes/main.scene.json",
+      "seed": 1,
+      "input": "games/crystal-ward/tests/play.inputs.json",
+      "covers": "proof game: scripts, physics and its recording"
+    },
+    {
+      "name": "dust-circuit",
+      "scene": "games/dust-circuit/scenes/main.scene.json",
+      "seed": 1,
+      "input": "games/dust-circuit/tests/play.inputs.json",
+      "covers": "proof game: scripts, physics and its recording"
+    },
+    {
+      "name": "ember-run",
+      "scene": "games/ember-run/scenes/main.scene.json",
+      "seed": 1,
+      "input": "games/ember-run/tests/play.inputs.json",
+      "covers": "proof game: scripts, physics and its recording"
+    },
+    {
+      "name": "gearbug-garden",
+      "scene": "games/gearbug-garden/scenes/main.scene.json",
+      "seed": 1,
+      "input": "games/gearbug-garden/tests/autoplay.inputs.json",
+      "covers": "proof game: scripts, physics and its recording"
+    },
+    {
+      "name": "lantern-keeper",
+      "scene": "games/lantern-keeper/scenes/main.scene.json",
+      "seed": 1,
+      "input": "games/lantern-keeper/tests/play.inputs.json",
+      "covers": "proof game: scripts, physics and its recording"
+    },
+    {
+      "name": "signal-yard",
+      "scene": "games/signal-yard/scenes/main.scene.json",
+      "seed": 1,
+      "input": "games/signal-yard/tests/play.inputs.json",
+      "covers": "proof game: scripts, physics and its recording"
+    },
+    {
+      "name": "playground3d",
+      "scene": "examples/playground3d.scene.json",
+      "seed": 1,
+      "covers": "3D physics and character with input",
+      "input": "examples/playground3d.inputs.json"
+    },
+    {
+      "name": "playground2d",
+      "scene": "examples/playground2d.scene.json",
+      "seed": 1,
+      "covers": "2D physics and character with input",
+      "input": "examples/playground2d.inputs.json"
+    },
+    {
+      "name": "moving-platforms",
+      "scene": "examples/moving-platforms.scene.json",
+      "seed": 1,
+      "covers": "kinematic bodies carrying characters"
+    },
+    {
+      "name": "one-way-platforms",
+      "scene": "examples/one-way-platforms.scene.json",
+      "seed": 1,
+      "covers": "2D one-way platforms"
+    },
+    {
+      "name": "nav-room",
+      "scene": "examples/nav-room.scene.json",
+      "seed": 1,
+      "covers": "navigation on a flat level"
+    },
+    {
+      "name": "nav-flat-crowd",
+      "scene": "examples/nav-flat-crowd.scene.json",
+      "seed": 1,
+      "covers": "crowd navigation"
+    },
+    {
+      "name": "nav-topdown2d",
+      "scene": "examples/nav-topdown2d.scene.json",
+      "seed": 1,
+      "covers": "navigation on a 2D map"
+    },
+    {
+      "name": "planet-crowd",
+      "scene": "examples/planet-crowd.scene.json",
+      "seed": 1,
+      "covers": "round-world crowd paths"
+    },
+    {
+      "name": "planet-wall",
+      "scene": "examples/planet-wall.scene.json",
+      "seed": 1,
+      "covers": "round-world characters and walls"
+    },
+    {
+      "name": "animation",
+      "scene": "examples/animation.scene.json",
+      "seed": 1,
+      "covers": "skeletal animation sampling"
+    },
+    {
+      "name": "knight",
+      "scene": "examples/knight.scene.json",
+      "seed": 1,
+      "covers": "animation clips on a model"
+    },
+    {
+      "name": "scripted",
+      "scene": "examples/scripted.scene.json",
+      "seed": 1,
+      "covers": "TypeScript scripts"
+    },
+    {
+      "name": "spawner",
+      "scene": "examples/spawner.scene.json",
+      "seed": 1,
+      "covers": "scripts spawning entities and timers"
+    },
+    {
+      "name": "prefab-spawner",
+      "scene": "examples/prefab-spawner.scene.json",
+      "seed": 1,
+      "covers": "prefab spawning"
+    },
+    {
+      "name": "time-control",
+      "scene": "examples/time-control.scene.json",
+      "seed": 1,
+      "covers": "time scale and pause"
+    },
+    {
+      "name": "tile-keeper",
+      "scene": "examples/tile-keeper.scene.json",
+      "seed": 1,
+      "covers": "tile maps from a script, with input",
+      "input": "examples/tile-keeper.inputs.json"
+    },
+    {
+      "name": "swarm",
+      "scene": "examples/swarm.scene.json",
+      "seed": 1,
+      "covers": "TypeScript job over typed arrays (the job pool)"
+    }
+  ]
+}
