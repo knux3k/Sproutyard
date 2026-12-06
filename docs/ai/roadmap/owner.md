@@ -48,6 +48,12 @@ so the owner is asked rarely and for a short, exact thing.
   a game the starter made for five minutes and say what felt wrong.
 - Owner does: about fifteen minutes.
 - Narrows: the MCP and starter lines; feeds AI-9 and AI-6.
+- MCP check list (AI-9), in the same session: the client lists resources and opens
+  `marionette://skills/marionette-build-scene`; it runs the prompt `build_scene` with a task;
+  the agent calls `stability_run` with `{"modes": ["core-headless"]}` and the client shows
+  progress; the person stops a long `perf_sim` (`"ticks": 3000000`) from the client and the
+  next request is answered. Note the client, its version and which of the
+  four it showed.
 
 ### OWN-5 Agent benchmark runs (AI-1)
 - What: the benchmark with real models. It spends model credits.
