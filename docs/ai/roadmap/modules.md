@@ -124,7 +124,7 @@ package named, by a refresh or an open question under it.
 | 2 | Far from every anchor, does anything move? | Rigid bodies sleep outside anchors; grid modules (terrain, fluids, weather, crowds in far bands) keep running wherever cells are loaded, in slices. A game keeps a town live by putting an anchor on it |
 | 3 | Terrain with caves and overhangs? | No: heights only, with tunnels as separate meshes. Volume terrain would be a different, costlier module |
 | 4 | Crowd members as full entities? | No: rows in arrays, with one taken out as an entity while a hand or a script needs it |
-| 5 | What may a mod hold? | Data, scenes, art and sandboxed scripts. No native code |
+| 5 | What may a mod hold? | Answered 2026-12-06: data, scenes, art, sandboxed scripts and sandboxed WebAssembly modules (no file or network access, deterministic). Never native code (SHP-7, SHP-11) |
 | 6 | Sound round the head from a head model or a measured set? | A head model: nothing to license, good enough to tell up from down; a measured set can replace it later |
 | 7 | Top fast-forward speed? | 64, dropping smoothly when the machine cannot keep up |
 | 8 | How much of the eight places do these packages take? | Four, so kits and templates keep moving; terrain and world cells first |

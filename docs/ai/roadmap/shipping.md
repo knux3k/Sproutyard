@@ -180,7 +180,10 @@ mods can be safe by construction, which few engines can say.
 set order: new scenes, prefabs, scripts, art, and replacements where the game allows.
 Enabled per player in settings; the active set is part of the content hash for sessions.
 Checks, load order rules, data patches and the conflict report are SHP-11 (decision 0333):
-build the manifest and the layering so that it can add them.
+build the manifest and the layering so that it can add them. Code in a mod (the owner's
+answer of 2026-12-06): sandboxed scripts, and sandboxed WebAssembly modules run as jobs
+are (no file or network access, bounded time and memory, deterministic); never native
+code. A mod that ships a native library is refused with a code.
 
 **Done when.** A sample mod adds a level and replaces a texture in a proof game; a mod
 cannot read outside its files or stall a tick (tests); two peers with different mod sets
@@ -265,8 +268,8 @@ budgets recorded.
    fields through patch files (add, set, remove at a path), so two packs that touch
    different rows of one table both apply.
 3. `mods_check`: every file of every pack validated as the game's own files are (scenes,
-   prefabs, tables against the game's schemas, scripts through the script check), and a
-   conflict report: which packs set the same field or replace the same file, and which
+   prefabs, tables against the game's schemas, scripts through the script check,
+   WebAssembly modules for imports outside the sandbox's list), and a conflict report: which packs set the same field or replace the same file, and which
    one wins. `mods_list`, `mods_order`. The same report on the player's settings screen.
 4. A save records the pack set; loading with another set says what is missing before it
    loads.
@@ -276,7 +279,8 @@ budgets recorded.
 **Done when.** Three sample packs with one conflict and one dependency load in the pinned
 order on two machines; the report names the field and the winner; a pack with a bad
 scene is refused with the file and code and the game still starts; a save made with a
-pack refuses to load silently without it.
+pack refuses to load silently without it; a pack with a native library, or a WebAssembly
+module that imports a file or network call, is refused by `mods_check` and at load.
 
 **Later, not planned now.** Self-updating outside a store, analytics, storefront software
 kits other than the one optional crate that exists.

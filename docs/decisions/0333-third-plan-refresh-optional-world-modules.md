@@ -59,6 +59,9 @@ What the review found (the table is in `docs/ai/roadmap/modules.md`):
 - **The queue** gains a table for these packages and their lanes. They take about four
   of the eight places, so kits and templates keep moving (an open question for the owner).
 
+- **Code in mods** (the owner's answer, 2026-12-06): sandboxed scripts and sandboxed
+  WebAssembly modules, never native code. SHP-7 and SHP-11 say so.
+
 ## Why
 
 - Focus 1: each capability is a crate or a component set behind a feature, with a seam
