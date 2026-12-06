@@ -1,13 +1,13 @@
 //! Factory module: items flow, results never depend on the thread count, snapshots and
 //! scene round trips keep the state, and bad authoring data is refused with a code.
 
-use marionette_core::Sim;
-use marionette_example_factory::{FactoryModule, FactoryState};
-use marionette_jobs::Jobs;
+use engine_core::Sim;
+use engine_jobs::Jobs;
 use serde_json::{Value, json};
+use sproutyard_example_factory::{FactoryModule, FactoryState};
 use std::sync::Arc;
 
-fn modules() -> marionette_core::Modules {
+fn modules() -> engine_core::Modules {
     Arc::new(vec![Box::new(FactoryModule)])
 }
 

@@ -15,7 +15,7 @@
     "proof": [
       {
         "kind": "made_for_project",
-        "detail": "made for the Marionette project and dedicated to the public domain under CC0 1.0 by the Marionette Contributors",
+        "detail": "made for the Sproutyard project and dedicated to the public domain under CC0 1.0 by the Marionette Contributors",
         "at": "https://creativecommons.org/publicdomain/zero/1.0/"
       }
     ]
@@ -24,7 +24,7 @@
     "origin": "made",
     "author": "Marionette Contributors",
     "method": "computed in code: running bond, per-brick shade from a seeded SplitMix64",
-    "generator": "crates/marionette-pool/src/seed.rs"
+    "generator": "crates/engine-pool/src/seed.rs"
   },
   "files": [
     {

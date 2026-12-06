@@ -19,8 +19,8 @@ import or `Cargo.lock`.
 3. On a branch from fresh main: `tools/rename-brand.sh <slug> "<Name>"`. It rewrites
    tracked text outside `frozen_paths`, renames files and skill folders that carry the old
    slug, and writes the new names and `legacy_slug` into `brand.toml`.
-4. `cargo run -q -p marionette-cli -- docs`, then the usual checks. The drift hash must not move.
-5. `cargo test -p marionette-cli --test brand_guard` lists any stray old name. Fix by hand only
+4. `cargo run -q -p engine-cli -- docs`, then the usual checks. The drift hash must not move.
+5. `cargo test -p engine-cli --test brand_guard` lists any stray old name. Fix by hand only
    what the script cannot know, such as prose that quotes the old name on purpose.
 6. Add a line under **Changed** in `CHANGELOG.md` and a row in `docs/ai/MIGRATIONS.md`.
 

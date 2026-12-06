@@ -1,0 +1,19 @@
+[package]
+name = "engine-net"
+description = "Sproutyard co-op networking: pluggable transports (loopback with simulated latency and loss, UDP), a reliability layer, host-stamped lockstep sessions with state hash checks, and lobbies."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core.workspace = true
+engine-input = { path = "../engine-input" }
+bevy_ecs.workspace = true
+bevy_reflect.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars = "1.2"
+
+[lints]
+workspace = true

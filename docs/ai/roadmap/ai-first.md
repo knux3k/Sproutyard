@@ -25,7 +25,7 @@ calls, be told why something failed, and spend few tokens doing it.
 ## AI-1 Agent benchmark: does a fresh agent succeed?
 
 - Status (AI-1): done 2026-12-02, PR 152, level usable, OWN-5 pending
-- Proof (AI-1): `cargo test -p marionette-cli --test agent_bench` (5 tests, cloud Linux, debug, no GPU): the stand-in passes all 8 tasks in `bench/`, doing nothing fails all 8, a protected-test edit, half a change, too many calls and too much time fail; a `marionette op` command's call is counted from `MARIONETTE_CALL_LOG`. Format: `bench/README.md`. Decisions 0655, 0656.
+- Proof (AI-1): `cargo test -p engine-cli --test agent_bench` (5 tests, cloud Linux, debug, no GPU): the stand-in passes all 8 tasks in `bench/`, doing nothing fails all 8, a protected-test edit, half a change, too many calls and too much time fail; a `sproutyard op` command's call is counted from `SPROUTYARD_CALL_LOG`. Format: `bench/README.md`. Decisions 0655, 0656.
 - Unchecked (AI-1): no run with a real model yet (OWN-5); MCP call logging shares the CLI path but no test drives an MCP client; tick-time shares are noisy on a loaded machine; `starter` setup tried with one brief.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: AI-3. Real runs need the owner (spending).
@@ -47,7 +47,7 @@ result, or what it costs. Without that number the roadmap cannot tell which pack
    small script from another engine, find and place an asset, add a pause menu, change an
    unfamiliar medium-sized project.
 3. `agent_bench`: prepares each task in a temporary folder, runs the configured agent
-   command (none by default) through `marionette_host::spawn` with the MCP server recording
+   command (none by default) through `engine_host::spawn` with the MCP server recording
    calls, then runs the checks. The report has pass or fail, calls, errors by code, bytes
    returned to the agent, time, files changed, and tokens when the agent reports them.
 4. A scripted stand-in agent (a list of operations) proves the harness in CI with no model.
@@ -61,15 +61,15 @@ each refresh.
 ## AI-2 Output budgets for every operation
 
 - Status (AI-2): done 2026-12-03, PR 178, level usable
-- Proof (AI-2): `cargo test -p marionette-agent --test output_budget` (7 tests, cloud Linux, debug): 73 read operations under 2 KB on the showcase and a 10,000-entity scene, 2,000 errors in 1.3 KB, listing sizes pinned (core 102 KB, now the MCP default), a core client finds and calls `anim_pose`, `ops_stats`. Decision 0657. Drift hash unchanged.
+- Proof (AI-2): `cargo test -p engine-agent --test output_budget` (7 tests, cloud Linux, debug): 73 read operations under 2 KB on the showcase and a 10,000-entity scene, 2,000 errors in 1.3 KB, listing sizes pinned (core 102 KB, now the MCP default), a core client finds and calls `anim_pose`, `ops_stats`. Decision 0657. Drift hash unchanged.
 - Unchecked (AI-2): no real MCP client run (`McpServer::call`); a game's own operations; success answers of anim, nav and audio operations (called with inputs that mostly error).
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0657.
-- Touches: `crates/marionette-agent/src/mcp.rs`, `crates/marionette-agent/src/lib.rs`, a new
-  test beside `crates/marionette-cli/tests/doc_budget.rs`.
+- Touches: `crates/engine-agent/src/mcp.rs`, `crates/engine-agent/src/lib.rs`, a new
+  test beside `crates/engine-cli/tests/doc_budget.rs`.
 
-**Today.** 108 operations. `marionette ops` prints 264,725 bytes; `--brief` 23,696. The MCP
+**Today.** 108 operations. `sproutyard ops` prints 264,725 bytes; `--brief` 23,696. The MCP
 server lists every tool unless `--tools` narrows it, and `--lean` drops output schemas.
 No test limits what one call returns.
 
@@ -93,12 +93,12 @@ the `core` listing's size is pinned; a client started with `core` can find and c
 ## AI-3 Orientation: know a project in four calls
 
 - Status (AI-3): done 2026-12-02, PR 128, level usable, prefab copies pending
-- Proof (AI-3): `cargo test -p marionette-agent --test orient` (5 tests, headless, no GPU, cloud Linux): all four answers under 2,048 bytes and byte-equal on repeat for the showcase scene and a 10,000-entity scene; describe fixtures for in view, out of view, behind a wall, no camera. Skill `marionette-inspect-scene` starts with them. Decision 0658.
+- Proof (AI-3): `cargo test -p engine-agent --test orient` (5 tests, headless, no GPU, cloud Linux): all four answers under 2,048 bytes and byte-equal on repeat for the showcase scene and a 10,000-entity scene; describe fixtures for in view, out of view, behind a wall, no camera. Skill `sproutyard-inspect-scene` starts with them. Decision 0658.
 - Unchecked (AI-3): that a fresh agent finds its way faster (AI-1); prefab copies collapse only after CORE-4; hidden share uses model boxes, not exact shapes; no real model or headset check.
 - Tier: Sonnet. Size: M. Wave: 0.
 - Needs: none. Unlocks: TLS-2, AI-1, AI-10.
 - Decisions: 0658.
-- Touches: `crates/marionette-agent/src/project.rs`, `crates/marionette-agent/src/observe.rs`.
+- Touches: `crates/engine-agent/src/project.rs`, `crates/engine-agent/src/observe.rs`.
 
 **Today.** `observe_tree` lists every entity, paged; `observe_query` filters. Nothing
 summarises, so an agent in an unknown project pages through hundreds of entities.
@@ -114,8 +114,8 @@ summarises, so an agent in an unknown project pages through hundreds of entities
 
 **Done when.** Each stays under 2 KB by default on the showcase scene and on a
 10,000-entity scene, and is the same on every run; `observe_describe` matches fixtures (in
-view, out of view, behind a wall); the skill `marionette-inspect-scene` starts with them
-(`marionette-build-scene` has no room until AI-8 lands).
+view, out of view, behind a wall); the skill `sproutyard-inspect-scene` starts with them
+(`sproutyard-build-scene` has no room until AI-8 lands).
 
 ## AI-4 Many agents, one project
 
@@ -123,10 +123,10 @@ view, out of view, behind a wall); the skill `marionette-inspect-scene` starts w
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-4 (prefab links are references to keep).
 - Decisions: 0659, 0660.
-- Touches: `crates/marionette-agent/src/edit.rs`, `crates/marionette-agent/src/handoff.rs`.
+- Touches: `crates/engine-agent/src/edit.rs`, `crates/engine-agent/src/handoff.rs`.
 
 **Today.** Scenes are canonical JSON, so text merges often work. New entities take the next
-id (`crates/marionette-agent/src/edit.rs`), so two branches that each add one produce the
+id (`crates/engine-agent/src/edit.rs`), so two branches that each add one produce the
 same id. Claims are files (decision 0161) that another branch cannot see until merged.
 UNVERIFIED.md says no game has been worked on by several real agents.
 
@@ -143,17 +143,17 @@ UNVERIFIED.md says no game has been worked on by several real agents.
 4. A proof with three scripted agents on three branches editing one scene.
 
 **Done when.** Pinned merge tests pass (add and add, different components, edit against
-delete, id collision, parent links); the merged scene validates; `marionette-handoff`
+delete, id collision, parent links); the merged scene validates; `sproutyard-handoff`
 describes the flow.
 
 ## AI-5 Kits: gameplay parts that are ready to use
 
 - Status (AI-5): done 2026-12-02, PR 159, level usable
-- Proof (AI-5): `cargo test -p marionette-cli --test kits` (compiled-in lists match `kits/`,
+- Proof (AI-5): `cargo test -p engine-cli --test kits` (compiled-in lists match `kits/`,
   `kit.json` under 1.5 KB, `kit_list` under 2 KB, a new project adds both kits by operation
   and passes their three scenario tests with images, an edit survives `kit_add` again, a
   deleted file comes back, the pickups count survives save and load);
-  `cargo test -p marionette-agent --lib kits` (a newer file goes beside an edit). Cloud Linux
+  `cargo test -p engine-agent --lib kits` (a newer file goes beside an edit). Cloud Linux
   container, lavapipe.
 - Unchecked (AI-5): Windows (CI only); the maze and platformer templates do not use kits
   yet (AI-6); 2D sprite versions of the prefabs.
@@ -161,7 +161,7 @@ describes the flow.
 - Needs: CORE-4, SCR-1, SCR-2. Unlocks: UI-6 and every kit in [kits.md](kits.md).
 - Decisions: 0661, 0662.
 - Touches: a new top-level kits folder, a new file in the agent crate,
-  `crates/marionette-starter/src/template.rs` (how files are embedded).
+  `crates/engine-starter/src/template.rs` (how files are embedded).
 
 **Why.** Health, pickups, doors, cameras and enemy behaviour are rewritten for every game,
 and an agent spends most of its turns on them. A tested part costs one call.
@@ -180,20 +180,20 @@ and an agent spends most of its turns on them. A tested part costs one call.
    (pickups). This package builds both and sets their status lines with its own.
 
 **Done when.** A new project gets both kits by operation and its tests pass; an edited kit
-file survives an update; `kit_list` stays under 2 KB; `marionette-make-game` uses kits.
+file survives an update; `kit_list` stays under 2 KB; `sproutyard-make-game` uses kits.
 
 ## AI-6 Starters for more kinds of game
 
 - Status (AI-6): done 2026-12-06, PR 206, level usable
-- Proof (AI-6): `cargo test -p marionette-cli --test starter` (8 tests, cloud Linux, debug, no GPU): one digest (`5eeb4f0b0702c74c`) over six made games and the interview and brief answers is the same before and after the move; the make flow is 3 calls, maze 381 bytes sent and 5,830 read, platformer 360 and 5,569 (ceilings 460 and 7,000). `cargo test -p marionette-starter`: every folder registered, each entry keeps the contract, shared files name no template. `marionette ops` schemas unchanged. Decisions 0663, 0664.
+- Proof (AI-6): `cargo test -p engine-cli --test starter` (8 tests, cloud Linux, debug, no GPU): one digest (`5eeb4f0b0702c74c`) over six made games and the interview and brief answers is the same before and after the move; the make flow is 3 calls, maze 381 bytes sent and 5,830 read, platformer 360 and 5,569 (ceilings 460 and 7,000). `cargo test -p engine-starter`: every folder registered, each entry keeps the contract, shared files name no template. `sproutyard ops` schemas unchanged. Decisions 0663, 0664.
 - Later (AI-6): decision 0717 moved the digest to `1da5b425b0aef998` (both templates use the menus kit: title scene, pause menu, 4 tests per made game); the flow now reads 6,566 (maze) and 6,305 (platformer) bytes.
 - Unchecked (AI-6): no third template yet (TPL-1 to TPL-10 first test "own folder and one line"); the digest is first checked on Windows on main.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: AI-5. Unlocks: the templates in [kits.md](kits.md), TLS-7.
 - Decisions: 0663, 0664.
-- Touches: `crates/marionette-starter/src/`.
+- Touches: `crates/engine-starter/src/`.
 
-**Today.** `marionette make` knows two templates, maze and platformer, written in Rust,
+**Today.** `sproutyard make` knows two templates, maze and platformer, written in Rust,
 each with an autopilot that proves the level can be won (decision 0150).
 
 **Build.** A template becomes data plus one small proof function: the kits it uses, a
@@ -211,7 +211,7 @@ recorded.
 - Tier: Opus. Size: M. Wave: 3.
 - Needs: SCR-1; the owner for any live provider call.
 - Decisions: 0665, 0666.
-- Touches: a new optional crate, `crates/marionette-providers/src/lib.rs` (the text kind).
+- Touches: a new optional crate, `crates/engine-providers/src/lib.rs` (the text kind).
 
 **Why.** Characters that talk, a game master that reacts, levels that adapt. RULES.md rule
 5 keeps it off unless a game opts in.
@@ -233,7 +233,7 @@ the package refuses to start when a game opted in but set no budget.
 - Tier: Sonnet. Size: M. Wave: 0.
 - Needs: none. Unlocks: every package that must teach an agent a procedure.
 - Decisions: 0667.
-- Touches: `crates/marionette-agent/src/skills.rs`, `crates/marionette-cli/tests/skills.rs`,
+- Touches: `crates/engine-agent/src/skills.rs`, `crates/engine-cli/tests/skills.rs`,
   `.claude/skills/engine-add-skill/SKILL.md`.
 
 **Today.** 26 skills. Their descriptions use 5,999 of the 6,000 bytes allowed (the owner
@@ -247,7 +247,7 @@ adds about forty procedures. They cannot each have a description.
    checks pages as it checks bodies (operation names, flags, types, paths), caps each
    page, and refuses a page no `SKILL.md` names.
 3. `engine-add-skill` says: a new feature adds a page or a line, not a description.
-4. Move the overflow of `marionette-add-rust-code` and `marionette-multiplayer` into pages
+4. Move the overflow of `sproutyard-add-rust-code` and `sproutyard-multiplayer` into pages
    as the example (the two fullest skills that no Wave 0 package edits). Do not rename or
    regroup skills here: other packages are editing them. Regrouping into about twenty area
    skills is a second pull request at the next plan refresh.
@@ -255,7 +255,7 @@ adds about forty procedures. They cannot each have a description.
 **Done when.** The skills test passes with the new checks; an installed game receives the
 pages; at least 500 bytes of description budget are free again.
 
-- Proof (AI-8): `cargo test -p marionette-cli --test skills` (page checks, folder check,
+- Proof (AI-8): `cargo test -p engine-cli --test skills` (page checks, folder check,
   install and `skills_get` with `page`); descriptions use 5,487 of 6,000 bytes (513 free);
   decision 0667. Run on a Linux cloud machine.
 - Unchecked (AI-8): that a real agent opens a page from its one line in `SKILL.md`; the
@@ -268,7 +268,7 @@ pages; at least 500 bytes of description budget are free again.
 - Tier: Sonnet. Size: M. Wave: 2.
 - Needs: AI-8.
 - Decisions: 0668.
-- Touches: `crates/marionette-agent/src/mcp.rs`.
+- Touches: `crates/engine-agent/src/mcp.rs`.
 
 **Today.** The MCP server offers tools only. No real client has been connected
 (UNVERIFIED.md).
@@ -282,7 +282,7 @@ with a real client goes to [owner.md](owner.md).
 **Done when.** The scripted client reads a resource, runs a prompt, sees progress and
 cancels a long run; listing sizes stay inside AI-2's limits.
 
-- Proof (AI-9): `cargo test -p marionette-agent --test mcp_client` (the SDK's client reads a
+- Proof (AI-9): `cargo test -p engine-agent --test mcp_client` (the SDK's client reads a
   skill, a schema type and every prompt, sees `perf_sim` progress, cancels a 3,000,000-tick
   run and sees it recorded as `agent.cancelled`, gets the tool-list notice after
   `set_engine`); resources/list 10,121 of 12,000 bytes, prompts/list 1,453 of 2,000;
@@ -297,7 +297,7 @@ cancels a long run; listing sizes stay inside AI-2's limits.
 - Tier: Sonnet. Size: M. Wave: 2.
 - Needs: FRM-7, AI-3; TLS-2 for labels.
 - Decisions: 0669.
-- Touches: `crates/marionette-agent/src/observe.rs`.
+- Touches: `crates/engine-agent/src/observe.rs`.
 
 **Why.** Looking at a picture costs many tokens and an agent often cannot say what is wrong
 with it. Numbers are cheap and exact.
@@ -313,19 +313,19 @@ with it. Numbers are cheap and exact.
 3. A comparison with a reference image that returns the changed regions as rectangles.
 
 **Done when.** Fixtures (black frame, blown-out frame, tiny object, low-contrast text) raise
-exactly their codes; a sheet's hash is pinned on the software GPU; `marionette-light-scene`
+exactly their codes; a sheet's hash is pinned on the software GPU; `sproutyard-light-scene`
 works from the numbers first and the picture second.
 
 ## AI-11 Answers that keep fitting as the engine grows
 
 - Status (AI-11): done 2026-12-06, PR 227, level usable
-- Proof (AI-11): cloud Linux, debug: `cargo test -p marionette-agent --test output_budget` (8 tests, no exemption left; a twin of each of the 151 operations, every group pages under 2 KB) and `--lib` (twice today's 162 types, kits 2x and 20x); `-p marionette-starter` (genre choices at 2x and 12x templates); `-p marionette-cli --test agent_e2e --test skills --test starter` (digest and flow bytes unchanged). `project_schema {}` 2,232 to 940 bytes, `ops --brief` 615. Core listing limit 111,000. Decision 0670.
+- Proof (AI-11): cloud Linux, debug: `cargo test -p engine-agent --test output_budget` (8 tests, no exemption left; a twin of each of the 151 operations, every group pages under 2 KB) and `--lib` (twice today's 162 types, kits 2x and 20x); `-p engine-starter` (genre choices at 2x and 12x templates); `-p engine-cli --test agent_e2e --test skills --test starter` (digest and flow bytes unchanged). `project_schema {}` 2,232 to 940 bytes, `ops --brief` 615. Core listing limit 111,000. Decision 0670.
 - Unchecked (AI-11): no real MCP client run; a game outside the repository that read every type name from one `project_schema` call now pages.
 - Tier: Opus. Size: S. Wave: 1.
 - Needs: AI-2.
 - Decisions: 0670.
-- Touches: `crates/marionette-agent/src/project.rs` (`project_schema`),
-  `crates/marionette-agent/tests/output_budget.rs`, `crates/marionette-cli/tests/agent_e2e.rs`.
+- Touches: `crates/engine-agent/src/project.rs` (`project_schema`),
+  `crates/engine-agent/tests/output_budget.rs`, `crates/engine-cli/tests/agent_e2e.rs`.
 
 **Why.** AI-2 bounded every answer at 2 KB. Within four days three packages raised a limit
 by hand, because one answer lists every type: `project_schema` passed 2 KB with REN-5's

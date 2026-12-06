@@ -13,7 +13,7 @@
 //!
 //! Every number is an integer (time in thousandths of a tick), so results are exact on
 //! every platform, and the parallel phases only write their own slice
-//! (`marionette_jobs`, decision 0024), so the thread count never changes the state hash.
+//! (`engine_jobs`, decision 0024), so the thread count never changes the state hash.
 //!
 //! [`FactoryState`] is a registered resource: it is saved in the scene, restored by
 //! snapshots and part of the state hash. Items on belts are drawn in bulk by a render hook
@@ -29,19 +29,19 @@
 
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
-use marionette_core::builtin::SceneRef;
-use marionette_core::module::Stage;
-use marionette_core::scene::SceneId;
-use marionette_core::spatial::{BulkDraw, BulkDrawContext, BulkDrawHooks, Color, Material, Transform};
-use marionette_core::{Diagnostic, Module, Registry, Result};
-use marionette_jobs::Jobs;
+use engine_core::builtin::SceneRef;
+use engine_core::module::Stage;
+use engine_core::scene::SceneId;
+use engine_core::spatial::{BulkDraw, BulkDrawContext, BulkDrawHooks, Color, Material, Transform};
+use engine_core::{Diagnostic, Module, Registry, Result};
+use engine_jobs::Jobs;
 use std::collections::BTreeMap;
 
 pub mod bench;
 
 /// The standard engine plus the factory module and its benchmark operation.
-pub fn engine() -> std::result::Result<marionette_agent::Engine, marionette_core::Errors> {
-    marionette_agent::Engine::builder()
+pub fn engine() -> std::result::Result<engine_agent::Engine, engine_core::Errors> {
+    engine_agent::Engine::builder()
         .module(FactoryModule)
         .ops(bench::ops())
         .build()
@@ -317,7 +317,7 @@ fn compile(world: &mut World) -> Result<(FactoryTables, FactoryState)> {
         }
         // Every item a recipe names was collected into `names` above.
         let unknown = |item: &str| {
-            marionette_core::Errors::from(
+            engine_core::Errors::from(
                 Diagnostic::error(
                     codes::BAD_RECIPE,
                     format!("recipe `{}` names unknown item `{item}`", r.id),

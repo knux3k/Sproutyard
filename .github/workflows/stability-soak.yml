@@ -63,14 +63,14 @@ jobs:
           if [ "$PLANT" = "true" ] && [ "${{ matrix.shard }}" = "1" ]; then
             args+=(--inject '{"panic_at": 50}')
           fi
-          cargo run --release --locked -q -p marionette-cli -- "${args[@]}"
+          cargo run --release --locked -q -p engine-cli -- "${args[@]}"
         env:
           SEEDS: ${{ github.event.inputs.seeds }}
           SEED: ${{ github.event.inputs.seed }}
           MODE: ${{ github.event.inputs.mode }}
           PLANT: ${{ github.event.inputs.plant_fault }}
-          MARIONETTE_BUDGET_SCALE: "2"
-          MARIONETTE_REQUIRE_GPU: "1"
+          SPROUTYARD_BUDGET_SCALE: "2"
+          SPROUTYARD_REQUIRE_GPU: "1"
           WGPU_BACKEND: ${{ runner.os == 'Windows' && 'dx12' || 'vulkan' }}
           WGPU_ADAPTER_NAME: ${{ runner.os == 'Windows' && 'basic render' || '' }}
       - name: Keep the stability reports
@@ -110,7 +110,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          cargo run --release --locked -q -p marionette-cli -- stability-join --in reports \
+          cargo run --release --locked -q -p engine-cli -- stability-join --in reports \
             --expect $((SHARDS * 2)) --summary summary.md --issue issue.md \
             --title "nightly soak (run $GITHUB_RUN_NUMBER)"
           echo "code=$?" >> "$GITHUB_OUTPUT"

@@ -20,9 +20,9 @@
 | All tests | `cargo test` | about 30 s warm (includes GPU tests) |
 | Lint | `cargo clippy --all-targets -- -D warnings` | about 1 min warm |
 | Format check | `cargo fmt --all -- --check` | seconds |
-| Regenerate reference docs | `cargo run -q -p marionette-cli -- docs` | seconds |
-| Check reference docs | `cargo run -q -p marionette-cli -- docs --check` | seconds |
-| Frame-time benchmark | `cargo run --release -q -p marionette-cli -- bench examples/showcase.scene.json --frames 2000 --size 1920x1080` | release build several minutes |
+| Regenerate reference docs | `cargo run -q -p engine-cli -- docs` | seconds |
+| Check reference docs | `cargo run -q -p engine-cli -- docs --check` | seconds |
+| Frame-time benchmark | `cargo run --release -q -p engine-cli -- bench examples/showcase.scene.json --frames 2000 --size 1920x1080` | release build several minutes |
 
 ## Keeping the build cache small
 
@@ -34,7 +34,7 @@
 
 ## Machines without a GPU
 
-GPU tests skip with a message when no adapter exists, unless `MARIONETTE_REQUIRE_GPU=1` (CI sets
+GPU tests skip with a message when no adapter exists, unless `SPROUTYARD_REQUIRE_GPU=1` (CI sets
 it), which turns a skip into a failure.
 
 - Linux: install Mesa's Vulkan drivers (package `mesa-vulkan-drivers` on Debian/Ubuntu) for the

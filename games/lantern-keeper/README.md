@@ -19,6 +19,6 @@ a map at start, timers (`engine.after` releases ghosts, `engine.every` flickers 
 seeded randomness, input actions, emitted events checked by tests.
 
 ```bash
-marionette --project games/lantern-keeper op test_run '{}'
-marionette --project games/lantern-keeper run scenes/main.scene.json --input tests/play.inputs.json
+sproutyard --project games/lantern-keeper op test_run '{}'
+sproutyard --project games/lantern-keeper run scenes/main.scene.json --input tests/play.inputs.json
 ```

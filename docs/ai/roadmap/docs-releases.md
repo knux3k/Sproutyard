@@ -11,8 +11,8 @@ your package only. Decision numbers for this area: 0695 to 0704 (spare: 0703, 07
 - Adding is free. Renaming or removing needs a migration, a warning for one release and a
   changelog line.
 - Docs for agents stay small and checked: budgets in
-  `crates/marionette-cli/tests/doc_budget.rs`, paths in
-  `crates/marionette-cli/tests/repo_hygiene.rs`. Generated pages are never edited by hand.
+  `crates/engine-cli/tests/doc_budget.rs`, paths in
+  `crates/engine-cli/tests/repo_hygiene.rs`. Generated pages are never edited by hand.
 - Docs for people are separate (`README.md`, the pages directly under `docs/`). They may be
   longer, and every command in them is run by a test.
 - Tagging, publishing and anything on a store or registry are the owner's steps (RULES.md
@@ -21,7 +21,7 @@ your package only. Decision numbers for this area: 0695 to 0704 (spare: 0703, 07
 ## DOC-1 The compatibility promise
 
 - Status (DOC-1): done 2026-12-02, PR 127, level usable
-- Proof (DOC-1): `cargo test -p marionette-cli --test compat` (planted rename refused,
+- Proof (DOC-1): `cargo test -p engine-cli --test compat` (planted rename refused,
   passes with a migration row; changelog rows; links; experimental marks),
   `surface_tests` and `compat` unit tests, `docs --check`; Linux cloud container.
 - Unchecked (DOC-1): a hand edit of surface.txt is not caught; nested shapes behind a
@@ -30,14 +30,14 @@ your package only. Decision numbers for this area: 0695 to 0704 (spare: 0703, 07
 - Needs: none. Unlocks: DOC-2, DOC-5, and a clear answer for every package that changes a
   format.
 - Decisions: 0695.
-- Touches: a new page in the AI docs folder, `crates/marionette-agent/src/docs.rs`, a test.
+- Touches: a new page in the AI docs folder, `crates/engine-agent/src/docs.rs`, a test.
 
 **Why.** Thirty packages are about to change the engine in parallel. Without one written
 rule each would make its own choice about old scenes, and games would break quietly.
 
 **Today.** `CHANGELOG.md` says a 0.x version may break things if it says how. Scenes carry
 `version: 1` and any other number is refused. Saves have migrations
-(`crates/marionette-save/src/migrate.rs`). RULES.md rule 11 keeps error codes stable. Nothing
+(`crates/engine-save/src/migrate.rs`). RULES.md rule 11 keeps error codes stable. Nothing
 checks any of it by machine.
 
 **Build.**
@@ -65,8 +65,8 @@ page in its check list.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: DOC-1, TLS-9 (frozen fixtures).
 - Decisions: 0696, 0697.
-- Touches: `crates/marionette-core/src/scene.rs`, `crates/marionette-agent/src/project.rs`,
-  `crates/marionette-starter/src/`.
+- Touches: `crates/engine-core/src/scene.rs`, `crates/engine-agent/src/project.rs`,
+  `crates/engine-starter/src/`.
 
 **Build.**
 1. Migration steps for scenes, prefabs, input maps, tests, settings and package files:
@@ -108,7 +108,7 @@ surface only; the docs job is green; the surface is listed in DOC-1's file.
 
 - Status (DOC-4): open
 - Tier: Sonnet. Size: M. Wave: 2.
-- Needs: none. The chat-first window (Marionette Studio, decision 0131) is on main since
+- Needs: none. The chat-first window (Sproutyard Studio, decision 0131) is on main since
   2026-12-03: "the first game by talking" is written for it.
 - Decisions: 0699.
 - Touches: `README.md`, `docs/GETTING-STARTED.md`, `docs/CONNECT-YOUR-AI.md`, new pages
@@ -151,7 +151,7 @@ publishing are in [owner.md](owner.md), in order, with nothing left to work out.
 - Needs: none.
 - Decisions: 0701.
 - Touches: `docs/ai/WORKSTREAMS.md`, `docs/ai/FOCUSES.md`,
-  `crates/marionette-agent/src/docs.rs`, `crates/marionette-cli/tests/repo_hygiene.rs`.
+  `crates/engine-agent/src/docs.rs`, `crates/engine-cli/tests/repo_hygiene.rs`.
 
 **Build.**
 1. Retire WORKSTREAMS.md: move what is still open into roadmap packages, keep the rest as

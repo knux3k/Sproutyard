@@ -16,20 +16,20 @@ numbers for this area: 0410 to 0424 (spare: none; lent to WLD-14, decision 0333)
 - A headless screenshot (`observe_screenshot`) draws the exact tick, with no interpolation
   and no history, so reference images stay reproducible.
 - Caches are bounded and rebuilt after a device loss or a crash (MEMORY-AND-CRASHES.md).
-- The window loop (`crates/marionette-render/src/window.rs`) is shared with the editor
+- The window loop (`crates/engine-render/src/window.rs`) is shared with the editor
   workstream (decisions 0130 to 0139), CORE-1 and INP-1. Keep edits small and check open
   pull requests first.
 
 ## FRM-1 Smooth motion between ticks
 
 - Status (FRM-1): done 2026-12-03, PR 173, level usable, OWN-4 pending, OWN-3 pending
-- Proof (FRM-1): `cargo test -p marionette-render --test frame_interpolation` (144 fps over 60 ticks even within 1%, slow motion, teleport, spawn, `MotionSnap`, off-then-on, cameras with `LookAt`, poses, equal `state_hash`, `extract` unchanged); `engine_budgets::frame_interpolation_budgets` release: record 0.65 ms, blend +1.0 ms for 10,000 models; drift hash unchanged; Linux cloud container, no GPU.
+- Proof (FRM-1): `cargo test -p engine-render --test frame_interpolation` (144 fps over 60 ticks even within 1%, slow motion, teleport, spawn, `MotionSnap`, off-then-on, cameras with `LookAt`, poses, equal `state_hash`, `extract` unchanged); `engine_budgets::frame_interpolation_budgets` release: record 0.65 ms, blend +1.0 ms for 10,000 models; drift hash unchanged; Linux cloud container, no GPU.
 - Unchecked (FRM-1): never watched in a real window at high refresh (OWN-4) or a headset (OWN-3); editor play mode and draw hooks still draw the latest tick (0411).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: smooth slow motion (CORE-1), high-refresh screens.
 - Decisions: 0410, 0411.
-- Touches: `crates/marionette-render/src/extract.rs` (`extract_at`),
-  `crates/marionette-render/src/window.rs` (`frame`), `crates/marionette-cli/src/xr.rs`.
+- Touches: `crates/engine-render/src/extract.rs` (`extract_at`),
+  `crates/engine-render/src/window.rs` (`frame`), `crates/engine-cli/src/xr.rs`.
   Collides with: CORE-1, INP-1 (window loop).
 
 **Why.** The simulation ticks at a fixed rate; screens refresh at 60, 90, 120, 144 hertz or
@@ -65,13 +65,13 @@ accumulator is not used for drawing.
 ## FRM-2 No hitches: warm-up and caches
 
 - Status (FRM-2): done 2026-12-03, PR 184, level usable, disk cache pending, OWN-1 pending, OWN-10 pending
-- Proof (FRM-2): `cargo test -p marionette-render --test warm_up` (showcase: zero pipelines after frame 1 over 240 ticks, equal `state_hash`; fade to see-through, late emitter counted then avoided by `warm_up`, one upload per frame at budget 0, all pipelines through the maker); 17 stability render modes 0 late over 150 ticks; second start with the driver's shader cache 6.3 s to 1.9 s (5 scenes); Linux cloud container, lavapipe.
+- Proof (FRM-2): `cargo test -p engine-render --test warm_up` (showcase: zero pipelines after frame 1 over 240 ticks, equal `state_hash`; fade to see-through, late emitter counted then avoided by `warm_up`, one upload per frame at budget 0, all pipelines through the maker); 17 stability render modes 0 late over 150 ticks; second start with the driver's shader cache 6.3 s to 1.9 s (5 scenes); Linux cloud container, lavapipe.
 - Unchecked (FRM-2): disk cache needs wgpu's `unsafe` call (OWN-10) and a hardware gain (OWN-1); emitters, game shaders or bloom first used in play, prefab-only models and sprite images are not foreseen (counted).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0412.
-- Touches: pipeline creation (`crates/marionette-render/src/renderer/variants.rs`,
-  `renderer.rs`), `crates/marionette-render/src/frame_stats.rs`.
+- Touches: pipeline creation (`crates/engine-render/src/renderer/variants.rs`,
+  `renderer.rs`), `crates/engine-render/src/frame_stats.rs`.
 
 **Why.** The first time a material, light type or effect appears, its pipeline is built in
 the middle of play and a frame is late. Players see it as a stutter at the worst moments.
@@ -136,7 +136,7 @@ restore; 1,000 lines meet a stated budget.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: FRM-2 merged (same code paths).
 - Decisions: 0416, 0417.
-- Touches: the prepare and draw-recording code in the renderer, `crates/marionette-render/src/cull.rs`.
+- Touches: the prepare and draw-recording code in the renderer, `crates/engine-render/src/cull.rs`.
 
 **Why.** After the optimisation pass (decisions 0300 to 0304) the frame on a desktop GPU is
 limited by CPU-side recording of draws, not by the GPU (proofs in `docs/ai/proofs/performance.md`).
@@ -157,7 +157,7 @@ change is listed for a hardware run.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: none.
 - Decisions: 0418, 0419.
-- Touches: `crates/marionette-render/src/cull.rs`, a new file.
+- Touches: `crates/engine-render/src/cull.rs`, a new file.
 
 **Today.** Frustum culling and level of detail only (decision 0080). Everything inside the
 view is drawn, even behind walls.
@@ -178,7 +178,7 @@ time saved, with numbers.
 - Tier: Sonnet. Size: M. Wave: 1. Escalate shader changes that touch more than debug output.
 - Needs: none. Unlocks: TLS-2, AI-10.
 - Decisions: 0420.
-- Touches: `crates/marionette-agent/src/observe.rs`, a debug variant of the lit shader.
+- Touches: `crates/engine-agent/src/observe.rs`, a debug variant of the lit shader.
 
 **Why.** An agent cannot look at a picture and say why it is dark or slow. It can read
 numbers and compare labelled images.
@@ -186,12 +186,12 @@ numbers and compare labelled images.
 **Build.** `observe_screenshot` gains `view`: base colour, normals, depth, roughness and
 metallic, light count, shadow cascade, level of detail, overdraw, wireframe.
 `observe_frame`: draw calls, triangles, instances drawn and culled, textures and their
-memory, time per pass (from `crates/marionette-render/src/pass_timer.rs`), paged and under
+memory, time per pass (from `crates/engine-render/src/pass_timer.rs`), paged and under
 2 KB by default.
 
 **Done when.** Each view has a reference image of the showcase scene; `observe_frame`
-numbers match a hand-counted scene; skills `marionette-find-slowdown` and
-`marionette-tune-render-cost` name them.
+numbers match a hand-counted scene; skills `sproutyard-find-slowdown` and
+`sproutyard-tune-render-cost` name them.
 
 ## FRM-8 Frame pacing and automatic resolution
 
@@ -199,7 +199,7 @@ numbers match a hand-counted scene; skills `marionette-find-slowdown` and
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: FRM-1, SHP-1.
 - Decisions: 0421.
-- Touches: the window loop, `crates/marionette-render/src/scale.rs`.
+- Touches: the window loop, `crates/engine-render/src/scale.rs`.
 
 **Build.** A frame-rate cap and a choice of sync modes as player settings; automatic
 `RenderScale` between two bounds to hold a target frame time, changing in small steps; a

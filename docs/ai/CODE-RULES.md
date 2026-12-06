@@ -7,7 +7,7 @@ STATE.md.
 ## Rules
 
 1. **No `unsafe` without the owner's review.** Only calls into C libraries or the OS may use
-   it, in the files listed in `UNSAFE_ALLOWED` in `crates/marionette-cli/tests/repo_hygiene.rs`,
+   it, in the files listed in `UNSAFE_ALLOWED` in `crates/engine-cli/tests/repo_hygiene.rs`,
    every block with a `// SAFETY:` comment. Every other crate denies `unsafe_code` through
    `[workspace.lints]` (`[lints] workspace = true` in its `Cargo.toml`). If a change seems to
    need `unsafe`, stop and bring the owner the exact code, why safe code cannot do it, the

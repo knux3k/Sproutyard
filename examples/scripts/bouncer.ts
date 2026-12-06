@@ -1,5 +1,5 @@
 // Bounces under gravity and sways toward the entity named "anchor".
-// Hooks and engine API: docs/ai/reference/marionette.d.ts.
+// Hooks and engine API: docs/ai/reference/sproutyard.d.ts.
 
 const GRAVITY = 9.8;
 const BOUNCE = 0.8;

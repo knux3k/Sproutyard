@@ -1,13 +1,13 @@
 # Project rules
 
-1. Marionette is designed for Claude and MUST work with any coding agent: everything is plain
+1. Sproutyard is designed for Claude and MUST work with any coding agent: everything is plain
    files, a CLI with JSON output, and MCP.
 2. The AI maintainer owns design and build decisions. Decide, record the decision in
    `docs/decisions/` (index in DECISIONS.md), and continue; do not ask the owner about design.
 3. Ask the owner first before anything irreversible or outside the codebase: pushing to main,
    publishing, spending money or API credits, deleting anything outside the repository, creating
    remotes, opening windows or playing sound on a user's screen or speakers.
-   Standing approval: threads commit, push their own `claude/` branches as Marionette
+   Standing approval: threads commit, push their own `claude/` branches as Sproutyard
    Contributors, open PRs and merge them when CI passes, without asking each time.
 4. Providers are cloud APIs with each user's own keys (environment variables only); local models
    are allowed; one command switches a provider.
@@ -18,7 +18,7 @@
 8. Permanent rule: no names, identifying details or machine details in the repository (decision
    0016). That includes commit messages. Use "the project owner", "the engine repository", "the
    assets repository", generic hardware classes, and repo-relative paths. The check is
-   `crates/marionette-cli/tests/repo_hygiene.rs` with `docs/ai/forbidden-patterns.txt`.
+   `crates/engine-cli/tests/repo_hygiene.rs` with `docs/ai/forbidden-patterns.txt`.
 9. Commits use the identity `Marionette Contributors` (repository-local git config). Small
    commits with clear messages. Credit AI authorship with a plain `Co-Authored-By: Claude`
    trailer: no email address, no session or chat links. CI checks both: messages

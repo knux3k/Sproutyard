@@ -47,7 +47,7 @@ Proof commands are in [PROOFS.md](PROOFS.md).
 
 | Feature | Level | Evidence | Next level needs |
 | --- | --- | --- | --- |
-| Physics (Rapier) | usable | Proof games; behaviour tests for gravity, bounce, friction, sensors (0273); joints, layers, forces, game bodies and queries (`crates/marionette-physics/tests/full_physics.rs`, 0310, 0311); characters placed by game code (`character_placed.rs`, 0312) | A game with joints, stacking or vehicles; a PC timing of many game bodies |
+| Physics (Rapier) | usable | Proof games; behaviour tests for gravity, bounce, friction, sensors (0273); joints, layers, forces, game bodies and queries (`crates/engine-physics/tests/full_physics.rs`, 0310, 0311); characters placed by game code (`character_placed.rs`, 0312) | A game with joints, stacking or vehicles; a PC timing of many game bodies |
 | Input, windowed play (0170 to 0173) | usable | Checked on a real screen | Gamepads on hardware, Linux and macOS screens |
 | Audio: files, 3D sound, music layers (0075) | slice | Numbers tested; never listened to | A person listening on speakers and a headset |
 | Synth and streamed audio (0220) | slice | Rendered to numbers; one device run | Listening; OGG |
@@ -72,7 +72,7 @@ Proof commands are in [PROOFS.md](PROOFS.md).
 | --- | --- | --- | --- |
 | Operations, CLI, MCP (0061, 0062, 0290) | usable | Every proof game was built through them | A session of a real MCP client recorded |
 | Skills and handoffs (0160, 0161) | usable | Installed into games, checked by tests | Several real agents on one game |
-| Realistic render benchmark with a Unity twin (0284) | usable | Ran beside Unity on an RTX 2080: Marionette 19.3 ms, Unity 11.1 ms per frame (proofs/performance.md) | Marionette as fast as Unity on it |
+| Realistic render benchmark with a Unity twin (0284) | usable | Ran beside Unity on an RTX 2080: Sproutyard 19.3 ms, Unity 11.1 ms per frame (proofs/performance.md) | Sproutyard as fast as Unity on it |
 | Stability and performance harness (0023, 0260) | proven | All fast modes within budget on a hardware GPU; runs in CI | The long soak on a hardware GPU |
 | Editor (0130) | slice | Offscreen view and edit tests | A person using the window on a real scene |
 | Studio (0131) | slice | Unit tests (diff, undo, agent output, chips); offscreen shots of each screen on lavapipe | A person using it with Claude Code on a real project; a real agent turn end to end |

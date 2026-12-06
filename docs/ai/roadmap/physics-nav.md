@@ -12,25 +12,25 @@ your package only. Decision numbers: PHY 0470 to 0484 (no spare); NAV 0485 to 04
 - Do not add a field to `CharacterController`, `Collider`, `RigidBody` or another existing
   component: it changes the pinned hash of every scene that uses the component. Add a new
   optional component whose absence means today's behaviour.
-- Physics code lives in `crates/marionette-physics/src/backend.rs` (the Rapier world),
-  `crates/marionette-physics/src/components.rs` (scene types) and
-  `crates/marionette-physics/src/game.rs` (bodies and queries for game code). The same source
-  builds 2D and 3D through `crates/marionette-physics/src/dims.rs`; test both.
+- Physics code lives in `crates/engine-physics/src/backend.rs` (the Rapier world),
+  `crates/engine-physics/src/components.rs` (scene types) and
+  `crates/engine-physics/src/game.rs` (bodies and queries for game code). The same source
+  builds 2D and 3D through `crates/engine-physics/src/dims.rs`; test both.
 - Results that scripts or operations see are ordered (by distance, then scene id).
 - The proof games' hashes are pinned: prove a feature on a variant scene.
-- Budgets: a new per-tick cost gets a line in `crates/marionette-cli/tests/engine_budgets.rs`
+- Budgets: a new per-tick cost gets a line in `crates/engine-cli/tests/engine_budgets.rs`
   and a stability mode.
 
 ## PHY-1 Characters: moving platforms, steps and slopes
 
 - Status (PHY-1): done 2026-12-02, PR 125, level usable
-- Proof (PHY-1): `cargo test -p marionette-physics --test moving_platforms` (lift, ferry, turntable, dead stop, 2D, round world: rider within 1 cm over 600 ticks; jump arc with and without kept velocity; 0.3 m step climbs 0.25, refuses 0.4); `--test moving_platforms` in marionette-cli runs `examples/moving-platforms.test.json` (script-moved platforms, no `slipped` event, hash pinned). Drift hash and proof games unchanged. Cloud Linux, 4 cores.
+- Proof (PHY-1): `cargo test -p engine-physics --test moving_platforms` (lift, ferry, turntable, dead stop, 2D, round world: rider within 1 cm over 600 ticks; jump arc with and without kept velocity; 0.3 m step climbs 0.25, refuses 0.4); `--test moving_platforms` in engine-cli runs `examples/moving-platforms.test.json` (script-moved platforms, no `slipped` event, hash pinned). Drift hash and proof games unchanged. Cloud Linux, 4 cores.
 - Unchecked (PHY-1): Windows hash of the new scene (CI); played by hand; dynamic ground turning a rider.
 - Tier: Opus. Size: M. Wave: 0.
 - Needs: none. Unlocks: AI-6 platformer templates, WLD-2 examples.
 - Decisions: 0470, 0471.
-- Touches: `crates/marionette-physics/src/backend.rs` (the character step),
-  `crates/marionette-physics/src/components.rs`.
+- Touches: `crates/engine-physics/src/backend.rs` (the character step),
+  `crates/engine-physics/src/components.rs`.
 
 **Why.** A character standing on a moving platform is not carried; the platform slides out
 from under it (gap G7), and one that is pushed sideways keeps a drift (gap G11). Lifts,
@@ -63,7 +63,7 @@ settings, no snap distance can be set from a scene.
   jump arc with and without kept velocity.
 - A stair scene: `step_height` 0.3 climbs 0.25 m steps and refuses 0.4 m ones.
 - Scenes without `CharacterOptions` keep their hashes (the proof games test passes).
-- Stability mode `moving-platforms`; reference docs regenerated; `marionette-build-scene`
+- Stability mode `moving-platforms`; reference docs regenerated; `sproutyard-build-scene`
   names the component.
 
 **Not in this package.** One-way platforms (PHY-2). Feel options such as late-jump grace
@@ -72,12 +72,12 @@ settings, no snap distance can be set from a scene.
 ## PHY-2 One-way platforms
 
 - Status (PHY-2): done 2026-12-02, PR 170, level usable
-- Proof (PHY-2): `cargo test -p marionette-physics --test one_way` (2D and 3D: jump up through, stand 120 ticks, drop to the floor; boxes thrown up rest on top; a one-way game body; 100 bodies and characters over 10,000 ticks: two runs and a half-way restore give one hash); `--test one_way_platforms` in marionette-cli runs `examples/one-way-platforms.test.json` (hash pinned); tilemap test `one_way_cells_are_passed_from_below_and_landed_on`. Drift hash and proof games unchanged. Cloud Linux, 4 cores.
+- Proof (PHY-2): `cargo test -p engine-physics --test one_way` (2D and 3D: jump up through, stand 120 ticks, drop to the floor; boxes thrown up rest on top; a one-way game body; 100 bodies and characters over 10,000 ticks: two runs and a half-way restore give one hash); `--test one_way_platforms` in engine-cli runs `examples/one-way-platforms.test.json` (hash pinned); tilemap test `one_way_cells_are_passed_from_below_and_landed_on`. Drift hash and proof games unchanged. Cloud Linux, 4 cores.
 - Unchecked (PHY-2): Windows hash of the new scene (CI); played by hand; tilted or moving one-way platforms.
 - Tier: Opus. Size: S. Wave: 1.
 - Needs: PHY-1 merged (same function).
 - Decisions: 0472.
-- Touches: `crates/marionette-physics/src/backend.rs`, `crates/marionette-physics/src/components.rs`.
+- Touches: `crates/engine-physics/src/backend.rs`, `crates/engine-physics/src/components.rs`.
 
 **Build.** New optional component `OneWay { direction }` beside a `Collider`: characters and
 dynamic bodies pass through from behind and land on it from the front; a character can drop
@@ -94,7 +94,7 @@ dynamic box that rests on top; deterministic over 10,000 ticks with 100 bodies.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: none.
 - Decisions: 0473, 0474.
-- Touches: `crates/marionette-physics/src/backend.rs`, new components file.
+- Touches: `crates/engine-physics/src/backend.rs`, new components file.
 
 **Why.** The racing proof game drives a character controller shaped like a car. Real wheels,
 suspension and grip need a vehicle model.
@@ -111,12 +111,12 @@ run is hash-stable across Windows and Linux in CI.
 ## PHY-4 More collider shapes
 
 - Status (PHY-4): done 2026-12-06, PR 231, level usable
-- Proof (PHY-4): `cargo test -p marionette-physics --test collider_shapes` (17: five-part table lands on its legs, weighs the sum, 2D, restore, run-time relinking; offset box 3D/2D, turned offset, offset character; height field axes, valley 3D/2D, game-mesh rebuild; U-shaped `ConvexParts` keeps its hollow, lands on a height field, pinned hash; queries take both shapes); `--test compound_shapes` in marionette-cli pins `examples/compound-shapes.test.json`. Drift hash and old scenes unchanged. Cloud Linux, 4 cores.
+- Proof (PHY-4): `cargo test -p engine-physics --test collider_shapes` (17: five-part table lands on its legs, weighs the sum, 2D, restore, run-time relinking; offset box 3D/2D, turned offset, offset character; height field axes, valley 3D/2D, game-mesh rebuild; U-shaped `ConvexParts` keeps its hollow, lands on a height field, pinned hash; queries take both shapes); `--test compound_shapes` in engine-cli pins `examples/compound-shapes.test.json`. Drift hash and old scenes unchanged. Cloud Linux, 4 cores.
 - Unchecked (PHY-4): the convex split's hash on Windows (full suite after merge; decision 0476 says what follows if it differs); AST-5 collider naming not built.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: none. Unlocks: WLD-3, AST-5 (collider naming on import).
 - Decisions: 0475, 0476.
-- Touches: `crates/marionette-physics/src/components.rs`, `crates/marionette-physics/src/backend.rs`.
+- Touches: `crates/engine-physics/src/components.rs`, `crates/engine-physics/src/backend.rs`.
 
 **Today.** `ColliderShape` has `Cuboid`, `RoundCuboid`, `Ball`, `Capsule`, `Cylinder`,
 `ConvexHull` and `TriMesh`. One collider per body, centred on the entity.
@@ -141,9 +141,9 @@ and `observe_shape_cast` inputs; old scenes keep their hashes.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: none. Unlocks: PHY-8, PHY-9, PHY-10, PHY-11, PHY-12, WLD-10.
 - Decisions: 0477.
-- Touches: a new crate `marionette-fluid`, the agent crate's new `fluid.rs`,
-  one feature line in `crates/marionette-agent/Cargo.toml` and one in `engine.rs`, a hook in
-  `crates/marionette-core/src/module.rs`, the script host (`engine.fluid` calls).
+- Touches: a new crate `sproutyard-fluid`, the agent crate's new `fluid.rs`,
+  one feature line in `crates/engine-agent/Cargo.toml` and one in `engine.rs`, a hook in
+  `crates/engine-core/src/module.rs`, the script host (`engine.fluid` calls).
 
 **Why.** A game wants water (and lava, oil) that flows over the world, fills holes and
 floods, conserved and deterministic, and other games want to pay nothing for it. The design
@@ -180,8 +180,8 @@ a build without the feature and scenes without a field keep every pinned hash.
 - Tier: Sonnet. Size: M. Wave: 2.
 - Needs: TLS-2 (debug draw) for the drawing part.
 - Decisions: 0478.
-- Touches: `crates/marionette-physics/src/components.rs` (a new optional resource),
-  `crates/marionette-agent/src/observe.rs`.
+- Touches: `crates/engine-physics/src/components.rs` (a new optional resource),
+  `crates/engine-agent/src/observe.rs`.
 
 **Build.** A new optional resource for solver iterations, substeps and sleep thresholds
 (not new fields on `PhysicsSettings`); `observe_physics` (bodies awake, islands, contacts,
@@ -189,7 +189,7 @@ joints, step time, the ten most expensive bodies); debug shapes for colliders, c
 joints through TLS-2; budget tests for 1,000 and 5,000 bodies with the numbers recorded.
 
 **Done when.** The operation's output stays under 2 KB by default; budgets are in
-`engine_budgets`; `marionette-find-slowdown` names the operation.
+`engine_budgets`; `sproutyard-find-slowdown` names the operation.
 
 **Later, not planned now.** Destruction, soft bodies and cloth.
 
@@ -199,7 +199,7 @@ joints through TLS-2; budget tests for 1,000 and 5,000 bodies with the numbers r
 - Tier: Sonnet. Size: M. Wave: 2. Escalate if a force must be applied inside the solver.
 - Needs: none. Unlocks: WLD-4 (its grass reads the same `Wind`), PHY-12.
 - Decisions: 0479.
-- Touches: `crates/marionette-physics/src/planet.rs` (pattern: `SphereFluid`), components,
+- Touches: `crates/engine-physics/src/planet.rs` (pattern: `SphereFluid`), components,
   a new file in core for `Wind`, script host.
 
 **Build.** Resource `Wind { direction, strength, gustiness }` in core, so physics, scatter,
@@ -218,7 +218,7 @@ and a stability mode.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: PHY-5.
 - Decisions: 0480.
-- Touches: the `marionette-fluid` crate (a new file), the agent crate's new `fluid.rs`.
+- Touches: the `sproutyard-fluid` crate (a new file), the agent crate's new `fluid.rs`.
 
 **Build.** Types file keys `dissolves_in` (a list of types) and `meet` (pairs of types and
 an event name). A dissolving type entering a layer of its carrier becomes a dissolved amount
@@ -237,7 +237,7 @@ the same in two runs; a variant scene and a stability mode.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: PHY-5.
 - Decisions: 0481.
-- Touches: the `marionette-fluid` crate (new files), the agent crate's new `fluid.rs`.
+- Touches: the `sproutyard-fluid` crate (new files), the agent crate's new `fluid.rs`.
 
 **Build.** Component `FluidFine { ratio, tile_cells, radius, keep_ticks, tiles }` on the
 field entity, and `FluidFocus { field, radius }` on any simulated entity (a player
@@ -258,8 +258,8 @@ the cloud machine (headset hardware unchecked until OWN-1).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: PHY-5; WLD-3 (the terrain ground seam); PHY-9 for the fine part.
 - Decisions: 0482.
-- Touches: the `marionette-fluid` crate (a new file), the core ground hook (added here if
-  terrain has not added it yet), `crates/marionette-physics` for the `FluidBlock` probe.
+- Touches: the `sproutyard-fluid` crate (a new file), the core ground hook (added here if
+  terrain has not added it yet), `crates/engine-physics` for the `FluidBlock` probe.
 
 **Build.** Read the ground through the terrain ground seam (integer millimetre heights over
 a rectangle at a chosen cell size, a version, this tick's changed rectangles, tile load and
@@ -278,7 +278,7 @@ cell holds its fine level within 2 cm; a stability mode that sculpts while water
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: PHY-5; PHY-9 for bodies in fine tiles.
 - Decisions: 0483.
-- Touches: the `marionette-fluid` crate (a new file), `crates/marionette-physics/src/game.rs` (a
+- Touches: the `sproutyard-fluid` crate (a new file), `crates/engine-physics/src/game.rs` (a
   per-step force accumulator), components, a core hook for body poses and shapes.
 
 **Build.** Buoyancy from the submerged part of a dynamic body's collider (up to eight sample
@@ -299,7 +299,7 @@ variant scene, a stability mode and a budget for 200 bodies.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: PHY-5, PHY-7 (`Wind` in core).
 - Decisions: 0484.
-- Touches: the `marionette-fluid` crate (a new file), the agent crate's new `fluid.rs`.
+- Touches: the `sproutyard-fluid` crate (a new file), the agent crate's new `fluid.rs`.
 
 **Build.** Types with `phase: "gas"` (keys `diffusion`, `settle`); component
 `FluidAir { gases, chunks }` on the field entity holding per cell the column total of up to
@@ -314,19 +314,19 @@ after save and load; a stability mode.
 ## NAV-1 Navigation on flat worlds and in 2D
 
 - Status (NAV-1): done 2026-12-02, PR 132, level usable, TWO-1 tiles pending
-- Proof (NAV-1): `cargo test -p marionette-nav --test flat` (3D room, 2D map: agents arrive round a wall, capped searches wait in id order, sealed room `Unreachable`, rebake after a wall moves changes only nearby tiles, same hash on 1 and 4 threads and after a snapshot); planet and planet-crowd hashes equal main's; `engine_budgets` `navigation_budgets`: 1,000 agents on 256 x 256 cells 1.0 ms a tick, bake 15 to 36 ms (4 cloud cores); modes nav-room, nav-topdown2d, nav-flat-crowd pass short and long.
+- Proof (NAV-1): `cargo test -p engine-nav --test flat` (3D room, 2D map: agents arrive round a wall, capped searches wait in id order, sealed room `Unreachable`, rebake after a wall moves changes only nearby tiles, same hash on 1 and 4 threads and after a snapshot); planet and planet-crowd hashes equal main's; `engine_budgets` `navigation_budgets`: 1,000 agents on 256 x 256 cells 1.0 ms a tick, bake 15 to 36 ms (4 cloud cores); modes nav-room, nav-topdown2d, nav-flat-crowd pass short and long.
 - Unchecked (NAV-1): desktop timing; in the 1,000-agent crossing 95% arrive in 200 s, the rest jam in counterflow round pillars (shared steering); a `NavSurface` load probe sees no colliders (decision 0486).
 - Tier: Opus. Size: M. Wave: 0.
 - Needs: none. Unlocks: AI-5 enemy kits, AI-6 templates, strategy and tower-defence games.
 - Decisions: 0485, 0486.
-- Touches: `crates/marionette-nav/src/grid.rs`, `crates/marionette-nav/src/lib.rs`,
-  `crates/marionette-agent/src/nav.rs`.
+- Touches: `crates/engine-nav/src/grid.rs`, `crates/engine-nav/src/lib.rs`,
+  `crates/engine-agent/src/nav.rs`.
 
 **Why.** Path finding exists only for round worlds. Most games are flat, and none of them
 can use it; the porting table lists `NavMeshAgent` as a gap.
 
 **Today.** `NavSurface` is "a walkable round world": a cube-sphere cell grid
-(`crates/marionette-nav/src/grid.rs`) with search (`astar`, `shared`, `smooth`) and steering
+(`crates/engine-nav/src/grid.rs`) with search (`astar`, `shared`, `smooth`) and steering
 written against `Grid`'s functions (`can_step`, `step_cost`, `estimate`, `line_open`,
 `cells_within`, `ground`).
 
@@ -348,7 +348,7 @@ written against `Grid`'s functions (`can_step`, `step_cost`, `estimate`, `line_o
   recorded.
 - Re-baking after an obstacle moves changes only the touched tiles; runs are hash-stable.
 - The round-world tests and hashes are unchanged.
-- A new skill for flat navigation (or `marionette-round-worlds` gains a section and a new
+- A new skill for flat navigation (or `sproutyard-round-worlds` gains a section and a new
   description within the size limits); stability mode.
 
 ## NAV-2 Links, costs, levels and script queries

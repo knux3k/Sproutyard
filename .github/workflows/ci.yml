@@ -27,11 +27,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       # Decision 0650: the commit message test needs origin/main and the branch's commits.
-      MARIONETTE_REQUIRE_COMMIT_HISTORY: "1"
+      SPROUTYARD_REQUIRE_COMMIT_HISTORY: "1"
       # Decision 0649: the one TypeScript version of the gate, a tool of the Linux job only
       # (nothing shipped depends on it). It turns the `tsc` tests from skipped to required.
       TYPESCRIPT_VERSION: "5.9.3"
-      MARIONETTE_REQUIRE_TSC: ${{ matrix.os == 'ubuntu-latest' && '1' || '' }}
+      SPROUTYARD_REQUIRE_TSC: ${{ matrix.os == 'ubuntu-latest' && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,7 +60,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo test --locked --no-fail-fast -- --test-threads=1
         env:
-          MARIONETTE_REQUIRE_GPU: "1"
+          SPROUTYARD_REQUIRE_GPU: "1"
           WGPU_BACKEND: ${{ runner.os == 'Windows' && 'dx12' || 'vulkan' }}
           WGPU_ADAPTER_NAME: ${{ runner.os == 'Windows' && 'basic render' || '' }}
       - if: ${{ !cancelled() }}
@@ -68,18 +68,18 @@ jobs:
       - name: Network transport (feature net; local server only, no outside calls)
         if: ${{ !cancelled() }}
         run: |
-          cargo clippy --locked -p marionette-providers -p marionette-cli --features marionette-providers/net,marionette-cli/net --all-targets -- -D warnings
-          cargo test --locked -p marionette-providers --features net --test network
+          cargo clippy --locked -p engine-providers -p engine-cli --features engine-providers/net,engine-cli/net --all-targets -- -D warnings
+          cargo test --locked -p engine-providers --features net --test network
       - name: Lean builds, a game with only the engine parts it uses (decision 0062)
         if: ${{ !cancelled() }}
         run: |
-          cargo clippy --locked -p marionette-agent -p marionette-cli --no-default-features --all-targets -- -D warnings
-          cargo clippy --locked -p marionette-agent -p marionette-cli --no-default-features --features marionette-cli/audio,marionette-cli/xr --all-targets -- -D warnings
-          cargo test --locked -p marionette-example-rust-module
-          cargo clippy --locked -p marionette-agent -p marionette-cli --no-default-features --features marionette-cli/ui3d --all-targets -- -D warnings
+          cargo clippy --locked -p engine-agent -p engine-cli --no-default-features --all-targets -- -D warnings
+          cargo clippy --locked -p engine-agent -p engine-cli --no-default-features --features engine-cli/audio,engine-cli/xr --all-targets -- -D warnings
+          cargo test --locked -p sproutyard-example-rust-module
+          cargo clippy --locked -p engine-agent -p engine-cli --no-default-features --features engine-cli/ui3d --all-targets -- -D warnings
       - name: State hash of the example scene
         if: ${{ !cancelled() }}
-        run: cargo run --locked -q -p marionette-cli -- run examples/drift.scene.json --headless --ticks 1000 --seed 1 --json
+        run: cargo run --locked -q -p engine-cli -- run examples/drift.scene.json --headless --ticks 1000 --seed 1 --json
 
   # Stability suite (decision 0031, docs/ai/STABILITY.md), fast length, release build so time
   # budgets are checked. The same suite also runs in debug inside `cargo test` (no timing).
@@ -102,10 +102,10 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev mesa-vulkan-drivers
       - name: Stability suite (fast)
-        run: cargo run --release --locked -q -p marionette-cli -- stability --out target/stability
+        run: cargo run --release --locked -q -p engine-cli -- stability --out target/stability
         env:
-          MARIONETTE_BUDGET_SCALE: "2"
-          MARIONETTE_REQUIRE_GPU: "1"
+          SPROUTYARD_BUDGET_SCALE: "2"
+          SPROUTYARD_REQUIRE_GPU: "1"
           WGPU_BACKEND: ${{ runner.os == 'Windows' && 'dx12' || 'vulkan' }}
           WGPU_ADAPTER_NAME: ${{ runner.os == 'Windows' && 'basic render' || '' }}
       - name: Keep the stability reports
@@ -128,16 +128,16 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libudev-dev
       - name: Timing budgets (decision 0021; docs/ai/PERFORMANCE.md)
         run: |
-          cargo test --release --locked -p marionette-cli --test engine_budgets -- --ignored --test-threads=1 --nocapture
-          cargo test --release --locked -p marionette-example-factory --test perf_budgets -- --ignored --test-threads=1 --nocapture
+          cargo test --release --locked -p engine-cli --test engine_budgets -- --ignored --test-threads=1 --nocapture
+          cargo test --release --locked -p sproutyard-example-factory --test perf_budgets -- --ignored --test-threads=1 --nocapture
         env:
-          MARIONETTE_REQUIRE_GPU: "1"
-          MARIONETTE_BUDGET_SCALE: "2"
+          SPROUTYARD_REQUIRE_GPU: "1"
+          SPROUTYARD_BUDGET_SCALE: "2"
           WGPU_BACKEND: vulkan
       - name: Factory benchmark numbers (for the log)
         run: |
-          cargo run --release --locked -q -p marionette-example-factory --bin factory-bench -- op perf_factory_scene '{"out":"target/factory4.scene.json","scale":4}'
-          cargo run --release --locked -q -p marionette-example-factory --bin factory-bench -- op perf_sim '{"scene":"target/factory4.scene.json","ticks":1200}'
+          cargo run --release --locked -q -p sproutyard-example-factory --bin factory-bench -- op perf_factory_scene '{"out":"target/factory4.scene.json","scale":4}'
+          cargo run --release --locked -q -p sproutyard-example-factory --bin factory-bench -- op perf_sim '{"scene":"target/factory4.scene.json","ticks":1200}'
 
   leaks:
     if: github.event_name != 'pull_request'
@@ -155,7 +155,7 @@ jobs:
       # run under valgrind; any definitely-lost block fails the job. The Rust heap, GPU
       # objects and kill tests run in the normal test job (counting allocator).
       - name: Tests under valgrind
-        run: cargo test --locked --no-fail-fast -p marionette-core -p marionette-host -p marionette-script -- --test-threads=1
+        run: cargo test --locked --no-fail-fast -p engine-core -p engine-host -p engine-script -- --test-threads=1
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: valgrind --leak-check=full --errors-for-leak-kinds=definite --show-leak-kinds=definite --error-exitcode=9 -q
 
@@ -175,7 +175,7 @@ jobs:
       - name: System libraries (ALSA, Vulkan, OpenXR loader, Monado, Xvfb)
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev mesa-vulkan-drivers libopenxr-loader1 monado-service xvfb
       - name: Build
-        run: cargo build --locked -p marionette-cli --tests
+        run: cargo build --locked -p engine-cli --tests
       - name: Start the simulated headset
         run: |
           Xvfb :99 -screen 0 1280x720x24 &
@@ -184,15 +184,15 @@ jobs:
           (sleep 3600 | DISPLAY=:99 XRT_COMPOSITOR_FORCE_XCB=1 SIMULATED_ENABLE=1 monado-service > monado.log 2>&1 &)
           # Ready when an OpenXR client can see the headset.
           for i in $(seq 1 90); do
-            ./target/debug/marionette xr --probe 2>/dev/null && exit 0
+            ./target/debug/sproutyard xr --probe 2>/dev/null && exit 0
             sleep 2
           done
           exit 1
       - name: XR tests on the runtime
-        run: cargo test --locked -p marionette-cli --test xr -- --test-threads=1 --nocapture
+        run: cargo test --locked -p engine-cli --test xr -- --test-threads=1 --nocapture
         env:
-          MARIONETTE_XR_RUNTIME: "1"
-          MARIONETTE_REQUIRE_GPU: "1"
+          SPROUTYARD_XR_RUNTIME: "1"
+          SPROUTYARD_REQUIRE_GPU: "1"
           WGPU_BACKEND: vulkan
       - name: Monado log
         if: always()

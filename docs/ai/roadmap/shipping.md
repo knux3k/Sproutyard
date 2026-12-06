@@ -5,8 +5,8 @@ your package only. Decision numbers for this area: 0610 to 0629 (spare: 0626 to 
 
 ## Area rules
 
-- A shipped game is the `marionette` game binary beside `game.package.json`
-  (`crates/marionette-cli/src/packaged.rs`, decision 0140). Keep that binary lean: what it
+- A shipped game is the `sproutyard` game binary beside `game.package.json`
+  (`crates/engine-cli/src/packaged.rs`, decision 0140). Keep that binary lean: what it
   needs at run time lives in the CLI or host crates, not in the packaging crate.
 - Player data (saves, settings, bindings, crash folders, caches) goes under the per-user
   folder the packaged game already uses for saves, each kind in its own bounded
@@ -26,14 +26,14 @@ your package only. Decision numbers for this area: 0610 to 0629 (spare: 0626 to 
 ## SHP-1 Player settings and quality presets
 
 - Status (SHP-1): done 2026-12-02, PR 161, level usable, OWN-4 pending
-- Proof (SHP-1): `cargo test -p marionette-cli --test settings` (5 pass, Linux, lavapipe): `examples/settings.scene.json`'s buttons set quality low and music 0.5, the file keeps both, a second process reads them; its recording replays to the same hash without a file; a bad value gives its default and one log line; low and high hash the same and match `settings-{low,high}.png` (0.47% of pixels differ); `volume.master` 0.5 halves the `audio_render` RMS; packaged smoke keeps settings. Decisions 0610, 0611.
+- Proof (SHP-1): `cargo test -p engine-cli --test settings` (5 pass, Linux, lavapipe): `examples/settings.scene.json`'s buttons set quality low and music 0.5, the file keeps both, a second process reads them; its recording replays to the same hash without a file; a bad value gives its default and one log line; low and high hash the same and match `settings-{low,high}.png` (0.47% of pixels differ); `volume.master` 0.5 halves the `audio_render` RMS; packaged smoke keeps settings. Decisions 0610, 0611.
 - Unchecked (SHP-1): a real window opening full screen or at the saved size; volumes heard on a device; window keys apply at the next start (live change waits for UI-6); brightness needs tone mapping until REN-5.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: AUD-2 (volume per bus). Unlocks: UI-6 (settings screens), FRM-8, L10N-1, A11Y-3,
   SHP-7, SHP-9. It waits for no menu or binding package: those use it later.
 - Decisions: 0610, 0611.
-- Touches: a new crate `marionette-settings`, the window and render set-up
-  (`crates/marionette-cli/src/render.rs`), extraction for quality overrides.
+- Touches: a new crate `engine-settings`, the window and render set-up
+  (`crates/engine-cli/src/render.rs`), extraction for quality overrides.
 
 **Why.** Every shipped game has an options screen: resolution, full screen, quality,
 volumes, controls, language. Today none of it exists, and a game cannot offer what stores
@@ -63,12 +63,12 @@ their hashes match.
 ## SHP-2 Crash reports that replay
 
 - Status (SHP-2): done 2026-12-02, PR 148, level usable, OWN-4 pending
-- Proof (SHP-2): `cargo test -p marionette-agent --test crash_replay` (4 pass, cloud Linux): a test game panicking on a chosen input leaves a folder that `crash_replay` brings back to the same panic at tick 237; a folder made on Linux (`tests/fixtures/crash-fuse/`) replays on each CI platform; no name or absolute path in a folder; 5 folders and a 2 MiB log after 1,000 runs. Host `report` tests; render `device_lost` test (lavapipe). Decisions 0612, 0613.
+- Proof (SHP-2): `cargo test -p engine-agent --test crash_replay` (4 pass, cloud Linux): a test game panicking on a chosen input leaves a folder that `crash_replay` brings back to the same panic at tick 237; a folder made on Linux (`tests/fixtures/crash-fuse/`) replays on each CI platform; no name or absolute path in a folder; 5 folders and a 2 MiB log after 1,000 runs. Host `report` tests; render `device_lost` test (lavapipe). Decisions 0612, 0613.
 - Unchecked (SHP-2): a panic in a real packaged window (error box text, folder on Windows); a real driver reset; VR play in a headset keeps no folder yet.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: NET-6, NET-8. `state_diff` (TLS-5) reads its folders.
 - Decisions: 0612, 0613.
-- Touches: `crates/marionette-cli/src/packaged.rs`, `crates/marionette-host/src/` (logs and
+- Touches: `crates/engine-cli/src/packaged.rs`, `crates/engine-host/src/` (logs and
   folders), a new CLI command and operation.
 
 **Why.** When a shipped game crashes, nothing is kept (the panic hook exists only in the
@@ -83,7 +83,7 @@ crashed for a player" into a test an agent can run.
    hash, platform and GPU names, the last log lines, the snapshot and the inputs; show the
    existing error box with the folder's location; keep only the newest few folders.
 3. A rolling log file with a size bound for every packaged run.
-4. `marionette replay <folder>` and the operation `crash_replay`: load the snapshot, feed
+4. `sproutyard replay <folder>` and the operation `crash_replay`: load the snapshot, feed
    the inputs headless, and return the tick, the error and the last events.
 5. A lost GPU device is not a crash: rebuild the device and continue, or exit with a clear
    message.
@@ -99,7 +99,7 @@ respect their bounds after 1,000 runs; no absolute path or user name appears in 
 - Tier: Sonnet. Size: M. Wave: 2. Escalate if embedding needs `unsafe` or a C tool.
 - Needs: none.
 - Decisions: 0614.
-- Touches: `crates/marionette-package/src/lib.rs`, the window set-up.
+- Touches: `crates/engine-package/src/lib.rs`, the window set-up.
 
 **Build.** From `marionette.json`: an icon for the executable, the window and the task bar;
 version and product name in the executable's properties on Windows; a desktop entry and
@@ -124,18 +124,18 @@ operation (`package_check`): controller support, text size on a handheld screen 
 `ui_layout`), save location, licence notices, crash folder, size.
 
 **Done when.** The files validate against the tools' documented formats in tests;
-`package_check` flags planted problems; the skill `marionette-package-game` lists the
+`package_check` flags planted problems; the skill `sproutyard-package-game` lists the
 person-only steps separately.
 
 ## SHP-5 CI for game repositories
 
 - Status (SHP-5): done 2026-12-06, PR 211, level slice
-- Proof (SHP-5): `crates/marionette-cli/tests/project_ci.rs` makes the maze and platformer starters, writes their checks with `project_ci` and runs the written `marionette-ci.sh` (validate, tests, fast stability) with the CLI under test; a broken test fails it (Linux cloud container, debug build). Own-binary pin from `Cargo.lock` and refusals tested.
+- Proof (SHP-5): `crates/engine-cli/tests/project_ci.rs` makes the maze and platformer starters, writes their checks with `project_ci` and runs the written `sproutyard-ci.sh` (validate, tests, fast stability) with the CLI under test; a broken test fails it (Linux cloud container, debug build). Own-binary pin from `Cargo.lock` and refusals tested.
 - Unchecked (SHP-5): the workflow on real GitHub runners in a game repository, the script under Windows Git bash, and the tag's package jobs.
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none.
 - Decisions: 0617.
-- Touches: `crates/marionette-agent/src/project.rs` or `handoff.rs` (templates), a template file.
+- Touches: `crates/engine-agent/src/project.rs` or `handoff.rs` (templates), a template file.
 
 **Why.** Games live in their own repositories. Each should check itself on every change
 without anyone writing a workflow by hand.
@@ -192,12 +192,12 @@ are refused.
 ## SHP-8 Credits and notices from the records
 
 - Status (SHP-8): done 2026-12-06, PR 218, level slice
-- Proof (SHP-8): `cargo test -p marionette-package` (Linux cloud container): all eight games in `games/` credit every asset from its provenance file and write `CREDITS.txt`; a planted `assets/rock.png` with no record makes `package` fail with `package.no_license_record` and its path before any build; unit test covers pool, generated, owned and declared records and a declaration that forbids other engines. `pool_e2e`, `prefab_e2e`: the records now travel with fetched and placed assets. Decision 0621.
+- Proof (SHP-8): `cargo test -p engine-package` (Linux cloud container): all eight games in `games/` credit every asset from its provenance file and write `CREDITS.txt`; a planted `assets/rock.png` with no record makes `package` fail with `package.no_license_record` and its path before any build; unit test covers pool, generated, owned and declared records and a declaration that forbids other engines. `pool_e2e`, `prefab_e2e`: the records now travel with fetched and placed assets. Decision 0621.
 - Unchecked (SHP-8): a full package build with `CREDITS.txt` inside (main's Package job builds cloudstep); a real pool library asset with author and page, and a real owned import, in a package.
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none. The credits screen itself is part of UI-6.
 - Decisions: 0621.
-- Touches: `crates/marionette-package/src/licenses.rs`, `src/credits.rs`; `pool_fetch` and
+- Touches: `crates/engine-package/src/licenses.rs`, `src/credits.rs`; `pool_fetch` and
   `prefab_instantiate` copy the asset's record.
 
 **Build.** `package_build` writes a credits file from what the project already records:
@@ -228,7 +228,7 @@ after the first run and in headless runs.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: none for the part store; WLD-11 for cell parts.
 - Decisions: 0623, 0624.
-- Touches: `crates/marionette-save/src/store.rs`, `crates/marionette-save/src/writer.rs`,
+- Touches: `crates/engine-save/src/store.rs`, `crates/engine-save/src/writer.rs`,
   the save module interface.
 
 **Today.** A save is one file with every module's bytes, replaced as a whole with a
@@ -257,7 +257,7 @@ budgets recorded.
 - Tier: Opus. Size: M. Wave: 3.
 - Needs: SHP-7 (layering and safety).
 - Decisions: 0625.
-- Touches: the mod loader of SHP-7, `crates/marionette-agent/src/project.rs` (validation),
+- Touches: the mod loader of SHP-7, `crates/engine-agent/src/project.rs` (validation),
   the menus kit's settings screen.
 
 **Build.**

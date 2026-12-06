@@ -1,4 +1,4 @@
-// Marionette job TypeScript prelude (decision 0030, docs/ai/JOBS-TS.md).
+// Sproutyard job TypeScript prelude (decision 0030, docs/ai/JOBS-TS.md).
 //
 // Job files are ordinary TypeScript that also compiles to WebAssembly. Add this file to your
 // editor or `tsc` inputs so the job-only names below type-check:

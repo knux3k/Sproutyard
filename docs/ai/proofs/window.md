@@ -1,15 +1,15 @@
 # Windowed play on a real screen (decisions 0170 to 0173)
 
 How to rerun: build release, then on Windows
-`powershell -ExecutionPolicy Bypass -File tools\window-check.ps1 -Exe target\release\marionette.exe -Out <dir>`
+`powershell -ExecutionPolicy Bypass -File tools\window-check.ps1 -Exe target\release\sproutyard.exe -Out <dir>`
 (opens six muted 10 s windows of `examples/playground3d.scene.json`; owner's OK needed on a
 user's machine). Each run writes `<name>.frames.json` (`FrameStats`), a replayable
 `<name>.inputs.json` and `summary.json`. On Linux, `xvfb-run` exercises the same code paths
 (software Vulkan; numbers meaningless).
 
-Unit tests: `crates/marionette-render/src/window.rs` (`present_modes_fall_back_in_order`,
-`frame_times_snap_to_the_refresh_only_when_close`), `crates/marionette-render/src/frame_stats.rs`,
-`crates/marionette-gamepad/src/lib.rs`.
+Unit tests: `crates/engine-render/src/window.rs` (`present_modes_fall_back_in_order`,
+`frame_times_snap_to_the_refresh_only_when_close`), `crates/engine-render/src/frame_stats.rs`,
+`crates/engine-gamepad/src/lib.rs`.
 
 ## First run: RTX 2080, Windows 10, one 1920x1080 60 Hz display, release
 

@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. Marionette is built mostly by AI agents with a person steering, and its
+Thanks for helping. Sproutyard is built mostly by AI agents with a person steering, and its
 rules are written so any contributor, human or AI, can follow them.
 
 ## Before you start
@@ -15,10 +15,10 @@ rules are written so any contributor, human or AI, can follow them.
 1. `cargo fmt --all -- --check`
 2. `cargo clippy --all-targets -- -D warnings`
 3. `cargo test`
-4. `cargo run -q -p marionette-cli -- run examples/drift.scene.json --headless --ticks 1000 --seed 1`
+4. `cargo run -q -p engine-cli -- run examples/drift.scene.json --headless --ticks 1000 --seed 1`
    must still print `7441258fdf64141911d44e0608c48498897564168684fdd86cd244e149926558`. A change
    that alters a state hash or a reference image on purpose says so and why.
-5. `cargo run -q -p marionette-cli -- docs` when operations, components or CLI flags change.
+5. `cargo run -q -p engine-cli -- docs` when operations, components or CLI flags change.
 6. A decision record in `docs/decisions/` for every choice between real alternatives.
 
 Rust code follows [docs/ai/CODE-RULES.md](docs/ai/CODE-RULES.md): no new `unsafe` outside the
@@ -27,7 +27,7 @@ listed C calls, no `unwrap` or `expect` outside tests, plain data first.
 ## Privacy and secrets
 
 - No personal names, machine details or private paths in files or commit messages
-  (`crates/marionette-cli/tests/repo_hygiene.rs` checks this).
+  (`crates/engine-cli/tests/repo_hygiene.rs` checks this).
 - Never commit API keys. Keys live outside the repository (see
   [docs/CONNECT-YOUR-AI.md](docs/CONNECT-YOUR-AI.md)); CI scans every commit with gitleaks and
   fails on a finding.

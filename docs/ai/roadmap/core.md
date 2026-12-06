@@ -10,25 +10,25 @@ your package only. Decision numbers for this area: 0340 to 0359 (spare: 0358, 03
 - New state that a tick reads is a registered component or resource, so it is saved, restored,
   hashed and sent to late joiners without extra code. Never keep tick state in a static or in
   a runner.
-- A change to `Sim` reaches every runner. Check each: `crates/marionette-cli/src/lib.rs`
-  (headless `run`), `crates/marionette-render/src/window.rs` (window loop),
-  `crates/marionette-cli/src/xr.rs`, `crates/marionette-agent/src/session.rs` (live sessions),
-  `crates/marionette-net/src/sim.rs` (lockstep) and `crates/marionette-agent/src/stability.rs`.
+- A change to `Sim` reaches every runner. Check each: `crates/engine-cli/src/lib.rs`
+  (headless `run`), `crates/engine-render/src/window.rs` (window loop),
+  `crates/engine-cli/src/xr.rs`, `crates/engine-agent/src/session.rs` (live sessions),
+  `crates/engine-net/src/sim.rs` (lockstep) and `crates/engine-agent/src/stability.rs`.
 - Math on the tick uses `+ - * /` and `libm` only (ARCHITECTURE.md, determinism).
-- Stage order is fixed in `crates/marionette-core/src/module.rs` (`Stage`): Input, Script,
+- Stage order is fixed in `crates/engine-core/src/module.rs` (`Stage`): Input, Script,
   Logic, Physics, Effects, End. Say which stage a new system runs in.
 
 ## CORE-1 Time control: pause, slow motion, fast forward
 
 - Status (CORE-1): done 2026-12-02, PR 156, level usable, OWN-4 pending
-- Proof (CORE-1): `cargo test -p marionette-cli --test time_control` (100 paused ticks, timers, equal to an unpaused run, save while paused, `net_simulate`); `time::tests` (scale 0.5 runs half the ticks); stability mode `time-control`; fmt, clippy, full `cargo test`, drift hash unchanged; Linux cloud container, no GPU.
+- Proof (CORE-1): `cargo test -p engine-cli --test time_control` (100 paused ticks, timers, equal to an unpaused run, save while paused, `net_simulate`); `time::tests` (scale 0.5 runs half the ticks); stability mode `time-control`; fmt, clippy, full `cargo test`, drift hash unchanged; Linux cloud container, no GPU.
 - Unchecked (CORE-1): scale in a real window and headset (OWN-4); animation and particles on `WhilePaused` entities, world UI panels and XR hand tracking stay frozen while paused (0340); sounds wait for AUD-2's pause part.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: nothing for the engine part; the script example needs SCR-1 (`engine.setResource`).
   Unlocks: UI-6, SHP-1, A11Y-3, TLS-6.
 - Decisions: 0340, 0341.
-- Touches: `crates/marionette-core/src/builtin.rs`, `crates/marionette-core/src/sim.rs`, the
-  script timers in `crates/marionette-script/src/lib.rs`, the runners named in the area rules.
+- Touches: `crates/engine-core/src/builtin.rs`, `crates/engine-core/src/sim.rs`, the
+  script timers in `crates/engine-script/src/lib.rs`, the runners named in the area rules.
   Collides with: FRM-1 (both edit `advance` in the window loop), SCR-1 and SCR-2 (script
   crate).
 
@@ -65,7 +65,7 @@ real time into ticks in `advance`. Nothing can stop the game while a menu stays 
   keeps all peers equal.
 - The window loop test: scale 0.5 over 2 s of supplied time runs half the ticks.
 - A stability mode `time-control`; drift hash unchanged; `TimeControl` and `WhilePaused` in
-  the reference docs; the skill `marionette-write-script` says how to pause.
+  the reference docs; the skill `sproutyard-write-script` says how to pause.
 
 **Not in this package.** Animation and particles on `WhilePaused` entities stay frozen (say
 so in your `Unchecked` line). Sound: AUD-2 has landed, and its `pause_with_game` buses wait
@@ -80,14 +80,14 @@ for `TimeControl.paused`. Joining the two is AUD-2's pending part, taken after t
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: UI-6, AI-5, CORE-4 (pooled spawns).
 - Decisions: 0342, 0343.
-- Touches: core (`crates/marionette-core/src/hierarchy.rs`, `crates/marionette-core/src/spatial.rs`),
+- Touches: core (`crates/engine-core/src/hierarchy.rs`, `crates/engine-core/src/spatial.rs`),
   one query filter in each module crate (physics, audio, script, anim, nav, ui3d, xr, render
   extract). Collides with: any package editing those crates' system queries; land it early.
 
 **Why.** Turning an object off without deleting it is how menus, pooled bullets, doors and
 optional level parts are built. The porting table lists `SetActive` and `OnDisable` as gaps.
 
-**Today.** `Hidden` (`crates/marionette-core/src/spatial.rs`, decision 0320) only stops drawing:
+**Today.** `Hidden` (`crates/engine-core/src/spatial.rs`, decision 0320) only stops drawing:
 the entity's script still runs, its collider still collides, its sound still plays.
 
 **Build.**
@@ -119,21 +119,21 @@ the entity's script still runs, its collider still collides, its sound still pla
 ## CORE-3 Tags, children and recursive delete
 
 - Status (CORE-3): done 2026-12-02, PR 147, level usable
-- Proof (CORE-3): `cargo test -p marionette-script --test tags` (tagged, hasTag, parent, children; destroyed parent's parts get `onDestroy` in id order the same tick; same hash twice); `cargo test -p marionette-agent --test hierarchy` (`entity_delete` with and without `keep_children`, file and session, `observe_query` `tag`, `observe_tree` `nest`, empty tag refused by `scene_validate`); full suite, drift hash unchanged; Linux cloud container.
+- Proof (CORE-3): `cargo test -p engine-script --test tags` (tagged, hasTag, parent, children; destroyed parent's parts get `onDestroy` in id order the same tick; same hash twice); `cargo test -p engine-agent --test hierarchy` (`entity_delete` with and without `keep_children`, file and session, `observe_query` `tag`, `observe_tree` `nest`, empty tag refused by `scene_validate`); full suite, drift hash unchanged; Linux cloud container.
 - Unchecked (CORE-3): Windows run (CI after merge); `tsc` check of the new typings.
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: SCR-1 merged (same script files). Unlocks: AI-5, AST-3.
 - Decisions: 0344.
-- Touches: core (new file for `Tags`), `crates/marionette-script/src/prelude.js`,
-  `crates/marionette-script/src/typings.rs`, `crates/marionette-agent/src/observe.rs`,
-  `crates/marionette-agent/src/edit.rs`.
+- Touches: core (new file for `Tags`), `crates/engine-script/src/prelude.js`,
+  `crates/engine-script/src/typings.rs`, `crates/engine-agent/src/observe.rs`,
+  `crates/engine-agent/src/edit.rs`.
 
 **Why.** "All enemies", "everything under this door" and "delete this with its parts" are
 asked in every game. The porting table lists tags, `GetChild` and `childCount` as gaps.
 
 **Today.** `engine.find(name)` returns one entity and `engine.query(component)` all with a
 component. Nothing lists children. When a parent is destroyed its children stay where they
-were (`Order::rebuild` in `crates/marionette-core/src/hierarchy.rs` leaves them out of placing).
+were (`Order::rebuild` in `crates/engine-core/src/hierarchy.rs` leaves them out of placing).
 
 **Build.**
 1. Component `Tags { tags: [String] }`, kept sorted and without repeats by validation.
@@ -150,13 +150,13 @@ names the new calls; `scene_validate` refuses a `Tags` list with an empty string
 ## CORE-4 Prefabs
 
 - Status (CORE-4): done 2026-12-02, PR 134, level usable
-- Proof (CORE-4): `cargo test -p marionette-agent --test prefabs` (100 copies synced, owned kept, apply, nesting, cycle, hash equal without markers); `script_e2e` prefab test (pinned hash twice); `save_ops` with `examples/prefab-spawner.scene.json`; stability `prefab-spawning` 216,000 ticks passed, heap +0.9 MiB once the event log reached its cap; full suite, drift hash unchanged; Linux cloud container.
+- Proof (CORE-4): `cargo test -p engine-agent --test prefabs` (100 copies synced, owned kept, apply, nesting, cycle, hash equal without markers); `script_e2e` prefab test (pinned hash twice); `save_ops` with `examples/prefab-spawner.scene.json`; stability `prefab-spawning` 216,000 ticks passed, heap +0.9 MiB once the event log reached its cap; full suite, drift hash unchanged; Linux cloud container.
 - Unchecked (CORE-4): Windows run (CI after merge); `tsc` check of `spawnPrefab` typing; long mode in release timing.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none (script call after SCR-1). Unlocks: CORE-5, AI-5, AI-6, AST-3, WLD-4.
 - Decisions: 0345, 0346, 0347.
-- Touches: `crates/marionette-agent/src/prefab.rs`, `crates/marionette-agent/src/edit.rs`, core
-  (new file), script host (`spawnPrefab`), `crates/marionette-package/src/files.rs`.
+- Touches: `crates/engine-agent/src/prefab.rs`, `crates/engine-agent/src/edit.rs`, core
+  (new file), script host (`spawnPrefab`), `crates/engine-package/src/files.rs`.
 
 **Why.** A game is built from repeated things: enemies, pickups, trees, UI rows. Without a
 shared template, changing one means editing every copy, and an agent pays tokens for each.
@@ -194,20 +194,20 @@ entities with no link back. Scripts have `engine.spawn(components)` and `engine.
 - Spawning by script is deterministic across two runs and survives save and load.
 - `project_validate` reports stale copies and missing files with codes; a stability mode
   spawns and destroys prefab copies for the long length.
-- A skill update (`marionette-build-scene`).
+- A skill update (`sproutyard-build-scene`).
 
 **Not in this package.** Converting imported Unity prefabs to this format (AST-3). Variants.
 
 ## CORE-5 Scene composition: carried state and added scenes
 
 - Status (CORE-5): done 2026-12-06, PR 234, level usable
-- Proof (CORE-5): core `tests/scene_change.rs`; `marionette-physics --test scene_add` (bodies at once, flat over 25 rounds); `marionette-render --test scene_add` (window pacer draws adds, drops removals); cli `scene_compose` (levels scenario twice, save mid level 2, script add and remove); stability `levels` and `scene-add-cycle` fast in release (memory +0.18 MiB); drift hash unchanged; Linux cloud container, no GPU.
+- Proof (CORE-5): core `tests/scene_change.rs`; `engine-physics --test scene_add` (bodies at once, flat over 25 rounds); `engine-render --test scene_add` (window pacer draws adds, drops removals); cli `scene_compose` (levels scenario twice, save mid level 2, script add and remove); stability `levels` and `scene-add-cycle` fast in release (memory +0.18 MiB); drift hash unchanged; Linux cloud container, no GPU.
 - Unchecked (CORE-5): a real window and GPU; Windows; long stability lengths; headset and lockstep runs (same `Sim::step`); `tsc` on the new typings.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-4 (id remap helper), SCR-1. Unlocks: AST-8, UI-6.
 - Decisions: 0348, 0349.
-- Touches: `crates/marionette-core/src/sim.rs`, `crates/marionette-core/src/module.rs`,
-  `crates/marionette-core/tests/scene_change.rs`, script host.
+- Touches: `crates/engine-core/src/sim.rs`, `crates/engine-core/src/module.rs`,
+  `crates/engine-core/tests/scene_change.rs`, script host.
 
 **Why.** A game is more than one scene: levels share a HUD, a score lives across levels, big
 worlds load in pieces. The porting table lists `DontDestroyOnLoad` as a gap.
@@ -241,15 +241,15 @@ as an open question first). Loading in the background (AST-8). Streaming by dist
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: the editor application's edit speed, TLS-6.
 - Decisions: 0350, 0351.
-- Touches: `crates/marionette-agent/src/edit.rs`, `crates/marionette-agent/src/session.rs`,
-  `crates/marionette-core/src/scene_index.rs`, `crates/marionette-core/src/sim.rs`.
+- Touches: `crates/engine-agent/src/edit.rs`, `crates/engine-agent/src/session.rs`,
+  `crates/engine-core/src/scene_index.rs`, `crates/engine-core/src/sim.rs`.
   Collides with: the editor workstream (decisions 0130 to 0139): tell it before starting.
 
 **Why.** An agent or a person tuning a running game edits one value at a time. FOCUSES.md
 lists this as an open performance gap.
 
 **Today.** Edits to scene files are indexed (decision 0270). An edit to a live session calls
-`reload_scene` with the whole edited scene (`crates/marionette-agent/src/edit.rs`), so every
+`reload_scene` with the whole edited scene (`crates/engine-agent/src/edit.rs`), so every
 edit costs the whole scene and rebuilds each module's runtime state.
 
 **Build.**
@@ -270,7 +270,7 @@ edit costs the whole scene and rebuilds each module's runtime state.
 ## CORE-7 Curves and tweens
 
 - Status (CORE-7): done 2026-12-06, PR 233, level usable
-- Proof (CORE-7): `cargo test -p marionette-core --lib tween` (16 easings pinned at 11 points, save and restore mid-way, pause); `-p marionette-script --test tween`; `tween_budgets` (10,000 tweens 1.6 ms, budget 4); stability mode `tweens`; drift hash unchanged; Linux cloud, no GPU.
+- Proof (CORE-7): `cargo test -p engine-core --lib tween` (16 easings pinned at 11 points, save and restore mid-way, pause); `-p engine-script --test tween`; `tween_budgets` (10,000 tweens 1.6 ms, budget 4); stability mode `tweens`; drift hash unchanged; Linux cloud, no GPU.
 - Unchecked (CORE-7): `tween_budgets` runs in CI's perf job after the merge; only `f32` fields can be eased (0352).
 - Tier: Sonnet. Size: M. Wave: 2. Escalate if a field path cannot be written through
   reflection without `unsafe` or a new dependency.
@@ -300,7 +300,7 @@ and restore mid-way; 10,000 tweens meet a budget test; typings regenerated; skil
 - Tier: Sonnet. Size: S. Wave: 2.
 - Needs: none. Unlocks: WLD-3, WLD-4.
 - Decisions: 0353.
-- Touches: core (new file), script host, `crates/marionette-jobs-ts/src/compile.rs` (built-in
+- Touches: core (new file), script host, `crates/engine-jobs-ts/src/compile.rs` (built-in
   functions), their typings.
 
 **Why.** Terrain, clouds, shake and variation all start from noise. The porting table lists
@@ -308,7 +308,7 @@ and restore mid-way; 10,000 tweens meet a budget test; typings regenerated; skil
 
 **Build.** Value, gradient and simplex noise in 2D and 3D plus layered noise (octaves,
 lacunarity, gain), seeded, from integer hashing and `libm` only. The same function in Rust
-(`marionette_core`), scripts (`engine.noise2`, `engine.noise3`, `engine.fbm2`) and job
+(`engine_core`), scripts (`engine.noise2`, `engine.noise3`, `engine.fbm2`) and job
 TypeScript.
 
 **Done when.** One table of 64 inputs gives bit-equal results in Rust, a script and a job
@@ -322,12 +322,12 @@ TypeScript.
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none.
 - Decisions: 0354.
-- Touches: `crates/marionette-script/src/lib.rs` (`SpawnIds`), core, `crates/marionette-agent/src/session.rs`.
+- Touches: `crates/engine-script/src/lib.rs` (`SpawnIds`), core, `crates/engine-agent/src/session.rs`.
 
 **Why.** Rust game modules (decision 0062) hit two small walls that scripts do not.
 
 **Build.**
-1. `SpawnIds` is in core already (`marionette_core::copy`, decision 0345; the script crate
+1. `SpawnIds` is in core already (`engine_core::copy`, decision 0345; the script crate
    re-exports it). Add `spawn_scene_entity(world, name) -> (Entity, SceneId)`, so Rust code
    and scripts share one id counter even in a build without the script feature. Scene files
    keep loading unchanged.
@@ -345,8 +345,8 @@ regenerated.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-1. Unlocks: WLD-14, NAV-5's far bands, any game's growth or economy step.
 - Decisions: 0355, 0356.
-- Touches: `crates/marionette-core/src/module.rs` (a new file beside it), script host,
-  `crates/marionette-agent/src/observe.rs`.
+- Touches: `crates/engine-core/src/module.rs` (a new file beside it), script host,
+  `crates/engine-agent/src/observe.rs`.
 
 **Why.** Weather, growth, an economy or a far crowd need not run every tick, and run all
 at once they stall the frame that gets them. Each module would otherwise write its own
@@ -378,7 +378,7 @@ unchanged; stability mode.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-1.
 - Decisions: 0357.
-- Touches: `crates/marionette-core/src/time.rs`, `crates/marionette-core/src/sim.rs`, the
+- Touches: `crates/engine-core/src/time.rs`, `crates/engine-core/src/sim.rs`, the
   runners named in the area rules.
 
 **Today.** While `TimeControl.paused` is set only `WhilePaused` scripts run: animation,
