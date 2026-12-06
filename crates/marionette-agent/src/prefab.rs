@@ -46,7 +46,8 @@ pub(crate) fn ops() -> Vec<Op> {
             "Places a prefab into a scene file. `file`: a project prefab (`*.prefab.json`, relative \
              to the scene's folder): linked copies with fresh ids, root at `at`. `prefab`: an \
              imported owned-library prefab (from a Unity .prefab), placed as plain entities; its \
-             library files are copied beside the scene (default folder `library/`) and inactive \
+             library files and their license records (record.json) are copied beside the scene \
+             (default folder `library/`) and inactive \
              objects are left out unless `include_inactive` is set.",
             true,
             instantiate,
@@ -274,16 +275,19 @@ fn instantiate_library(
     let mut copied = Vec::new();
     for id in &ids {
         let r = lib.get(id)?;
-        for f in &r.files {
-            if f.path.starts_with("source.") || !safe_dir(&f.path) {
+        // `record.json` goes too: a package credits the asset from its license record and
+        // refuses an asset without one (decision 0621).
+        let record = "record.json";
+        for path in r.files.iter().map(|f| f.path.as_str()).chain([record]) {
+            if path.starts_with("source.") || !safe_dir(path) {
                 continue;
             }
-            let rel = format!("{dir}/{id}/{}", f.path);
+            let rel = format!("{dir}/{id}/{path}");
             let dest = scene_dir.join(&rel);
-            let bytes = std::fs::read(lib.asset_dir(id).join(&f.path)).map_err(|e| {
+            let bytes = std::fs::read(lib.asset_dir(id).join(path)).map_err(|e| {
                 Errors::from(Diagnostic::error(
                     marionette_core::error::codes::IO_READ,
-                    format!("cannot read library file {id}/{}: {e}", f.path),
+                    format!("cannot read library file {id}/{path}: {e}"),
                 ))
             })?;
             if std::fs::read(&dest).is_ok_and(|b| b == bytes) {

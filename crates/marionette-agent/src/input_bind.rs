@@ -287,9 +287,9 @@ fn reset(agent: &mut Agent, input: ResetInput) -> Result<RebindOutput, Errors> {
     checked(host.last.as_ref(), "", &input.bindings)
 }
 
-/// `scene_run` with a bindings file or a settings file: each tick the hosts look at the game's
+/// `scene_run` with a bindings file, a settings file or a save folder: each tick the hosts look at the game's
 /// rebind and settings requests, then the tick's device events pass through the rebind
-/// capture, then the tick runs. Action events are queued at once, as without hosts. Without a
+/// capture, then the tick runs, then the save host acts (decision 0370). Action events are queued at once, as without hosts. Without a
 /// bindings file rebinds last for this run only. Returns the bindings host for its report.
 pub(crate) fn run_with_bindings(
     agent: &Agent,
@@ -297,6 +297,7 @@ pub(crate) fn run_with_bindings(
     input: &crate::project::RunInput,
     file: Option<&Path>,
     mut settings: Option<&mut marionette_settings::HostSettings>,
+    mut saves: Option<&mut crate::save_host::Saves>,
 ) -> Result<HostBindings, Errors> {
     let mut all = Vec::new();
     if let Some(f) = &input.input {
@@ -332,6 +333,9 @@ pub(crate) fn run_with_bindings(
             marionette_input::feed(&mut sim.world, &queued)?;
         }
         sim.step();
+        if let Some(s) = saves.as_deref_mut() {
+            s.after_step(sim)?;
+        }
     }
     Ok(host)
 }

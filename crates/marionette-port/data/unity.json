@@ -243,9 +243,9 @@
     },
     {
       "name": "OnMouseDown",
-      "marionette": "UiButton (screen UI) or engine.justPressed + observe raycast",
+      "marionette": "engine.justPressed + engine.screenRay + engine.raycast",
       "status": "rewrite",
-      "note": "Pointer position in the world: INP-2. Until then a screen `UiButton` takes clicks."
+      "note": "On the press of a click action, cast `engine.screenRay(engine.pointer.x, engine.pointer.y)` and compare the hit entity with `self`. Screen UI: `UiButton`."
     },
     {
       "name": "OnBecameVisible",
@@ -762,9 +762,21 @@
     },
     {
       "pattern": "Input.mousePosition",
-      "marionette": "",
-      "status": "gap",
-      "note": "Pointer position is not exposed to scripts yet: INP-2."
+      "marionette": "engine.pointer",
+      "status": "rewrite",
+      "note": "`x` and `y` are 0 to 1 across the game view from the top-left corner (Unity counts pixels from the bottom-left): x = pos.x / Screen.width, y = 1 - pos.y / Screen.height."
+    },
+    {
+      "pattern": "ScreenPointToRay",
+      "marionette": "engine.screenRay(engine.pointer.x, engine.pointer.y, camera)",
+      "status": "rewrite",
+      "note": "Takes the pointer's 0 to 1 units, not pixels; returns { origin, direction } for `engine.raycast`."
+    },
+    {
+      "pattern": "WorldToScreenPoint",
+      "marionette": "engine.worldToScreen(position, camera)",
+      "status": "rewrite",
+      "note": "Returns x and y in the pointer's 0 to 1 units (y down), depth and inFront."
     },
     {
       "pattern": "InputAction.ReadValue",
@@ -1393,9 +1405,9 @@
     },
     {
       "pattern": "PlayerPrefs",
-      "marionette": "SaveFormat resource, save_write, save_load, ScriptState",
-      "status": "rewrite",
-      "note": "Game values kept in `self.state` are saved and loaded with the world by the save operations (slots, autosave, migrations). A script asks for a save with `engine.emit(\"save_request\")`; it cannot ask for a load."
+      "marionette": "SaveFormat resource, engine.save, engine.load, ScriptState",
+      "status": "script",
+      "note": "Game values kept in `self.state` are saved and loaded with the whole world: `engine.save(slot)`, `engine.load(slot)`, `engine.saveSlot(slot)` (slots, autosave, migrations). Player options belong in settings (`SettingsRequest`), not in saves."
     },
     {
       "pattern": "Resources.Load",
@@ -1603,15 +1615,15 @@
     },
     {
       "pattern": "Screen.width",
-      "marionette": "",
-      "status": "gap",
-      "note": "Screen size is not exposed to scripts yet: INP-2. `UiNode` anchors place UI without it."
+      "marionette": "engine.screen.aspect",
+      "status": "rewrite",
+      "note": "Pixel sizes differ per machine and stay out of the simulation: use the aspect (width over height) and the pointer's 0 to 1 units; `UiNode` anchors place UI."
     },
     {
       "pattern": "Screen.height",
-      "marionette": "",
-      "status": "gap",
-      "note": "Screen size is not exposed to scripts yet: INP-2. `UiNode` anchors place UI without it."
+      "marionette": "engine.screen.aspect",
+      "status": "rewrite",
+      "note": "Pixel sizes differ per machine and stay out of the simulation: use the aspect (width over height) and the pointer's 0 to 1 units; `UiNode` anchors place UI."
     },
     {
       "pattern": "Cursor.lockState",

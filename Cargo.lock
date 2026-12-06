@@ -2656,6 +2656,7 @@ dependencies = [
 name = "marionette-cli"
 version = "0.1.0"
 dependencies = [
+ "bevy_ecs",
  "clap",
  "glam 0.34.3",
  "marionette-agent",
@@ -2686,6 +2687,7 @@ version = "0.1.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
+ "libm",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -2977,6 +2979,7 @@ dependencies = [
  "bevy_reflect",
  "marionette-core",
  "marionette-host",
+ "marionette-input",
  "serde",
  "serde_json",
  "sha2 0.11.1",

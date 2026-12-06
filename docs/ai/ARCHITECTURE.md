@@ -4,7 +4,7 @@
 
 | Crate | Responsibility | Depends on | Must NOT depend on |
 | --- | --- | --- | --- |
-| `crates/marionette-core` | ECS world (`bevy_ecs`), type registry, JSON Schema, scene format and validator, fixed-step `Sim`, seeded RNG, errors as data, module trait and stages, data components (spatial, UI, actions, job arrays and `JobRunner`, decision 0070) | bevy_ecs, bevy_reflect, serde, serde_json, sha2 | any other marionette crate, wgpu, winit, rapier, kira, network |
+| `crates/marionette-core` | ECS world (`bevy_ecs`), type registry, JSON Schema, scene format and validator, fixed-step `Sim`, seeded RNG, errors as data, module trait and stages, data components (spatial, UI, actions, job arrays and `JobRunner`, decision 0070) | bevy_ecs, bevy_reflect, serde, serde_json, sha2, libm | any other marionette crate, wgpu, winit, rapier, kira, network |
 | `crates/marionette-host` | What the engine holds from the OS: `spawn` (children die with the engine), per-process run folder and stale sweep, `init`/`shutdown`, counting allocator (decision 0032) | libc (Unix), windows-sys (Windows) | any other crate |
 | `crates/marionette-assets` | CPU assets: glTF/GLB models, PNG, primitive shapes, built-in images and font | glam, gltf, png | wgpu, winit, any marionette crate |
 | `crates/marionette-render` | wgpu renderer (PBR, sprites, UI), offscreen capture, image diff, the window | core, assets, wgpu, winit, glam, bytemuck, pollster | physics, input, audio, agent |
@@ -49,6 +49,8 @@ Planned crates (not created yet): marionette-ai-runtime (line 10).
 
 1. `Stage::Input`: `apply_input` (`crates/marionette-input/src/lib.rs`) takes this tick's queued
    events, updates `DeviceState`, recomputes `ActionState` from the action map, records changes.
+   Then the widget module's `ui_step` (`crates/marionette-ui3d/src/module.rs`): pointers,
+   clicks and focus, so a button's action is pressed before scripts run (decision 0535).
 2. `Stage::Script`: `run_scripts` (`crates/marionette-script/src/lib.rs`): for each entity
    with a `Script`, in id order, the module's hooks (`start` once, contact hooks for last
    tick's collisions, due timers, `update`). Decision 0022. Then entities whose `DestroyAt`

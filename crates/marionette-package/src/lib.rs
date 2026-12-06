@@ -10,7 +10,9 @@
 //!
 //! A package holds the game binary (named after the game), the game's runtime files (scenes,
 //! scripts, assets), `game.package.json` (entry scene, window, per-file SHA-256), the engine
-//! licenses and the licenses of every Rust crate linked in. Started with no arguments, the
+//! licenses and the licenses of every Rust crate linked in, and `CREDITS.txt` with
+//! `credits.json` naming every asset by its license record ([`credits`]; a package with an
+//! asset that has none is refused). Started with no arguments, the
 //! binary finds `game.package.json` beside itself and plays the entry scene
 //! (`marionette_cli::main_with`, which reads the manifest without this crate).
 //!
@@ -30,6 +32,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+pub mod credits;
 mod files;
 pub mod licenses;
 pub mod zip;
@@ -45,6 +48,8 @@ pub mod codes {
     pub const GLIBC: &str = "package.glibc";
     pub const SMOKE: &str = "package.smoke";
     pub const IO: &str = "package.io";
+    /// An asset in the package has no license record (decision 0621).
+    pub const NO_LICENSE_RECORD: &str = "package.no_license_record";
 }
 
 /// The file beside a packaged binary that says what to play.
@@ -499,6 +504,8 @@ pub struct Built {
     pub smoke: String,
     /// Third-party crates whose licenses were bundled.
     pub crates: usize,
+    /// Assets named in `CREDITS.txt`, each with its license record (decision 0621).
+    pub credited: usize,
     /// Things the package may miss (for example the OpenXR loader on Windows).
     pub warnings: Vec<String>,
 }
@@ -513,6 +520,9 @@ struct Binary {
 /// Builds every requested target.
 pub fn package(opts: &Options) -> Result<Vec<Built>, Errors> {
     let game = read_game(&opts.game)?;
+    // Before any build: an asset without a license record refuses the package (decision 0621).
+    let credits = credits::collect(&opts.game, &game.files);
+    credits.check()?;
     let mut binaries: BTreeMap<&'static str, Binary> = BTreeMap::new();
     let mut out = Vec::new();
     for target in &opts.targets {
@@ -528,7 +538,7 @@ pub fn package(opts: &Options) -> Result<Vec<Built>, Errors> {
                 b
             }
         };
-        out.push(assemble(opts, &game, target, &binary)?);
+        out.push(assemble(opts, &game, &credits, target, &binary)?);
     }
     Ok(out)
 }
@@ -682,7 +692,13 @@ fn io(path: &Path, e: std::io::Error) -> Errors {
     Diagnostic::error(codes::IO, format!("{}: {e}", path.display())).into()
 }
 
-fn assemble(opts: &Options, game: &Game, target: &Target, binary: &Binary) -> Result<Built, Errors> {
+fn assemble(
+    opts: &Options,
+    game: &Game,
+    credits: &credits::Credits,
+    target: &Target,
+    binary: &Binary,
+) -> Result<Built, Errors> {
     let name = format!("{}-{}", game.name, target.name);
     std::fs::create_dir_all(&opts.out).map_err(|e| io(&opts.out, e))?;
     files::sweep_partials(&opts.out);
@@ -691,7 +707,7 @@ fn assemble(opts: &Options, game: &Game, target: &Target, binary: &Binary) -> Re
     let staging = opts.out.join(format!(".{name}.partial-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging).map_err(|e| io(&staging, e))?;
-    let result = fill(opts, game, target, binary, &staging);
+    let result = fill(opts, game, credits, target, binary, &staging);
     let (manifest, crates) = match result {
         Ok(v) => v,
         Err(e) => {
@@ -733,6 +749,7 @@ fn assemble(opts: &Options, game: &Game, target: &Target, binary: &Binary) -> Re
         glibc_required: manifest["glibc_required"].as_str().map(str::to_string),
         smoke,
         crates,
+        credited: credits.assets.len(),
         warnings: warnings(game, target),
     })
 }
@@ -761,6 +778,7 @@ fn warnings(game: &Game, target: &Target) -> Vec<String> {
 fn fill(
     opts: &Options,
     game: &Game,
+    credits: &credits::Credits,
     target: &Target,
     binary: &Binary,
     dir: &Path,
@@ -797,6 +815,8 @@ fn fill(
         std::fs::copy(opts.game.join(f), &to).map_err(|e| io(&to, e))?;
     }
     let crates = licenses::write(opts, game, target, &dir.join("licenses"))?;
+    let title = game.settings.title.as_deref().unwrap_or(&game.name);
+    credits::write(credits, title, crates, dir)?;
     let readme = files::readme(game, target, &bin_name);
     std::fs::write(dir.join("README.txt"), readme).map_err(|e| io(&dir.join("README.txt"), e))?;
     let listed = files::list(dir)?;

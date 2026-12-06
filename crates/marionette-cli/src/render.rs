@@ -226,13 +226,11 @@ struct Live {
     crash: Option<crate::packaged::Crash>,
 }
 
-/// Saving in the window (decision 0076): autosave, `save_request` events, F5 and F9.
+/// Saving in the window (decisions 0076 and 0370): autosave, `save_request` and
+/// `load_request` events, the slot list, F5 and F9.
 #[cfg(feature = "save")]
 struct Saves {
-    writer: marionette_save::SaveWriter,
-    auto: marionette_save::Autosaver,
-    written: u64,
-    last: Option<marionette_save::WriteResult>,
+    host: marionette_save::SaveHost,
 }
 
 #[cfg(feature = "save")]
@@ -240,54 +238,39 @@ impl Saves {
     const QUICK: &str = "quick";
 
     fn new(engine: &Engine, sim: &Sim, dir: &str) -> Result<Self, Errors> {
-        let store = marionette_save::SaveStore::open(dir)?;
         let registry = std::sync::Arc::new(marionette_core::module::registry_with(&engine.modules()));
+        // Writes stay on the writer thread: the slot actions arrive when a write finishes,
+        // and the recording keeps the tick they arrived at.
         Ok(Self {
-            auto: marionette_save::Autosaver::new(sim, &store),
-            writer: marionette_save::SaveWriter::new(store, registry)?,
-            written: 0,
-            last: None,
+            host: marionette_save::SaveHost::open(dir, sim, registry, false)?,
         })
     }
 
-    fn quick_save(&self, sim: &mut Sim) -> Result<(), Errors> {
-        let info = marionette_save::SaveInfo {
-            label: "Quick save".into(),
-            meta: Value::Null,
-        };
-        self.writer
-            .submit(Self::QUICK, marionette_save::Pending::capture(sim, info))
+    fn quick_save(&mut self, sim: &mut Sim) -> Result<(), Errors> {
+        self.host.save(sim, Self::QUICK, "Quick save")
     }
 
     fn quick_load(&mut self, sim: &mut Sim) -> Result<(), Errors> {
-        self.writer.flush();
-        marionette_save::load(sim, self.writer.store(), Self::QUICK)?;
-        self.auto = marionette_save::Autosaver::new(sim, self.writer.store());
-        Ok(())
+        let events = self.host.load(sim, Some(Self::QUICK));
+        marionette_input::feed(&mut sim.world, &events)?;
+        match self.host.last_load.as_ref().and_then(|l| l.error.as_deref()) {
+            Some(e) => Err(Diagnostic::error("cli.quick_load", format!("F9: {e}")).into()),
+            None => Ok(()),
+        }
     }
 
-    /// Queues due autosaves and collects finished writes; returns write errors.
-    fn after_ticks(&mut self, sim: &mut Sim) -> Vec<String> {
-        let mut problems = Vec::new();
-        if let Err(e) = self.auto.after_step(sim, &self.writer) {
-            problems.push(e.to_string());
-        }
-        for r in self.writer.take_results() {
-            match &r.error {
-                Some(e) => problems.push(format!("save {}: {e}", r.slot)),
-                None => self.written += 1,
-            }
-            self.last = Some(r);
-        }
-        problems
+    /// Queues requested and due saves, honours a load request and refreshes the slot list;
+    /// returns the input events to queue.
+    fn after_ticks(&mut self, sim: &mut Sim) -> Vec<marionette_input::InputEvent> {
+        self.host.after_step(sim)
     }
 
-    fn finish(mut self) -> Value {
-        self.writer.flush();
-        let rest = self.writer.take_results();
-        self.written += rest.iter().filter(|r| r.error.is_none()).count() as u64;
-        let last = rest.into_iter().last().or(self.last.take());
-        json!({ "written": self.written, "last": last })
+    fn take_problems(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.host.problems)
+    }
+
+    fn finish(self) -> Value {
+        self.host.finish()
     }
 }
 
@@ -375,17 +358,18 @@ impl WindowHooks for Live {
         let tick = sim.tick();
         let mut answers = self.bindings.poll(&mut sim.world, tick);
         answers.extend(self.settings.poll(&mut sim.world, tick));
-        if !answers.is_empty() {
-            let r = marionette_input::feed(&mut sim.world, &answers);
-            self.note(r);
-        }
         #[cfg(feature = "save")]
         if let Some(saves) = self.saves.as_mut() {
-            for m in saves.after_ticks(sim) {
+            answers.extend(saves.after_ticks(sim));
+            for m in saves.take_problems() {
                 if self.problems.len() < 20 {
                     self.problems.push(m);
                 }
             }
+        }
+        if !answers.is_empty() {
+            let r = marionette_input::feed(&mut sim.world, &answers);
+            self.note(r);
         }
         if let Some(p) = self.player.as_mut() {
             if self.volumes_at != Some(self.settings.generation) {

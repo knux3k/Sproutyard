@@ -14,6 +14,7 @@ with no arguments.
 1. See what this machine can build and what the package will hold:
    `marionette package --list <game-folder> --json` (operation `package_targets`).
    Check `game.entry`, `game.features` and `game.left_out` (assets no scene or script names).
+   `unlicensed` must be empty: each image, model, sound or font needs a license record.
 2. Build: `marionette package <game-folder> --target <t> --json` (operation `package_build`),
    `--target` repeatable, or `all`. Targets: `windows-x64`, `linux-x64`, `steamdeck`,
    `steam-frame`. Output: `dist/<game>-<target>/` and `dist/<game>-<target>.zip`.
@@ -42,4 +43,9 @@ seen by the reference check: list it in a scene or set `keep_unreferenced`.
   log in `logs/marionette.log`, 2 MiB at most). Replay it from the game folder:
   `marionette replay <folder> --json` (operation `crash_replay`): `reproduced`, `tick`, `error`.
   `state_diff` reads its `snapshot` slot with `dir` set to the folder.
+- `package.no_license_record`: the asset (its path is in `file`) has no record. Fix: fetch it
+  again with `pool_fetch` (brings `asset.json`), keep its `<stem>.provenance.json` from
+  generation, place owned assets with `prefab_instantiate` (brings `record.json`), or ask a
+  person for a `*.license.json` declaration covering it (agents must not write one). The
+  package's `CREDITS.txt` and `credits.json` list every asset from these records.
 - Uploading to Steam, signing, or sending a package to anyone is the owner's call: ask first.

@@ -93,6 +93,7 @@ serde_json.workspace = true
 windows-sys = { version = "0.61", features = ["Win32_System_Console", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
+bevy_ecs.workspace = true
 marionette-xr = { path = "../marionette-xr" }
 marionette-net = { path = "../marionette-net" }
 marionette-providers = { path = "../marionette-providers" }

@@ -26,6 +26,7 @@ pub(crate) mod game_shader;
 pub(crate) mod multiview;
 pub(crate) mod variants;
 // Caches and what every pass shares.
+mod debug_pass;
 mod game_image;
 mod game_mesh;
 mod images;
@@ -93,6 +94,8 @@ pub mod codes {
     pub const SURFACE: &str = "render.surface";
     /// A game shader failed to load or compile, or its material is wrong (decision 0181).
     pub const SHADER: &str = "render.shader";
+    /// This GPU cannot draw what was asked, such as the wireframe debug view (decision 0420).
+    pub const UNSUPPORTED: &str = "render.unsupported";
 }
 
 /// What one frame cost in GPU work, counted on the CPU. Deterministic for a given frame,
@@ -210,9 +213,24 @@ pub struct Renderer {
     /// count of changes, so surfaces that show one are bound again when it moves.
     live_views: BTreeMap<String, wgpu::TextureView>,
     live_serial: u64,
+    /// The debug view drawn instead of the lit picture (decision 0420), and the pipelines of
+    /// its own passes (overdraw, wireframe), made on first use.
+    debug: Option<crate::DebugView>,
+    debug_pass: debug_pass::DebugPass,
     /// The test-only pass that shows how a pass is added (decision 0405).
     #[cfg(test)]
     test_pass: test_pass::TestPass,
+}
+
+/// Textures of one model or image in the renderer's GPU cache (decision 0420), for
+/// `observe_frame`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct TextureUse {
+    /// Asset path of the model, or the image's name.
+    pub name: String,
+    pub textures: u32,
+    /// Bytes on the GPU, all mip levels.
+    pub bytes: u64,
 }
 
 /// What one view of a frame of several cameras cost (decision 0413), for `observe_stats`.
@@ -442,6 +460,8 @@ impl Renderer {
             view_costs: Vec::new(),
             live_views: BTreeMap::new(),
             live_serial: 0,
+            debug: None,
+            debug_pass: Default::default(),
             pass_timer: None,
             shared,
             #[cfg(test)]
@@ -468,6 +488,29 @@ impl Renderer {
         self.pass_timer
             .as_ref()
             .map_or(Ok(Vec::new()), |t| t.read(&self.shared.device))
+    }
+
+    /// Draws `view` instead of the lit picture from the next frame on (decision 0420); `None`
+    /// goes back to the lit picture. Strip the frame first ([`crate::DebugView::strip`]) so
+    /// bloom, fog and post effects do not change the values. Refused for the wireframe view
+    /// on a device that cannot draw triangles as lines.
+    pub fn set_debug_view(&mut self, view: Option<crate::DebugView>) -> Result<(), String> {
+        if view == Some(crate::DebugView::Wireframe)
+            && !self
+                .shared
+                .device
+                .features()
+                .contains(wgpu::Features::POLYGON_MODE_LINE)
+        {
+            return Err("this GPU cannot draw triangles as lines (POLYGON_MODE_LINE)".into());
+        }
+        self.debug = view;
+        Ok(())
+    }
+
+    /// The debug view set with [`Renderer::set_debug_view`].
+    pub fn debug_view(&self) -> Option<crate::DebugView> {
+        self.debug
     }
 
     pub fn set_culling(&mut self, on: bool) {
@@ -737,6 +780,7 @@ impl Renderer {
         let rt_cfg = traced::prepare(self, frame);
         let traced = rt_cfg.is_some();
         let mut lu = lights::prepare(frame);
+        lu.count[2] |= self.debug.map_or(0, |d| d.code() << lights::DEBUG_SHIFT);
         let rt_shadows = rt_cfg.is_some_and(|r| r.shadows);
         let (shadow_plan, mut replaced) =
             shadows::prepare(&mut self.shadows, &self.shared, frame, views, rt_shadows, &mut lu);
@@ -769,7 +813,8 @@ impl Renderer {
             self.game.as_ref(),
             &self.surfaces,
         );
-        let settings = (self.culling, self.lod_wanted, traced);
+        let debug_lod = self.debug == Some(crate::DebugView::LevelOfDetail);
+        let settings = (self.culling, self.lod_wanted, traced, debug_lod);
         let mut meshes = opaque::prepare(
             &mut self.instances,
             models,
@@ -803,7 +848,7 @@ impl Renderer {
         );
         self.world_quads
             .upload(&self.shared.device, &self.shared.queue, &frame.quads);
-        particles_pass::prepare(&mut self.particles, &self.shared, frame, &post);
+        particles_pass::prepare(&mut self.particles, &self.shared, frame, &post, &lu);
         if let (true, Some(rt)) = (traced, self.rt.as_mut()) {
             let state = (&self.shared, &self.shadows, &self.lighting);
             let calls = (meshes.calls.as_slice(), &self.plain_material);
@@ -898,6 +943,7 @@ fn draw_world(r: &Renderer, plan: &FramePlan, pass: &mut wgpu::RenderPass, at: &
     sky::draw(r, plan, pass, at, stats);
     see_through::draw(r, plan, pass, at, stats);
     particles_pass::draw(r, plan, pass, at, stats);
+    debug_pass::draw(r, plan, pass, at, stats);
     #[cfg(test)]
     test_pass::draw(r, plan, pass, at, stats);
 }

@@ -727,6 +727,30 @@
       "note": "Bind the key to an action."
     },
     {
+      "pattern": "GetMousePosition",
+      "marionette": "engine.pointer",
+      "status": "rewrite",
+      "note": "`x` and `y` are 0 to 1 across the game view from the top-left corner, not pixels."
+    },
+    {
+      "pattern": "DeprojectMousePositionToWorld",
+      "marionette": "engine.screenRay(engine.pointer.x, engine.pointer.y, camera)",
+      "status": "rewrite",
+      "note": "Returns { origin, direction } for `engine.raycast`."
+    },
+    {
+      "pattern": "DeprojectScreenPositionToWorld",
+      "marionette": "engine.screenRay(x, y, camera)",
+      "status": "rewrite",
+      "note": "Takes the pointer's 0 to 1 units, not pixels."
+    },
+    {
+      "pattern": "ProjectWorldLocationToScreen",
+      "marionette": "engine.worldToScreen(position, camera)",
+      "status": "rewrite",
+      "note": "Returns x and y in the pointer's 0 to 1 units (y down), depth and inFront."
+    },
+    {
       "pattern": "WasInputKeyJustPressed",
       "marionette": "engine.justPressed(action)",
       "status": "script"
@@ -1351,15 +1375,15 @@
     },
     {
       "pattern": "UGameplayStatics.SaveGameToSlot",
-      "marionette": "save_write, SaveFormat",
-      "status": "rewrite",
-      "note": "The save operations write the whole world to a slot (crash-safe, with a backup); game values live in `self.state`. A script asks for one with `engine.emit(\"save_request\", { slot })`."
+      "marionette": "engine.save, SaveFormat",
+      "status": "script",
+      "note": "`engine.save(slot, label)` saves the whole world to a slot after the tick (crash-safe, with a backup); game values live in `self.state`, not in a save object."
     },
     {
       "pattern": "UGameplayStatics.LoadGameFromSlot",
-      "marionette": "save_load, SaveFormat",
-      "status": "rewrite",
-      "note": "The save operations load a slot and migrate old saves. A script asks for one with `engine.emit(\"save_request\", { slot })`."
+      "marionette": "engine.load, engine.saveSlot",
+      "status": "script",
+      "note": "`engine.load(slot)` loads after the tick and migrates old saves; the answer is the action `save.load`. `engine.saveSlot(slot)` says whether a slot would load; `{save:<slot>}` text shows it."
     },
     {
       "pattern": "NewObject",

@@ -116,6 +116,19 @@ interface RayHit {
   point: Vec3;
   normal: Vec3;
 }
+/** A ray from `engine.screenRay`; `direction` has length 1. */
+interface ScreenRay {
+  origin: Vec3;
+  direction: Vec3;
+}
+/** Where `engine.worldToScreen` puts a point: `x`, `y` as the pointer counts them, `depth`
+ *  along the view direction, `inFront` when the point is before the camera's near plane. */
+interface ScreenPoint {
+  x: number;
+  y: number;
+  depth: number;
+  inFront: boolean;
+}
 /** The entity a hook runs for, or one found with `engine.entity` / `engine.query`. */
 interface Entity {
   /** Stable scene id. */
@@ -222,8 +235,34 @@ declare const engine: {
   pressed(name: string): boolean;
   /** Pressed this tick and not the tick before. */
   justPressed(name: string): boolean;
+  /** The cursor over the game view (Unity `Input.mousePosition`): `x` and `y` from 0 to 1 from
+   *  the top-left corner, `inside` while it is over the focused window and not locked, and
+   *  `hover` the `UiButton` under it. Recorded input (`pointer.*` actions), so replays and
+   *  other window sizes give the same values; headless and before any move it is the centre. */
+  readonly pointer: { readonly x: number; readonly y: number; readonly inside: boolean; readonly hover: Entity | null };
+  /** The game view's shape (Unity `Screen.width / Screen.height`), recorded as `window.aspect`;
+   *  16/9 until a window sets it. */
+  readonly screen: { readonly aspect: number };
+  /** The ray through pointer point (`x`, `y`) of camera `camera` (Unity
+   *  `Camera.ScreenPointToRay`); pass it to `engine.raycast` to click on the world. Without a
+   *  camera: the top-most `CameraView` under the point, else the first window camera. Null
+   *  without a camera. */
+  screenRay(x: number, y: number, camera?: Entity | number): ScreenRay | null;
+  /** Where a world point shows in the game view (Unity `Camera.WorldToScreenPoint`), in the
+   *  pointer's 0 to 1 units. Without a camera: the first window camera (name it with split
+   *  screen). Null without a camera. */
+  worldToScreen(position: Vec3, camera?: Entity | number): ScreenPoint | null;
   /** Records an event (`observe_events`, test assertions) for the current entity. */
   emit(kind: string, detail?: unknown): void;
+  /** Asks the host to save after this tick (`save_request`); no slot: an autosave. */
+  save(slot?: string, label?: string): void;
+  /** Asks the host to load a slot after this tick (`load_request`); no slot: the newest
+   *  that would load. Answer: action `save.load` for one tick (1 loaded, -1 not found,
+   *  -2 damaged, -3 newer, -4 other game, -5 bad name, -6 migration, -7 other). */
+  load(slot?: string): void;
+  /** Action `save.slot.<slot>`: 1 would load, -1 would not, 0 empty (`save.slots` counts
+   *  the ones that load). Text shows a slot with `{save:<slot>}`. */
+  saveSlot(slot: string): number;
   /** Records a `script_log` event. `console.log` does the same. */
   log(...parts: unknown[]): void;
   entity(id: number): Entity | null;

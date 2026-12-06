@@ -12,6 +12,8 @@
 //!   tick pays only for the copy (decision 0073).
 //! - [`Autosaver`]: autosave every N ticks and on `save_request` events, rotating through
 //!   `auto-0..auto-(n-1)`.
+//! - [`SaveHost`]: what a runner does between ticks: autosave, `save_request`, `load_request`
+//!   answered as recorded input, and the slot list as presentation (decision 0370).
 //!
 //! Loading: [`load`] reads a slot, migrates, and restores a [`Sim`].
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -19,12 +21,14 @@
 
 pub mod autosave;
 pub mod format;
+pub mod host;
 pub mod migrate;
 pub mod store;
 pub mod writer;
 
 pub use autosave::Autosaver;
 pub use format::{SaveFile, SaveHeader};
+pub use host::{SaveHost, SaveSlot, SaveSlots};
 pub use migrate::{Change, Migrations, MigrationsFile};
 pub use store::{SaveStore, SlotInfo};
 pub use writer::{SaveWriter, WriteResult};

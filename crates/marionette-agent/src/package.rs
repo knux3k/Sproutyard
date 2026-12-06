@@ -13,14 +13,16 @@ pub(crate) fn ops() -> Vec<Op> {
         op(
             "package_targets",
             "List package targets (windows-x64, linux-x64, steamdeck, steam-frame) and whether this \
-             machine can build each; with `game`, also the files a package of it would hold.",
+             machine can build each; with `game`, also the files a package of it would hold and \
+             any asset without a license record (`unlicensed`), which package_build refuses.",
             false,
             targets,
         ),
         op(
             "package_build",
             "Package a game: build its binary for each target (release, glibc 2.31 floor on Linux), copy \
-             its runtime files, licenses and a game.package.json, then write <out>/<game>-<target>/ and \
+             its runtime files, licenses, credits (CREDITS.txt from every asset's license record; an \
+             asset without one refuses the build) and a game.package.json, then write <out>/<game>-<target>/ and \
              a zip. The binary plays the entry scene when started with no arguments. Takes minutes.",
             true,
             build,
@@ -53,12 +55,23 @@ pub struct TargetsOutput {
     pub targets: Vec<TargetRow>,
     /// With `game`: what a package would hold.
     pub game: Option<pkg::Game>,
+    /// With `game`: assets `CREDITS.txt` would name, each by its license record.
+    pub credited: Option<usize>,
+    /// With `game`: assets with no license record, as `path: why`; `package_build` refuses
+    /// the game until this is empty (decision 0621).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unlicensed: Vec<String>,
 }
 
 fn targets(agent: &mut Agent, input: TargetsInput) -> Result<TargetsOutput, Errors> {
-    let game = match &input.game {
-        Some(g) => Some(pkg::read_game(&agent.resolve(g)?)?),
-        None => None,
+    let (game, credits) = match &input.game {
+        Some(g) => {
+            let dir = agent.resolve(g)?;
+            let game = pkg::read_game(&dir)?;
+            let credits = pkg::credits::collect(&dir, &game.files);
+            (Some(game), Some(credits))
+        }
+        None => (None, None),
     };
     let targets = pkg::TARGETS
         .iter()
@@ -82,6 +95,8 @@ fn targets(agent: &mut Agent, input: TargetsInput) -> Result<TargetsOutput, Erro
         host: pkg::host_triple(),
         targets,
         game,
+        credited: credits.as_ref().map(|c| c.assets.len()),
+        unlicensed: credits.map(|c| c.missing).unwrap_or_default(),
     })
 }
 

@@ -25,6 +25,10 @@ without it has no focus and draws as before (decisions 0526, 0527).
 - The pointer coming onto an item moves player 0's focus there; a resting mouse does not
   pull it back after a pad move.
 
+Focus, pointers and clicks run in the input stage: a script sees a button's action with
+`engine.justPressed` in the tick it was pressed, and a pause menu works while `TimeControl`
+is paused (its script needs `WhilePaused`).
+
 ## Dialogs
 
 `UiFocusTrap` on a panel makes it a dialog: while it is on (no `Inactive`), focus stays in

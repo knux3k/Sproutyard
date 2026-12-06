@@ -10,6 +10,7 @@ pub use marionette_assets as assets;
 pub mod camera_views;
 pub mod compare;
 pub mod cull;
+pub mod debug_view;
 pub mod device_lost;
 pub mod effects;
 mod environment;
@@ -36,8 +37,9 @@ pub mod window;
 mod worldquads;
 
 pub use camera_views::CameraViews;
+pub use debug_view::DebugView;
 pub use extract::{EnvironmentData, FrameData, ProbeData, View, extract, extract_at, extract_blended};
 pub use gpu::{FrameTiming, Gpu, GpuObjects, Offscreen};
 pub use pace::{MotionHistory, Pacer};
-pub use renderer::{MAX_VIEWS, RenderStats, Renderer, ViewCost};
+pub use renderer::{MAX_VIEWS, RenderStats, Renderer, TextureUse, ViewCost};
 pub use shots::ShotDraws;

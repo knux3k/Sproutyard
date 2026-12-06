@@ -21,8 +21,11 @@ both eyes.
    `--headset` for two eyes at headset resolution.
 3. A live session: `observe_stats` after `session_step` (step time, heap bytes); with
    `"scripts": true` also time and turns per script file, slowest first.
+4. One frame's GPU work: `observe_frame` (draw calls, triangles, instances drawn and culled,
+   texture bytes, GPU ms per pass); `observe_screenshot` with `view` `overdraw`,
+   `light_count` or `lod` shows where.
 
-Read p99 and max, not only the average: one stalled frame is a visible hitch.
+Read p99 and max, not only the average: one stalled frame is a hitch.
 
 ## Then fix the largest part
 
@@ -30,23 +33,23 @@ Read p99 and max, not only the average: one stalled frame is a visible hitch.
 | --- | --- | --- |
 | High tick time, grows with entity count | a script looping over many items | move the loop to a job (skill `marionette-write-job`) |
 | High tick time in one script (`scripts: true` names it) | repeated `engine.query` or `engine.find` every tick | keep ids in `self.state` |
-| Tick time rises over a run | entities or events never removed | compare entity counts at start and end; destroy what is done |
+| Tick time rises over a run | entities or events never removed | compare entity counts at start and end |
 | Draw calls grow with object count | many different models or materials | reuse one model and material so copies batch into one instanced draw; many copies of one thing: `JobDraw` |
 | GPU wait dominates | resolution, shadows, bloom, shadow-casting local lights, far detail | skill `marionette-light-scene`, section Cost; skill `marionette-tune-render-cost` |
 | One long frame when something first appears | a pipeline compile (`late_pipelines` above 0 in `observe_stats`, stability or `--frame-stats`), or a large model upload | at a loading pause call `Renderer::warm_up` (0412); slim the model |
 | One long tick when a new thing shows | one-off work in the tick | `Jobs::later` |
-| Slow save | building the whole scene text on the tick | save from a copy off the tick (a Rust module can; skill `marionette-add-rust-code`) |
+| Slow save | the whole scene text built on the tick | save from a copy off the tick (skill `marionette-add-rust-code`) |
 | Result changes with thread count | a job writing outside its chunk | fix the job; run `perf_sim` with `threads` 1 and 4 and compare hashes |
 
-Change one thing, measure again with the same seed and ticks; keep the number.
+Change one thing, measure again with the same seed and ticks.
 
 ## Before and after over many scenes
 
 `perf_suite` with `label` (and `extra_scenes` for a game's scenes) writes a report;
 `perf_compare` with `base` and `new` checks state and image hashes first, then timings.
 `outputs_identical` false means the change altered results. For small gains run each
-build three times, alternating, and pass lists. On a shared machine pass `lock`,
-`min_idle_s` and `wait_s`; read `warnings` before trusting a number.
+build three times, alternating. On a shared machine pass `lock`, `min_idle_s` and
+`wait_s`; read `warnings` first.
 
 ## Memory and long runs
 
@@ -56,7 +59,7 @@ time budgets over a long seeded run (skill `marionette-test-game`).
 ## Checks
 
 Report before and after with: build type, machine class, GPU, scene, ticks, p99 and max.
-Never compare against another engine unless both ran the same content on the same machine.
+Compare with another engine only on the same content and machine.
 
 ## Windowed play feel
 
@@ -65,5 +68,4 @@ Opening a window on a person's machine needs their OK. `marionette run <scene> -
 vsync), `missed_refreshes`, `input_latency` (event to present; the display adds about
 `frame_latency` refreshes), `ticks_per_frame` (outside `1` at refresh = tick rate is judder).
 Lower latency: `--frame-latency 1`; no vsync: `--present mailbox` or `--present immediate
---fps-cap 240`; `--fullscreen` (F11 or Alt+Enter toggles), `--grab-cursor` for mouse look,
-`--keep-escape` to give Escape to the game. Compare runs on the same display only.
+--fps-cap 240`; `--fullscreen`, `--grab-cursor`, `--keep-escape`. Compare on one display.

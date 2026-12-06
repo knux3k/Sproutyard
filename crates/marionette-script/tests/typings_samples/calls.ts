@@ -6,6 +6,12 @@ export function update(self: Entity): void {
   const down: boolean = engine.pressed("fire") || engine.justPressed("jump");
   engine.emit("sample", { t, a, down });
   engine.log("sample", t);
+  engine.save("slot-1", "Gate");
+  engine.save();
+  engine.load("slot-1");
+  engine.load();
+  const slot: number = engine.saveSlot("slot-1");
+  engine.log(slot);
   const byId: Entity | null = engine.entity(1);
   const byName: Entity | null = engine.find("player");
   const withTransform: Entity[] = engine.query("Transform");
@@ -24,6 +30,12 @@ export function update(self: Entity): void {
     const d: number = ray.distance + ray.point.x + ray.normal.y;
     engine.log(d, ray.entity.id);
   }
+  const p = engine.pointer;
+  const aspect: number = engine.screen.aspect;
+  const pick = p.inside ? engine.screenRay(p.x, p.y) : null;
+  if (pick) engine.log(pick.origin.z + pick.direction.z, p.hover ? p.hover.id : 0, aspect);
+  const shown = engine.worldToScreen({ x: 0, y: 1, z: 0 }, 1);
+  if (shown && shown.inFront) engine.log(shown.x + shown.y + shown.depth);
   const map = engine.find("map");
   if (map) {
     const cell: string = engine.tile(map, 1, 2, 0);

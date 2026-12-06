@@ -226,9 +226,30 @@
     action: (name) => h.action(name),
     pressed: (name) => h.pressed(name),
     justPressed: (name) => h.just_pressed(name),
+    // The pointer and the window's shape (decision 0512): recorded actions the window sets.
+    get pointer() {
+      const [x, y, inside, hover] = h.pointer();
+      return Object.freeze({ x, y, inside: inside > 0, hover: hover >= 1 && h.exists(hover) ? new Entity(hover) : null });
+    },
+    get screen() {
+      return Object.freeze({ aspect: h.pointer()[4] });
+    },
+    screenRay: (x, y, camera) => parse(h.screen_ray(Number(x), Number(y), camera === undefined || camera === null ? undefined : idOf(camera))) ?? null,
+    worldToScreen: (position, camera) =>
+      parse(h.world_to_screen(vec(position) ?? [0, 0, 0], camera === undefined || camera === null ? undefined : idOf(camera))) ?? null,
     // A missing detail must not be passed as `undefined` (the native side takes an optional
     // string and refuses an explicit undefined).
     emit: (kind, detail) => (detail === undefined ? h.emit(String(kind)) : h.emit(String(kind), JSON.stringify(detail))),
+    // Requests are events the save host reads after the tick (decision 0370); no detail
+    // keys are sent for missing arguments, so `save()` stays an autosave.
+    save: (slot, label) => {
+      const d = {};
+      if (slot !== undefined && slot !== null) d.slot = String(slot);
+      if (label !== undefined && label !== null) d.label = String(label);
+      return Object.keys(d).length === 0 ? h.emit("save_request") : h.emit("save_request", JSON.stringify(d));
+    },
+    load: (slot) => (slot === undefined || slot === null ? h.emit("load_request") : h.emit("load_request", JSON.stringify({ slot: String(slot) }))),
+    saveSlot: (slot) => h.action("save.slot." + String(slot)),
     log: (...parts) => h.log(parts.map((p) => (typeof p === "string" ? p : JSON.stringify(p))).join(" ")),
     entity: (id) => (h.exists(id) ? new Entity(id) : null),
     find: (name) => {

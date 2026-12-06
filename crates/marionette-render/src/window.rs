@@ -287,6 +287,12 @@ struct App<'h> {
     cursor: (f32, f32),
     /// The screen widget panel the left button is held on (decision 0525).
     press: crate::screen_pointer::ScreenPress,
+    /// Pointer values last sent to the simulation (decision 0512).
+    feed: crate::screen_pointer::PointerFeed,
+    /// The cursor, the window size, focus or the lock changed since the pointer was sent.
+    pointer_dirty: bool,
+    /// The cursor is over the window (between `CursorEntered` and `CursorLeft`).
+    cursor_in: bool,
     /// Mouse movement in pixels since it was last fed to the simulation (only while focused).
     mouse: (f32, f32),
     /// Wheel notches (up positive) since they were last fed to the simulation.
@@ -335,6 +341,9 @@ pub fn run_windowed(sim: Sim, opts: WindowOptions, hooks: &mut dyn WindowHooks) 
         hooks,
         cursor: (0.0, 0.0),
         press: crate::screen_pointer::ScreenPress::default(),
+        feed: crate::screen_pointer::PointerFeed::default(),
+        pointer_dirty: true,
+        cursor_in: false,
         mouse: (0.0, 0.0),
         wheel: 0.0,
         focused: true,
@@ -591,6 +600,7 @@ impl App<'_> {
         if self.hooks.before_ticks(&mut self.sim) {
             self.pending_input.get_or_insert(start);
         }
+        self.feed_pointer();
         let Some(ran) = self.advance(start) else {
             return event_loop.exit();
         };
@@ -735,11 +745,42 @@ impl App<'_> {
         for (name, value) in actions {
             self.hooks.action(&mut self.sim, tick, name, *value);
         }
+        if later == 0 {
+            self.feed.note(actions);
+        }
         self.input_now();
+    }
+
+    /// Sends the pointer, the window's aspect and what is hovered when one of them may have
+    /// changed (decision 0512): once per frame at most, at the next tick to run.
+    fn feed_pointer(&mut self) {
+        if !self.pointer_dirty {
+            return;
+        }
+        self.pointer_dirty = false;
+        let Some(at) = self.window_point() else {
+            return;
+        };
+        let inside = self.cursor_in && self.focused && !self.locked;
+        let (x, y, w, h) = at;
+        let button = if inside {
+            button_top(&mut self.sim.world, x, y, w, h).map(|(_, layer, id)| (layer, id))
+        } else {
+            None
+        };
+        let actions = self.feed.frame(&self.sim.world, &self.press, at, inside, button);
+        if !actions.is_empty() {
+            let tick = self.sim.tick();
+            for (name, value) in &actions {
+                self.hooks.action(&mut self.sim, tick, name, *value);
+            }
+            self.input_now();
+        }
     }
 
     fn set_focus(&mut self, focused: bool) {
         self.focused = focused;
+        self.pointer_dirty = true;
         self.mouse = (0.0, 0.0);
         self.wheel = 0.0;
         if !focused {
@@ -780,6 +821,7 @@ impl App<'_> {
         {
             grab(&r.window, want);
             self.locked = want;
+            self.pointer_dirty = true;
         }
     }
 
@@ -855,6 +897,7 @@ impl ApplicationHandler for App<'_> {
                     (r.msaa, r.depth) = attachments(&r.gpu.device, &r.config, self.opts.sample_count);
                     self.stats.resizes += 1;
                     self.stats.size = (size.width, size.height);
+                    self.pointer_dirty = true;
                 }
             }
             WindowEvent::Occluded(hidden) => self.occluded = hidden,
@@ -878,8 +921,19 @@ impl ApplicationHandler for App<'_> {
                 }
             }
             WindowEvent::Focused(focused) => self.set_focus(focused),
+            WindowEvent::CursorEntered { .. } => {
+                self.cursor_in = true;
+                self.pointer_dirty = true;
+            }
+            WindowEvent::CursorLeft { .. } => {
+                self.cursor_in = false;
+                self.pointer_dirty = true;
+            }
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = (position.x as f32, position.y as f32);
+                // Some platforms send no `CursorEntered` for a cursor already over a new window.
+                self.cursor_in = true;
+                self.pointer_dirty = true;
                 if self.press.node.is_some()
                     && let Some(at) = self.window_point()
                 {
@@ -931,6 +985,8 @@ impl ApplicationHandler for App<'_> {
                     if !pressed && button == MouseButton::Left {
                         let up = self.press.release();
                         self.screen_actions(0, &up);
+                        // Hover over panels starts again where the press ended.
+                        self.pointer_dirty = true;
                     }
                 }
             }
