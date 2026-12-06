@@ -184,7 +184,7 @@ file survives an update; `kit_list` stays under 2 KB; `marionette-make-game` use
 
 ## AI-6 Starters for more kinds of game
 
-- Status (AI-6): open
+- Status (AI-6): open (claimed, in progress)
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: AI-5. Unlocks: the templates in [kits.md](kits.md), TLS-7.
 - Decisions: 0663, 0664.
