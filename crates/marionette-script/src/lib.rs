@@ -1489,12 +1489,11 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         Function::new(
             ctx.clone(),
             |ctx: Ctx<'_>, flat: Vec<f64>, t: f64| -> rquickjs::Result<f64> {
-                let keys = flat
-                    .chunks_exact(3)
-                    .map(|k| tween::CurveKey {
-                        t: k[0] as f32,
-                        v: k[1] as f32,
-                        mode: match k[2] as u8 {
+                let keys = (0..flat.len() / 3)
+                    .map(|i| tween::CurveKey {
+                        t: flat[3 * i] as f32,
+                        v: flat[3 * i + 1] as f32,
+                        mode: match flat[3 * i + 2] as u8 {
                             0 => tween::CurveMode::Step,
                             2 => tween::CurveMode::Cubic,
                             _ => tween::CurveMode::Linear,
