@@ -1,4 +1,4 @@
-# 0453: The full tool listing may grow to 375 KB
+# 0453: The full tool listings may grow to 375 KB and 190 KB
 
 Date: 2026-12-06. Status: accepted. Package ANI-2. Changes one number of decision 0657.
 
@@ -13,9 +13,10 @@ together after their field docs were cut) put it at 362,171. A third operation
 
 ## Decision
 
-- The `all` listing limit is 375,000 bytes. `all lean`, `core` and `core lean`, the
-  per-description and per-tool limits are unchanged.
-- `all` is listed only when a client asks for it (`marionette mcp --tools all`); the
+- The `all` listing limit is 375,000 bytes and the `all lean` limit 190,000 (it reached
+  185,263 once main's own additions of the same day were merged in). `core` and `core
+  lean`, the per-description and per-tool limits are unchanged by this decision.
+- `all` (lean or not) is listed only when a client asks for it (`marionette mcp --tools all`); the
   default listing is `core` (decision 0657, point 6), which this does not touch.
 
 ## Alternatives
@@ -27,5 +28,5 @@ together after their field docs were cut) put it at 362,171. A third operation
 
 ## Focuses
 
-Context and tokens: 15 KB more at most, only for clients that list everything; core stays
+Context and tokens: 15 KB (5 KB lean) more at most, only for clients that list everything; core stays
 at 110 KB. The test still fails at the new number, so the next growth needs its own record.

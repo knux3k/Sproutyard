@@ -92,6 +92,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -117,28 +118,73 @@ jobs:
         shell: bash
         run: |
           if [ -f summary.md ]; then cat summary.md >> "$GITHUB_STEP_SUMMARY"; fi
-      - name: Update the nightly issue
-        # A dry run (plant_fault) prints the issue text and makes no issue.
-        if: steps.join.outputs.code != '0' && github.event.inputs.plant_fault != 'true'
+      - name: Look at the dependency audit's newest scheduled run
+        # The nightly alarms watch each other (decision 0651): a scheduled start the host
+        # skipped must not go unnoticed. The notice goes to the summary and, below, to the issue.
+        id: stale
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set +e
+          last=$(gh run list --workflow dependency-audit.yml --event schedule --limit 1 \
+            --json createdAt,url --jq '.[0] | "\(.createdAt) \(.url)"' 2>/dev/null)
+          notice=""
+          if [ -z "$last" ] || [ "$last" = "null" ]; then
+            notice="No scheduled run of the dependency audit was found."
+          else
+            age_h=$(( ( $(date +%s) - $(date -d "${last%% *}" +%s) ) / 3600 ))
+            if [ "$age_h" -ge 36 ]; then
+              notice="The dependency audit's newest scheduled run is $age_h hours old (limit 36): ${last#* }"
+            fi
+          fi
+          echo "$notice" > stale.txt
+          if [ -n "$notice" ]; then echo "> **Stale:** $notice" >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Update the nightly issue
+        # A dry run (plant_fault) touches no issue. Only a scheduled green run closes one: a
+        # manual run may cover one mode or other seeds.
+        if: github.event.inputs.plant_fault != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ steps.join.outputs.code }}
+          EVENT: ${{ github.event_name }}
+        run: |
           gh label create nightly --color B60205 --description "Nightly soak is red" 2>/dev/null || true
           title="Nightly soak is red"
-          number=$(gh issue list --label nightly --state open --json number --jq '.[0].number')
-          body="$(cat issue.md)
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          number=$(gh issue list --label nightly --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
+          stale=$(cat stale.txt)
+          if [ "$CODE" != "0" ]; then
+            body="$(cat issue.md)
 
-          Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          if [ -n "$number" ]; then
-            gh issue edit "$number" --body "$body"
-            gh issue comment "$number" --body "Still red on run $GITHUB_RUN_NUMBER: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          else
-            gh issue create --title "$title" --label nightly --body "$body"
+          Run: $run_url"
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --body "$body"
+              gh issue comment "$number" --body "Still red on run $GITHUB_RUN_NUMBER: $run_url ${stale:+
+          $stale}"
+            else
+              gh issue create --title "$title" --label nightly --body "$body${stale:+
+
+          $stale}"
+            fi
+          elif [ "$EVENT" = "schedule" ] && [ -n "$number" ]; then
+            gh issue close "$number" --comment "Green on run $GITHUB_RUN_NUMBER: $run_url ${stale:+
+          $stale}"
           fi
-      - name: Print the issue text of a dry run
-        if: steps.join.outputs.code != '0' && github.event.inputs.plant_fault == 'true'
-        run: cat issue.md
+      - name: Print what a dry run would say
+        if: github.event.inputs.plant_fault == 'true'
+        shell: bash
+        run: |
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          echo "Issue title: Nightly soak is red (label nightly)"
+          echo "--- red text ---"
+          cat issue.md
+          echo "--- closing line on a scheduled green run ---"
+          echo "Green on run $GITHUB_RUN_NUMBER: $run_url"
+          echo "--- stale notice ---"
+          cat stale.txt
+          echo "(no issue was touched)"
       - name: Turn the run red
         if: steps.join.outputs.code != '0' && github.event.inputs.plant_fault != 'true'
         run: exit 1

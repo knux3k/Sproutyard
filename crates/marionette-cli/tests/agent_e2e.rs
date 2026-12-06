@@ -508,17 +508,23 @@ fn ops_brief_is_small_and_filters_by_group() {
     let (full, brief) = (run(&[]), run(&["--brief"]));
     println!("ops bytes: full {}, brief {}", full.len(), brief.len());
     assert!(brief.len() * 10 < full.len());
-    let pool: Value = serde_json::from_str(&run(&["--brief", "--tools", "pool"])).unwrap();
-    let names: Vec<&str> = pool["operations"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|o| o["name"].as_str().unwrap())
-        .collect();
-    assert!(
-        !names.is_empty() && names.iter().all(|n| n.starts_with("pool_")),
-        "{names:?}"
-    );
+    // Alone, `--brief` is the summary (package AI-11): operations per group, under 1 KB.
+    let summary: Value = serde_json::from_str(&brief).unwrap();
+    assert!(brief.len() <= 1024, "{brief}");
+    let in_pool = summary["groups"]["pool"].as_u64().unwrap();
+    // One group, a page at a time, reaches every operation of the group.
+    let (mut names, mut offset) = (Vec::new(), Some(0));
+    while let Some(o) = offset {
+        let text = run(&["--brief", "--tools", "pool", "--offset", &o.to_string()]);
+        assert!(text.len() <= 2048, "{text}");
+        let page: Value = serde_json::from_str(&text).unwrap();
+        for o in page["operations"].as_array().unwrap() {
+            names.push(o["name"].as_str().unwrap().to_string());
+        }
+        offset = page["next_offset"].as_u64();
+    }
+    assert_eq!(names.len() as u64, in_pool, "{names:?}");
+    assert!(names.iter().all(|n| n.starts_with("pool_")), "{names:?}");
 }
 
 /// `observe_text` lays out screen text as the renderer does (decision 0521), without a GPU.

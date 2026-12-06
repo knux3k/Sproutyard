@@ -49,7 +49,7 @@ once as a graph file instead of in each script:
 4. Drive it from a script: `self.setParam("speed", v)`, `self.trigger("jump")`,
    `self.animState()`. From operations, `component_set` the whole `AnimParams` (every
    parameter: a missing one goes back to its default). Never `playClip` a graph entity.
-5. Check: `anim_graph_state` at given `ticks`; `observe_events` kind `anim_state` lists every
+5. Check: `anim_graph_state` at given `ticks`; `observe_events` with kind "anim_state" lists every
    transition with its tick, so a scenario can pin them.
 
 Transitions are tested in file order and at most one fires per layer per tick; a trigger
