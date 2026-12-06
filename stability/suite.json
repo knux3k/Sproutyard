@@ -181,6 +181,16 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-platformer",
+      "description": "Platformer kit: random run, jump and dash input on a 2D character between a ledge and two walls (wall slides and wall jumps).",
+      "kind": "sim",
+      "scene": "kits/platformer/scenes/kit-platformer.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "inactive-toggle",
       "description": "Entities switched off and on every few ticks: dynamic bodies, a parent with a light, a scripted child with timers, and sounds (decision 0342).",
       "kind": "sim",

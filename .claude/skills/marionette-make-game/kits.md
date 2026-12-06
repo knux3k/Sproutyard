@@ -35,6 +35,12 @@ Menus (`menus`): add the screens you use with `prefab_instantiate`, copy the res
 `ui.*` bindings from the kit's `kit.json` `needs`, set `play` to the game scene. Buttons are
 widget panels; focus works with a pad. Restyle in `theme.ts`.
 
+Platformer movement (`platformer`): `player.prefab.json` in a 2D scene (`PhysicsSettings` mode
+`Dim2`, `InputConfig` naming `kits/platformer/platformer.actions.json`). Numbers are
+`self.state.platformer` in `ScriptInit`; 0 turns wall slide, wall jump or dash off. The kit
+sets speed and gravity itself: keep the prefab's controller `speed` 30 and `gravity` 0. A game
+that moves its own body (the platformer template) calls `step` from `move.ts` each tick.
+
 ## Updating and checking
 
 - `kit_status`: each file `untouched`, `edited` or `missing`.

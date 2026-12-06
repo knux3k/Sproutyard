@@ -141,7 +141,7 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     call(&mut agent, "project_init", json!({ "path": "game" }));
     let game = root.join("game");
     let mut agent = Agent::new(&game, false);
-    for name in ["health", "locomotion", "menus", "pickups"] {
+    for name in ["health", "locomotion", "menus", "pickups", "platformer"] {
         let out = call(&mut agent, "kit_add", json!({ "name": name }));
         assert!(out["kept"].as_array().unwrap().is_empty(), "{out}");
         assert!(game.join(format!("scenes/kits/{name}/kit.json")).is_file());
@@ -149,8 +149,8 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     let results = run_tests(&mut agent, &game);
     assert_eq!(
         results.len(),
-        1 + 3 + 2 + 3,
-        "the project's own test and the eight kit tests"
+        1 + 8 + 9,
+        "the project's own test, eight of the first four kits and nine of the platformer kit"
     );
     let valid = call(&mut agent, "project_validate", json!({}));
     assert_eq!(valid["ok"], true, "{valid}");

@@ -129,6 +129,34 @@ pub const ALL: &[Kit] = &[
             "tests/kit-pickups.test.json",
         ]
     ),
+    kit!(
+        "platformer",
+        [
+            "scenes/kit-platformer.scene.json",
+            "scenes/kits/platformer/move.ts",
+            "scenes/kits/platformer/platformer.actions.json",
+            "scenes/kits/platformer/platformer.ts",
+            "scenes/kits/platformer/player.prefab.json",
+            "tests/kit-platformer-buffer-late.inputs.json",
+            "tests/kit-platformer-buffer-late.test.json",
+            "tests/kit-platformer-buffer.inputs.json",
+            "tests/kit-platformer-buffer.test.json",
+            "tests/kit-platformer-coyote-late.inputs.json",
+            "tests/kit-platformer-coyote-late.test.json",
+            "tests/kit-platformer-coyote.inputs.json",
+            "tests/kit-platformer-coyote.test.json",
+            "tests/kit-platformer-dash.inputs.json",
+            "tests/kit-platformer-dash.test.json",
+            "tests/kit-platformer-jump.inputs.json",
+            "tests/kit-platformer-jump.test.json",
+            "tests/kit-platformer-run.inputs.json",
+            "tests/kit-platformer-run.test.json",
+            "tests/kit-platformer-wall-jump.test.json",
+            "tests/kit-platformer-wall-slide.png",
+            "tests/kit-platformer-wall-slide.test.json",
+            "tests/kit-platformer-wall.inputs.json",
+        ]
+    ),
 ];
 
 /// Suffix of the newer kit file written beside a file the game edited.

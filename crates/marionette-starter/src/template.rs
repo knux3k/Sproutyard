@@ -487,6 +487,7 @@ pub fn readme(brief: &Brief, map: &[String]) -> String {
     } else {
         ""
     };
+    let readme = brief.template.def().readme;
     format!(
         "# {title}\n\n{pitch}{contents}Made with the Marionette game starter (`game_make`, template `{template}`, decision 0150).\n\n\
          {controls}\n\n\
@@ -499,7 +500,7 @@ pub fn readme(brief: &Brief, map: &[String]) -> String {
          ## Change it\n\n\
          Edit `brief.json` (for example `pickup_count`, `enemy_count`, `words`, `seed`), then `marionette op game_make '{{\"path\": \"<this folder>\", \"refresh\": true}}'` from the\n\
          parent project. After `marionette generate run`, the same refresh swaps the placeholders for the\n\
-         generated art and re-pins the tests.\n{menus}",
+         generated art and re-pins the tests.\n{menus}{readme}",
         title = brief.title,
         template = brief.template.name(),
     )

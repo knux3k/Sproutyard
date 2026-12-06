@@ -47,6 +47,8 @@ pub struct TemplateDef {
     pub goal: &'static str,
     /// The README's controls line.
     pub controls: &'static str,
+    /// A README section of the template's own (with its heading), or empty.
+    pub readme: &'static str,
     /// The map mark of an enemy, for the counts in the README and STATE.md.
     pub enemy_mark: char,
     /// Default pickup and enemy counts by size and difficulty, when the brief may set

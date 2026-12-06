@@ -1,0 +1,47 @@
+{
+  "scene": "scenes/kit-platformer.scene.json",
+  "seed": 1,
+  "ticks": 70,
+  "input": "tests/kit-platformer-run.inputs.json",
+  "assertions": [
+    {
+      "field": {
+        "entity": 6,
+        "path": "ScriptState.data.move.vx",
+        "op": "eq",
+        "value": 0
+      }
+    },
+    {
+      "field": {
+        "entity": 6,
+        "path": "Transform.translation.x",
+        "op": "gt",
+        "value": 4.3
+      }
+    },
+    {
+      "field": {
+        "entity": 6,
+        "path": "Transform.translation.x",
+        "op": "lt",
+        "value": 4.4
+      }
+    },
+    {
+      "event": {
+        "kind": "platformer.jump",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "e49fa2d1330e1cd8584221db7ccf6ab29f463ace44c0a9bbc49231b7fe49bde6"
+    }
+  ]
+}

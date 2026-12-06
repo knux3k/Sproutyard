@@ -1,0 +1,44 @@
+{
+  "scene": "scenes/kit-platformer.scene.json",
+  "seed": 1,
+  "ticks": 100,
+  "input": "tests/kit-platformer-wall.inputs.json",
+  "assertions": [
+    {
+      "field": {
+        "entity": 6,
+        "path": "ScriptState.data.move.vy",
+        "op": "eq",
+        "value": -2.5
+      }
+    },
+    {
+      "field": {
+        "entity": 6,
+        "path": "Transform.translation.x",
+        "op": "lt",
+        "value": -6.6
+      }
+    },
+    {
+      "event": {
+        "kind": "platformer.wall_jump",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "3eaae10c5a11037130497b84a246e5b912307ffcf248b02723f31432c80defad"
+    }
+  ],
+  "image": {
+    "reference": "tests/kit-platformer-wall-slide.png",
+    "camera": 1,
+    "size": "320x180"
+  }
+}

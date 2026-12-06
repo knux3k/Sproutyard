@@ -434,7 +434,7 @@ fn templates_make_the_same_games_as_before() {
         h = fnv(h, out["autoplay"].to_string().as_bytes());
     }
     let _ = std::fs::remove_dir_all(&root);
-    assert_eq!(format!("{h:016x}"), "fe7dcf35b18df95c", "starter output moved");
+    assert_eq!(format!("{h:016x}"), "c8a3308555fd5b32", "starter output moved");
 }
 
 /// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game
