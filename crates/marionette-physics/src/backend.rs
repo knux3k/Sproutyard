@@ -257,6 +257,45 @@ macro_rules! backend {
             pw.cast_shape(pose, -up, shape, opts, filter).is_some()
         }
 
+        /// The push that brings a character back to the controller's usual gap from what it
+        /// touches (decision 0705). Rapier's `move_shape` keeps that gap only for a character
+        /// that starts outside it: one that starts inside it (spawned on the floor, or
+        /// resting after a teleport) is let through by every downward step and sinks. Only
+        /// contacts closer than `gap` count, so a character already in place gets a zero push.
+        fn lift_to_gap(
+            pw: &PhysicsWorld,
+            filter: QueryFilter,
+            shape: &dyn Shape,
+            pose: &Pose,
+            gap: f32,
+        ) -> Vector {
+            let queries = pw.broad_phase.as_query_pipeline(
+                pw.narrow_phase.query_dispatcher(),
+                &pw.bodies,
+                &pw.colliders,
+                filter,
+            );
+            let aabb = shape.compute_aabb(pose).loosened(gap);
+            let mut push = Vector::ZERO;
+            for (_, c) in queries.intersect_aabb_conservative(aabb) {
+                let pos12 = pose.inv_mul(c.position());
+                let Ok(Some(contact)) = queries.dispatcher.contact(&pos12, shape, c.shape(), gap) else {
+                    continue;
+                };
+                if contact.dist < gap {
+                    // `normal1` is in the character's frame and points at the obstacle.
+                    let n = pose.rotation * contact.normal1;
+                    // One contact per obstacle; the deepest along each axis wins by the
+                    // largest push, so two floors do not add up.
+                    let d = n * (gap - contact.dist);
+                    if d.length_squared() > push.length_squared() {
+                        push = d;
+                    }
+                }
+            }
+            -push
+        }
+
         fn err(code: &'static str, id: u64, msg: String, fix: &str) -> Errors {
             Diagnostic::error(code, msg)
                 .entity(id)
@@ -1198,6 +1237,18 @@ macro_rules! backend {
                             }
                             _ => None,
                         };
+                        // Start from the usual gap (decision 0705); the push is added to the
+                        // result below, so a character spawned on a floor rests on it.
+                        let lift = lift_to_gap(
+                            pw,
+                            char_filter(h.body, layers, &pass),
+                            shape.as_ref(),
+                            &spose,
+                            // The controller's own gap: 1 % of the shape's height along `up`
+                            // (its default offset; the options do not change it).
+                            0.01 * shape.compute_local_aabb().extents().dot(controller.up.abs()),
+                        );
+                        let spose = Pose::from_translation(lift) * spose;
                         let mut collisions = Vec::new();
                         let movement = {
                             let filter = char_filter(h.body, layers, &pass);
@@ -1221,7 +1272,7 @@ macro_rules! backend {
                             vy = 0.0;
                         }
                         cs.vertical_velocity = vy;
-                        let mut target = pose.translation + movement.translation;
+                        let mut target = pose.translation + lift + movement.translation;
                         if ride && let Some(g) = &ground {
                             target = g.carry(target);
                             conv::ride_turn(&mut pw.bodies[h.body], &g.cur, &g.next, controller.up);

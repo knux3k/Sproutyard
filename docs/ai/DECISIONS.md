@@ -176,3 +176,4 @@ Numbers (decision 0330):
 | 0715 | `Fonts::ready` bakes Latin-1 (U+0080 to U+00FF) as well as Basic Latin, so common signs and accents drawn in play load nothing | accepted |
 | 0716 | `Jobs::later` hands one piece of work to background threads of its own and returns a `Later` taken on a later tick; it runs in the background only while frames are drawn (windowed and headset runs), inline everywhere else | accepted |
 | 0717 | Made games use the menus kit: `TemplateDef.kits` is read, `game_make` writes a title scene (the entry scene) and a pause menu, two new tests, controls page tailored; starter digest moved | accepted |
+| 0718 | A character starts each move at the controller's gap from what it touches (`lift_to_gap`), so one placed on a floor no longer sinks through it | accepted |
