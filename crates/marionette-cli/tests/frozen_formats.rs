@@ -101,7 +101,7 @@ fn format_constants() -> BTreeSet<String> {
                     }
                     let value = l.split("&str = \"").nth(1).and_then(|r| r.split('"').next());
                     if let Some(v) = value
-                        && (v.starts_with("marionette") || v.starts_with("MARIONETTE"))
+                        && starts_with_a_brand(v)
                     {
                         out.insert(v.to_string());
                     }
@@ -110,6 +110,14 @@ fn format_constants() -> BTreeSet<String> {
         }
     }
     out
+}
+
+/// A format id begins with the current name or the one before the last rename (frozen ids keep
+/// the old spelling, decision 0720).
+fn starts_with_a_brand(v: &str) -> bool {
+    use marionette_core::brand::{LEGACY_SLUG, SLUG};
+    let v = v.to_lowercase();
+    v.starts_with(SLUG) || (!LEGACY_SLUG.is_empty() && v.starts_with(LEGACY_SLUG))
 }
 
 #[test]

@@ -174,7 +174,7 @@ impl Target<'_> {
         self.root.join(self.dir)
     }
     fn ledger(&self) -> PathBuf {
-        self.root.join(spend::LEDGER_PATH)
+        spend::ledger_file(self.root)
     }
 }
 

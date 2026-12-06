@@ -114,7 +114,7 @@ pub fn user_config_file() -> Option<PathBuf> {
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
     }?;
-    Some(base.join("marionette").join("config.json"))
+    Some(marionette_core::brand::user_dir(&base).join("config.json"))
 }
 
 #[derive(Deserialize)]

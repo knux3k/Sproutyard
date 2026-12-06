@@ -32,7 +32,7 @@ mod surface;
 mod xr;
 
 #[derive(Parser)]
-#[command(name = "marionette", version, about = "Marionette game engine CLI")]
+#[command(name = marionette_core::brand::SLUG, version, about = "Marionette game engine CLI")]
 struct Cli {
     /// Print a single JSON object on stdout instead of human-readable text.
     #[arg(long, global = true)]

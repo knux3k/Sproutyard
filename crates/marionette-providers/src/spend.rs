@@ -23,6 +23,12 @@ use std::path::{Path, PathBuf};
 pub const CAP_ENV: &str = "MARIONETTE_SPEND_CAP_USD";
 pub const LEDGER_PATH: &str = ".marionette/spend.jsonl";
 
+/// The ledger of the project at `root`: [`LEDGER_PATH`] under the current name, or under the
+/// name before the last rename when only that file exists (so the spend total survives it).
+pub fn ledger_file(root: &Path) -> PathBuf {
+    marionette_core::brand::project_file(root, "spend.jsonl")
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CapSource {
@@ -58,7 +64,7 @@ pub fn user_config_file(var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf>
             .map(PathBuf::from)
             .or_else(|| var("HOME").map(|h| PathBuf::from(h).join(".config")))
     }?;
-    Some(base.join("marionette").join("config.json"))
+    Some(marionette_core::brand::user_dir(&base).join("config.json"))
 }
 
 #[derive(Deserialize)]
