@@ -14,8 +14,8 @@ Run operations as `marionette op <name> '<json>' --json`, or as MCP tools of tha
 ## Loop
 
 1. `project_validate` before and after a batch of edits.
-2. Look up a type before using it: `project_schema` with `{"types": ["Collider"]}` returns its
-   JSON Schema. All fields are required; references to entities are entity ids.
+2. Before using a type, `project_schema` `{"types": ["Collider"]}` gives its JSON Schema
+   (`{}`: counts per group; `group`: names). All fields required; entity references: ids.
 3. Edit:
    - `scene_create` (`template` `empty`, or `basic`: camera, light, ground).
    - `entity_create` with `components`, `entity_update` to set and remove several at once,
@@ -45,7 +45,7 @@ recipe that rebuilds it. A batch writes the file once.
 | Glass, leaves, fences | glTF `alphaMode` `BLEND` (see-through) or `MASK` (cut-out), `doubleSided`; or a `Material` with `base_color` alpha below 1 |
 | Fire, sparks, smoke, dust | `ParticleEmitter` (image `builtin:soft`, blend Additive or Alpha); drawn from game time, no state |
 | Something visible in 2D | `Transform`, `Sprite` |
-| A solid object | `Collider`; `RigidBody` makes it move; compound, terrain: `physics-shapes.md` |
+| A solid object | `Collider`; `RigidBody` moves it; compounds, terrain: `physics-shapes.md` |
 | Hinges, ropes, springs, welds | `Joint` (`other` scene id, 0 = world; limits, motors) |
 | Layers, fast bodies, pushes | `CollisionLayers`, `ContinuousCollision`, `ExternalForce`, `ExternalImpulse` |
 | Overlap and sweep checks | `observe_overlap`, `observe_shape_cast` |

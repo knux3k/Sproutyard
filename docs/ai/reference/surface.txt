@@ -61,6 +61,7 @@ cli op <input>?: value
 cli op <name>: value
 cli op: command
 cli ops --brief?: switch
+cli ops --offset?: value
 cli ops --tools?: value
 cli ops: command
 cli package --debug?: switch
@@ -1352,8 +1353,11 @@ op kit_info out.files: array of string
 op kit_info out.kit: any
 op kit_info out.name: string
 op kit_info: read-only
+op kit_list in.offset?: integer
 op kit_list in.path?: string | null
 op kit_list out.kits: array of KitRow
+op kit_list out.next_offset: integer | null
+op kit_list out.total: integer
 op kit_list: read-only
 op kit_status in.name?: string | null
 op kit_status in.path?: string | null
@@ -1990,11 +1994,17 @@ op project_overview out.tests: integer
 op project_overview out.truncated: boolean
 op project_overview: read-only
 op project_schema in.full?: boolean
+op project_schema in.group?: string | null
+op project_schema in.limit?: integer | null
+op project_schema in.offset?: integer
 op project_schema in.types?: array of string
 op project_schema out.components: array of string
 op project_schema out.defs: object
+op project_schema out.groups: object
+op project_schema out.next_offset: integer | null
 op project_schema out.resources: array of string
 op project_schema out.schema: any
+op project_schema out.total: integer
 op project_schema: read-only
 op project_validate out.files: array of FileReport
 op project_validate out.ok: boolean
