@@ -31,6 +31,15 @@ As operations: `game_brief {prompt}` returns a brief and its slots without writi
 Output: slots and where their art came from, `pending` recipes, the autopilot's win time and
 seed, test counts, handoff status.
 
+## Menus (decision 0717)
+
+Both templates list the `menus` kit in `TemplateDef.kits`; a template with kits gets them
+copied into `scenes/kits/<name>/` by `game_make`. For `menus` that means
+`scenes/title.scene.json` (the package entry), a pause menu in `main.scene.json` (Esc or pad
+Start; restart is R or pad North), `tests/title.test.json` and `tests/pause.test.json`. The
+title scene is rebuilt by refresh together with `main`; change the look in
+`scenes/kits/menus/theme.ts`. The wiring is `crates/marionette-starter/src/menus.rs`.
+
 ## Brief (`brief.json`)
 
 `template` `maze` | `platformer`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |

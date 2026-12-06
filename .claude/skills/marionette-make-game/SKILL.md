@@ -30,7 +30,9 @@ rerolled, so a made game is always winnable.
 5. Art: slots without art get placeholders and recipes. Generating spends money, so follow
    `marionette-generate-assets`; then `game_make` with `path` and `refresh` (or `generate`
    to do both in one call).
-6. Play: `marionette run scenes/main.scene.json --project <path>`.
+6. Play: `marionette run scenes/title.scene.json --project <path>` (title screen, then the
+   game; Esc or Start pauses). The `menus` kit is in every made game: theme in
+   `scenes/kits/menus/theme.ts`; `title.scene.json` is rebuilt by refresh like `main`.
 
 ## Changing a made game
 

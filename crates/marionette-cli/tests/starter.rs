@@ -74,7 +74,21 @@ fn every_template_makes_a_game_the_autopilot_wins() {
             .unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(out["view"], view, "{name}");
         assert_eq!(out["autoplay"]["won"], true, "{name}");
-        assert_eq!(out["tests_passed"], 2, "{name}: {out}");
+        // The autopilot and idle tests, and the title and pause tests of the menus kit.
+        assert_eq!(out["tests_passed"], 4, "{name}: {out}");
+        // The game starts on the title screen; the kit's files are in the game.
+        let project: Value =
+            serde_json::from_str(&std::fs::read_to_string(root.join(name).join("marionette.json")).unwrap())
+                .unwrap();
+        assert_eq!(project["package"]["entry"], "scenes/title.scene.json", "{name}");
+        assert!(project["kits"]["menus"].is_object(), "{name}: kit not recorded");
+        for f in [
+            "scenes/title.scene.json",
+            "scenes/kits/menus/menus.ts",
+            "scenes/kits/menus/pause.prefab.json",
+        ] {
+            assert!(root.join(name).join(f).is_file(), "{name}: {f}");
+        }
         assert_eq!(out["tests_failed"], 0, "{name}: {out}");
         // Nothing is generated here, so every slot waits for art with a recipe.
         let pending = out["pending"].as_array().unwrap();
@@ -91,7 +105,7 @@ fn every_template_makes_a_game_the_autopilot_wins() {
         let mut game = Agent::new(root.join(name), false);
         let t = game.call("test_run", json!({})).unwrap();
         assert_eq!(t["failed"], 0, "{name}: {t}");
-        assert_eq!(t["passed"], 2, "{name}: {t}");
+        assert_eq!(t["passed"], 4, "{name}: {t}");
     }
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -393,12 +407,17 @@ fn templates_make_the_same_games_as_before() {
                 continue;
             }
             h = fnv(h, f.as_bytes());
+            // The kit's own files change with the kit, not with the starter: names only.
+            // The controls page is the starter's rewrite of one of them, so it counts.
+            if f.starts_with("scenes/kits/") && !f.ends_with("controls.prefab.json") {
+                continue;
+            }
             h = fnv(h, &std::fs::read(root.join(name).join(f)).unwrap());
         }
         h = fnv(h, out["autoplay"].to_string().as_bytes());
     }
     let _ = std::fs::remove_dir_all(&root);
-    assert_eq!(format!("{h:016x}"), "5eeb4f0b0702c74c", "starter output moved");
+    assert_eq!(format!("{h:016x}"), "1da5b425b0aef998", "starter output moved");
 }
 
 /// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game
@@ -442,7 +461,8 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
             "cost {name}: 3 calls, {questions} questions, {sent} bytes sent, {read} bytes read ({})",
             each.join(", ")
         );
-        // Measured 2026-12-06: maze 381 sent, 5830 read; platformer 360 sent, 5569 read.
+        // Measured 2026-12-06 with the menus kit (decision 0717): maze 381 sent, 6566 read;
+        // platformer 360 sent, 6305 read (the made files list grew by the kit's).
         assert!(sent < 460, "{name}: {sent} bytes sent");
         assert!(read < 7_000, "{name}: {read} bytes read");
     }

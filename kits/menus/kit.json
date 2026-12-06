@@ -4,7 +4,7 @@
   "version": 1,
   "purpose": "Title, pause, save slots, settings, confirm, credits and loading screens for pad, keyboard or mouse.",
   "parameters": {
-    "menus": { "start": "title", "play": "", "title_scene": "", "languages": ["en", "fr", "de", "es"] }
+    "menus": { "start": "title", "play": "", "title_scene": "", "title": "", "languages": ["en", "fr", "de", "es"] }
   },
   "set_parameters": "ScriptInit of the `menus` entity, e.g. {\"data\":\"{\\\"menus\\\":{\\\"play\\\":\\\"scenes/main.scene.json\\\"}}\"}; colours: theme.ts",
   "files": {

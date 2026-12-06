@@ -19,6 +19,7 @@
 
 pub mod interview;
 pub mod level;
+pub mod menus;
 pub mod prompt;
 pub mod template;
 pub mod templates;
