@@ -18,6 +18,7 @@ pub static DEF: TemplateDef = TemplateDef {
     kits: &["menus"],
     goal: "the autopilot collects every pickup and reaches the goal without losing every life",
     controls: "Arrows or WASD move. R restarts after a win or loss. F1 toggles the autopilot.",
+    readme: "",
     enemy_mark: 'G',
     sfx: &[("pickup", "coin"), ("goal_open", "power-up"), ("caught", "hurt"), ("won", "win"), ("lost", "lose")],
     counts: Some(counts),

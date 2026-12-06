@@ -58,7 +58,10 @@ fn folders(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// Every game script: the games, the example scripts and games, and the starter templates.
-fn game_scripts(root: &Path) -> Vec<PathBuf> {
+/// A template's script imports kits the way a made game holds them (`scenes/scripts/game.ts`
+/// beside `scenes/kits/<name>/`), so templates and kit scripts are copied into that layout
+/// under `layout` first; tsc checks the kit files a template imports.
+fn game_scripts(root: &Path, layout: &Path) -> Vec<PathBuf> {
     let mut all = Vec::new();
     for game in folders(&root.join("games")) {
         all.extend(ts_files(&game.join("scenes/scripts")));
@@ -67,8 +70,24 @@ fn game_scripts(root: &Path) -> Vec<PathBuf> {
     for example in folders(&root.join("examples")) {
         all.extend(ts_files(&example.join("scenes/scripts")));
     }
+    let _ = std::fs::remove_dir_all(layout);
+    for kit in folders(&root.join("kits")) {
+        let name = kit.file_name().unwrap();
+        let to = layout.join("scenes/kits").join(name);
+        std::fs::create_dir_all(&to).unwrap();
+        for f in ts_files(&kit.join("scenes/kits").join(name)) {
+            std::fs::copy(&f, to.join(f.file_name().unwrap())).unwrap();
+        }
+    }
+    let scripts = layout.join("scenes/scripts");
+    std::fs::create_dir_all(&scripts).unwrap();
     for template in folders(&root.join("crates/marionette-starter/src/templates")) {
-        all.extend(ts_files(&template));
+        let name = template.file_name().unwrap().to_string_lossy().into_owned();
+        for f in ts_files(&template) {
+            let copy = scripts.join(format!("{name}-{}", f.file_name().unwrap().to_string_lossy()));
+            std::fs::copy(&f, &copy).unwrap();
+            all.push(copy);
+        }
     }
     all
 }
@@ -109,12 +128,15 @@ fn game_scripts_and_samples_type_check_with_tsc() {
     }
     let root = repo();
     let typings = root.join("docs/ai/reference/marionette.d.ts");
-    let mut files = game_scripts(&root);
+    let layout = std::env::temp_dir().join(format!("marionette-typings-{}", std::process::id()));
+    let mut files = game_scripts(&root, &layout);
     assert!(files.len() > 30, "found only {} game scripts", files.len());
     files.extend(ts_files(
         &root.join("crates/marionette-script/tests/typings_samples"),
     ));
-    if let Err(out) = check(&typings, &files) {
+    let result = check(&typings, &files);
+    let _ = std::fs::remove_dir_all(&layout);
+    if let Err(out) = result {
         panic!(
             "tsc failed on {} scripts (fix the typings generator, not the script):\n{out}",
             files.len()

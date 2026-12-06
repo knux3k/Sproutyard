@@ -1,0 +1,30 @@
+{
+  "scene": "scenes/kit-platformer.scene.json",
+  "seed": 1,
+  "ticks": 110,
+  "input": "tests/kit-platformer-coyote.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "platformer.jump",
+        "tick": 99
+      }
+    },
+    {
+      "event": {
+        "kind": "platformer.jump",
+        "at_least": 2,
+        "at_most": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "5bc95c9a3d06301b091cd937741eba28698e511fc2f2292933a2e779111a6f06"
+    }
+  ]
+}

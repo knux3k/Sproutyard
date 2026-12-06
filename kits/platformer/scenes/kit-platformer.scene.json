@@ -1,0 +1,356 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.14,
+            "r": 0.12
+          },
+          "projection": {
+            "Orthographic": {
+              "far": 100.0,
+              "height": 13.0,
+              "near": 0.1
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 4.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.34,
+            "r": 0.32
+          },
+          "image": "builtin:white",
+          "layer": 0,
+          "size": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 24.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 4.0,
+            "y": -0.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "floor"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.3,
+            "g": 0.36,
+            "r": 0.4
+          },
+          "image": "builtin:white",
+          "layer": 0,
+          "size": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 2.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 6.5,
+            "y": 1.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "ledge"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.32,
+            "r": 0.36
+          },
+          "image": "builtin:white",
+          "layer": 0,
+          "size": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 2.0,
+            "y": 9.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 14.0,
+            "y": 4.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "wall"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.32,
+            "r": 0.36
+          },
+          "image": "builtin:white",
+          "layer": 0,
+          "size": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 9.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.5,
+            "y": 4.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 5,
+      "name": "left-wall"
+    },
+    {
+      "components": {
+        "CharacterController": {
+          "gravity": 0.0,
+          "jump": "",
+          "jump_speed": 0.0,
+          "mass": 70.0,
+          "move_forward": "",
+          "move_x": "",
+          "speed": 30.0
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.34,
+                "y": 0.45,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "MoveIntent": {
+          "jump": false,
+          "velocity": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/platformer/player.prefab.json",
+          "root": 6
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Kinematic",
+          "linear_damping": 0.0,
+          "lock_rotations": true
+        },
+        "Script": {
+          "path": "kits/platformer/platformer.ts"
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.8,
+            "r": 0.3
+          },
+          "image": "builtin:white",
+          "layer": 5,
+          "size": {
+            "x": 0.68,
+            "y": 0.9
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.47,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "player"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "InputConfig": {
+      "action_map": "kits/platformer/platformer.actions.json"
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim2"
+    }
+  },
+  "version": 1
+}

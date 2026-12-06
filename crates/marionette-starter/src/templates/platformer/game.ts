@@ -10,6 +10,8 @@
 // Everything that changes during play lives in self.state (snapshots and the state hash).
 // One tile is one meter. Rows of the map go top to bottom; row r covers y = H-1-r .. H-r.
 
+import * as move from "../kits/platformer/move";
+
 // BEGIN GAME CONFIG
 const CONFIG: any = {};
 // END GAME CONFIG
@@ -23,6 +25,15 @@ function announce(kind: string, detail?: any): void {
 
 type Rgb = [number, number, number];
 type Walker = { x: number; y: number; dir: number; id: number };
+
+// Movement rules come from the `platformer` kit (scenes/kits/platformer/move.ts); these are
+// its numbers for this game. Wall slide, wall jump and dash are off (0); to use them, give
+// them speeds here, and the dash an input action passed as `dash` in update().
+const MOVE: move.Params = move.params({
+  run_speed: CONFIG.runSpeed, jump_speed: CONFIG.jumpSpeed, gravity: CONFIG.gravity,
+  accel_ground: 60, accel_air: 30, max_fall: 18, jump_cut: 0.55, coyote_seconds: 0.1, buffer_seconds: 0.1,
+  wall_slide_speed: 0, wall_jump_y: 0, dash_speed: 0,
+});
 
 const MAP: string[] = CONFIG.map;
 const W = MAP[0].length;
@@ -110,7 +121,7 @@ function setup(s: any): void {
       }
     }
   }
-  s.p = { x: s.home.x, y: s.home.y, vx: 0, vy: 0, ground: false, coyote: 0, buffer: 0, face: 1, hop: false, cut: false, id: 0 };
+  s.p = { ...move.fresh(), x: s.home.x, y: s.home.y, ground: false, hop: false, id: 0 };
   s.p.id = spawn(s, sprite("player", s.p.x, s.p.y, 1.0, 5), "player");
   s.safe = { x: s.home.x, y: s.home.y };
   const bg = CONFIG.art.background;
@@ -276,26 +287,10 @@ export function update(self: Entity): void {
     : { run: Math.sign(engine.action("move_x")), jump: engine.pressed("jump") };
   const jumpNow = s.auto ? ctl.jump && p.ground : engine.justPressed("jump");
 
-  // Run with a little acceleration; jump with coyote time and a short input buffer.
-  const target = ctl.run * CONFIG.runSpeed;
-  const accel = (p.ground ? 60 : 30) * dt;
-  p.vx = p.vx < target ? Math.min(p.vx + accel, target) : Math.max(p.vx - accel, target);
-  if (ctl.run !== 0) p.face = ctl.run;
-  p.coyote = p.ground ? 6 : Math.max(p.coyote - 1, 0);
-  p.buffer = jumpNow ? 6 : Math.max(p.buffer - 1, 0);
-  if (p.buffer > 0 && p.coyote > 0) {
-    p.vy = CONFIG.jumpSpeed;
-    p.buffer = 0;
-    p.coyote = 0;
-    p.cut = false;
-    announce("jump");
-  }
-  // Letting go of jump while rising cuts the jump short (once per jump).
-  if (!ctl.jump && p.vy > 0 && !p.cut) {
-    p.vy *= 0.55;
-    p.cut = true;
-  }
-  p.vy = Math.max(p.vy - CONFIG.gravity * dt, -18);
+  // Run with a little acceleration; jump with coyote time, a short input buffer and a
+  // lower jump when let go early (the kit's rules). Walls and ceilings are physics() below.
+  move.step(p, { x: ctl.run, held: ctl.jump, pressed: jumpNow, dash: false }, { ground: p.ground, wall: 0, ceiling: false }, MOVE, dt);
+  if (p.did === "jump") announce("jump");
   physics(s, dt);
   setPos(p.id, p.x, p.y, p.face < 0);
 
