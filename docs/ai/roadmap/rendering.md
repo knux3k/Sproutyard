@@ -152,7 +152,7 @@ at three quality levels; no halos on a pinned test pattern.
 
 ## REN-5 Post effects
 
-- Status (REN-5): open
+- Status (REN-5): open; claimed by an open pull request
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: A11Y-2 (filters), SHP-1 (brightness setting).
 - Decisions: 0388, 0389.
