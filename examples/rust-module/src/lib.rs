@@ -3,6 +3,7 @@
 //!
 //! - [`SpringModule`] registers the [`Spring`] component and a `Stage::Logic` system.
 //! - [`ops`] adds the `spring_set` operation (CLI `op` and MCP tool alike).
+//! - [`spawn_bob`] adds an entity from Rust code while the game runs.
 //! - [`engine`] puts both on top of the built-in engine; `src/main.rs` runs it as a
 //!   `marionette`-style binary.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -12,6 +13,7 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use marionette_agent::{Agent, Engine, Op, codes, op};
 use marionette_core::builtin::{FixedStep, Position, Velocity};
+use marionette_core::copy::spawn_scene_entity;
 use marionette_core::module::Stage;
 use marionette_core::scene::SceneId;
 use marionette_core::spatial::Vec3;
@@ -57,6 +59,20 @@ fn spring(step: Option<Res<FixedStep>>, mut q: Query<(&Spring, &Position, &mut V
         v.y += ((s.anchor.y - p.y) * s.stiffness - v.y * s.damping) * dt;
         v.z += ((s.anchor.z - p.z) * s.stiffness - v.z * s.damping) * dt;
     }
+}
+
+/// Adds a bob on a spring at `at`, at rest, from Rust code while the game runs. Its scene id
+/// comes from the counter scripts and prefabs use too (`spawn_scene_entity`, decision 0354),
+/// so it is saved, hashed and found by scripts like an entity from the scene file.
+pub fn spawn_bob(world: &mut World, name: &str, at: Vec3, spring: Spring) -> SceneId {
+    let (e, id) = spawn_scene_entity(world, Some(name));
+    let p = Position {
+        x: at.x,
+        y: at.y,
+        z: at.z,
+    };
+    world.entity_mut(e).insert((spring, p, Velocity::default()));
+    id
 }
 
 /// Input of `spring_set`.

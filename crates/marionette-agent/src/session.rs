@@ -329,6 +329,9 @@ pub struct SnapshotOutput {
     pub snapshot: String,
     pub tick: u64,
     pub state_hash: String,
+    /// `state_hash` without the tick counter: equal for worlds reached in different numbers
+    /// of ticks (decision 0354).
+    pub content_hash: String,
 }
 
 fn snapshot(agent: &mut Agent, input: SnapshotInput) -> Result<SnapshotOutput, Errors> {
@@ -338,11 +341,13 @@ fn snapshot(agent: &mut Agent, input: SnapshotInput) -> Result<SnapshotOutput, E
     let tick = snap.tick;
     s.snapshots.insert(name.clone(), snap);
     s.log("snapshot", format!("saved snapshot {name} at tick {tick}"));
+    let (state_hash, content_hash) = s.sim.hashes();
     Ok(SnapshotOutput {
         session: input.session,
         snapshot: name,
         tick,
-        state_hash: s.sim.state_hash(),
+        state_hash,
+        content_hash,
     })
 }
 

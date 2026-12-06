@@ -2089,6 +2089,7 @@ op scene_run in.scene: string
 op scene_run in.seed?: integer
 op scene_run in.settings?: string | null
 op scene_run in.ticks?: integer
+op scene_run out.content_hash: string
 op scene_run out.problems: array of string
 op scene_run out.rebind: RebindOutput | null
 op scene_run out.recorded_events: integer | null
@@ -2170,6 +2171,7 @@ op session_save out.tick: integer
 op session_save: mutating
 op session_snapshot in.name?: string | null
 op session_snapshot in.session: string
+op session_snapshot out.content_hash: string
 op session_snapshot out.session: string
 op session_snapshot out.snapshot: string
 op session_snapshot out.state_hash: string

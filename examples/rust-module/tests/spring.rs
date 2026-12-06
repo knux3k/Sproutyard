@@ -3,7 +3,8 @@
 use marionette_agent::{Agent, Engine, Op, codes, op};
 use marionette_core::Module;
 use marionette_core::builtin::Position;
-use marionette_example_rust_module::{SpringModule, engine};
+use marionette_core::spatial::Vec3;
+use marionette_example_rust_module::{Spring, SpringModule, engine, spawn_bob};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -30,6 +31,42 @@ fn the_game_module_runs_deterministically_and_settles_at_the_anchor() {
     assert!(
         p.x.abs() < 0.01 && (p.y - 1.0).abs() < 0.01 && p.z.abs() < 0.01,
         "{p:?}"
+    );
+}
+
+#[test]
+fn rust_code_spawns_a_scene_entity_that_saves_and_settles() {
+    let e = engine().unwrap();
+    let mut sim = e
+        .load_file(&dir().join("spring.scene.json"), "spring", 1)
+        .unwrap();
+    sim.run(10);
+    let spring = Spring {
+        anchor: Vec3::new(0.0, 1.0, 0.0),
+        stiffness: 4.0,
+        damping: 1.5,
+    };
+    let id = spawn_bob(&mut sim.world, "bob2", Vec3::new(-2.0, 0.0, 1.0), spring);
+    assert_eq!(id.0, 2, "next id after the scene's");
+    let snap = sim.save_state();
+    sim.run(1200);
+    let settled = sim.state_hash();
+    // Saved and restored like an entity from the scene file, so the run repeats exactly.
+    sim.restore(&snap).unwrap();
+    sim.run(1200);
+    assert_eq!(sim.state_hash(), settled);
+    let mut q = sim
+        .world
+        .query::<(&marionette_core::scene::SceneName, &Position)>();
+    let p = q.iter(&sim.world).find(|(n, _)| n.0 == "bob2").unwrap().1;
+    assert!(
+        p.x.abs() < 0.01 && (p.y - 1.0).abs() < 0.01 && p.z.abs() < 0.01,
+        "{p:?}"
+    );
+    // Ids are never reused: the next one follows it.
+    assert_eq!(
+        spawn_bob(&mut sim.world, "bob3", Vec3::new(0.0, 0.0, 0.0), spring).0,
+        3
     );
 }
 
