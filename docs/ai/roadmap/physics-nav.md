@@ -141,7 +141,7 @@ and `observe_shape_cast` inputs; old scenes keep their hashes.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: none. Unlocks: PHY-8, PHY-9, PHY-10, PHY-11, PHY-12, WLD-10.
 - Decisions: 0477.
-- Touches: a new crate `crates/marionette-fluid`, a new file `crates/marionette-agent/src/fluid.rs`,
+- Touches: a new crate `marionette-fluid`, the agent crate's new `fluid.rs`,
   one feature line in `crates/marionette-agent/Cargo.toml` and one in `engine.rs`, a hook in
   `crates/marionette-core/src/module.rs`, the script host (`engine.fluid` calls).
 
@@ -218,7 +218,7 @@ and a stability mode.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: PHY-5.
 - Decisions: 0480.
-- Touches: `crates/marionette-fluid` (a new file), `crates/marionette-agent/src/fluid.rs`.
+- Touches: the `marionette-fluid` crate (a new file), the agent crate's new `fluid.rs`.
 
 **Build.** Types file keys `dissolves_in` (a list of types) and `meet` (pairs of types and
 an event name). A dissolving type entering a layer of its carrier becomes a dissolved amount
@@ -237,7 +237,7 @@ the same in two runs; a variant scene and a stability mode.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: PHY-5.
 - Decisions: 0481.
-- Touches: `crates/marionette-fluid` (new files), `crates/marionette-agent/src/fluid.rs`.
+- Touches: the `marionette-fluid` crate (new files), the agent crate's new `fluid.rs`.
 
 **Build.** Component `FluidFine { ratio, tile_cells, radius, keep_ticks, tiles }` on the
 field entity, and `FluidFocus { field, radius }` on any simulated entity (a player
@@ -258,7 +258,7 @@ the cloud machine (headset hardware unchecked until OWN-1).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: PHY-5; WLD-3 (the terrain ground seam); PHY-9 for the fine part.
 - Decisions: 0482.
-- Touches: `crates/marionette-fluid` (a new file), the core ground hook (added here if
+- Touches: the `marionette-fluid` crate (a new file), the core ground hook (added here if
   terrain has not added it yet), `crates/marionette-physics` for the `FluidBlock` probe.
 
 **Build.** Read the ground through the terrain ground seam (integer millimetre heights over
@@ -278,7 +278,7 @@ cell holds its fine level within 2 cm; a stability mode that sculpts while water
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: PHY-5; PHY-9 for bodies in fine tiles.
 - Decisions: 0483.
-- Touches: `crates/marionette-fluid` (a new file), `crates/marionette-physics/src/game.rs` (a
+- Touches: the `marionette-fluid` crate (a new file), `crates/marionette-physics/src/game.rs` (a
   per-step force accumulator), components, a core hook for body poses and shapes.
 
 **Build.** Buoyancy from the submerged part of a dynamic body's collider (up to eight sample
@@ -299,7 +299,7 @@ variant scene, a stability mode and a budget for 200 bodies.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: PHY-5, PHY-7 (`Wind` in core).
 - Decisions: 0484.
-- Touches: `crates/marionette-fluid` (a new file), `crates/marionette-agent/src/fluid.rs`.
+- Touches: the `marionette-fluid` crate (a new file), the agent crate's new `fluid.rs`.
 
 **Build.** Types with `phase: "gas"` (keys `diffusion`, `settle`); component
 `FluidAir { gases, chunks }` on the field entity holding per cell the column total of up to

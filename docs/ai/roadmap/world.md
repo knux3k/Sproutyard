@@ -152,7 +152,7 @@ a floating-crate scene passes a scenario test; absent component changes nothing.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: PHY-5; PHY-9 for fine tiles. Unlocks: simulated water for WLD-5.
 - Decisions: 0439.
-- Touches: `crates/marionette-fluid` (a new drawing file), a new hook beside `BulkDrawHooks`
+- Touches: the `marionette-fluid` crate (a new drawing file), a new hook beside `BulkDrawHooks`
   in `crates/marionette-core/src/spatial.rs`, a new renderer file.
 
 **Build.** Drawing for fluid fields (decision 0719): a surface mesh per chunk from the column
