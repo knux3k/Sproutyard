@@ -49,6 +49,8 @@ Planned crates (not created yet): marionette-ai-runtime (line 10).
 
 1. `Stage::Input`: `apply_input` (`crates/marionette-input/src/lib.rs`) takes this tick's queued
    events, updates `DeviceState`, recomputes `ActionState` from the action map, records changes.
+   Then the widget module's `ui_step` (`crates/marionette-ui3d/src/module.rs`): pointers,
+   clicks and focus, so a button's action is pressed before scripts run (decision 0535).
 2. `Stage::Script`: `run_scripts` (`crates/marionette-script/src/lib.rs`): for each entity
    with a `Script`, in id order, the module's hooks (`start` once, contact hooks for last
    tick's collisions, due timers, `update`). Decision 0022. Then entities whose `DestroyAt`

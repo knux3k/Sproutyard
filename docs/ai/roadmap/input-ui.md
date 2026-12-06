@@ -2,7 +2,7 @@
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
 your package only. Decision numbers: INP 0510 to 0519 (spare 0517 to 0519); UI 0520 to 0539
-(spare 0535 to 0539).
+(spare 0536 to 0539).
 
 ## Area rules
 
@@ -294,7 +294,7 @@ changes a slider; focus survives save and restore; a dialog returns focus where 
 
 - Status (UI-6): open
 - Tier: Sonnet. Size: M. Wave: 1.
-- Needs: UI-3, UI-4, CORE-1, CORE-4, SCR-1, SCR-2, AI-5; settings screens need SHP-1 and
+- Needs: UI-3, UI-4, UI-10, CORE-1, CORE-4, SCR-1, SCR-2, AI-5; settings screens need SHP-1 and
   INP-1; the save slot screen needs SCR-7. The settings screen carries the player's UI
   scale, which takes `SHP-1 settings menu pending` off UI-2's status line.
 - Decisions: 0530.
@@ -367,6 +367,27 @@ says why not.
 same events as on the screen for the same recorded input; UI-4's pad-only pass runs on a
 canvas menu; a paused scene with a `WhilePaused` world panel answers a press; a scene
 without canvases keeps its hashes, images and allocation counts; a stability mode.
+
+## UI-10 Widget input in the input stage
+
+- Status (UI-10): done 2026-12-06, PR 223, level usable
+- Proof (UI-10): `cargo test -p marionette-ui3d --test input_stage` (a system in `Stage::Script` sees a button's action just pressed in the tick of the pad accept and of the mouse release; a paused game walks focus and presses a button; two paused runs hash the same); all marionette-ui3d tests; `ui-panels` 630646fc and `ui-focus` 9519f9b9 (60 ticks) and the drift hash unchanged. Cloud Linux.
+- Unchecked (UI-10): a real pause menu by pad in a window (OWN-8); paused world panels still do not follow anchors (UI-9).
+- Tier: Opus. Size: S. Wave: 1.
+- Needs: UI-3, UI-4, CORE-1. Unlocks: UI-6.
+- Decisions: 0535.
+- Touches: `crates/marionette-ui3d/src/module.rs`.
+
+**Why.** UI-6 found that widget input ran in `Stage::Logic`: a button's action was pressed
+after scripts ran and let go before they ran again, so a menu script never saw it, and
+nothing moved focus while `TimeControl` paused the game (split from UI-6, decision 0535).
+
+**Build.** Pointers, clicks and focus run in `Stage::Input` after `InputApplied`; anchors and
+facing stay in `Stage::Logic`.
+
+**Done when.** A script-stage check sees a button's action in the tick it was pressed, by pad
+and by mouse; a paused game moves focus and presses buttons; no pinned hash or reference
+changes.
 
 **Later.** Inline styles and icons inside one text, right-to-left and joined scripts (with
 L10N-2), an on-screen keyboard.
