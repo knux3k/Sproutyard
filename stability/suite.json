@@ -524,6 +524,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-locomotion",
+      "description": "Kit locomotion: a capsule character controller whose knight walks, runs, jumps, falls and lands through the kit's animation graph, scripted input.",
+      "kind": "sim",
+      "scene": "kits/locomotion/scenes/kit-locomotion.scene.json",
+      "fast_ticks": 240,
+      "long_ticks": 18000,
+      "tick_budget_ms": 4.0
+    },
+    {
       "name": "blend-and-sound",
       "description": "Blend spaces with phase sync, a masked additive overlay, an orbiting 3D sound and layered music driven by scripts, rendered every tick.",
       "kind": "render",

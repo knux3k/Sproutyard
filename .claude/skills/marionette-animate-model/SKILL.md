@@ -52,6 +52,8 @@ once as a graph file instead of in each script:
 5. Check: `anim_graph_state` at given `ticks`; `observe_events` with kind "anim_state" lists every
    transition with its tick, so a scenario can pin them.
 
+A ready capsule character with a knight and this graph: kit `locomotion` (`kit_add`).
+
 Transitions are tested in file order and at most one fires per layer per tick; a trigger
 lasts one tick. Two states cannot share a clip on one layer.
 
