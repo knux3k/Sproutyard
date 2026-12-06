@@ -53,6 +53,7 @@ pub mod pool;
 pub mod port;
 pub mod prefab;
 pub mod project;
+pub mod project_ci;
 #[cfg(feature = "generate")]
 pub mod providers;
 #[cfg(feature = "save")]

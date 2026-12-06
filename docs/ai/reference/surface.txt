@@ -1905,6 +1905,18 @@ op prefab_sync out.removed: integer
 op prefab_sync out.scene: string
 op prefab_sync out.synced: integer
 op prefab_sync: mutating
+op project_ci in.engine_repo?: string | null
+op project_ci in.engine_rev?: string | null
+op project_ci in.path?: string | null
+op project_ci in.targets?: array of string
+op project_ci out.engine_repo: string
+op project_ci out.engine_rev: string
+op project_ci out.kept: array of string
+op project_ci out.next: string
+op project_ci out.own_binary: boolean
+op project_ci out.targets: array of string
+op project_ci out.written: array of string
+op project_ci: mutating
 op project_init in.name?: string | null
 op project_init in.path: string
 op project_init out.files: array of string
