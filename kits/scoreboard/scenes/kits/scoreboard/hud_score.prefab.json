@@ -1,0 +1,40 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Script": {
+          "path": "kits/scoreboard/hud.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"hud\":{\"show\":\"score\",\"tag\":\"rules\",\"label\":\"Score\"}}"
+        },
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 12.0,
+            "y": 10.0
+          },
+          "size": {
+            "x": 110.0,
+            "y": 16.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.9,
+            "r": 1.0
+          },
+          "size": 16.0,
+          "text": ""
+        }
+      },
+      "id": 1,
+      "name": "hud_score"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}

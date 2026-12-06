@@ -140,7 +140,14 @@ Objectives with steps, counters and order, shown in a small tracker, saved with 
 Done when: a three-step quest completes by replay and survives a save in the middle.
 
 ### KIT-14 Score, timer, lives and HUD
-- Status (KIT-14): open
+- Status (KIT-14): done 2026-12-06, PR 248, level usable
+- Proof (KIT-14): `kits/scoreboard/tests/kit-scoreboard*.test.json`: score 15 and a life
+  lost at pinned ticks, a 3 s count-down across a 30 tick pause ends at tick 209, HUD texts
+  `Score 15`, `Time 0:00`, `Lives 1`, hash pinned; the HUD reference image at 320x180,
+  640x360 and 960x540; `--test kits`; stability mode `kit-scoreboard`; 100 boards 5.4 ms p50
+  (`kit.json`). Cloud Linux, software Vulkan. Decision 0674.
+- Unchecked (KIT-14): a real window at other aspect ratios than 16:9; the long stability length.
+- Decisions: 0674.
 - Size: S. Wave: 2. Needs: AI-5, UI-2.
 Counters with events at limits, a count-down or count-up timer that respects pause
 (CORE-1), a HUD that fits any window. Done when: a HUD reference image at three sizes.
