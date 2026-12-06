@@ -334,8 +334,11 @@ pub(super) fn draw(
     for batch in &plan.ui[i] {
         match batch {
             UiBatch::Image(image, range) => {
-                let (Some(vb), Some(ib), Some(group)) = (&ui.vertices, &ui.indices, r.image_group(image))
-                else {
+                let (Some(vb), Some(ib), Some(group)) = (
+                    &ui.vertices,
+                    &ui.indices,
+                    r.image_group_for(image, plan.pixel_art),
+                ) else {
                     continue;
                 };
                 if !bound {

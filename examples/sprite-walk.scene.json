@@ -1,0 +1,652 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.22,
+            "g": 0.32,
+            "r": 0.18
+          },
+          "projection": {
+            "Orthographic": {
+              "far": 100.0,
+              "height": 45.0,
+              "near": 0.1
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "image": "assets/sign.png",
+          "layer": -1,
+          "size": {
+            "x": 44.0,
+            "y": 14.0
+          }
+        },
+        "SpriteSlice": {
+          "bottom": 4,
+          "left": 4,
+          "pixels_per_unit": 1.0,
+          "right": 4,
+          "top": 4
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 12.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "sign"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "scripts/sprite-walker.ts"
+        },
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "image": "assets/walker.png",
+          "layer": 0,
+          "size": {
+            "x": 16.0,
+            "y": 16.0
+          }
+        },
+        "SpriteAnchor": {
+          "x": 0.5,
+          "y": 0.0
+        },
+        "SpriteAnim": {
+          "clip": "walk",
+          "clips": [
+            {
+              "count": 1,
+              "from": 0,
+              "name": "idle"
+            },
+            {
+              "count": 4,
+              "from": 1,
+              "name": "walk"
+            },
+            {
+              "count": 3,
+              "from": 5,
+              "name": "wave"
+            }
+          ],
+          "frames": [
+            {
+              "height": 16,
+              "ticks": 30,
+              "width": 16,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "height": 16,
+              "ticks": 6,
+              "width": 16,
+              "x": 17,
+              "y": 0
+            },
+            {
+              "height": 16,
+              "ticks": 6,
+              "width": 16,
+              "x": 34,
+              "y": 0
+            },
+            {
+              "height": 16,
+              "ticks": 6,
+              "width": 16,
+              "x": 0,
+              "y": 17
+            },
+            {
+              "height": 16,
+              "ticks": 6,
+              "width": 16,
+              "x": 17,
+              "y": 17
+            },
+            {
+              "height": 16,
+              "ticks": 9,
+              "width": 16,
+              "x": 34,
+              "y": 17
+            },
+            {
+              "height": 16,
+              "ticks": 15,
+              "width": 16,
+              "x": 0,
+              "y": 34
+            },
+            {
+              "height": 16,
+              "ticks": 9,
+              "width": 16,
+              "x": 17,
+              "y": 34
+            }
+          ],
+          "looping": true,
+          "speed": 1.0,
+          "start_tick": 0
+        },
+        "SpriteSort": {
+          "by_y": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -24.0,
+            "y": -14.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "walker"
+    },
+    {
+      "components": {
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "image": "assets/walker.png",
+          "layer": 0,
+          "size": {
+            "x": 16.0,
+            "y": 16.0
+          }
+        },
+        "SpriteAnchor": {
+          "x": 0.5,
+          "y": 0.0
+        },
+        "SpriteAnim": {
+          "clip": "walk",
+          "clips": [
+            {
+              "count": 1,
+              "from": 0,
+              "name": "idle"
+            },
+            {
+              "count": 4,
+              "from": 1,
+              "name": "walk"
+            },
+            {
+              "count": 3,
+              "from": 5,
+              "name": "wave"
+            }
+          ],
+          "frames": [
+            {
+              "height": 16,
+              "ticks": 30,
+              "width": 16,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "height": 16,
+              "ticks": 6,
+              "width": 16,
+              "x": 17,
+              "y": 0
+            },
+            {
+              "height": 16,
+              "ticks": 6,
+              "width": 16,
+              "x": 34,
+              "y": 0
+            },
+            {
+              "height": 16,
+              "ticks": 6,
+              "width": 16,
+              "x": 0,
+              "y": 17
+            },
+            {
+              "height": 16,
+              "ticks": 6,
+              "width": 16,
+              "x": 17,
+              "y": 17
+            },
+            {
+              "height": 16,
+              "ticks": 9,
+              "width": 16,
+              "x": 34,
+              "y": 17
+            },
+            {
+              "height": 16,
+              "ticks": 15,
+              "width": 16,
+              "x": 0,
+              "y": 34
+            },
+            {
+              "height": 16,
+              "ticks": 9,
+              "width": 16,
+              "x": 17,
+              "y": 34
+            }
+          ],
+          "looping": true,
+          "speed": 1.0,
+          "start_tick": 0
+        },
+        "SpriteFlip": {
+          "x": true,
+          "y": false
+        },
+        "SpriteSort": {
+          "by_y": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 22.0,
+            "y": -18.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "mirrored"
+    },
+    {
+      "components": {
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "image": "assets/walker.png",
+          "layer": 0,
+          "size": {
+            "x": 16.0,
+            "y": 16.0
+          }
+        },
+        "SpriteAnchor": {
+          "x": 0.5,
+          "y": 0.0
+        },
+        "SpriteAnim": {
+          "clip": "wave",
+          "clips": [
+            {
+              "count": 1,
+              "from": 0,
+              "name": "idle"
+            },
+            {
+              "count": 4,
+              "from": 1,
+              "name": "walk"
+            },
+            {
+              "count": 3,
+              "from": 5,
+              "name": "wave"
+            }
+          ],
+          "frames": [
+            {
+              "height": 16,
+              "ticks": 30,
+              "width": 16,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "height": 16,
+              "ticks": 6,
+              "width": 16,
+              "x": 17,
+              "y": 0
+            },
+            {
+              "height": 16,
+              "ticks": 6,
+              "width": 16,
+              "x": 34,
+              "y": 0
+            },
+            {
+              "height": 16,
+              "ticks": 6,
+              "width": 16,
+              "x": 0,
+              "y": 17
+            },
+            {
+              "height": 16,
+              "ticks": 6,
+              "width": 16,
+              "x": 17,
+              "y": 17
+            },
+            {
+              "height": 16,
+              "ticks": 9,
+              "width": 16,
+              "x": 34,
+              "y": 17
+            },
+            {
+              "height": 16,
+              "ticks": 15,
+              "width": 16,
+              "x": 0,
+              "y": 34
+            },
+            {
+              "height": 16,
+              "ticks": 9,
+              "width": 16,
+              "x": 17,
+              "y": 34
+            }
+          ],
+          "looping": false,
+          "speed": 1.0,
+          "start_tick": 30
+        },
+        "SpriteSort": {
+          "by_y": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 2.0,
+            "y": -8.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 5,
+      "name": "waver"
+    },
+    {
+      "components": {
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "image": "assets/walker.png",
+          "layer": 0,
+          "size": {
+            "x": 16.0,
+            "y": 16.0
+          }
+        },
+        "SpriteAnchor": {
+          "x": 0.5,
+          "y": 0.0
+        },
+        "SpriteAnim": {
+          "clip": "idle",
+          "clips": [
+            {
+              "count": 1,
+              "from": 0,
+              "name": "idle"
+            },
+            {
+              "count": 4,
+              "from": 1,
+              "name": "walk"
+            },
+            {
+              "count": 3,
+              "from": 5,
+              "name": "wave"
+            }
+          ],
+          "frames": [
+            {
+              "height": 16,
+              "ticks": 30,
+              "width": 16,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "height": 16,
+              "ticks": 6,
+              "width": 16,
+              "x": 17,
+              "y": 0
+            },
+            {
+              "height": 16,
+              "ticks": 6,
+              "width": 16,
+              "x": 34,
+              "y": 0
+            },
+            {
+              "height": 16,
+              "ticks": 6,
+              "width": 16,
+              "x": 0,
+              "y": 17
+            },
+            {
+              "height": 16,
+              "ticks": 6,
+              "width": 16,
+              "x": 17,
+              "y": 17
+            },
+            {
+              "height": 16,
+              "ticks": 9,
+              "width": 16,
+              "x": 34,
+              "y": 17
+            },
+            {
+              "height": 16,
+              "ticks": 15,
+              "width": 16,
+              "x": 0,
+              "y": 34
+            },
+            {
+              "height": 16,
+              "ticks": 9,
+              "width": 16,
+              "x": 17,
+              "y": 34
+            }
+          ],
+          "looping": true,
+          "speed": 1.0,
+          "start_tick": 0
+        },
+        "SpriteSort": {
+          "by_y": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 8.0,
+            "y": -12.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "idler"
+    },
+    {
+      "components": {
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "image": "assets/walker.png",
+          "layer": 0,
+          "size": {
+            "x": 16.0,
+            "y": 16.0
+          }
+        },
+        "SpriteAnchor": {
+          "x": 0.5,
+          "y": 0.0
+        },
+        "SpriteFrame": {
+          "atlas": "assets/walker.atlas.json",
+          "name": "wave_1"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -6.0,
+            "y": 4.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 7,
+      "name": "still"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "PixelArt": {
+      "on": true
+    }
+  },
+  "version": 1
+}

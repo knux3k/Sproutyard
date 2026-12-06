@@ -1,0 +1,20 @@
+{
+  "format": "marionette.kit",
+  "name": "spawners",
+  "version": 1,
+  "purpose": "Spawn a prefab on a timer, in waves or on a message, with a cap, reusing switched-off entities.",
+  "parameters": {
+    "spawner": { "prefab": "", "at": { "x": 0, "y": 0, "z": 0 }, "every_seconds": 1, "wave_size": 1, "times": 0, "cap": 10, "life_seconds": 0, "pool": true, "velocity": { "x": 0, "y": 0, "z": 0 } }
+  },
+  "set_parameters": "starting state in the entity's ScriptInit, e.g. {\"data\":\"{\\\"spawner\\\":{\\\"prefab\\\":\\\"kits/spawners/shot.prefab.json\\\",\\\"cap\\\":5}}\"}",
+  "files": {
+    "spawner.ts": "import into the spawner's script: init, onMessage, update, spawn, release",
+    "spawner_body.ts": "whole script for an entity that only spawns",
+    "shot.prefab.json": "a small tagged sphere to try it"
+  },
+  "messages": { "in": ["spawn {n}", "wave", "release {id}, default the sender", "release_all"], "out": ["spawned {from}, to a reused thing with a script"] },
+  "events": ["spawner.spawned", "spawner.released", "spawner.done"],
+  "needs": { "components": ["Script", "ScriptInit"], "actions": [], "kits": [] },
+  "example": "list the prefab file in the scene's PrefabSet resource (resource_set); put spawner_body.ts on an entity with the parameters above; every_seconds 0 = only on `spawn` and `wave` messages",
+  "cost": "100 spawners spawning and releasing one a tick each: 8.8 ms p50; one spawn each every 0.5 s: 1.5 ms p50 (release, 4-core cloud CPU)"
+}

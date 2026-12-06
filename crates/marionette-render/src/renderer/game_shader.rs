@@ -60,6 +60,9 @@ pub(crate) struct GameShaderGpu {
     /// What the one-pass stereo pipelines are made from (decision 0710); `None` on a device
     /// without multiview.
     stereo: Option<StereoRecipe>,
+    /// What the alpha-to-coverage pipelines for cut-out parts are made from (REN-2, decision
+    /// 0384); `None` for blended shaders and a renderer that does not multisample.
+    coverage: Option<CoverageRecipe>,
 }
 
 impl GameShaderGpu {
@@ -75,6 +78,48 @@ impl GameShaderGpu {
     pub fn skinned_stereo(&self) -> Option<&wgpu::RenderPipeline> {
         let r = self.stereo.as_ref()?;
         r.made[1].get_or_init(|| r.build(&self.options, true)).as_ref()
+    }
+
+    /// The lit pipeline for cut-out parts with `AntiAliasing.cutouts` (REN-2): [final, HDR]
+    /// by `hdr`, made on first use. `None` when the shader blends or nothing multisamples
+    /// (the part then draws with `lit` and its hard cut).
+    pub fn coverage(&self, hdr: bool) -> Option<&wgpu::RenderPipeline> {
+        let r = self.coverage.as_ref()?;
+        let i = usize::from(hdr);
+        Some(r.made[i].get_or_init(|| r.build(&self.options, hdr)))
+    }
+}
+
+/// Everything a game shader's coverage pipelines are made from: handles to the compiled
+/// module and layout (wgpu reference counts them; these clones copy pointers).
+struct CoverageRecipe {
+    pipes: crate::pipeline_maker::PipelineMaker,
+    module: wgpu::ShaderModule,
+    layout: wgpu::PipelineLayout,
+    samples: u32,
+    format: wgpu::TextureFormat,
+    /// [final, HDR], each made once.
+    made: [std::sync::OnceLock<wgpu::RenderPipeline>; 2],
+}
+
+impl CoverageRecipe {
+    fn build(&self, options: &ShaderOptions, hdr: bool) -> wgpu::RenderPipeline {
+        let spec = LitSpec {
+            layout: &self.layout,
+            options,
+            blend: None,
+            samples: self.samples,
+            coverage: true,
+        };
+        let format = if hdr { crate::post::HDR_FORMAT } else { self.format };
+        spec.pipeline(
+            &self.pipes,
+            &self.module,
+            "vs_hooked",
+            &rigid_buffers(),
+            format,
+            None,
+        )
     }
 }
 
@@ -110,6 +155,7 @@ impl StereoRecipe {
             options,
             blend: self.blend,
             samples: self.samples,
+            coverage: false,
         };
         let mask = super::multiview::MASK;
         let pipeline = if skinned {
@@ -200,6 +246,8 @@ struct LitSpec<'a> {
     options: &'a ShaderOptions,
     blend: Option<wgpu::BlendState>,
     samples: u32,
+    /// Alpha to coverage through `fs_coverage` (REN-2); needs `samples` above 1.
+    coverage: bool,
 }
 
 impl LitSpec<'_> {
@@ -235,11 +283,11 @@ impl LitSpec<'_> {
             multisample: wgpu::MultisampleState {
                 count: self.samples,
                 mask: !0,
-                alpha_to_coverage_enabled: false,
+                alpha_to_coverage_enabled: self.coverage,
             },
             fragment: Some(wgpu::FragmentState {
                 module,
-                entry_point: Some("fs_main"),
+                entry_point: Some(if self.coverage { "fs_coverage" } else { "fs_main" }),
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format,
@@ -641,6 +689,7 @@ impl Renderer {
             options: &options,
             blend,
             samples: self.sample_count,
+            coverage: false,
         };
         let lit = [
             spec.pipeline(pipes, &module, "vs_hooked", &buffers, self.color_format, None),
@@ -695,12 +744,23 @@ impl Renderer {
             format: self.color_format,
             made: Default::default(),
         });
+        // Cut-out parts under multisampling get coverage pipelines when a frame asks (REN-2).
+        let coverage =
+            (options.blend == ShaderBlend::Opaque && self.sample_count > 1).then(|| CoverageRecipe {
+                pipes: pipes.clone(),
+                module: module.clone(),
+                layout: game.lit_layout.clone(),
+                samples: self.sample_count,
+                format: self.color_format,
+                made: Default::default(),
+            });
         Ok(GameShaderGpu {
             options,
             lit,
             shadow,
             skinned,
             stereo,
+            coverage,
         })
     }
 
@@ -725,6 +785,7 @@ impl Renderer {
             options,
             blend,
             samples: self.sample_count,
+            coverage: false,
         };
         let entry = "vs_skinned_hooked";
         let lit = [

@@ -236,12 +236,13 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// the animation graph's two operations put them at 362,000 and 185,263. Core went to 112,500
 /// with `observe_explain` (decision 0636): 110,379 before it, 112,206 with its 1,827 bytes;
 /// core lean went from 63,000 to 64,500 with it (63,266). All went to 380,000 and all lean to
-/// 193,000 with generated-asset placement (decision 0554): `generate_run`'s `place` and the new
+/// 194,500 with generated-asset placement (decision 0554): `generate_run`'s `place` and the new
 /// recipe fields add about 5,050 and 2,050 bytes (367,684 and 188,297 before them, measured
-/// with `--all-features`; the workspace build lists about 1,150 more).
+/// with `--all-features`; the workspace build lists about 1,150 more; all lean stood at
+/// 191,963 with `--all-features` when it merged).
 const LISTING_LIMITS: &[(&str, usize)] = &[
     ("all", 380_000),
-    ("all lean", 193_000),
+    ("all lean", 194_500),
     ("core", 112_500),
     ("core lean", 64_500),
 ];

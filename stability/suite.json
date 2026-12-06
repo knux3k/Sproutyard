@@ -190,6 +190,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-spawners",
+      "description": "Spawners kit: a stream of pooled shots is spawned and released every tick, and a wave spawner makes three waves of unpooled ones.",
+      "kind": "sim",
+      "scene": "kits/spawners/scenes/kit-spawners.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "inactive-toggle",
       "description": "Entities switched off and on every few ticks: dynamic bodies, a parent with a light, a scripted child with timers, and sounds (decision 0342).",
       "kind": "sim",
@@ -362,6 +371,17 @@
       "description": "Textured glTF materials (decision 0280): mipmapped normal and metal-rough textures, a cut-out fence with cut-out shadows, a see-through glass pane.",
       "kind": "render",
       "scene": "examples/materials.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-3d-edges",
+      "description": "Edge quality (REN-2, decisions 0383, 0384): crossed leaf cards and a fence drawn with alpha to coverage, chrome balls with the specular clamp, both eyes of an emulated headset in one pass (the FXAA pass is idle under multisampling).",
+      "kind": "render",
+      "scene": "examples/edges.scene.json",
+      "views": 2,
+      "size": "640x360",
       "fast_ticks": 120,
       "long_ticks": 18000,
       "frame_budget_ms": 11.1
@@ -638,6 +658,24 @@
       "kind": "render",
       "scene": "examples/tile-keeper.scene.json",
       "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "sprite-walk",
+      "description": "Animated pixel-art walkers (package TWO-2): SpriteAnim clips from a sprite-sheet export, a script switching clips with playSprite, a clip that ends once, a SpriteFrame from an atlas file; headless, saved and restored mid-clip by the suite.",
+      "kind": "sim",
+      "scene": "examples/sprite-walk.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "sprite-walk-render",
+      "description": "The animated walkers rendered every tick under PixelArt: nearest sampling, whole-pixel placement, flip, feet anchors, sort by Y and a nine-slice sign.",
+      "kind": "render",
+      "scene": "examples/sprite-walk.scene.json",
       "fast_ticks": 120,
       "long_ticks": 18000,
       "frame_budget_ms": 11.1

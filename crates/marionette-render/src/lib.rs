@@ -16,6 +16,7 @@ pub mod effects;
 mod environment;
 pub mod extract;
 pub mod frame_stats;
+mod fxaa;
 pub mod gpu;
 pub mod pace;
 pub mod particles;

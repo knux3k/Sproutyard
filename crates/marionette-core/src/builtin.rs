@@ -114,6 +114,16 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<spatial::ModelPlacement>();
     registry.register_component::<spatial::Sprite>();
     registry.register_component::<spatial::SpriteRegion>();
+    // Sprite animation and sprite basics (TWO-2, decisions 0442 and 0443).
+    registry.register_component::<crate::sprite::SpriteAnim>();
+    registry.set_check("SpriteAnim", crate::sprite::check_anim);
+    registry.register_component::<crate::sprite::SpriteFrame>();
+    registry.register_component::<crate::sprite::SpriteFlip>();
+    registry.register_component::<crate::sprite::SpriteAnchor>();
+    registry.register_component::<crate::sprite::SpriteSort>();
+    registry.register_component::<crate::sprite::SpriteSlice>();
+    registry.set_check("SpriteSlice", crate::sprite::check_slice);
+    registry.register_resource::<crate::sprite::PixelArt>();
     registry.register_component::<spatial::DirectionalLight>();
     registry.register_resource::<spatial::AmbientLight>();
     // Opt-in graphics features (decision 0063): absent means the plain look.
@@ -163,6 +173,9 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.set_check("AutoExposure", crate::post::check_auto_exposure);
     registry.register_resource::<crate::post::PostShader>();
     registry.set_check("PostShader", crate::post::check_post_shader);
+    // Edge quality (REN-2, decisions 0383, 0384).
+    registry.register_resource::<crate::post::AntiAliasing>();
+    registry.set_check("AntiAliasing", crate::post::check_anti_aliasing);
     registry.register_component::<spatial::CastShadows>();
     registry.register_component::<spatial::Hidden>();
     registry.register_resource::<spatial::Environment>();
@@ -216,6 +229,8 @@ pub fn add_builtin_systems(schedule: &mut Schedule) {
     schedule.add_systems((random_impulse, follow, integrate).chain().in_set(Stage::Logic));
     // Tweens write last, so an easing wins over the integration of the same tick (0352).
     schedule.add_systems(crate::tween::run.in_set(Stage::Logic).after(integrate));
+    // Sprite frames follow game time, after tweens (decision 0442).
+    crate::sprite::add_systems(schedule);
     // Children follow their parents (decision 0272): before physics, so colliders on children
     // are where they belong, and after it, so the finished tick is consistent.
     use crate::hierarchy::place;

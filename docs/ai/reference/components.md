@@ -1065,6 +1065,54 @@ Rust type: `marionette_core::spatial::Sprite`.
 | `layer` | integer | yes |  |
 | `size` | object {x, y} | yes | Size in world units. |
 
+### `SpriteAnchor`
+
+The point of the sprite that sits at the entity's position, as fractions of its size from the bottom-left corner: `{0.5, 0.5}` is the centre (as without it), `{0.5, 0}` the middle of the bottom edge (feet). Presentation only.
+
+Rust type: `marionette_core::sprite::SpriteAnchor`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `x` | number | yes |  |
+| `y` | number | yes |  |
+
+### `SpriteAnim`
+
+Opt-in component: plays frames of the sprite's image (decision 0442). `clip` names one of `clips`; an empty `clip` (or no clips) plays every frame in order. The frame shown at game tick `now` follows from `(now - start_tick) * speed` ticks into the clip, so a restored world continues exactly and a paused game holds its frame. `looping` false holds the last frame and logs `sprite_anim_done` (detail `{ "clip": ... }`) on the tick the clip ends. Writes [`SpriteRegion`] (added when missing). Scripts switch clips with `entity.playSprite(clip, options)`.
+
+Rust type: `marionette_core::sprite::SpriteAnim`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `clip` | string | yes |  |
+| `clips` | array of object {count, from, name} | yes |  |
+| `frames` | array of object {height, ticks, width, x, y} | yes |  |
+| `looping` | boolean | yes |  |
+| `speed` | number | yes | Playback rate: 1 is the frames' own lengths, 2 twice as fast, 0 holds the first frame. |
+| `start_tick` | integer | yes | Game tick the clip started (`engine.tick` in a script). |
+
+### `SpriteFlip`
+
+Mirrors the sprite's image: `x` left for right, `y` top for bottom. Presentation only.
+
+Rust type: `marionette_core::sprite::SpriteFlip`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `x` | boolean | yes |  |
+| `y` | boolean | yes |  |
+
+### `SpriteFrame`
+
+Uses the region `name` of an atlas regions file (`atlas`, relative to the scene file; written by the `atlas_pack` operation) as the sprite's [`SpriteRegion`]. The sprite's `image` should be the atlas image the file names. Read when the component changes; a file or name that cannot be found logs `sprite_frame_failed` with a code.
+
+Rust type: `marionette_core::sprite::SpriteFrame`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `atlas` | string | yes |  |
+| `name` | string | yes |  |
+
 ### `SpriteRegion`
 
 Uses only part of a sprite's image (a texture atlas cell), in pixels from the top-left.
@@ -1077,6 +1125,30 @@ Rust type: `marionette_core::spatial::SpriteRegion`.
 | `width` | integer | yes |  |
 | `x` | integer | yes |  |
 | `y` | integer | yes |  |
+
+### `SpriteSlice`
+
+Nine-slice scaling: the borders of the image (or of its region), in image pixels, keep their size while the middle stretches to fill `Sprite::size`. Borders are drawn at `pixels_per_unit` image pixels per world unit (for screen UI, per screen pixel); when the sprite is smaller than its two borders together, both shrink evenly. Presentation only.
+
+Rust type: `marionette_core::sprite::SpriteSlice`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bottom` | integer | yes |  |
+| `left` | integer | yes |  |
+| `pixels_per_unit` | number | yes |  |
+| `right` | integer | yes |  |
+| `top` | integer | yes |  |
+
+### `SpriteSort`
+
+Sorting for top-down games: with `by_y`, the sprite draws after the plain sprites and the sprite batches of its layer, and among such sprites the one lower on the screen (smaller world Y at its position) draws on top. Presentation only.
+
+Rust type: `marionette_core::sprite::SpriteSort`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `by_y` | boolean | yes |  |
 
 ### `Tags`
 
@@ -1488,6 +1560,18 @@ Rust type: `marionette_core::spatial::AmbientLight`.
 | `color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
 | `intensity` | number | yes |  |
 
+### `AntiAliasing`
+
+Smoother edges (REN-2, decisions 0383 and 0384). Each part works only where it can help: `post` on frames drawn without multisampling, `cutouts` on frames drawn with it, so one setting serves every quality preset. Neutral: `post` and `cutouts` false, `specular` 0.
+
+Rust type: `marionette_core::post::AntiAliasing`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cutouts` | boolean | yes | Cut-out materials (alpha mode `MASK`: leaves, fences, hair) get soft edges from their alpha under multisampling (alpha to coverage) instead of a hard cut. |
+| `post` | boolean | yes | One image pass (FXAA) that softens stair-stepped edges of frames drawn at 1x multisampling (the `low` preset, a 1x window or shot). Sprites and UI are drawn after it and stay crisp. |
+| `specular` | number | yes | Calms shimmering highlights on curved or bumpy shiny surfaces by roughening them where the normal changes within a pixel. 0 = off, 1 = the usual strength, up to 4. |
+
 ### `AudioMix`
 
 The mixer: buses by name. Without this resource every sound plays on one master, as before decision 0496.
@@ -1690,6 +1774,16 @@ Rust type: `marionette_physics::components::PhysicsSettings`.
 | --- | --- | --- | --- |
 | `gravity` | object {x, y, z} | yes | Acceleration in m/s² (2D uses x and y). |
 | `mode` | "Dim3" \| "Dim2" | yes |  |
+
+### `PixelArt`
+
+Pixel art (decision 0443): with `on`, sprites and UI images are sampled nearest (no blur), atlas regions use their exact edges, and each sprite is moved by less than a pixel so its corner sits on a whole pixel of the first view. Presentation only.
+
+Rust type: `marionette_core::sprite::PixelArt`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `on` | boolean | yes |  |
 
 ### `PostShader`
 

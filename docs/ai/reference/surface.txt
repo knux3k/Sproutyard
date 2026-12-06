@@ -503,11 +503,35 @@ component Sprite.image: string
 component Sprite.layer: integer
 component Sprite.size: object {x, y}
 component Sprite: fields
+component SpriteAnchor.x: number
+component SpriteAnchor.y: number
+component SpriteAnchor: fields
+component SpriteAnim.clip: string
+component SpriteAnim.clips: array of object {count, from, name}
+component SpriteAnim.frames: array of object {height, ticks, width, x, y}
+component SpriteAnim.looping: boolean
+component SpriteAnim.speed: number
+component SpriteAnim.start_tick: integer
+component SpriteAnim: fields
+component SpriteFlip.x: boolean
+component SpriteFlip.y: boolean
+component SpriteFlip: fields
+component SpriteFrame.atlas: string
+component SpriteFrame.name: string
+component SpriteFrame: fields
 component SpriteRegion.height: integer
 component SpriteRegion.width: integer
 component SpriteRegion.x: integer
 component SpriteRegion.y: integer
 component SpriteRegion: fields
+component SpriteSlice.bottom: integer
+component SpriteSlice.left: integer
+component SpriteSlice.pixels_per_unit: number
+component SpriteSlice.right: integer
+component SpriteSlice.top: integer
+component SpriteSlice: fields
+component SpriteSort.by_y: boolean
+component SpriteSort: fields
 component Tags.tags: array of string
 component Tags: fields
 component TileMap.cell_size: object {x, y}
@@ -863,6 +887,8 @@ error settings.bad_value
 error settings.file
 error settings.game_key
 error settings.unknown_key
+error sprite.atlas
+error sprite.no_region
 error starter.bad_answer
 error starter.bad_brief
 error starter.config_edited
@@ -1031,6 +1057,13 @@ op assets_reload out.session: string
 op assets_reload out.state_hash: string
 op assets_reload out.tick: integer
 op assets_reload: mutating
+op atlas_pack in.images: array of string
+op atlas_pack in.out: string
+op atlas_pack in.padding?: integer
+op atlas_pack out.atlas: string
+op atlas_pack out.count: integer
+op atlas_pack out.regions_file: string
+op atlas_pack: mutating
 op audio_mix in.input?: string | null
 op audio_mix in.limit?: integer | null
 op audio_mix in.scene?: string | null
@@ -2373,6 +2406,20 @@ op skills_list out.next_offset: integer | null
 op skills_list out.skills: array of SkillSummary
 op skills_list out.total: integer
 op skills_list: read-only
+op sprite_sheet_import in.clip?: string | null
+op sprite_sheet_import in.dt?: number | null
+op sprite_sheet_import in.file: string
+op sprite_sheet_import in.id?: integer | null
+op sprite_sheet_import in.looping?: boolean | null
+op sprite_sheet_import in.scene?: string | null
+op sprite_sheet_import in.session?: string | null
+op sprite_sheet_import in.start_tick?: integer | null
+op sprite_sheet_import out.anim: any
+op sprite_sheet_import out.frames: integer
+op sprite_sheet_import out.image: string | null
+op sprite_sheet_import out.notes: array of string
+op sprite_sheet_import out.set: boolean
+op sprite_sheet_import: mutating
 op stability_run in.budget_scale?: number | null
 op stability_run in.cut_grace_s?: number | null
 op stability_run in.enforce_timing?: boolean | null
@@ -2546,6 +2593,10 @@ resource ActionState: fields
 resource AmbientLight.color: object {a, b, g, r}
 resource AmbientLight.intensity: number
 resource AmbientLight: fields
+resource AntiAliasing.cutouts: boolean
+resource AntiAliasing.post: boolean
+resource AntiAliasing.specular: number
+resource AntiAliasing: fields
 resource AudioMix.buses: array of object {duck, highpass_hz, lowpass_hz, mute, name, parent, pause_with_game, reverb_send, volume}
 resource AudioMix: fields
 resource AutoExposure.compensation: number
@@ -2605,6 +2656,8 @@ resource NetPlayers: fields
 resource PhysicsSettings.gravity: object {x, y, z}
 resource PhysicsSettings.mode: "Dim3" | "Dim2"
 resource PhysicsSettings: fields
+resource PixelArt.on: boolean
+resource PixelArt: fields
 resource PostShader.params: array of number
 resource PostShader.shader: string
 resource PostShader: fields
@@ -2717,6 +2770,7 @@ script Entity.parent: readonly parent: Entity | null
 script Entity.patch: patch<K extends keyof Components>(name: K, partial: DeepPartial<Components[K]>): void
 script Entity.playClip: playClip(clip: string, options?: { fade?: number; speed?: number; looping?: boolean }): void
 script Entity.playOverlay: playOverlay(name: string, clip: string, options?: { weight?: number; mask?: string[]; additive?: boolean; fade?: number; speed?: number; looping?: boolean }): void
+script Entity.playSprite: playSprite(clip: string, options?: { speed?: number; looping?: boolean; restart?: boolean }): void
 script Entity.set: set<K extends keyof Components>(name: K, value: Components[K]): void
 script Entity.setActive: setActive(on: boolean): void
 script Entity.setBlend: setBlend(space: string, x: number, y?: number, options?: { rate?: number }): void

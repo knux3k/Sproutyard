@@ -1,0 +1,17 @@
+{
+  "scene": "examples/sprite-walk.scene.json",
+  "seed": 1,
+  "ticks": 100,
+  "assertions": [
+    { "event": { "kind": "sprite_anim_done", "entity": 5, "tick": 63, "at_least": 1, "at_most": 1 } },
+    { "event": { "kind": "sprite_anim_done", "entity": 3, "tick": 93, "at_least": 1, "at_most": 1 } },
+    { "event": { "kind": "sprite_anim_done", "at_most": 2 } },
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "field": { "entity": 3, "path": "SpriteAnim.clip", "op": "eq", "value": "wave" } },
+    { "field": { "entity": 3, "path": "SpriteAnim.start_tick", "op": "eq", "value": 60 } },
+    { "field": { "entity": 3, "path": "SpriteRegion.x", "op": "eq", "value": 17 } },
+    { "field": { "entity": 3, "path": "SpriteRegion.y", "op": "eq", "value": 34 } },
+    { "state_hash": "849606f87839e80a90fd6a5098240ed6299f12884c431ede1844467469a8bd05" }
+  ],
+  "image": { "reference": "examples/reference/sprite-walk-100.png", "camera": 1, "size": "480x270" }
+}
