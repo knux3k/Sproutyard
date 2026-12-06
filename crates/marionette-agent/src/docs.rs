@@ -363,6 +363,16 @@ pub fn declarations(out: &mut Vec<String>, kind: &str, dts: &str, skip: &[&str])
     }
 }
 
+/// True when `new` is the union `old` with alternatives added at its end (`{A: ..} | {B: ..}`
+/// to `{A: ..} | {B: ..} | {C: ..}`, a new shape variant): every value that was valid stays
+/// valid, so for data that is read in (components, resources, operation inputs) it is an
+/// addition. An operation's output is excluded: a reader of it may not know the new form.
+fn adds_alternatives(key: &str, old: &str, new: &str) -> bool {
+    !key.contains(" out.")
+        && old.contains(" | ")
+        && new.strip_prefix(old).is_some_and(|rest| rest.starts_with(" | "))
+}
+
 /// True when `new` is the declaration `old` with optional parameters added at the end of
 /// its first parameter list (`f(a: number): void` to `f(a: number, b?: string): void`):
 /// every old call still type-checks, so it is an addition, not a break.
@@ -507,7 +517,11 @@ pub fn surface_breaks(old: &str, new: &str, migrations: &str) -> Vec<String> {
         match new.get(key) {
             None => breaks.push(format!("`{key}` is gone")),
             Some((_, _, true)) => breaks.push(format!("`{key}` became experimental")),
-            Some((_, new_shape, _)) if new_shape != shape && !adds_optional_params(shape, new_shape) => {
+            Some((_, new_shape, _))
+                if new_shape != shape
+                    && !adds_optional_params(shape, new_shape)
+                    && !adds_alternatives(key, shape, new_shape) =>
+            {
                 breaks.push(format!("`{key}` changed from `{shape}` to `{new_shape}`"))
             }
             Some((false, _, _)) if *optional && is_input(key) => {
@@ -542,6 +556,20 @@ mod surface_tests {
         let more =
             format!("{OLD}component Bar: fields\nop run in.seed?: integer\nop run out.ticks: integer\n");
         assert_eq!(surface_breaks(OLD, &more, ""), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_union_that_gains_alternatives_is_an_addition_except_in_outputs() {
+        let old = "component Foo.s: {A: number} | {B: string}\nop run out.r: {A: number} | {B: string}\n";
+        let more = old.replace("{B: string}\n", "{B: string} | {C: number}\n");
+        let breaks = surface_breaks(old, &more, "");
+        assert_eq!(breaks.len(), 1, "{breaks:?}");
+        assert!(breaks[0].contains("op run out.r"), "{breaks:?}");
+        let fewer = old.replace(
+            "component Foo.s: {A: number} | {B: string}",
+            "component Foo.s: {A: number}",
+        );
+        assert_eq!(surface_breaks(old, &fewer, "").len(), 1);
     }
 
     #[test]

@@ -9,15 +9,15 @@ Never hand-edit `*.scene.json`: operations check every edit against the schema, 
 canonical JSON and return a diff. A refused edit changes nothing and returns diagnostics
 (code, JSON pointer, entity, fix): apply the fix and retry.
 
-Run operations as `marionette op <name> '<json>' --json`, or as MCP tools of the same name.
+Run operations as `marionette op <name> '<json>' --json`, or as MCP tools of that name.
 
 ## Loop
 
 1. `project_validate` before and after a batch of edits.
 2. Look up a type before using it: `project_schema` with `{"types": ["Collider"]}` returns its
-   JSON Schema. All fields are required; references to other entities are entity ids.
+   JSON Schema. All fields are required; references to entities are entity ids.
 3. Edit:
-   - `scene_create` (`template`: `empty` or `basic` with camera, light, ground).
+   - `scene_create` (`template` `empty`, or `basic`: camera, light, ground).
    - `entity_create` with `components`, `entity_update` to set and remove several at once,
      `component_set`, `component_remove`, `entity_delete`.
    - `entity_attach` (`id`, `parent`) makes an entity follow another without moving it: it
@@ -31,11 +31,11 @@ Run operations as `marionette op <name> '<json>' --json`, or as MCP tools of the
    `session_start`, then `session_step`; edits with `session` change only the live world,
    in place (one value costs that value), and `session_save` writes it back.
 5. Observe: `observe_tree`, `observe_query`, `observe_entity`, `observe_events`,
-   `observe_raycast`, and `observe_screenshot` (a PNG path; open it only when the picture
-   is the question). Lists are paged: pass `offset` for more.
+   `observe_raycast`, `observe_screenshot` (a PNG path; open it only when the picture is
+   the question). Lists are paged: pass `offset` for more.
 
-Many edits at once: write a `*.ops.json` file and run `batch_run`; keep it beside the scene
-as the recipe that rebuilds it. A batch writes the file once.
+Many edits at once: a `*.ops.json` file run by `batch_run`; keep it beside the scene as the
+recipe that rebuilds it. A batch writes the file once.
 
 ## Common pieces
 
@@ -45,7 +45,7 @@ as the recipe that rebuilds it. A batch writes the file once.
 | Glass, leaves, fences | glTF `alphaMode` `BLEND` (see-through) or `MASK` (cut-out), `doubleSided`; or a `Material` with `base_color` alpha below 1 |
 | Fire, sparks, smoke, dust | `ParticleEmitter` (image `builtin:soft`, blend Additive or Alpha); drawn from game time, no state |
 | Something visible in 2D | `Transform`, `Sprite` |
-| A solid object | `Collider`; `RigidBody` makes it move |
+| A solid object | `Collider`; `RigidBody` makes it move; compound, terrain: `physics-shapes.md` |
 | Hinges, ropes, springs, welds | `Joint` (`other` scene id, 0 = world; limits, motors) |
 | Layers, fast bodies, pushes | `CollisionLayers`, `ContinuousCollision`, `ExternalForce`, `ExternalImpulse` |
 | Overlap and sweep checks | `observe_overlap`, `observe_shape_cast` |

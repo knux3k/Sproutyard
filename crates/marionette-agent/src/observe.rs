@@ -70,7 +70,7 @@ pub(crate) fn ops() -> Vec<Op> {
         #[cfg(feature = "physics")]
         op(
             "observe_overlap",
-            "Every entity and game body overlapping a shape (Ball, Cuboid, Capsule, Cylinder) at a pose, sorted; optional layer mask.",
+            "Every entity and game body overlapping a shape at a pose, sorted; optional layer mask.",
             false,
             overlap,
         ),
@@ -1180,15 +1180,14 @@ fn raycast(agent: &mut Agent, input: RaycastInput) -> Result<RaycastOutput, Erro
     })
 }
 
-/// A query shape, sizes in metres: `{"Ball": {"radius": 0.5}}`,
-/// `{"Cuboid": {"half_extents": [0.5, 0.5, 0.5]}}`, `{"Capsule": {"half_height": 0.5, "radius": 0.3}}`
-/// or `{"Cylinder": {...}}` (capsules and cylinders along Y).
-#[derive(Deserialize, JsonSchema, Clone, Copy)]
+/// Metres; capsules and cylinders along Y. `ConvexParts` as in `Collider`.
+#[derive(Deserialize, JsonSchema, Clone)]
 pub enum QueryShape {
     Ball { radius: f32 },
     Cuboid { half_extents: [f32; 3] },
     Capsule { half_height: f32, radius: f32 },
     Cylinder { half_height: f32, radius: f32 },
+    ConvexParts { model: String, max_parts: u32 },
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -1197,11 +1196,11 @@ pub struct ShapeQueryInput {
     pub target: WorldTarget,
     pub shape: QueryShape,
     pub position: [f32; 3],
-    /// Quaternion x, y, z, w; default upright.
+    /// Quaternion x, y, z, w; default none.
     pub rotation: Option<[f32; 4]>,
-    /// Only colliders on these layers (`CollisionLayers.member` bits); default every layer.
+    /// `CollisionLayers.member` bits to see; default all.
     pub layers: Option<u32>,
-    /// Shape cast only: direction (need not be unit length) and distance (default 1000).
+    /// Shape cast only: direction and distance (default 1000).
     pub direction: Option<[f32; 3]>,
     pub max_distance: Option<f32>,
 }
@@ -1254,13 +1253,24 @@ fn query_target(t: marionette_physics::Target) -> QueryTarget {
 #[cfg(feature = "physics")]
 fn query_shape(input: &ShapeQueryInput) -> marionette_physics::components::ColliderShape {
     use marionette_physics::components::ColliderShape as C;
-    match input.shape {
-        QueryShape::Ball { radius } => C::Ball { radius },
+    match &input.shape {
+        QueryShape::Ball { radius } => C::Ball { radius: *radius },
         QueryShape::Cuboid { half_extents: h } => C::Cuboid {
             half_extents: marionette_core::spatial::Vec3::new(h[0], h[1], h[2]),
         },
-        QueryShape::Capsule { half_height, radius } => C::Capsule { half_height, radius },
-        QueryShape::Cylinder { half_height, radius } => C::Cylinder { half_height, radius },
+        QueryShape::Capsule { half_height, radius } => C::Capsule {
+            half_height: *half_height,
+            radius: *radius,
+        },
+        QueryShape::Cylinder { half_height, radius } => C::Cylinder {
+            half_height: *half_height,
+            radius: *radius,
+        },
+        // The input is borrowed and the physics shape owns its strings: one copy per query.
+        QueryShape::ConvexParts { model, max_parts } => C::ConvexParts {
+            model: model.clone(),
+            max_parts: *max_parts,
+        },
     }
 }
 

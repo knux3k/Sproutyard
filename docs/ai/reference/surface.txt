@@ -235,8 +235,11 @@ component Collider.density: number
 component Collider.friction: number
 component Collider.restitution: number
 component Collider.sensor: boolean
-component Collider.shape: {Cuboid: {half_extents: object {x, y, z}}} | {RoundCuboid: object {border, half_extents}} | {Ball: {radius: number}} | {Capsule: object {half_height, radius}} | {Cylinder: object {half_height, radius}} | {ConvexHull: {model: string}} | {TriMesh: {model: string}}
+component Collider.shape: {Cuboid: {half_extents: object {x, y, z}}} | {RoundCuboid: object {border, half_extents}} | {Ball: {radius: number}} | {Capsule: object {half_height, radius}} | {Cylinder: object {half_height, radius}} | {ConvexHull: {model: string}} | {TriMesh: {model: string}} | {HeightField: object {heights, size}} | {ConvexParts: object {max_parts, model}}
 component Collider: fields
+component ColliderOffset.rotation: object {w, x, y, z}
+component ColliderOffset.translation: object {x, y, z}
+component ColliderOffset: fields
 component CollisionLayers.collides_with: integer
 component CollisionLayers.member: integer
 component CollisionLayers: fields

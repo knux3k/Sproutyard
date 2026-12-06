@@ -1,0 +1,13 @@
+{
+  "scene": "examples/compound-shapes.scene.json",
+  "seed": 1,
+  "ticks": 600,
+  "assertions": [
+    { "event": { "kind": "physics_error", "at_most": 0 } },
+    { "field": { "entity": 2, "path": "Transform.translation.y", "op": "gt", "value": 2.4 } },
+    { "field": { "entity": 2, "path": "Transform.translation.y", "op": "lt", "value": 2.6 } },
+    { "field": { "entity": 9, "path": "Transform.translation.y", "op": "gt", "value": 1.0 } },
+    { "field": { "entity": 10, "path": "Transform.translation.y", "op": "gt", "value": 1.0 } },
+    { "state_hash": "928d8fdbb6deff36667868d8deb8af7b0d5c16f84f0bf12eea8e3931bf75c745" }
+  ]
+}

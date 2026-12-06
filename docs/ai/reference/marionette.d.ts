@@ -618,7 +618,7 @@ type ChromaticAberration = {
   intensity: number;
 };
 
-/** The shape and surface of a body. An entity with a `Collider` but no `RigidBody` is fixed. */
+/** The shape and surface of a body. An entity with a `Collider` but no `RigidBody` is fixed, unless its `ChildOf` chain reaches an entity with a `RigidBody` (decision 0475): then the collider is a part of that body (a compound body; Unity's child colliders), placed where the chain puts it, adding its mass by `density`. A `RigidBody` whose entity has no `Collider` of its own is allowed when at least one such part joins it. Queries, rays and collision events name the part's entity. A part follows changes of its `ChildOf` chain at the next tick: it moves, joins another body or, with no body above it any more, follows its parent as a kinematic collider, as a child without a body always has. */
 type Collider = {
   density: number;
   friction: number;
@@ -665,6 +665,36 @@ type Collider = {
     TriMesh: {
       model: string;
     };
+  } | {
+    HeightField: {
+      heights: string;
+      size: {
+        x: number;
+        y: number;
+        z: number;
+      };
+    };
+  } | {
+    ConvexParts: {
+      max_parts: number;
+      model: string;
+    };
+  };
+};
+
+/** Moves an entity's collider away from the entity's origin (decision 0475; Unity's collider `center`): `translation` in the entity's own space, scaled by its `Transform.scale` like the shape's sizes, and `rotation` turning the shape there. A dynamic body's centre of mass moves with it. Read when the body is built, like `CollisionLayers`. Without it the collider is centred on the entity, as before. */
+type ColliderOffset = {
+  /** Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). */
+  rotation: {
+    w: number;
+    x: number;
+    y: number;
+    z: number;
+  };
+  translation: {
+    x: number;
+    y: number;
+    z: number;
   };
 };
 
@@ -2376,6 +2406,7 @@ interface Components {
   CharacterState: CharacterState;
   ChildOf: ChildOf;
   Collider: Collider;
+  ColliderOffset: ColliderOffset;
   CollisionLayers: CollisionLayers;
   ContinuousCollision: ContinuousCollision;
   DestroyAt: DestroyAt;

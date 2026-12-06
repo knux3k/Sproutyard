@@ -6,8 +6,8 @@ macro_rules! backend {
         use crate::BodyTracking;
         use crate::components::{
             AngularVelocity, BodyKind, CharacterController, CharacterGround, CharacterInput,
-            CharacterOptions, CharacterPlaced, CharacterState, Collider as ColliderComp, ColliderShape,
-            CollisionLayers, ContinuousCollision, Joint, OneWay, OneWayDrop, RigidBody as BodyComp,
+            CharacterOptions, CharacterPlaced, CharacterState, Collider as ColliderComp, ColliderOffset,
+            ColliderShape, CollisionLayers, ContinuousCollision, Joint, OneWay, OneWayDrop, RigidBody as BodyComp,
         };
         use crate::game::{
             BodyState, Contact, GAME_BIT, GameBody, Hit, ONE_WAY_BIT, QueryOptions, Target, one_way_bits,
@@ -31,8 +31,15 @@ macro_rules! backend {
         pub struct Handles {
             pub body: RigidBodyHandle,
             pub collider: ColliderHandle,
-            pub kind: u8, // 0 dynamic, 1 fixed, 2 kinematic, 3 character
+            /// 0 dynamic, 1 fixed, 2 kinematic, 3 character, 4 part: a collider on another
+            /// entity's body (decision 0475; `body` is that body's). A body built from parts
+            /// alone has an invalid `collider`.
+            pub kind: u8,
         }
+
+        /// A part's collider handles name the body it joined: physics writes nothing back to
+        /// the part's entity (its `ChildOf` places it) and removes only its collider.
+        const PART: u8 = 4;
 
         /// Everything physics knows. Serialized whole for snapshots (`extra` after the rest,
         /// so snapshots written before it existed still load).
@@ -270,8 +277,18 @@ macro_rules! backend {
                 entities: BTreeMap::new(),
                 extra: Extra::default(),
             };
+            // Parts join bodies, so every body is built first (decision 0475). Colliders that
+            // are not parts keep their id order, as before parts existed.
+            let mut parts = Vec::new();
             for (&id, &e) in ids {
-                add(&mut state, world, id, e, scene_dir, track)?;
+                if is_part(world, ids, e) {
+                    parts.push((id, e));
+                    continue;
+                }
+                add(&mut state, world, ids, id, e, scene_dir, track)?;
+            }
+            for (id, e) in parts {
+                add(&mut state, world, ids, id, e, scene_dir, track)?;
             }
             Ok(state)
         }
@@ -296,12 +313,14 @@ macro_rules! backend {
                 .collect();
             for id in gone {
                 if let Some(h) = state.entities.remove(&id) {
-                    state.world.remove_body(h.body);
+                    unbuild(&mut state.world, &h);
                 }
                 track.meshes.remove(&id);
             }
+            relink(state, world, ids, track);
             track.failed.retain(|id| ids.contains_key(id));
             let mut errors = Vec::new();
+            let mut parts = Vec::new();
             for (&id, &e) in ids {
                 if state.entities.contains_key(&id) || track.failed.contains(&id) {
                     continue;
@@ -309,7 +328,17 @@ macro_rules! backend {
                 if world.get::<ColliderComp>(e).is_none() && world.get::<BodyComp>(e).is_none() {
                     continue;
                 }
-                if let Err(err) = add(state, world, id, e, scene_dir, track) {
+                if is_part(world, ids, e) {
+                    parts.push((id, e));
+                    continue;
+                }
+                if let Err(err) = add(state, world, ids, id, e, scene_dir, track) {
+                    track.failed.insert(id);
+                    errors.push(err);
+                }
+            }
+            for (id, e) in parts {
+                if let Err(err) = add(state, world, ids, id, e, scene_dir, track) {
                     track.failed.insert(id);
                     errors.push(err);
                 }
@@ -327,6 +356,7 @@ macro_rules! backend {
         pub fn rebuild(
             state: &mut State,
             world: &World,
+            all: &BTreeMap<u64, Entity>,
             found: &BTreeMap<u64, Entity>,
             ids: &[u64],
             scene_dir: &Path,
@@ -347,15 +377,101 @@ macro_rules! backend {
             }
             for id in ids {
                 if let Some(h) = state.entities.remove(id) {
-                    state.world.remove_body(h.body);
+                    unbuild(&mut state.world, &h);
                 }
                 track.meshes.remove(id);
                 track.failed.remove(id);
             }
-            for (&id, &e) in found {
-                add(state, world, id, e, scene_dir, track)?;
+            // Parts of a body built again lost their colliders with it: they join again too.
+            let mut again: BTreeMap<u64, Entity> = found.clone();
+            for id in drop_orphans(state) {
+                if let Some(&e) = all.get(&id) {
+                    again.insert(id, e);
+                }
+            }
+            let (parts, rest): (Vec<_>, Vec<_>) = again.iter().partition(|(_, e)| is_part(world, all, **e));
+            for (&id, &e) in rest.into_iter().chain(parts) {
+                add(state, world, all, id, e, scene_dir, track)?;
             }
             Ok(())
+        }
+
+        /// Removes what `h` built: a part's collider, or a body with its colliders.
+        fn unbuild(pw: &mut PhysicsWorld, h: &Handles) {
+            if h.kind == PART {
+                pw.remove_collider(h.collider);
+            } else {
+                pw.remove_body(h.body);
+            }
+        }
+
+        /// Whether a collider on `e` joins a body above it (decision 0475).
+        fn is_part(world: &World, ids: &BTreeMap<u64, Entity>, e: Entity) -> bool {
+            world.get::<ColliderComp>(e).is_some()
+                && world.get::<CharacterController>(e).is_none()
+                && crate::shapes::part_of(world, ids, e).is_some()
+        }
+
+        /// Forgets parts whose collider went with their body (the body was removed or built
+        /// again); returns their ids in order, so they can join again.
+        fn drop_orphans(state: &mut State) -> Vec<u64> {
+            let gone: Vec<u64> = state
+                .entities
+                .iter()
+                .filter(|(_, h)| h.kind == PART && state.world.colliders.get(h.collider).is_none())
+                .map(|(id, _)| *id)
+                .collect();
+            for id in &gone {
+                state.entities.remove(id);
+            }
+            gone
+        }
+
+        /// Follows `ChildOf` changes made at run time (decision 0475): a part whose chain now
+        /// leads to another body or another place, a part with no body above it any more, and
+        /// a collider that now has a body above it lose what was built for them, so `sync`
+        /// builds them again this tick. Parts of removed bodies are forgotten likewise. A
+        /// world without parts and without a child collider under a body changes nothing.
+        fn relink(state: &mut State, world: &World, ids: &BTreeMap<u64, Entity>, track: &mut BodyTracking) {
+            drop_orphans(state);
+            let mut stale = Vec::new();
+            for (&id, h) in &state.entities {
+                if h.kind == 0 || h.kind == 3 {
+                    continue;
+                }
+                let Some(&e) = ids.get(&id) else { continue };
+                if h.kind != PART && world.get::<marionette_core::hierarchy::ChildOf>(e).is_none() {
+                    continue;
+                }
+                if world.get::<ColliderComp>(e).is_none() {
+                    continue;
+                }
+                let want = crate::shapes::part_of(world, ids, e);
+                let same = match (&want, h.kind == PART) {
+                    (None, false) => true,
+                    (Some((owner, p)), true) => {
+                        let local = conv::pose(p.translation, p.rotation);
+                        state.entities.get(owner).is_some_and(|o| o.body == h.body)
+                            && state
+                                .world
+                                .colliders
+                                .get(h.collider)
+                                .and_then(|c| c.position_wrt_parent())
+                                .is_some_and(|at| *at == local)
+                    }
+                    _ => false,
+                };
+                if !same {
+                    stale.push(id);
+                }
+            }
+            for id in stale {
+                if let Some(h) = state.entities.remove(&id) {
+                    unbuild(&mut state.world, &h);
+                }
+                track.meshes.remove(&id);
+                track.failed.remove(&id);
+            }
         }
 
         /// Gives colliders built from a game mesh the mesh's current shape when it was stored
@@ -476,6 +592,7 @@ macro_rules! backend {
         fn add(
             state: &mut State,
             world: &World,
+            ids: &BTreeMap<u64, Entity>,
             id: u64,
             e: Entity,
             scene_dir: &Path,
@@ -483,6 +600,9 @@ macro_rules! backend {
         ) -> Result<(), Errors> {
             {
                 let Some(collider) = world.get::<ColliderComp>(e).cloned() else {
+                    if world.get::<BodyComp>(e).is_some() && has_parts(world, ids, id) {
+                        return add_bare_body(state, world, id, e);
+                    }
                     if world.get::<BodyComp>(e).is_some() {
                         return Err(err(
                             crate::codes::MISSING,
@@ -503,7 +623,7 @@ macro_rules! backend {
                 }
                 let meshes = world.get_resource::<GameMeshes>();
                 let mesh_version = match collider.shape.game_mesh() {
-                    Some(name) if conv::DIM == 3 => match meshes.and_then(|m| m.version(name)) {
+                    Some(name) if conv::DIM == 3 || matches!(collider.shape, ColliderShape::HeightField { .. }) => match meshes.and_then(|m| m.version(name)) {
                         Some(v) => Some(v),
                         // A module often stores its meshes after physics has loaded: wait,
                         // and try again next tick.
@@ -511,12 +631,15 @@ macro_rules! backend {
                     },
                     _ => None,
                 };
+                let character = world.get::<CharacterController>(e).is_some();
+                if !character && let Some((owner, at)) = crate::shapes::part_of(world, ids, e) {
+                    return add_part(state, world, id, e, owner, &at, &collider, scene_dir, meshes, mesh_version, track);
+                }
                 let t = world.get::<Transform>(e).copied().unwrap_or_default();
                 let tr = [t.translation.x, t.translation.y, t.translation.z];
                 let rot = [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w];
                 let scale = [t.scale.x, t.scale.y, t.scale.z];
                 let comp = world.get::<BodyComp>(e).copied();
-                let character = world.get::<CharacterController>(e).is_some();
                 // A child (decision 0272) is placed by its parent every tick, so physics
                 // cannot also move it; a bare collider on a child follows it as a kinematic body.
                 let child = world
@@ -566,6 +689,9 @@ macro_rules! backend {
                 {
                     b = b.ccd_enabled(true);
                 }
+                if kind == 0 {
+                    no_dynamic_height_field(&collider.shape, id)?;
+                }
                 let shape = conv::shape(&collider.shape, scale, scene_dir, meshes).map_err(|m| {
                     Errors::from(
                         Diagnostic::error(crate::codes::SHAPE, m)
@@ -573,6 +699,30 @@ macro_rules! backend {
                             .component("Collider"),
                     )
                 })?;
+                let mut c = surface(shape, &collider, world, e, id);
+                // A `ColliderOffset` (decision 0475) moves the collider on its body; without
+                // one the builder is left exactly as before.
+                if let Some(at) = crate::shapes::offset_only(world, e, t.scale) {
+                    c = c.position(conv::pose(at.translation, at.rotation));
+                }
+                let (body, collider) = state.world.insert(b, c);
+                if let Some(v) = mesh_version {
+                    track.meshes.insert(id, v);
+                }
+                state.entities.insert(
+                    id,
+                    Handles {
+                        body,
+                        collider,
+                        kind,
+                    },
+                );
+            }
+            Ok(())
+        }
+
+        /// The collider builder with the `Collider`'s surface, events, one-way and layers.
+        fn surface(shape: ColliderBuilder, collider: &ColliderComp, world: &World, e: Entity, id: u64) -> ColliderBuilder {
                 let mut c = shape
                     .friction(collider.friction)
                     .restitution(collider.restitution)
@@ -590,25 +740,149 @@ macro_rules! backend {
                         .user_data(id as u128 | one_way_bits([o.direction.x, o.direction.y, o.direction.z]))
                         .active_hooks(ActiveHooks::MODIFY_SOLVER_CONTACTS);
                 }
-                c = c.collision_groups(groups(
+                c.collision_groups(groups(
                     world
                         .get::<CollisionLayers>(e)
                         .copied()
                         .unwrap_or(DEFAULT_LAYERS),
-                ));
-                let (body, collider) = state.world.insert(b, c);
-                if let Some(v) = mesh_version {
-                    track.meshes.insert(id, v);
-                }
-                state.entities.insert(
+                ))
+        }
+
+        /// A height field has no volume, so it has no mass to move by: refused on dynamic
+        /// bodies, whose mass would be zero.
+        fn no_dynamic_height_field(shape: &ColliderShape, id: u64) -> Result<(), Errors> {
+            if matches!(shape, ColliderShape::HeightField { .. }) {
+                return Err(err(
+                    crate::codes::SHAPE,
                     id,
-                    Handles {
-                        body,
-                        collider,
-                        kind,
-                    },
-                );
+                    format!("entity {id} has a HeightField on a dynamic body"),
+                    "make the body Fixed or Kinematic: a height field has no volume to weigh",
+                ));
             }
+            Ok(())
+        }
+
+        /// Whether some collider below `id` would join its body as a part (decision 0475).
+        /// Only asked for a `RigidBody` without its own `Collider`, so it costs nothing in
+        /// scenes without such bodies.
+        fn has_parts(world: &World, ids: &BTreeMap<u64, Entity>, id: u64) -> bool {
+            ids.values().any(|&p| {
+                world.get::<ColliderComp>(p).is_some()
+                    && world.get::<CharacterController>(p).is_none()
+                    && crate::shapes::part_of(world, ids, p).is_some_and(|(owner, _)| owner == id)
+            })
+        }
+
+        /// A body whose colliders are all parts on entities below it (decision 0475).
+        fn add_bare_body(state: &mut State, world: &World, id: u64, e: Entity) -> Result<(), Errors> {
+            if world.get::<Position>(e).is_some() {
+                return Err(err(
+                    crate::codes::POSITION,
+                    id,
+                    format!("entity {id} has both a physics body and Position"),
+                    "remove Position: physics moves the entity's Transform",
+                ));
+            }
+            let Some(comp) = world.get::<BodyComp>(e).copied() else {
+                return Ok(());
+            };
+            let child = world.get::<marionette_core::hierarchy::ChildOf>(e).is_some();
+            let kind = match comp.kind {
+                BodyKind::Dynamic => 0,
+                BodyKind::Fixed => 1,
+                BodyKind::Kinematic => 2,
+            };
+            if child && kind == 0 {
+                return Err(err(
+                    crate::codes::CHILD,
+                    id,
+                    format!("entity {id} has ChildOf and a dynamic body"),
+                    "remove ChildOf, or make the RigidBody Kinematic: a child is placed by its parent",
+                ));
+            }
+            let t = world.get::<Transform>(e).copied().unwrap_or_default();
+            let mut b = match kind {
+                0 => RigidBodyBuilder::dynamic(),
+                1 => RigidBodyBuilder::fixed(),
+                _ => RigidBodyBuilder::kinematic_position_based(),
+            }
+            .pose(conv::pose(
+                [t.translation.x, t.translation.y, t.translation.z],
+                [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w],
+            ))
+            .linear_damping(comp.linear_damping)
+            .angular_damping(comp.angular_damping)
+            .gravity_scale(comp.gravity_scale)
+            .user_data(id as u128);
+            if comp.lock_rotations {
+                b = b.lock_rotations();
+            }
+            if let Some(v) = world.get::<Velocity>(e) {
+                b = b.linvel(conv::vector([v.x, v.y, v.z]));
+            }
+            if let Some(w) = world.get::<AngularVelocity>(e) {
+                b = b.angvel(conv::angular([w.x, w.y, w.z]));
+            }
+            if kind == 0 && world.get::<ContinuousCollision>(e).is_some_and(|c| c.enabled) {
+                b = b.ccd_enabled(true);
+            }
+            let body = state.world.insert_body(b);
+            state.entities.insert(
+                id,
+                Handles {
+                    body,
+                    collider: ColliderHandle::invalid(),
+                    kind,
+                },
+            );
+            Ok(())
+        }
+
+        /// The collider of `id` as a part of `owner`'s body, at `at` on it (decision 0475).
+        /// Waits (adds nothing) while the owner has no body yet; a later `sync` adds it.
+        #[allow(clippy::too_many_arguments)]
+        fn add_part(
+            state: &mut State,
+            world: &World,
+            id: u64,
+            e: Entity,
+            owner: u64,
+            at: &crate::shapes::Placement,
+            collider: &ColliderComp,
+            scene_dir: &Path,
+            meshes: Option<&GameMeshes>,
+            mesh_version: Option<u64>,
+            track: &mut BodyTracking,
+        ) -> Result<(), Errors> {
+            let Some(o) = state.entities.get(&owner).copied() else {
+                return Ok(());
+            };
+            if o.kind == 3 || o.kind == PART {
+                return Ok(());
+            }
+            if o.kind == 0 {
+                no_dynamic_height_field(&collider.shape, id)?;
+            }
+            let shape = conv::shape(&collider.shape, at.scale, scene_dir, meshes).map_err(|m| {
+                Errors::from(
+                    Diagnostic::error(crate::codes::SHAPE, m)
+                        .entity(id)
+                        .component("Collider"),
+                )
+            })?;
+            let c = surface(shape, collider, world, e, id).position(conv::pose(at.translation, at.rotation));
+            let handle = state.world.insert_collider(c, Some(o.body));
+            if let Some(v) = mesh_version {
+                track.meshes.insert(id, v);
+            }
+            state.entities.insert(
+                id,
+                Handles {
+                    body: o.body,
+                    collider: handle,
+                    kind: PART,
+                },
+            );
             Ok(())
         }
 
@@ -843,6 +1117,18 @@ macro_rules! backend {
                             None => pose,
                         };
                         let shape = pw.colliders[h.collider].shared_shape().clone();
+                        // With a `ColliderOffset` (decision 0475) the shape sits off the body's
+                        // origin: its queries start from the collider's own pose, and the body
+                        // moves by the same amount. Without one, `spose` is `pose` itself.
+                        let local = match world.get::<ColliderOffset>(e) {
+                            Some(_) => pw.colliders[h.collider].position_wrt_parent().copied(),
+                            None => None,
+                        };
+                        let at = |p: Pose| match &local {
+                            Some(l) => p * *l,
+                            None => p,
+                        };
+                        let spose = at(pose);
                         // A character on layers moves through what its layers do not touch.
                         let layers = world.get::<CollisionLayers>(e).copied();
                         // One-way colliders (decision 0472) are met only from the front, and
@@ -858,13 +1144,13 @@ macro_rules! backend {
                         if drop_asked && !dropping && was_grounded {
                             // A drop starts only from a one-way collider it stands on.
                             let under = |_: ColliderHandle, c: &Collider| {
-                                c.user_data & ONE_WAY_BIT != 0 && in_front(c, shape.as_ref(), &pose)
+                                c.user_data & ONE_WAY_BIT != 0 && in_front(c, shape.as_ref(), &spose)
                             };
                             dropping = one_way_below(
                                 pw,
                                 char_filter(h.body, layers, &under),
                                 shape.as_ref(),
-                                &pose,
+                                &spose,
                                 controller.up,
                             );
                         }
@@ -873,7 +1159,7 @@ macro_rules! backend {
                             if skip_one_way {
                                 c.user_data & ONE_WAY_BIT == 0
                             } else {
-                                in_front(c, shape.as_ref(), &pose)
+                                in_front(c, shape.as_ref(), &spose)
                             }
                         };
                         // What it stands on (decision 0470): looked for only with options, and
@@ -883,7 +1169,7 @@ macro_rules! backend {
                                 pw,
                                 char_filter(h.body, layers, &pass),
                                 shape.as_ref(),
-                                &pose,
+                                &spose,
                                 controller.up,
                                 dt,
                             )
@@ -921,7 +1207,7 @@ macro_rules! backend {
                                 &pw.colliders,
                                 filter,
                             );
-                            controller.move_shape(dt, &queries, shape.as_ref(), &pose, desired, |c| {
+                            controller.move_shape(dt, &queries, shape.as_ref(), &spose, desired, |c| {
                                 collisions.push(c)
                             })
                         };
@@ -944,7 +1230,7 @@ macro_rules! backend {
                         // A drop lasts until nothing one-way is under the character any more,
                         // or it stands on something else.
                         if dropping {
-                            let after = Pose::from_parts(target, pose.rotation);
+                            let after = at(Pose::from_parts(target, pose.rotation));
                             let any = |_: ColliderHandle, c: &Collider| c.user_data & ONE_WAY_BIT != 0;
                             dropping = !movement.grounded
                                 && one_way_below(
@@ -1103,7 +1389,7 @@ macro_rules! backend {
             }
 
             for (&id, h) in &state.entities {
-                if h.kind == 1 {
+                if h.kind == 1 || h.kind == PART {
                     continue;
                 }
                 let Some(&e) = ids.get(&id) else { continue };
@@ -1415,23 +1701,29 @@ macro_rules! backend {
             }
         }
 
-        fn query_shape(s: &ColliderShape) -> Result<SharedShape, String> {
+        /// The shape of a query. `ConvexParts` and `HeightField` (decisions 0475, 0476) load
+        /// from the scene folder or game meshes like a collider's.
+        fn query_shape(s: &ColliderShape, dir: &Path, meshes: Option<&GameMeshes>) -> Result<SharedShape, String> {
             match s {
-                ColliderShape::ConvexHull { .. } | ColliderShape::TriMesh { .. } => {
-                    Err("queries take Cuboid, RoundCuboid, Ball, Capsule or Cylinder shapes".to_string())
-                }
-                _ => Ok(conv::shape(s, [1.0, 1.0, 1.0], Path::new(""), None)?.shape),
+                ColliderShape::ConvexHull { .. } | ColliderShape::TriMesh { .. } => Err(
+                    "queries take Cuboid, RoundCuboid, Ball, Capsule, Cylinder, ConvexParts or HeightField shapes"
+                        .to_string(),
+                ),
+                _ => Ok(conv::shape(s, [1.0, 1.0, 1.0], dir, meshes)?.shape),
             }
         }
 
+        #[allow(clippy::too_many_arguments)]
         pub fn overlap(
             state: &State,
+            scene_dir: &Path,
+            meshes: Option<&GameMeshes>,
             shape: &ColliderShape,
             p: [f32; 3],
             q: [f32; 4],
             o: QueryOptions,
         ) -> Result<Vec<Target>, String> {
-            let shape = query_shape(shape)?;
+            let shape = query_shape(shape, scene_dir, meshes)?;
             let pred = keep(o);
             let filter = query_filter(&o, &pred);
             let mut out: Vec<Target> = state
@@ -1444,8 +1736,11 @@ macro_rules! backend {
             Ok(out)
         }
 
+        #[allow(clippy::too_many_arguments)]
         pub fn shape_cast(
             state: &State,
+            scene_dir: &Path,
+            meshes: Option<&GameMeshes>,
             shape: &ColliderShape,
             p: [f32; 3],
             q: [f32; 4],
@@ -1453,7 +1748,7 @@ macro_rules! backend {
             max: f32,
             o: QueryOptions,
         ) -> Result<Option<Hit>, String> {
-            let shape = query_shape(shape)?;
+            let shape = query_shape(shape, scene_dir, meshes)?;
             let pred = keep(o);
             let filter = query_filter(&o, &pred);
             let d = conv::vector(dir).normalize_or_zero();

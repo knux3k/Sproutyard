@@ -6,7 +6,7 @@
 
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
-use marionette_core::spatial::Vec3;
+use marionette_core::spatial::{Quat, Vec3};
 
 /// Turns physics on for the scene and picks 3D or 2D.
 #[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq)]
@@ -83,21 +83,47 @@ pub enum ColliderShape {
     TriMesh {
         model: String,
     },
+    /// Terrain from a grid of heights (decision 0475; Unity's `TerrainCollider`), centred on
+    /// the entity: `size.x` by `size.z` metres, heights 0 to 1 times `size.y`. `heights` is a
+    /// greyscale PNG (16-bit keeps 65,536 levels; image rows run along +Z, columns along +X;
+    /// `builtin:` and `generated:` images work too) or `mesh:<name>`, a game mesh laid out as
+    /// `GameMesh::grid` lays it out (vertex y in metres, times `size.y`), rebuilt whenever
+    /// the mesh is stored again. 2D uses the first row along X. Fixed or kinematic bodies.
+    HeightField {
+        heights: String,
+        size: Vec3,
+    },
+    /// A concave model split into at most `max_parts` convex pieces when the body is built
+    /// (decision 0476), so a dynamic body can have the model's shape (`TriMesh` is for fixed
+    /// geometry only). Same `model` forms as `ConvexHull`. The split is cached in memory by
+    /// the content of the scaled mesh. 3D only.
+    ConvexParts {
+        model: String,
+        max_parts: u32,
+    },
 }
 
 impl ColliderShape {
     /// The game mesh (`mesh:<name>`) a `ConvexHull` or `TriMesh` is built from, if any.
     pub fn game_mesh(&self) -> Option<&str> {
         match self {
-            ColliderShape::ConvexHull { model } | ColliderShape::TriMesh { model } => {
-                marionette_core::mesh::mesh_name(model)
-            }
+            ColliderShape::ConvexHull { model }
+            | ColliderShape::TriMesh { model }
+            | ColliderShape::ConvexParts { model, .. }
+            | ColliderShape::HeightField { heights: model, .. } => marionette_core::mesh::mesh_name(model),
             _ => None,
         }
     }
 }
 
-/// The shape and surface of a body. An entity with a `Collider` but no `RigidBody` is fixed.
+/// The shape and surface of a body. An entity with a `Collider` but no `RigidBody` is fixed,
+/// unless its `ChildOf` chain reaches an entity with a `RigidBody` (decision 0475): then the
+/// collider is a part of that body (a compound body; Unity's child colliders), placed where
+/// the chain puts it, adding its mass by `density`. A `RigidBody` whose entity has no
+/// `Collider` of its own is allowed when at least one such part joins it. Queries, rays and
+/// collision events name the part's entity. A part follows changes of its `ChildOf` chain
+/// at the next tick: it moves, joins another body or, with no body above it any more,
+/// follows its parent as a kinematic collider, as a child without a body always has.
 #[derive(Component, Reflect, Debug, Clone, PartialEq)]
 pub struct Collider {
     pub shape: ColliderShape,
@@ -106,6 +132,21 @@ pub struct Collider {
     pub density: f32,
     /// Detects overlaps (collision events) without pushing.
     pub sensor: bool,
+}
+
+/// The most pieces a `ConvexParts` shape may ask for. Each piece is a convex shape the broad
+/// phase and every contact test visit, so a prop needs a handful, not hundreds.
+pub const MAX_CONVEX_PARTS: u32 = 64;
+
+/// Moves an entity's collider away from the entity's origin (decision 0475; Unity's collider
+/// `center`): `translation` in the entity's own space, scaled by its `Transform.scale` like
+/// the shape's sizes, and `rotation` turning the shape there. A dynamic body's centre of mass
+/// moves with it. Read when the body is built, like `CollisionLayers`. Without it the collider
+/// is centred on the entity, as before.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct ColliderOffset {
+    pub translation: Vec3,
+    pub rotation: Quat,
 }
 
 /// The `Collider` value rule (registry check): every size of a shape is a finite number of 0
@@ -125,6 +166,14 @@ pub fn check_collider(value: &mut dyn Reflect) -> Result<(), String> {
         ColliderShape::Ball { radius } => ("radius", vec![*radius]),
         ColliderShape::Capsule { half_height, radius } | ColliderShape::Cylinder { half_height, radius } => {
             ("half_height and radius", vec![*half_height, *radius])
+        }
+        ColliderShape::HeightField { size, .. } => ("size", v(size).to_vec()),
+        ColliderShape::ConvexParts { max_parts, .. } => {
+            return if (1..=MAX_CONVEX_PARTS).contains(max_parts) {
+                Ok(())
+            } else {
+                Err(format!("the shape's max_parts must be 1 to {MAX_CONVEX_PARTS}"))
+            };
         }
         ColliderShape::ConvexHull { .. } | ColliderShape::TriMesh { .. } => return Ok(()),
     };

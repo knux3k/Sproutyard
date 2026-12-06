@@ -102,6 +102,10 @@ fn shapes_that_2d_lacks_are_refused_with_the_alternatives() {
             "ConvexHull",
         ),
         (json!({ "TriMesh": { "model": "primitive:cube" } }), "TriMesh"),
+        (
+            json!({ "ConvexParts": { "model": "primitive:cube", "max_parts": 4 } }),
+            "ConvexParts",
+        ),
     ] {
         let d = refused(
             "Dim2",
@@ -111,7 +115,11 @@ fn shapes_that_2d_lacks_are_refused_with_the_alternatives() {
         assert_eq!(d.entity, Some(7));
         assert_eq!(d.component.as_deref(), Some("Collider"));
         assert!(d.message.starts_with(name), "{}", d.message);
-        assert!(d.message.contains("Cuboid, Ball or Capsule"), "{}", d.message);
+        assert!(
+            d.message.contains("Cuboid, Ball, Capsule or HeightField"),
+            "{}",
+            d.message
+        );
     }
 }
 

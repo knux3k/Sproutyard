@@ -559,6 +559,73 @@ fn hierarchy_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Decision 0475 (PHY-4): a tick of 400 tables, each a dynamic body made of five child
+/// colliders, settling on a floor (2,000 parts; physics checks every part's `ChildOf` chain
+/// once per tick). Measured 1.3 ms on a 4-core cloud container.
+const TABLES_400_MS: f64 = 4.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn compound_body_budgets() {
+    let d = dir().join("tables");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let scene = "scenes/tables.scene.json";
+    let v = |x: f32, y: f32, z: f32| json!({ "x": x, "y": y, "z": z });
+    let place = |p: [f32; 3], parent: Option<u32>| {
+        let mut t = json!({ "translation": v(p[0], p[1], p[2]),
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": v(1.0, 1.0, 1.0) });
+        if let Some(id) = parent {
+            t["parent"] = json!(id);
+        }
+        t
+    };
+    let cuboid = |x: f32, y: f32, z: f32| {
+        json!({ "shape": { "Cuboid": { "half_extents": v(x, y, z) } }, "friction": 0.7,
+                "restitution": 0, "density": 1, "sensor": false })
+    };
+    let mut ops = vec![
+        json!({ "op": "scene_create", "input": { "scene": scene } }),
+        json!({ "op": "resource_set", "input": { "scene": scene, "resource": "PhysicsSettings",
+            "value": { "mode": "Dim3", "gravity": v(0.0, -9.81, 0.0) } } }),
+        json!({ "op": "entity_create", "input": { "scene": scene, "id": 1, "components": {
+            "Transform": place([0.0, -0.5, 0.0], None), "Collider": cuboid(60.0, 0.5, 60.0) } } }),
+    ];
+    for i in 0..400u32 {
+        let id = 100 + i * 6;
+        let (x, z) = ((i % 20) as f32 * 3.0 - 30.0, (i / 20) as f32 * 3.0 - 30.0);
+        ops.push(
+            json!({ "op": "entity_create", "input": { "scene": scene, "id": id, "components": {
+            "Transform": place([x, 1.2, z], None),
+            "RigidBody": { "kind": "Dynamic", "linear_damping": 0, "angular_damping": 0.05,
+                           "gravity_scale": 1, "lock_rotations": false } } } }),
+        );
+        ops.push(
+            json!({ "op": "entity_create", "input": { "scene": scene, "id": id + 1, "components": {
+            "ChildOf": place([0.0, 0.0, 0.0], Some(id)), "Collider": cuboid(1.0, 0.05, 0.5) } } }),
+        );
+        for (k, (lx, lz)) in [(0.9, 0.4), (-0.9, 0.4), (0.9, -0.4), (-0.9, -0.4)]
+            .into_iter()
+            .enumerate()
+        {
+            ops.push(json!({ "op": "entity_create", "input": { "scene": scene, "id": id + 2 + k as u32, "components": {
+                "ChildOf": place([lx, -0.5, lz], Some(id)), "Collider": cuboid(0.05, 0.45, 0.05) } } }));
+        }
+    }
+    call(&mut agent, "batch_run", json!({ "ops": ops }));
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": scene, "ticks": 300, "warmup": 60 }),
+    );
+    check(
+        "400 tables of five child colliders settling",
+        r["avg_ms"].as_f64().unwrap(),
+        TABLES_400_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Decision 0521: laying out 2,000 glyphs of screen text in real fonts (47 texts of 50
 /// characters, 43 of them letters, wrapped and kerned, atlas warm), which is the CPU part of drawing them; the GPU
 /// draws all font text of a frame in one call per run of layers. Measured 0.10 ms on a 4-core

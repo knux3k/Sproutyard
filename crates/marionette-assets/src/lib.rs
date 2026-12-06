@@ -864,6 +864,70 @@ pub fn load_image(name: &str, base_dir: &Path) -> Result<Image, String> {
     decode_png(&bytes).map_err(|e| format!("cannot decode {}: {e}", path.display()))
 }
 
+/// A grid of heights from 0 to 1, row after row (decision 0475, height field colliders).
+#[derive(Debug, Clone, PartialEq)]
+pub struct HeightGrid {
+    pub width: u32,
+    pub height: u32,
+    /// `width * height` values, row 0 first.
+    pub values: Vec<f32>,
+}
+
+/// Loads an image's first channel as heights from 0 to 1, by the same names as
+/// [`load_image`]. A 16-bit PNG keeps its 65,536 levels; every other image gives 256.
+pub fn load_heights(name: &str, base_dir: &Path) -> Result<HeightGrid, String> {
+    if name.starts_with("generated:") || name.starts_with("builtin:") {
+        let img = load_image(name, base_dir)?;
+        let values = img
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| f32::from(p[0]) / 255.0)
+            .collect();
+        return Ok(HeightGrid {
+            width: img.width,
+            height: img.height,
+            values,
+        });
+    }
+    let path = base_dir.join(name);
+    let bytes = std::fs::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    decode_png_heights(&bytes).map_err(|e| format!("cannot decode {}: {e}", path.display()))
+}
+
+/// The first channel of a PNG as heights from 0 to 1, keeping 16 bits where the file has them.
+/// Integer samples map to floats exactly the same way on every machine.
+pub fn decode_png_heights(bytes: &[u8]) -> Result<HeightGrid, String> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    // Palettes and 1, 2 or 4-bit samples expand to 8 bits; 16-bit samples stay 16 bits.
+    decoder.set_transformations(png::Transformations::EXPAND);
+    let mut reader = decoder.read_info().map_err(|e| e.to_string())?;
+    let mut buf = vec![0; reader.output_buffer_size().ok_or("image too large")?];
+    let info = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
+    let buf = &buf[..info.buffer_size()];
+    let channels = info.color_type.samples();
+    let pixels = info.width as usize * info.height as usize;
+    let values: Vec<f32> = match info.bit_depth {
+        png::BitDepth::Sixteen => buf
+            .chunks_exact(2 * channels)
+            .map(|p| f32::from(u16::from_be_bytes([p[0], p[1]])) / 65535.0)
+            .collect(),
+        _ => buf
+            .chunks_exact(channels)
+            .map(|p| f32::from(p[0]) / 255.0)
+            .collect(),
+    };
+    if values.len() != pixels {
+        return Err(format!("expected {pixels} samples, found {}", values.len()));
+    }
+    Ok(HeightGrid {
+        width: info.width,
+        height: info.height,
+        values,
+    })
+}
+
 /// Decodes a PNG into sRGB RGBA8.
 pub fn decode_png(bytes: &[u8]) -> Result<Image, String> {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
@@ -976,6 +1040,25 @@ fn disc(x: u32, y: u32, half: f32, r: f32, c: [u8; 3]) -> [u8; 4] {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn heights_keep_sixteen_bits() {
+        // A 3 x 1 greyscale 16-bit image: 0, 1 and 65535.
+        let mut bytes = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut bytes, 3, 1);
+            enc.set_color(png::ColorType::Grayscale);
+            enc.set_depth(png::BitDepth::Sixteen);
+            let mut w = enc.write_header().unwrap();
+            w.write_image_data(&[0, 0, 0, 1, 255, 255]).unwrap();
+        }
+        let g = super::decode_png_heights(&bytes).unwrap();
+        assert_eq!((g.width, g.height), (3, 1));
+        assert_eq!(g.values, vec![0.0, 1.0 / 65535.0, 1.0]);
+        // 8-bit RGBA: the red channel.
+        let g = super::decode_png_heights(&super::encode_png(2, 1, &[51, 0, 0, 255, 255, 9, 9, 0])).unwrap();
+        assert_eq!(g.values, vec![0.2, 1.0]);
+    }
+
     use super::*;
 
     #[test]

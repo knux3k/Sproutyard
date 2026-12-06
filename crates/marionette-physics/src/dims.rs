@@ -212,7 +212,81 @@ pub mod d3 {
                     ColliderBuilder::trimesh(points, tris)
                         .map_err(|e| format!("bad triangle mesh `{model}`: {e:?}"))?
                 }
+                ColliderShape::HeightField { heights, size } => {
+                    let g = crate::shapes::heights(heights, dir, meshes, 2)?;
+                    // Rapier keeps heights column-major (row index = z, column index = x).
+                    let mut zx = vec![0.0; g.values.len()];
+                    for (i, row) in g.values.chunks_exact(g.cols).enumerate() {
+                        for (j, v) in row.iter().enumerate() {
+                            zx[i + j * g.rows] = *v;
+                        }
+                    }
+                    let scale = Vector::new(size.x * k[0], size.y * k[1], size.z * k[2]);
+                    ColliderBuilder::heightfield_with_flags(
+                        Array2::new(g.rows, g.cols, zx),
+                        scale,
+                        HeightFieldFlags::FIX_INTERNAL_EDGES,
+                    )
+                }
+                ColliderShape::ConvexParts { model, max_parts } => {
+                    let (points, tris) = mesh(model, k, dir, meshes)?;
+                    ColliderBuilder::new(convex_parts(model, &points, &tris, *max_parts)?)
+                }
             })
+        }
+
+        /// Splits made by `convex_parts`, newest last, at most [`PARTS_LIMIT`] of them, keyed
+        /// by `shapes::content_key`. A `SharedShape` is a reference count, so a hit costs one
+        /// increment. Process-wide on purpose: a scene reload or a second session of the same
+        /// prop skips the split, which takes from milliseconds to seconds.
+        static PARTS: std::sync::Mutex<Vec<(u64, SharedShape)>> = std::sync::Mutex::new(Vec::new());
+        const PARTS_LIMIT: usize = 16;
+
+        /// The model split into at most `max_parts` convex pieces (decision 0476), from the
+        /// cache when the same scaled mesh was split before. V-HACD in parry uses only `+ - *
+        /// / sqrt` on `f32`, in a fixed order, so the same mesh splits the same on every
+        /// machine (`tests/convex_parts.rs` pins the result).
+        fn convex_parts(
+            model: &str,
+            points: &[Vector],
+            tris: &[[u32; 3]],
+            max_parts: u32,
+        ) -> Result<SharedShape, String> {
+            if tris.is_empty() || !points.iter().all(|p| p.is_finite()) {
+                return Err(format!(
+                    "cannot split `{model}`: it has no triangles or a point that is not finite"
+                ));
+            }
+            let flat: Vec<[f32; 3]> = points.iter().map(|p| to3(*p)).collect();
+            let key = crate::shapes::content_key(&flat, tris, max_parts);
+            {
+                let cache = PARTS.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some((_, s)) = cache.iter().find(|(k, _)| *k == key) {
+                    return Ok(SharedShape::clone(s));
+                }
+            }
+            use rapier3d::parry::transformation::vhacd::{VHACD, VHACDParameters};
+            let params = VHACDParameters {
+                max_convex_hulls: max_parts.clamp(1, crate::components::MAX_CONVEX_PARTS),
+                ..VHACDParameters::default()
+            };
+            let split = VHACD::decompose(&params, points, tris, true);
+            let parts: Vec<(Pose, SharedShape)> = split
+                .compute_exact_convex_hulls(points, tris)
+                .into_iter()
+                .filter_map(|(v, i)| SharedShape::convex_mesh(v, &i))
+                .map(|s| (Pose::IDENTITY, s))
+                .collect();
+            if parts.is_empty() {
+                return Err(format!("cannot split `{model}` into convex pieces (is it flat?)"));
+            }
+            let shape = SharedShape::compound(parts);
+            let mut cache = PARTS.lock().unwrap_or_else(|e| e.into_inner());
+            cache.push((key, SharedShape::clone(&shape)));
+            if cache.len() > PARTS_LIMIT {
+                cache.remove(0);
+            }
+            Ok(shape)
         }
 
         /// All triangles of a model or game mesh, scaled, in model space.
@@ -412,8 +486,8 @@ pub mod d2 {
         pub fn shape(
             s: &ColliderShape,
             k: [f32; 3],
-            _dir: &Path,
-            _meshes: Option<&GameMeshes>,
+            dir: &Path,
+            meshes: Option<&GameMeshes>,
         ) -> Result<ColliderBuilder, String> {
             Ok(match s {
                 ColliderShape::Cuboid { half_extents: h } => ColliderBuilder::cuboid(h.x * k[0], h.y * k[1]),
@@ -429,12 +503,19 @@ pub mod d2 {
                 ColliderShape::Capsule { half_height, radius } => {
                     ColliderBuilder::capsule_y(half_height * k[1], radius * k[0])
                 }
+                ColliderShape::HeightField { heights, size } => {
+                    // 2D takes the first row: heights along X (decision 0475).
+                    let g = crate::shapes::heights(heights, dir, meshes, 1)?;
+                    let row = g.values[..g.cols].to_vec();
+                    ColliderBuilder::heightfield(row, Vector::new(size.x * k[0], size.y * k[1]))
+                }
                 other => {
                     return Err(format!(
-                        "{} is not available in 2D physics; use Cuboid, Ball or Capsule",
+                        "{} is not available in 2D physics; use Cuboid, Ball, Capsule or HeightField",
                         match other {
                             ColliderShape::Cylinder { .. } => "Cylinder",
                             ColliderShape::ConvexHull { .. } => "ConvexHull",
+                            ColliderShape::ConvexParts { .. } => "ConvexParts",
                             _ => "TriMesh",
                         }
                     ));
