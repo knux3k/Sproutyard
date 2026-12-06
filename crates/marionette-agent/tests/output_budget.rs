@@ -36,10 +36,9 @@ const INPUTS: &[(&str, &str)] = &[
 /// Operations allowed over [`LIMIT`] with the bytes they may use and why.
 const EXEMPT: &[(&str, usize, &str)] = &[(
     "project_schema",
-    2560,
-    "one name per registered component and resource type (about 13 bytes each): it grows by a \
-     line per new type, and a list cut into pages would cost an agent a call per page to find \
-     one name",
+    3072,
+    "one name per registered component and resource type, so it grows with every module; \
+     `types` narrows the schemas, not the names (it passed 2 KB with UI-4's four types)",
 )];
 
 fn call(agent: &mut Agent, op: &str, input: Value) -> Result<Value, Value> {

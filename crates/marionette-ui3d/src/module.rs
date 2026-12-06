@@ -44,6 +44,10 @@ impl Module for Ui3dModule {
         r.register_component::<UiAnchor>();
         r.register_component::<UiCanvas>();
         r.register_resource::<UiFontConfig>();
+        r.register_resource::<UiNavigation>();
+        r.register_resource::<UiFocus>();
+        r.register_component::<UiFocusTrap>();
+        r.register_component::<UiFocusLinks>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -255,12 +259,12 @@ fn anchors_and_facing(world: &mut World, dt: f32) {
     }
 }
 
-struct PanelInfo {
-    entity: Entity,
-    id: u64,
+pub(crate) struct PanelInfo {
+    pub(crate) entity: Entity,
+    pub(crate) id: u64,
     centre: Vec3,
     rot: Quat,
-    panel: UiPanel,
+    pub(crate) panel: UiPanel,
 }
 
 struct Hit {
@@ -428,10 +432,10 @@ struct Step {
 
 /// What a tick's pointers produce.
 #[derive(Default)]
-struct TickOut {
-    states: BTreeMap<u64, layout::PanelState>,
-    events: Vec<UiEvent>,
-    clicks: Vec<String>,
+pub(crate) struct TickOut {
+    pub(crate) states: BTreeMap<u64, layout::PanelState>,
+    pub(crate) events: Vec<UiEvent>,
+    pub(crate) clicks: Vec<String>,
 }
 
 fn ui_tick(world: &mut World) {
@@ -617,6 +621,12 @@ fn ui_tick(world: &mut World) {
                 rt.down.insert(id, sp.down);
             }
         }
+    }
+
+    // Focus and navigation (decision 0526), after the pointers so hover can move focus.
+    if world.contains_resource::<UiNavigation>() {
+        let all: Vec<&PanelInfo> = infos.iter().chain(screen.iter().map(|(i, _)| i)).collect();
+        crate::focus::step(world, &rt, &mut out, &all, dt);
     }
 
     rt.down

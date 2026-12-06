@@ -247,7 +247,9 @@ reference docs list the widget types; a lean build without the feature still pas
 
 ## UI-4 Focus and navigation without a mouse
 
-- Status (UI-4): open
+- Status (UI-4): done 2026-12-06, PR 210, level usable, OWN-8 pending
+- Proof (UI-4): `cargo test -p marionette-ui3d --test focus` (pad-only walk of `examples/ui-focus.scene.json` moves a slider, held repeat, tabs; save and restore mid-repeat same hash; dialog traps and returns focus; hover moves focus) matches `examples/reference/ui-focus.png` (hash 9519f9b9, 60 ticks); stability `render-ui-focus` with random input; drift hash, `ui.png` and `ui-panels` hash 630646fc unchanged. Cloud Linux, lavapipe.
+- Unchecked (UI-4): a real pad and keyboard in a window (OWN-8); Windows image (CI); directions across panels by geometry; focus on canvas buttons.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: UI-3.
 - Decisions: 0526, 0527.

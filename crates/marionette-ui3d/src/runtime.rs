@@ -45,6 +45,8 @@ pub enum UiEventKind {
     Slide,
     Select,
     Scroll,
+    /// Focus moved onto the item (decision 0526); `value` is its index.
+    Focus,
 }
 
 #[derive(Debug, Clone, PartialEq)]

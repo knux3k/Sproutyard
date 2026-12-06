@@ -1842,6 +1842,49 @@ type UiContent = {
   }>;
 };
 
+/** Focus of every player slot of `UiNavigation`, filled by the widget module. A scene may set it to start focus on a given item. */
+type UiFocus = {
+  players: Array<{
+    /** The direction held down, and for how long (seconds), for repeats. */
+    held: "None" | "Up" | "Down" | "Left" | "Right";
+    held_time: number;
+    hover_item: number;
+    /** The item the pointer was on last tick (panel 0: none); focus follows it only when it changes, so a resting mouse does not undo pad moves. */
+    hover_panel: number;
+    /** Index of the focused item in its `UiContent` (-1: none). */
+    item: number;
+    /** Scene id of the focused panel (0: nothing focused). */
+    panel: number;
+    /** Open dialogs, oldest first, with the focus to restore when each closes. */
+    returns: Array<{
+      /** Scene id of the dialog panel (`UiFocusTrap`). */
+      dialog: number;
+      item: number;
+      /** Focus before it opened: panel scene id and item index. */
+      panel: number;
+    }>;
+  }>;
+};
+
+/** Focus overrides of a panel (decision 0526): which item takes focus first, and explicit neighbours where the layout's geometry picks the wrong one (or to cross to another panel). */
+type UiFocusLinks = {
+  /** Item `id` focused when focus enters the panel; empty for the first focusable item. */
+  first: string;
+  links: Array<{
+    down: string;
+    item: string;
+    left: string;
+    right: string;
+    up: string;
+  }>;
+};
+
+/** Makes a panel a dialog (decision 0527): while it is shown (no `Off`), every player's focus stays inside it, and when it is hidden or removed focus goes back to where it was. The newest dialog (highest scene id among those opened together) holds focus. */
+type UiFocusTrap = {
+  /** Action pressed for one tick when a player presses cancel inside the dialog (a script closes it); empty for none. */
+  cancel_action: string;
+};
+
 /** Which font draws panel text. A scene resource; without it the small built-in font is used (capital letters only). `font` is a TrueType or OpenType file relative to the scene. */
 type UiFontConfig = {
   font: string;
@@ -1867,6 +1910,30 @@ type UiImage = {
     r: number;
   };
   image: string;
+};
+
+/** Turns on focus and navigation without a mouse for widget panels (decision 0526): one focused widget per player, moved by named actions, drawn with a ring in the panel's `accent` colour. Neighbours come from the item rectangles of the focused panel, or from a panel's `UiFocusLinks`; `next_tab` and `prev_tab` move between panels. The pointer moves player 0's focus to the item it comes onto. Focus itself is the `UiFocus` resource. */
+type UiNavigation = {
+  /** One entry per player slot; slot 0 also follows the pointer. */
+  players: Array<{
+    /** Presses the focused button, flips a toggle, selects a list row. */
+    accept: string;
+    /** Presses the open dialog's `UiFocusTrap::cancel_action`. */
+    cancel: string;
+    down: string;
+    left: string;
+    /** Move focus to the next or previous panel (tab pages), in scene id order. */
+    next_tab: string;
+    prev_tab: string;
+    right: string;
+    up: string;
+  }>;
+  /** A held direction repeats after this many seconds... */
+  repeat_delay: number;
+  /** ...then every this many seconds. */
+  repeat_interval: number;
+  /** Left and right move a focused slider by (max - min) / `slider_steps`. */
+  slider_steps: number;
 };
 
 /** Placement in screen pixels. The node's own anchor point (same `anchor`) is put at the screen's anchor point plus `offset` (+x right, +y down). Higher `layer` draws on top. */
@@ -2267,6 +2334,8 @@ interface Components {
   UiCanvas: UiCanvas;
   UiClip: UiClip;
   UiContent: UiContent;
+  UiFocusLinks: UiFocusLinks;
+  UiFocusTrap: UiFocusTrap;
   UiImage: UiImage;
   UiNode: UiNode;
   UiOnCanvas: UiOnCanvas;
@@ -2321,8 +2390,10 @@ interface Resources {
   TextureCompression: TextureCompression;
   TimeControl: TimeControl;
   ToneMapping: ToneMapping;
+  UiFocus: UiFocus;
   UiFontConfig: UiFontConfig;
   UiFontDefault: UiFontDefault;
   UiFontsReady: UiFontsReady;
+  UiNavigation: UiNavigation;
   WindowControl: WindowControl;
 }

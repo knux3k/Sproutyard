@@ -1,0 +1,448 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.09,
+            "g": 0.06,
+            "r": 0.05
+          },
+          "projection": {
+            "Perspective": {
+              "far": 50.0,
+              "fov_y_degrees": 60.0,
+              "near": 0.05
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 1.2
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "title",
+              "span": 2,
+              "widget": {
+                "Label": {
+                  "align": "Center",
+                  "size": 0.04,
+                  "text": "SETTINGS"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "music",
+              "span": 2,
+              "widget": {
+                "Slider": {
+                  "max": 1.0,
+                  "min": 0.0,
+                  "text": "MUSIC",
+                  "value": 0.5
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "effects",
+              "span": 2,
+              "widget": {
+                "Slider": {
+                  "max": 1.0,
+                  "min": 0.0,
+                  "text": "EFFECTS",
+                  "value": 0.8
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "subtitles",
+              "span": 2,
+              "widget": {
+                "Toggle": {
+                  "on": false,
+                  "text": "SUBTITLES"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "language",
+              "span": 2,
+              "widget": {
+                "List": {
+                  "rows": [
+                    "ENGLISH",
+                    "FRANCAIS",
+                    "DEUTSCH",
+                    "ESPANOL"
+                  ],
+                  "scroll": 0.0,
+                  "selected": 0,
+                  "visible": 3
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "back",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "back",
+                  "text": "BACK"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "quit",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "ask_quit",
+                  "text": "QUIT"
+                }
+              }
+            }
+          ]
+        },
+        "UiFocusLinks": {
+          "first": "music",
+          "links": [
+            {
+              "down": "",
+              "item": "music",
+              "left": "",
+              "right": "",
+              "up": ""
+            }
+          ]
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 0,
+          "offset": {
+            "x": -150.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 270.0,
+            "y": 335.0
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.72,
+            "r": 1.0
+          },
+          "background": {
+            "a": 0.92,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 2,
+          "face": "Fixed",
+          "gap": 0.012,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.5,
+            "y": 0.62
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 2,
+      "name": "settings"
+    },
+    {
+      "components": {
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "title",
+              "span": 1,
+              "widget": {
+                "Label": {
+                  "align": "Center",
+                  "size": 0.04,
+                  "text": "CONTROLS"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "invert",
+              "span": 1,
+              "widget": {
+                "Toggle": {
+                  "on": false,
+                  "text": "INVERT Y"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "sensitivity",
+              "span": 1,
+              "widget": {
+                "Slider": {
+                  "max": 2.0,
+                  "min": 0.1,
+                  "text": "SENSITIVITY",
+                  "value": 1.0
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "vibration",
+              "span": 1,
+              "widget": {
+                "Toggle": {
+                  "on": true,
+                  "text": "VIBRATION"
+                }
+              }
+            }
+          ]
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 0,
+          "offset": {
+            "x": 150.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 270.0,
+            "y": 335.0
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.72,
+            "r": 1.0
+          },
+          "background": {
+            "a": 0.92,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 1,
+          "face": "Fixed",
+          "gap": 0.012,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.5,
+            "y": 0.62
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 3,
+      "name": "controls"
+    },
+    {
+      "components": {
+        "Inactive": {},
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "ask",
+              "span": 2,
+              "widget": {
+                "Label": {
+                  "align": "Center",
+                  "size": 0.0,
+                  "text": "QUIT THE GAME?"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "yes",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "quit",
+                  "text": "YES"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "no",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "close_dialog",
+                  "text": "NO"
+                }
+              }
+            }
+          ]
+        },
+        "UiFocusTrap": {
+          "cancel_action": "close_dialog"
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 1,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 320.0,
+            "y": 128.0
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.72,
+            "r": 1.0
+          },
+          "background": {
+            "a": 0.92,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 2,
+          "face": "Fixed",
+          "gap": 0.012,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.4,
+            "y": 0.16
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 4,
+      "name": "quit dialog"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "InputConfig": {
+      "action_map": "ui-focus.actions.json"
+    },
+    "UiNavigation": {
+      "players": [
+        {
+          "accept": "ui.accept",
+          "cancel": "ui.cancel",
+          "down": "ui.down",
+          "left": "ui.left",
+          "next_tab": "ui.next_tab",
+          "prev_tab": "ui.prev_tab",
+          "right": "ui.right",
+          "up": "ui.up"
+        }
+      ],
+      "repeat_delay": 0.4,
+      "repeat_interval": 0.1,
+      "slider_steps": 20
+    }
+  },
+  "version": 1
+}
