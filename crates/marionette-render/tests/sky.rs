@@ -67,7 +67,7 @@ fn sky_mean(px: &[u8]) -> [f32; 3] {
     let rows = REF_SIZE.1 as usize / 10;
     let n = rows * REF_SIZE.0 as usize;
     let mut sum = [0.0f32; 3];
-    for p in px.chunks_exact(4).take(n) {
+    for p in px.as_chunks::<4>().0.iter().take(n) {
         for c in 0..3 {
             sum[c] += p[c] as f32;
         }
@@ -174,7 +174,13 @@ fn a_scene_without_sky_draws_as_before() {
     let with_none = off.render(&gpu, &extract(&s.world), None).unwrap();
     let px = off.read_pixels(&gpu).unwrap();
     // The camera's clear colour is black; the top row is uncovered sky.
-    assert!(px[..32 * 4].chunks_exact(4).all(|p| p[..3] == [0, 0, 0]));
+    assert!(
+        px[..32 * 4]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|p| p[..3] == [0, 0, 0])
+    );
     let s2 = day_at(12.0);
     let with_sky = off.render(&gpu, &extract(&s2.world), None).unwrap();
     assert_eq!(with_sky.draw_calls, with_none.draw_calls + 1);
