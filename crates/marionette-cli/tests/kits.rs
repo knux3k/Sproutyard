@@ -141,7 +141,7 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     call(&mut agent, "project_init", json!({ "path": "game" }));
     let game = root.join("game");
     let mut agent = Agent::new(&game, false);
-    for name in ["health", "locomotion", "menus", "pickups", "platformer"] {
+    for name in ["checkpoints", "health", "locomotion", "menus", "pickups", "platformer"] {
         let out = call(&mut agent, "kit_add", json!({ "name": name }));
         assert!(out["kept"].as_array().unwrap().is_empty(), "{out}");
         assert!(game.join(format!("scenes/kits/{name}/kit.json")).is_file());
@@ -149,8 +149,8 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     let results = run_tests(&mut agent, &game);
     assert_eq!(
         results.len(),
-        1 + 8 + 9,
-        "the project's own test, eight of the first four kits and nine of the platformer kit"
+        1 + 9 + 9,
+        "the project's own test, nine of the first five kits and nine of the platformer kit"
     );
     let valid = call(&mut agent, "project_validate", json!({}));
     assert_eq!(valid["ok"], true, "{valid}");
@@ -163,6 +163,7 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     text.push_str("// the game's own change\n");
     std::fs::write(game.join(edited), &text).unwrap();
     let st = call(&mut agent, "kit_status", json!({ "name": "health" }));
+    assert_eq!(st["kits"][0]["name"], "health", "{st}");
     let row = st["kits"][0]["files"]
         .as_array()
         .unwrap()
@@ -179,7 +180,13 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
         "same kit version: nothing beside"
     );
     let st = call(&mut agent, "kit_status", json!({}));
-    let states: Vec<&str> = st["kits"][0]["files"]
+    let health = st["kits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|k| k["name"] == "health")
+        .unwrap();
+    let states: Vec<&str> = health["files"]
         .as_array()
         .unwrap()
         .iter()
