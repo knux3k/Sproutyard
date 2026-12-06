@@ -25,7 +25,7 @@ rerolled, so a made game is always winnable.
    `marionette make "<idea>"` asks on a terminal; else `--answer id=value` or `--yes`.
    Read the output: `autopilot.won`, `tests_passed`, `tests_failed`, `pending` recipes, and
    `wishes` (the person's `extra`: build it next with `marionette-write-script`).
-   Before writing gameplay a wish needs, look for a kit (`kit_list`): health and damage,
+   Before writing gameplay a wish needs, look for a kit (`kit_list`, paged by `next_offset`): health and damage,
    pickups, keys and doors are one `kit_add` each (page `kits.md`).
 5. Art: slots without art get placeholders and recipes. Generating spends money, so follow
    `marionette-generate-assets`; then `game_make` with `path` and `refresh` (or `generate`

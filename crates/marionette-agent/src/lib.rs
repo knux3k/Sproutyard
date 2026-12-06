@@ -36,6 +36,7 @@ pub mod kits;
 #[cfg(feature = "import")]
 pub mod library;
 pub mod lint;
+pub mod listing;
 pub mod mcp;
 #[cfg(feature = "nav")]
 pub mod nav;

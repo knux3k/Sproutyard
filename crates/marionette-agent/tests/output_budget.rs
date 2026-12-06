@@ -7,10 +7,13 @@
 //! An operation with no entry in [`INPUTS`] is called with the scene (or session) when its
 //! input has one, else with `{}`, so a new operation is covered the day it is added. An
 //! operation that needs more input gets a line in [`INPUTS`]; one that cannot stay under 2 KB
-//! gets a line in [`EXEMPT`] with its limit and why.
+//! gets a line in [`EXEMPT`] with its limit and why. A listing never does: it pages instead
+//! (package AI-11, decision 0670), and a test lists twice today's operations to hold that.
 
-use marionette_agent::Agent;
+use marionette_agent::engine::Engine;
 use marionette_agent::mcp::{McpOptions, McpServer};
+use marionette_agent::{Agent, listing, op};
+use marionette_core::Errors;
 use serde_json::{Value, json};
 
 const LIMIT: usize = 2048;
@@ -33,13 +36,9 @@ const INPUTS: &[(&str, &str)] = &[
     ("anim_pose", r#"{"scene":"$scene","id":1}"#),
 ];
 
-/// Operations allowed over [`LIMIT`] with the bytes they may use and why.
-const EXEMPT: &[(&str, usize, &str)] = &[(
-    "project_schema",
-    3072,
-    "one name per registered component and resource type, so it grows with every module; \
-     `types` narrows the schemas, not the names (it passed 2 KB with UI-4's four types)",
-)];
+/// Operations allowed over [`LIMIT`] with the bytes they may use and why. Empty since AI-11
+/// paged `project_schema`, the last listing here; a new entry needs a decision record.
+const EXEMPT: &[(&str, usize, &str)] = &[];
 
 fn call(agent: &mut Agent, op: &str, input: Value) -> Result<Value, Value> {
     agent
@@ -154,6 +153,64 @@ fn every_read_operation_answers_in_2kb_on_a_10000_entity_scene() {
     check("big", &big_scene());
 }
 
+fn twin(_: &mut Agent, _: Value) -> Result<Value, Errors> {
+    Ok(Value::Null)
+}
+
+/// The listings keep their limits with twice today's operations (package AI-11): every
+/// operation gets a twin `<name>_twin` in the same group. Twice today's types and kits are
+/// held by the unit tests in `listing.rs` and `kits.rs` (types need Rust types to register).
+#[test]
+fn twice_todays_operations_keep_the_listings_small() {
+    let today: Vec<(String, String, bool)> = Agent::new(".", false)
+        .operations()
+        .map(|o| (o.name.to_string(), o.description.to_string(), o.mutating))
+        .collect();
+    let mut builder = Engine::builder();
+    for (name, description, mutating) in &today {
+        // `op` takes static text, as a game's operation table is; leaked once per test.
+        let name: &'static str = Box::leak(format!("{name}_twin").into_boxed_str());
+        let description: &'static str = Box::leak(description.clone().into_boxed_str());
+        builder = builder.op(op(name, description, *mutating, twin));
+    }
+    let (dir, _) = project("twins", &showcase());
+    let mut agent = Agent::with_engine(dir.path(), false, builder.build().unwrap());
+    assert_eq!(agent.operations().count(), today.len() * 2);
+
+    let summary = listing::brief(&agent, &[], 0).unwrap();
+    let bytes = size(&json!(summary));
+    eprintln!("twins brief summary {bytes}");
+    assert!(bytes <= listing::SUMMARY_BYTES, "summary {bytes} bytes");
+    assert_eq!(summary.total, today.len() * 2);
+
+    // Every group, and the whole table, page in 2 KB and reach every operation.
+    let mut specs: Vec<String> = summary.groups.keys().cloned().collect();
+    specs.push("all".into());
+    for spec in specs {
+        let tools = vec![spec.clone()];
+        let (mut seen, mut offset, mut total) = (0, Some(0), 0);
+        while let Some(o) = offset {
+            let page = listing::brief(&agent, &tools, o).unwrap();
+            let bytes = size(&json!(page));
+            assert!(bytes <= LIMIT, "--tools {spec} page at {o}: {bytes} bytes");
+            seen += page.operations.len();
+            total = page.total;
+            offset = page.next_offset;
+        }
+        assert_eq!(seen, total, "--tools {spec}");
+    }
+
+    for (name, input) in [
+        ("project_schema", json!({})),
+        ("kit_list", json!({})),
+        ("ops_find", json!({})),
+        ("ops_find", json!({ "query": "scene" })),
+    ] {
+        let bytes = size(&agent.call(name, input).unwrap());
+        assert!(bytes <= LIMIT, "{name} with twins: {bytes} bytes");
+    }
+}
+
 fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
     let options = McpOptions {
         tools: tools.iter().map(|s| s.to_string()).collect(),
@@ -168,12 +225,15 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// Bytes of the whole tool listing per preset (tools/list). Measured 2026-12-03: all 337,120,
 /// all lean 172,470, core 102,337, core lean 58,438. The limits leave room for about two
 /// dozen new operations; raising one needs a decision record (decision 0657), because every
-/// listed byte is read on every request of a client that does not cache it. "all" went from
-/// 360,000 to 365,000 on 2026-12-06 (decision 0506): main stood at 359,110 and `sfx_make` is 2,005.
+/// listed byte is read on every request of a client that does not cache it. Core was raised
+/// by 1,000 to 111,000 on 2026-12-06 (decision 0670): main stood at 109,978, and paging
+/// `project_schema` adds 262 bytes of inputs and outputs that keep its answer small. "all" went
+/// from 360,000 to 365,000 the same day (decision 0506): main stood at 359,110 and `sfx_make`
+/// is 2,005.
 const LISTING_LIMITS: &[(&str, usize)] = &[
     ("all", 365_000),
     ("all lean", 185_000),
-    ("core", 110_000),
+    ("core", 111_000),
     ("core lean", 63_000),
 ];
 /// Longest tool description, and biggest single tool (description and both schemas).

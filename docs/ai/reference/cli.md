@@ -19,7 +19,7 @@ Commands:
   stability       Stability suite (operation `stability_run`): run every game mode with seeded random input and check no panic, no hang, replay and snapshot determinism, time budgets and memory growth. Writes `report.json` and, per failure, `<mode>-seed<N>.crash.json` and a replayable `<mode>-seed<N>.inputs.json` to --out. Exit code 1 if any mode failed
   stability-join  Join the reports of stability shards (every `report.json` below --in) into a table for a job summary and, when something is red or missing, the text of the nightly issue. Exit code 1 if red
   scene           Scene file tools
-  ops             List operations with their descriptions and JSON Schemas. `--brief` gives one line each
+  ops             List operations with their descriptions and JSON Schemas. `--brief` gives operations per group, and one line each with `--tools`
   op              Run one operation: `marionette op entity_create '{"scene": "...", "components": {...}}'`
   provider        AI providers: list them, show this project's choices and spending, switch one
   generate        Generate assets from recipes (last step of the asset lookup order): plan, run, list, and approve an image for a paid 3D model (a person only)
@@ -642,13 +642,13 @@ Options:
 ## `marionette ops`
 
 ```text
-List operations with their descriptions and JSON Schemas. `--brief` gives one line each
+List operations with their descriptions and JSON Schemas. `--brief` gives operations per group, and one line each with `--tools`
 
 Usage: ops [OPTIONS]
 
 Options:
       --brief
-          Only name, mutating flag and summary (no schemas): a few KB instead of about 300 KB
+          No schemas: alone, operations per group; with `--tools`, name, mutating flag and summary of each, a page at a time (under 2 KB instead of about 300 KB)
 
       --json
           Print a single JSON object on stdout instead of human-readable text
@@ -660,6 +660,11 @@ Options:
 
       --tools <TOOLS>
           Only these groups or operations (as for `mcp --tools`)
+
+      --offset <OFFSET>
+          With `--brief --tools`: where the page starts (`next_offset` of the page before)
+          
+          [default: 0]
 
       --read-only
           Refuse every operation that changes files or sessions

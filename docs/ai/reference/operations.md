@@ -9,7 +9,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `project_init` | yes | Create a new project from the template: PROTOCOL.md (the owner's rules; read it first), AGENTS.md, marionette.json, scenes/main.scene.json, tests/main.test.json, the handoff files (docs/ai, docs/decisions) and the game skills (`.claude/skills`, `.agents/skills`). |
 | `project_validate` | no | Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only. |
 | `project_ci` | yes | Write a game repository's checks: `.github/workflows/marionette.yml` (build the engine at the pinned `engine_rev`, or the game's own binary; on Linux and Windows run `.github/marionette-ci.sh`: project_validate, test_run, fast stability; package on a `v*` tag) and, when missing, `stability/suite.json`. Rerun to move the pin. |
-| `project_schema` | no | List component and resource types. Pass `types` for their JSON Schemas, or `full: true` for the whole scene-file schema. |
+| `project_schema` | no | Component and resource types: counts per group, then a page of names; `types` for their schemas. |
 | `scene_create` | yes | Create a new scene file (empty, or `basic` with camera, light and ground). |
 | `scene_validate` | no | Validate one scene file. Also reports whether it is in canonical form. |
 | `scene_format` | yes | Rewrite one scene file in canonical form. |
@@ -139,7 +139,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `prefab_status` | no | Prefab copies in a scene file, paged: file, root, entity count, owned components and state (current, stale, missing_file, bad_file). |
 | `prefab_sync` | yes | Brings copies in a scene file up to date with their prefab files: rewrites every component a copy does not own, adds entities the file gained and removes those it lost. All copies, or only `root`, or only copies of `file`. |
 | `prefab_apply` | yes | Writes one copy (by `root`) back to its prefab file, so the file matches the copy, and clears that copy's overrides. Other copies of the file become stale until prefab_sync. |
-| `kit_list` | no | Kits (tested gameplay parts) and the version added here. |
+| `kit_list` | no | Kits (tested gameplay parts) and the version added here, paged. |
 | `kit_info` | no | A kit's kit.json and its files. |
 | `kit_add` | yes | Copy a kit into the project. Again: updates untouched files, keeps edits (new file beside, `.kit-new`). |
 | `kit_status` | no | Added kits: files untouched, edited or missing. |
@@ -225,7 +225,7 @@ Output:
 
 ## `project_schema`
 
-List component and resource types. Pass `types` for their JSON Schemas, or `full: true` for the whole scene-file schema.
+Component and resource types: counts per group, then a page of names; `types` for their schemas.
 
 Mutating: no.
 
@@ -233,17 +233,23 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `full` | boolean |  | Return the complete scene-file schema document. |
-| `types` | array of string |  | Type names to return JSON Schemas for (e.g. ["Transform", "Camera"]). |
+| `full` | boolean |  | The whole scene-file schema. |
+| `group` | string \| null |  | One group's names. |
+| `limit` | integer \| null |  | Names per page. |
+| `offset` | integer |  | Where the page of names starts (`next_offset` of the page before). |
+| `types` | array of string |  | JSON Schemas of these types. |
 
 Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `components` | array of string | yes |  |
-| `defs` | object | yes | JSON Schemas of the requested `types`. |
+| `defs` | object | yes |  |
+| `groups` | object | yes |  |
+| `next_offset` | integer \| null |  |  |
 | `resources` | array of string | yes |  |
-| `schema` | any |  | The full schema document, only when `full` was set. |
+| `schema` | any |  |  |
+| `total` | integer | yes |  |
 
 ## `scene_create`
 
@@ -3596,7 +3602,7 @@ Output:
 
 ## `kit_list`
 
-Kits (tested gameplay parts) and the version added here.
+Kits (tested gameplay parts) and the version added here, paged.
 
 Mutating: no.
 
@@ -3604,6 +3610,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `offset` | integer |  | Where the page starts (`next_offset` of the page before). |
 | `path` | string \| null |  | Project folder relative to the root (default: the root). |
 
 Output:
@@ -3611,6 +3618,8 @@ Output:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `kits` | array of KitRow | yes |  |
+| `next_offset` | integer \| null |  |  |
+| `total` | integer | yes |  |
 
 ## `kit_info`
 
