@@ -1,7 +1,7 @@
 # Roadmap: built for agents (AI)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0655 to 0679 (spare: 0670 to 0679; kits
+your package only. Decision numbers for this area: 0655 to 0679 (spare: 0671 to 0679; kits
 and starter templates in [kits.md](kits.md) take from the spare when they make a real
 choice).
 
@@ -305,6 +305,36 @@ with it. Numbers are cheap and exact.
 **Done when.** Fixtures (black frame, blown-out frame, tiny object, low-contrast text) raise
 exactly their codes; a sheet's hash is pinned on the software GPU; `marionette-light-scene`
 works from the numbers first and the picture second.
+
+## AI-11 Answers that keep fitting as the engine grows
+
+- Status (AI-11): open
+- Tier: Opus. Size: S. Wave: 1.
+- Needs: AI-2.
+- Decisions: 0670.
+- Touches: `crates/marionette-agent/src/project.rs` (`project_schema`),
+  `crates/marionette-agent/tests/output_budget.rs`, `crates/marionette-cli/tests/agent_e2e.rs`.
+
+**Why.** AI-2 bounded every answer at 2 KB. Within four days three packages raised a limit
+by hand, because one answer lists every type: `project_schema` passed 2 KB with REN-5's
+seven resources, with UI-4's components and again with FRM-3's, and is now allowed 3 KB.
+`ops --brief` must stay under a tenth of the full listing and has about 200 bytes left.
+The kit and template lists will grow with every kit and template still to come. An answer
+whose size follows the number of things in the engine is paid by every agent in every
+project, and a limit that is raised each time is no limit (second plan refresh, decision
+0332).
+
+**Build.** Listings take the shape the orientation answers have: a summary first (groups
+with counts, under 1 KB), then one group or one name per call, paged. Apply it to
+`project_schema`, the brief operation listing, `kit_list` and the template list. Inputs
+that exist keep working (COMPATIBILITY.md); where the promise forbids making a default
+answer smaller, the summary is a new input and the skills use it. Take these operations
+out of the exemption list in `output_budget.rs`. A test registers twice today's types,
+operations and kits and holds the same limits.
+
+**Done when.** No listing has an exemption for its size; the doubled test passes; the
+skills that begin with these calls use the summary; the make flow's recorded bytes (AI-6)
+do not rise.
 
 **Later, not planned now.** Voice control of the editor, training or fine-tuning models on
 engine data, agents that play-test with vision models (TLS-7 covers play without one).

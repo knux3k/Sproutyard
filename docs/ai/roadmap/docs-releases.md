@@ -108,7 +108,8 @@ surface only; the docs job is green; the surface is listed in DOC-1's file.
 
 - Status (DOC-4): open
 - Tier: Sonnet. Size: M. Wave: 2.
-- Needs: none; better after the chat-first window lands.
+- Needs: none. The chat-first window (Marionette Studio, decision 0131) is on main since
+  2026-12-03: "the first game by talking" is written for it.
 - Decisions: 0699.
 - Touches: `README.md`, `docs/GETTING-STARTED.md`, `docs/CONNECT-YOUR-AI.md`, new pages
   beside them.
@@ -130,7 +131,8 @@ answered from the manual alone (a scripted check list of where each answer is).
 - Touches: `.github/workflows/release.yml`, `scripts/release-archive.sh`, `CHANGELOG.md`.
 
 **Today.** A tag builds archives and opens a draft release (decision 0141). Version 0.1.0
-is ready and not tagged: that step is the owner's. No crate is published.
+was approved by the owner on 2026-12-06 (pull request 213 dated its changelog). No crate
+is published.
 
 **Build.** A release check that runs as one command and in CI on a release branch: the
 changelog covers every merged pull request since the last tag or marks it internal; the

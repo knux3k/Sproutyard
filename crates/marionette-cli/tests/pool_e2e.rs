@@ -90,6 +90,13 @@ fn pool_operations_search_fetch_add_and_refuse() {
     assert!(ok, "{v:#}");
     assert_eq!(v["result"]["main"], "assets/pool/wooden-crate/model.glb");
     assert!(project.join("assets/pool/wooden-crate/model.glb").is_file());
+    // Its record comes along, so a package credits it (decision 0621).
+    let copied = v["result"]["copied"].as_array().unwrap();
+    assert_eq!(
+        copied.last().unwrap(),
+        "assets/pool/wooden-crate/asset.json",
+        "{copied:?}"
+    );
     let (ok, v) = op(
         &project,
         "asset_search",
