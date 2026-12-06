@@ -769,6 +769,12 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
     let metallic = clamp(s.metallic, 0.0, 1.0);
     let roughness = clamp(s.roughness, 0.045, 1.0);
     let n = s.normal;
+    // Debug views (decision 0420): one value of the surface instead of its lighting. Off (0)
+    // in every frame but those `observe_screenshot` draws with `view`.
+    let debug = (lights.count.z >> DEBUG_SHIFT) & 15u;
+    if (debug != 0u) {
+        return vec4<f32>(debug_color(debug, base.rgb, metallic, roughness, n, in.world_pos, bits), 1.0);
+    }
     if (s.unlit > 0.5) {
         return finish(base.rgb + s.emissive, GAME_FOG * length(view.eye.xyz - in.world_pos), base.a);
     }
@@ -879,6 +885,115 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
     }
     color += s.emissive;
     return finish(color, GAME_FOG * length(view.eye.xyz - in.world_pos), base.a);
+}
+
+// Debug views (decision 0420), numbered as `DebugView::code` in debug_view.rs. Linear
+// colours: the sRGB target encodes them, and nothing is tone mapped or fogged.
+const DEBUG_SHIFT: u32 = 16u;
+// `InstIn.params.w` holds the level of detail drawn above the flag bits, in the level of
+// detail view only (decision 0420).
+const PARAM_LOD_SHIFT: u32 = 3u;
+
+fn debug_color(mode: u32, base: vec3<f32>, metallic: f32, roughness: f32, n: vec3<f32>, p: vec3<f32>, bits: u32) -> vec3<f32> {
+    switch mode {
+        case 1u: { return base; }
+        case 2u: { return n * 0.5 + 0.5; }
+        // Distance from the eye: 1 / (1 + d / 10), so white at the eye, half grey at 10 m.
+        case 3u: { return vec3<f32>(1.0 / (1.0 + 0.1 * length(view.eye.xyz - p))); }
+        case 4u: { return vec3<f32>(roughness, metallic, 0.0); }
+        case 5u: { return debug_ramp(debug_light_count(p, n)); }
+        case 6u: { return debug_cascade(p, n); }
+        case 7u: { return debug_ramp((bits >> PARAM_LOD_SHIFT) & 7u); }
+        // Overdraw: black here; its own pass adds a layer per fragment over it.
+        case 8u: { return vec3<f32>(0.0); }
+        // Wireframe: base colour dimmed under the lines its own pass draws.
+        case 9u: { return base * 0.3; }
+        default: { return vec3<f32>(1.0, 0.0, 1.0); }
+    }
+}
+
+// 0 dark blue, 1 blue, 2 cyan, 3 green, 4 yellow-green, 5 yellow, 6 orange, 7 red, 8+ white.
+fn debug_ramp(k: u32) -> vec3<f32> {
+    var ramp = array<vec3<f32>, 9>(
+        vec3<f32>(0.0, 0.0, 0.1),
+        vec3<f32>(0.0, 0.0, 1.0),
+        vec3<f32>(0.0, 1.0, 1.0),
+        vec3<f32>(0.0, 1.0, 0.0),
+        vec3<f32>(0.5, 1.0, 0.0),
+        vec3<f32>(1.0, 1.0, 0.0),
+        vec3<f32>(1.0, 0.4, 0.0),
+        vec3<f32>(1.0, 0.0, 0.0),
+        vec3<f32>(1.0, 1.0, 1.0),
+    );
+    return ramp[min(k, 8u)];
+}
+
+// Lights reaching `p`: every directional light, and each point or spot light whose range,
+// cone and shadow let some of its light reach it.
+fn debug_light_count(p: vec3<f32>, n: vec3<f32>) -> u32 {
+    var count = lights.count.x;
+    for (var j = 0u; j < min(lights.count.y, MAX_LOCAL); j = j + 1u) {
+        let to_light = lights.local_pos[j].xyz - p;
+        let dist2 = max(dot(to_light, to_light), 1e-4);
+        if (local_attenuation(j, p, n, to_light * inverseSqrt(dist2), dist2) > 0.0) {
+            count = count + 1u;
+        }
+    }
+    if ((lights.count.z & FLAG_CLUSTERS) != 0u) {
+        let list = cluster_list(p);
+        for (var k = 0u; k < list.y; k = k + 1u) {
+            let lt = cluster_light(list, k);
+            let to_light = lt.pos_range.xyz - p;
+            let dist2 = max(dot(to_light, to_light), 1e-4);
+            if (cluster_attenuation(lt, p, n, to_light * inverseSqrt(dist2), dist2) > 0.0) {
+                count = count + 1u;
+            }
+        }
+    }
+    return count;
+}
+
+// The sun shadow cascade `shadow_factor` reads at `p` (1 red, 2 green, 3 blue, 4 yellow;
+// grey outside every map or without shadows), darkened where the sun is shadowed.
+fn debug_cascade(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    if ((lights.count.z & FLAG_SHADOWS) == 0u || lights.count.x == 0u) {
+        return vec3<f32>(0.5);
+    }
+    var colors = array<vec3<f32>, 4>(
+        vec3<f32>(1.0, 0.2, 0.2),
+        vec3<f32>(0.2, 1.0, 0.2),
+        vec3<f32>(0.2, 0.4, 1.0),
+        vec3<f32>(1.0, 1.0, 0.2),
+    );
+    let l = -normalize(lights.direction[0].xyz);
+    let count = max(lights.count.w, 1u);
+    let margin = select(0.0, lights.post.y * lights.post.z + lights.post.y, count > 1u);
+    for (var c = 0u; c < count; c = c + 1u) {
+        var m = lights.shadow_view_proj;
+        if (c > 0u) {
+            m = lights.cascade_mats[c - 1u];
+        }
+        let clip = m * vec4<f32>(p, 1.0);
+        let ndc = clip.xyz / clip.w;
+        let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+        if (uv.x < margin || uv.x > 1.0 - margin || uv.y < margin || uv.y > 1.0 - margin || ndc.z > 1.0 || ndc.z < 0.0) {
+            continue;
+        }
+        return colors[min(c, 3u)] * (0.35 + 0.65 * shadow_factor(p, n, l));
+    }
+    return vec3<f32>(0.5);
+}
+
+// Debug view passes (decision 0420): a constant per fragment, over the views' own pictures.
+// Overdraw adds 1/16 per layer (16 or more layers are white); wireframe lines are white.
+@fragment
+fn fs_debug_overdraw() -> @location(0) vec4<f32> {
+    return vec4<f32>(0.0625, 0.0625, 0.0625, 1.0);
+}
+
+@fragment
+fn fs_debug_wire() -> @location(0) vec4<f32> {
+    return vec4<f32>(1.0, 1.0, 1.0, 1.0);
 }
 
 // Tone mapping and fog, or (for bloom) fog only, in linear light: `fog.rgb` then holds the

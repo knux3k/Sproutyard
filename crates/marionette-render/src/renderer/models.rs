@@ -459,6 +459,32 @@ impl Renderer {
             .sum()
     }
 
+    /// Textures the GPU cache holds (decision 0420): per loaded model, its images and their
+    /// bytes over all mip levels; per sprite or UI image, one texture of width x height x 4
+    /// bytes. Sorted by bytes, largest first, then by name. Camera and shot images count
+    /// their stand-in, not the picture they show.
+    pub fn textures(&self) -> Vec<super::TextureUse> {
+        let models = self.models.iter().filter_map(|(name, m)| {
+            let m = m.as_ref().ok()?;
+            (!m.views.is_empty()).then(|| super::TextureUse {
+                name: name.clone(),
+                textures: m.views.len() as u32,
+                bytes: m.texture_bytes,
+            })
+        });
+        let images = self.sprite_textures.iter().filter_map(|(name, t)| {
+            let t = t.as_ref().ok()?;
+            Some(super::TextureUse {
+                name: name.clone(),
+                textures: 1,
+                bytes: u64::from(t.width) * u64::from(t.height) * 4,
+            })
+        });
+        let mut all: Vec<super::TextureUse> = models.chain(images).collect();
+        all.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.name.cmp(&b.name)));
+        all
+    }
+
     /// Loads a model now, or (streaming) asks the background thread for it.
     pub(super) fn ensure_model(&mut self, asset: &str, stream: bool) {
         // Game meshes are uploaded by `sync_game_meshes`, never loaded from files.
