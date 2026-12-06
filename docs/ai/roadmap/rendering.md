@@ -117,7 +117,9 @@ steps on a test pattern fall by a stated factor; costs recorded; RENDER-COST.md 
 
 ## REN-3 Model material completeness
 
-- Status (REN-3): open
+- Status (REN-3): done 2026-12-06, PR 207, level usable, OWN-1 pending
+- Proof (REN-3): `cargo test -p marionette-render --test model_materials` (decision 0385): a lit pixel each for occlusion (full, half, direct light untouched), transform (offset, scale, quarter turn), unlit, `COLOR_0`, `TEXCOORD_1`, and loader notes; every marionette-render test with MARIONETTE_REQUIRE_GPU=1 green, sample models and references unchanged; cloud container, Mesa software Vulkan.
+- Unchecked (REN-3): hardware GPUs and cost at 1920 by 1080 (features off set no bit; on, one uniform branch per draw as 0401); textures on two UV sets in one material (the other set's texture is left out with a note); transforms on normal or occlusion textures alone.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0385.
