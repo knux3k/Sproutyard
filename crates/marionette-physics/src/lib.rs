@@ -154,6 +154,7 @@ impl Module for PhysicsModule {
         r.register_resource::<PhysicsSettings>();
         r.register_component::<RigidBody>();
         r.register_component::<Collider>();
+        r.set_check("Collider", components::check_collider);
         r.register_component::<AngularVelocity>();
         r.register_component::<CharacterController>();
         r.register_component::<CharacterOptions>();
