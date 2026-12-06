@@ -163,7 +163,7 @@ when what it waits for is on main.
 | REN-13: soft particles | REN-9 | Opus |
 | REN-13: effect prefabs | built by KIT-15; its thread takes the part off | Sonnet |
 | UI-2: SHP-1 settings menu (the player's UI scale on a settings screen) | built by UI-6; its thread takes the part off | Sonnet |
-| FRM-2: disk cache | a hardware measurement (OWN-1), then the owner's review (OWN-10): the owner chose on 2026-12-03 to hold it for the hardware run | Opus |
+| FRM-2: disk cache | the owner's review (OWN-10); the hardware run (OWN-1, 2026-12-06) found the driver's cache already takes first frames from 8.7 s to 1.7 s | Opus |
 
 Settled by this refresh: the first scheduled results of TLS-1 and TLS-13 (see their
 records), and AUD-2's pause part (pull request 176).
@@ -180,8 +180,8 @@ A thread may still take one whose needs are on main when its lane above is empty
 See [owner.md](owner.md). Two sessions have passed five waiting packages, so one message
 for the whole batch is due:
 
-- OWN-1 (hardware GPU pass, machine time only): UI-1, REN-0, REN-1, REN-3, REN-5, REN-12,
-  REN-13, FRM-2 with its disk cache measurement, and WLD-1's render mode.
+- OWN-1 (hardware GPU pass, machine time only): done 2026-12-06
+  ([proofs/hardware-gpu.md](../proofs/hardware-gpu.md)); repeat next wave.
 - OWN-4 (a real agent client, and a person playing, about fifteen minutes): SHP-1, SHP-2,
   AST-1, FRM-1, FRM-3, INP-1, UI-3, CORE-1.
 - OWN-5 (benchmark runs with real models, spends model credits): AI-1. It is the number

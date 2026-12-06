@@ -24,7 +24,7 @@ your package only. Decision numbers: WLD 0425 to 0439 (spare 0439); TWO 0440 to 
 
 - Status (WLD-1): done 2026-12-02, PR 129, level slice
 - Proof (WLD-1): `cargo test -p marionette-assets -p marionette-agent --test lint_ops -p marionette-physics --test primitive_shapes`; reference `examples/reference/primitives.png` made on lavapipe (software Vulkan); suite mode `render-3d-primitives`.
-- Unchecked (WLD-1): render mode on a hardware GPU; stability soak not run in the cloud.
+- Unchecked (WLD-1): stability soak not run in the cloud (desktop GPU render mode: OWN-1).
 - Tier: Sonnet. Size: S. Wave: 0.
 - Needs: none.
 - Decisions: 0425.
@@ -215,7 +215,7 @@ dropped on a ramp rests on it without sinking in; answers stay under 2 KB; no ha
 
 - Status (TWO-1): done 2026-12-02, PR 145, level usable
 - Proof (TWO-1): `cargo test -p marionette-tilemap` (merging, 2D and 3D collision, an edit rebuilds one chunk, snapshot after edits); `--test tilemaps` in marionette-cli runs `examples/tile-keeper.test.json` (proof game 1 with one TileMap: same scripted win, 99 fewer sprites, hash and image pinned) and the operations; `engine_budgets` `tilemap_budgets` (256 x 256: load 17 ms, tick 0.24 ms, edit tick 1.1 ms); modes tile-keeper and tile-keeper-render. Cloud Linux, 4 cores, lavapipe. One-way cells collide since PR 170 (PHY-2; tilemap test `one_way_cells_are_passed_from_below_and_landed_on`).
-- Unchecked (TWO-1): GPU frame time on hardware; 2D navigation and script shape queries do not see tile boxes (core queries return entities only).
+- Unchecked (TWO-1): 2D navigation and script shape queries do not see tile boxes (core queries return entities only).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: WLD-7, NAV-1 (2D grid), AI-6 templates.
 - Decisions: 0440, 0441.
