@@ -52,6 +52,7 @@ mod traced;
 mod ui;
 mod views;
 mod warm;
+mod window_views;
 
 pub use images::{create_texture_view, create_texture_view_mips};
 pub(crate) use lights::lights_layout_entries;
@@ -203,9 +204,29 @@ pub struct Renderer {
     reload_generation: Option<u64>,
     /// Pipeline variants made ahead of drawing, and the late-pipeline count (decision 0412).
     warm: warm::Warm,
+    /// What each view of the last layout frame cost (decision 0413).
+    view_costs: Vec<ViewCost>,
+    /// The picture each camera image shows now (decision 0413), for model surfaces, and a
+    /// count of changes, so surfaces that show one are bound again when it moves.
+    live_views: BTreeMap<String, wgpu::TextureView>,
+    live_serial: u64,
     /// The test-only pass that shows how a pass is added (decision 0405).
     #[cfg(test)]
     test_pass: test_pass::TestPass,
+}
+
+/// What one view of a frame of several cameras cost (decision 0413), for `observe_stats`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
+pub struct ViewCost {
+    /// Scene id of its camera; 0 for the window view that places the others.
+    pub camera: u64,
+    pub width: u32,
+    pub height: u32,
+    /// Draw calls of its passes (shadow maps, shared by every view, are not counted).
+    pub draw_calls: u32,
+    /// Mesh instances it may draw: those inside some view of the frame (culling is shared by
+    /// the views) that its render layers let it see.
+    pub instances: u32,
 }
 
 /// Where a pass draws a view's world: the view group and its slot, the pipelines' target
@@ -215,6 +236,8 @@ struct At<'a> {
     offset: u32,
     target: usize,
     foveate: Option<&'a crate::scale::ScaleTargets>,
+    /// Render layers the view's camera sees (decision 0414).
+    layers: u32,
 }
 
 /// Everything the prepare steps made that the draw steps read, for one frame. Plain
@@ -238,6 +261,16 @@ struct FramePlan<'a> {
     /// The first `ui_views` views are screens; the rest are shots (decision 0286).
     ui_views: usize,
     traced: bool,
+    /// Several cameras in one window (decision 0413): each view's layers and UI, and the
+    /// window view that places the others. `None` for a frame of one camera.
+    layout: Option<&'a crate::camera_views::ViewLayout>,
+}
+
+impl FramePlan<'_> {
+    /// Render layers view `i` sees: every layer without a layout.
+    fn layers(&self, i: usize) -> u32 {
+        self.layout.map_or(u32::MAX, |l| l.layers_of(i))
+    }
 }
 
 /// Depth state of model and sprite pipelines in the views.
@@ -406,6 +439,9 @@ impl Renderer {
             bc_supported: device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC),
             reload_generation: None,
             warm: Default::default(),
+            view_costs: Vec::new(),
+            live_views: BTreeMap::new(),
+            live_serial: 0,
             pass_timer: None,
             shared,
             #[cfg(test)]
@@ -612,7 +648,7 @@ impl Renderer {
         views: &[(View, &Target)],
         encoder: &mut wgpu::CommandEncoder,
     ) -> RenderStats {
-        self.record(frame, views, views.len(), None, encoder)
+        self.record(frame, views, (views.len(), None), None, encoder)
     }
 
     /// [`Renderer::render_views`] where only the first `ui_views` views are screens: the
@@ -625,7 +661,35 @@ impl Renderer {
         ui_views: usize,
         encoder: &mut wgpu::CommandEncoder,
     ) -> RenderStats {
-        self.record(frame, views, ui_views.min(views.len()), None, encoder)
+        self.record(frame, views, (ui_views.min(views.len()), None), None, encoder)
+    }
+
+    /// [`Renderer::render_views_ui`] for several cameras in one window (decisions 0413 and
+    /// 0414): `layout` gives each view's render layers and screen UI, and names the window
+    /// view, which draws no world but places the other views' images
+    /// ([`crate::camera_views::CameraViews`] makes both). Per-view costs are in
+    /// [`Renderer::view_costs`] afterwards.
+    pub fn render_layout(
+        &mut self,
+        frame: &FrameData,
+        views: &[(View, &Target)],
+        ui_views: usize,
+        layout: &crate::camera_views::ViewLayout,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> RenderStats {
+        self.record(
+            frame,
+            views,
+            (ui_views.min(views.len()), Some(layout)),
+            None,
+            encoder,
+        )
+    }
+
+    /// What each view of the last frame drawn with [`Renderer::render_layout`] cost (decision
+    /// 0413); empty after a frame of one camera.
+    pub fn view_costs(&self) -> &[ViewCost] {
+        &self.view_costs
     }
 
     /// True when this device can draw both eyes in one pass (decision 0285).
@@ -649,7 +713,7 @@ impl Renderer {
         encoder: &mut wgpu::CommandEncoder,
     ) -> RenderStats {
         let pairs = [(views[0], eyes[0]), (views[1], eyes[1])];
-        self.record(frame, &pairs, 2, Some(both), encoder)
+        self.record(frame, &pairs, (2, None), Some(both), encoder)
     }
 
     /// The pass list (decision 0405), frame part: every prepare step in order, then the
@@ -659,11 +723,12 @@ impl Renderer {
         &mut self,
         frame: &FrameData,
         views: &[(View, &Target)],
-        ui_views: usize,
+        (ui_views, layout): (usize, Option<&crate::camera_views::ViewLayout>),
         both: Option<&Target>,
         encoder: &mut wgpu::CommandEncoder,
     ) -> RenderStats {
         assert!(views.len() <= MAX_VIEWS, "at most {MAX_VIEWS} views per frame");
+        let window = layout.and_then(|l| l.window);
         let mut stats = RenderStats {
             views: views.len() as u32,
             ..Default::default()
@@ -695,7 +760,7 @@ impl Renderer {
             &self.light_lists.grids,
         );
         let env = lights::finish(self, frame, rt_cfg, &mut lu);
-        let post = post_chain::prepare(self, frame, (views, ui_views), &mut lu);
+        let post = post_chain::prepare(self, frame, (views, ui_views, window), &mut lu);
         lights::write(&self.shared, &lu);
         // From here the draw calls borrow the model cache: the steps get the fields they use.
         let models = (
@@ -729,7 +794,13 @@ impl Renderer {
             views,
         );
         let textures = (&self.sprite_textures, self.base_dir.as_path());
-        let ui = ui::prepare(&mut self.ui, &self.shared, textures, frame, (views, ui_views));
+        let ui = ui::prepare(
+            &mut self.ui,
+            &self.shared,
+            textures,
+            frame,
+            (views, ui_views, layout),
+        );
         self.world_quads
             .upload(&self.shared.device, &self.shared.queue, &frame.quads);
         particles_pass::prepare(&mut self.particles, &self.shared, frame, &post);
@@ -771,14 +842,35 @@ impl Renderer {
             ui,
             ui_views,
             traced,
+            layout,
         };
         shadows::draw(r, &plan, encoder, &mut stats);
         let one_pass = stereo::draw(r, &plan, encoder, (views, both), &mut stats);
         let views = if one_pass { &views[..0] } else { views };
+        let mut costs = Vec::new();
         for (i, (view, output)) in views.iter().enumerate() {
-            post_chain::draw_view(r, &plan, encoder, i, (view, output), &mut stats);
+            let before = stats.draw_calls;
+            if window == Some(i) {
+                window_views::draw(r, &plan, encoder, i, output, &mut stats);
+            } else {
+                post_chain::draw_view(r, &plan, encoder, i, (view, output), &mut stats);
+            }
+            if let Some(l) = layout {
+                costs.push(ViewCost {
+                    camera: l.camera_of(i),
+                    width: output.width,
+                    height: output.height,
+                    draw_calls: stats.draw_calls - before,
+                    instances: if window == Some(i) {
+                        0
+                    } else {
+                        plan.meshes.seen_by(plan.layers(i))
+                    },
+                });
+            }
         }
         drop(plan);
+        self.view_costs = costs;
         drop(skinned_game);
         drop(skinned);
         drop(meshes);

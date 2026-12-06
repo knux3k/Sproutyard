@@ -98,6 +98,9 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.set_check("Tags", crate::tags::check);
     registry.register_component::<spatial::LookAt>();
     registry.register_component::<spatial::Camera>();
+    registry.register_component::<spatial::CameraView>();
+    registry.register_component::<spatial::CameraTarget>();
+    registry.register_component::<spatial::RenderLayers>();
     registry.register_component::<spatial::Model>();
     registry.register_component::<spatial::Material>();
     registry.register_component::<spatial::Tint>();
@@ -177,6 +180,7 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<ui::UiClip>();
     registry.register_component::<ui::UiRotate>();
     registry.register_component::<ui::UiOnCanvas>();
+    registry.register_component::<ui::UiView>();
     registry.register_resource::<ui::WindowControl>();
     registry.register_resource::<ui::ScreenUiCutoff>();
     registry.register_resource::<ui::ScreenUiScale>();

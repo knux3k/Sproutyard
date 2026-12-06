@@ -218,21 +218,47 @@ fn button_top(
     let cutoff = world
         .get_resource::<marionette_core::ui::ScreenUiCutoff>()
         .copied();
-    let k = marionette_core::ui::screen_factor(
-        world.get_resource::<marionette_core::ui::ScreenUiScale>(),
-        world.get_resource::<marionette_core::ui::UiPlayerScale>(),
-        w,
-        h,
-    );
-    let (x, y, w, h) = (x / k, y / k, w / k, h / k);
+    // A node tied to a camera view (`UiView`, decision 0413) is laid out in that view's
+    // rectangle: the point and size are the view's.
+    let views: Vec<(u64, marionette_core::spatial::ViewRect)> = world
+        .try_query::<(&SceneId, &marionette_core::spatial::CameraView)>()
+        .map(|mut q| q.iter(world).map(|(id, v)| (id.0, v.rect)).collect())
+        .unwrap_or_default();
+    let scale = world
+        .get_resource::<marionette_core::ui::ScreenUiScale>()
+        .copied();
+    let player = world
+        .get_resource::<marionette_core::ui::UiPlayerScale>()
+        .copied();
+    let space = |view: Option<&marionette_core::ui::UiView>| {
+        let (ox, oy, w, h) = match view.and_then(|v| views.iter().find(|(id, _)| *id == v.camera)) {
+            Some((_, rect)) => {
+                let [rx, ry, rw, rh] = crate::camera_views::pixel_rect(*rect, (w as u32, h as u32));
+                (rx as f32, ry as f32, rw as f32, rh as f32)
+            }
+            None => (0.0, 0.0, w, h),
+        };
+        let k = marionette_core::ui::screen_factor(scale.as_ref(), player.as_ref(), w, h);
+        ((x - ox) / k, (y - oy) / k, w / k, h / k)
+    };
     // Off buttons take no clicks (decision 0342).
-    let mut q = world.query_filtered::<(&SceneId, &UiNode, &UiButton, Option<&UiClip>, Option<&UiRotate>), (
+    let mut q = world.query_filtered::<(
+        &SceneId,
+        &UiNode,
+        &UiButton,
+        Option<&UiClip>,
+        Option<&UiRotate>,
+        Option<&marionette_core::ui::UiView>,
+    ), (
         bevy_ecs::query::Without<UiOnCanvas>,
         bevy_ecs::query::Without<marionette_core::active::Off>,
     )>();
     q.iter(world)
         .filter(|(_, n, ..)| marionette_core::ui::ScreenUiCutoff::shows(cutoff.as_ref(), n.layer))
-        .filter(|(_, n, _, clip, rotate)| hit_turned(n, *clip, *rotate, x, y, w, h))
+        .filter(|(_, n, _, clip, rotate, view)| {
+            let (x, y, w, h) = space(*view);
+            hit_turned(n, *clip, *rotate, x, y, w, h)
+        })
         .max_by_key(|(id, n, ..)| (n.layer, id.0))
         .map(|(id, n, b, ..)| (b.action.clone(), n.layer, id.0))
 }
@@ -249,6 +275,8 @@ struct Running {
     refresh: Option<f64>,
     /// Camera shots the game asks for (decision 0286).
     shots: crate::shots::ShotDraws,
+    /// Camera views, camera images and render layers (decisions 0413 and 0414).
+    cameras: crate::camera_views::CameraViews,
     /// Tells when the device is lost (decision 0613).
     watch: crate::device_lost::DeviceWatch,
 }
@@ -454,6 +482,9 @@ impl App<'_> {
         self.stats.size = (config.width, config.height);
         self.stats.fullscreen = self.opts.fullscreen;
         let shots = crate::shots::ShotDraws::for_renderer(&renderer);
+        let mut cameras = crate::camera_views::CameraViews::for_renderer(&renderer);
+        // A camera chosen on the command line is drawn alone.
+        cameras.set_views_on(self.opts.camera.is_none());
         Ok(Running {
             window,
             surface,
@@ -465,6 +496,7 @@ impl App<'_> {
             vsync,
             refresh,
             shots,
+            cameras,
             watch,
         })
     }
@@ -576,6 +608,18 @@ impl App<'_> {
             Ok(c) => c,
             Err(e) => return self.fail(event_loop, e),
         };
+        // Camera shots (decision 0286): finished read-backs go to the game, new ones are drawn
+        // after the screen's views in the same frame.
+        r.shots.collect(&r.gpu.device, &mut self.sim.world);
+        let c = cam.camera.clear_color;
+        let screen = (r.config.width, r.config.height);
+        r.shots
+            .plan(&r.gpu.device, &mut self.sim.world, [c.r, c.g, c.b, c.a], screen);
+        // Several cameras, camera images or render layers (decisions 0413 and 0414).
+        let shot_count = r.shots.views().len();
+        let layout = r
+            .cameras
+            .begin(&r.gpu, &mut r.renderer, &frame, Some(&cam), (screen, shot_count));
         let errors = r.renderer.prepare(&frame);
         if !errors.is_empty() {
             return self.fail(event_loop, Errors(errors));
@@ -603,19 +647,24 @@ impl App<'_> {
             width: r.config.width,
             height: r.config.height,
         };
-        // Camera shots (decision 0286): finished read-backs go to the game, new ones are drawn
-        // after the screen's view in the same frame.
-        r.shots.collect(&r.gpu.device, &mut self.sim.world);
-        let c = cam.camera.clear_color;
-        let screen = (r.config.width, r.config.height);
-        r.shots
-            .plan(&r.gpu.device, &mut self.sim.world, [c.r, c.g, c.b, c.a], screen);
         let mut encoder = r.gpu.device.create_command_encoder(&Default::default());
         let shot_views = r.shots.views();
-        let mut views = vec![(cam.view(r.config.width as f32 / r.config.height as f32), &target)];
-        views.extend(shot_views.iter().map(|(v, t)| (*v, t)));
-        r.renderer.render_views_ui(&frame, &views, 1, &mut encoder);
-        drop(views);
+        let shot_pairs: Vec<(View, &Target)> = shot_views.iter().map(|(v, t)| (*v, t)).collect();
+        if layout {
+            r.cameras.record(
+                &mut r.renderer,
+                &frame,
+                Some(&cam),
+                (&target, &shot_pairs),
+                &mut encoder,
+            );
+            r.cameras.finish(&mut r.renderer, &frame);
+        } else {
+            let mut views = vec![(cam.view(r.config.width as f32 / r.config.height as f32), &target)];
+            views.extend(shot_pairs.iter().copied());
+            r.renderer.render_views_ui(&frame, &views, 1, &mut encoder);
+        }
+        drop(shot_pairs);
         drop(shot_views);
         r.shots.finish(&r.gpu.device, &mut r.renderer, &mut encoder);
         self.stats.late_pipelines = r.renderer.late_pipelines();

@@ -136,10 +136,17 @@ impl Gpu {
 }
 
 /// Picks the camera with stable id `camera`, or the first camera (lowest id).
+/// Without an id, the first camera that draws into the window: a camera with a
+/// `CameraTarget` draws into its image (decision 0413), so it is taken only when no other
+/// camera is left.
 pub fn pick_camera(frame: &FrameData, camera: Option<u64>) -> Result<CameraData, Errors> {
     let found = match camera {
         Some(id) => frame.cameras.iter().find(|c| c.entity == id),
-        None => frame.cameras.first(),
+        None => frame
+            .cameras
+            .iter()
+            .find(|c| !frame.is_target_camera(c.entity))
+            .or_else(|| frame.cameras.first()),
     };
     found.copied().ok_or_else(|| {
         let ids: Vec<String> = frame.cameras.iter().map(|c| c.entity.to_string()).collect();
@@ -192,6 +199,8 @@ pub struct Offscreen {
     pending: std::collections::VecDeque<wgpu::SubmissionIndex>,
     /// GPU milliseconds per pass of the last frame, when pass timing is on.
     pub last_passes: Vec<(&'static str, f64)>,
+    /// Camera views, camera images and render layers (decisions 0413 and 0414).
+    cameras: crate::camera_views::CameraViews,
 }
 
 /// Color, resolve and depth with two layers: each as one array view and per layer.
@@ -327,7 +336,9 @@ impl Offscreen {
             mapped_at_creation: false,
         });
         let resolve_view = resolve.create_view(&Default::default());
+        let cameras = crate::camera_views::CameraViews::for_renderer(&renderer);
         Self {
+            cameras,
             renderer,
             last_timing: FrameTiming::default(),
             in_flight: 1,
@@ -442,8 +453,58 @@ impl Offscreen {
         ipd: f32,
     ) -> Result<RenderStats, Errors> {
         let cam = pick_camera(frame, camera)?;
+        if eyes <= 1 {
+            // Several cameras, camera images or render layers (decisions 0413 and 0414); a
+            // camera asked for by id is drawn alone on the whole image.
+            self.cameras.set_views_on(camera.is_none());
+            let size = (self.width, self.height);
+            if self
+                .cameras
+                .begin(gpu, &mut self.renderer, frame, Some(&cam), (size, 0))
+            {
+                return self.render_cameras(gpu, frame, &cam);
+            }
+        }
         let base = cam.view(self.width as f32 / self.height as f32);
         self.render_from(gpu, frame, base, eyes, ipd)
+    }
+
+    /// What each view of the last render cost, when it drew several cameras, camera images or
+    /// render layers (decision 0413); empty otherwise.
+    pub fn view_costs(&self) -> &[crate::renderer::ViewCost] {
+        self.renderer.view_costs()
+    }
+
+    /// Camera views and camera images holding textures (tests and leak checks).
+    pub fn camera_textures(&self) -> (usize, usize) {
+        self.cameras.held()
+    }
+
+    fn render_cameras(
+        &mut self,
+        gpu: &Gpu,
+        frame: &FrameData,
+        cam: &CameraData,
+    ) -> Result<RenderStats, Errors> {
+        let started = std::time::Instant::now();
+        let errors = self.renderer.prepare(frame);
+        if !errors.is_empty() {
+            return Err(Errors(errors));
+        }
+        let target = Target {
+            color: self.msaa.as_ref().unwrap_or(&self.resolve_view),
+            resolve: self.msaa.as_ref().map(|_| &self.resolve_view),
+            depth: &self.depth,
+            width: self.width,
+            height: self.height,
+        };
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        let stats = self
+            .cameras
+            .record(&mut self.renderer, frame, Some(cam), (&target, &[]), &mut encoder);
+        self.cameras.finish(&mut self.renderer, frame);
+        self.submit(gpu, encoder, started)?;
+        Ok(stats)
     }
 
     /// Lets up to `frames` renders run on the GPU at once (1 to 3, decision 0103): a render
@@ -537,6 +598,17 @@ impl Offscreen {
             }
             _ => self.renderer.render_views(frame, &views, &mut encoder),
         };
+        self.submit(gpu, encoder, started)?;
+        Ok(stats)
+    }
+
+    /// Submits a recorded frame and waits as [`Offscreen::set_frames_in_flight`] says.
+    fn submit(
+        &mut self,
+        gpu: &Gpu,
+        encoder: wgpu::CommandEncoder,
+        started: std::time::Instant,
+    ) -> Result<(), Errors> {
         let index = gpu.queue.submit([encoder.finish()]);
         let submitted = std::time::Instant::now();
         self.pending.push_back(index);
@@ -561,7 +633,7 @@ impl Offscreen {
             record_ms: (submitted - started).as_secs_f64() * 1000.0,
             gpu_wait_ms: submitted.elapsed().as_secs_f64() * 1000.0,
         };
-        Ok(stats)
+        Ok(())
     }
 
     /// Copies the last rendered image to the CPU as tightly packed RGBA8 (sRGB).

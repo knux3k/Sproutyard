@@ -95,13 +95,19 @@ impl ScreenUi {
 }
 
 /// Lays out the UI of the first `ui_views` views (each at its target's size) into one
-/// buffer, and font text into the text pass. Shots after them get no UI.
+/// buffer, and font text into the text pass. Shots after them get no UI. With a `layout`
+/// (several cameras, decision 0413) a camera's view gets the nodes tied to it by `UiView`, and
+/// the window view first the other views' pictures, then the nodes tied to no camera.
 pub(super) fn prepare<'a>(
     ui: &mut ScreenUi,
     shared: &Shared,
     (textures, base_dir): (&BTreeMap<String, Result<GpuTexture, String>>, &Path),
     frame: &'a FrameData,
-    (views, ui_views): (&[(View, &Target)], usize),
+    (views, ui_views, layout): (
+        &[(View, &Target)],
+        usize,
+        Option<&'a crate::camera_views::ViewLayout>,
+    ),
 ) -> Vec<Vec<UiBatch<'a>>> {
     // UI: quads in screen pixels (y down), batched by texture like sprites. Layout depends
     // on the target size, so each view gets its own batches in one shared buffer.
@@ -120,7 +126,39 @@ pub(super) fn prepare<'a>(
         let mut view_batches: Vec<UiBatch> = Vec::new();
         // Shots (decision 0286) see the world, not the screen's UI.
         let screen_ui: &[_] = if vi < ui_views { &frame.ui } else { &[] };
-        for u in screen_ui {
+        let shows = layout.map(|l| l.ui_of(vi));
+        if let Some(crate::camera_views::UiFor::Window) = shows {
+            // The camera views' pictures, each over its rectangle (decision 0413).
+            for p in layout.map_or(&[][..], |l| l.placed.as_slice()) {
+                if !matches!(textures.get(p.image.as_str()), Some(Ok(_))) {
+                    continue;
+                }
+                let [x, y, w, h] = p.rect;
+                let base = uv.len() as u32;
+                let start = ui_idx.len() as u32;
+                for (px, py, tu, tv) in [
+                    (x, y, 0.0, 0.0),
+                    (x + w, y, 1.0, 0.0),
+                    (x + w, y + h, 1.0, 1.0),
+                    (x, y + h, 0.0, 1.0),
+                ] {
+                    uv.push(SpriteVertex {
+                        position: [px, py, 0.0],
+                        uv: [tu, tv],
+                        color: [1.0; 4],
+                    });
+                }
+                ui_idx.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+                view_batches.push(UiBatch::Image(p.image.as_str(), start..ui_idx.len() as u32));
+            }
+        }
+        let belongs = |u: &crate::extract::UiDraw| match shows {
+            None | Some(crate::camera_views::UiFor::All) => true,
+            Some(crate::camera_views::UiFor::Window) => u.view.is_none(),
+            Some(crate::camera_views::UiFor::Camera(id)) => u.view == Some(id),
+            Some(crate::camera_views::UiFor::Nothing) => false,
+        };
+        for u in screen_ui.iter().filter(|u| belongs(u)) {
             let image = u.look.image();
             let Some(Ok(tex)) = textures.get(image) else {
                 continue;

@@ -80,6 +80,29 @@ Rust type: `marionette_core::spatial::Camera`.
 | `clear_color` | object {a, b, g, r} | yes | Background color. |
 | `projection` | {Perspective: object {far, fov_y_degrees, near}} \| {Orthographic: object {far, height, near}} | yes | How a camera projects the world onto the image. |
 
+### `CameraTarget`
+
+Draws the camera every frame into an image of `width` by `height` pixels (clamped to 16..4096) called `camera:<image>`, which models (`MaterialTextures`), sprites and screen or world UI show like any image (decision 0413): a monitor, a mirror, a minimap. The camera is then not the window's own camera. The picture is the one drawn the frame before (the first frame draws it before the frame's own views), so an image may show itself without harm.
+
+Rust type: `marionette_core::spatial::CameraTarget`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `height` | integer | yes |  |
+| `image` | string | yes |  |
+| `width` | integer | yes |  |
+
+### `CameraView`
+
+Draws the camera into part of the window (decision 0413). Once any camera has one, the window shows every camera with a `CameraView`, each in its `rect`, lowest `order` first, and no other camera; later views are drawn over earlier ones, so a view whose camera clears with alpha 0 shows only what it draws (a first-person weapon over the world). Presentation only: no system reads it.
+
+Rust type: `marionette_core::spatial::CameraView`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `order` | integer | yes |  |
+| `rect` | object {height, width, x, y} | yes | A rectangle of the window as fractions of its width and height, from the top-left corner (`x` right, `y` down): `{0, 0, 1, 1}` is the whole window, `{0.5, 0, 0.5, 1}` its right half. |
+
 ### `CastShadows`
 
 Put on an entity with a `PointLight` or `SpotLight` to make that light cast shadows. A spot light uses one shadow map, a point light six (one per cube face); at most 24 maps per frame, given to lights in entity id order (decision 0065). A model on the same entity (a lantern around its light) does not block its own light.
@@ -798,6 +821,16 @@ Rust type: `marionette_core::spatial::ReflectionProbe`.
 | `extent` | object {x, y, z} | yes | Half size of the box in meters along x, y and z, centered on the entity. Reflections are corrected for the box's walls, so match it to the room. |
 | `resolution` | integer | yes | Size of each of the six captured faces in texels (32 to 512; 128 is a good default). |
 
+### `RenderLayers`
+
+Which cameras see a model (decision 0414). On a model: the layers it is in, as bits (a model without one is in layer 0, mask 1). On a camera: the layers it sees (a camera without one sees all). A camera draws a model when the masks share a bit. Shadows, sprites, particles and UI are seen by every camera.
+
+Rust type: `marionette_core::spatial::RenderLayers`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `mask` | integer | yes |  |
+
 ### `RigidBody`
 
 A body simulated by physics. Needs a `Collider` and a `Transform`.
@@ -1224,6 +1257,16 @@ Rust type: `marionette_core::ui::UiTextStyle`.
 | `outline` | object {color, width} | yes | An outline around each letter: `width` in pixels (0: none, at most an eighth of the text size), drawn in `color`. |
 | `shadow` | object {color, offset} | yes | A copy of the text drawn `offset` pixels away (+x right, +y down) in `color`, under it. A zero offset draws none. |
 | `wrap` | boolean | yes |  |
+
+### `UiView`
+
+Draws the node only in the window view of the camera with scene id `camera` (decision 0413), laid out in that view's rectangle: one HUD per player in split screen. Without it a node is drawn over the whole window. While the window shows one camera (no `CameraView`), it is drawn as if it had none.
+
+Rust type: `marionette_core::ui::UiView`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `camera` | integer | yes |  |
 
 ### `Velocity`
 

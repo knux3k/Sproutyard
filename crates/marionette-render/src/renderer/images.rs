@@ -15,8 +15,15 @@ pub(crate) struct GpuTexture {
 
 impl Renderer {
     /// Shows `view` (a texture this renderer can sample, `width` x `height`) wherever the
-    /// image `name` is used: camera screens drawn by shots (decision 0286).
+    /// image `name` is used: camera screens drawn by shots (decision 0286), camera images and
+    /// camera views (decision 0413). A camera image (`camera:<name>`) is also shown by models
+    /// (`MaterialTextures`), whose bind groups are made again on the next prepare.
     pub fn set_image_view(&mut self, name: &str, view: &wgpu::TextureView, width: u32, height: u32) {
+        if name.starts_with(marionette_core::spatial::CameraTarget::IMAGE_PREFIX) {
+            // wgpu handles are reference counted: the clone shares the caller's texture.
+            self.live_views.insert(name.to_string(), view.clone());
+            self.live_serial += 1;
+        }
         let bind_group = self.shared.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("shot image"),
             layout: &self.shared.sprite_tex_layout,
@@ -53,7 +60,9 @@ impl Renderer {
                     .retain(|k, _| k.strip_prefix(GENERATED).is_none_or(assets::generated::contains));
             }
             // A camera screen (decision 0286) is black until its first shot is drawn.
-            let shot = image.starts_with(marionette_core::shots::Shots::IMAGE_PREFIX);
+            // A camera image (decision 0413) likewise until its camera has drawn.
+            let shot = image.starts_with(marionette_core::shots::Shots::IMAGE_PREFIX)
+                || image.starts_with(marionette_core::spatial::CameraTarget::IMAGE_PREFIX);
             let loaded = match self.game_image_view(image) {
                 Some(found) => found,
                 None if shot => {
@@ -97,6 +106,19 @@ impl Renderer {
     }
 
     /// The bind group of a loaded image, for draws; `None` while it is missing or failed.
+    /// True when the image `name` has a texture (loaded or set).
+    pub fn has_image(&self, name: &str) -> bool {
+        matches!(self.sprite_textures.get(name), Some(Ok(_)))
+    }
+
+    /// Forgets an image set by [`Renderer::set_image_view`] (its texture is gone).
+    pub fn forget_image(&mut self, name: &str) {
+        self.sprite_textures.remove(name);
+        if self.live_views.remove(name).is_some() {
+            self.live_serial += 1;
+        }
+    }
+
     pub(super) fn image_group(&self, image: &str) -> Option<&wgpu::BindGroup> {
         self.sprite_textures
             .get(image)

@@ -13,6 +13,7 @@ use marionette_core::spatial::{
     PointLight, Projection, RayTracing, ReflectionProbe, RenderScale, ShadowCascades, Shadows, SkyLight,
     SpotLight, Sprite, SpriteRegion, TextureCompression, Tint, ToneMapping, Transform, WorldTiling,
 };
+use marionette_core::spatial::{CameraTarget, CameraView, RenderLayers, ViewRect};
 use marionette_core::spatial::{Color, MotionSnap, Pose, Vec3 as CVec3};
 use std::sync::Arc;
 
@@ -20,6 +21,10 @@ use std::sync::Arc;
 #[derive(Debug, Clone, Default)]
 pub struct FrameData {
     pub cameras: Vec<CameraData>,
+    /// Cameras with a `CameraView`, lowest order first, then by entity (decision 0413).
+    pub camera_views: Vec<CameraViewData>,
+    /// Cameras with a `CameraTarget`, by entity (decision 0413).
+    pub camera_targets: Vec<CameraTargetData>,
     pub meshes: Vec<MeshDraw>,
     pub sprites: Vec<SpriteDraw>,
     pub lights: Vec<LightData>,
@@ -189,6 +194,8 @@ pub struct UiDraw {
     pub clip: Option<marionette_core::ui::UiClip>,
     /// Turned about a point of the node (decision 0523).
     pub rotate: Option<marionette_core::ui::UiRotate>,
+    /// Drawn only in this camera's window view (`UiView`, decision 0413).
+    pub view: Option<u64>,
 }
 
 impl UiLook {
@@ -209,6 +216,38 @@ pub struct CameraData {
     pub entity: u64,
     pub camera: Camera,
     pub world: Mat4,
+    /// Layers it sees, from `RenderLayers` (decision 0414); all without one.
+    pub layers: u32,
+}
+
+/// A camera drawn into part of the window (`CameraView`, decision 0413).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CameraViewData {
+    pub entity: u64,
+    pub rect: ViewRect,
+    pub order: i32,
+}
+
+/// A camera drawn into an image every frame (`CameraTarget`, decision 0413).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CameraTargetData {
+    pub entity: u64,
+    /// The full image name, `camera:<name>`.
+    pub image: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl FrameData {
+    /// The camera with scene id `entity`.
+    pub fn camera(&self, entity: u64) -> Option<&CameraData> {
+        self.cameras.iter().find(|c| c.entity == entity)
+    }
+
+    /// True when `entity` draws only into an image (`CameraTarget`), not into the window.
+    pub fn is_target_camera(&self, entity: u64) -> bool {
+        self.camera_targets.iter().any(|t| t.entity == entity)
+    }
 }
 
 /// Per-view data. One frame can have several views (stereo for VR later, split screen),
@@ -266,6 +305,8 @@ pub struct MeshDraw {
     /// Index into `FrameData::surfaces` when the entity has `MaterialTextures` or
     /// `WorldTiling`.
     pub surface: Option<u32>,
+    /// Layers it is in, from `RenderLayers` (decision 0414); 1 without one.
+    pub layers: u32,
 }
 
 /// An entity's own textures and world tiling (decision 0401).
@@ -616,6 +657,11 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
     }
 
     if let Some(mut q) = world.try_query::<(bevy_ecs::entity::Entity, &SceneId, &Camera, Place)>() {
+        // Looked up per camera only once a world has the component (decisions 0413, 0414).
+        let has = |c: Option<bevy_ecs::component::ComponentId>| c.is_some();
+        let layered = has(world.components().component_id::<RenderLayers>());
+        let viewed = has(world.components().component_id::<CameraView>());
+        let targeted = has(world.components().component_id::<CameraTarget>());
         for (e, id, camera, pl) in q.iter(world) {
             if off(e) {
                 continue;
@@ -624,9 +670,33 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
                 entity: id.0,
                 camera: *camera,
                 world: place(world, blend, e, id.0, pl),
+                layers: if layered {
+                    world
+                        .get::<RenderLayers>(e)
+                        .map_or(RenderLayers::CAMERA_DEFAULT, |l| l.mask)
+                } else {
+                    RenderLayers::CAMERA_DEFAULT
+                },
             });
+            if viewed && let Some(v) = world.get::<CameraView>(e) {
+                frame.camera_views.push(CameraViewData {
+                    entity: id.0,
+                    rect: v.rect,
+                    order: v.order,
+                });
+            }
+            if targeted && let Some(t) = world.get::<CameraTarget>(e) {
+                frame.camera_targets.push(CameraTargetData {
+                    entity: id.0,
+                    image: format!("{}{}", CameraTarget::IMAGE_PREFIX, t.image),
+                    width: t.width,
+                    height: t.height,
+                });
+            }
         }
         frame.cameras.sort_by_key(|c| c.entity);
+        frame.camera_views.sort_by_key(|v| (v.order, v.entity));
+        frame.camera_targets.sort_by_key(|t| t.entity);
     }
     // `Pose` is looked up separately: a query naming a component type the world has never
     // seen (no animation module) matches nothing, even inside `Option`.
@@ -654,6 +724,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         let placements = world.components().component_id::<ModelPlacement>().is_some();
         let lamps = world.components().component_id::<CastShadows>().is_some();
         let tints = world.components().component_id::<Tint>().is_some();
+        let layered = world.components().component_id::<RenderLayers>().is_some();
         let surfaces = world.components().component_id::<MaterialTextures>().is_some()
             || world.components().component_id::<WorldTiling>().is_some();
         let shaders = world
@@ -730,6 +801,13 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
                 } else {
                     None
                 },
+                layers: if layered {
+                    world
+                        .get::<RenderLayers>(e)
+                        .map_or(RenderLayers::MODEL_DEFAULT, |l| l.mask)
+                } else {
+                    RenderLayers::MODEL_DEFAULT
+                },
             });
         }
         frame.meshes.sort_unstable_by_key(|m| m.entity);
@@ -772,6 +850,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
     }
     // Nodes on a world canvas are drawn by the canvas's module, not on the screen.
     if let Some(mut q) = world.try_query_filtered::<(
+        bevy_ecs::entity::Entity,
         &SceneId,
         &UiNode,
         Option<&UiRect>,
@@ -792,7 +871,11 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         frame.ui_player = world
             .get_resource::<marionette_core::ui::UiPlayerScale>()
             .copied();
-        for (id, node, r, t, i, clip, rotate) in q.iter(world) {
+        let ui_views = world
+            .components()
+            .component_id::<marionette_core::ui::UiView>()
+            .is_some();
+        for (e, id, node, r, t, i, clip, rotate) in q.iter(world) {
             if !marionette_core::ui::ScreenUiCutoff::shows(cutoff, node.layer) {
                 continue;
             }
@@ -817,6 +900,11 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
                     look,
                     clip: clip.copied(),
                     rotate: rotate.copied(),
+                    view: if ui_views {
+                        world.get::<marionette_core::ui::UiView>(e).map(|v| v.camera)
+                    } else {
+                        None
+                    },
                 });
             }
         }
@@ -835,6 +923,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
             },
             clip: d.clip,
             rotate: d.rotate,
+            view: None,
         });
     }
     if let Some(mut q) = world.try_query::<(bevy_ecs::entity::Entity, &SceneId, &DirectionalLight)>() {
@@ -1098,10 +1187,14 @@ fn surface_index(
 }
 
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 51] = [
+pub const READS: [(&str, Kind); 55] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
+    ("CameraView", Kind::Component),
+    ("CameraTarget", Kind::Component),
+    ("RenderLayers", Kind::Component),
+    ("UiView", Kind::Component),
     ("Model", Kind::Component),
     ("Material", Kind::Component),
     ("Tint", Kind::Component),

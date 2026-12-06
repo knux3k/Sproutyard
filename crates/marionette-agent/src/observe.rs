@@ -895,6 +895,10 @@ pub struct StatsOutput {
     /// 0412); each one stopped a frame. Absent until the session drew a screenshot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub late_pipelines: Option<u32>,
+    /// What each view of the session's last screenshot cost, when it drew several cameras,
+    /// camera images or render layers (decision 0413); at most 8. Absent for one camera.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub views: Option<Vec<ViewCostOut>>,
     /// Bytes the session's script heap uses (QuickJS's count); absent without scripts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub script_heap_bytes: Option<u64>,
@@ -907,6 +911,19 @@ pub struct StatsOutput {
     /// Per script file, with `scripts: true`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scripts: Option<ScriptStatsPage>,
+}
+
+/// One view of a frame of several cameras (decision 0413).
+#[derive(Serialize, JsonSchema)]
+pub struct ViewCostOut {
+    /// Scene id of its camera; 0 for the window view that places the camera views.
+    pub camera: u64,
+    pub width: u32,
+    pub height: u32,
+    /// Draw calls of its own passes (shadow maps are shared and not counted).
+    pub draw_calls: u32,
+    /// Mesh instances inside the frame's views that its render layers let it see.
+    pub instances: u32,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -1002,6 +1019,22 @@ fn stats(agent: &mut Agent, input: StatsInput) -> Result<StatsOutput, Errors> {
         step_ms_last: r(st.last_ms),
         render_ms_last: st.last_render_ms,
         late_pipelines: s.view.as_ref().map(marionette_render::Offscreen::late_pipelines),
+        views: s
+            .view
+            .as_ref()
+            .map(|v| {
+                v.view_costs()
+                    .iter()
+                    .map(|c| ViewCostOut {
+                        camera: c.camera,
+                        width: c.width,
+                        height: c.height,
+                        draw_calls: c.draw_calls,
+                        instances: c.instances,
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .filter(|v| !v.is_empty()),
         #[cfg(feature = "script")]
         script_heap_bytes: marionette_script::heap_bytes(&s.sim.world),
         #[cfg(not(feature = "script"))]

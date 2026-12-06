@@ -1074,6 +1074,7 @@ Output:
 | `step_ms_max` | number | yes |  |
 | `steps` | integer | yes |  |
 | `tick` | integer | yes |  |
+| `views` | array \| null |  | What each view of the session's last screenshot cost, when it drew several cameras, camera images or render layers (decision 0413); at most 8. Absent for one camera. |
 
 ## `observe_raycast`
 

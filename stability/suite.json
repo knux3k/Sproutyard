@@ -289,6 +289,24 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-cameras-split",
+      "description": "Several cameras in one window (decision 0413): two players' views side by side, each with its own HUD line (UiView), and a minimap drawn by a top camera into an image (CameraTarget) that sees map markers on their own render layer (decision 0414).",
+      "kind": "render",
+      "scene": "examples/cameras-split.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-3d-cameras-monitor",
+      "description": "A monitor showing another room through a camera image on a model (decision 0413), and a first-person weapon drawn by its own camera on its own render layer over the world, so it never sinks into the door post it passes through (decision 0414).",
+      "kind": "render",
+      "scene": "examples/cameras-monitor.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-particles",
       "description": "Particles (decision 0282): additive fire and sparks, alpha smoke, with bloom; computed on the GPU from game time.",
       "kind": "render",

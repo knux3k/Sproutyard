@@ -88,7 +88,9 @@ a second start is faster where a cache exists, with numbers recorded.
 
 ## FRM-3 Cameras: viewports, layers and drawing to an image
 
-- Status (FRM-3): open
+- Status (FRM-3): done 2026-12-06, PR 208, level usable, OWN-4 pending
+- Proof (FRM-3): references `cameras-split.png` (fb5af3c3, scene hash 6f4c148b) and `cameras-monitor.png` (92bfc94b, 2727465a), 60 ticks; tests `camera_views` (views, HUD, image on a model from frame 1, weapon over a door post, one camera unchanged), `camera_stats`, `leaks`; stability modes `render-3d-cameras-*`; every other reference image pixel-identical to main; `perf_suite` render cases vs main: same images and allocations, CPU within noise; drift hash unchanged. Cloud Linux, lavapipe.
+- Unchecked (FRM-3): a real window and split-screen input (OWN-4); Windows images (CI); editor and headset loops still draw one camera; hardware GPU timings (OWN-1).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: local split-screen (with INP-4), mirrors, monitors, minimaps.
 - Decisions: 0413, 0414.
@@ -99,8 +101,9 @@ a second start is faster where a cache exists, with numbers recorded.
 shots during play can save another camera to a file (decision 0286).
 
 **Build.** New optional components: `CameraView { rect, order }` draws a camera into part
-of the window (several cameras tile or overlap); `CameraTarget { image, size }` draws it
-into a game image usable as a texture or UI image (`game:<name>`); `RenderLayers { mask }`
+of the window (several cameras tile or overlap); `CameraTarget { image, width, height }` draws
+it into an image usable as a texture or UI image (`camera:<name>`; `game:` names CPU images,
+decision 0413); `RenderLayers { mask }`
 on cameras and entities chooses what each camera sees. Screen UI can be tied to one view
 (`UiView { camera }`). Each view states its cost in `observe_stats`.
 

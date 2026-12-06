@@ -1,0 +1,725 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/cameras-monitor.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/cameras-monitor.scene.json",
+    "resource": "AmbientLight",
+    "value": {
+     "color": {
+      "r": 1,
+      "g": 1,
+      "b": 1,
+      "a": 1.0
+     },
+     "intensity": 0.2
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/cameras-monitor.scene.json",
+    "resource": "Shadows",
+    "value": {
+     "distance": 30.0,
+     "resolution": 2048,
+     "softness": 1.5
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/cameras-monitor.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 1.0,
+       "g": 0.96,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "direction": {
+       "x": -0.45,
+       "y": -0.8,
+       "z": -0.35
+      },
+      "illuminance": 1.3
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/cameras-monitor.scene.json",
+    "name": "camera-eye",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.2,
+       "g": 0.22,
+       "b": 0.27,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 100.0,
+        "fov_y_degrees": 65,
+        "near": 0.05
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0.0,
+       "y": 1.5,
+       "z": -3.0
+      },
+      "up": {
+       "x": 0,
+       "y": 1,
+       "z": 0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 1.6,
+       "z": 2.4
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "CameraView": {
+      "rect": {
+       "x": 0,
+       "y": 0,
+       "width": 1,
+       "height": 1
+      },
+      "order": 0
+     },
+     "RenderLayers": {
+      "mask": 1
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/cameras-monitor.scene.json",
+    "name": "camera-weapon",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0,
+       "g": 0,
+       "b": 0,
+       "a": 0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 10.0,
+        "fov_y_degrees": 65,
+        "near": 0.01
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0.0,
+       "y": 1.5,
+       "z": -3.0
+      },
+      "up": {
+       "x": 0,
+       "y": 1,
+       "z": 0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 1.6,
+       "z": 2.4
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "CameraView": {
+      "rect": {
+       "x": 0,
+       "y": 0,
+       "width": 1,
+       "height": 1
+      },
+      "order": 1
+     },
+     "RenderLayers": {
+      "mask": 2
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/cameras-monitor.scene.json",
+    "name": "camera-room-b",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.55,
+       "g": 0.35,
+       "b": 0.3,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 200.0,
+        "fov_y_degrees": 60,
+        "near": 0.1
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 40.0,
+       "y": 0.8,
+       "z": 0.0
+      },
+      "up": {
+       "x": 0,
+       "y": 1,
+       "z": 0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 40.0,
+       "y": 2.2,
+       "z": 4.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "CameraTarget": {
+      "image": "room-b",
+      "width": 192,
+      "height": 108
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/cameras-monitor.scene.json",
+    "name": "floor",
+    "components": {
+     "Model": {
+      "asset": "primitive:plane"
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 120,
+       "y": 1,
+       "z": 40
+      }
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.35,
+       "g": 0.36,
+       "b": 0.38,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.7
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/cameras-monitor.scene.json",
+    "name": "wall",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 1.5,
+       "z": 0.6
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 6,
+       "y": 3,
+       "z": 0.2
+      }
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.75,
+       "g": 0.72,
+       "b": 0.66,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.7
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/cameras-monitor.scene.json",
+    "name": "monitor-case",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "translation": {
+       "x": -0.75,
+       "y": 1.65,
+       "z": 0.73
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1.3,
+       "y": 0.78,
+       "z": 0.06
+      }
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.08,
+       "g": 0.08,
+       "b": 0.09,
+       "a": 1.0
+      },
+      "metallic": 0.2,
+      "roughness": 0.4
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/cameras-monitor.scene.json",
+    "name": "monitor-screen",
+    "components": {
+     "Model": {
+      "asset": "primitive:plane"
+     },
+     "Transform": {
+      "translation": {
+       "x": -0.75,
+       "y": 1.65,
+       "z": 0.77
+      },
+      "rotation": {
+       "x": 0.7071068,
+       "y": 0,
+       "z": 0,
+       "w": 0.7071068
+      },
+      "scale": {
+       "x": 1.2,
+       "y": 1,
+       "z": 0.675
+      }
+     },
+     "Material": {
+      "base_color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "MaterialTextures": {
+      "base_color": "camera:room-b",
+      "normal": "",
+      "metallic_roughness": "",
+      "emissive": "",
+      "occlusion": "",
+      "tiling": {
+       "x": 1.0,
+       "y": 1.0
+      },
+      "offset": {
+       "x": 0.0,
+       "y": 0.0
+      }
+     },
+     "PointLight": {
+      "color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1.0
+      },
+      "intensity": 0.6,
+      "range": 1.5
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/cameras-monitor.scene.json",
+    "name": "room-b-block-0",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "translation": {
+       "x": 38.5,
+       "y": 0.5,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.95,
+       "g": 0.25,
+       "b": 0.2,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.7
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/cameras-monitor.scene.json",
+    "name": "room-b-block-1",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "translation": {
+       "x": 40,
+       "y": 0.5,
+       "z": -0.5
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.25,
+       "g": 0.85,
+       "b": 0.35,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.7
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/cameras-monitor.scene.json",
+    "name": "room-b-block-2",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "translation": {
+       "x": 41.5,
+       "y": 0.5,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.25,
+       "g": 0.4,
+       "b": 0.95,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.7
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/cameras-monitor.scene.json",
+    "name": "room-b-back",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "translation": {
+       "x": 40,
+       "y": 2,
+       "z": -2
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 8,
+       "y": 4,
+       "z": 0.2
+      }
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.9,
+       "g": 0.85,
+       "b": 0.5,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.7
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/cameras-monitor.scene.json",
+    "name": "door-post",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.42,
+       "y": 1.5,
+       "z": 1.75
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 0.3,
+       "y": 3,
+       "z": 0.2
+      }
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.45,
+       "g": 0.3,
+       "b": 0.2,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.7
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/cameras-monitor.scene.json",
+    "name": "weapon",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.3,
+       "y": 1.36,
+       "z": 1.15
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 0.07,
+       "y": 0.09,
+       "z": 1.7
+      }
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.25,
+       "g": 0.27,
+       "b": 0.3,
+       "a": 1.0
+      },
+      "metallic": 0.8,
+      "roughness": 0.35
+     },
+     "RenderLayers": {
+      "mask": 2
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/cameras-monitor.scene.json",
+    "name": "weapon-sight",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.3,
+       "y": 1.42,
+       "z": 1.9
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 0.035,
+       "y": 0.035,
+       "z": 0.08
+      }
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.95,
+       "g": 0.75,
+       "b": 0.1,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.7
+     },
+     "RenderLayers": {
+      "mask": 2
+     }
+    }
+   }
+  }
+ ]
+}

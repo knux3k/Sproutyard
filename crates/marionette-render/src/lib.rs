@@ -7,6 +7,7 @@
 #![deny(clippy::clone_on_ref_ptr)]
 
 pub use marionette_assets as assets;
+pub mod camera_views;
 pub mod compare;
 pub mod cull;
 pub mod device_lost;
@@ -34,8 +35,9 @@ mod ui_text;
 pub mod window;
 mod worldquads;
 
+pub use camera_views::CameraViews;
 pub use extract::{EnvironmentData, FrameData, ProbeData, View, extract, extract_at, extract_blended};
 pub use gpu::{FrameTiming, Gpu, GpuObjects, Offscreen};
 pub use pace::{MotionHistory, Pacer};
-pub use renderer::{MAX_VIEWS, RenderStats, Renderer};
+pub use renderer::{MAX_VIEWS, RenderStats, Renderer, ViewCost};
 pub use shots::ShotDraws;

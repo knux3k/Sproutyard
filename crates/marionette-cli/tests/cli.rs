@@ -102,6 +102,8 @@ fn every_example_is_valid_and_canonical() {
         "primitives",
         "particles",
         "surfaces",
+        "cameras-split",
+        "cameras-monitor",
         "particles-weather",
         "particles-effects",
         "ui-fonts",

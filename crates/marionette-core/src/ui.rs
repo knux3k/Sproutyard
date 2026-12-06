@@ -138,6 +138,15 @@ pub struct UiOnCanvas {
     pub canvas: u64,
 }
 
+/// Draws the node only in the window view of the camera with scene id `camera` (decision
+/// 0413), laid out in that view's rectangle: one HUD per player in split screen. Without it a
+/// node is drawn over the whole window. While the window shows one camera (no `CameraView`),
+/// it is drawn as if it had none.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UiView {
+    pub camera: u64,
+}
+
 /// What a game asks of the window it runs in (decision 0174). The window reads it after every
 /// frame's ticks; without it the window's own options decide. Headless runs ignore it, so it
 /// never changes what a tick computes.
