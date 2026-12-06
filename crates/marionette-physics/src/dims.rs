@@ -197,7 +197,9 @@ pub mod d3 {
                     ColliderBuilder::capsule_y(half_height * k[1], radius * k[0].max(k[2]))
                 }
                 ColliderShape::Cylinder { half_height, radius } => {
-                    ColliderBuilder::cylinder(half_height * k[1], radius * k[0].max(k[2]))
+                    // Parry asserts that both are sign-positive (a negative size or a mirroring
+                    // scale would abort the process), so the sizes are taken as lengths.
+                    ColliderBuilder::cylinder((half_height * k[1]).abs(), (radius * k[0].max(k[2])).abs())
                 }
                 ColliderShape::ConvexHull { model } => {
                     let (points, _) = mesh(model, k, dir, meshes)?;
