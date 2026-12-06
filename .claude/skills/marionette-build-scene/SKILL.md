@@ -14,8 +14,9 @@ Run operations as `marionette op <name> '<json>' --json`, or as MCP tools of the
 ## Loop
 
 1. `project_validate` before and after a batch of edits.
-2. Look up a type before using it: `project_schema` with `{"types": ["Collider"]}` returns its
-   JSON Schema. All fields are required; references to other entities are entity ids.
+2. Before using a type, `project_schema` `{"types": ["Collider"]}` gives its JSON Schema
+   (`{}`: counts per group; `group`: names). Every field is required; entity references
+   are ids.
 3. Edit:
    - `scene_create` (`template`: `empty` or `basic` with camera, light, ground).
    - `entity_create` with `components`, `entity_update` to set and remove several at once,

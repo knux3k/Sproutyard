@@ -298,14 +298,19 @@ enum Command {
         #[command(subcommand)]
         command: SceneCommand,
     },
-    /// List operations with their descriptions and JSON Schemas. `--brief` gives one line each.
+    /// List operations with their descriptions and JSON Schemas. `--brief` gives operations per
+    /// group, and one line each with `--tools`.
     Ops {
-        /// Only name, mutating flag and summary (no schemas): a few KB instead of about 300 KB.
+        /// No schemas: alone, operations per group; with `--tools`, name, mutating flag and
+        /// summary of each, a page at a time (under 2 KB instead of about 300 KB).
         #[arg(long)]
         brief: bool,
         /// Only these groups or operations (as for `mcp --tools`).
         #[arg(long, value_delimiter = ',')]
         tools: Vec<String>,
+        /// With `--brief --tools`: where the page starts (`next_offset` of the page before).
+        #[arg(long, default_value_t = 0)]
+        offset: usize,
     },
     /// Run one operation: `marionette op entity_create '{"scene": "...", "components": {...}}'`.
     Op {
@@ -627,7 +632,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                 )
                 .map(|v| merge("package_build", v)),
         },
-        Command::Ops { brief, tools } => ops(&agent, brief, &tools),
+        Command::Ops { brief, tools, offset } => ops(&agent, brief, &tools, offset),
         Command::Op { name, input } => parse_input(input.as_deref())
             .and_then(|input| agent.call(&name, input))
             .map(|result| json!({ "ok": true, "operation": name, "result": result })),
@@ -1138,20 +1143,23 @@ fn approve_all(_: &str, _: bool) -> Result<Value, Errors> {
     .into())
 }
 
-/// `marionette ops`: the operation table, whole or brief, optionally only some groups.
-fn ops(agent: &Agent, brief: bool, tools: &[String]) -> Result<Value, Errors> {
+/// `marionette ops`: the operation table, whole or brief, optionally only some groups. The
+/// brief listing is paged (package AI-11, `marionette_agent::listing::brief`).
+fn ops(agent: &Agent, brief: bool, tools: &[String], offset: usize) -> Result<Value, Errors> {
+    if brief {
+        let listing = marionette_agent::listing::brief(agent, tools, offset)?;
+        let mut out = json!({ "ok": true });
+        if let (Some(o), Value::Object(fields)) = (out.as_object_mut(), json!(listing)) {
+            o.extend(fields);
+        }
+        return Ok(out);
+    }
     let selected = marionette_agent::mcp::select_operations(agent, tools)
         .map_err(|e| Errors::from(Diagnostic::error(marionette_agent::codes::BAD_INPUT, e)))?;
     let list: Vec<Value> = agent
         .operations()
         .filter(|o| selected.contains(&o.name))
-        .map(|o| {
-            if brief {
-                json!({ "name": o.name, "mutating": o.mutating, "description": marionette_agent::budget::summary(o.description) })
-            } else {
-                json!(o)
-            }
-        })
+        .map(|o| json!(o))
         .collect();
     Ok(json!({ "ok": true, "operations": list }))
 }
