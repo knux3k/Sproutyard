@@ -153,6 +153,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-checkpoints",
+      "description": "Checkpoints kit: a falling runner touches two checkpoints, falls out of the world and comes back at the last one, again and again.",
+      "kind": "sim",
+      "scene": "kits/checkpoints/scenes/kit-checkpoints.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "kit-health",
       "description": "Health kit: a box with health and a bar falls on a hazard, takes three hits and is removed.",
       "kind": "sim",
