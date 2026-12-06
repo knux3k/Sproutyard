@@ -312,7 +312,10 @@ a stated budget; scenes without the resource are unchanged.
    (`tilemap_import`), including object layers as named entities.
 3. Tile animation (a palette entry cycles tiles by game time) and automatic edge tiles from
    a rule table.
+4. Script rays and shape queries see solid tiles and name the map and cell they hit. TWO-1
+   left this out: the core queries answer with entities only (decision 0332).
 
 **Done when.** A scrolling scene shows three parallax layers in a reference image at two
 camera positions with identical state hashes to the same scene without parallax; a sample
-map file imports to a level that passes a scenario test.
+map file imports to a level that passes a scenario test; a script ray stops at a solid
+tile in a pinned scenario.
