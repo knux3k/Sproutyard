@@ -153,6 +153,16 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-menus",
+      "description": "Menus kit: random pad input over the title, pause, save slots, settings, confirm and credits screens, with pauses and resumes.",
+      "kind": "sim",
+      "scene": "kits/menus/scenes/kit-menus.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "kit-pickups",
       "description": "Pickups kit: a falling collector takes two coins and a key, the key opens a locked door, a HUD counts coins.",
       "kind": "sim",

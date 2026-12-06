@@ -191,7 +191,7 @@ skill updated.
 
 ## UI-2 UI that fits any window
 
-- Status (UI-2): done 2026-12-02, PR 155, level usable, SHP-1 settings menu pending
+- Status (UI-2): done 2026-12-02, PR 155, level usable
 - Proof (UI-2): `examples/ui-scale.scene.json` (hash d46f015b, 60 ticks) matches six references `ui-scale-{320,640,960}[-player].png` (`scaled_ui_matches_its_references`); `cargo test -p marionette-agent --test ui_layout` (same relative layout at three sizes and player 1.25, planted overflow/overlap/cut-off reported, answer under 2.4 KB); `clicks_follow_the_player_scale_and_turned_buttons`; `ui.png`, drift hash unchanged; stability mode `render-ui-scale`. Cloud Linux, lavapipe.
 - Unchecked (UI-2): `--ui-scale` and clicks on turned buttons in a real window (OWN-4); world canvases ignore `UiRotate` and the player scale until UI-3.
 - Tier: Opus. Size: M. Wave: 1.
@@ -292,7 +292,9 @@ changes a slider; focus survives save and restore; a dialog returns focus where 
 
 ## UI-6 Menus kit
 
-- Status (UI-6): open
+- Status (UI-6): done 2026-12-06, PR 222, level usable, OWN-4 pending, templates pending
+- Proof (UI-6): `cargo test -p marionette-cli --test kits` (kit in a new project, its 3 tests pass: pad-only settings pass, pad-only play, pause, save and quit pass, title image; `MARIONETTE_REQUIRE_GPU=1`, lavapipe); stability mode `kit-menus`; decision 0530. Cloud Linux.
+- Unchecked (UI-6): real pad, keyboard and mouse with a person (OWN-4); host answers (rebind, save rows) are events only in tests; credits lines are typed in the prefab. Templates pending: maze and platformer do not use the menus yet (`TemplateDef.kits` is unused).
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: UI-3, UI-4, UI-10, CORE-1, CORE-4, SCR-1, SCR-2, AI-5; settings screens need SHP-1 and
   INP-1; the save slot screen needs SCR-7. The settings screen carries the player's UI

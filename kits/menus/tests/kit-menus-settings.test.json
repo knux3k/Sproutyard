@@ -1,0 +1,38 @@
+{
+  "scene": "scenes/kit-menus.scene.json",
+  "seed": 1,
+  "ticks": 223,
+  "input": "tests/kit-menus-settings.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "menu.opened",
+        "at_least": 8,
+        "at_most": 8
+      }
+    },
+    {
+      "event": {
+        "kind": "menu.setting",
+        "at_least": 5,
+        "at_most": 5
+      }
+    },
+    {
+      "event": {
+        "kind": "menu.rebind",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "745b92cd9e332d43399e753ff7261172484ac800010d6e40287987021f3927e1"
+    }
+  ]
+}
