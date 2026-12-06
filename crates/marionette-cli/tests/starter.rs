@@ -400,3 +400,51 @@ fn templates_make_the_same_games_as_before() {
     let _ = std::fs::remove_dir_all(&root);
     assert_eq!(format!("{h:016x}"), "5eeb4f0b0702c74c", "starter output moved");
 }
+
+/// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game
+///    from an idea, per template. Three calls: `game_interview` (questions to ask the
+///    person), `game_brief` (the brief to read and improve) and `game_make`. The bytes are
+///    the JSON of each request and answer; the ceilings are the measured sizes plus about a
+///    fifth, so a template that makes the flow dearer says so here.
+#[test]
+fn the_make_flow_costs_three_calls_and_few_bytes() {
+    let root = temp_root("cost");
+    let mut agent = Agent::new(&root, false);
+    for (name, prompt, answers) in [
+        ("maze", PROMPTS[0].1, json!({"genre": "maze", "length": "small"})),
+        (
+            "platformer",
+            PROMPTS[2].1,
+            json!({"genre": "platformer", "length": "small"}),
+        ),
+    ] {
+        let mut sent = 0;
+        let mut read = 0;
+        let mut each = Vec::new();
+        let mut call = |op: &str, input: Value| {
+            sent += input.to_string().len();
+            let out = agent
+                .call(op, input)
+                .unwrap_or_else(|e| panic!("{name} {op}: {e}"));
+            read += out.to_string().len();
+            each.push(format!("{op} {}", out.to_string().len()));
+            out
+        };
+        let iv = call("game_interview", json!({"prompt": prompt}));
+        let questions = iv["questions"].as_array().unwrap().len();
+        call("game_brief", json!({"prompt": prompt, "answers": answers}));
+        let out = call(
+            "game_make",
+            json!({"path": name, "prompt": prompt, "answers": answers}),
+        );
+        assert_eq!(out["tests_failed"], 0, "{name}: {out}");
+        println!(
+            "cost {name}: 3 calls, {questions} questions, {sent} bytes sent, {read} bytes read ({})",
+            each.join(", ")
+        );
+        // Measured 2026-12-06: maze 381 sent, 5830 read; platformer 360 sent, 5569 read.
+        assert!(sent < 460, "{name}: {sent} bytes sent");
+        assert!(read < 7_000, "{name}: {read} bytes read");
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
