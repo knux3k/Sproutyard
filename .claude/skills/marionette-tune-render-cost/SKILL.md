@@ -28,20 +28,26 @@ Every control below except culling is off by default and set per scene with `res
 
 1. Read `render` in the bench output: `instances`, `culled`, `triangles`, and the phase
    medians. If `record` or `extract` dominate, the cost is on the CPU: these controls will
-   not help (reduce entities or use `JobDraw`).
-2. Many triangles far away: add level of detail.
+   not help (reduce entities or use `JobDraw`). `observe_frame` gives the same counts for
+   one frame, plus texture bytes and GPU ms per pass.
+2. See where the cost is: `observe_screenshot` with `view` `lod` (level drawn: dark blue
+   full detail, blue, cyan, green), `overdraw` (brighter = more layers), `wireframe`
+   (mesh density), `light_count` (same ramp, 8+ white) or `shadow_cascade` (red, green,
+   blue, yellow per cascade, grey none). Also `base_colour`, `normals`, `depth` (grey
+   1/(1+d/10), d in metres) and `roughness_metallic` (red, green).
+3. Many triangles far away: add level of detail.
    `marionette op resource_set '{"scene": "scenes/main.scene.json", "resource": "LevelOfDetail", "value": {"medium_below": 0.2, "low_below": 0.06, "hide_below": 0.0}}'`
    Sizes are a part's diameter as a share of screen height. A small `hide_below` (0.004)
    drops tiny far parts.
-3. GPU-bound with heavy shading: try `RenderScale` with `{"scale": 0.75, "sharpness": 0.3}`.
+4. GPU-bound with heavy shading: try `RenderScale` with `{"scale": 0.75, "sharpness": 0.3}`.
    It adds one full-screen pass, so it only pays when the world pass is expensive; in light
    scenes it can be slower. Measure.
-4. Headset mode with heavy shading: `Foveation` with `{"inner_radius": 0.7}`. Never on a flat
+5. Headset mode with heavy shading: `Foveation` with `{"inner_radius": 0.7}`. Never on a flat
    screen (edges look stair-stepped up close).
-5. Many or large model textures (VRAM or bandwidth bound): `TextureCompression` with
+6. Many or large model textures (VRAM or bandwidth bound): `TextureCompression` with
    `{"normal_maps": true}`. The first load encodes each texture (about 0.1 to 1 s per 2K
    texture), later loads read a per-user cache.
-6. Re-run the bench with the same seed and frames; record both numbers.
+7. Re-run the bench with the same seed and frames; record both numbers.
 
 ## Traps
 

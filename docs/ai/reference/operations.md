@@ -41,7 +41,8 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `observe_query` | no | Find entities that have all `with` components, the `tag` (in `Tags`) if given, and match every `where` predicate (path like `Position.x`, op eq\|ne\|lt\|le\|gt\|ge\|exists). `select` picks component values to return. |
 | `observe_entity` | no | All components of one entity. |
 | `observe_text` | no | Lay out one screen `UiText` as the renderer does: lines (text and width), measured size, whether it overflows its node, characters no font has (decision 0521). |
-| `observe_screenshot` | no | Render the world from a camera with no window and save a PNG; returns its path (not the pixels). |
+| `observe_screenshot` | no | Render the world from a camera with no window and save a PNG; returns its path (not the pixels). `view` picks a debug view. |
+| `observe_frame` | no | Draw one frame with no window: draw calls, triangles, instances drawn and culled, textures and GPU bytes (largest first, paged), GPU ms per pass. |
 | `observe_logs` | no | Session log entries since `cursor`; returns `next_cursor`. |
 | `observe_stats` | no | Tick, entity count and step / render timings of a session. With `scripts: true`, also time and turns per script file since the scripts loaded, slowest first, paged. |
 | `observe_raycast` | no | Cast a ray through the physics scene; returns the first entity hit, distance, point and normal. |
@@ -116,7 +117,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `pool_get` | no | Reads one pooled asset's record: files with SHA-256, source, and the proof that it is CC0. |
 | `pool_add` | yes | Adds an asset made for the project (origin `made`, with `method`) or a library archive a person downloaded (origin `online`, with `library` and `page`) to the CC0 pool. Every rule runs: owned-asset gate, generated-asset gate, license files must say CC0, proof of origin, files must load. `dry_run` checks without writing. |
 | `pool_ingest` | yes | Downloads an asset from an online CC0 library and adds it to the pool with its source and proof: Poly Haven or ambientCG by `source_id` (from asset_search), Kenney or Quaternius by archive `url` on the library's site. Downloads are checked (size, and MD5 where published). Needs network (the system curl). |
-| `pool_fetch` | yes | Copies a pooled CC0 asset into the project (default folder `assets/pool/<id>/`) and returns the path of its main file. |
+| `pool_fetch` | yes | Copies a pooled CC0 asset and its record (asset.json, which package credits read) into the project (default folder `assets/pool/<id>/`) and returns the path of its main file. |
 | `pool_verify` | no | Checks the whole pool without changing it: every record CC0 with proof, every file present with its SHA-256, no unlisted files, no license declarations or provenance records, online assets from a known library's domain, index.json current. Fails with one diagnostic per problem. The assets repository's CI runs it. |
 | `pool_index` | yes | Writes the pool's index.json (one entry per asset, sorted) for publishing the assets repository. |
 | `port_scan` | no | (experimental) Scans Unity C# or Unreal C++ gameplay code (a folder or one file; Blueprint graphs copied as text in .t3d files too) and reports each class (role, fields with TypeScript types, lifecycle methods and the hook they go into, components to add), every engine API call with its Marionette equivalent and status (ready, script, rewrite, gap, hazard, unknown), input action names, gaps and determinism hazards. Read-only. |
@@ -131,7 +132,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `save_delete` | yes | Delete a slot and its backup. |
 | `crash_replay` | no | Replay a crash folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error came back, the tick, the error and the last engine events. |
 | `prefab_create` | yes | Turns an entity and its `ChildOf` descendants in a scene file into a prefab file (`*.prefab.json`, path relative to the scene's folder) and links them to it as the first copy. References must stay inside the entities taken. |
-| `prefab_instantiate` | yes | Places a prefab into a scene file. `file`: a project prefab (`*.prefab.json`, relative to the scene's folder): linked copies with fresh ids, root at `at`. `prefab`: an imported owned-library prefab (from a Unity .prefab), placed as plain entities; its library files are copied beside the scene (default folder `library/`) and inactive objects are left out unless `include_inactive` is set. |
+| `prefab_instantiate` | yes | Places a prefab into a scene file. `file`: a project prefab (`*.prefab.json`, relative to the scene's folder): linked copies with fresh ids, root at `at`. `prefab`: an imported owned-library prefab (from a Unity .prefab), placed as plain entities; its library files and their license records (record.json) are copied beside the scene (default folder `library/`) and inactive objects are left out unless `include_inactive` is set. |
 | `prefab_status` | no | Prefab copies in a scene file, paged: file, root, entity count, owned components and state (current, stale, missing_file, bad_file). |
 | `prefab_sync` | yes | Brings copies in a scene file up to date with their prefab files: rewrites every component a copy does not own, adds entities the file gained and removes those it lost. All copies, or only `root`, or only copies of `file`. |
 | `prefab_apply` | yes | Writes one copy (by `root`) back to its prefab file, so the file matches the copy, and clears that copy's overrides. Other copies of the file become stale until prefab_sync. |
@@ -139,8 +140,8 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `kit_info` | no | A kit's kit.json and its files. |
 | `kit_add` | yes | Copy a kit into the project. Again: updates untouched files, keeps edits (new file beside, `.kit-new`). |
 | `kit_status` | no | Added kits: files untouched, edited or missing. |
-| `package_targets` | no | List package targets (windows-x64, linux-x64, steamdeck, steam-frame) and whether this machine can build each; with `game`, also the files a package of it would hold. |
-| `package_build` | yes | Package a game: build its binary for each target (release, glibc 2.31 floor on Linux), copy its runtime files, licenses and a game.package.json, then write <out>/<game>-<target>/ and a zip. The binary plays the entry scene when started with no arguments. Takes minutes. |
+| `package_targets` | no | List package targets (windows-x64, linux-x64, steamdeck, steam-frame) and whether this machine can build each; with `game`, also the files a package of it would hold and any asset without a license record (`unlicensed`), which package_build refuses. |
+| `package_build` | yes | Package a game: build its binary for each target (release, glibc 2.31 floor on Linux), copy its runtime files, licenses, credits (CREDITS.txt from every asset's license record; an asset without one refuses the build) and a game.package.json, then write <out>/<game>-<target>/ and a zip. The binary plays the entry scene when started with no arguments. Takes minutes. |
 | `game_interview` | no | Step one of making a game from an idea: returns the questions to ask the person (genre, view, setting, player, pickups, enemy, goal, art style, difficulty, length, title, anything else), each with choices or examples and the guess used if unanswered. Ask the person the open ones, call again with `answers` to see the guesses follow, then pass the same `answers` to game_brief or game_make. Writes nothing. |
 | `game_brief` | no | Turns a one-line game idea (plus game_interview `answers`) into a game brief (marionette.brief/1: template, title, style, colors, one description per asset slot) without writing anything, or checks a brief you wrote. Read it, improve it (you write better briefs than the keyword reader), then pass it to game_make. |
 | `game_make` | yes | Makes a playable game project from a brief or from a prompt plus the person's game_interview `answers` (a bare prompt is refused unless `skip_interview` says the person declined the questions): level from the brief's seed, the template's TypeScript game script, scene recipe, input map, generation recipes for art not found by the asset lookup order (project files, CC0 pool), and tests. The template's autopilot must win the level (other seeds are tried if not), and doing nothing must not. `refresh` re-reads the project's brief.json, swaps in art built since, keeps edits outside the script's CONFIG block and re-pins the tests. `generate` runs generate_run for missing art first. |
@@ -991,7 +992,7 @@ Output:
 
 ## `observe_screenshot`
 
-Render the world from a camera with no window and save a PNG; returns its path (not the pixels).
+Render the world from a camera with no window and save a PNG; returns its path (not the pixels). `view` picks a debug view.
 
 Mutating: no.
 
@@ -1009,6 +1010,7 @@ Input:
 | `size` | string \| null |  | Image size `WIDTHxHEIGHT` (default 640x360). |
 | `ticks` | integer |  |  |
 | `ui_scale` | number \| null |  | Draw screen UI at this player's scale (decision 0522), 0.75 to 2; the world keeps whatever it had afterwards. |
+| `view` | ScreenshotView |  | Debug view (decision 0420; keys in skill `marionette-tune-render-cost`). |
 
 Output:
 
@@ -1022,6 +1024,48 @@ Output:
 | `state_hash` | string | yes | State hash of the world that was rendered (rendering never changes it). |
 | `tick` | integer | yes |  |
 | `width` | integer | yes |  |
+
+## `observe_frame`
+
+Draw one frame with no window: draw calls, triangles, instances drawn and culled, textures and GPU bytes (largest first, paged), GPU ms per pass.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `camera` | integer \| null |  | Camera entity id (default: the lowest-id camera, or every camera view). |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `limit` | integer \| null |  | Entries of `texture_list` (default 8). |
+| `msaa` | integer \| null |  | MSAA samples, 1 or 4 (default 4). |
+| `offset` | integer |  | First entry of `texture_list` (default 0). |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `size` | string \| null |  | Image size `WIDTHxHEIGHT` (default 640x360). |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `draw_calls` | integer | yes |  |
+| `gpu_wait_ms` | number | yes |  |
+| `instances_culled` | integer | yes |  |
+| `instances_drawn` | integer | yes |  |
+| `local_lights` | integer | yes |  |
+| `next_offset` | integer \| null |  |  |
+| `pass_timing` | boolean | yes |  |
+| `passes` | array of PassTime | yes |  |
+| `record_ms` | number | yes |  |
+| `shadow_instances` | integer | yes |  |
+| `texture_bytes` | integer | yes |  |
+| `texture_list` | array of TextureEntry | yes |  |
+| `textures` | integer | yes |  |
+| `tick` | integer | yes |  |
+| `triangles` | integer | yes |  |
+| `views` | integer | yes |  |
 
 ## `observe_logs`
 
@@ -3010,7 +3054,7 @@ Output:
 
 ## `pool_fetch`
 
-Copies a pooled CC0 asset into the project (default folder `assets/pool/<id>/`) and returns the path of its main file.
+Copies a pooled CC0 asset and its record (asset.json, which package credits read) into the project (default folder `assets/pool/<id>/`) and returns the path of its main file.
 
 Mutating: yes.
 
@@ -3380,7 +3424,7 @@ Output:
 
 ## `prefab_instantiate`
 
-Places a prefab into a scene file. `file`: a project prefab (`*.prefab.json`, relative to the scene's folder): linked copies with fresh ids, root at `at`. `prefab`: an imported owned-library prefab (from a Unity .prefab), placed as plain entities; its library files are copied beside the scene (default folder `library/`) and inactive objects are left out unless `include_inactive` is set.
+Places a prefab into a scene file. `file`: a project prefab (`*.prefab.json`, relative to the scene's folder): linked copies with fresh ids, root at `at`. `prefab`: an imported owned-library prefab (from a Unity .prefab), placed as plain entities; its library files and their license records (record.json) are copied beside the scene (default folder `library/`) and inactive objects are left out unless `include_inactive` is set.
 
 Mutating: yes.
 
@@ -3564,7 +3608,7 @@ Output:
 
 ## `package_targets`
 
-List package targets (windows-x64, linux-x64, steamdeck, steam-frame) and whether this machine can build each; with `game`, also the files a package of it would hold.
+List package targets (windows-x64, linux-x64, steamdeck, steam-frame) and whether this machine can build each; with `game`, also the files a package of it would hold and any asset without a license record (`unlicensed`), which package_build refuses.
 
 Mutating: no.
 
@@ -3578,13 +3622,15 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `credited` | integer \| null |  | With `game`: assets `CREDITS.txt` would name, each by its license record. |
 | `game` | Game \| null |  | With `game`: what a package would hold. |
 | `host` | string | yes |  |
 | `targets` | array of TargetRow | yes |  |
+| `unlicensed` | array of string | yes | With `game`: assets with no license record, as `path: why`; `package_build` refuses the game until this is empty (decision 0621). |
 
 ## `package_build`
 
-Package a game: build its binary for each target (release, glibc 2.31 floor on Linux), copy its runtime files, licenses and a game.package.json, then write <out>/<game>-<target>/ and a zip. The binary plays the entry scene when started with no arguments. Takes minutes.
+Package a game: build its binary for each target (release, glibc 2.31 floor on Linux), copy its runtime files, licenses, credits (CREDITS.txt from every asset's license record; an asset without one refuses the build) and a game.package.json, then write <out>/<game>-<target>/ and a zip. The binary plays the entry scene when started with no arguments. Takes minutes.
 
 Mutating: yes.
 

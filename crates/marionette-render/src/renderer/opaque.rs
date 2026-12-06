@@ -159,7 +159,8 @@ pub(super) struct Meshes<'a> {
 }
 
 /// Culls and groups the frame's static instances; the draw calls borrow the model cache.
-/// `settings`: culling on, levels of detail wanted, ray-traced frame.
+/// `settings`: culling on, levels of detail wanted, ray-traced frame, and the level of detail
+/// debug view (decision 0420: each instance's level goes into its flag bits).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn prepare<'a>(
     inst: &mut Instances,
@@ -172,7 +173,7 @@ pub(super) fn prepare<'a>(
     frame: &FrameData,
     views: &[(View, &Target)],
     shadows: &ShadowPlan,
-    (culling, lod_wanted, rt): (bool, bool, bool),
+    (culling, lod_wanted, rt, debug_lod): (bool, bool, bool, bool),
     stats: &mut RenderStats,
 ) -> Meshes<'a> {
     let Instances {
@@ -287,6 +288,9 @@ pub(super) fn prepare<'a>(
                 let (base_color, mut params) = instance_material(model, part, draw.material, draw.tint);
                 if draw.surface.is_some() && gives_normal_map(frame, draw.surface) {
                     params[3] = (params[3] as u32 | PARAM_NORMAL_MAP as u32) as f32;
+                }
+                if debug_lod {
+                    params[3] += lod_bits(level);
                 }
                 out.insts.push(InstanceData {
                     model: mat(model_m),
@@ -420,7 +424,12 @@ pub(super) fn prepare<'a>(
                 raw.push(InstanceData {
                     model: mat(model_m),
                     base_color,
-                    params: [params[0], params[1], params[2], params[3] + bit],
+                    params: [
+                        params[0],
+                        params[1],
+                        params[2],
+                        params[3] + bit + if debug_lod { lod_bits(level) } else { 0.0 },
+                    ],
                     emissive,
                 });
                 gid.push(g);
@@ -568,6 +577,12 @@ pub(super) fn prepare<'a>(
     }
     let first_blended = calls.len();
     Meshes { calls, first_blended }
+}
+
+/// Level `level` in an instance's flag bits for the level of detail view (decision 0420):
+/// above the flags, at `PARAM_LOD_SHIFT` in `pbr.wgsl`, at most 7.
+fn lod_bits(level: usize) -> f32 {
+    (level.min(7) << 3) as f32
 }
 
 /// Group draw order: key order, with backdrop groups after all the others (decision 0714).

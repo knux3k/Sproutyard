@@ -6,7 +6,7 @@ use crate::session::{LogEntry, Session};
 use crate::{Agent, Op, codes, op, page, sha256_hex};
 use marionette_core::scene::Scene;
 use marionette_core::{Diagnostic, Errors, Sim};
-use marionette_render::{Offscreen, assets::encode_png, extract};
+use marionette_render::{DebugView, FrameData, Gpu, Offscreen, assets::encode_png, extract};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -41,10 +41,12 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "observe_screenshot",
-            "Render the world from a camera with no window and save a PNG; returns its path (not the pixels).",
+            "Render the world from a camera with no window and save a PNG; returns its path (not the pixels). \
+             `view` picks a debug view.",
             false,
             screenshot,
         ),
+        crate::observe_frame::op_frame(),
         op(
             "observe_logs",
             "Session log entries since `cursor`; returns `next_cursor`.",
@@ -698,6 +700,9 @@ pub struct ScreenshotInput {
     /// Draw screen UI at this player's scale (decision 0522), 0.75 to 2; the world keeps
     /// whatever it had afterwards.
     pub ui_scale: Option<f32>,
+    /// Debug view (decision 0420; keys in skill `marionette-tune-render-cost`).
+    #[serde(default)]
+    pub view: ScreenshotView,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -762,10 +767,28 @@ pub(crate) fn render_kept(
     sim: &Sim,
     scene: &str,
     camera: Option<u64>,
-    (w, h): (u32, u32),
+    size: (u32, u32),
     msaa: u32,
     kept: &mut Option<Offscreen>,
 ) -> Result<(Vec<u8>, f64, String), Errors> {
+    let draw = |gpu: &Gpu, off: &mut Offscreen, frame: FrameData| {
+        off.render(gpu, &frame, camera).map_err(|e| e.with_file(scene))?;
+        off.read_pixels(gpu)
+    };
+    with_kept(agent, sim, scene, (size, msaa), kept, draw)
+}
+
+/// Runs `draw` with the offscreen renderer in `kept` (as [`render_kept`] reuses it) and the
+/// world's frame. Returns what `draw` returned, the milliseconds it took and the GPU's name.
+/// `kept` holds the renderer afterwards, also when `draw` failed.
+pub(crate) fn with_kept<T>(
+    agent: &mut Agent,
+    sim: &Sim,
+    scene: &str,
+    ((w, h), msaa): ((u32, u32), u32),
+    kept: &mut Option<Offscreen>,
+    draw: impl FnOnce(&Gpu, &mut Offscreen, FrameData) -> Result<T, Errors>,
+) -> Result<(T, f64, String), Errors> {
     if !matches!(msaa, 1 | 4) {
         return Err(
             Diagnostic::error("cli.bad_msaa", format!("unsupported MSAA sample count {msaa}"))
@@ -784,12 +807,70 @@ pub(crate) fn render_kept(
         Some(o) if o.sample_count() == msaa => o.resized(gpu, w, h),
         _ => Offscreen::new(gpu, w, h, msaa, base),
     };
-    let drawn = off
-        .render(gpu, &extract(&sim.world), camera)
-        .map_err(|e| e.with_file(scene));
-    let pixels = drawn.and_then(|_| off.read_pixels(gpu));
+    let out = draw(gpu, &mut off, extract(&sim.world));
     *kept = Some(off);
-    Ok((pixels?, start.elapsed().as_secs_f64() * 1000.0, gpu.describe()))
+    Ok((out?, start.elapsed().as_secs_f64() * 1000.0, gpu.describe()))
+}
+
+/// What `observe_screenshot` draws (decision 0420): the lit picture, or one debug view.
+#[derive(Deserialize, JsonSchema, Clone, Copy, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ScreenshotView {
+    #[default]
+    Lit,
+    BaseColour,
+    Normals,
+    Depth,
+    RoughnessMetallic,
+    LightCount,
+    ShadowCascade,
+    Lod,
+    Overdraw,
+    Wireframe,
+}
+
+impl ScreenshotView {
+    fn debug(self) -> Option<DebugView> {
+        match self {
+            Self::Lit => None,
+            Self::BaseColour => Some(DebugView::BaseColour),
+            Self::Normals => Some(DebugView::Normals),
+            Self::Depth => Some(DebugView::Depth),
+            Self::RoughnessMetallic => Some(DebugView::RoughnessMetallic),
+            Self::LightCount => Some(DebugView::LightCount),
+            Self::ShadowCascade => Some(DebugView::ShadowCascade),
+            Self::Lod => Some(DebugView::LevelOfDetail),
+            Self::Overdraw => Some(DebugView::Overdraw),
+            Self::Wireframe => Some(DebugView::Wireframe),
+        }
+    }
+}
+
+/// Draws `frame` with `view` (decision 0420) from `camera`, then puts the renderer back to the
+/// lit picture so a kept renderer's next screenshot is lit.
+pub(crate) fn render_debug(
+    gpu: &Gpu,
+    off: &mut Offscreen,
+    mut frame: FrameData,
+    (camera, view): (Option<u64>, Option<DebugView>),
+) -> Result<marionette_render::RenderStats, Errors> {
+    let Some(view) = view else {
+        return off.render(gpu, &frame, camera);
+    };
+    DebugView::strip(&mut frame);
+    off.renderer.set_debug_view(Some(view)).map_err(|e| {
+        Errors::from(
+            Diagnostic::error(
+                marionette_render::renderer::codes::UNSUPPORTED,
+                format!("view `{}`: {e}", view.name()),
+            )
+            .fix("pick another view; `overdraw` also shows how dense the mesh is"),
+        )
+    })?;
+    let drawn = off.render(gpu, &frame, camera);
+    // Never fails for `None`.
+    let _ = off.renderer.set_debug_view(None);
+    drawn
 }
 
 fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOutput, Errors> {
@@ -822,8 +903,12 @@ fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOut
             .fix("omit `out` to use the default location")
             .into());
         }
+        let look = (input.camera, input.view.debug());
         let (pixels, render_ms, gpu) = with_player_scale(sim, input.ui_scale, |sim| {
-            render_kept(agent, sim, scene, input.camera, size, msaa, &mut kept)
+            with_kept(agent, sim, scene, (size, msaa), &mut kept, |gpu, off, frame| {
+                render_debug(gpu, off, frame, look).map_err(|e| e.with_file(scene))?;
+                off.read_pixels(gpu)
+            })
         })?;
         let png = encode_png(size.0, size.1, &pixels);
         let path = agent.resolve(&out)?;

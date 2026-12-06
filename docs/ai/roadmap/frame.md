@@ -172,7 +172,9 @@ time saved, with numbers.
 
 ## FRM-7 Seeing what the renderer does
 
-- Status (FRM-7): open
+- Status (FRM-7): done 2026-12-06, PR 215, level usable, OWN-1 pending
+- Proof (FRM-7): references `debug-<view>.png` of the showcase for all nine views; tests `debug_views` (references, counts equal to the lit frame, lit again after, level of detail colours), `observe_frame` (hand-counted scene: 1 draw, 4 drawn, 2 culled, 48 triangles; paging; every view via the agent); every other reference image unchanged; drift hash unchanged. Cloud Linux, lavapipe.
+- Unchecked (FRM-7): `perf_suite` not run (one uniform branch per fragment; main's budget jobs measure); hardware GPUs (OWN-1); Windows images (CI); overdraw and wireframe leave out skinned models.
 - Tier: Sonnet. Size: M. Wave: 1. Escalate shader changes that touch more than debug output.
 - Needs: none. Unlocks: TLS-2, AI-10.
 - Decisions: 0420.

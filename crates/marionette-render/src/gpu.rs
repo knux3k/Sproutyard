@@ -71,7 +71,9 @@ impl Gpu {
                 & (wgpu::Features::TEXTURE_COMPRESSION_BC
                     | wgpu::Features::MULTIVIEW
                     | wgpu::Features::MULTISAMPLE_ARRAY
-                    | wgpu::Features::TIMESTAMP_QUERY))
+                    | wgpu::Features::TIMESTAMP_QUERY
+                    // The wireframe debug view (decision 0420).
+                    | wgpu::Features::POLYGON_MODE_LINE))
                 | if rt { ray_query } else { wgpu::Features::empty() },
             required_limits: wgpu::Limits {
                 max_multiview_view_count: adapter.limits().max_multiview_view_count.min(2),

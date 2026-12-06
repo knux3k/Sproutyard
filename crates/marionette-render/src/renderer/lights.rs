@@ -27,6 +27,8 @@ const FLAG_RT_REFLECT: u32 = 128;
 const FLAG_PROBES: u32 = 256;
 /// Point and spot lights come from the clustered lists (decision 0380), not the arrays.
 pub(super) const FLAG_CLUSTERS: u32 = 512;
+/// Bits from here hold the debug view's code (decision 0420; `DEBUG_SHIFT` in `pbr.wgsl`).
+pub(super) const DEBUG_SHIFT: u32 = 16;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
