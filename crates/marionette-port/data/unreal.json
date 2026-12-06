@@ -536,9 +536,9 @@
     },
     {
       "name": "UCurveFloat",
-      "marionette": "",
-      "status": "gap",
-      "note": "Curves and tweens: CORE-7. Until then sample into an array."
+      "marionette": "engine.curve(keys).at(t)",
+      "status": "rewrite",
+      "note": "Keys are { t, v, mode } with step, linear or cubic segments (no hand-set tangents); named easings are engine.ease(name, t), and engine.tween eases a component field."
     },
     {
       "name": "FGameplayTag",

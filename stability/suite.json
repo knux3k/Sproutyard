@@ -191,6 +191,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "tweens",
+      "description": "Every easing tweening a position forever and back, a repeating one-shot, and two fields of one entity, saved and restored mid-way by the suite (decision 0352).",
+      "kind": "sim",
+      "scene": "examples/tweens.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "render-3d",
       "description": "3D rendering: PBR models, lights, offscreen frame every tick.",
       "kind": "render",

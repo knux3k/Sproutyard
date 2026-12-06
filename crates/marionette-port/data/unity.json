@@ -597,9 +597,9 @@
     },
     {
       "name": "AnimationCurve",
-      "marionette": "",
-      "status": "gap",
-      "note": "Curves and tweens: CORE-7. Until then sample it into an array of numbers."
+      "marionette": "engine.curve(keys).at(t)",
+      "status": "rewrite",
+      "note": "Keys are { t, v, mode } with step, linear or cubic segments (slopes come from the neighbouring keys, no hand-set tangents); named easings are engine.ease(name, t), and engine.tween eases a component field."
     },
     {
       "name": "UnityEvent",
