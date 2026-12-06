@@ -47,8 +47,9 @@ is still unchecked (hardware GPU, a rig from a paid tool).
 
 ## ANI-2 Animation graphs
 
-- Status (ANI-2): open
-- Main has (ANI-2, PR 230): graph files, `AnimGraph`/`AnimParams`/`AnimGraphState`, `anim_graph_check`, `anim_graph_state`, script `setParam`/`trigger`/`animState`, the knight example and its tests. Left: the locomotion kit and the 500-character budget.
+- Status (ANI-2): done 2026-12-06, PR 235, level usable
+- Proof (ANI-2): PRs 230 and 235. `cargo test -p marionette-cli --test animation graph parameters` (knight states per tick, 6 transitions, hash, snapshot and save mid-fade, missing clip refused, check warnings); `--test kits` (kit `locomotion`, 2 scenarios with image); `engine_budgets animation_graph` (500 knights 9.2 ms, graph 0.8 ms); decisions 0451-0453; cloud Linux, lavapipe.
+- Unchecked (ANI-2): hardware GPU; a model other than the knight; graph hot reload in a window; Windows (CI only).
 - Tier: Opus. Size: L. Wave: 1.
 - Needs: ANI-1; SCR-1 merged (script files).
 - Decisions: 0451, 0452, 0453.
