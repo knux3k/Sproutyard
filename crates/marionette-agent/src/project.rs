@@ -25,6 +25,12 @@ pub(crate) fn ops() -> Vec<Op> {
             validate_all,
         ),
         op(
+            "project_ci",
+            "Write a game repository's checks: `.github/workflows/marionette.yml` (build the engine at the pinned `engine_rev`, or the game's own binary; on Linux and Windows run `.github/marionette-ci.sh`: project_validate, test_run, fast stability; package on a `v*` tag) and, when missing, `stability/suite.json`. Rerun to move the pin.",
+            true,
+            crate::project_ci::project_ci,
+        ),
+        op(
             "project_schema",
             "List component and resource types. Pass `types` for their JSON Schemas, or `full: true` \
              for the whole scene-file schema.",

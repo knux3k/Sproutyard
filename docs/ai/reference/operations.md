@@ -8,6 +8,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | --- | --- | --- |
 | `project_init` | yes | Create a new project from the template: PROTOCOL.md (the owner's rules; read it first), AGENTS.md, marionette.json, scenes/main.scene.json, tests/main.test.json, the handoff files (docs/ai, docs/decisions) and the game skills (`.claude/skills`, `.agents/skills`). |
 | `project_validate` | no | Validate every *.scene.json, *.prefab.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only. |
+| `project_ci` | yes | Write a game repository's checks: `.github/workflows/marionette.yml` (build the engine at the pinned `engine_rev`, or the game's own binary; on Linux and Windows run `.github/marionette-ci.sh`: project_validate, test_run, fast stability; package on a `v*` tag) and, when missing, `stability/suite.json`. Rerun to move the pin. |
 | `project_schema` | no | List component and resource types. Pass `types` for their JSON Schemas, or `full: true` for the whole scene-file schema. |
 | `scene_create` | yes | Create a new scene file (empty, or `basic` with camera, light and ground). |
 | `scene_validate` | no | Validate one scene file. Also reports whether it is in canonical form. |
@@ -190,6 +191,33 @@ Output:
 | --- | --- | --- | --- |
 | `files` | array of FileReport | yes |  |
 | `ok` | boolean | yes |  |
+
+## `project_ci`
+
+Write a game repository's checks: `.github/workflows/marionette.yml` (build the engine at the pinned `engine_rev`, or the game's own binary; on Linux and Windows run `.github/marionette-ci.sh`: project_validate, test_run, fast stability; package on a `v*` tag) and, when missing, `stability/suite.json`. Rerun to move the pin.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `engine_repo` | string \| null |  | Engine repository on GitHub as `owner/name` (default `knux3k/marionette`). |
+| `engine_rev` | string \| null |  | Engine commit to build against: 40 hex digits (`git ls-remote <engine> main`). Default: the engine commit in the game's `Cargo.lock`, when it has one. |
+| `path` | string \| null |  | Game folder, relative to the project root; it should be the repository root, where `.github/` is read (default: the root itself). |
+| `targets` | array of string |  | Package targets built on a `v*` tag: windows-x64, linux-x64, steamdeck, steam-frame (default linux-x64 and windows-x64). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `engine_repo` | string | yes |  |
+| `engine_rev` | string | yes |  |
+| `kept` | array of string | yes | Files left as they were (an existing stability suite). |
+| `next` | string | yes | What to do next. |
+| `own_binary` | boolean | yes | The game has its own `Cargo.toml`: CI builds and runs its binary instead of the engine's. |
+| `targets` | array of string | yes |  |
+| `written` | array of string | yes | Files written (the workflow and the script are rewritten on every call). |
 
 ## `project_schema`
 

@@ -25,6 +25,7 @@ without these files gets them from `handoff_init` (it never overwrites).
 2. `marionette op handoff_status '{}' --json`. Fix every entry in `problems` first. Read the
    `latest_sessions` notes that touch your work, not the whole folder.
 3. Continuing claimed work: read its claim and its last note, and keep the topic.
+4. No CI yet? `project_ci` with `engine_rev` writes the game repository's checks.
 
 ## Before starting a piece of work
 
