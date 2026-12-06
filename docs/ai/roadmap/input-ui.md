@@ -2,7 +2,7 @@
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
 your package only. Decision numbers: INP 0510 to 0519 (spare 0517 to 0519); UI 0520 to 0539
-(spare 0534 to 0539).
+(spare 0535 to 0539).
 
 ## Area rules
 
@@ -292,7 +292,8 @@ changes a slider; focus survives save and restore; a dialog returns focus where 
 - Status (UI-6): open
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: UI-3, UI-4, CORE-1, CORE-4, SCR-1, SCR-2, AI-5; settings screens need SHP-1 and
-  INP-1.
+  INP-1; the save slot screen needs SCR-7. The settings screen carries the player's UI
+  scale, which takes `SHP-1 settings menu pending` off UI-2's status line.
 - Decisions: 0530.
 - Touches: the kits folder defined by AI-5.
 
@@ -337,6 +338,32 @@ widgets, so an agent styles a game in one place. Long lists draw only visible ro
 **Done when.** A settings screen built only from containers passes `ui_layout` at three
 sizes with no warnings; changing `UiTheme` restyles it in a reference image; a 10,000-row
 list meets a budget.
+
+## UI-9 World canvases catch up with the screen
+
+- Status (UI-9): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: UI-3, UI-4. Unlocks: a pause menu in a headset, UI-6's menus on a world canvas.
+- Decisions: 0534.
+- Touches: `crates/marionette-ui3d/src/` (`canvas.rs`, `module.rs`, `focus.rs`).
+
+**Why.** UI-2, UI-3 and UI-4 built scaling, screen panels and focus, and each left the
+world canvas behind (their `Unchecked` lines): a screen panel marked `UiOnCanvas` is not
+drawn on its canvas, canvases ignore `UiRotate` and the player's scale, canvas buttons
+take no focus, and nothing hovers without a press. CORE-1 left world panels frozen while
+the game is paused, so a headset game has no pause menu. A menu built for the screen
+(UI-6) should work on a wall or a wrist unchanged (second plan refresh, decision 0332).
+
+**Build.** One path for both: a panel that joins a canvas is laid out, drawn and sent
+pointer, touch and focus events by the code the screen uses, not a copy of it. A pointer
+ray hovers without a press. A world panel or canvas on a `WhilePaused` entity keeps
+running while the game is paused. The player's scale applies on a canvas, or the decision
+says why not.
+
+**Done when.** UI-3's example panel on a canvas matches a reference image and gives the
+same events as on the screen for the same recorded input; UI-4's pad-only pass runs on a
+canvas menu; a paused scene with a `WhilePaused` world panel answers a press; a scene
+without canvases keeps its hashes, images and allocation counts; a stability mode.
 
 **Later.** Inline styles and icons inside one text, right-to-left and joined scripts (with
 L10N-2), an on-screen keyboard.

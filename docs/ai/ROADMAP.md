@@ -1,7 +1,8 @@
 # Roadmap: from here to a full engine
 
 Written 2026-12-02 against main at `f552035` (decision 0330); refreshed the same day, after
-Wave 0 landed (decision 0331). It lists what a full game engine still needs, cut into
+Wave 0 landed (decision 0331), and on 2026-12-06 with 58 packages done (decision 0332). It
+lists what a full game engine still needs, cut into
 packages one session-sized thread can take, each with the model tier that fits it. This
 page is the index. A thread doing a package reads the first five sections here, then one
 area page: its "Area rules" and its own package. Nothing else.
@@ -182,23 +183,24 @@ The owner's goal is to be the better choice for making games with AI. Measured b
 
 | Measure | Today | Moved by |
 | --- | --- | --- |
-| Kinds of game a starter can make and prove winnable | 2 | AI-6, the templates |
+| Kinds of game a starter can make and prove winnable | 2; a third touches one folder (AI-6) | the kits and templates |
 | Features at "usable" or "proven" in STATUS.md | about half are "slice" | every package |
-| A new agent's success and cost on fixed tasks | not measured | AI-1 |
+| A new agent's success and cost on fixed tasks | the benchmark exists (AI-1); no run with a real model yet | OWN-5, then AI-11, TLS-4, AI-9 |
 | Platforms supported by the rule in the platforms page | Windows, Linux | PLT |
 | Frame and tick budgets, and the lead on the realistic scene | held (PERFORMANCE.md) | FRM, TLS-11 |
-| Trust: long runs, same hashes everywhere, old files load | the nightly long run is rebuilt (TLS-1), its first result awaited | TLS-12, TLS-9 |
+| Trust: long runs, same hashes everywhere, old files load | the nightly long run was green on schedule on 2026-12-05 (TLS-1); old files are frozen fixtures (TLS-9) | TLS-12, TLS-16, DOC-2 |
 
-The gaps that stop a real game soonest, in order, after Wave 0: scripts cannot be checked
-before they run or play a sound (SCR-4, AUD-3); no pause or scene composition (CORE-1,
-CORE-5); screen text has real fonts but no layout, widgets or focus (UI-2 to UI-4); a
-shipped game has no settings or crash report (SHP-1, SHP-2); motion is not smoothed
-between ticks, and lights, post effects and sky are thin (FRM, REN); animation has no
-graphs and was never tried on a real character (ANI); no tile maps, terrain or water
-(TWO, WLD); and on the agent side, no benchmark (AI-1). Finished packages closed the others
-that stood here: resources and shared code in scripts, prefab files, inactive entities,
-platforms, steps and slopes, navigation on flat worlds, the mixer, rebinding, quick
-orientation, room for skills.
+The gaps that stop a real game soonest, in order, on 2026-12-06 (decision 0332): a game
+has no ready menus, and a script cannot load a save (UI-6, SCR-7); nothing moves along a
+curve and no state crosses a scene change (CORE-7, CORE-5), which most kits wait for; there
+are two kits and two kinds of starter game (the kits and templates); a character has
+clips but no graph (ANI-2); an agent that asks why something is not there gets no answer,
+and its listings grow with the engine (TLS-4, AI-11); sky and edges are thin (REN-8,
+REN-2); sprites do not animate (TWO-2); generated models are measured by hand (AST-9); and
+no run with a real model has been made (OWN-5). Finished packages closed the others that
+stood here: script checks and sounds, pause, fonts, layout, widgets and focus, settings and
+crash reports, smooth motion, many lights, post effects, cameras, tile maps, a real
+character, live edits, the first kits and the benchmark harness.
 
 ## Waves
 
@@ -210,7 +212,9 @@ orientation, room for skills.
 - Wave 3: reach: more platforms, baked light, mods, models inside a game.
 
 A wave is an order of importance, not a date. A package may start as soon as its "Needs"
-are done.
+are done. Since the second refresh the order inside and across Waves 1 and 2 is the one in
+[roadmap/queue.md](roadmap/queue.md): Wave 1 was more than half done, and what unlocks the
+kits and templates sits in Wave 2.
 
 ## Not planned, or waiting on the owner
 
@@ -224,25 +228,29 @@ are done.
   project would have to run.
 - Virtual geometry and fully dynamic global light: baked light, probes and ray tracing
   cover this engine's scale.
-- Waiting on the owner: tagging the first release, content for AST-4, and the sessions in
-  the owner page.
+- Waiting on the owner: content for AST-4, and the sessions in the owner page. The first
+  release was approved on 2026-12-06; DOC-5 covers the ones after it.
 
 ## In flight outside the roadmap
 
-The editor workstream (decisions 0130 to 0139): the editor view has landed, and the
-chat-first window was in review as pull request 118 when this was written. It owns the
-window loop's editor parts and the editor overlay. Roadmap packages serve it with
-operations (see "The editor" in the tools page) and do not add panels.
+The editor workstream (decisions 0130 to 0139): the editor view and the chat-first window
+(Marionette Studio, decision 0131, pull request 191) are on main. It owns the window
+loop's editor parts and the editor overlay. Roadmap packages serve it with operations (see
+"The editor" in the tools page) and do not add panels.
 
 Game projects built on the engine fix the gaps they meet in pull requests of their own.
 The first, pull request 120 (screen UI scaled from a reference size, decision 0322), is on
-main and is the first part of UI-2 (see there). Such work looks in the roadmap first, as
-START-HERE.md says, so that a package and a fix do not build the same thing twice.
+main and is the first part of UI-2 (see there). Since then: game shaders with frame
+values, light functions, stereo and backdrops (decisions 0706 to 0714), and one-off work
+taken off the frame (0708, 0712, 0713, 0716), which AST-8 builds on. Such work looks in
+the roadmap first, as START-HERE.md says, so that a package and a fix do not build the
+same thing twice.
 
 ## Keeping the plan true
 
-- Refresh the plan when most of a wave is done, when AI-1 has results, or when three
-  packages stop for the same cause. The refresh reads the status board, the `Unchecked`
+- Refresh the plan when most of a wave is done, when AI-1 has results, when three
+  packages stop for the same cause, or when the queue page's "Start next" table is used
+  up. The refresh reads the status board, the `Unchecked`
   lines and the open questions; corrects packages that finished ones have overtaken; adds
   packages for what they found; rewrites the queue page; and records what changed in one
   decision (0331 to 0339). It copies no result into another file: a package's record stays

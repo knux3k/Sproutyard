@@ -193,6 +193,10 @@ skill `marionette-find-assets` names the operations.
 - Decisions: 0552, 0553.
 - Touches: `crates/marionette-core/src/sim.rs` (scene change), the window loop, asset caches.
 
+**Today.** Work outside the roadmap already takes one-off work off the frame in windowed
+runs: `Jobs::later` (decision 0716), background file writes (0708, 0712) and fonts made
+ready with a scene's first frame (0713). Build on these; do not add a second worker pool.
+
 **Build.** When a scene change needs assets that are not loaded, the host shows a loading
 card (an image, a bar, tips: plain data in a resource) and prepares the next scene on worker
 threads, with GPU uploads under a per-frame cap. The simulation does not tick while

@@ -1,7 +1,7 @@
 # Roadmap: tools for finding out what is wrong (TLS)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0630 to 0654 (spare: 0651 to 0654).
+your package only. Decision numbers for this area: 0630 to 0654 (spare: 0652 to 0654).
 
 ## Area rules
 
@@ -24,9 +24,9 @@ your package only. Decision numbers for this area: 0630 to 0654 (spare: 0651 to 
 
 ## TLS-1 A nightly soak that finishes
 
-- Status (TLS-1): done 2026-12-05, PR 202, level usable, first scheduled result pending
-- Proof (TLS-1): dispatched run 47520133996 (GitHub runners, Linux and Windows, render runs 18,000 frames): all 12 shards ended in 50 to 80 minutes, join green, 106 runs passed, 32 of 138 rotated out (Windows only; was 69 with 54,000 frames). Run 46880051808 (planted fault: red, issue text printed) proved the alarm. `cargo test -p marionette-cli --test stability` 17 pass. Decision 0630.
-- Unchecked (TLS-1): Windows rotates out about a quarter of the runs each night (software rendering), so a Windows mode runs every night or two; the issue creation by `gh` on a real red night (issue 144 came from an unfinished run before the fixes); the scheduled start (GitHub skipped it on 2026-12-04 and 2026-12-05).
+- Status (TLS-1): done 2026-12-05, PR 202, level usable
+- Proof (TLS-1): dispatched run 47520133996 (GitHub runners, Linux and Windows, render runs 18,000 frames): all 12 shards ended in 50 to 80 minutes, join green, 106 runs passed, 32 of 138 rotated out (Windows only; was 69 with 54,000 frames). Run 46880051808 (planted fault: red, issue text printed) proved the alarm. `cargo test -p marionette-cli --test stability` 17 pass. Decision 0630. First scheduled night: run 47541949071 (2026-12-05), all 13 jobs green in 80 minutes.
+- Unchecked (TLS-1): Windows rotates out about a quarter of the runs each night (software rendering), so a Windows mode runs every night or two; the issue creation by `gh` on a real red night (issue 144 came from an unfinished run before the fixes); the nightly issue stays open after a green night (TLS-16).
 - Tier: Sonnet. Size: S. Wave: 0.
 - Needs: none.
 - Decisions: 0630.
@@ -322,9 +322,9 @@ system fails the source check; a mismatch report names the first different tick 
 
 ## TLS-13 Dependencies: licences and advisories
 
-- Status (TLS-13): done 2026-12-02, PR 149, level usable, first scheduled audit pending
-- Proof (TLS-13): `cargo test -p marionette-cli --test dependency_licenses` (4 pass, cloud Linux): today's tree passes; MPL-2.0 exceptions (symphonia, triple_buffer) explained and checked as used; a planted GPL crate, a blank licence and a GPL side under AND fail. `cargo audit` 0.23.0 run by hand: 8 wasmtime advisories, fixed by 48.0.8 -> 48.0.10; now 0 vulnerabilities, 30 notices. Decision 0648.
-- Unchecked (TLS-13): the nightly job on a runner and its issue comment; heapless unsound notices (no direct use).
+- Status (TLS-13): done 2026-12-02, PR 149, level usable
+- Proof (TLS-13): `cargo test -p marionette-cli --test dependency_licenses` (4 pass, cloud Linux): today's tree passes; MPL-2.0 exceptions (symphonia, triple_buffer) explained and checked as used; a planted GPL crate, a blank licence and a GPL side under AND fail. `cargo audit` 0.23.0 run by hand: 8 wasmtime advisories, fixed by 48.0.8 -> 48.0.10; now 0 vulnerabilities, 30 notices. Decision 0648. Scheduled runs: 2026-12-04 green; 2026-12-05 red on wasmtime advisories with a comment on the nightly issue (run 47538900380), fixed by PR 213.
+- Unchecked (TLS-13): a finding with no nightly issue open would open one under the soak's title (TLS-16); heapless unsound notices (no direct use).
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none. Unlocks: AST-6, AUD-6, NET-4.
 - Decisions: 0648.
@@ -428,6 +428,27 @@ prefab status (CORE-4), layout preview (UI-2, UI-5), animation graph state (ANI-
 painting (TWO-1), timeline shots (ANI-7), debug layers and labels (TLS-2), profiles
 (TLS-3), explanations (TLS-4), asset list (AST-7). A package that changes the window loop
 or `overlay.rs` checks that workstream's open pull requests first.
+
+## TLS-16 Nightly alarms that clear and name themselves
+
+- Status (TLS-16): open
+- Tier: Sonnet. Size: S. Wave: 1.
+- Needs: TLS-1, TLS-13.
+- Decisions: 0651.
+- Touches: `.github/workflows/stability-soak.yml`, `.github/workflows/dependency-audit.yml`.
+
+**Why.** The first scheduled nights showed three faults in the alarm (second plan refresh,
+decision 0332). The soak was green on 2026-12-05 and the nightly issue from an earlier red
+night is still open: nothing closes it. The audit, finding advisories with no issue open,
+would open one titled "Nightly soak is red". And TLS-1's record says the host skipped the
+scheduled start on two days, which nobody was told.
+
+**Build.** A green night closes the nightly issue with one line that names the run. Each
+job opens an issue under its own title. Each job says in its summary, and in the issue
+when one is open, when the other's newest scheduled run is older than 36 hours.
+
+**Done when.** Dry runs (the pattern is `plant_fault`) print the closing line, the title and
+the stale notice and touch no issue; one real night is read and recorded in the proof line.
 
 **Later, not planned now.** A step-through script debugger, record and rewind of a live
 session in the window, remote inspection of a packaged game on another device.

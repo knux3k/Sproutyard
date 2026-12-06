@@ -1,7 +1,7 @@
 # Roadmap: scripting (SCR)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0360 to 0374 (spare: 0370 to 0374).
+your package only. Decision numbers for this area: 0360 to 0374 (spare: 0371 to 0374).
 
 ## Area rules
 
@@ -243,3 +243,32 @@ error names the file and the line.
 **Done when.** Two jobs share a helper file in a test and give the same results as with the
 helper pasted in; editing the helper recompiles both; a cycle and a missing file fail with
 SCR-2's codes; the job benchmarks do not move; the skill says how.
+
+## SCR-7 Scripts load a save and read the slot list
+
+- Status (SCR-7): open
+- Tier: Opus. Size: S. Wave: 1.
+- Needs: nothing. Unlocks: the save slot screen and "Continue" in UI-6.
+- Decisions: 0370.
+- Touches: `crates/marionette-save/src/autosave.rs` (the pattern to follow), the runner
+  that calls it (`crates/marionette-cli/src/render.rs`), script typings.
+
+**Why.** A script can ask for a save (`engine.emit("save_request")`, read by the
+autosaver), but it cannot ask for a load or see which slots exist. A title screen with
+"Continue" and a save slot menu can therefore not be written as a kit (second plan refresh,
+decision 0332). The porting table still calls saving from a script a `rewrite`.
+
+**Build.**
+1. A `load_request` event that names a slot. The runner loads it after the tick that
+   asked, the way a scene change happens. A load that fails (missing, damaged, from a newer
+   version) leaves the game running and comes back as an event with the stable error code.
+2. The slot list (name, label, tick, time saved, whether it would load) in a resource the
+   host fills, refreshed after each write. It differs per machine, so it is presentation:
+   out of the state hash. Decide and record how a recording replays a menu that read it.
+3. Typings, and the porting rows for saving and loading turned to `script`.
+
+**Done when.** A scenario saves at a checkpoint, changes the world, loads from a script and
+has the hash of the save; a damaged slot gives the event and the game goes on; a recording
+of a session that opened the slot menu replays to the same hashes on a machine with other
+slots; what a headless run and a lockstep session do with a load request is recorded and
+tested.
