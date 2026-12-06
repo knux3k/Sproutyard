@@ -16,6 +16,11 @@ export function update(self: Entity): void {
   const byName: Entity | null = engine.find("player");
   const withTransform: Entity[] = engine.query("Transform");
   const tagged: Entity[] = engine.tagged("enemy");
+  const eased: number = engine.ease("QuadInOut", 0.25);
+  const curved: number = engine.curve([{ t: 0, v: 0, mode: "cubic" }, { t: 1, v: 5 }]).at(0.5);
+  engine.tween(self, "Transform.translation.y", 2, 1.5, { ease: "BackOut", delay: 0.5, repeat: 1, yoyo: true });
+  engine.tween(1, "Tint.a", 0, 1, { from: 1, repeat: Infinity });
+  engine.log(eased, curved);
   const mix = engine.resource("AudioMix");
   engine.setResource("AudioMix", mix as NonNullable<typeof mix>);
   engine.playSound("builtin:click", { at: { x: 0, y: 1, z: 0 }, volume: 0.5, pitch: 1 });

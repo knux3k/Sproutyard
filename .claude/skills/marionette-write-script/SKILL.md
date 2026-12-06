@@ -27,9 +27,9 @@ Optional hooks: `onCollisionEnter`, `onCollisionExit`, `onTriggerEnter`, `onTrig
 with `sensor: true`. `e.setActive(false)` switches an entity and its children off (no turn,
 body, sound or drawing; timers wait) after the script stage; `e.active` reads it.
 
-## Shared code
+## Pages
 
-Helper files and `import` rules: page `shared-code.md`.
+Helper files and imports: `shared-code.md`. Easing a field, curves: `tweens.md`.
 
 ## Rules
 

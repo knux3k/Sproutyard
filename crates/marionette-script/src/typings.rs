@@ -223,6 +223,12 @@ interface ScriptHooks {
  *  when the timer was set (null if none). */
 type TimerCallback = ((self: Entity, arg: any) => void) | string;
 
+/** The easing names: `In` starts slow, `Out` ends slow, `InOut` both. */
+type Easing =
+  | "Linear" | "QuadIn" | "QuadOut" | "QuadInOut" | "CubicIn" | "CubicOut" | "CubicInOut"
+  | "BackIn" | "BackOut" | "BackInOut" | "BounceIn" | "BounceOut" | "BounceInOut"
+  | "ElasticIn" | "ElasticOut" | "ElasticInOut";
+
 declare const engine: {
   /** Ticks simulated so far. */
   readonly tick: number;
@@ -273,6 +279,24 @@ declare const engine: {
   /** Every entity whose `Tags` list has `tag`, in id order (Unity
    *  `FindGameObjectsWithTag`). */
   tagged(tag: string): Entity[];
+  /** The easing named `name` at progress `t` (clamped to 0..1): 0 at 0 and 1 at 1, back and
+   *  elastic overshoot between. The same function `engine.tween` and `Tweens` use. Throws
+   *  `script.bad_value` for an unknown name. */
+  ease(name: Easing, t: number): number;
+  /** A value over time from keys (times strictly increasing, 1 to 256 keys). A key's `mode`
+   *  is how it reaches the next key: `step` holds, `linear` (default) or `cubic` (smooth).
+   *  `at(t)` holds the first value before the first key and the last after the last. */
+  curve(keys: { t: number; v: number; mode?: "step" | "linear" | "cubic" }[]): { at(t: number): number };
+  /** Eases a number (`f32`) field of one of `entity`'s components to `to` over `seconds`,
+   *  starting from its value now (or `options.from`). `path` is a component, then dotted
+   *  fields: `"Transform.translation.y"`, `"Tint.a"`. Options: `ease` (default `"Linear"`),
+   *  `delay` seconds, `repeat` extra plays (`Infinity` for no end), `yoyo` (every second play
+   *  runs backwards). A new tween on the same path replaces the old one. It writes the value
+   *  each tick from its own start (nothing accumulates) in game time, so a paused game or a
+   *  saved game continues exactly; an event `tween_done` follows the last write. Needs
+   *  `Tweens` to be a known component, and the field to exist: otherwise the entry is
+   *  dropped with a `tween_failed` event. */
+  tween(entity: Entity | number, path: string, to: number, seconds: number, options?: { from?: number; ease?: Easing; delay?: number; repeat?: number; yoyo?: boolean }): void;
   resource<K extends keyof Resources>(name: K): Resources[K] | undefined;
   /** Adds or replaces a resource, checked like the `resource_set` operation (so a game can
    *  change scene with `SceneChange`, lock the cursor or quit with `WindowControl`, or change
