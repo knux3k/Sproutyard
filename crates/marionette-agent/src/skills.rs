@@ -90,7 +90,7 @@ pub const ALL: &[Skill] = &[
     skill!("marionette-port-unity-unreal", Some("port")),
     skill!("marionette-round-worlds", Some("nav")),
     skill!("marionette-save-games", Some("save")),
-    skill!("marionette-synth-audio"),
+    skill!("marionette-synth-audio", None, ["sound-effects.md"]),
     skill!("marionette-test-game"),
     skill!("marionette-tune-render-cost"),
     skill!("marionette-world-ui", Some("ui3d"), ["focus.md"]),

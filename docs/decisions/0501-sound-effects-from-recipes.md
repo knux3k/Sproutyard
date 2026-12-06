@@ -29,3 +29,10 @@ noise burst.
   (`TemplateDef.sfx`). `game_make` writes the files for the brief's seed and puts the event to
   file map in CONFIG as `sfx`; the script plays it when it emits the event. A game without the
   files plays nothing, it does not fail.
+
+## Consequences
+
+- The starter golden digest (`templates_make_the_same_games_as_before`) moved: games now
+  carry `assets/sfx/`, a `sfx` map in CONFIG and an `announce` helper in the scripts. The
+  digest lists the WAV names only, because their samples depend on the platform's `sin`.
+- The starter's autopilot test also asserts that at least two `sound_request` events happen.

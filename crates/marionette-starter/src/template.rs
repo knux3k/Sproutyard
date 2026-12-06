@@ -179,6 +179,25 @@ pub(crate) fn colors(brief: &Brief) -> ([f32; 3], [f32; 3]) {
     (bg, accent)
 }
 
+/// Where the game's sound for a recipe is, from the scene's folder.
+pub fn sfx_file(recipe: &str) -> String {
+    format!("../{SFX_DIR}/{recipe}.wav")
+}
+
+/// Folder of a starter game's sound effects, relative to the project.
+pub const SFX_DIR: &str = "assets/sfx";
+
+/// The recipes a template's sounds need, once each.
+pub fn sfx_recipes(template: Template) -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = Vec::new();
+    for &(_, recipe) in template.def().sfx {
+        if !out.contains(&recipe) {
+            out.push(recipe);
+        }
+    }
+    out
+}
+
 /// The CONFIG object the template script reads.
 pub fn config(brief: &Brief, art: &ArtMap, map: &[String]) -> Value {
     let (bg, accent) = colors(brief);
@@ -213,8 +232,17 @@ pub fn config(brief: &Brief, art: &ArtMap, map: &[String]) -> Value {
         "win": brief.words.win,
         "lose": brief.words.lose,
     });
+    // Event to sound file, from the scene's folder (the player's base).
+    let sfx: serde_json::Map<String, Value> = brief
+        .template
+        .def()
+        .sfx
+        .iter()
+        .map(|&(event, recipe)| (event.to_string(), json!(sfx_file(recipe))))
+        .collect();
     let common = json!({
         "title": brief.title,
+        "sfx": Value::Object(sfx),
         "map": map,
         "words": words,
         "colors": {"background": rgb(bg), "accent": rgb(accent)},
@@ -400,6 +428,8 @@ pub fn autoplay_test(ticks: u64, hash: &str) -> Value {
         "scene": SCENE, "seed": 1, "ticks": ticks, "input": "tests/autoplay.inputs.json",
         "assertions": [
             {"event": {"kind": crate::templates::WIN_EVENT}},
+            // The main events have sounds (decision 0501): the win and the pickups ask for one.
+            {"event": {"kind": "sound_request", "at_least": 2}},
             {"field": {"entity": GAME_ENTITY, "path": "ScriptState.data.result", "op": "eq", "value": "won"}},
             {"state_hash": hash},
         ],

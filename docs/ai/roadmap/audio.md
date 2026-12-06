@@ -146,7 +146,12 @@ budgeted for 64 occluded sources.
 
 ## AUD-5 Sound effects without assets
 
-- Status (AUD-5): open
+- Status (AUD-5): done 2026-12-06, PR 229, level usable, OWN-2 pending
+- Proof (AUD-5): `cargo test -p marionette-synth --test synth sfx` (15 recipes: length, peak =
+  level, no clip, no DC, faded ends, seed repeats, other seed differs); `cargo test -p
+  marionette-cli --test synth sfx` and `--test starter` (both templates make sounds, autopilot
+  test asserts `sound_request`); `--test skills`. Linux x86_64.
+- Unchecked (AUD-5): nobody has listened to them (OWN-2); sample hashes are per platform.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0501.

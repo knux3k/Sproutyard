@@ -27,6 +27,7 @@ pub static DEF: TemplateDef = TemplateDef {
     goal: "the autopilot runs to the goal flag before the time limit without losing every life",
     controls: "Arrows or A/D run, Space/W/Up jump. R restarts after a win or loss. F1 toggles the autopilot.",
     enemy_mark: 'e',
+    sfx: &[("jump", "jump"), ("pickup", "coin"), ("stomp", "hit"), ("hurt", "hurt"), ("won", "win"), ("lost", "lose")],
     counts: None,
     script: include_str!("game.ts"),
     slots,

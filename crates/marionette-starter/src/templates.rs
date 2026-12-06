@@ -52,6 +52,9 @@ pub struct TemplateDef {
     /// Default pickup and enemy counts by size and difficulty, when the brief may set
     /// `pickup_count` and `enemy_count` exactly; `None` when it may not.
     pub counts: Option<Counts>,
+    /// Sound effects: (script event, recipe of `sfx_make`). `game_make` makes the files and
+    /// lists them in CONFIG as `sfx`; the script plays the sound where it emits the event.
+    pub sfx: &'static [(&'static str, &'static str)],
     /// The game script, with its CONFIG markers.
     pub script: &'static str,
     /// Asset slots in a view, in a stable order.

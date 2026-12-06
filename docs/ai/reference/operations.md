@@ -100,6 +100,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `tilemap_get` | no | Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
 | `synth_patches` | no | Synth preset names and every Patch field with its default; `preset` or `all` adds presets in full. |
+| `sfx_make` | yes | Make game sound effects from recipes (coin, jump, land, hit, hurt, explosion, laser, click, hover, power-up, door, footstep, error, win, lose) as WAV files with a licence record; reports length, peak and rms. |
 | `generate_recipe` | yes | Writes a generation recipe (<name>.recipe.json in assets/generated/ by default): an image, a texture or a 3D model to generate, with post-processing options. Generation is the LAST step of the asset lookup order: search the project, the owned library and CC0 sources first. |
 | `generate_plan` | no | Shows what generate_run would do, without calling any provider or writing anything: per recipe the provider and model, cache hit or call, estimated cost, whether a person must approve the reference image, and why a step would be refused (spend cap, key, network, approval). |
 | `generate_run` | yes | Builds recipes into engine-ready assets (PNG images and textures, normalized GLB models) with a provenance record each. Cached provider outputs are reused, so the same request is never paid twice; `offline` refuses any call that is not cached. Paid calls need a spend cap set by the project owner, and a model made from an image needs that image approved by a person. |
@@ -2597,6 +2598,31 @@ Output:
 | `default` | any | yes | Every Patch field at its default. |
 | `patches` | object | yes | The presets asked for (`preset` or `all`) in full. |
 | `presets` | array of string | yes |  |
+
+## `sfx_make`
+
+Make game sound effects from recipes (coin, jump, land, hit, hurt, explosion, laser, click, hover, power-up, door, footstep, error, win, lose) as WAV files with a licence record; reports length, peak and rms.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `dir` | string \| null |  | Folder relative to the project (default `assets/sfx`). |
+| `length` | number \| null |  | Length multiplier, 0.5 to 2 (default 1). |
+| `level` | number \| null |  | Peak level, 0.05 to 0.99 (default 0.8). |
+| `name` | string \| null |  | File name without extension; one recipe only (default: the recipe name). |
+| `pitch` | number \| null |  | Pitch multiplier, 0.25 to 4 (default 1). |
+| `recipe` | string | yes | One recipe name, or `all`. |
+| `seed` | integer \| null |  | Changes pitch, timing and noise a few percent; the same seed gives the same sound (default 1). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `made` | array of Made | yes |  |
+| `record` | string | yes | Licence record listing the files (credits read it when packaging). |
 
 ## `generate_recipe`
 
