@@ -17,6 +17,7 @@ use super::surfaces::gives_normal_map;
 use super::{At, FramePlan, MAX_CASCADES, RenderStats, Renderer, Target, game_shader, variants};
 use crate::extract::{FrameData, View};
 use glam::Mat4;
+use marionette_core::spatial::RenderLayers;
 use std::collections::HashMap;
 
 /// Mesh draws are split into about this many chunks, shared out over the thread pool.
@@ -26,7 +27,8 @@ const PREPARE_CHUNKS: usize = 16;
 const PREPARE_MIN_DRAWS: usize = 128;
 
 /// Draw group lookup key: model address, part, material overridden, lamp, level of detail,
-/// game shader slot, look (decision 0107), entity surface (decision 0401).
+/// game shader slot, look (decision 0107), entity surface (decision 0401), render layers
+/// (decision 0414).
 type FastKey = (
     usize,
     usize,
@@ -36,6 +38,7 @@ type FastKey = (
     Option<u32>,
     variants::Look,
     Option<u32>,
+    u32,
 );
 
 /// Where a frame's static instances live (decision 0304): each prepare chunk's own array, then
@@ -190,7 +193,8 @@ pub(super) fn prepare<'a>(
     // the same model are the common case).
     // (asset, part, material overridden, holds a shadow-casting lamp, level of detail)
     // ..., game shader material slot (decision 0181), material look (decision 0280), entity
-    // surface (decision 0401)
+    // surface (decision 0401), render layers (decision 0414; last, so a frame without
+    // `RenderLayers` groups and orders its draws as before)
     type Key<'k> = (
         &'k str,
         usize,
@@ -200,6 +204,7 @@ pub(super) fn prepare<'a>(
         Option<u32>,
         variants::Look,
         Option<u32>,
+        u32,
     );
     let game_slot = |slot: Option<u32>| slot.filter(|&s| game.is_some_and(|g| g.draw(s).is_some()));
     // Lookup by model address (no string compares or hashing per instance); `keys[g]` keeps
@@ -298,6 +303,7 @@ pub(super) fn prepare<'a>(
                     shader,
                     part_look(model, part, draw.material.as_ref(), draw.tint),
                     draw.surface,
+                    draw.layers,
                 );
                 // Groups numbered within the chunk; the merge maps them to frame groups.
                 let local = match last {
@@ -339,8 +345,8 @@ pub(super) fn prepare<'a>(
             let n = group_of.len() as u32;
             to_frame.push(*group_of.entry(fast).or_insert_with(|| {
                 let asset = &*frame.meshes[c * chunk_len + d as usize].asset;
-                let (_, p, o, l, lv, sl, lk, sf) = fast;
-                keys.push((asset, p, o, l, lv, sl, lk, sf));
+                let (_, p, o, l, lv, sl, lk, sf, ly) = fast;
+                keys.push((asset, p, o, l, lv, sl, lk, sf, ly));
                 n
             }));
         }
@@ -388,6 +394,7 @@ pub(super) fn prepare<'a>(
                             shader,
                             look,
                             None,
+                            RenderLayers::MODEL_DEFAULT,
                         );
                         let fast = (
                             std::ptr::from_ref(model) as usize,
@@ -398,6 +405,7 @@ pub(super) fn prepare<'a>(
                             shader,
                             look,
                             None,
+                            RenderLayers::MODEL_DEFAULT,
                         );
                         let n = group_of.len() as u32;
                         let g = *group_of.entry(fast).or_insert_with(|| {
@@ -449,7 +457,7 @@ pub(super) fn prepare<'a>(
         .collect();
     let order = draw_order(&keys, &backdrop);
     for g in order {
-        let (asset, p, overridden, lamp, level, slot, look, surface) = keys[g as usize];
+        let (asset, p, overridden, lamp, level, slot, look, surface, layers) = keys[g as usize];
         let Some(Ok(model)) = models.get(asset) else {
             continue;
         };
@@ -483,6 +491,7 @@ pub(super) fn prepare<'a>(
             cascades: Default::default(),
             game: slot.and_then(|s| game.and_then(|gs| gs.draw(s))),
             look,
+            layers,
         });
         at += n;
     }
@@ -616,7 +625,7 @@ pub(super) fn draw(
         at.group,
         at.offset,
         plan.lights_group,
-        (at.target, Phase::Opaque),
+        (at.target, Phase::Opaque, at.layers),
         stats,
     );
 }

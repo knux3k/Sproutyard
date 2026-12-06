@@ -98,6 +98,13 @@ pub(super) struct Surfaces {
     /// Loaded textures by slot and path, or why they failed.
     textures: BTreeMap<(Slot, String), Result<wgpu::TextureView, String>>,
     groups: HashMap<Key, wgpu::BindGroup>,
+    /// `Renderer::live_serial` when camera images were last bound (decision 0413).
+    live_serial: u64,
+}
+
+/// True for a camera image's name (decision 0413): its picture moves between two textures.
+fn is_camera_image(path: &str) -> bool {
+    path.starts_with(marionette_core::spatial::CameraTarget::IMAGE_PREFIX)
 }
 
 impl Surfaces {
@@ -144,6 +151,16 @@ impl Renderer {
         }
         if self.surfaces.groups.len() > MAX_GROUPS {
             self.surfaces.groups.clear();
+        }
+        if self.surfaces.live_serial != self.live_serial {
+            // A camera image shows another picture: what bound the old one is made again.
+            self.surfaces.live_serial = self.live_serial;
+            self.surfaces
+                .textures
+                .retain(|(_, path), _| !is_camera_image(path));
+            self.surfaces
+                .groups
+                .retain(|key, _| !key.paths.iter().any(|p| is_camera_image(p)));
         }
         // Textures first, once per path; a failure is reported once per entity and path.
         let mut reported: BTreeSet<(u64, Slot)> = BTreeSet::new();
@@ -205,9 +222,19 @@ impl Renderer {
     fn surface_texture(&mut self, slot: Slot, path: &str) -> &Result<wgpu::TextureView, String> {
         let key = (slot, path.to_string());
         if !self.surfaces.textures.contains_key(&key) {
-            let loaded = match self.game_image_view(path) {
-                Some(found) => found.map(|(view, ..)| view),
-                None => assets::load_image(path, &self.base_dir).map(|mut img| {
+            let camera = is_camera_image(path).then(|| match self.live_views.get(path) {
+                Some(view) => view.clone(),
+                // Black until its camera has drawn (the next serial change binds it again).
+                None => super::images::create_texture_view(
+                    &self.shared.device,
+                    &self.shared.queue,
+                    &assets::Image::solid([0, 0, 0, 255], true),
+                ),
+            });
+            let loaded = match (camera, self.game_image_view(path)) {
+                (Some(view), _) => Ok(view),
+                (None, Some(found)) => found.map(|(view, ..)| view),
+                (None, None) => assets::load_image(path, &self.base_dir).map(|mut img| {
                     img.srgb = slot.srgb();
                     let mips = assets::mips::chain(&img, slot.mips());
                     super::images::create_texture_view_mips(

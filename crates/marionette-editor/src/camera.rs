@@ -205,6 +205,7 @@ mod tests {
                 },
             },
             world,
+            layers: u32::MAX,
         };
         let fly = FlyCamera::from_scene_camera(&cam);
         assert!(close(fly.position, Vec3::new(0.0, 5.0, 10.0)));

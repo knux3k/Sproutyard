@@ -16,5 +16,5 @@ pub(super) fn draw(
     };
     let [p, s] = &depth[at.target];
     plan.meshes
-        .draw_prepass(pass, (p, s), &r.shared.view_group, at.offset, stats);
+        .draw_prepass(pass, (p, s), (&r.shared.view_group, at.offset, at.layers), stats);
 }

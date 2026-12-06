@@ -146,6 +146,8 @@ pub(crate) struct SkinnedCall<'a> {
     /// Game shader material slot (decision 0185), as in `MeshDraw::shader`; drawn with the
     /// standard skinned shader while that shader cannot draw.
     pub game: Option<u32>,
+    /// Render layers of its instances (decision 0414), as `DrawCall::layers`.
+    pub layers: u32,
 }
 
 pub(crate) struct Skinning {
@@ -508,7 +510,15 @@ pub(crate) fn build<'a>(
 ) -> Built<'a> {
     let mut palettes: Vec<[[f32; 4]; 4]> = Vec::new();
     let mut morph_weights: Vec<f32> = Vec::new();
-    type GroupKey<'k> = (&'k str, usize, bool, crate::renderer::variants::Look, Option<u32>);
+    // The layers last (decision 0414), so a frame without `RenderLayers` keeps its order.
+    type GroupKey<'k> = (
+        &'k str,
+        usize,
+        bool,
+        crate::renderer::variants::Look,
+        Option<u32>,
+        u32,
+    );
     let mut groups: BTreeMap<GroupKey<'_>, Vec<SkinnedInstance>> = BTreeMap::new();
     for draw in &frame.meshes {
         let Some(Ok(model)) = models.get(&*draw.asset) else {
@@ -567,7 +577,14 @@ pub(crate) fn build<'a>(
                 crate::renderer::instance_material(model, part, draw.material, draw.tint);
             let look = crate::renderer::part_look(model, part, draw.material.as_ref(), draw.tint);
             groups
-                .entry((&*draw.asset, p, draw.material.is_some(), look, draw.shader))
+                .entry((
+                    &*draw.asset,
+                    p,
+                    draw.material.is_some(),
+                    look,
+                    draw.shader,
+                    draw.layers,
+                ))
                 .or_default()
                 .push(SkinnedInstance {
                     inst: InstanceData {
@@ -601,7 +618,14 @@ pub(crate) fn build<'a>(
             let (base_color, params) = crate::renderer::instance_material(model, part, bulk.material, None);
             let look = crate::renderer::part_look(model, part, bulk.material.as_ref(), None);
             let list = groups
-                .entry((bulk.asset.as_str(), p, bulk.material.is_some(), look, slot))
+                .entry((
+                    bulk.asset.as_str(),
+                    p,
+                    bulk.material.is_some(),
+                    look,
+                    slot,
+                    marionette_core::spatial::RenderLayers::MODEL_DEFAULT,
+                ))
                 .or_default();
             list.reserve(bulk.transforms.len());
             for (i, t) in bulk.transforms.iter().enumerate() {
@@ -628,7 +652,7 @@ pub(crate) fn build<'a>(
     }
     let mut instances = Vec::new();
     let mut calls = Vec::with_capacity(groups.len());
-    for ((asset, p, overridden, look, game), list) in groups {
+    for ((asset, p, overridden, look, game, layers), list) in groups {
         let Some(Ok(model)) = models.get(asset) else {
             continue;
         };
@@ -646,6 +670,7 @@ pub(crate) fn build<'a>(
             look,
             instances: start..instances.len() as u32,
             game,
+            layers,
         });
     }
     Built {

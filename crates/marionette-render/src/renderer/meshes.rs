@@ -31,6 +31,9 @@ pub(crate) struct DrawCall<'a> {
     pub game: Option<game_shader::GameDraw<'a>>,
     /// Sides, blending and cut-out of the material (decision 0280).
     pub look: variants::Look,
+    /// Render layers of its instances (decision 0414): a view draws it when its own mask
+    /// shares a bit. Shadow maps draw every layer.
+    pub layers: u32,
 }
 
 /// Which instances of each draw a pass makes.
@@ -91,6 +94,24 @@ pub(super) struct MeshCalls<'a> {
 }
 
 impl MeshCalls<'_> {
+    /// Instances inside a view of the frame whose render layers share a bit with `layers`
+    /// (decision 0414), static and skinned.
+    pub fn seen_by(&self, layers: u32) -> u32 {
+        let fixed: u32 = self
+            .calls
+            .iter()
+            .filter(|c| c.layers & layers != 0)
+            .map(|c| c.seen)
+            .sum();
+        let skinned: u32 = self
+            .skinned
+            .iter()
+            .filter(|c| c.layers & layers != 0)
+            .map(|c| c.instances.end - c.instances.start)
+            .sum();
+        fixed + skinned
+    }
+
     /// Depth only (shadow maps): group 0 at `offset` holds the light's view-projection.
     #[allow(clippy::too_many_arguments)]
     pub fn draw_depth(
@@ -118,7 +139,8 @@ impl MeshCalls<'_> {
         self.draw(
             pass,
             Pipes::Depth(plain, one_sided, Some(masked), skinned),
-            (view_group, offset),
+            // Shadow maps hold every layer: a model a camera does not see still casts.
+            (view_group, offset, u32::MAX),
             (None, skip_lamps, casters, Phase::Opaque),
             stats,
         );
@@ -130,14 +152,13 @@ impl MeshCalls<'_> {
         &self,
         pass: &mut wgpu::RenderPass,
         (plain, skinned): (&wgpu::RenderPipeline, &wgpu::RenderPipeline),
-        view_group: &wgpu::BindGroup,
-        offset: u32,
+        (view_group, offset, layers): (&wgpu::BindGroup, u32, u32),
         stats: &mut RenderStats,
     ) {
         self.draw(
             pass,
             Pipes::Depth(plain, None, None, skinned),
-            (view_group, offset),
+            (view_group, offset, layers),
             (None, false, Casters::InView, Phase::Opaque),
             stats,
         );
@@ -153,13 +174,13 @@ impl MeshCalls<'_> {
         view_group: &wgpu::BindGroup,
         offset: u32,
         lights: &wgpu::BindGroup,
-        (target, phase): (usize, Phase),
+        (target, phase, layers): (usize, Phase, u32),
         stats: &mut RenderStats,
     ) {
         self.draw(
             pass,
             Pipes::Lit(pipelines.0, pipelines.1, target),
-            (view_group, offset),
+            (view_group, offset, layers),
             (Some(lights), false, Casters::InView, phase),
             stats,
         );
@@ -169,7 +190,8 @@ impl MeshCalls<'_> {
         &self,
         pass: &mut wgpu::RenderPass,
         pipes: Pipes,
-        (view_group, offset): (&wgpu::BindGroup, u32),
+        // The view group and its slot, and the render layers the view sees (decision 0414).
+        (view_group, offset, layers): (&wgpu::BindGroup, u32, u32),
         // Lights group (lit draws), or none (depth); skip models holding a lamp; which
         // instances; which draws.
         (lights, skip_lamps, casters, phase): (Option<&wgpu::BindGroup>, bool, Casters, Phase),
@@ -191,7 +213,10 @@ impl MeshCalls<'_> {
                 bound_lights = l;
             }
             pass.set_vertex_buffer(1, ib.slice(..));
-            for call in calls.iter().filter(|c| !(skip_lamps && c.lamp)) {
+            for call in calls
+                .iter()
+                .filter(|c| !(skip_lamps && c.lamp) && c.layers & layers != 0)
+            {
                 let range = match casters {
                     Casters::InView => call.instances.start..call.instances.start + call.seen,
                     Casters::SunMap(k) => call.cascades[k].clone(),
@@ -280,7 +305,7 @@ impl MeshCalls<'_> {
             .iter()
             .zip(self.deform_groups)
             .enumerate()
-            .filter(|(_, (c, _))| c.look.blended() == (phase == Phase::Blended))
+            .filter(|(_, (c, _))| c.look.blended() == (phase == Phase::Blended) && c.layers & layers != 0)
             // The prepass leaves cut-outs to the lit pass.
             .filter(|(_, (c, _))| !(c.look.masked && matches!(pipes, Pipes::Depth(_, _, None, _))));
         if let (Some(ib), false) = (self.skinned_instances, self.skinned.is_empty()) {

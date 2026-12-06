@@ -114,6 +114,60 @@ pub struct Camera {
     pub clear_color: Color,
 }
 
+/// A rectangle of the window as fractions of its width and height, from the top-left corner
+/// (`x` right, `y` down): `{0, 0, 1, 1}` is the whole window, `{0.5, 0, 0.5, 1}` its right half.
+#[derive(Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct ViewRect {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+/// Draws the camera into part of the window (decision 0413). Once any camera has one, the
+/// window shows every camera with a `CameraView`, each in its `rect`, lowest `order` first, and
+/// no other camera; later views are drawn over earlier ones, so a view whose camera clears with
+/// alpha 0 shows only what it draws (a first-person weapon over the world). Presentation only:
+/// no system reads it.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct CameraView {
+    pub rect: ViewRect,
+    pub order: i32,
+}
+
+/// Draws the camera every frame into an image of `width` by `height` pixels (clamped to
+/// 16..4096) called `camera:<image>`, which models (`MaterialTextures`), sprites and screen or
+/// world UI show like any image (decision 0413): a monitor, a mirror, a minimap. The camera is
+/// then not the window's own camera. The picture is the one drawn the frame before (the first
+/// frame draws it before the frame's own views), so an image may show itself without harm.
+#[derive(Component, Reflect, Debug, Clone, PartialEq)]
+pub struct CameraTarget {
+    pub image: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl CameraTarget {
+    /// Image names of camera targets start with this.
+    pub const IMAGE_PREFIX: &'static str = "camera:";
+}
+
+/// Which cameras see a model (decision 0414). On a model: the layers it is in, as bits (a
+/// model without one is in layer 0, mask 1). On a camera: the layers it sees (a camera without
+/// one sees all). A camera draws a model when the masks share a bit. Shadows, sprites,
+/// particles and UI are seen by every camera.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RenderLayers {
+    pub mask: u32,
+}
+
+impl RenderLayers {
+    /// Layers of a model without `RenderLayers`.
+    pub const MODEL_DEFAULT: u32 = 1;
+    /// Layers a camera without `RenderLayers` sees.
+    pub const CAMERA_DEFAULT: u32 = u32::MAX;
+}
+
 /// A 3D model. `asset` is a glTF 2.0 file (`.gltf` or `.glb`) relative to the scene file,
 /// or a built-in shape: `primitive:cube` (1 m), `primitive:sphere` (1 m diameter),
 /// `primitive:plane` (1 m square, facing +Y), `primitive:grid` (the plane split into 64 x 64

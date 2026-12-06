@@ -74,6 +74,7 @@ pub(super) fn draw(
         offset: (STEREO_SLOT * VIEW_STRIDE) as u32,
         target: variants::STEREO,
         foveate: None,
+        layers: plan.layers(0),
     };
     super::draw_world(r, plan, &mut pass, &at, stats);
     true

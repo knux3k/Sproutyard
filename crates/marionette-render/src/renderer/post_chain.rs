@@ -38,11 +38,13 @@ impl PostPlan {
     }
 }
 
-/// Sizes the internal and HDR targets for the frame's views and sets the HDR flag.
+/// Sizes the internal and HDR targets for the frame's views and sets the HDR flag. `window`
+/// is the window view of a frame of several cameras (decision 0413), which draws no world and
+/// needs neither.
 pub(super) fn prepare(
     r: &mut Renderer,
     frame: &FrameData,
-    (views, ui_views): (&[(View, &Target)], usize),
+    (views, ui_views, window): (&[(View, &Target)], usize, Option<usize>),
     lu: &mut LightsUniform,
 ) -> PostPlan {
     // Bloom: models go to the HDR target untone-mapped; the clear and fog colors are
@@ -67,7 +69,9 @@ pub(super) fn prepare(
     let outputs: Vec<(u32, u32)> = views
         .iter()
         .take(ui_views)
-        .map(|(_, t)| (t.width, t.height))
+        .enumerate()
+        .filter(|(i, _)| window != Some(*i))
+        .map(|(_, (_, t))| (t.width, t.height))
         .collect();
     if !capture {
         // A capture leaves the views' internal images alone.
@@ -85,6 +89,7 @@ pub(super) fn prepare(
         let sizes: Vec<(u32, u32)> = views
             .iter()
             .enumerate()
+            .filter(|(i, _)| window != Some(*i))
             .map(|(i, (_, t))| {
                 if i < ui_views {
                     world_size(t)
@@ -152,6 +157,7 @@ pub(super) fn draw_view(
         offset: world_offset,
         target,
         foveate,
+        layers: plan.layers(i),
     };
     // With bloom, models (and the sky) go to the HDR target first; the final pass
     // then starts with the composite and keeps the depth for sprites.

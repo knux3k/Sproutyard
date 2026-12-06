@@ -189,6 +189,13 @@ component BlendSpaces: fields
 component Camera.clear_color: object {a, b, g, r}
 component Camera.projection: {Perspective: object {far, fov_y_degrees, near}} | {Orthographic: object {far, height, near}}
 component Camera: fields
+component CameraTarget.height: integer
+component CameraTarget.image: string
+component CameraTarget.width: integer
+component CameraTarget: fields
+component CameraView.order: integer
+component CameraView.rect: object {height, width, x, y}
+component CameraView: fields
 component CastShadows.resolution: integer
 component CastShadows.softness: number
 component CastShadows: fields
@@ -427,6 +434,8 @@ component RandomImpulse: fields
 component ReflectionProbe.extent: object {x, y, z}
 component ReflectionProbe.resolution: integer
 component ReflectionProbe: fields
+component RenderLayers.mask: integer
+component RenderLayers: fields
 component RigidBody.angular_damping: number
 component RigidBody.gravity_scale: number
 component RigidBody.kind: "Dynamic" | "Fixed" | "Kinematic"
@@ -561,6 +570,8 @@ component UiTextStyle.outline: object {color, width}
 component UiTextStyle.shadow: object {color, offset}
 component UiTextStyle.wrap: boolean
 component UiTextStyle: fields
+component UiView.camera: integer
+component UiView: fields
 component Velocity.x: number
 component Velocity.y: number
 component Velocity.z: number
@@ -1570,6 +1581,7 @@ op observe_stats out.step_ms_last: number
 op observe_stats out.step_ms_max: number
 op observe_stats out.steps: integer
 op observe_stats out.tick: integer
+op observe_stats out.views: array | null
 op observe_stats: read-only
 op observe_text in.id: integer
 op observe_text in.input?: string | null

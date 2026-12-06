@@ -116,6 +116,7 @@ impl Ui {
             look,
             clip: None,
             rotate: None,
+            view: None,
         });
     }
     pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, color: [f32; 4]) {
@@ -342,6 +343,7 @@ pub fn grid(frame: &mut FrameData, center: Vec3, height: f32) {
             shader: None,
             tint: None,
             surface: None,
+            layers: marionette_core::spatial::RenderLayers::MODEL_DEFAULT,
         });
     };
     let len = 2.0 * HALF as f32 * step;
@@ -397,6 +399,7 @@ mod tests {
             shader: None,
             tint: None,
             surface: None,
+            layers: marionette_core::spatial::RenderLayers::MODEL_DEFAULT,
         });
         let view = FlyCamera::default().view(16.0 / 9.0);
         let items = [Pickable {

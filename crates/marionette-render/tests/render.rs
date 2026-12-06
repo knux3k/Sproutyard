@@ -61,6 +61,8 @@ fn same_inputs_give_identical_images() {
         "particles.scene.json",
         "particles-weather.scene.json",
         "particles-effects.scene.json",
+        "cameras-split.scene.json",
+        "cameras-monitor.scene.json",
     ] {
         let a = render(&gpu, scene, (480, 270));
         let b = render(&gpu, scene, (480, 270));
@@ -105,6 +107,8 @@ fn matches_reference_images() {
         ("surfaces", "surfaces"),
         ("particles-weather", "particles-weather"),
         ("particles-effects", "particles-effects"),
+        ("cameras-split", "cameras-split"),
+        ("cameras-monitor", "cameras-monitor"),
     ] {
         let pixels = render(&gpu, &format!("{name}.scene.json"), REF_SIZE);
         let path = repo().join(format!("examples/reference/{image}.png"));

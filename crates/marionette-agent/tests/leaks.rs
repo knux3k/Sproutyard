@@ -193,8 +193,14 @@ fn memory_stays_flat_under_repeated_work() {
         json!({ "scene": "showcase.scene.json", "size": "64x36", "out": shot.to_string_lossy() }),
     );
     if probe.is_ok() {
-        steady("screenshots", 3, 15, |i| {
-            let scene = ["showcase.scene.json", "sprites.scene.json", "ui.scene.json"][i % 3];
+        steady("screenshots", 4, 16, |i| {
+            // The split screen makes and gives back camera view and camera image textures.
+            let scene = [
+                "showcase.scene.json",
+                "sprites.scene.json",
+                "ui.scene.json",
+                "cameras-split.scene.json",
+            ][i % 4];
             call(
                 &mut agent,
                 "observe_screenshot",

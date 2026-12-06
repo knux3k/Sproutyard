@@ -61,7 +61,7 @@ pub(super) fn draw(
         at.group,
         at.offset,
         plan.lights_group,
-        (at.target, Phase::Blended),
+        (at.target, Phase::Blended, at.layers),
         stats,
     );
 }
