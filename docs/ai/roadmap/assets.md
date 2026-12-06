@@ -1,7 +1,7 @@
 # Roadmap: assets, import and generation (AST)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0540 to 0564 (spare: 0563, 0564).
+your package only. Decision numbers for this area: 0540 to 0564 (spare: 0564).
 
 ## Area rules
 
@@ -277,7 +277,8 @@ package is in the pull request.
 
 - Status (AST-12): open
 - Tier: Opus. Size: L. Wave: 2.
-- Needs: AST-6, AST-7. Unlocks: PLT-2, PLT-3, faster starts, smaller patches.
+- Needs: AST-6, AST-7, AST-15 (step 1 below, taken out by decision 0333: build the pack
+  and memory roots on it). Unlocks: PLT-2, PLT-3, faster starts, smaller patches.
 - Decisions: 0558, 0559, 0560.
 - Touches: `crates/marionette-package/src/`, `crates/marionette-host/src/file.rs`, every loader's
   file access.
@@ -349,3 +350,23 @@ plan refresh (decision 0331).
 **Done when.** The test fails on a planted gap that names a done package and passes on the
 corrected tables; `port_map` shows the corrected rows; your proof line gives the count of
 gaps by package as AST-11's does.
+
+## AST-15 One way to read a game's files
+
+- Status (AST-15): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: none. Unlocks: SHP-7, AST-12, WLD-11's cell files off the main thread.
+- Decisions: 0563.
+- Touches: `crates/marionette-host/src/file.rs`, every loader's file access.
+
+**Why.** This is step 1 of AST-12, taken out so that mods and streamed worlds do not wait
+for the pack format. Loaders open files each in their own way today.
+
+**Build.** One file-access layer in the host crate that every loader uses: an ordered list
+of roots (the game folder, then others laid over it), a lookup that says which root a
+file came from, reads that can be asked for off the main thread, and a bound on open
+files. Pack files and memory roots are AST-12's.
+
+**Done when.** No loader opens a game file except through the layer (a test greps for
+it); a second root laid over the first replaces one texture and adds one scene in a test;
+state hashes, screenshots and start time of the proof games are unchanged.

@@ -157,12 +157,13 @@ cleanly when the runtime lacks it.
 
 - Status (XR-3): open
 - Tier: Opus. Size: M. Wave: 2.
-- Needs: UI-3 (touchable widgets), ANI-4 for arms; XR-1 for proof.
+- Needs: UI-3 (touchable widgets), ANI-4 for arms, INP-6 (grab lives there since decision
+  0333); XR-1 for proof.
 - Decisions: 0602, 0603.
 - Touches: `crates/marionette-xr/src/systems.rs`, `crates/marionette-openxr/src/controls.rs`.
 
-**Build.** Tracked hand joints as poses; poking world UI with a finger; two-handed grab;
-climbing; richer haptic patterns; a passthrough background where the runtime offers one;
+**Build.** Tracked hand joints as poses (ANI-9 shapes the fingers); poking world UI with a
+finger; climbing; haptic patterns for INP-6's feedback events; two-handed grab is INP-6's; a passthrough background where the runtime offers one;
 recentring and seated or standing modes as player settings.
 
 **Done when.** Each interaction has a scripted-pose test in the simulated headset; the

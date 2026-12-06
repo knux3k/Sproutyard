@@ -1,7 +1,7 @@
 # Roadmap: input and user interface (INP, UI)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers: INP 0510 to 0519 (spare 0517 to 0519); UI 0520 to 0539
+your package only. Decision numbers: INP 0510 to 0519 (spare 0519); UI 0520 to 0539
 (spare 0536 to 0539).
 
 ## Area rules
@@ -150,6 +150,43 @@ input. Rebinding conflicts are checked inside a set.
 
 **Done when.** A test shows the same key driving two actions in two sets, one at a time;
 switching sets mid-press releases the old action.
+
+## INP-6 Hands: point, grab, carry and throw with any device
+
+- Status (INP-6): open
+- Tier: Opus. Size: L. Wave: 2.
+- Needs: INP-2. INP-4 for pad rumble (without it rumble is a part left pending).
+- Decisions: 0517, 0518.
+- Touches: a new crate for hands, `crates/marionette-xr/src/systems.rs` (grab moves out
+  behind the same component names), script host, agent operations.
+
+**Today.** Grab, hold, throw and haptics exist for tracked controllers only, inside the
+headset module (`Grabbable`, `Held`, `XrHaptics`). A mouse can click the world (INP-2) and
+cannot pick anything up, so a game writes its interaction twice.
+
+**Build.**
+1. Component `Hand { source, reach, strength }`, where `source` is a pointer, a pad or a
+   tracked hand. All three produce the same recorded inputs: a ray or a pose, a grip
+   amount, a trigger amount. A mouse hand moves on the surface under the cursor and in
+   depth with the wheel.
+2. Engine-written `HandTarget`: what the hand points at (entity, point, normal, distance,
+   and a kind from the ray hook: a body, the ground, a crowd agent, fluid), so the game
+   decides what a grab there means.
+3. `Grabbable` and `Held` keep their names and fields and move here; the headset module
+   uses them from here, so scene files do not change. Carry by velocity as today, with a
+   reach and a strength; throw from the hand's recent motion; two hands on one object.
+   `ViewScale` (WLD-12) scales reach and throw.
+4. `HandFeedback` events (touch, grab, strain, impact with a strength) that each device
+   plays its own way: a haptic pulse, pad rumble, a cursor change.
+5. Operations and script calls: `hand_state`, grab and release from code, and
+   `input_script` steps that move a hand, so every interaction is tested headless.
+
+**Cost.** Two hands: two rays and one shape cast a tick, under 0.1 ms.
+
+**Done when.** One scenario (pick up a box, carry it round a wall, throw it at a target)
+passes with a scripted mouse, a scripted pad and scripted tracked poses, and the three
+recordings replay to their hashes; the headset tests and hashes are unchanged; a grab on
+ground or on a crowd agent reaches the script as a target kind; a skill page.
 
 ## UI-1 Real fonts for screen text
 
