@@ -29,6 +29,9 @@ const FLAG_PROBES: u32 = 256;
 pub(super) const FLAG_CLUSTERS: u32 = 512;
 /// Fog thins with height and warms toward the sun (decision 0397); set only with `FLAG_FOG`.
 pub(super) const FLAG_FOG_HEIGHT: u32 = 1024;
+/// Roughness raised from the normal's change across a pixel (REN-2, decision 0384); the
+/// strength is `env[2]`.
+const FLAG_SPECULAR_AA: u32 = 2048;
 /// Bits from here hold the debug view's code (decision 0420; `DEBUG_SHIFT` in `pbr.wgsl`).
 pub(super) const DEBUG_SHIFT: u32 = 16;
 
@@ -208,6 +211,13 @@ pub(super) fn finish(
         }
         _ => false,
     };
+    // Specular anti-aliasing (REN-2, decision 0384): `env[2]` is the screen-space variance
+    // of the normal per unit of `AntiAliasing.specular` (Kaplanyan's 0.25 at strength 1).
+    let specular = frame.anti_aliasing.specular;
+    if specular > 0.0 {
+        lu.count[2] |= FLAG_SPECULAR_AA;
+        lu.env[2] = 0.25 * specular.min(4.0);
+    }
     // Reflection probes (decision 0092): not while capturing them.
     if !frame.probes.is_empty() && !r.capturing && !r.probes.is_stand_in() {
         lu.count[2] |= FLAG_PROBES;

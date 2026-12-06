@@ -298,6 +298,7 @@ pub(crate) fn lit_pipelines(
     let stereo = crate::renderer::multiview::LazyModule::new(source, "pbr skinned (stereo)");
     VariantPipelines::new(Box::new(move |variant, target| {
         let (cull_mode, blend, depth) = crate::renderer::variants::state(variant, &depth);
+        let (fragment_entry, multisample) = crate::renderer::variants::fragment(variant, multisample);
         let module = if target == crate::renderer::variants::STEREO {
             stereo.get(&dev.device)
         } else {
@@ -337,7 +338,7 @@ pub(crate) fn lit_pipelines(
             multisample,
             fragment: Some(wgpu::FragmentState {
                 module,
-                entry_point: Some("fs_main"),
+                entry_point: Some(fragment_entry),
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format: formats[target],

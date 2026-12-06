@@ -7,6 +7,8 @@
 //! variant the loaded models and the frame's emitters can need, before anything is drawn:
 //! - for every part of every loaded model, its own variant and the blended variant of the
 //!   same sidedness (a `Material` override with a see-through color blends any part);
+//! - for every cut-out part, its coverage variant while the frame has
+//!   `AntiAliasing.cutouts` on a multisampled renderer (REN-2);
 //! - for every particle emitter in the frame, its blend mode;
 //! - into the final target, the floating-point target while the frame has bloom or probes,
 //!   and the stereo target once a frame was drawn with both eyes in one pass.
@@ -29,6 +31,8 @@ pub(super) struct Warm {
     /// parts.
     wanted: [u8; 2],
     made: [u8; 2],
+    /// Coverage variants of the cut-out parts (REN-2), added to `wanted` while a frame asks.
+    cutouts: [u8; 2],
     /// Particle blend modes wanted and made: bit 0 additive, bit 1 alpha.
     particles_wanted: u8,
     particles_made: u8,
@@ -80,10 +84,18 @@ impl Renderer {
                     else {
                         continue;
                     };
-                    let own = variants::Look::of(md, None).variant;
-                    w.wanted[usize::from(part.deform.is_some())] |= part_variants(own, md.double_sided);
+                    let look = variants::Look::of(md, None);
+                    let kind = usize::from(part.deform.is_some());
+                    w.wanted[kind] |= part_variants(look.variant, md.double_sided);
+                    if look.masked {
+                        w.cutouts[kind] |= 1 << look.variant_with(true);
+                    }
                 }
             }
+        }
+        if frame.anti_aliasing.cutouts && self.sample_count > 1 {
+            w.wanted[0] |= w.cutouts[0];
+            w.wanted[1] |= w.cutouts[1];
         }
         for p in &frame.particles {
             w.particles_wanted |= 1 << u8::from(p.emitter.blend == ParticleBlend::Alpha);

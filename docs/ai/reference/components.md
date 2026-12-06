@@ -1488,6 +1488,18 @@ Rust type: `marionette_core::spatial::AmbientLight`.
 | `color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
 | `intensity` | number | yes |  |
 
+### `AntiAliasing`
+
+Smoother edges (REN-2, decisions 0383 and 0384). Each part works only where it can help: `post` on frames drawn without multisampling, `cutouts` on frames drawn with it, so one setting serves every quality preset. Neutral: `post` and `cutouts` false, `specular` 0.
+
+Rust type: `marionette_core::post::AntiAliasing`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cutouts` | boolean | yes | Cut-out materials (alpha mode `MASK`: leaves, fences, hair) get soft edges from their alpha under multisampling (alpha to coverage) instead of a hard cut. |
+| `post` | boolean | yes | One image pass (FXAA) that softens stair-stepped edges of frames drawn at 1x multisampling (the `low` preset, a 1x window or shot). Sprites and UI are drawn after it and stay crisp. |
+| `specular` | number | yes | Calms shimmering highlights on curved or bumpy shiny surfaces by roughening them where the normal changes within a pixel. 0 = off, 1 = the usual strength, up to 4. |
+
 ### `AudioMix`
 
 The mixer: buses by name. Without this resource every sound plays on one master, as before decision 0496.
