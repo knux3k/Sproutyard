@@ -18,9 +18,8 @@ use serde_json::{Value, json};
 pub(crate) fn op_explain() -> Op {
     op(
         "observe_explain",
-        "Why entity `id` is or is not `visible`, `moving`, `colliding`, `audible`, `clickable` or \
-         `animating`: the facts that decide it in order, each with its value, the first failing \
-         one as `cause` with a `fix`.",
+        "Why entity `id` is or is not visible, moving, colliding, audible, clickable or animating: \
+         the deciding facts in order, the first failing one as `cause` with a `fix`.",
         false,
         explain,
     )

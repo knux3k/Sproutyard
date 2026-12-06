@@ -32,23 +32,43 @@ pub const FAR: f32 = 100_000.0;
 /// Screen sizes a screen node is tried on: off screen on both counts as off screen.
 const SCREENS: [(f32, f32); 2] = [(1280.0, 720.0), (3840.0, 2160.0)];
 
+/// The codes `lint` returns: stable names (promised in `surface.txt`), one fixture each in
+/// `tests/fixtures/lints/`.
+pub mod codes {
+    pub const CAMERA_NONE: &str = "camera.none";
+    pub const CAMERA_SEES_NOTHING: &str = "camera.sees_nothing";
+    pub const FILE_MISSING: &str = "file.missing";
+    pub const INPUT_UNBOUND_ACTION: &str = "input.unbound_action";
+    pub const LIGHT_NONE: &str = "light.none";
+    pub const MODEL_NO_MESHES: &str = "model.no_meshes";
+    pub const PHYSICS_BALL_SCALE: &str = "physics.ball_scale";
+    pub const PHYSICS_BODY_NO_COLLIDER: &str = "physics.body_no_collider";
+    pub const PHYSICS_CHARACTER_CUBOID: &str = "physics.character_cuboid";
+    pub const PHYSICS_LAYERS_NEVER_MEET: &str = "physics.layers_never_meet";
+    pub const PHYSICS_STARTS_INSIDE: &str = "physics.starts_inside";
+    pub const SCENE_FAR_COORDINATES: &str = "scene.far_coordinates";
+    pub const SCRIPT_FIND_SHARED_NAME: &str = "script.find_shared_name";
+    pub const UI_OFF_SCREEN: &str = "ui.off_screen";
+    pub const UI_ZERO_SIZE: &str = "ui.zero_size";
+}
+
 /// Every code `lint` can return, for the table test and the docs.
 pub const CODES: &[&str] = &[
-    "camera.none",
-    "camera.sees_nothing",
-    "file.missing",
-    "input.unbound_action",
-    "light.none",
-    "model.no_meshes",
-    "physics.ball_scale",
-    "physics.body_no_collider",
-    "physics.character_cuboid",
-    "physics.layers_never_meet",
-    "physics.starts_inside",
-    "scene.far_coordinates",
-    "script.find_shared_name",
-    "ui.off_screen",
-    "ui.zero_size",
+    codes::CAMERA_NONE,
+    codes::CAMERA_SEES_NOTHING,
+    codes::FILE_MISSING,
+    codes::INPUT_UNBOUND_ACTION,
+    codes::LIGHT_NONE,
+    codes::MODEL_NO_MESHES,
+    codes::PHYSICS_BALL_SCALE,
+    codes::PHYSICS_BODY_NO_COLLIDER,
+    codes::PHYSICS_CHARACTER_CUBOID,
+    codes::PHYSICS_LAYERS_NEVER_MEET,
+    codes::PHYSICS_STARTS_INSIDE,
+    codes::SCENE_FAR_COORDINATES,
+    codes::SCRIPT_FIND_SHARED_NAME,
+    codes::UI_OFF_SCREEN,
+    codes::UI_ZERO_SIZE,
 ];
 
 /// All warnings for a scene, grouped by check. `dir` is the scene file's folder; without it
@@ -504,7 +524,7 @@ fn character_cuboid(w: &World, out: &mut Out) {
             .is_some_and(|shape| shape.get("Cuboid").is_some());
         if is_cuboid {
             out.push(warn(
-                "physics.character_cuboid",
+                codes::PHYSICS_CHARACTER_CUBOID,
                 w,
                 i,
                 "Collider",
@@ -528,7 +548,7 @@ fn no_camera(w: &World, out: &mut Out) {
     }
     if let Some(i) = first_drawing(w) {
         out.push(warn(
-            "camera.none",
+            codes::CAMERA_NONE,
             w,
             i,
             "",
@@ -571,7 +591,7 @@ fn camera_sees_nothing(w: &World, out: &mut Out) {
         }
         if !seen {
             out.push(warn(
-                "camera.sees_nothing",
+                codes::CAMERA_SEES_NOTHING,
                 w,
                 ci,
                 "Camera",
@@ -617,7 +637,7 @@ fn no_light(w: &World, out: &mut Out) {
         .find(|&i| w.has(i, "Model") && !w.has(i, "Emissive") && !w.has(i, "ShaderMaterial"));
     if let Some(i) = model {
         out.push(warn(
-            "light.none",
+            codes::LIGHT_NONE,
             w,
             i,
             "Model",
@@ -636,7 +656,7 @@ fn body_no_collider(w: &World, out: &mut Out) {
     for i in w.on() {
         if body_kind(w, i) == Some("Dynamic") && !has_collider(w, i) {
             out.push(warn(
-                "physics.body_no_collider",
+                codes::PHYSICS_BODY_NO_COLLIDER,
                 w,
                 i,
                 "RigidBody",
@@ -674,7 +694,7 @@ fn layers_never_meet(w: &World, out: &mut Out) {
         }
         for &i in members.iter().filter(|&&i| w.has(i, "CollisionLayers")) {
             out.push(warn(
-                "physics.layers_never_meet",
+                codes::PHYSICS_LAYERS_NEVER_MEET,
                 w,
                 i,
                 "CollisionLayers",
@@ -706,7 +726,7 @@ fn ball_scale(w: &World, out: &mut Out) {
         let (lo, hi) = (s[0].min(s[1]).min(s[2]), s[0].max(s[1]).max(s[2]));
         if hi > lo * 1.001 {
             out.push(warn(
-                "physics.ball_scale",
+                codes::PHYSICS_BALL_SCALE,
                 w,
                 i,
                 "Collider",
@@ -800,7 +820,7 @@ fn starts_inside(w: &World, out: &mut Out) {
             }
             if inside_shape(shape, sp.to_local(p.t)) {
                 out.push(warn(
-                    "physics.starts_inside",
+                    codes::PHYSICS_STARTS_INSIDE,
                     w,
                     i,
                     "Transform",
@@ -824,7 +844,7 @@ fn ui_nodes(w: &World, out: &mut Out) {
         let drawn = ["UiRect", "UiImage", "UiButton"].iter().any(|c| w.has(i, c));
         if drawn && (size[0] <= 0.0 || size[1] <= 0.0) {
             out.push(warn(
-                "ui.zero_size",
+                codes::UI_ZERO_SIZE,
                 w,
                 i,
                 "UiNode",
@@ -841,7 +861,7 @@ fn ui_nodes(w: &World, out: &mut Out) {
         }
         if node_off_screen(w, i, node, size) {
             out.push(warn(
-                "ui.off_screen",
+                codes::UI_OFF_SCREEN,
                 w,
                 i,
                 "UiNode",
@@ -913,7 +933,7 @@ fn far_coordinates(w: &World, out: &mut Out) {
         };
         if p.t.iter().any(|x| x.abs() > FAR) {
             out.push(warn(
-                "scene.far_coordinates",
+                codes::SCENE_FAR_COORDINATES,
                 w,
                 i,
                 "Transform",
@@ -1066,7 +1086,7 @@ fn missing_files(w: &World, _files: &Files, out: &mut Out) {
             }
             if !full.exists() {
                 out.push(warn(
-                    "file.missing",
+                    codes::FILE_MISSING,
                     w,
                     i,
                     comp,
@@ -1122,7 +1142,7 @@ fn model_no_meshes(w: &World, _files: &Files, out: &mut Out) {
             .or_insert_with(|| w.file(asset).and_then(|p| gltf_meshes(&p)));
         if meshes == Some(0) {
             out.push(warn(
-                "model.no_meshes",
+                codes::MODEL_NO_MESHES,
                 w,
                 i,
                 "Model",
@@ -1194,7 +1214,7 @@ fn unbound_actions(w: &World, files: &Files, out: &mut Out) {
                 "the scene has no InputConfig action map"
             };
             out.push(warn(
-                "input.unbound_action",
+                codes::INPUT_UNBOUND_ACTION,
                 w,
                 i,
                 "Script",
@@ -1233,7 +1253,7 @@ fn find_shared_name(w: &World, files: &Files, out: &mut Out) {
         let path = wanted.get(name).copied().unwrap_or("");
         let i = list[1];
         out.push(warn(
-            "script.find_shared_name",
+            codes::SCRIPT_FIND_SHARED_NAME,
             w,
             i,
             "",
