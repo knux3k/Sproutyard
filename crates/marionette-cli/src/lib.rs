@@ -340,7 +340,7 @@ enum Command {
         /// A brief file (marionette.brief/1) to use instead of the prompt.
         #[arg(long)]
         brief: Option<String>,
-        /// maze or platformer.
+        /// A template name (the genre choices of game_interview).
         #[arg(long)]
         template: Option<String>,
         /// 2d or 3d.

@@ -791,7 +791,7 @@ Options:
           Refuse every operation that changes files or sessions
 
       --template <TEMPLATE>
-          maze or platformer
+          A template name (the genre choices of game_interview)
 
       --view <VIEW>
           2d or 3d

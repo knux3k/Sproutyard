@@ -3640,8 +3640,8 @@ Input:
 | `answers` | object |  | The person's replies to game_interview, by question id. |
 | `brief` | Brief \| null |  | Check this brief instead of reading a prompt. |
 | `prompt` | string \| null |  | The game idea in plain words ("a cozy 3d maze where a moth collects lanterns"). |
-| `template` | Template \| null |  | Force a template (`maze` or `platformer`). |
-| `view` | View \| null |  | Force a view (`2d` or `3d`; 3D is maze only). |
+| `template` | Template \| null |  | Force a template by name (the genre choices of game_interview). |
+| `view` | View \| null |  | Force a view (`2d` or `3d`, where the template has it). |
 
 Output:
 

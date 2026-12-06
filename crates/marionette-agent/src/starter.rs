@@ -55,10 +55,10 @@ struct BriefInput {
     /// Check this brief instead of reading a prompt.
     #[serde(default)]
     brief: Option<Brief>,
-    /// Force a template (`maze` or `platformer`).
+    /// Force a template by name (the genre choices of game_interview).
     #[serde(default)]
     template: Option<Template>,
-    /// Force a view (`2d` or `3d`; 3D is maze only).
+    /// Force a view (`2d` or `3d`, where the template has it).
     #[serde(default)]
     view: Option<View>,
     /// The person's replies to game_interview, by question id.
@@ -546,11 +546,7 @@ fn make_op(agent: &mut Agent, input: MakeInput) -> Result<MakeOutput, Errors> {
                 .filter(|c| marks.contains(c))
                 .count()
         };
-        let enemy_mark = if brief.template == Template::Maze {
-            'G'
-        } else {
-            'e'
-        };
+        let enemy_mark = brief.template.def().enemy_mark;
         let enemies = count(&[enemy_mark]);
         let game_row = format!(
             "| Game | `{}` ({} {}): {} {}, {} {}, seed {seed}; the autopilot wins in {:.1} s. |",
@@ -835,15 +831,9 @@ fn autoplay_seconds(won_tick: u64) -> f64 {
     (won_tick as f64 / 60.0 * 10.0).round() / 10.0
 }
 
+/// The template's proof budget: how long its autopilot may play this level.
 fn max_ticks(brief: &Brief, map: &[String]) -> u64 {
-    match brief.template {
-        // Three minutes is far more than any maze needs.
-        Template::Maze => 60 * 180,
-        Template::Platformer => {
-            let cols = map.first().map_or(0, |r| r.len()) as f64;
-            ((cols * 0.6 + 20.0).round() as u64 + 2) * 60
-        }
-    }
+    (brief.template.def().proof_ticks)(brief, map)
 }
 
 fn game_state(sim: &mut marionette_core::Sim) -> Value {
