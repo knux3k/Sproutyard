@@ -75,6 +75,7 @@ export function update(self: Entity): void {
   self.patch("Transform", { translation: { x: 1 } });
   const has: boolean = self.has("Transform") && self.hasTag("enemy");
   self.playClip("walk", { fade: 0.2, speed: 1, looping: true });
+  self.playSprite("walk", { speed: 1, looping: true, restart: false });
   self.blendClip("run", 0.3, { fade: 0.1 });
   self.setBlend("move", 0.5, 0.5, { rate: 2 });
   self.playOverlay("wave", "wave", { weight: 1, mask: ["arm"], additive: true });

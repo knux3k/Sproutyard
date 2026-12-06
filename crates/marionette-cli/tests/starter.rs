@@ -442,7 +442,7 @@ fn templates_make_the_same_games_as_before() {
     let _ = std::fs::remove_dir_all(&root);
     // Decision 0672 moved it from `fe7dcf35b18df95c`: the interview lists a third genre. With
     // the physics template unregistered the old digest comes back, so no made game changed.
-    // Decision 0674 moved it again: the platformer's script calls the platformer kit (its
+    // Decision 0675 moved it again: the platformer's script calls the platformer kit (its
     // autopilot paths are the same, compared every 30 ticks on 18 levels).
     assert_eq!(format!("{h:016x}"), "6d8c5e958b8d0eba", "starter output moved");
 }

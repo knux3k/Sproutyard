@@ -1,0 +1,40 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Script": {
+          "path": "kits/scoreboard/hud.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"hud\":{\"show\":\"time\",\"tag\":\"rules\",\"label\":\"Time\"}}"
+        },
+        "UiNode": {
+          "anchor": "Top",
+          "layer": 1,
+          "offset": {
+            "x": -55.0,
+            "y": 10.0
+          },
+          "size": {
+            "x": 110.0,
+            "y": 16.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.8
+          },
+          "size": 16.0,
+          "text": ""
+        }
+      },
+      "id": 1,
+      "name": "hud_time"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}

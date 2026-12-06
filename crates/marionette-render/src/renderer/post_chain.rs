@@ -7,8 +7,12 @@
 //! an optional game post shader runs on it, auto exposure measures it, and the effects pass
 //! replaces the bloom composite.
 //!
-//! `Post`, `EffectsGpu` and `Scale` own the intermediate textures; this file only sizes and
-//! uses them.
+//! Post anti-aliasing (REN-2, decision 0383): on a 1x renderer with `AntiAliasing.post`, the
+//! main pass draws the world into an image of `Fxaa`, the FXAA pass writes it into the
+//! view's target, and a last pass draws sprites, panels and UI over it.
+//!
+//! `Post`, `EffectsGpu`, `Fxaa` and `Scale` own the intermediate textures; this file only
+//! sizes and uses them.
 
 use super::lights::{FLAG_FOG, FLAG_HDR, LightsUniform};
 use super::shared::VIEW_STRIDE;
@@ -32,6 +36,9 @@ pub(super) struct PostPlan {
     /// Per view: it measures and adapts the auto exposure of its size (the first view of
     /// each size; stereo eyes of one size share one adaptation).
     pub adapts: Vec<bool>,
+    /// The FXAA pass runs on each view's world (REN-2): `AntiAliasing.post` on a renderer
+    /// that does not multisample.
+    pub fxaa: bool,
 }
 
 impl PostPlan {
@@ -81,6 +88,7 @@ pub(super) fn prepare(
         effects,
         shader: effects && r.effects.as_ref().is_some_and(|f| f.shader_ready(&frame.effects)),
         adapts: Vec::new(),
+        fxaa: !capture && frame.anti_aliasing.post && r.sample_count == 1,
     };
     let world_size = |t: &Target| match plan.scaled {
         Some(s) => s.internal((t.width, t.height)),
@@ -108,8 +116,9 @@ pub(super) fn prepare(
             lu.fog_sun = t.extend(0.0).to_array();
         }
     }
-    if plan.hdr() {
-        let sizes: Vec<(u32, u32)> = views
+    // Every world image of the frame: the views' own size, or their internal image.
+    let world_sizes = || -> Vec<(u32, u32)> {
+        views
             .iter()
             .enumerate()
             .filter(|(i, _)| window != Some(*i))
@@ -120,7 +129,20 @@ pub(super) fn prepare(
                     (t.width, t.height)
                 }
             })
-            .collect();
+            .collect()
+    };
+    if plan.fxaa {
+        let sizes = world_sizes();
+        let fxaa = r
+            .fxaa
+            .get_or_insert_with(|| crate::fxaa::Fxaa::new(&r.shared.pipes, r.color_format));
+        fxaa.prepare(&r.shared.device, &sizes);
+    } else if let Some(fxaa) = r.fxaa.as_mut().filter(|_| !capture) {
+        // Frees the images of earlier frames with the pass.
+        fxaa.prepare(&r.shared.device, &[]);
+    }
+    if plan.hdr() {
+        let sizes = world_sizes();
         r.post.prepare(&r.shared.device, &sizes);
         if frame.effects.auto_exposure.is_some() {
             plan.adapts = sizes
@@ -261,15 +283,28 @@ pub(super) fn draw_view(
         }
         (t, depth)
     });
+    // With post anti-aliasing (REN-2) the world goes to the FXAA image first (one sample:
+    // the renderer does not multisample then), and the depth is kept for the overlay pass.
+    let size = (target.width, target.height);
+    let fxaa = r
+        .fxaa
+        .as_ref()
+        .filter(|_| post.fxaa)
+        .and_then(|f| Some((f, f.image(size)?)));
+    let (world_color, world_resolve) = match fxaa {
+        Some((_, image)) => (image, None),
+        None => (target.color, target.resolve),
+    };
+    let depth = hdr.map_or(target.depth, |(_, depth)| depth);
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("main"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view: target.color,
+            view: world_color,
             depth_slice: None,
-            resolve_target: target.resolve,
+            resolve_target: world_resolve,
             ops: wgpu::Operations {
                 load: wgpu::LoadOp::Clear(clear(if post.capture { post.hdr_color(rgb) } else { rgb }, c[3])),
-                store: if target.resolve.is_some() {
+                store: if world_resolve.is_some() {
                     wgpu::StoreOp::Discard
                 } else {
                     wgpu::StoreOp::Store
@@ -277,14 +312,18 @@ pub(super) fn draw_view(
             },
         })],
         depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-            view: hdr.map_or(target.depth, |(_, depth)| depth),
+            view: depth,
             depth_ops: Some(wgpu::Operations {
                 load: if hdr.is_some() {
                     wgpu::LoadOp::Load
                 } else {
                     wgpu::LoadOp::Clear(1.0)
                 },
-                store: wgpu::StoreOp::Discard,
+                store: if fxaa.is_some() {
+                    wgpu::StoreOp::Store
+                } else {
+                    wgpu::StoreOp::Discard
+                },
             }),
             stencil_ops: None,
         }),
@@ -307,6 +346,38 @@ pub(super) fn draw_view(
         // A probe capture draws into the floating-point target.
         None => super::draw_world(r, plan, &mut pass, &world(usize::from(post.capture)), stats),
     }
+    // Post anti-aliasing (REN-2): the FXAA pass writes the world into the target, then the
+    // overlay and UI are drawn over it, sharp, in a pass that keeps the world's depth.
+    let mut pass = match fxaa {
+        Some((fx, _)) => {
+            drop(pass);
+            stats.draw_calls += fx.draw(encoder, size, target.color);
+            encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("overlay"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target.color,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: depth,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Discard,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            })
+        }
+        None => pass,
+    };
     super::draw_overlay(r, plan, &mut pass, &world(variants::FINAL), stats);
     let Some(internal) = internal else {
         ui::draw(r, plan, &mut pass, (i, false, ui_offset), stats);

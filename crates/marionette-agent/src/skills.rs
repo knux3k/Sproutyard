@@ -67,6 +67,7 @@ pub const ALL: &[Skill] = &[
             "controls.md",
             "levels.md",
             "prefabs.md",
+            "sprites.md",
             "fonts.md",
             "settings.md",
             "tilemaps.md",
@@ -93,7 +94,7 @@ pub const ALL: &[Skill] = &[
     skill!("marionette-save-games", Some("save")),
     skill!("marionette-synth-audio", None, ["sound-effects.md"]),
     skill!("marionette-test-game"),
-    skill!("marionette-tune-render-cost"),
+    skill!("marionette-tune-render-cost", None, ["edges.md"]),
     skill!("marionette-world-ui", Some("ui3d"), ["focus.md"]),
     skill!("marionette-write-job", Some("jobs-ts")),
     skill!(

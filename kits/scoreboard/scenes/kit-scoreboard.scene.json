@@ -1,0 +1,268 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.75,
+            "g": 0.5,
+            "r": 0.35
+          },
+          "projection": {
+            "Perspective": {
+              "far": 200.0,
+              "fov_y_degrees": 50.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0,
+            "y": 1,
+            "z": 6
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.95,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.4,
+            "y": -1.0,
+            "z": -0.5
+          },
+          "illuminance": 1.1
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/scoreboard/rules.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"board\":{\"goal\":100,\"lives\":3,\"timer\":\"down\",\"limit\":3}}"
+        },
+        "Tags": {
+          "tags": [
+            "rules"
+          ]
+        }
+      },
+      "id": 10,
+      "name": "rules"
+    },
+    {
+      "components": {
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/scoreboard/hud_score.prefab.json",
+          "root": 11
+        },
+        "Script": {
+          "path": "kits/scoreboard/hud.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"hud\":{\"show\":\"score\",\"tag\":\"rules\",\"label\":\"Score\"}}"
+        },
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 12.0,
+            "y": 10.0
+          },
+          "size": {
+            "x": 110.0,
+            "y": 16.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.9,
+            "r": 1.0
+          },
+          "size": 16.0,
+          "text": ""
+        }
+      },
+      "id": 11,
+      "name": "hud_score"
+    },
+    {
+      "components": {
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/scoreboard/hud_time.prefab.json",
+          "root": 12
+        },
+        "Script": {
+          "path": "kits/scoreboard/hud.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"hud\":{\"show\":\"time\",\"tag\":\"rules\",\"label\":\"Time\"}}"
+        },
+        "UiNode": {
+          "anchor": "Top",
+          "layer": 1,
+          "offset": {
+            "x": -55.0,
+            "y": 10.0
+          },
+          "size": {
+            "x": 110.0,
+            "y": 16.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.8
+          },
+          "size": 16.0,
+          "text": ""
+        }
+      },
+      "id": 12,
+      "name": "hud_time"
+    },
+    {
+      "components": {
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/scoreboard/hud_lives.prefab.json",
+          "root": 13
+        },
+        "Script": {
+          "path": "kits/scoreboard/hud.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"hud\":{\"show\":\"lives\",\"tag\":\"rules\",\"label\":\"Lives\"}}"
+        },
+        "UiNode": {
+          "anchor": "TopRight",
+          "layer": 1,
+          "offset": {
+            "x": -12.0,
+            "y": 10.0
+          },
+          "size": {
+            "x": 110.0,
+            "y": 16.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.5,
+            "r": 1.0
+          },
+          "size": 16.0,
+          "text": ""
+        }
+      },
+      "id": 13,
+      "name": "hud_lives"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/scoreboard/demo.ts"
+        }
+      },
+      "id": 15,
+      "name": "demo"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/scoreboard/pauser.ts"
+        },
+        "WhilePaused": {}
+      },
+      "id": 16,
+      "name": "pauser"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 1.0,
+        "g": 0.7,
+        "r": 0.6
+      },
+      "intensity": 0.35
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    },
+    "ScreenUiScale": {
+      "match_height": 0.0,
+      "mode": "MatchWidthOrHeight",
+      "reference": {
+        "x": 640.0,
+        "y": 360.0
+      }
+    },
+    "TimeControl": {
+      "paused": false,
+      "paused_ticks": 0,
+      "scale": 1.0
+    }
+  },
+  "version": 1
+}

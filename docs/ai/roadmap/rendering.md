@@ -96,7 +96,15 @@ longer says "first 16"; the skill `marionette-light-scene` is updated.
 
 ## REN-2 Edge quality
 
-- Status (REN-2): open
+- Status (REN-2): done 2026-12-06, PR 245, level usable, OWN-1 pending
+- Proof (REN-2): `tests/edges.rs` (references edges-plain, -cutouts, -specular, -1x, -post;
+  neutral and idle options same pixels; stereo, render scale) and `edges` in `render.rs`;
+  test patterns: FXAA 2.7x (block) and 2.2x (fence) fewer hard edge steps at 1x, `cutouts`
+  2.1x fewer at 4x, `specular` 7.8x less flicker; old references pixel-identical to main;
+  stability `render-3d-edges`; drift hash unchanged. 1080p p50, lavapipe, 4 cores: 4x 84-90
+  ms, `cutouts` and `specular` within noise; 1x 49 ms, `post` +17.
+- Unchecked (REN-2): hardware GPU and headset cost and look; a real window; skinned game
+  shaders and one-pass stereo game shaders keep the hard cut.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0383, 0384.

@@ -35,7 +35,7 @@ Run operations as `marionette op <name> '<json>' --json`, or as MCP tools.
    paged (`offset`). Why it does not show or move: `observe_explain`.
 
 Many edits at once: a `*.ops.json` file run by `batch_run`; keep it beside the scene as the
-recipe that rebuilds it. A batch writes the file once.
+recipe that rebuilds it.
 
 ## Common pieces
 
@@ -44,7 +44,7 @@ recipe that rebuilds it. A batch writes the file once.
 | Something visible in 3D | `Transform`, `Model` (`primitive:cube|sphere|plane` or a glTF path), optional `Material` |
 | Glass, leaves, fences | glTF `alphaMode` `BLEND` (see-through) or `MASK` (cut-out), `doubleSided`; or a `Material` with `base_color` alpha below 1 |
 | Fire, sparks, smoke, dust | `ParticleEmitter` (image `builtin:soft`, blend Additive or Alpha); drawn from game time, no state |
-| Something visible in 2D | `Transform`, `Sprite` |
+| Something visible in 2D | `Transform`, `Sprite`; clips, pixel art: `sprites.md` |
 | A solid object | `Collider`; `RigidBody` moves it; compounds, terrain: `physics-shapes.md` |
 | Hinges, ropes, springs, welds | `Joint` (`other` scene id, 0 = world; limits, motors) |
 | Layers, fast bodies, pushes | `CollisionLayers`, `ContinuousCollision`, `ExternalForce`, `ExternalImpulse` |
@@ -52,7 +52,7 @@ recipe that rebuilds it. A batch writes the file once.
 | A player | `CharacterController` plus the actions it names |
 | Platforms, steps, ledges | `CharacterOptions` (reports `CharacterGround`), `OneWay`, `OneWayDrop` |
 | Controls | resource `InputConfig` naming an action map (`*.actions.json`); scripts read actions, never keys; pads, rebinding, prompts: page `controls.md` |
-| Sound | `AudioSource` (heard through an `AudioListener`) |
+| Sound | `AudioSource` (heard by an `AudioListener`) |
 | Screen UI | `UiNode` with `UiRect`, `UiText`, `UiImage`, `UiButton`; `UiClip` clips; fonts, scaling, `ui_layout`: `fonts.md`; options: `settings.md` |
 | Split screen, minimap, monitor | `CameraView`, `CameraTarget`, `RenderLayers`: page `cameras.md` |
 | Mouse look, pause menu, Quit | resource `WindowControl` (`lock_cursor` frees or locks the mouse, `close` quits); bind `window:Focus` to pause on focus loss |

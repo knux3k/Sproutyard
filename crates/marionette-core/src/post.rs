@@ -7,6 +7,9 @@
 //! `ToneMapping`, colour grading before the tone curve, the tone curve, the lookup image,
 //! sharpening, vignette and film grain. Sprites and UI are drawn after it and never change.
 //!
+//! `AntiAliasing` (REN-2) lives here too: it smooths edges where they are drawn (cut-outs,
+//! highlights) and, at 1x, with one pass over the world picture before sprites and UI.
+//!
 //! They are presentation: no system reads them. A game that offers a brightness or "film
 //! look" setting writes them from its settings.
 
@@ -117,6 +120,45 @@ pub struct PostShader {
     /// Up to 16 numbers, read in the shader as `post_params.values[i / 4][i % 4]`; missing
     /// ones are zero.
     pub params: Vec<f32>,
+}
+
+/// Smoother edges (REN-2, decisions 0383 and 0384). Each part works only where it can help:
+/// `post` on frames drawn without multisampling, `cutouts` on frames drawn with it, so one
+/// setting serves every quality preset. Neutral: `post` and `cutouts` false, `specular` 0.
+#[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct AntiAliasing {
+    /// One image pass (FXAA) that softens stair-stepped edges of frames drawn at 1x
+    /// multisampling (the `low` preset, a 1x window or shot). Sprites and UI are drawn after
+    /// it and stay crisp.
+    pub post: bool,
+    /// Cut-out materials (alpha mode `MASK`: leaves, fences, hair) get soft edges from
+    /// their alpha under multisampling (alpha to coverage) instead of a hard cut.
+    pub cutouts: bool,
+    /// Calms shimmering highlights on curved or bumpy shiny surfaces by roughening them
+    /// where the normal changes within a pixel. 0 = off, 1 = the usual strength, up to 4.
+    pub specular: f32,
+}
+
+impl AntiAliasing {
+    /// True when it changes nothing (it then costs nothing).
+    pub fn is_neutral(&self) -> bool {
+        !self.post && !self.cutouts && self.specular == 0.0
+    }
+}
+
+/// Load-time check of [`AntiAliasing`].
+pub fn check_anti_aliasing(value: &mut dyn Reflect) -> Result<(), String> {
+    let Some(a) = value.downcast_mut::<AntiAliasing>() else {
+        return Err("a value of another type was given for `AntiAliasing`".to_string());
+    };
+    finite("AntiAliasing", &[("specular", a.specular)])?;
+    if !(0.0..=4.0).contains(&a.specular) {
+        return Err(format!(
+            "`AntiAliasing.specular` must be 0 to 4, got {}",
+            a.specular
+        ));
+    }
+    Ok(())
 }
 
 fn finite(name: &str, values: &[(&str, f32)]) -> Result<(), String> {
@@ -265,5 +307,14 @@ mod tests {
         assert!(check_numbers(&mut v).is_err());
         let mut s = Sharpen { amount: 0.3 };
         assert!(check_numbers(&mut s).is_ok());
+        let mut aa = AntiAliasing {
+            specular: 5.0,
+            ..Default::default()
+        };
+        assert!(check_anti_aliasing(&mut aa).is_err());
+        aa.specular = 1.0;
+        assert!(check_anti_aliasing(&mut aa).is_ok());
+        assert!(AntiAliasing::default().is_neutral());
+        assert!(!aa.is_neutral());
     }
 }

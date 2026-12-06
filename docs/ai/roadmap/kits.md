@@ -97,7 +97,7 @@ second with 60 ticks (FRM-1's test).
 - Proof (KIT-7): `kits/platformer/tests/`: one pinned replay per rule (run, jump held and tapped, coyote and late, buffer and late, wall slide with image, wall jump, dash), hashes pinned; stability mode `kit-platformer`; 100 characters 5.6 ms p50 (`kit.json`). Template: 18 levels (3 sizes, 3 difficulties, 2 seeds) give the same autopilot result and path, compared every 30 ticks. Cloud Linux, 4 cores.
 - Unchecked (KIT-7): played by hand with keys or a pad; Windows hashes (CI); riding moving platforms; slopes over 45 degrees read as walls.
 - Tier: Opus. Size: S. Wave: 2. Needs: AI-5, PHY-1, PHY-2.
-- Decisions: 0674.
+- Decisions: 0675.
 Run with acceleration, variable jump height, a short grace after leaving a ledge, a jump
 pressed slightly early still counts, wall slide and wall jump, dash. Done when: each rule
 has a pinned replay, and the platformer template uses the kit with unchanged level proofs.
@@ -143,7 +143,14 @@ Objectives with steps, counters and order, shown in a small tracker, saved with 
 Done when: a three-step quest completes by replay and survives a save in the middle.
 
 ### KIT-14 Score, timer, lives and HUD
-- Status (KIT-14): open
+- Status (KIT-14): done 2026-12-06, PR 251, level usable
+- Proof (KIT-14): `kits/scoreboard/tests/kit-scoreboard*.test.json`: score 15 and a life
+  lost at pinned ticks, a 3 s count-down across a 30 tick pause ends at tick 209, HUD texts
+  `Score 15`, `Time 0:00`, `Lives 1`, hash pinned; the HUD reference image at 320x180,
+  640x360 and 960x540; `--test kits`; stability mode `kit-scoreboard`; 100 boards 5.4 ms p50
+  (`kit.json`). Cloud Linux, software Vulkan. Decision 0674.
+- Unchecked (KIT-14): a real window at other aspect ratios than 16:9; the long stability length.
+- Decisions: 0674.
 - Size: S. Wave: 2. Needs: AI-5, UI-2.
 Counters with events at limits, a count-down or count-up timer that respects pause
 (CORE-1), a HUD that fits any window. Done when: a HUD reference image at three sizes.

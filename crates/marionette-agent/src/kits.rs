@@ -170,6 +170,26 @@ pub const ALL: &[Kit] = &[
         ]
     ),
     kit!(
+        "scoreboard",
+        [
+            "scenes/kit-scoreboard.scene.json",
+            "scenes/kits/scoreboard/demo.ts",
+            "scenes/kits/scoreboard/hud.ts",
+            "scenes/kits/scoreboard/hud_lives.prefab.json",
+            "scenes/kits/scoreboard/hud_score.prefab.json",
+            "scenes/kits/scoreboard/hud_time.prefab.json",
+            "scenes/kits/scoreboard/pauser.ts",
+            "scenes/kits/scoreboard/rules.ts",
+            "scenes/kits/scoreboard/scoreboard.ts",
+            "tests/kit-scoreboard-320x180.png",
+            "tests/kit-scoreboard-640.test.json",
+            "tests/kit-scoreboard-640x360.png",
+            "tests/kit-scoreboard-960.test.json",
+            "tests/kit-scoreboard-960x540.png",
+            "tests/kit-scoreboard.test.json",
+        ]
+    ),
+    kit!(
         "spawners",
         [
             "scenes/kit-spawners.scene.json",

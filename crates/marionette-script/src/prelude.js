@@ -116,6 +116,21 @@
     stopOverlay(name, o = {}) {
       h.anim(this.id, JSON.stringify({ op: "overlay_stop", name: String(name), fade: o.fade }));
     }
+    // Sprite clips (decision 0442): a new clip starts now; the same clip keeps playing
+    // unless `restart`. Unknown clips are refused by the component's check.
+    playSprite(clip, o = {}) {
+      const a = this.get("SpriteAnim");
+      if (a === undefined) throw new Error(`script.no_component: entity ${this.id} has no SpriteAnim to play`);
+      const name = String(clip);
+      const restart = o.restart === true || name !== a.clip;
+      this.set("SpriteAnim", {
+        ...a,
+        clip: name,
+        start_tick: restart ? h.tick() : a.start_tick,
+        speed: o.speed === undefined ? a.speed : o.speed,
+        looping: o.looping === undefined ? a.looping : o.looping === true,
+      });
+    }
     // Animation graphs (decision 0451): parameters of the entity's AnimGraph.
     setParam(name, value) {
       h.anim(this.id, JSON.stringify({ op: "set_param", name: String(name), value: typeof value === "boolean" ? (value ? 1 : 0) : value }));

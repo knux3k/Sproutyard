@@ -120,6 +120,7 @@ fn committed_models_match_their_generator() {
         ("material-ball", materials::material_ball(false, false)),
         ("fence", materials::fence()),
         ("glass", materials::glass()),
+        ("leaves", materials::leaves()),
     ] {
         let path = repo().join(format!("examples/assets/{name}.glb"));
         assert!(
