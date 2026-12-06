@@ -312,14 +312,14 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `bindings` | string \| null |  | A player's bindings file (`marionette.input-bindings`, decision 0510), laid over the action map. Device events then pass through the host's rebind capture, as in a window, so a script can rebind; the file is written when a rebind or reset happens. |
+| `bindings` | string \| null |  | Player bindings file (decision 0510): device events pass through the rebind capture and rebinds are written, as in a window. |
 | `events` | array of InputEvent |  | Extra input events (absolute ticks). |
 | `input` | string \| null |  | Scripted input or a recording to replay (`*.inputs.json`, relative to the project root). |
 | `record` | string \| null |  | Write the recording of every action change to this file. |
-| `saves` | string \| null |  | A save folder (decision 0370): `save_request` and `load_request` are acted on after the tick that asked, and the slot actions fed. Replay a recording without it. |
+| `saves` | string \| null |  | Save folder for save and load requests (decision 0370). |
 | `scene` | string | yes |  |
 | `seed` | integer |  |  |
-| `settings` | string \| null |  | A player's settings file (`marionette.settings`, decision 0611): the game's `SettingsRequest` is answered and the file written, as in a window. |
+| `settings` | string \| null |  | Player settings file (decision 0611): requests answered and written as in a window. |
 | `ticks` | integer |  |  |
 
 Output:
@@ -330,7 +330,7 @@ Output:
 | `problems` | array of string | yes | Problems with the bindings or settings file (only with `bindings` or `settings`). |
 | `rebind` | RebindOutput \| null |  | The last rebind or reset (only with `bindings`). |
 | `recorded_events` | integer \| null |  | Number of action changes recorded (only with `record`). |
-| `saves` | any |  | Saves written, the last load and its answer (only with `saves`). |
+| `saves` | any |  |  |
 | `scene` | string | yes |  |
 | `seed` | integer | yes |  |
 | `setting` | any |  | The last settings change the scene asked for (only with `settings`): key, value and answer (1 applied, -1 unknown key, -2 bad value, -3 not saved). |

@@ -107,8 +107,7 @@ pub struct Scenario {
     pub image: Option<ImageCheck>,
     /// Scripted input or a recording to replay (relative to the project root).
     pub input: Option<String>,
-    /// A save folder (relative to the project root, decision 0370): save and load requests
-    /// are acted on after the tick that asked, as in `scene_run`.
+    /// Save folder, as in `scene_run`.
     pub saves: Option<String>,
 }
 
