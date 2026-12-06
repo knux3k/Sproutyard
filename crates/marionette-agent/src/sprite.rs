@@ -17,19 +17,16 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "atlas_pack",
-            "Pack PNG files into one atlas PNG (`out`) and a regions file beside it \
-             (`<name>.atlas.json`: image, size, a rectangle per file named by its file stem). \
-             Use a region with `SpriteFrame { atlas, name }`, or its rectangle in `SpriteRegion` \
-             or `SpriteAnim` frames. Deterministic: same files, same bytes.",
+            "Pack PNG files into one atlas PNG (`out`) and `<name>.atlas.json` beside it (a \
+             rectangle per file, named by file stem) for `SpriteFrame` or `SpriteRegion`.",
             true,
             atlas_pack,
         ),
         op(
             "sprite_sheet_import",
-            "Read a sprite-sheet JSON export (frame rectangles and durations in milliseconds, \
-             as a `frames` array or object, and `meta.frameTags` as clips; forward, reverse and \
-             pingpong) into a `SpriteAnim`. With `id` and `scene` or `session` it is set on that \
-             entity; without, the value is returned when it is small.",
+            "Read a sprite-sheet JSON export (`frames` with rectangles and ms durations, \
+             `meta.frameTags` as clips) into a `SpriteAnim`, set on `id` in `scene` or `session`, \
+             or returned when small.",
             true,
             sprite_sheet_import,
         ),
@@ -47,11 +44,9 @@ const LISTED: usize = 24;
 
 #[derive(Deserialize, JsonSchema)]
 pub struct PackInput {
-    /// PNG files, relative to the project root. Each region is named by its file stem, so
-    /// stems must differ.
+    /// PNG files; stems must differ.
     pub images: Vec<String>,
-    /// The atlas PNG to write, e.g. `art/hero.png`; the regions file is written beside it as
-    /// `art/hero.atlas.json`.
+    /// Atlas PNG to write, e.g. `art/hero.png`.
     pub out: String,
     /// Transparent pixels between regions (default 1).
     #[serde(default = "one")]
@@ -73,7 +68,7 @@ fn max_side() -> u32 {
 pub struct PackOutput {
     /// The atlas PNG written.
     pub atlas: String,
-    /// The regions file written (give it to `SpriteFrame.atlas`, relative to the scene).
+    /// The regions file written.
     pub regions_file: String,
     pub width: u32,
     pub height: u32,
@@ -222,9 +217,9 @@ fn atlas_pack(agent: &mut Agent, input: PackInput) -> Result<PackOutput, Errors>
 
 #[derive(Deserialize, JsonSchema)]
 pub struct SheetInput {
-    /// The sprite-sheet JSON file, relative to the project root.
+    /// Sprite-sheet JSON file.
     pub file: String,
-    /// Seconds per tick for turning milliseconds into ticks (default the scene's 1/60).
+    /// Seconds per tick (default 1/60).
     pub dt: Option<f32>,
     /// Entity to set the `SpriteAnim` on (with `scene` or `session`).
     pub id: Option<u64>,
@@ -242,14 +237,14 @@ pub struct SheetInput {
 
 #[derive(Serialize, JsonSchema, Debug)]
 pub struct SheetOutput {
-    /// The image the sheet names (`meta.image`), for `Sprite.image`.
+    /// The sheet's `meta.image`.
     pub image: Option<String>,
     pub frames: usize,
     /// Clip names (the first few).
     pub clips: Vec<String>,
     /// True when the component was set on `id`.
     pub set: bool,
-    /// The component, when not set and small enough to return.
+    /// The value, when not set and small.
     pub anim: Option<Value>,
     /// What was read differently from the file.
     pub notes: Vec<String>,

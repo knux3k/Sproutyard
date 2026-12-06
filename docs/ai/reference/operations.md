@@ -98,8 +98,8 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, voice limit counts (started, stolen, dropped) and a hash; optionally a WAV. |
 | `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners, length, and whether it reaches `to`. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
-| `atlas_pack` | yes | Pack PNG files into one atlas PNG (`out`) and a regions file beside it (`<name>.atlas.json`: image, size, a rectangle per file named by its file stem). Use a region with `SpriteFrame { atlas, name }`, or its rectangle in `SpriteRegion` or `SpriteAnim` frames. Deterministic: same files, same bytes. |
-| `sprite_sheet_import` | yes | Read a sprite-sheet JSON export (frame rectangles and durations in milliseconds, as a `frames` array or object, and `meta.frameTags` as clips; forward, reverse and pingpong) into a `SpriteAnim`. With `id` and `scene` or `session` it is set on that entity; without, the value is returned when it is small. |
+| `atlas_pack` | yes | Pack PNG files into one atlas PNG (`out`) and `<name>.atlas.json` beside it (a rectangle per file, named by file stem) for `SpriteFrame` or `SpriteRegion`. |
+| `sprite_sheet_import` | yes | Read a sprite-sheet JSON export (`frames` with rectangles and ms durations, `meta.frameTags` as clips) into a `SpriteAnim`, set on `id` in `scene` or `session`, or returned when small. |
 | `tilemap_set` | yes | Write rows of text into a TileMap layer: `rows[0]` goes to row `y` from column `x`, one ASCII character per cell (characters not in the palette are empty). The rectangle must fit inside the map. A session is edited in place; only touched chunks are rebuilt. |
 | `tilemap_fill` | yes | Fill a rectangle of a TileMap layer with one character (`symbol`; '.' or ' ' clears). The rectangle must fit inside the map. |
 | `tilemap_get` | no | Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became. |
@@ -2554,7 +2554,7 @@ Output:
 
 ## `atlas_pack`
 
-Pack PNG files into one atlas PNG (`out`) and a regions file beside it (`<name>.atlas.json`: image, size, a rectangle per file named by its file stem). Use a region with `SpriteFrame { atlas, name }`, or its rectangle in `SpriteRegion` or `SpriteAnim` frames. Deterministic: same files, same bytes.
+Pack PNG files into one atlas PNG (`out`) and `<name>.atlas.json` beside it (a rectangle per file, named by file stem) for `SpriteFrame` or `SpriteRegion`.
 
 Mutating: yes.
 
@@ -2562,9 +2562,9 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `images` | array of string | yes | PNG files, relative to the project root. Each region is named by its file stem, so stems must differ. |
+| `images` | array of string | yes | PNG files; stems must differ. |
 | `max_size` | integer |  | Largest atlas side in pixels (default 4096). |
-| `out` | string | yes | The atlas PNG to write, e.g. `art/hero.png`; the regions file is written beside it as `art/hero.atlas.json`. |
+| `out` | string | yes | Atlas PNG to write, e.g. `art/hero.png`. |
 | `padding` | integer |  | Transparent pixels between regions (default 1). |
 
 Output:
@@ -2575,12 +2575,12 @@ Output:
 | `count` | integer | yes | Regions packed. |
 | `height` | integer | yes |  |
 | `names` | array of string | yes | The first region names, sorted. |
-| `regions_file` | string | yes | The regions file written (give it to `SpriteFrame.atlas`, relative to the scene). |
+| `regions_file` | string | yes | The regions file written. |
 | `width` | integer | yes |  |
 
 ## `sprite_sheet_import`
 
-Read a sprite-sheet JSON export (frame rectangles and durations in milliseconds, as a `frames` array or object, and `meta.frameTags` as clips; forward, reverse and pingpong) into a `SpriteAnim`. With `id` and `scene` or `session` it is set on that entity; without, the value is returned when it is small.
+Read a sprite-sheet JSON export (`frames` with rectangles and ms durations, `meta.frameTags` as clips) into a `SpriteAnim`, set on `id` in `scene` or `session`, or returned when small.
 
 Mutating: yes.
 
@@ -2589,8 +2589,8 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `clip` | string \| null |  | Clip to start with (default the first tag, or every frame without tags). |
-| `dt` | number \| null |  | Seconds per tick for turning milliseconds into ticks (default the scene's 1/60). |
-| `file` | string | yes | The sprite-sheet JSON file, relative to the project root. |
+| `dt` | number \| null |  | Seconds per tick (default 1/60). |
+| `file` | string | yes | Sprite-sheet JSON file. |
 | `id` | integer \| null |  | Entity to set the `SpriteAnim` on (with `scene` or `session`). |
 | `looping` | boolean \| null |  | Whether the clip loops (default true). |
 | `scene` | string \| null |  | Scene file to edit. |
@@ -2601,10 +2601,10 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `anim` | any |  | The component, when not set and small enough to return. |
+| `anim` | any |  | The value, when not set and small. |
 | `clips` | array of string | yes | Clip names (the first few). |
 | `frames` | integer | yes |  |
-| `image` | string \| null |  | The image the sheet names (`meta.image`), for `Sprite.image`. |
+| `image` | string \| null |  | The sheet's `meta.image`. |
 | `notes` | array of string | yes | What was read differently from the file. |
 | `set` | boolean | yes | True when the component was set on `id`. |
 
