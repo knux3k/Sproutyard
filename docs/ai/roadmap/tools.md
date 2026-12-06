@@ -294,12 +294,15 @@ floor is recorded in PERFORMANCE.md; the history stays inside its bound.
 
 ## TLS-12 Determinism on every axis
 
-- Status (TLS-12): open
+- Status (TLS-12): done 2026-12-06, PR 217, level usable
+- Proof (TLS-12): `cargo test -p marionette-cli --test determinism` (4 pass, cloud Linux): tree clean; planted `.sin()` named by file, line 7, token; trace ends on the drift hash; a planted divergence at tick 137 is named exactly (every tick), as 130..140 (every 10), then tick 140 with entity, `Position`, `/x` after `explain`. Whole set locally: 26 runs, 260,000 ticks, debug, 16 min; Matrix run 47622293408 (GitHub runners): 5 axes x 26 runs all equal to the x86-64 release build, digest e85b6351ad8f2042; debug axis 31 min. Decisions 0646, 0647.
+- Unchecked (TLS-12): the scheduled start and a red night on a runner; the source check is lexical (it does not see platform math inside other crates; the matrix does).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: TLS-5 (to explain a mismatch). Unlocks: NET-2, PLT-2.
 - Decisions: 0646, 0647.
-- Touches: `.github/workflows/ci.yml`, `.github/workflows/package.yml`,
-  `crates/marionette-cli/tests/repo_hygiene.rs`, ARCHITECTURE.md.
+- Touches: `.github/workflows/determinism.yml` (new; the heavy matrix stays out of `ci.yml`
+  and `package.yml`), `determinism/`, `crates/marionette-agent/src/determinism.rs`,
+  `crates/marionette-cli/tests/determinism.rs`, ARCHITECTURE.md.
 
 **Today.** Tests pin hashes, so x86-64 Linux, x86-64 Windows and ARM64 Linux agree on the
 short runs they share. Not held by any test: long runs, debug against release against the

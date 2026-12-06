@@ -43,6 +43,10 @@ the data needs structs, 64-bit integers, or the last factor of speed.
 - Parallel work goes through the engine's job system, each chunk writing only its own slice.
 - `sin`, `cos`, `pow` from the standard library differ between machines: precompute, or use
   the `libm` crate.
+- Check: `marionette op state_source_check '{"config": "determinism.json"}'` with
+  `{"format": "marionette.determinism-source", "dirs": ["src"], "allow": []}` names each
+  forbidden use by file and line; a use that cannot change a result gets an `allow` entry
+  (`file`, `token`, `reason`).
 
 ## Memory and crash rules
 

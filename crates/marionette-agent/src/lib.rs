@@ -19,6 +19,7 @@ pub mod blockout;
 pub mod budget;
 #[cfg(feature = "save")]
 pub mod crash;
+mod determinism;
 pub mod docs;
 pub mod edit;
 #[cfg(feature = "editor")]
@@ -274,6 +275,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         script::ops(),
         stability::ops(),
         state::ops(),
+        determinism::ops(),
         #[cfg(feature = "pool")]
         pool::ops(),
         #[cfg(feature = "port")]

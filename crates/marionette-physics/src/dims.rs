@@ -284,9 +284,11 @@ pub mod d2 {
         pub fn angular_to3(b: &RigidBody) -> [f32; 3] {
             [0.0, 0.0, b.angvel()]
         }
-        /// The rotation about Z of a quaternion (only Z rotation is meaningful in 2D).
+        /// The rotation about Z of a quaternion (only Z rotation is meaningful in 2D). Runs
+        /// every tick for kinematic bodies and queries, so it takes `atan2` from `libm`, the
+        /// same on every machine (rapier's `enhanced-determinism` does the same inside).
         pub fn pose(t: [f32; 3], q: [f32; 4]) -> Pose {
-            let angle = 2.0 * q[2].atan2(q[3]);
+            let angle = 2.0 * libm::atan2f(q[2], q[3]);
             Pose::from_parts(vector(t), Rotation::new(angle))
         }
         /// Half-angle quaternion from cos/sin without trigonometry.

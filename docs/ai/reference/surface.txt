@@ -2314,6 +2314,7 @@ op state_bisect out.diff: DiffOutput | null
 op state_bisect out.differ: boolean
 op state_bisect out.first_tick: integer | null
 op state_bisect out.last_equal_tick: integer | null
+op state_bisect out.recorded_every: integer | null
 op state_bisect out.ticks_run: integer
 op state_bisect: read-only
 op state_diff in.a: Source
@@ -2330,6 +2331,19 @@ op state_hashes in.snapshot?: string | null
 op state_hashes out.tick: integer
 op state_hashes out.types: any
 op state_hashes: read-only
+op state_hashset in.against?: array of string
+op state_hashset in.every?: integer | null
+op state_hashset in.explain?: Explain | null
+op state_hashset in.file?: string
+op state_hashset in.label?: string | null
+op state_hashset in.limit?: integer
+op state_hashset in.only?: array | null
+op state_hashset in.out?: string | null
+op state_hashset in.ticks?: integer | null
+op state_hashset: read-only
+op state_source_check in.config?: string
+op state_source_check in.limit?: integer
+op state_source_check: read-only
 op synth_patches in.all?: boolean
 op synth_patches in.preset?: string | null
 op synth_patches out.default: any

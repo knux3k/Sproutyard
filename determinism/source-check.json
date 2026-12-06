@@ -1,0 +1,119 @@
+{
+  "format": "marionette.determinism-source",
+  "dirs": [
+    "crates/marionette-core/src",
+    "crates/marionette-physics/src",
+    "crates/marionette-nav/src",
+    "crates/marionette-anim/src",
+    "crates/marionette-script/src",
+    "crates/marionette-jobs/src",
+    "crates/marionette-jobs-ts/src",
+    "crates/marionette-tilemap/src",
+    "crates/marionette-net/src",
+    "crates/marionette-input/src",
+    "crates/marionette-ui3d/src",
+    "crates/marionette-xr/src",
+    "crates/marionette-save/src",
+    "crates/marionette-settings/src",
+    "crates/marionette-audio/src",
+    "examples/rust-module/src",
+    "examples/factory/src"
+  ],
+  "allow": [
+    {
+      "file": "crates/marionette-core/src/hierarchy.rs",
+      "token": "HashMap",
+      "reason": "lookup only (scene id to entity); the loop runs over a BTreeMap"
+    },
+    {
+      "file": "crates/marionette-core/src/ui.rs",
+      "token": ".exp2(",
+      "reason": "screen UI layout for drawing and pointer hit tests (ui_screen.rs): never written to the world; a press enters the simulation as a recorded action with window-independent fractions (decision 0525)"
+    },
+    {
+      "file": "crates/marionette-core/src/ui.rs",
+      "token": ".log2(",
+      "reason": "screen UI layout for drawing and pointer hit tests (ui_screen.rs): never written to the world; a press enters the simulation as a recorded action with window-independent fractions (decision 0525)"
+    },
+    {
+      "file": "crates/marionette-core/src/ui.rs",
+      "token": ".cos(",
+      "reason": "screen UI layout for drawing and pointer hit tests (ui_screen.rs): never written to the world; a press enters the simulation as a recorded action with window-independent fractions (decision 0525)"
+    },
+    {
+      "file": "crates/marionette-core/src/ui.rs",
+      "token": ".sin(",
+      "reason": "screen UI layout for drawing and pointer hit tests (ui_screen.rs): never written to the world; a press enters the simulation as a recorded action with window-independent fractions (decision 0525)"
+    },
+    {
+      "file": "crates/marionette-physics/src/dims.rs",
+      "token": ".cos(",
+      "reason": "rapier2d rotation accessors (the stored cosine and sine of a unit complex number), no trigonometry"
+    },
+    {
+      "file": "crates/marionette-physics/src/dims.rs",
+      "token": ".sin(",
+      "reason": "rapier2d rotation accessors (the stored cosine and sine of a unit complex number), no trigonometry"
+    },
+    {
+      "file": "crates/marionette-script/src/lib.rs",
+      "token": "Instant::now(",
+      "reason": "script cost per file for observe_stats, never read by a script or written to the world"
+    },
+    {
+      "file": "crates/marionette-script/src/switch.rs",
+      "token": "Instant::now(",
+      "reason": "script cost per file for observe_stats, never read by a script or written to the world"
+    },
+    {
+      "file": "crates/marionette-jobs/src/lib.rs",
+      "token": "rayon::",
+      "reason": "the job pool itself: chunks come from the data and results are joined in chunk order (decision 0024)"
+    },
+    {
+      "file": "crates/marionette-jobs/src/later.rs",
+      "token": "rayon::",
+      "reason": "background work whose result only drawing or a cache needs (decision 0716); headless runs and tests do it inline"
+    },
+    {
+      "file": "crates/marionette-jobs-ts/src/compile.rs",
+      "token": "HashMap",
+      "reason": "compiler symbol tables, lookups only; code is emitted in source order"
+    },
+    {
+      "file": "crates/marionette-jobs-ts/src/compile.rs",
+      "token": "HashSet",
+      "reason": "compiler widening set, membership tests only"
+    },
+    {
+      "file": "crates/marionette-jobs-ts/src/runtime.rs",
+      "token": "HashMap",
+      "reason": "function table by name, lookups only"
+    },
+    {
+      "file": "crates/marionette-save/src/store.rs",
+      "token": "SystemTime::now(",
+      "reason": "age of temporary files when sweeping the saves folder, not world state"
+    },
+    {
+      "file": "crates/marionette-save/src/writer.rs",
+      "token": "Instant::now(",
+      "reason": "how long a save write took, for the log"
+    },
+    {
+      "file": "crates/marionette-save/src/writer.rs",
+      "token": "SystemTime::now(",
+      "reason": "the time a save slot was written, kept in the slot's header, not in the world"
+    },
+    {
+      "file": "crates/marionette-audio/src/player.rs",
+      "token": ".log10(",
+      "reason": "output volume in decibels for the sound device, never written to the world"
+    },
+    {
+      "file": "crates/marionette-audio/src/synth_host.rs",
+      "token": "Instant::now(",
+      "reason": "time spent rendering sound on the audio thread, for stats"
+    }
+  ]
+}
