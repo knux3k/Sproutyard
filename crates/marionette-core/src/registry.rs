@@ -54,6 +54,8 @@ pub struct TypeEntry {
     init: fn(&mut World),
     /// The type's own value rule, if it has one (see [`Registry::set_check`]).
     check: Option<CheckFn>,
+    /// Gets the value for writing (components only).
+    get_mut: Option<crate::tween::GetMutFn>,
 }
 
 impl TypeEntry {
@@ -131,7 +133,13 @@ impl Registry {
 
     pub fn register_component<T>(&mut self)
     where
-        T: Component + Reflect + FromReflect + Typed + TypePath + GetTypeRegistration + Clone,
+        T: Component<Mutability = bevy_ecs::component::Mutable>
+            + Reflect
+            + FromReflect
+            + Typed
+            + TypePath
+            + GetTypeRegistration
+            + Clone,
     {
         self.add::<T>(
             Kind::Component,
@@ -162,6 +170,16 @@ impl Registry {
                     .is_some()
             },
         );
+        // Only the type that was registered under the name (a duplicate is refused above).
+        if let Some(entry) = self.entries.get_mut(T::short_type_path())
+            && entry.type_id == TypeId::of::<T>()
+        {
+            entry.get_mut = Some(|world, entity| {
+                world
+                    .get_mut::<T>(entity)
+                    .map(|c| c.into_inner() as &mut dyn Reflect)
+            });
+        }
     }
 
     pub fn register_resource<T>(&mut self)
@@ -229,6 +247,7 @@ impl Registry {
                 remove,
                 init,
                 check: None,
+                get_mut: None,
             },
         );
     }
@@ -239,6 +258,13 @@ impl Registry {
         for e in self.entries.values() {
             (e.init)(world);
         }
+        // The table `Tweens` writes through (decision 0352); not a registered type.
+        world.insert_resource(crate::tween::ComponentAccess(
+            self.entries
+                .values()
+                .filter_map(|e| e.get_mut.map(|f| (e.name, f)))
+                .collect(),
+        ));
     }
 
     /// Looks a type up by scene name.

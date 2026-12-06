@@ -258,6 +258,54 @@
     },
     query: (name) => h.query(name).map((id) => new Entity(id)),
     tagged: (tag) => h.tagged(String(tag)).map((id) => new Entity(id)),
+    // Easing and curves (decision 0352). `ease` and `Curve.at` are the engine's own functions.
+    ease: (name, t) => h.ease(String(name), Number(t)),
+    curve: (keys) => {
+      const modes = { step: 0, linear: 1, cubic: 2 };
+      if (!Array.isArray(keys)) throw new Error("script.bad_value: curve keys must be a list of { t, v, mode? }");
+      const flat = [];
+      for (const k of keys) {
+        const m = k && k.mode !== undefined ? modes[k.mode] : 1;
+        if (!k || typeof k.t !== "number" || typeof k.v !== "number" || m === undefined)
+          throw new Error("script.bad_value: a curve key is { t: number, v: number, mode?: 'step' | 'linear' | 'cubic' }");
+        flat.push(k.t, k.v, m);
+      }
+      h.curve_at(flat, 0);
+      return Object.freeze({ at: (t) => h.curve_at(flat, Number(t)) });
+    },
+    // Eases a number field of one of the entity's components to `to` over `seconds`, from its
+    // value now. Adds an entry to the entity's `Tweens`, replacing one for the same path.
+    tween: (entity, path, to, seconds, o) => {
+      const opts = o ?? {};
+      const id = idOf(entity);
+      if (!(id >= 0) || !h.exists(id)) throw new Error(`script.no_entity: tween needs an entity, got ${String(entity)}`);
+      const p = String(path);
+      const dot = p.indexOf(".");
+      if (dot < 1 || dot === p.length - 1)
+        throw new Error(`script.bad_value: tween path \`${p}\` must be a component, a dot and a field, like \`Tint.a\``);
+      const e = new Entity(id);
+      let from = opts.from;
+      if (from === undefined) {
+        let v = e.get(p.slice(0, dot));
+        if (v === undefined) throw new Error(`script.no_component: entity ${id} has no ${p.slice(0, dot)} to tween`);
+        for (const k of p.slice(dot + 1).split(".")) v = v === undefined || v === null ? undefined : v[k];
+        from = v;
+      }
+      if (typeof from !== "number" || typeof to !== "number" || !Number.isFinite(from) || !Number.isFinite(to))
+        throw new Error(`script.bad_value: tween \`${p}\` needs a number field and a number target (name \`from\` if the field is not readable)`);
+      const ease = String(opts.ease ?? "Linear");
+      h.ease(ease, 0);
+      const forever = opts.repeat === Infinity;
+      const repeat = forever ? 0 : opts.repeat === undefined ? 0 : Math.floor(Number(opts.repeat));
+      if (!(repeat >= 0) || repeat > 4294967295) throw new Error("script.bad_value: tween `repeat` is a count of extra plays >= 0, or Infinity");
+      const delay = opts.delay === undefined || opts.delay === 0 ? 0 : ticksOf(opts.delay, "tween delay");
+      const list = (e.get("Tweens")?.list ?? []).filter((t) => t.path !== p);
+      list.push({
+        path: p, from, to, start: h.tick() + delay, length: ticksOf(seconds, "tween seconds"),
+        ease, repeat, forever, yoyo: opts.yoyo === true,
+      });
+      e.set("Tweens", { list });
+    },
     resource: (name) => parse(h.resource(name)),
     raycast: (origin, direction, maxDistance, exclude) => {
       const v = (a) => [a.x, a.y, a.z ?? 0].map((c) => (typeof c === "number" ? c : 0));
