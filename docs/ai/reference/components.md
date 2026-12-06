@@ -1779,6 +1779,24 @@ Rust type: `marionette_core::post::Sharpen`.
 | --- | --- | --- | --- |
 | `amount` | number | yes | 0 (none) to 1 (strong); 0.2 to 0.5 helps a scaled-down `RenderScale`. |
 
+### `Sky`
+
+Draws a sky behind everything (REN-8, decision 0393), in place of the camera's clear colour. The sun is the first `DirectionalLight` (lowest entity id), or the sun of `TimeOfDay` when the scene has one. With `Environment { image: "" }` the sky also lights and reflects on surfaces, and that light follows the sun as it moves (decision 0394).
+
+Rust type: `marionette_core::sky::Sky`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ground` | object {a, b, g, r} | yes | Colour of the ground below the horizon (every kind). |
+| `haze` | number | yes | `Atmosphere`: 0 is clear mountain air, 1 a hazy summer day. |
+| `horizon` | object {a, b, g, r} | yes | Colour at the horizon (`Gradient`, `Shader` environment light). |
+| `intensity` | number | yes | Brightness of the whole sky, background and environment light alike. |
+| `kind` | "Gradient" \| "Atmosphere" \| "Shader" | yes | How a [`Sky`] is drawn. |
+| `shader` | string | yes | `Shader`: a `.wgsl` file relative to the scene, or a name stored in `GameShaders`. |
+| `stars` | number | yes | Brightness of the stars at night (0 none, 1 normal). |
+| `sun_size_degrees` | number | yes | Size of the sun's disc in degrees (the real sun is 0.53; 0 hides it). |
+| `zenith` | object {a, b, g, r} | yes | Colour straight up (`Gradient`; also the environment light of a `Shader` sky). |
+
 ### `SkyLight`
 
 Replaces flat `AmbientLight` with sky light: surfaces facing up get `sky`, surfaces facing down get `ground`, blended by the surface direction, times `intensity`.
@@ -1822,6 +1840,18 @@ Rust type: `marionette_core::time::TimeControl`.
 | `paused` | boolean | yes |  |
 | `paused_ticks` | integer | yes |  |
 | `scale` | number | yes |  |
+
+### `TimeOfDay`
+
+A clock that turns the sun (REN-8, decision 0393). Each tick adds `24 * dt / day_length_seconds` to `hours` (wrapping at 24) and points the first `DirectionalLight` (lowest entity id) along the sun of an equinox day at `latitude`: rising due east at 6, highest at 12, setting due west at 18. The light's colour follows the air the sunlight crosses (white at noon, orange when low); below the horizon the same light becomes a dim blue moon opposite the sun. Its `illuminance` is left as set: the brightness at noon. Stopped while the game is paused.
+
+Rust type: `marionette_core::sky::TimeOfDay`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `day_length_seconds` | number | yes | Real seconds one whole day takes; 0 stops the clock. |
+| `hours` | number | yes | Hour of the day, 0 to 24 (12.5 is half past noon). |
+| `latitude` | number | yes | Degrees north (positive) or south of the equator, -90 to 90. |
 
 ### `ToneMapping`
 

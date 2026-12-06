@@ -94,6 +94,8 @@ fn every_example_is_valid_and_canonical() {
         "looks",
         "post-effects",
         "fog-valley",
+        "sky-day",
+        "sky-shader",
         "game-shader",
         "materials",
         "nav-room",

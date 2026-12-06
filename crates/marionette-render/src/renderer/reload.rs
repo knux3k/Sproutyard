@@ -35,11 +35,12 @@ impl Renderer {
         let mut touched = self.reload_models(&changes, &mut errors);
         touched |= self.reload_textures(&changes, &mut errors);
         touched |= self.reload_game_shading(&changes, &mut errors);
+        touched |= self.sky_dome.forget_file(&changes);
         if let Some(env) = &frame.environment
             && changes.touches(&env.image)
         {
             let old = self.lighting.environment.take();
-            match self.ensure_environment(env) {
+            match self.ensure_environment(env, frame.sky_dome.as_ref()) {
                 Ok(()) => touched = true,
                 Err(msg) => {
                     self.lighting.environment = old;

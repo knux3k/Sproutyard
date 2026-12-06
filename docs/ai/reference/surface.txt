@@ -2566,6 +2566,16 @@ resource Shadows.softness: number
 resource Shadows: fields
 resource Sharpen.amount: number
 resource Sharpen: fields
+resource Sky.ground: object {a, b, g, r}
+resource Sky.haze: number
+resource Sky.horizon: object {a, b, g, r}
+resource Sky.intensity: number
+resource Sky.kind: "Gradient" | "Atmosphere" | "Shader"
+resource Sky.shader: string
+resource Sky.stars: number
+resource Sky.sun_size_degrees: number
+resource Sky.zenith: object {a, b, g, r}
+resource Sky: fields
 resource SkyLight.ground: object {a, b, g, r}
 resource SkyLight.intensity: number
 resource SkyLight.sky: object {a, b, g, r}
@@ -2578,6 +2588,10 @@ resource TimeControl.paused: boolean
 resource TimeControl.paused_ticks: integer
 resource TimeControl.scale: number
 resource TimeControl: fields
+resource TimeOfDay.day_length_seconds: number
+resource TimeOfDay.hours: number
+resource TimeOfDay.latitude: number
+resource TimeOfDay: fields
 resource ToneMapping.exposure: number
 resource ToneMapping: fields
 resource UiFocus.players: array of object {held, held_time, hover_item, hover_panel, item, panel, returns}
