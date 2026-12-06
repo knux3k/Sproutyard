@@ -49,6 +49,7 @@ use marionette_core::module::{
     DestroyHooks, EventLog, Module, OverlapQuery, Pose, QueryFilter, QueryShape, RayAllQuery, RayCaster,
     RayFilter, SceneDir, ShapeCastQuery, Stage, TileAccess,
 };
+use marionette_core::pointer;
 use marionette_core::rng::SimRng;
 use marionette_core::scene::{SceneId, SceneName};
 use marionette_core::tags::Tags;
@@ -1400,6 +1401,65 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                             "normal": p(hit.normal),
                         })
                         .to_string(),
+                    )
+                })
+            },
+        )?,
+    )?;
+    // `engine.screenRay` and `engine.worldToScreen` (decision 0512): from the recorded pointer
+    // and window aspect and the camera's components, so they replay like the pointer itself.
+    let b = Arc::clone(bridge);
+    h.set(
+        "pointer",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>| -> rquickjs::Result<Vec<f64>> {
+            in_world(&ctx, &b, |world, _| {
+                let p = pointer::read(world.get_resource::<ActionState>());
+                let inside = if p.inside { 1.0 } else { 0.0 };
+                vec![
+                    f64::from(p.x),
+                    f64::from(p.y),
+                    inside,
+                    p.hover as f64,
+                    f64::from(p.aspect),
+                ]
+            })
+        })?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "screen_ray",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, x: f64, y: f64, camera: Option<f64>| -> rquickjs::Result<Option<String>> {
+                in_world(&ctx, &b, |world, _| {
+                    let (x, y) = (x as f32, y as f32);
+                    let aspect = pointer::read(world.get_resource::<ActionState>()).aspect;
+                    let cam = pointer::camera_frame(world, camera.map(|c| c as u64), x, y, aspect)?;
+                    let ray = pointer::screen_ray(&cam, x, y);
+                    let p = |a: [f32; 3]| serde_json::json!({ "x": a[0], "y": a[1], "z": a[2] });
+                    Some(
+                        serde_json::json!({ "origin": p(ray.origin), "direction": p(ray.direction) })
+                            .to_string(),
+                    )
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "world_to_screen",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, at: Vec<f64>, camera: Option<f64>| -> rquickjs::Result<Option<String>> {
+                in_world(&ctx, &b, |world, _| {
+                    let aspect = pointer::read(world.get_resource::<ActionState>()).aspect;
+                    // No pointer place picks the view: the first camera of the whole window.
+                    let cam = pointer::camera_frame(world, camera.map(|c| c as u64), -1.0, -1.0, aspect)?;
+                    let at = [0, 1, 2].map(|i| at.get(i).copied().unwrap_or(0.0) as f32);
+                    let s = pointer::world_to_screen(&cam, at);
+                    Some(
+                        serde_json::json!({ "x": s.x, "y": s.y, "depth": s.depth, "inFront": s.in_front })
+                            .to_string(),
                     )
                 })
             },

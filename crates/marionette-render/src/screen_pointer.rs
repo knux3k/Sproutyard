@@ -6,11 +6,17 @@
 //!
 //! Plain functions over the world that return the actions to set, so the window only queues
 //! them and the logic is tested without a window.
+//!
+//! [`PointerFeed`] adds the pointer itself (decision 0512): the `pointer.*` and `window.aspect`
+//! actions of `marionette_core::pointer`, the hovered `UiButton`, and hover over screen panels
+//! through the same `ui.screen.*` actions with no press held. Only changed values are sent.
 
 use bevy_ecs::world::World;
+use marionette_core::pointer::{self, POINTER_HOVER, POINTER_INSIDE, window_actions};
 use marionette_core::ui_screen::{
     POINTER_DOWN, POINTER_NODE, POINTER_SCROLL, POINTER_X, POINTER_Y, pointer_at, pointer_on,
 };
+use std::collections::BTreeMap;
 
 /// Actions to set at one tick: name and value.
 pub type Actions = Vec<(&'static str, f32)>;
@@ -93,6 +99,78 @@ impl ScreenPress {
     }
 }
 
+/// The pointer values last sent, so the window sends only changes (decision 0512).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PointerFeed {
+    sent: BTreeMap<&'static str, f32>,
+}
+
+impl Default for PointerFeed {
+    /// Starts from what the simulation reads before any action is set (`pointer::read`). A
+    /// directly set action whose first value is 0 is not recorded (the recording holds changes
+    /// from 0), so a replay would lack it; sending only changes from these values keeps the
+    /// replay's actions equal to the run's. Scenes without screen panels never get a
+    /// `ui.screen.*` action from hovering.
+    fn default() -> Self {
+        Self {
+            sent: BTreeMap::from([
+                (POINTER_NODE, 0.0),
+                (POINTER_HOVER, 0.0),
+                (POINTER_INSIDE, 0.0),
+                (pointer::POINTER_X, 0.5),
+                (pointer::POINTER_Y, 0.5),
+                (pointer::WINDOW_ASPECT, pointer::DEFAULT_ASPECT),
+            ]),
+        }
+    }
+}
+
+impl PointerFeed {
+    /// Remembers actions the window sent by another path (presses, drags, wheel turns).
+    pub fn note(&mut self, actions: &[(&'static str, f32)]) {
+        for (name, value) in actions {
+            self.sent.insert(name, *value);
+        }
+    }
+
+    /// The pointer actions for cursor (`x`, `y`) on a `w` x `h` window that changed since they
+    /// were last sent. `button` is the layer and scene id of the top-most `UiButton` under the
+    /// cursor; a screen panel above it takes the hover. While a press is held on a panel, its
+    /// own actions move the pointer there and no hover is sent.
+    pub fn frame(
+        &mut self,
+        world: &World,
+        press: &ScreenPress,
+        (x, y, w, h): (f32, f32, f32, f32),
+        inside: bool,
+        button: Option<(i32, u64)>,
+    ) -> Actions {
+        let mut want = window_actions(x, y, w, h, inside);
+        let panel = if inside {
+            pointer_at(world, x, y, w, h)
+                .filter(|&(node, _, _, layer)| button.is_none_or(|b| b < (layer, node)))
+        } else {
+            None
+        };
+        let hover = match (panel, button) {
+            (None, Some((_, id))) if inside => id as f32,
+            _ => 0.0,
+        };
+        want.push((POINTER_HOVER, hover));
+        if press.node.is_none() {
+            match panel {
+                Some((node, u, v, _)) => {
+                    want.extend([(POINTER_NODE, node as f32), (POINTER_X, u), (POINTER_Y, v)])
+                }
+                None => want.push((POINTER_NODE, 0.0)),
+            }
+        }
+        want.retain(|(name, value)| self.sent.get(name) != Some(value));
+        self.note(&want);
+        want
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,5 +226,39 @@ mod tests {
         assert_eq!(now[3], (POINTER_SCROLL, -1.0));
         assert_eq!(next, vec![(POINTER_SCROLL, 0.0)]);
         assert!(press.wheel(&world, win(500.0, 500.0), 1.0).0.is_empty());
+    }
+
+    #[test]
+    fn the_feed_sends_changes_and_hover_over_panels_and_buttons() {
+        use marionette_core::pointer::WINDOW_ASPECT;
+        let mut world = World::new();
+        let mut feed = PointerFeed::default();
+        let press = ScreenPress::default();
+        let win = |x, y| (x, y, 800.0, 400.0);
+        // No panels: no `ui.screen.*` action at all.
+        let first = feed.frame(&world, &press, win(400.0, 100.0), true, None);
+        // The centre and no hover are what the simulation reads before any action: not sent.
+        assert_eq!(
+            first,
+            vec![(WINDOW_ASPECT, 2.0), ("pointer.y", 0.25), (POINTER_INSIDE, 1.0)]
+        );
+        // Nothing moved: nothing sent.
+        assert!(
+            feed.frame(&world, &press, win(400.0, 100.0), true, None)
+                .is_empty()
+        );
+        // Over a button.
+        assert_eq!(
+            feed.frame(&world, &press, win(400.0, 100.0), true, Some((0, 4))),
+            vec![(POINTER_HOVER, 4.0)]
+        );
+        // Over a panel on a higher layer than the button: the panel hovers, the button not.
+        ScreenDrawHooks::add(&mut world, panel);
+        let got = feed.frame(&world, &press, win(50.0, 25.0), true, Some((0, 4)));
+        assert!(got.contains(&(POINTER_HOVER, 0.0)));
+        assert!(got.contains(&(POINTER_NODE, 9.0)) && got.contains(&(POINTER_Y, 0.25)));
+        // Leaving the window: inside goes to 0 and the hover ends; the position stays.
+        let got = feed.frame(&world, &press, win(50.0, 25.0), false, None);
+        assert_eq!(got, vec![(POINTER_INSIDE, 0.0), (POINTER_NODE, 0.0)]);
     }
 }

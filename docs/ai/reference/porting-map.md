@@ -44,7 +44,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `OnDrawGizmos` |  | gap | Not planned: editor-only drawing, drop it. Debug shapes in a running game: TLS-2. |
 | `OnEnable` | `onEnable` | script | The `onEnable` hook runs when the entity comes back on (`entity.setActive(true)`), after `start` has run. |
 | `OnGUI` | `UiNode + UiText / UiRect / UiButton components` | rewrite | Immediate-mode GUI becomes UI entities; update their UiText from the script. |
-| `OnMouseDown` | `UiButton (screen UI) or engine.justPressed + observe raycast` | rewrite | Pointer position in the world: INP-2. Until then a screen `UiButton` takes clicks. |
+| `OnMouseDown` | `engine.justPressed + engine.screenRay + engine.raycast` | rewrite | On the press of a click action, cast `engine.screenRay(engine.pointer.x, engine.pointer.y)` and compare the hit entity with `self`. Screen UI: `UiButton`. |
 | `OnTriggerEnter` | `onTriggerEnter` | script | Fires for contacts where either collider is a sensor (Collider.sensor: true). |
 | `OnTriggerEnter2D` | `onTriggerEnter` | script | Collider.sensor: true. |
 | `OnTriggerExit` | `onTriggerExit` | script | Collider.sensor: true. |
@@ -199,7 +199,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Input.GetKeyUp` | `pressed-last-tick flag in self.state` | rewrite |  |
 | `Input.GetMouseButton` | `engine.pressed("<action>")` | script | Bind the mouse button to an action. |
 | `Input.GetMouseButtonDown` | `engine.justPressed("<action>")` | script |  |
-| `Input.mousePosition` |  | gap | Pointer position is not exposed to scripts yet: INP-2. |
+| `Input.mousePosition` | `engine.pointer` | rewrite | `x` and `y` are 0 to 1 across the game view from the top-left corner (Unity counts pixels from the bottom-left): x = pos.x / Screen.width, y = 1 - pos.y / Screen.height. |
 | `InputAction.ReadValue` | `engine.action("<action>")` | script | Input System actions map one to one onto Marionette actions. |
 | `Instantiate` | `engine.clone(prefabEntity, { Transform: t }) or engine.spawn({ ...components })` | script | No prefab assets: clone a template entity in the scene, or keep the prefab as a components object in the script. The copy gets a new id and its script starts next tick; physics bodies are added in the same tick. |
 | `Invoke` | `engine.after(seconds, fn)` | script | fn is an exported function of the same script, called as fn(self, arg). |
@@ -266,8 +266,9 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Resources.Load` | `reference the asset path in a component` | rewrite | Assets are named by path in scene data and loaded at scene load. |
 | `Rigidbody.AddForce` | `ExternalForce, ExternalImpulse` | rewrite | Set `ExternalForce` (a force held while the component is there) or `ExternalImpulse` (one push, Unity `ForceMode.Impulse`) with `self.set(...)`. Dynamic bodies only. |
 | `SceneManager.LoadScene` | `engine.setResource` | script | `engine.setResource("SceneChange", { path })`; the scene is replaced after the tick. |
-| `Screen.height` |  | gap | Screen size is not exposed to scripts yet: INP-2. `UiNode` anchors place UI without it. |
-| `Screen.width` |  | gap | Screen size is not exposed to scripts yet: INP-2. `UiNode` anchors place UI without it. |
+| `Screen.height` | `engine.screen.aspect` | rewrite | Pixel sizes differ per machine and stay out of the simulation: use the aspect (width over height) and the pointer's 0 to 1 units; `UiNode` anchors place UI. |
+| `Screen.width` | `engine.screen.aspect` | rewrite | Pixel sizes differ per machine and stay out of the simulation: use the aspect (width over height) and the pointer's 0 to 1 units; `UiNode` anchors place UI. |
+| `ScreenPointToRay` | `engine.screenRay(engine.pointer.x, engine.pointer.y, camera)` | rewrite | Takes the pointer's 0 to 1 units, not pixels; returns { origin, direction } for `engine.raycast`. |
 | `SendMessage` | `engine.send(entity, kind, detail) and an onMessage hook` | rewrite | Delivered on the receiver's next turn, not synchronously. |
 | `SerializeField` | `a field in self.state (default set in start) or a component value in the scene` | script |  |
 | `StartCoroutine` | `exported step functions chained with engine.after` | rewrite | Split the coroutine at each `yield return`: the code before the first yield runs now and ends with `engine.after(seconds, step2)`; step2 does the next part and schedules step3, and so on. Locals the steps share go in self.state or the timer argument. Generators are not used because their position cannot be saved in snapshots (decision 0021). |
@@ -310,6 +311,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `WaitForSeconds` | `engine.after(seconds, nextStep)` | script | Inside a coroutine split into steps (see StartCoroutine). |
 | `WaitUntil` | `check the condition in update` | rewrite |  |
 | `WasPressedThisFrame` | `engine.justPressed("<action>")` | script |  |
+| `WorldToScreenPoint` | `engine.worldToScreen(position, camera)` | rewrite | Returns x and y in the pointer's 0 to 1 units (y down), depth and inFront. |
 | `WriteOnly` |  | ready | Not needed: Rust release builds are optimized ahead of time; read-only is `&[T]`, written is `&mut [T]`. |
 | `angularVelocity` | `self.get("AngularVelocity")` | script | Read only. |
 | `float2` | `glam::Vec2 or [f32; 2]` | script |  |
@@ -535,6 +537,8 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `CreateWidget` | `UiNode entities in the scene` | rewrite |  |
 | `DECLARE_DYNAMIC_MULTICAST_DELEGATE` | `engine.emit(kind, detail)` | rewrite |  |
 | `Delay` | `engine.after(seconds, nextStep)` | rewrite | Blueprint Delay node: the nodes after it move into an exported nextStep(self, arg). |
+| `DeprojectMousePositionToWorld` | `engine.screenRay(engine.pointer.x, engine.pointer.y, camera)` | rewrite | Returns { origin, direction } for `engine.raycast`. |
+| `DeprojectScreenPositionToWorld` | `engine.screenRay(x, y, camera)` | rewrite | Takes the pointer's 0 to 1 units, not pixels. |
 | `Destroy` | `engine.destroy(entity)` | script | Removed at the end of the script stage, after onDestroy. |
 | `DrawDebugBox` |  | gap | Debug shapes in a running game: TLS-2. |
 | `DrawDebugLine` |  | gap | Debug shapes in a running game: TLS-2. |
@@ -599,6 +603,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `GetGameTimeInSeconds` | `engine.tick * engine.dt` | script |  |
 | `GetInputAxisValue` | `engine.action(name)` | script |  |
 | `GetMesh` | `self.get("Model")` | script |  |
+| `GetMousePosition` | `engine.pointer` | rewrite | `x` and `y` are 0 to 1 across the game view from the top-left corner, not pixels. |
 | `GetName` | `the entity name in the scene file` | ready |  |
 | `GetOwner` | `self (one script per entity)` | script |  |
 | `GetRealTimeSeconds` | `engine.tick * engine.dt` | hazard | Real time breaks determinism. |
@@ -646,6 +651,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `PlayerInputComponent.BindAxis` | `an axis action in the action map; engine.action(name) in update` | rewrite |  |
 | `PrimaryActorTick.bCanEverTick` |  | ready | Not needed; export update only if the script ticks. |
 | `PrintString` | `engine.log(message)` | script |  |
+| `ProjectWorldLocationToScreen` | `engine.worldToScreen(position, camera)` | rewrite | Returns x and y in the pointer's 0 to 1 units (y down), depth and inFront. |
 | `RandomFloatInRange` | `min + engine.rand() * (max - min)` | script |  |
 | `RandomIntegerInRange` | `Math.floor(min + engine.rand() * (max - min + 1))` | script |  |
 | `RootComponent` | `the entity's Transform` | ready |  |
