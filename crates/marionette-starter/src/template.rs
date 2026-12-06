@@ -318,10 +318,19 @@ pub fn actions(template: Template) -> Value {
             .collect();
         actions.insert((*name).into(), json!({ "bindings": list }));
     }
+    // Start opens the pause menu when the menus kit is in the game, so restart moves to North.
+    let menus = crate::menus::enabled(template.def());
+    let restart_pad = if menus { "pad:North" } else { "pad:Start" };
     actions.insert(
         "restart".into(),
-        json!({"bindings": [binding("key:KeyR", 1.0), binding("pad:Start", 1.0)]}),
+        json!({"bindings": [binding("key:KeyR", 1.0), binding(restart_pad, 1.0)]}),
     );
+    if menus {
+        for (name, bindings) in crate::menus::actions() {
+            let list: Vec<Value> = bindings.iter().map(|&(i, s)| binding(i, s)).collect();
+            actions.insert(name.into(), json!({ "bindings": list }));
+        }
+    }
     actions.insert("autoplay".into(), json!({"bindings": [binding("key:F1", 1.0)]}));
     json!({"format": "marionette.input-map", "version": 1, "actions": Value::Object(actions)})
 }
@@ -342,11 +351,18 @@ pub(crate) fn resource(name: &str, value: Value) -> Value {
 /// by the script, so the scene holds only the camera, lights, HUD and the game entity.
 pub fn build_ops(brief: &Brief, map: &[String]) -> Value {
     let (_, accent) = colors(brief);
-    let mut ops = vec![
+    // The title scene comes first: a person's own operations run after the main scene's.
+    let menus = crate::menus::enabled(brief.template.def());
+    let mut ops = if menus {
+        crate::menus::title_ops(brief)
+    } else {
+        Vec::new()
+    };
+    ops.extend([
         json!({"op": "scene_create", "input": {"scene": SCENE}}),
         resource("FixedStep", json!({"dt": 0.016666668})),
         resource("InputConfig", json!({"action_map": "main.actions.json"})),
-    ];
+    ]);
     (brief.template.def().scene)(brief, map, &mut ops);
     ops.push(entity(
         GAME_ENTITY,
@@ -363,6 +379,9 @@ pub fn build_ops(brief: &Brief, map: &[String]) -> Value {
         "banner",
         json!({"UiNode": {"anchor": "Center", "layer": 1, "offset": {"x": 0, "y": -60}, "size": {"x": 700, "y": 32}}, "UiText": {"color": rgba(accent), "size": 32, "text": ""}}),
     ));
+    if menus {
+        ops.extend(crate::menus::game_ops(SCENE, brief));
+    }
     ops.push(json!({"op": "scene_validate", "input": {"scene": SCENE}}));
     json!({"format": "marionette.ops", "version": 1, "ops": ops})
 }
@@ -433,6 +452,11 @@ pub fn readme(brief: &Brief, map: &[String]) -> String {
         map.first().map_or(0, |r| r.chars().count()),
         brief.seed,
     );
+    let menus = if crate::menus::enabled(brief.template.def()) {
+        "\n## Menus\n\nThe game starts on `scenes/title.scene.json` (the `menus` kit, `scenes/kits/menus/`): New game, load, settings and credits. Esc or Start pauses in play. Change the look in `scenes/kits/menus/theme.ts`; `kit_status` shows what you edited.\n"
+    } else {
+        ""
+    };
     format!(
         "# {title}\n\n{pitch}{contents}Made with the Marionette game starter (`game_make`, template `{template}`, decision 0150).\n\n\
          {controls}\n\n\
@@ -445,7 +469,7 @@ pub fn readme(brief: &Brief, map: &[String]) -> String {
          ## Change it\n\n\
          Edit `brief.json` (for example `pickup_count`, `enemy_count`, `words`, `seed`), then `marionette op game_make '{{\"path\": \"<this folder>\", \"refresh\": true}}'` from the\n\
          parent project. After `marionette generate run`, the same refresh swaps the placeholders for the\n\
-         generated art and re-pins the tests.\n",
+         generated art and re-pins the tests.\n{menus}",
         title = brief.title,
         template = brief.template.name(),
     )

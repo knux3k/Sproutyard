@@ -4,10 +4,12 @@
 // script answers them. State lives in `self.state.menus`, so it saves and replays.
 //
 // Parameters in `self.state.menus` (the entity's ScriptInit):
-//   start        screen shown first: "title", "pause" or "" for none ("title")
+//   start        screen shown first: "title", "pause", or "play" (no screen, a pause key opens the
+//                pause menu: put the controller in the game's own scene) or "" for none ("title")
 //   play         scene path New game loads; "" just closes the menus ("")
 //   title_scene  scene path of the title screen, for "Title screen" in the pause menu ("")
 //   languages    codes in the order of the language list (en, fr, de, es)
+//   title        optional: the game's name on the title screen (upper-cased)
 import { applyTheme } from "./theme";
 
 const SCREENS = ["title", "pause", "slots", "settings", "video", "sound", "controls", "language", "access", "confirm", "credits", "loading"];
@@ -131,6 +133,7 @@ export function start(self: Entity): void {
     play: p.play ?? "",
     title_scene: p.title_scene ?? "",
     languages: p.languages ?? ["en", "fr", "de", "es"],
+    ...(p.title ? { title: String(p.title) } : {}), // only when given, so a kit without it keeps its state hash
     stack: [],
     mode: "title",
     ask: "",
@@ -146,10 +149,17 @@ export function start(self: Entity): void {
     if (e) applyTheme(e);
   }
   hideAll(m);
-  if (m.start === "pause") {
-    m.mode = "play";
-    setPaused(true);
+  if (m.title) {
+    const t = panel("title");
+    const c = t?.get("UiContent");
+    const name = c?.items.find((i: any) => i.id === "name");
+    if (t && c && name?.widget.Label) {
+      name.widget.Label.text = m.title.toUpperCase();
+      t.set("UiContent", c);
+    }
   }
+  if (m.start === "pause" || m.start === "play") m.mode = "play";
+  if (m.start === "pause") setPaused(true);
   if (m.start) open(m, m.start);
 }
 

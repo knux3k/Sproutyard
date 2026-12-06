@@ -23,7 +23,7 @@ pub static DEF: TemplateDef = TemplateDef {
         "side",
     ],
     views: &[View::TwoD],
-    kits: &[],
+    kits: &["menus"],
     goal: "the autopilot runs to the goal flag before the time limit without losing every life",
     controls: "Arrows or A/D run, Space/W/Up jump. R restarts after a win or loss. F1 toggles the autopilot.",
     enemy_mark: 'e',

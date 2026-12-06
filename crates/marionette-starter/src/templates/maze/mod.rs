@@ -15,7 +15,7 @@ pub static DEF: TemplateDef = TemplateDef {
     verb: "collect all the",
     keywords: &[],
     views: &[View::TwoD, View::ThreeD],
-    kits: &[],
+    kits: &["menus"],
     goal: "the autopilot collects every pickup and reaches the goal without losing every life",
     controls: "Arrows or WASD move. R restarts after a win or loss. F1 toggles the autopilot.",
     enemy_mark: 'G',

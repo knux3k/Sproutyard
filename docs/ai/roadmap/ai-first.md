@@ -186,6 +186,7 @@ file survives an update; `kit_list` stays under 2 KB; `marionette-make-game` use
 
 - Status (AI-6): done 2026-12-06, PR 206, level usable
 - Proof (AI-6): `cargo test -p marionette-cli --test starter` (8 tests, cloud Linux, debug, no GPU): one digest (`5eeb4f0b0702c74c`) over six made games and the interview and brief answers is the same before and after the move; the make flow is 3 calls, maze 381 bytes sent and 5,830 read, platformer 360 and 5,569 (ceilings 460 and 7,000). `cargo test -p marionette-starter`: every folder registered, each entry keeps the contract, shared files name no template. `marionette ops` schemas unchanged. Decisions 0663, 0664.
+- Later (AI-6): decision 0717 moved the digest to `1da5b425b0aef998` (both templates use the menus kit: title scene, pause menu, 4 tests per made game); the flow now reads 6,566 (maze) and 6,305 (platformer) bytes.
 - Unchecked (AI-6): no third template yet (TPL-1 to TPL-10 first test "own folder and one line"); the digest is first checked on Windows on main.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: AI-5. Unlocks: the templates in [kits.md](kits.md), TLS-7.

@@ -8,6 +8,7 @@
 use crate::{Agent, Op, codes, op};
 use marionette_core::{Diagnostic, Errors};
 use marionette_starter::interview::{self, Answers, Question};
+use marionette_starter::menus;
 use marionette_starter::template::{self, SlotKind};
 use marionette_starter::{Art, ArtMap, Brief, Template, View, codes as starter_codes};
 use schemars::JsonSchema;
@@ -384,6 +385,8 @@ fn make_op(agent: &mut Agent, input: MakeInput) -> Result<MakeOutput, Errors> {
         )?;
     }
 
+    install_kits(&game, &brief, &mut files)?;
+
     // Art: resolve, then (optionally) generate what is missing and resolve again.
     let (mut art, mut results, mut pending) = resolve_art(&mut game, &brief, &mut files)?;
     let mut generation = Vec::new();
@@ -408,6 +411,16 @@ fn make_op(agent: &mut Agent, input: MakeInput) -> Result<MakeOutput, Errors> {
         pretty(&template::autoplay_inputs())?,
         &mut files,
     )?;
+    if menus::enabled(brief.template.def()) {
+        for (path, value) in [
+            ("tests/title.inputs.json", menus::title_inputs()),
+            ("tests/title.test.json", menus::title_test()),
+            ("tests/pause.inputs.json", menus::pause_inputs()),
+            ("tests/pause.test.json", menus::pause_test()),
+        ] {
+            write(&game, path, pretty(&value)?, &mut files)?;
+        }
+    }
 
     // The person's own answers, so later agents know what was asked for and why.
     if !input.answers.is_empty() {
@@ -617,6 +630,50 @@ fn make_op(agent: &mut Agent, input: MakeInput) -> Result<MakeOutput, Errors> {
     })
 }
 
+/// Copies the kits a template lists into the game (`TemplateDef::kits`, decision 0717) and,
+/// for the menus, points the package entry at the title scene and tailors the controls page.
+/// The kit's demo scene and tests are left out (the game has its own); a file the game edited,
+/// the controls page after the first build included, is kept and never overwritten.
+fn install_kits(game: &Agent, brief: &Brief, files: &mut Vec<String>) -> Result<(), Errors> {
+    let def = brief.template.def();
+    for name in def.kits {
+        let kit = crate::kits::find(name)?;
+        let mut list = kit.game_files();
+        list.retain(|(path, _)| !menus::skip_kit_file(path));
+        let controls = format!("scenes/kits/{name}/controls.prefab.json");
+        let tailored = *name == menus::KIT && game.root().join(&controls).is_file();
+        if tailored {
+            list.retain(|(path, _)| *path != controls);
+        }
+        let added = crate::kits::install(game, "", kit.name, kit.version(), &list)?;
+        files.extend(added.written);
+        if *name != menus::KIT {
+            continue;
+        }
+        if !tailored {
+            let kit_page = list
+                .iter()
+                .find(|(path, _)| *path == controls)
+                .and_then(|(_, bytes)| std::str::from_utf8(bytes).ok());
+            let page = kit_page.and_then(|text| menus::controls_prefab(text, &menus::rebind_rows(def)));
+            if let Some(page) = page {
+                game.write_file(&controls, page.as_bytes())?;
+            }
+        }
+        // Package entry: the game starts on the title scene.
+        let path = game.resolve("marionette.json")?;
+        let text = std::fs::read_to_string(&path)
+            .map_err(|e| bad(format!("cannot read marionette.json: {e}"), "check the file"))?;
+        let mut project: Value = serde_json::from_str(&text)
+            .map_err(|e| bad(format!("marionette.json: {e}"), "format marionette.project"))?;
+        if project["package"]["entry"].is_null() {
+            project["package"]["entry"] = json!(menus::TITLE_SCENE);
+            game.write_file("marionette.json", pretty(&project)?.as_bytes())?;
+        }
+    }
+    Ok(())
+}
+
 /// A short line from a generate_run report (counts, not the whole report).
 fn compact(report: &Value) -> String {
     let mut text = report.to_string();
@@ -817,10 +874,13 @@ fn build(
         }
     }
     game.write_file("build.ops.json", pretty(&ops)?.as_bytes())?;
-    let scene = game.root().join(template::SCENE);
-    if scene.exists() {
-        std::fs::remove_file(&scene)
-            .map_err(|e| bad(format!("cannot replace the scene: {e}"), "check the file"))?;
+    // The recipe rebuilds the title scene too (the menus kit's), so both are replaced.
+    for rel in [template::SCENE, menus::TITLE_SCENE] {
+        let scene = game.root().join(rel);
+        if scene.exists() {
+            std::fs::remove_file(&scene)
+                .map_err(|e| bad(format!("cannot replace the scene: {e}"), "check the file"))?;
+        }
     }
     game.call("batch_run", json!({"file": "build.ops.json"}))?;
     Ok(())
