@@ -44,6 +44,8 @@ pub struct PanelState {
     pub hover: Option<usize>,
     pub hover_row: Option<usize>,
     pub pressed: Option<usize>,
+    /// The item a player's focus is on (decision 0526): drawn with a ring.
+    pub focus: Option<usize>,
 }
 
 fn default_height(w: &UiWidget, s: f32, font: &FontData, width: f32) -> f32 {
@@ -211,6 +213,40 @@ impl Builder<'_> {
     }
 }
 
+/// A frame of thickness `t` just outside `r` (the focus ring, decision 0526). Layer 1, beside
+/// widget fills, which it never covers.
+fn focus_ring(b: &mut Builder, r: Rect, t: f32, color: [f32; 4]) {
+    let (x0, y0, x1, y1) = (r.x - t, r.y - t, r.x + r.w + t, r.y + r.h + t);
+    for side in [
+        Rect {
+            x: x0,
+            y: y0,
+            w: x1 - x0,
+            h: t,
+        },
+        Rect {
+            x: x0,
+            y: y1 - t,
+            w: x1 - x0,
+            h: t,
+        },
+        Rect {
+            x: x0,
+            y: r.y,
+            w: t,
+            h: r.h,
+        },
+        Rect {
+            x: x1 - t,
+            y: r.y,
+            w: t,
+            h: r.h,
+        },
+    ] {
+        b.rect(side, color, 1);
+    }
+}
+
 /// The quads of a panel, back to front.
 pub fn mesh(
     panel: &UiPanel,
@@ -243,8 +279,12 @@ pub fn mesh(
         if r.y + r.h > bottom + 1e-4 {
             continue;
         }
-        let hot = state.hover == Some(i);
+        let focused = state.focus == Some(i);
+        let hot = state.hover == Some(i) || focused;
         let down = state.pressed == Some(i);
+        if focused {
+            focus_ring(&mut b, r, 0.12 * s0, accent);
+        }
         let fill = if down {
             accent
         } else if hot {
@@ -403,4 +443,54 @@ pub fn mesh(
         }
     }
     b.out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::components::UiItem;
+
+    /// The focus ring (decision 0526) adds four quads around the focused item and nothing
+    /// else: without focus the mesh is what it was.
+    #[test]
+    fn focus_adds_a_ring_and_nothing_else() {
+        let font = FontData::builtin();
+        let panel = UiPanel::default();
+        let content = UiContent {
+            items: vec![UiItem::new(
+                "ok",
+                UiWidget::Button {
+                    text: "OK".into(),
+                    action: String::new(),
+                },
+            )],
+        };
+        let lay = compute(&panel, &content, &font);
+        let plain = mesh(&panel, &content, &lay, &font, PanelState::default());
+        let hovered = PanelState {
+            hover: Some(0),
+            ..Default::default()
+        };
+        let focused = PanelState {
+            focus: Some(0),
+            ..Default::default()
+        };
+        let ring = mesh(&panel, &content, &lay, &font, focused);
+        assert_eq!(ring.len(), plain.len() + 4);
+        let r = lay.rects[0];
+        let sides: Vec<&Quad> = ring
+            .iter()
+            .filter(|q| !mesh(&panel, &content, &lay, &font, hovered).contains(q))
+            .collect();
+        assert_eq!(sides.len(), 4, "{sides:?}");
+        for q in sides {
+            assert_eq!(q.color, rgba(panel.accent));
+            // Outside the item, never over it.
+            let inside = q.rect.x >= r.x
+                && q.rect.x + q.rect.w <= r.x + r.w
+                && q.rect.y >= r.y
+                && q.rect.y + q.rect.h <= r.y + r.h;
+            assert!(!inside, "{q:?} {r:?}");
+        }
+    }
 }

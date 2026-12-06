@@ -1100,6 +1100,27 @@ Rust type: `marionette_ui3d::components::UiContent`.
 | --- | --- | --- | --- |
 | `items` | array of object {height, id, span, widget} | yes | Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Spacer`. |
 
+### `UiFocusLinks`
+
+Focus overrides of a panel (decision 0526): which item takes focus first, and explicit neighbours where the layout's geometry picks the wrong one (or to cross to another panel).
+
+Rust type: `marionette_ui3d::components::UiFocusLinks`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `first` | string | yes | Item `id` focused when focus enters the panel; empty for the first focusable item. |
+| `links` | array of object {down, item, left, right, up} | yes |  |
+
+### `UiFocusTrap`
+
+Makes a panel a dialog (decision 0527): while it is shown (no `Off`), every player's focus stays inside it, and when it is hidden or removed focus goes back to where it was. The newest dialog (highest scene id among those opened together) holds focus.
+
+Rust type: `marionette_ui3d::components::UiFocusTrap`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cancel_action` | string | yes | Action pressed for one tick when a player presses cancel inside the dialog (a script closes it); empty for none. |
+
 ### `UiImage`
 
 An image (PNG relative to the scene, or a `builtin:` image) stretched over the node.
@@ -1676,6 +1697,16 @@ Rust type: `marionette_core::spatial::ToneMapping`.
 | --- | --- | --- | --- |
 | `exposure` | number | yes |  |
 
+### `UiFocus`
+
+Focus of every player slot of `UiNavigation`, filled by the widget module. A scene may set it to start focus on a given item.
+
+Rust type: `marionette_ui3d::components::UiFocus`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `players` | array of object {held, held_time, hover_item, hover_panel, item, panel, returns} | yes |  |
+
 ### `UiFontConfig`
 
 Which font draws panel text. A scene resource; without it the small built-in font is used (capital letters only). `font` is a TrueType or OpenType file relative to the scene.
@@ -1705,6 +1736,19 @@ Rust type: `marionette_core::ui::UiFontsReady`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `fonts` | array of string | yes |  |
+
+### `UiNavigation`
+
+Turns on focus and navigation without a mouse for widget panels (decision 0526): one focused widget per player, moved by named actions, drawn with a ring in the panel's `accent` colour. Neighbours come from the item rectangles of the focused panel, or from a panel's `UiFocusLinks`; `next_tab` and `prev_tab` move between panels. The pointer moves player 0's focus to the item it comes onto. Focus itself is the `UiFocus` resource.
+
+Rust type: `marionette_ui3d::components::UiNavigation`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `players` | array of object {accept, cancel, down, left, next_tab, prev_tab, right, up} | yes | One entry per player slot; slot 0 also follows the pointer. |
+| `repeat_delay` | number | yes | A held direction repeats after this many seconds... |
+| `repeat_interval` | number | yes | ...then every this many seconds. |
+| `slider_steps` | integer | yes | Left and right move a focused slider by (max - min) / `slider_steps`. |
 
 ### `WindowControl`
 

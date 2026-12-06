@@ -18,6 +18,7 @@
 
 pub mod canvas;
 pub mod components;
+pub mod focus;
 /// The distance-field font atlas now lives in the assets crate (decision 0520), shared with screen text.
 pub use marionette_assets::sdf as font;
 pub mod layout;
