@@ -68,6 +68,21 @@ pub const ALL: &[Kit] = &[
         ]
     ),
     kit!(
+        "locomotion",
+        [
+            "scenes/kit-locomotion.scene.json",
+            "scenes/kits/locomotion/asset.json",
+            "scenes/kits/locomotion/character.prefab.json",
+            "scenes/kits/locomotion/demo.ts",
+            "scenes/kits/locomotion/knight.glb",
+            "scenes/kits/locomotion/locomotion.animgraph.json",
+            "scenes/kits/locomotion/locomotion.ts",
+            "tests/kit-locomotion-jump.png",
+            "tests/kit-locomotion-jump.test.json",
+            "tests/kit-locomotion.test.json",
+        ]
+    ),
+    kit!(
         "menus",
         [
             "scenes/kit-menus.scene.json",

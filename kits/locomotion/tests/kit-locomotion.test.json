@@ -1,0 +1,16 @@
+{
+  "scene": "scenes/kit-locomotion.scene.json",
+  "seed": 1,
+  "ticks": 240,
+  "assertions": [
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "event": { "kind": "anim_state", "tick": 120, "entity": 21 } },
+    { "event": { "kind": "anim_state", "tick": 153, "entity": 21 } },
+    { "event": { "kind": "anim_state", "tick": 182, "entity": 21 } },
+    { "event": { "kind": "anim_state", "tick": 183, "entity": 21 } },
+    { "event": { "kind": "anim_state", "at_least": 4, "at_most": 4 } },
+    { "field": { "entity": 21, "path": "AnimGraphState.layers.0.state", "op": "eq", "value": "move" } },
+    { "field": { "entity": 21, "path": "AnimParams.values.0.value", "op": "eq", "value": 0 } },
+    { "state_hash": "df4a0013e579e7362619f286352df6cc830ad8da2b6c809f251b5f755277bb1b" }
+  ]
+}

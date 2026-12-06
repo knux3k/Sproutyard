@@ -1,0 +1,11 @@
+{
+  "scene": "scenes/kit-locomotion.scene.json",
+  "seed": 1,
+  "ticks": 140,
+  "assertions": [
+    { "field": { "entity": 21, "path": "AnimGraphState.layers.0.state", "op": "eq", "value": "jump" } },
+    { "field": { "entity": 20, "path": "CharacterState.grounded", "op": "eq", "value": false } },
+    { "state_hash": "c1c85a0295cde8ec9e7531e6ab9ece32a158f580002c64e80f2d60ef0b0fc1a6" }
+  ],
+  "image": { "reference": "tests/kit-locomotion-jump.png", "camera": 1, "size": "320x180" }
+}

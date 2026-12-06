@@ -379,6 +379,88 @@ fn navigation_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package ANI-2 (decision 0452): a tick of 500 knights (41 bones) driven by an animation
+/// graph that changes state about every second, and the extra cost of the graph over the
+/// same 500 knights playing the same blend space with a plain `Animator`. Measured on 4 cloud
+/// cores: 9.2 ms a tick (nearly all of it sampling 41 bones), the graph 0.8 ms of that.
+const GRAPH_500_MS: f64 = 20.0;
+const GRAPH_500_EXTRA_MS: f64 = 2.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn animation_graph_budgets() {
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let d = dir().join("graphs");
+    std::fs::create_dir_all(d.join("scenes/assets")).unwrap();
+    std::fs::copy(
+        repo.join("examples/assets/knight.glb"),
+        d.join("scenes/assets/knight.glb"),
+    )
+    .unwrap();
+    // The example graph with exit times in place of conditions, so every knight cycles
+    // move, jump, fall, land with no script.
+    let graph = std::fs::read_to_string(repo.join("examples/knight.animgraph.json"))
+        .unwrap()
+        .replace(
+            r#""when": [ { "param": "jump" } ], "fade": 0.1"#,
+            r#""exit": 0.9, "fade": 0.1"#,
+        )
+        .replace(
+            r#""when": [ { "param": "grounded" } ], "fade": 0.1"#,
+            r#""exit": 0.9, "fade": 0.1"#,
+        )
+        .replace(r#""when": [ { "param": "cheer" } ]"#, r#""exit": 0"#);
+    std::fs::write(d.join("scenes/cycle.animgraph.json"), graph).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let space = json!({ "spaces": [ { "name": "move", "sync": true, "rate": 0, "x": 2.0, "y": 0, "target_x": 2.0, "target_y": 0,
+        "points": [ { "clip": "Idle", "x": 0, "y": 0 }, { "clip": "Walking_A", "x": 1.5, "y": 0 }, { "clip": "Running_A", "x": 4, "y": 0 } ] } ] });
+    let layer = json!({ "clip": "move", "time": 0, "speed": 1, "looping": true, "weight": 1, "target_weight": 1, "fade": 0 });
+    let mut tick_ms = Vec::new();
+    for graph in [false, true] {
+        let scene = if graph {
+            "scenes/graph.scene.json"
+        } else {
+            "scenes/plain.scene.json"
+        };
+        let mut ops = vec![json!({ "op": "scene_create", "input": { "scene": scene } })];
+        for i in 0..500u32 {
+            let mut c = json!({
+                "Transform": { "translation": { "x": (i % 25) as f32 * 1.5, "y": 0, "z": (i / 25) as f32 * 1.5 },
+                    "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } },
+                "Model": { "asset": "assets/knight.glb" } });
+            if graph {
+                c["AnimGraph"] = json!({ "file": "cycle.animgraph.json" });
+                c["AnimParams"] = json!({ "values": [ { "name": "speed", "value": 2.0 } ] });
+            } else {
+                c["Animator"] = json!({ "layers": [layer.clone()] });
+                c["BlendSpaces"] = space.clone();
+            }
+            ops.push(json!({ "op": "entity_create", "input": { "scene": scene, "components": c } }));
+        }
+        call(&mut agent, "batch_run", json!({ "ops": ops }));
+        let r = call(
+            &mut agent,
+            "perf_sim",
+            json!({ "scene": scene, "ticks": 300, "warmup": 60 }),
+        );
+        tick_ms.push(r["avg_ms"].as_f64().unwrap());
+    }
+    // The graph really changes states while it is timed.
+    let events = call(
+        &mut agent,
+        "observe_events",
+        json!({ "scene": "scenes/graph.scene.json", "seed": 1, "ticks": 120, "kind": "anim_state", "limit": 1 }),
+    );
+    assert!(events["total"].as_u64().unwrap() >= 1000, "{events}");
+    check("500 graph-driven knights", tick_ms[1], GRAPH_500_MS);
+    check(
+        "the graph over a plain Animator, 500 knights",
+        (tick_ms[1] - tick_ms[0]).max(0.0),
+        GRAPH_500_EXTRA_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Package TWO-1 (decision 0440): one 256 by 256 cell tile map (a border, pillars and
 /// seeded walls; 64 chunks) with 300 balls bouncing in 2D physics against its merged boxes.
 /// Budgets: loading and building the map's batches and boxes, a tick, a tick that also sets
