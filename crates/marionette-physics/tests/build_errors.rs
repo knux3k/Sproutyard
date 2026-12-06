@@ -50,6 +50,35 @@ fn a_body_without_a_collider_is_refused() {
 }
 
 #[test]
+fn a_negative_shape_size_is_refused_instead_of_stopping_the_process() {
+    // A negative cylinder made the physics library panic (found by the live edit test).
+    for shape in [
+        json!({ "Cylinder": { "half_height": -1.0, "radius": 0.5 } }),
+        json!({ "Cylinder": { "half_height": 1.0, "radius": -0.5 } }),
+        json!({ "Ball": { "radius": -0.5 } }),
+        json!({ "Cuboid": { "half_extents": { "x": 1, "y": -1, "z": 1 } } }),
+    ] {
+        let d = refused(
+            "Dim3",
+            json!({ "Transform": transform(), "Collider": collider(shape.clone()) }),
+        );
+        assert_eq!(d.component.as_deref(), Some("Collider"), "{shape}: {d:?}");
+        assert!(d.message.contains("0 or more"), "{shape}: {}", d.message);
+    }
+}
+
+#[test]
+fn a_mirrored_cylinder_builds() {
+    let modules = Arc::new(vec![Box::new(PhysicsModule) as Box<dyn marionette_core::Module>]);
+    let mut t = transform();
+    t["scale"] = json!({ "x": -1, "y": -1, "z": 1 });
+    let shape = json!({ "Cylinder": { "half_height": 1.0, "radius": 0.5 } });
+    let text = scene("Dim3", json!({ "Transform": t, "Collider": collider(shape) }));
+    let mut sim = Sim::with_modules(&text, None, 0, modules, Default::default()).unwrap();
+    sim.run(2);
+}
+
+#[test]
 fn a_body_with_position_is_refused() {
     let d = refused(
         "Dim3",
