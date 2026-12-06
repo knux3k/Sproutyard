@@ -2309,6 +2309,16 @@ op settings_set in.values: any
 op settings_set out.settings: string
 op settings_set out.values: any
 op settings_set: mutating
+op sfx_make in.dir?: string | null
+op sfx_make in.length?: number | null
+op sfx_make in.level?: number | null
+op sfx_make in.name?: string | null
+op sfx_make in.pitch?: number | null
+op sfx_make in.recipe: string
+op sfx_make in.seed?: integer | null
+op sfx_make out.made: array of Made
+op sfx_make out.record: string
+op sfx_make: mutating
 op skills_get in.name: string
 op skills_get in.page?: string | null
 op skills_get out.instructions: string

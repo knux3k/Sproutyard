@@ -98,7 +98,7 @@ save = ["dep:marionette-save"]
 # Steam backend is a separate crate a game adds itself (decision 0212).
 netplay = ["dep:marionette-net", "dep:marionette-platform"]
 # The game starter: a brief or a prompt to a playable, tested project (game_* operations).
-starter = ["script", "pool", "generate", "dep:marionette-starter"]
+starter = ["script", "pool", "generate", "dep:marionette-starter", "dep:marionette-synth"]
 # Widget panels (labels, buttons, toggles, sliders, bars, lists) on the screen and in the 3D
 # world (ui3d_* operations; decisions 0200, 0524). In the default build since UI-3; a game
 # leaves it out with `default-features = false`.

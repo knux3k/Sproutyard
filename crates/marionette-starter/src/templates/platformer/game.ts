@@ -14,6 +14,13 @@
 const CONFIG: any = {};
 // END GAME CONFIG
 
+// Emits an event and plays the sound CONFIG.sfx names for it (made by sfx_make).
+function announce(kind: string, detail?: any): void {
+  engine.emit(kind, detail);
+  const file = CONFIG.sfx && CONFIG.sfx[kind];
+  if (file) engine.playSound(file);
+}
+
 type Rgb = [number, number, number];
 type Walker = { x: number; y: number; dir: number; id: number };
 
@@ -200,7 +207,7 @@ function physics(s: any, dt: number): void {
 
 function hurt(s: any, why: string): void {
   s.lives -= 1;
-  engine.emit("hurt", { why, lives: s.lives });
+  announce("hurt", { why, lives: s.lives });
   s.hurtUntil = engine.tick + Math.round(2 / engine.dt);
   if (s.lives <= 0) {
     lose(s, CONFIG.words.lose);
@@ -215,7 +222,7 @@ function hurt(s: any, why: string): void {
 
 function lose(s: any, text: string): void {
   s.result = "lost";
-  engine.emit("lost");
+  announce("lost");
   banner(text, 0);
   hud(s);
 }
@@ -258,7 +265,7 @@ export function update(self: Entity): void {
       for (const id of s.spawned) if (engine.entity(id)) engine.destroy(id);
       engine.cancel();
       setup(s);
-      engine.emit("restarted");
+      announce("restarted");
     }
     return;
   }
@@ -281,7 +288,7 @@ export function update(self: Entity): void {
     p.buffer = 0;
     p.coyote = 0;
     p.cut = false;
-    engine.emit("jump");
+    announce("jump");
   }
   // Letting go of jump while rising cuts the jump short (once per jump).
   if (!ctl.jump && p.vy > 0 && !p.cut) {
@@ -322,7 +329,7 @@ export function update(self: Entity): void {
         s.enemies.splice(i, 1);
         p.vy = CONFIG.jumpSpeed * 0.6;
         s.score += 1;
-        engine.emit("stomp", { score: s.score });
+        announce("stomp", { score: s.score });
         hud(s);
       } else if (hurtable) {
         hurt(s, "enemy");
@@ -344,7 +351,7 @@ export function update(self: Entity): void {
       engine.destroy(q.id);
       s.pickups.splice(i, 1);
       s.score += 1;
-      engine.emit("pickup", { score: s.score });
+      announce("pickup", { score: s.score });
       hud(s);
     }
   }
@@ -352,7 +359,7 @@ export function update(self: Entity): void {
   if (Math.abs(s.goal.x - p.x) < 0.6 && p.y < s.goal.y + 1.5 && p.y > s.goal.y - 1) {
     s.result = "won";
     s.wonTick = engine.tick;
-    engine.emit("won", { score: s.score, lives: s.lives, tick: engine.tick });
+    announce("won", { score: s.score, lives: s.lives, tick: engine.tick });
     banner(CONFIG.words.win, 0);
     hud(s);
     return;

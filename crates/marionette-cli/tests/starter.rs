@@ -90,6 +90,19 @@ fn every_template_makes_a_game_the_autopilot_wins() {
             assert!(root.join(name).join(f).is_file(), "{name}: {f}");
         }
         assert_eq!(out["tests_failed"], 0, "{name}: {out}");
+        // Sounds for the main events: files, a licence record and the script's event map.
+        let script = std::fs::read_to_string(root.join(name).join("scenes/scripts/game.ts")).unwrap();
+        assert!(script.contains("\"sfx\": {"), "{name}: no sfx map in CONFIG");
+        for f in ["coin", "win", "lose", "hurt"] {
+            let wav = root.join(name).join(format!("assets/sfx/{f}.wav"));
+            assert!(wav.metadata().unwrap().len() > 1000, "{name}: no {f}.wav");
+        }
+        let record: Value = serde_json::from_str(
+            &std::fs::read_to_string(root.join(name).join("assets/sfx/asset.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(record["format"], "marionette.pool_asset/1", "{name}");
+        assert!(record["files"].as_array().unwrap().len() >= 5, "{name}: {record}");
         // Nothing is generated here, so every slot waits for art with a recipe.
         let pending = out["pending"].as_array().unwrap();
         assert!(!pending.is_empty());
@@ -412,12 +425,16 @@ fn templates_make_the_same_games_as_before() {
             if f.starts_with("scenes/kits/") && !f.ends_with("controls.prefab.json") {
                 continue;
             }
+            // Sound files hold samples made with the platform's `sin`: names only.
+            if f.ends_with(".wav") {
+                continue;
+            }
             h = fnv(h, &std::fs::read(root.join(name).join(f)).unwrap());
         }
         h = fnv(h, out["autoplay"].to_string().as_bytes());
     }
     let _ = std::fs::remove_dir_all(&root);
-    assert_eq!(format!("{h:016x}"), "1da5b425b0aef998", "starter output moved");
+    assert_eq!(format!("{h:016x}"), "fe7dcf35b18df95c", "starter output moved");
 }
 
 /// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game

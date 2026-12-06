@@ -360,3 +360,49 @@ fn soft_limit_is_smooth_and_bounded() {
     }
     assert!(soft_limit(-5.0) < -0.99);
 }
+
+/// Every sound-effect recipe: short, loud enough, never clipping, ends faded, no clicks, and a
+/// seed repeats while another differs (decision 0501).
+#[test]
+fn sfx_recipes_are_bounded_clean_and_seeded() {
+    use marionette_synth::sfx::{self, SfxParams};
+    for name in sfx::RECIPES {
+        let p = SfxParams::default();
+        let a = sfx::render(name, &p).expect(name);
+        let frames: Vec<[f32; 2]> = a.iter().map(|&s| [s, s]).collect();
+        let r = analyze(&frames, sfx::RATE);
+        assert!(r.seconds > 0.02 && r.seconds <= 1.3, "{name}: {} s", r.seconds);
+        assert_eq!(r.clipped, 0, "{name}");
+        assert_eq!(r.non_finite, 0, "{name}");
+        assert!((r.peak - p.level).abs() < 1e-4, "{name}: peak {}", r.peak);
+        assert!(r.rms > 0.03, "{name}: rms {}", r.rms);
+        assert!(r.dc.abs() < 0.05, "{name}: dc {}", r.dc);
+        assert!(a.last().is_some_and(|s| s.abs() < 0.02), "{name}: ends loud");
+        // Starts from silence (a square wave's own edges are steps, so no max_step test).
+        assert!(a.first().is_some_and(|s| s.abs() < 0.05), "{name}: starts loud");
+        assert_eq!(a, sfx::render(name, &p).expect(name), "{name}: one seed repeats");
+        let b = sfx::render(name, &SfxParams { seed: 2, ..p }).expect(name);
+        assert_ne!(a, b, "{name}: two seeds differ");
+        // The knobs: longer and higher.
+        let long = sfx::render(name, &SfxParams { length: 2.0, ..p }).expect(name);
+        assert!(long.len() > a.len() * 3 / 2, "{name}: length knob");
+    }
+    assert!(sfx::render("nope", &SfxParams::default()).is_none());
+}
+
+#[test]
+fn sfx_pitch_knob_moves_the_pitch() {
+    use marionette_synth::sfx::{self, SfxParams};
+    let hz = |pitch| {
+        let a = sfx::render(
+            "hover",
+            &SfxParams {
+                pitch,
+                ..Default::default()
+            },
+        )
+        .expect("hover");
+        marionette_synth::analyze::dominant_hz(&a, sfx::RATE).expect("pitch")
+    };
+    assert!(hz(2.0) > hz(1.0) * 1.7, "{} {}", hz(2.0), hz(1.0));
+}

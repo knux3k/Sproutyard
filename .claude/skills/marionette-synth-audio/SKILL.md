@@ -6,7 +6,7 @@ description: Make sound in code and check it without speakers - synth voices, fi
 # Procedural and streamed audio
 
 The synth runs on the audio thread; the game sends commands through a lock-free queue. The
-callback never allocates, locks or blocks (a test counts allocations).
+callback never allocates, locks or blocks.
 
 ## Check a sound with numbers first
 
@@ -19,7 +19,11 @@ callback never allocates, locks or blocks (a test counts allocations).
    (stolen, dropped, late, underruns) and `hash`.
 4. Read it: pitch matches `dominant_hz`; `clipped` is 0; `max_step` far above the signal slope
    is a click; `first_sound_frame` is the exact start; `envelope` shows when it is loud.
-   Do not pin this `hash` across platforms; pin tolerances.
+   Do not pin this `hash` across platforms.
+
+## Sound effects without files
+
+`sfx_make {recipe}` (coin, jump, hit, laser, win, ... or `all`) writes WAVs with a licence record. See `sound-effects.md`.
 
 ## Check a scene's whole mix
 
@@ -35,24 +39,23 @@ real sound player into memory (`session` instead: rendered ahead, left unchanged
 reverb_send, pause_with_game, duck:{when, db, attack, release} or null}]}`; put a source or
 `Music` on one with `SoundBus {bus}`. `master` limits peaks to 0.98. Check with `audio_mix`
 (`buses`) and `audio_render` (`buses`: gain, `duck_db`, `duck_db_max`, `paused`).
-`pause_with_game` buses hold while `TimeControl` pauses. Own volumes:
-`Player::set_bus_volume` (not in scenes).
+`pause_with_game` buses hold while `TimeControl` pauses. Own volumes: `Player::set_bus_volume`.
 
 ## One-shots, cues, variants, limits
 
 `engine.playSound`/`stopSound` or `marionette_audio::play_sound` log requests. No script: `SoundCues {cues:[{when:"OnDestroy"|{OnEvent:{kind,anywhere}}, sound, volume}]}`;
-`SoundVariants {sounds, pitch_range, volume_range}` picks by sim RNG. The player keeps at
-most 12 voices per sound, 48 in all (the quietest one-shot goes); see `audio_render` `voices`.
+`SoundVariants {sounds, pitch_range, volume_range}` picks by sim RNG. At most 12 voices per
+sound, 48 in all (the quietest one-shot goes); see `audio_render` `voices`.
 
 ## In a game (Rust)
 
 - `marionette_audio::SoundPlayer::start_synth(voices)` plays a synth on the device and returns
   a synth host whose `handle` takes commands: `note_on(at, id, hz, velocity, patch)`,
   `note_off`, `master`, `install(slot, generator)`.
-- `at` is a frame of the synth timeline: `handle.now() + handle.frames(0.1)` is 100 ms ahead,
-  sample accurate. A command that arrives late runs now and counts in `stats.late`.
+- `at` is a synth timeline frame: `handle.now() + handle.frames(0.1)` is 100 ms ahead. A late
+  command runs now and counts in `stats.late`.
 - Own sample code: implement `marionette_synth::Generator` (`render` adds into the buffer; no
-  allocation, locks or I/O inside) and `install` it. Preallocate in `new`.
+  allocation, locks or I/O) and `install` it.
 - Long music and ambience: `open_stream(path, stats, settings)` then `install` the source.
   A ring of about a second is in memory. WAV and OGG, any rate.
 
@@ -69,4 +72,4 @@ most 12 voices per sound, 48 in all (the quietest one-shot goes); see `audio_ren
 
 `marionette audio-check --seconds 8 --voices 64` plays a stress run and reports
 `slow_blocks` (callbacks slower than the audio) and underruns; exit 0 is clean, 2 means no
-device. Run it only on a PC that is idle, and exit what you start.
+device. Run it only on an idle PC.

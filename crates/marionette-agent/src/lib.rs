@@ -67,6 +67,8 @@ pub mod scenario;
 pub mod script;
 pub mod session;
 pub mod settings;
+#[cfg(any(feature = "audio", feature = "starter"))]
+pub mod sfx;
 pub mod skills;
 pub mod stability;
 #[cfg(feature = "starter")]
@@ -270,6 +272,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         tilemap::ops(),
         #[cfg(feature = "audio")]
         synth::ops(),
+        #[cfg(any(feature = "audio", feature = "starter"))]
+        sfx::ops(),
         #[cfg(feature = "generate")]
         generate::ops(),
         #[cfg(feature = "script")]

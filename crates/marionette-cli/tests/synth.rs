@@ -68,3 +68,41 @@ fn bad_score_is_a_diagnostic_and_patches_list() {
     assert_eq!(p["presets"].as_array().unwrap().len(), 7);
     assert_eq!(p["patches"]["pad"]["wave"], "saw");
 }
+
+/// `sfx_make` (decision 0501): all recipes land as WAVs with a licence record that lists them,
+/// the numbers say none clips, a second call keeps the record's other entries, and bad names
+/// are refused.
+#[test]
+fn sfx_make_writes_every_recipe_with_a_record() {
+    let dir = std::env::temp_dir().join(format!("marionette-sfx-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut a = Agent::new(&dir, false);
+    let r = call(&mut a, "sfx_make", json!({"recipe": "all", "seed": 7}));
+    let made = r["made"].as_array().unwrap();
+    assert_eq!(made.len(), 15);
+    for m in made {
+        assert_eq!(m["clipped"], 0, "{m}");
+        assert!(m["peak"].as_f64().unwrap() <= 0.99, "{m}");
+        assert!(m["seconds"].as_f64().unwrap() <= 2.5, "{m}");
+        assert!(dir.join(m["file"].as_str().unwrap()).is_file(), "{m}");
+    }
+    let r2 = call(
+        &mut a,
+        "sfx_make",
+        json!({"recipe": "coin", "name": "pling", "dir": "assets/sfx", "pitch": 2.0}),
+    );
+    assert_eq!(r2["record"], "assets/sfx/asset.json");
+    let rec: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("assets/sfx/asset.json")).unwrap()).unwrap();
+    assert_eq!(rec["format"], "marionette.pool_asset/1");
+    assert_eq!(rec["files"].as_array().unwrap().len(), 16, "{rec}");
+    for bad in [
+        json!({"recipe": "boom"}),
+        json!({"recipe": "coin", "name": "../x"}),
+        json!({"recipe": "all", "name": "x"}),
+    ] {
+        assert!(a.call("sfx_make", bad.clone()).is_err(), "{bad}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

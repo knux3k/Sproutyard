@@ -13,6 +13,13 @@
 const CONFIG: any = {};
 // END GAME CONFIG
 
+// Emits an event and plays the sound CONFIG.sfx names for it (made by sfx_make).
+function announce(kind: string, detail?: any): void {
+  engine.emit(kind, detail);
+  const file = CONFIG.sfx && CONFIG.sfx[kind];
+  if (file) engine.playSound(file);
+}
+
 type Dir = [number, number];
 type Mover = { x: number; y: number; dx: number; dy: number; t: number; id: number; yaw: number };
 type Rgb = [number, number, number];
@@ -149,7 +156,7 @@ export function releaseEnemy(self: Entity, i: number): void {
   const home = s.enemyHomes[i];
   const id = spawn(s, body("enemy", home.x, home.y, 0.75, 3), "enemy");
   s.enemies.push({ x: home.x, y: home.y, dx: 0, dy: 0, t: 0, yaw: 0, id });
-  engine.emit("enemy_released", { enemy: id });
+  announce("enemy_released", { enemy: id });
 }
 
 export function endSafe(self: Entity): void {
@@ -287,7 +294,7 @@ function restart(s: any): void {
   for (const id of s.spawned) if (engine.entity(id)) engine.destroy(id);
   engine.cancel();
   setup(s);
-  engine.emit("restarted");
+  announce("restarted");
 }
 
 export function update(self: Entity): void {
@@ -342,7 +349,7 @@ export function update(self: Entity): void {
       const q = s.pickups.splice(i, 1)[0];
       engine.destroy(q.id);
       s.collected += 1;
-      engine.emit("pickup", { collected: s.collected });
+      announce("pickup", { collected: s.collected });
       if (s.pickups.length === 0) {
         const goal = engine.entity(s.goal.id)!;
         if (THREE_D) {
@@ -353,7 +360,7 @@ export function update(self: Entity): void {
           sp.color = rgba(CONFIG.art.goal.kind === "sprite" ? [1, 1, 1] : [0.3, 0.95, 0.5]);
           goal.set("Sprite", sp);
         }
-        engine.emit("goal_open");
+        announce("goal_open");
         banner("THE WAY IS OPEN", 1.5);
       }
       hud(s);
@@ -361,7 +368,7 @@ export function update(self: Entity): void {
     if (p.x === s.goal.x && p.y === s.goal.y) {
       s.result = "won";
       s.wonTick = engine.tick;
-      engine.emit("won", { lives: s.lives, tick: engine.tick });
+      announce("won", { lives: s.lives, tick: engine.tick });
       banner(CONFIG.words.win, 0);
       hud(s);
       return;
@@ -374,12 +381,12 @@ export function update(self: Entity): void {
       const [gx, gy] = at(g, CONFIG.enemyStep);
       if (Math.hypot(px - gx, py - gy) < 0.6) {
         s.lives -= 1;
-        engine.emit("caught", { enemy: g.id, lives: s.lives });
+        announce("caught", { enemy: g.id, lives: s.lives });
         s.player = { ...p, x: s.home.x, y: s.home.y, dx: 0, dy: 0, t: 0 };
         place(s.player, CONFIG.playerStep);
         if (s.lives <= 0) {
           s.result = "lost";
-          engine.emit("lost");
+          announce("lost");
           banner(CONFIG.words.lose, 0);
         } else {
           s.safe = true;

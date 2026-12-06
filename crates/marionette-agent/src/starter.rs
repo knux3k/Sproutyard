@@ -399,6 +399,16 @@ fn make_op(agent: &mut Agent, input: MakeInput) -> Result<MakeOutput, Errors> {
         (art, results, pending) = resolve_art(&mut game, &brief, &mut files)?;
     }
 
+    // The game's sound effects, made from recipes for the brief's seed (decision 0501).
+    for recipe in template::sfx_recipes(brief.template) {
+        let params = marionette_synth::sfx::SfxParams {
+            seed: brief.seed as u32,
+            ..Default::default()
+        };
+        files.push(crate::sfx::write_one(&game, template::SFX_DIR, recipe, recipe, &params)?.file);
+    }
+    files.push(format!("{}/asset.json", template::SFX_DIR));
+
     write(
         &game,
         "scenes/main.actions.json",
