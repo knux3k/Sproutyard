@@ -13,6 +13,6 @@
     { "event": { "kind": "script_error", "at_most": 0 } },
     { "field": { "entity": 30, "path": "ScriptState.data.result", "op": "eq", "value": "won" } },
     { "field": { "entity": 30, "path": "Transform.translation.x", "op": "gt", "value": 77 } },
-    { "state_hash": "0036e1384c01ba63a1dda6bd5847c6d9be94fbff57d49dae6ce85af9f0f8671f" }
+    { "state_hash": "c156f221f61668e9fc5e49173c8624a407fd341f9e091ad955fe16546e5f11fc" }
   ]
 }
