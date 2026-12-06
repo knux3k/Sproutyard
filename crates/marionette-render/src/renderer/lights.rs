@@ -27,6 +27,8 @@ const FLAG_RT_REFLECT: u32 = 128;
 const FLAG_PROBES: u32 = 256;
 /// Point and spot lights come from the clustered lists (decision 0380), not the arrays.
 pub(super) const FLAG_CLUSTERS: u32 = 512;
+/// Fog thins with height and warms toward the sun (decision 0397); set only with `FLAG_FOG`.
+pub(super) const FLAG_FOG_HEIGHT: u32 = 1024;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -63,6 +65,10 @@ pub(crate) struct LightsUniform {
     pub local_fade: [[f32; 4]; MAX_LOCAL_LIGHTS / 4],
     /// Clustered path (decision 0380): lights in the light buffer.
     pub clusters: [u32; 4],
+    /// Height fog (decision 0397): base height (m), falloff per meter.
+    pub fog_height: [f32; 4],
+    /// Fog color toward the sun (rgb), mapped like `fog` under bloom.
+    pub fog_sun: [f32; 4],
 }
 
 /// The environment texture (prefiltered mips) and its irradiance.
@@ -157,6 +163,11 @@ pub(super) fn prepare(frame: &FrameData) -> LightsUniform {
     if let Some((color, density)) = frame.fog {
         lu.count[2] |= FLAG_FOG;
         lu.fog = color.extend(density).to_array();
+        if let Some(h) = frame.fog_height {
+            lu.count[2] |= FLAG_FOG_HEIGHT;
+            lu.fog_height = [h.base, h.falloff, 0.0, 0.0];
+            lu.fog_sun = h.sun_tint.extend(0.0).to_array();
+        }
     }
     lu
 }

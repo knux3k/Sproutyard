@@ -104,6 +104,8 @@ pub(super) fn prepare(
         if lu.count[2] & FLAG_FOG != 0 {
             let f = plan.hdr_color(Vec3::from_slice(&lu.fog[..3]));
             lu.fog = f.extend(lu.fog[3]).to_array();
+            let t = plan.hdr_color(Vec3::from_slice(&lu.fog_sun[..3]));
+            lu.fog_sun = t.extend(0.0).to_array();
         }
     }
     if plan.hdr() {

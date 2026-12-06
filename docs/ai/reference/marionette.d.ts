@@ -756,6 +756,21 @@ type Fog = {
   density: number;
 };
 
+/** Makes `Fog` thin out with height and warm toward the sun (decision 0397): below `base` the fog has its full `Fog.density`; above, it thins by a factor of e every `1 / falloff` meters, so low ground and valleys fill while hills and sky stay clear. Looking toward the first `DirectionalLight` (the sun), the fog color turns toward `sun_tint`; set it to `Fog.color` for no warming. Does nothing without `Fog`. Also fogs particles. */
+type FogHeight = {
+  /** World height (meters) below which fog has its full density. */
+  base: number;
+  /** How fast fog thins above `base`, per meter: 0.1 halves it every 7 m. Must be above 0. */
+  falloff: number;
+  /** Fog color looking straight at the sun (linear RGB; alpha is ignored). */
+  sun_tint: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+};
+
 /** Accelerates toward `target` with acceleration `gain * offset`. */
 type Follow = {
   gain: number;
@@ -2437,6 +2452,7 @@ interface Resources {
   FilmGrain: FilmGrain;
   FixedStep: FixedStep;
   Fog: Fog;
+  FogHeight: FogHeight;
   Foveation: Foveation;
   FrameInterpolation: FrameInterpolation;
   InputConfig: InputConfig;

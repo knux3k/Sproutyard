@@ -93,6 +93,7 @@ fn every_example_is_valid_and_canonical() {
         "many-lights",
         "looks",
         "post-effects",
+        "fog-valley",
         "game-shader",
         "materials",
         "nav-room",
