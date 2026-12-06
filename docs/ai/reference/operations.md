@@ -110,8 +110,8 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `state_hashes` | no | A hash per component and resource type of a state (live session, session snapshot, save slot or scene file), so a diff can start from the types that differ. |
 | `state_diff` | no | The first differences between two states (entity, component, field, both values, in a stable order, with counts per type) and the module that owns each differing type. |
 | `state_bisect` | no | Run two runs that should agree and find the first tick where their states differ; returns the diff at that tick and the owning module. Starts from a scene or from a live session's current state. |
-| `state_hashset` | no | Run the determinism hash set (scenes and recordings for many ticks) and record the state hash after every tick; with `against`, compare other builds' traces and name each run's first different tick through `state_bisect`. |
-| `test_determinism_source` | no | Read simulation source for what the determinism rules forbid (wall clock, hash map iteration, platform float functions, unseeded randomness, threads), less an allow list with reasons. |
+| `state_hashset` | no | Run the determinism hash set, recording state hashes per tick; with `against`, compare other builds' traces and name each differing run's first different tick (state_bisect). |
+| `test_determinism_source` | no | Find what the determinism rules forbid in simulation source (clock, hash maps, platform float math, unseeded randomness, threads), less an allow list. |
 | `asset_search` | no | Finds an asset in the required order: (1) project files, (2) the owned library, (3) the CC0 pool, (4) online CC0 libraries (Poly Haven, ambientCG; only with `online: true`), (5) generation (a pointer to generate_plan). Stops at the first step with results unless `all_steps` is set. Read-only. |
 | `pool_info` | no | Where the CC0 pool is (operation input, MARIONETTE_POOL, or cc0_pool in the user config file), how many assets it holds, and the CC0 libraries it knows with their license pages. |
 | `pool_list` | no | Lists pooled CC0 assets (id, kind, name, tags, origin), sorted by id, paged. |
@@ -2831,12 +2831,12 @@ Output:
 | `differ` | boolean | yes | False when the runs agree after `ticks`. |
 | `first_tick` | integer \| null |  | The tick count after the first step whose result differs (the start tick when the runs already differ there). |
 | `last_equal_tick` | integer \| null |  | The last tick count at which they agreed. |
-| `recorded_every` | integer \| null |  | Against a trace that records every N ticks (N above 1): N. The first different tick then lies after `last_equal_tick` and at or before `first_tick`. |
+| `recorded_every` | integer \| null |  | Against a coarse trace: the first different tick is in (last_equal_tick, first_tick]. |
 | `ticks_run` | integer | yes | Ticks simulated in all, per run (the search cost). |
 
 ## `state_hashset`
 
-Run the determinism hash set (scenes and recordings for many ticks) and record the state hash after every tick; with `against`, compare other builds' traces and name each run's first different tick through `state_bisect`.
+Run the determinism hash set, recording state hashes per tick; with `against`, compare other builds' traces and name each differing run's first different tick (state_bisect).
 
 Mutating: no.
 
@@ -2844,15 +2844,15 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `against` | array of string |  | Other builds' traces to compare with this build's runs. |
-| `every` | integer \| null |  | Record the hash every this many ticks (default 1). Hashing costs about as much as a tick of a large scene in a debug build; a comparison then names a window of this many ticks, and `explain` narrows it to one. |
-| `explain` | Explain \| null |  | Keep one run's state at one tick in the trace, so a comparison can diff it there. |
-| `file` | string |  | The set file (default `determinism/hashset.json`). |
-| `label` | string \| null |  | Name of this build in the trace (default: os-arch). |
-| `limit` | integer |  | Mismatches to explain in the answer (default 4); the counts cover all of them. |
-| `only` | array \| null |  | Only these runs (default: all). |
+| `against` | array of string |  | Other builds' traces. |
+| `every` | integer \| null |  | Ticks between recorded hashes (default 1); `explain` narrows a window to one tick. |
+| `explain` | Explain \| null |  | Record `run` at every tick, keeping states up to `tick`. |
+| `file` | string |  | Default `determinism/hashset.json`. |
+| `label` | string \| null |  |  |
+| `limit` | integer |  | Mismatches explained (default 4). |
+| `only` | array \| null |  |  |
 | `out` | string \| null |  | Write this build's trace here. |
-| `ticks` | integer \| null |  | Ticks per run instead of the file's (a quick check of the set itself). |
+| `ticks` | integer \| null |  | Instead of the file's. |
 
 Output:
 
@@ -2860,15 +2860,15 @@ Output:
 | --- | --- | --- | --- |
 | `build` | Build | yes |  |
 | `compared` | array of Compared | yes |  |
-| `digest` | string | yes | One hash over every run's name and final hash: equal digests mean equal results. |
+| `digest` | string | yes | Over every run's final hash. |
 | `mismatches` | array of Mismatch | yes |  |
-| `more_mismatches` | integer | yes | Mismatches not explained above (over `limit`). |
+| `more_mismatches` | integer | yes |  |
 | `runs` | integer | yes |  |
-| `ticks` | integer | yes | Ticks simulated, all runs together. |
+| `ticks` | integer | yes |  |
 
 ## `test_determinism_source`
 
-Read simulation source for what the determinism rules forbid (wall clock, hash map iteration, platform float functions, unseeded randomness, threads), less an allow list with reasons.
+Find what the determinism rules forbid in simulation source (clock, hash maps, platform float math, unseeded randomness, threads), less an allow list.
 
 Mutating: no.
 
@@ -2876,8 +2876,8 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `config` | string |  | The configuration: folders to read and the allow list (default `determinism/source-check.json`). |
-| `limit` | integer |  | Findings to list (default 8); `total` counts all. |
+| `config` | string |  | Folders and allow list (default `determinism/source-check.json`). |
+| `limit` | integer |  |  |
 
 Output:
 
@@ -2886,7 +2886,7 @@ Output:
 | `files` | integer | yes |  |
 | `findings` | array of Finding | yes |  |
 | `ok` | boolean | yes |  |
-| `stale` | array of string | yes | Allow entries that match nothing any more: remove them. |
+| `stale` | array of string | yes | Allow entries matching nothing. |
 | `total` | integer | yes |  |
 
 ## `asset_search`

@@ -26,13 +26,13 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "state_hashset",
-            "Run the determinism hash set (scenes and recordings for many ticks) and record the state hash after every tick; with `against`, compare other builds' traces and name each run's first different tick through `state_bisect`.",
+            "Run the determinism hash set, recording state hashes per tick; with `against`, compare other builds' traces and name each differing run's first different tick (state_bisect).",
             false,
             hashset,
         ),
         op(
             "test_determinism_source",
-            "Read simulation source for what the determinism rules forbid (wall clock, hash map iteration, platform float functions, unseeded randomness, threads), less an allow list with reasons.",
+            "Find what the determinism rules forbid in simulation source (clock, hash maps, platform float math, unseeded randomness, threads), less an allow list.",
             false,
             source_check,
         ),
@@ -82,16 +82,13 @@ struct SetRun {
     covers: String,
 }
 
-/// Where a trace was made. Read from the build itself, so a trace cannot claim another.
+/// Where a trace was made, read from the build itself.
 #[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq, Debug)]
 pub struct Build {
     pub os: String,
     pub arch: String,
-    /// True for a build with debug assertions (the dev profile).
     pub debug: bool,
-    /// True when the build may use fused multiply-add instructions.
     pub fma: bool,
-    /// Worker threads of the job pool (`MARIONETTE_JOB_THREADS`).
     pub job_threads: usize,
 }
 
@@ -201,9 +198,9 @@ fn default_mismatches() -> usize {
     4
 }
 
-/// Record one run at every tick and keep its states in the window that ends at `tick` (the
-/// `first_tick` a comparison at a coarser `every` named), so a comparison can find the exact
-/// tick and diff the states there.
+// Record one run at every tick and keep its states in the window of `every` ticks that ends
+// at `tick` (the `first_tick` a coarser comparison named), so a comparison can find the exact
+// tick and diff the states there. Plain comments: doc comments land in the tool listing.
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Explain {
@@ -214,27 +211,23 @@ pub struct Explain {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct HashsetInput {
-    /// The set file (default `determinism/hashset.json`).
+    /// Default `determinism/hashset.json`.
     #[serde(default = "default_set")]
     pub file: String,
-    /// Only these runs (default: all).
     pub only: Option<Vec<String>>,
-    /// Ticks per run instead of the file's (a quick check of the set itself).
+    /// Instead of the file's.
     pub ticks: Option<u64>,
-    /// Record the hash every this many ticks (default 1). Hashing costs about as much as a
-    /// tick of a large scene in a debug build; a comparison then names a window of this many
-    /// ticks, and `explain` narrows it to one.
+    /// Ticks between recorded hashes (default 1); `explain` narrows a window to one tick.
     pub every: Option<u64>,
-    /// Name of this build in the trace (default: os-arch).
     pub label: Option<String>,
     /// Write this build's trace here.
     pub out: Option<String>,
-    /// Other builds' traces to compare with this build's runs.
+    /// Other builds' traces.
     #[serde(default)]
     pub against: Vec<String>,
-    /// Keep one run's state at one tick in the trace, so a comparison can diff it there.
+    /// Record `run` at every tick, keeping states up to `tick`.
     pub explain: Option<Explain>,
-    /// Mismatches to explain in the answer (default 4); the counts cover all of them.
+    /// Mismatches explained (default 4).
     #[serde(default = "default_mismatches")]
     pub limit: usize,
 }
@@ -245,18 +238,14 @@ pub struct Compared {
     pub build: Build,
     pub same: usize,
     pub differ: usize,
-    /// Runs the other trace lacks or ran for another number of ticks.
     pub skipped: usize,
 }
 
 #[derive(Serialize, JsonSchema)]
 pub struct Mismatch {
-    /// The other trace's label.
     pub label: String,
     pub run: String,
-    /// What `state_bisect` of this build against the other trace found.
     pub bisect: state::BisectOutput,
-    /// How to see the differing fields when the other trace holds no state at that tick.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
 }
@@ -264,16 +253,14 @@ pub struct Mismatch {
 #[derive(Serialize, JsonSchema)]
 pub struct HashsetOutput {
     pub runs: usize,
-    /// Ticks simulated, all runs together.
     pub ticks: u64,
-    /// One hash over every run's name and final hash: equal digests mean equal results.
+    /// Over every run's final hash.
     pub digest: String,
     pub build: Build,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub compared: Vec<Compared>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub mismatches: Vec<Mismatch>,
-    /// Mismatches not explained above (over `limit`).
     #[serde(skip_serializing_if = "is_zero")]
     pub more_mismatches: usize,
 }
@@ -515,7 +502,7 @@ fn fix_for(class: &str) -> &'static str {
     }
 }
 
-/// One allowed use: a token in a file, with why it cannot change a result.
+// One allowed use: a token in a file, with why it cannot change a result.
 #[derive(Deserialize, Serialize, JsonSchema, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Allow {
@@ -545,11 +532,9 @@ fn default_findings() -> usize {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SourceInput {
-    /// The configuration: folders to read and the allow list (default
-    /// `determinism/source-check.json`).
+    /// Folders and allow list (default `determinism/source-check.json`).
     #[serde(default = "default_source_config")]
     pub config: String,
-    /// Findings to list (default 8); `total` counts all.
     #[serde(default = "default_findings")]
     pub limit: usize,
 }
@@ -569,7 +554,7 @@ pub struct SourceOutput {
     pub files: usize,
     pub total: usize,
     pub findings: Vec<Finding>,
-    /// Allow entries that match nothing any more: remove them.
+    /// Allow entries matching nothing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub stale: Vec<String>,
 }

@@ -188,8 +188,7 @@ fn to_json<T: Serialize>(v: &T) -> Result<serde_json::Value, Errors> {
 }
 
 /// One of the two runs. Give `scene` (a fresh run) or `session` (start from that session's
-/// current state, which the search does not change). As `b` only: `trace` and `name`, a run
-/// another build or machine recorded with `state_hashset` (decision 0647).
+/// current state, which the search does not change); `b` may be `trace` and `name`.
 #[derive(Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Run {
@@ -199,9 +198,8 @@ pub struct Run {
     /// Scripted input or a recording, as for `session_start`.
     pub input: Option<String>,
     pub session: Option<String>,
-    /// A hash trace file written by `state_hashset` with `out`.
+    /// A `state_hashset` trace file (decision 0647).
     pub trace: Option<String>,
-    /// With `trace`: the run in it.
     pub name: Option<String>,
 }
 
@@ -230,8 +228,7 @@ pub struct BisectOutput {
     pub last_equal_tick: Option<u64>,
     /// Ticks simulated in all, per run (the search cost).
     pub ticks_run: u64,
-    /// Against a trace that records every N ticks (N above 1): N. The first different tick
-    /// then lies after `last_equal_tick` and at or before `first_tick`.
+    /// Against a coarse trace: the first different tick is in (last_equal_tick, first_tick].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recorded_every: Option<u64>,
     /// The differences at `first_tick`, with the owning module of each type.
