@@ -90,9 +90,9 @@
     {
       "name": "UGameInstance",
       "role": "other",
-      "marionette": "",
-      "status": "gap",
-      "note": "Carried state across scene changes: CORE-5. One scene runs at a time."
+      "marionette": "GameState",
+      "status": "rewrite",
+      "note": "Values that outlive a level go in the `GameState` resource (`engine.game.get` / `engine.game.set` in scripts); it survives a `SceneChange` and is saved. Level streaming of sublevels is `engine.addScene` / `engine.removeScene`."
     },
     {
       "name": "UAnimInstance",

@@ -1,0 +1,308 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.12,
+            "r": 0.25
+          },
+          "projection": {
+            "Perspective": {
+              "far": 100.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.5,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 4.0,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.95,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.4,
+            "y": -1.0,
+            "z": -0.5
+          },
+          "illuminance": 1.0
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.38,
+            "g": 0.35,
+            "r": 0.35
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 12.0,
+            "y": 1.0,
+            "z": 6.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": -0.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "floor"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "scripts/director.ts"
+        }
+      },
+      "id": 4,
+      "name": "director"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.9,
+            "r": 0.3
+          },
+          "metallic": 0.6,
+          "roughness": 0.3
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Tags": {
+          "tags": [
+            "coin"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.6,
+            "y": 0.6,
+            "z": 0.6
+          },
+          "translation": {
+            "x": -2.4,
+            "y": 0.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "coin-1"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.9,
+            "r": 0.3
+          },
+          "metallic": 0.6,
+          "roughness": 0.3
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Tags": {
+          "tags": [
+            "coin"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.6,
+            "y": 0.6,
+            "z": 0.6
+          },
+          "translation": {
+            "x": -0.8,
+            "y": 0.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 11,
+      "name": "coin-2"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.9,
+            "r": 0.3
+          },
+          "metallic": 0.6,
+          "roughness": 0.3
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Tags": {
+          "tags": [
+            "coin"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.6,
+            "y": 0.6,
+            "z": 0.6
+          },
+          "translation": {
+            "x": 0.8,
+            "y": 0.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 12,
+      "name": "coin-3"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.9,
+            "r": 0.3
+          },
+          "metallic": 0.6,
+          "roughness": 0.3
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Tags": {
+          "tags": [
+            "coin"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.6,
+            "y": 0.6,
+            "z": 0.6
+          },
+          "translation": {
+            "x": 2.4,
+            "y": 0.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 13,
+      "name": "coin-4"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 1.0,
+        "g": 0.9,
+        "r": 0.8
+      },
+      "intensity": 0.3
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "InputConfig": {
+      "action_map": "levels.actions.json"
+    }
+  },
+  "version": 1
+}

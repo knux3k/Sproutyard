@@ -293,6 +293,33 @@
     },
     stopSound: (entity, fade) => h.stop_sound(idOf(entity), fade === undefined ? 0 : fade),
     setResource: (name, value) => h.set_resource(String(name), JSON.stringify(value === undefined ? null : value)),
+    // Scene composition (decisions 0348, 0349). Game state is one JSON object in the
+    // `GameState` resource; its value rule keeps the text canonical, so key order never shows.
+    game: Object.freeze({
+      get: (key) => {
+        const g = parse(h.resource("GameState"));
+        const v = g ? JSON.parse(g.data || "{}")[String(key)] : undefined;
+        return v === undefined ? undefined : v;
+      },
+      set: (key, value) => {
+        const g = parse(h.resource("GameState"));
+        const o = g ? JSON.parse(g.data || "{}") : {};
+        if (value === undefined || value === null) delete o[String(key)];
+        else o[String(key)] = JSON.parse(JSON.stringify(value));
+        h.set_resource("GameState", JSON.stringify({ data: JSON.stringify(o) }));
+      },
+    }),
+    // Requests honoured after the tick, appended so several in one tick all run.
+    addScene: (path, tag) => {
+      const a = parse(h.resource("SceneAdd")) ?? { list: [] };
+      a.list.push({ path: String(path), tag: tag === undefined || tag === null ? "" : String(tag) });
+      h.set_resource("SceneAdd", JSON.stringify(a));
+    },
+    removeScene: (tag) => {
+      const r = parse(h.resource("SceneRemove")) ?? { tags: [] };
+      r.tags.push(String(tag));
+      h.set_resource("SceneRemove", JSON.stringify(r));
+    },
     // Shapes: { Ball: { radius } }, { Cuboid: { half_extents } }, { Capsule: { half_height, radius } },
     // { Cylinder: { half_height, radius } }. Options: rotation, layers, exclude, skipSensors.
     overlap: (shape, at, options) => parse(h.overlap(query({ shape, at }, options))).map((id) => new Entity(id)),

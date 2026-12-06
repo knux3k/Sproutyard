@@ -113,6 +113,11 @@ fn every_example_is_valid_and_canonical() {
         "ui-focus",
         "rebind",
         "knight",
+        "levels/level1",
+        "levels/level2",
+        "levels/hud",
+        "levels/cycle",
+        "levels/crowd",
     ] {
         let path = format!("{EXAMPLES}/{name}.scene.json");
         let (ok, v) = marionette(&["scene", "fmt", "--check", &path, "--json"]);

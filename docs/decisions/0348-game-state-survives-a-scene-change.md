@@ -12,7 +12,7 @@ is saved, hashed and sent to late joiners).
 
 ## Decision
 
-- New built-in resource `GameState { data }` in `marionette_core::game_state`: `data` is
+- New built-in resource `GameState { data }` in `marionette_core::compose`: `data` is
   the text of one JSON object. Its value rule (run on every value read from JSON: scene
   files, operations, scripts) refuses text that is not an object or is over 1 MiB, and writes
   the object again in one canonical form (keys sorted, no spaces; empty text is `{}`), so two
@@ -21,6 +21,11 @@ is saved, hashed and sent to late joiners).
   holds. A new file's own `GameState` is used only when the old world had none, so a first
   level can carry the starting values. A failed change leaves the old world, its game state
   with it, as it was.
+- The play session's input goes on across a change too. A new `Module::carry_over(old,
+  new)` hook (default: nothing) runs after the new world is built; the input module moves
+  its queued events, held devices and recording across, and the action values when the new
+  scene has an action map. Before, a change dropped them, so scripted input and replays
+  stopped at the first change and a held key was let go.
 - Saved, restored and hashed like any resource; nothing reads it unless a game does, so a
   scene without it computes exactly what it did before.
 - Scripts: `engine.game.get(key)` gives the value or `undefined`; `engine.game.set(key,
@@ -38,7 +43,9 @@ Rejected:
 
 ## Consequences
 
-The drift hash and every pinned state hash stay the same: no existing scene has the resource.
+The drift hash and every pinned state hash stay the same: no existing scene has the resource,
+and no pinned run feeds input across a scene change. A recording or input file that does now
+reaches the second scene.
 A `get` parses the whole object; game state is meant for a few hundred values, not bulk data
 (that belongs in components). Entities that survive a change are not part of this decision
 (see 0349, open question).

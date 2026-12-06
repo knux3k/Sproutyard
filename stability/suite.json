@@ -191,6 +191,25 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "levels",
+      "description": "Two levels with a shared HUD scene added to each and game state carried across the change, from seeded random presses of collect (decisions 0348, 0349).",
+      "kind": "sim",
+      "scene": "examples/levels/level1.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "scene-add-cycle",
+      "description": "A scene of 1,000 fixed colliders added and removed every six ticks, beside a falling ball: entities, bodies and memory stay flat (decision 0349). An add loads its file on the tick (about 17 ms in a release build on a cloud container; background loading is AST-8), so the tick budget is a load budget.",
+      "kind": "sim",
+      "scene": "examples/levels/cycle.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 60.0
+    },
+    {
       "name": "render-3d",
       "description": "3D rendering: PBR models, lights, offscreen frame every tick.",
       "kind": "render",
@@ -741,6 +760,9 @@
     }
   ],
   "exempt": {
+    "examples/levels/crowd.scene.json": "added and removed by the scene-add-cycle mode (decision 0349); not a scene to run alone",
+    "examples/levels/hud.scene.json": "the HUD the levels mode adds to each level (decision 0349); not a scene to run alone",
+    "examples/levels/level2.scene.json": "the second level, reached through a scene change in the levels mode (decision 0348)",
     "bench/chase/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
     "bench/invisible/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
     "bench/place-crate/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",

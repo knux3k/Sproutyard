@@ -36,6 +36,18 @@ impl StateCapture {
     }
 }
 
+/// Why a world is built again in place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reload {
+    /// The new world is an edit of the old one, so entities whose off state differs get their
+    /// `onEnable` / `onDisable` (decision 0342).
+    Edit,
+    /// Another scene replaces the running one (decision 0176): each module may carry what
+    /// belongs to the play session, not the scene, into the new world
+    /// ([`crate::Module::carry_over`], decision 0348).
+    Change,
+}
+
 pub struct Sim {
     pub world: World,
     schedule: Schedule,
@@ -152,30 +164,37 @@ impl Sim {
     /// RNG state and the event log, so a live session can be edited and keep running
     /// deterministically. On error the current world is left unchanged.
     pub fn reload(&mut self, text: &str) -> Result<()> {
-        self.reload_with(true, |world, registry| scene::load(text, None, registry, world))
+        self.reload_with(Reload::Edit, |world, registry| {
+            scene::load(text, None, registry, world)
+        })
     }
 
     /// [`Sim::reload`] from a scene already in memory: the same world as reloading its text,
     /// without writing and reading that text. Problems carry no line numbers.
     pub fn reload_scene(&mut self, scene: &scene::Scene) -> Result<()> {
-        self.reload_with(true, |world, registry| {
+        self.reload_with(Reload::Edit, |world, registry| {
             scene::instantiate(scene::validate(scene, registry, None)?, world)
         })
     }
 
-    /// `switches`: the new world is an edit of the old one, so entities whose off state
-    /// differs get their `onEnable` / `onDisable` (decision 0342). Not for another scene.
+    /// Builds a new world with `load`, keeping tick, RNG and event log. What else carries
+    /// over depends on `how` (see [`Reload`]).
     fn reload_with(
         &mut self,
-        switches: bool,
+        how: Reload,
         load: impl FnOnce(&mut World, &Registry) -> Result<()>,
     ) -> Result<()> {
         let rng = *self.world.resource::<SimRng>();
         let clock = *self.world.resource::<SimClock>();
-        let before = switches.then(|| crate::active::off_states(&mut self.world));
+        let before = (how == Reload::Edit).then(|| crate::active::off_states(&mut self.world));
         let mut world = self.world_from(None, rng, clock, |world| load(world, &self.registry))?;
         if let Some(before) = &before {
             crate::active::record_reload(&mut world, before);
+        }
+        if how == Reload::Change {
+            for m in self.modules.iter() {
+                m.carry_over(&mut self.world, &mut world);
+            }
         }
         world.insert_resource(self.world.resource::<EventLog>().clone());
         self.world = world;
@@ -250,6 +269,7 @@ impl Sim {
     pub fn step(&mut self) {
         self.schedule.run(&mut self.world);
         self.change_scene();
+        self.compose();
         // bevy_ecs records every removed component (resources are entities, so taking a
         // resource out counts) until trackers are cleared; a bevy App does this once per
         // frame. Without it that record grows every tick forever (decision 0032). Nothing in
@@ -261,6 +281,9 @@ impl Sim {
     /// place of the running one, as [`Sim::reload`] does (tick, RNG and event log kept), and
     /// makes its folder the new base for relative asset paths. A file that cannot be read or
     /// loaded leaves the world as it was and records a `scene_change_failed` event.
+    ///
+    /// The old world's [`GameState`](crate::compose::GameState) and this tick's add requests
+    /// go into the new world (decision 0348); a failed change puts them back.
     fn change_scene(&mut self) {
         let Some(path) = self
             .world
@@ -286,15 +309,20 @@ impl Sim {
         if let Some(dir) = file.parent() {
             self.scene_dir = dir.to_path_buf();
         }
+        // Taken out (not copied) so a failed change can put them back unchanged.
+        let carried = crate::compose::take_carried(&mut self.world);
         let loaded = std::fs::read_to_string(&file)
             .map_err(|e| e.to_string())
             .and_then(|text| {
-                self.reload_with(false, |world, registry| scene::load(&text, None, registry, world))
-                    .map_err(|e| e.to_string())
+                self.reload_with(Reload::Change, |world, registry| {
+                    scene::load(&text, None, registry, world)
+                })
+                .map_err(|e| e.to_string())
             });
         match loaded {
-            Ok(()) => {}
+            Ok(()) => crate::compose::carry_into(&mut self.world, carried),
             Err(error) => {
+                crate::compose::put_back(&mut self.world, carried);
                 self.scene_dir = old_dir;
                 let tick = self.tick();
                 self.world.resource_mut::<EventLog>().push(
@@ -305,6 +333,24 @@ impl Sim {
                     serde_json::json!({ "path": path, "error": error }),
                 );
             }
+        }
+    }
+
+    /// Honours the [`SceneRemove`](crate::compose::SceneRemove) and
+    /// [`SceneAdd`](crate::compose::SceneAdd) requests a system left this tick (decision
+    /// 0349), after any scene change: removals first, then adds in order. Relative paths
+    /// resolve against the running scene's folder.
+    fn compose(&mut self) {
+        let pending = self
+            .world
+            .get_resource::<crate::compose::SceneRemove>()
+            .is_some_and(|r| !r.tags.is_empty())
+            || self
+                .world
+                .get_resource::<crate::compose::SceneAdd>()
+                .is_some_and(|a| !a.list.is_empty());
+        if pending {
+            crate::compose::apply_requests(&mut self.world, &self.registry, &self.modules, &self.scene_dir);
         }
     }
 

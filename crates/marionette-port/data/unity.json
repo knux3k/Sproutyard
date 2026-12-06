@@ -1098,15 +1098,21 @@
     },
     {
       "pattern": "DontDestroyOnLoad",
-      "marionette": "",
-      "status": "gap",
-      "note": "Carried state across scene changes: CORE-5. One scene runs at a time."
+      "marionette": "engine.game.set",
+      "status": "rewrite",
+      "note": "Values that outlive a scene go in `GameState` (`engine.game.get` / `engine.game.set`); a shared HUD or manager is an added scene (`engine.addScene`) that each level adds. Entities themselves do not survive a `SceneChange`."
+    },
+    {
+      "pattern": "SceneManager.UnloadSceneAsync",
+      "marionette": "engine.removeScene",
+      "status": "script",
+      "note": "Removes, after the tick, every entity an `engine.addScene` with that tag brought."
     },
     {
       "pattern": "SceneManager.LoadScene",
       "marionette": "engine.setResource",
       "status": "script",
-      "note": "`engine.setResource(\"SceneChange\", { path })`; the scene is replaced after the tick."
+      "note": "`engine.setResource(\"SceneChange\", { path })`; the scene is replaced after the tick. `LoadSceneMode.Additive` is `engine.addScene(path, tag)`."
     },
     {
       "pattern": "StartCoroutine",

@@ -1,0 +1,20 @@
+{
+  "scene": "examples/levels/level1.scene.json",
+  "seed": 1,
+  "ticks": 180,
+  "input": "examples/levels/levels.inputs.json",
+  "assertions": [
+    { "event": { "kind": "coin", "at_least": 7, "at_most": 7 } },
+    { "event": { "kind": "level_done", "at_least": 1, "at_most": 1 } },
+    { "event": { "kind": "won", "at_least": 1, "at_most": 1 } },
+    { "event": { "kind": "scene_added", "at_least": 2, "at_most": 2 } },
+    { "event": { "kind": "scene_add_failed", "at_most": 0 } },
+    { "event": { "kind": "scene_change_failed", "at_most": 0 } },
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "count": { "with": ["FromScene"], "equals": 2 } },
+    { "count": { "with": ["Tags"], "equals": 0 } },
+    { "field": { "entity": 15, "path": "UiText.text", "op": "eq", "value": "Won  Score 70" } },
+    { "field": { "entity": 15, "path": "FromScene.tag", "op": "eq", "value": "hud" } },
+    { "state_hash": "97601c103193a3edf5d2571d4b755618b05ebc13a8aeeac317b9051699e72d43" }
+  ]
+}

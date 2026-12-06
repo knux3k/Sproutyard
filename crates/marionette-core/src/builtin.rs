@@ -187,6 +187,12 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_resource::<ui::ScreenUiCutoff>();
     registry.register_resource::<ui::ScreenUiScale>();
     registry.register_resource::<crate::module::SceneChange>();
+    // Scene composition (decisions 0348 and 0349): carried game state, added scenes.
+    registry.register_resource::<crate::compose::GameState>();
+    registry.set_check("GameState", crate::compose::check);
+    registry.register_resource::<crate::compose::SceneAdd>();
+    registry.register_resource::<crate::compose::SceneRemove>();
+    registry.register_component::<crate::compose::FromScene>();
     // Time control (decision 0340): pause, slow motion, fast forward.
     registry.register_resource::<crate::time::TimeControl>();
     registry.set_check("TimeControl", crate::time::check);

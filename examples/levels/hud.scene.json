@@ -1,0 +1,83 @@
+{
+  "entities": [
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 0,
+          "offset": {
+            "x": 16.0,
+            "y": 16.0
+          },
+          "size": {
+            "x": 260.0,
+            "y": 40.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 0.8,
+            "b": 0.1,
+            "g": 0.06,
+            "r": 0.05
+          }
+        }
+      },
+      "id": 1,
+      "name": "hud-panel"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "Script": {
+          "path": "scripts/hud.ts"
+        },
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 28.0,
+            "y": 28.0
+          },
+          "size": {
+            "x": 236.0,
+            "y": 16.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "size": 16.0,
+          "text": ""
+        }
+      },
+      "id": 2,
+      "name": "hud-text"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {},
+  "version": 1
+}

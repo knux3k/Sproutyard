@@ -260,6 +260,8 @@ component ExternalImpulse: fields
 component Follow.gain: number
 component Follow.target: integer
 component Follow: fields
+component FromScene.tag: string
+component FromScene: fields
 component Grabbable.snap: boolean
 component Grabbable: fields
 component GravityWell.radius: number
@@ -2493,6 +2495,8 @@ resource Foveation: fields
 resource FrameInterpolation.on: boolean
 resource FrameInterpolation.snap_distance: number
 resource FrameInterpolation: fields
+resource GameState.data: string
+resource GameState: fields
 resource InputConfig.action_map: string
 resource InputConfig: fields
 resource LevelOfDetail.hide_below: number
@@ -2533,8 +2537,12 @@ resource SaveFormat.game: string
 resource SaveFormat.migrations: string
 resource SaveFormat.version: integer
 resource SaveFormat: fields
+resource SceneAdd.list: array of object {path, tag}
+resource SceneAdd: fields
 resource SceneChange.path: string
 resource SceneChange: fields
+resource SceneRemove.tags: array of string
+resource SceneRemove: fields
 resource ScreenUiCutoff.min_layer: integer
 resource ScreenUiCutoff.on: boolean
 resource ScreenUiCutoff: fields
@@ -2650,6 +2658,7 @@ script TimerCallback: type TimerCallback = ((self: Entity, arg: any) => void) | 
 script Vec3: type Vec3 = { x: number; y: number; z: number }
 script console: declare const console: { log(...parts: unknown[]): void; warn(...parts: unknown[]): void; error(...parts: unknown[]): void }
 script engine.action: action(name: string): number
+script engine.addScene: addScene(path: string, tag?: string): void
 script engine.after: after(seconds: number, fn: TimerCallback, arg?: unknown): number
 script engine.afterTicks: afterTicks(ticks: number, fn: TimerCallback, arg?: unknown): number
 script engine.cancel: cancel(which?: number | TimerCallback): number
@@ -2660,6 +2669,7 @@ script engine.emit: emit(kind: string, detail?: unknown): void
 script engine.entity: entity(id: number): Entity | null
 script engine.every: every(seconds: number, fn: TimerCallback, arg?: unknown, firstSeconds?: number): number
 script engine.find: find(name: string): Entity | null
+script engine.game: readonly game: { get(key: string): any; set(key: string, value: any): void }
 script engine.jobs: readonly jobs: Jobs
 script engine.justPressed: justPressed(name: string): boolean
 script engine.load: load(slot?: string): void
@@ -2673,6 +2683,7 @@ script engine.query: query(name: keyof Components): Entity[]
 script engine.rand: rand(): number
 script engine.raycast: raycast(origin: Vec3, direction: Vec3, maxDistance?: number, exclude?: Entity | number): RayHit | null
 script engine.raycastAll: raycastAll(origin: Vec3, direction: Vec3, max?: number, options?: QueryOptions): RayHit[]
+script engine.removeScene: removeScene(tag: string): void
 script engine.resource: resource<K extends keyof Resources>(name: K): Resources[K] | undefined
 script engine.save: save(slot?: string, label?: string): void
 script engine.saveSlot: saveSlot(slot: string): number

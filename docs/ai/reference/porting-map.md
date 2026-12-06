@@ -172,7 +172,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Debug.LogWarning` | `engine.log(message)` | script |  |
 | `Destroy` | `engine.destroy(entity, seconds?)` | script | Removed at the end of the script stage (after onDestroy), like Unity's end-of-frame Destroy; Destroy(obj, t) is engine.destroy(e, t). Destroy(component) has no equivalent yet. |
 | `DestroyImmediate` | `engine.destroy(entity)` | script | Removal still waits for the end of the script stage. |
-| `DontDestroyOnLoad` |  | gap | Carried state across scene changes: CORE-5. One scene runs at a time. |
+| `DontDestroyOnLoad` | `engine.game.set` | rewrite | Values that outlive a scene go in `GameState` (`engine.game.get` / `engine.game.set`); a shared HUD or manager is an added scene (`engine.addScene`) that each level adds. Entities themselves do not survive a `SceneChange`. |
 | `FindFirstObjectByType` | `engine.query("<Component>")[0]` | script |  |
 | `FindObjectOfType` | `engine.query("<Component>")[0]` | script |  |
 | `FindObjectsOfType` | `engine.query("<Component>")` | script |  |
@@ -265,7 +265,8 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `RequireComponent` | `add the component to the entity in the scene` | ready |  |
 | `Resources.Load` | `reference the asset path in a component` | rewrite | Assets are named by path in scene data and loaded at scene load. |
 | `Rigidbody.AddForce` | `ExternalForce, ExternalImpulse` | rewrite | Set `ExternalForce` (a force held while the component is there) or `ExternalImpulse` (one push, Unity `ForceMode.Impulse`) with `self.set(...)`. Dynamic bodies only. |
-| `SceneManager.LoadScene` | `engine.setResource` | script | `engine.setResource("SceneChange", { path })`; the scene is replaced after the tick. |
+| `SceneManager.LoadScene` | `engine.setResource` | script | `engine.setResource("SceneChange", { path })`; the scene is replaced after the tick. `LoadSceneMode.Additive` is `engine.addScene(path, tag)`. |
+| `SceneManager.UnloadSceneAsync` | `engine.removeScene` | script | Removes, after the tick, every entity an `engine.addScene` with that tag brought. |
 | `Screen.height` | `engine.screen.aspect` | rewrite | Pixel sizes differ per machine and stay out of the simulation: use the aspect (width over height) and the pointer's 0 to 1 units; `UiNode` anchors place UI. |
 | `Screen.width` | `engine.screen.aspect` | rewrite | Pixel sizes differ per machine and stay out of the simulation: use the aspect (width over height) and the pointer's 0 to 1 units; `UiNode` anchors place UI. |
 | `ScreenPointToRay` | `engine.screenRay(engine.pointer.x, engine.pointer.y, camera)` | rewrite | Takes the pointer's 0 to 1 units, not pixels; returns { origin, direction } for `engine.raycast`. |
@@ -408,7 +409,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `UActorComponent` | A TypeScript script on the owning entity (one script per entity today; merge several components into one script). | script |  |
 | `UAnimInstance` |  | gap | Animation graphs: ANI-2. Until then the script calls `entity.playClip`. |
 | `UDataAsset` | Constants in the script or a JSON data file. | rewrite |  |
-| `UGameInstance` |  | gap | Carried state across scene changes: CORE-5. One scene runs at a time. |
+| `UGameInstance` | `GameState` | rewrite | Values that outlive a level go in the `GameState` resource (`engine.game.get` / `engine.game.set` in scripts); it survives a `SceneChange` and is saved. Level streaming of sublevels is `engine.addScene` / `engine.removeScene`. |
 | `UObject` | Plain TypeScript data or self.state. | rewrite |  |
 | `UPrimaryDataAsset` | Constants in the script. | rewrite |  |
 | `USceneComponent` | A script; attachment is a `ChildOf` component. | script |  |
