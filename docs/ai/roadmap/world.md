@@ -1,7 +1,7 @@
 # Roadmap: world building in 3D and 2D (WLD, TWO)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers: WLD 0425 to 0439 (spare 0439); TWO 0440 to 0449
+your package only. Decision numbers: WLD 0425 to 0439 (no spare); TWO 0440 to 0449
 (spare 0447 to 0449).
 
 ## Area rules
@@ -133,16 +133,38 @@ placement bytes; a reference image; turning `Wind` off gives the old image.
 
 - Status (WLD-5): open
 - Tier: Opus. Size: M. Wave: 2.
-- Needs: REN-9 (scene colour and depth for refraction), PHY-5 (flat fluid volumes).
+- Needs: REN-9 (scene colour and depth for refraction), PHY-11 (buoyancy from fluid volumes);
+  WLD-10 for simulated surfaces.
 - Decisions: 0433, 0434.
 - Touches: renderer (new file), core component.
 
 **Build.** Component `Water` on a plane or a mesh: colour by depth, moving normals, sky and
 probe reflections, refraction of what is below, foam where it meets geometry, and a tint and
-fog when the camera is under it. Buoyancy comes from the fluid volume in PHY-5.
+fog when the camera is under it. Buoyancy comes from PHY-11 (a `FluidVolume` box or a
+simulated field); on a simulated field the shading applies to the surfaces WLD-10 builds.
 
 **Done when.** Reference images above and below the surface; cost stated per megapixel;
 a floating-crate scene passes a scenario test; absent component changes nothing.
+
+## WLD-10 Fluid surfaces
+
+- Status (WLD-10): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: PHY-5; PHY-9 for fine tiles. Unlocks: simulated water for WLD-5.
+- Decisions: 0439.
+- Touches: `crates/marionette-fluid` (a new drawing file), a new hook beside `BulkDrawHooks`
+  in `crates/marionette-core/src/spatial.rs`, a new renderer file.
+
+**Build.** Drawing for fluid fields (decision 0719): a surface mesh per chunk from the column
+tops, coarser with distance and culled per chunk; fine tiles drawn instead of the coarse
+cells beneath, with skirts so the seam shows no gap; colour and alpha from the top layer's
+type, tinted by dissolved amounts; a flow attribute for moving normals; heights eased
+between ticks (presentation only). Only chunks that changed upload vertices. Splashes are
+drawn effects with no volume.
+
+**Done when.** Reference images of a lake, oil on water and a flood front; GPU cost per
+megapixel and upload bytes per tick recorded; a dry field draws nothing; a scene without a
+field draws exactly as before; headset cost unchecked until OWN-1.
 
 ## WLD-6 Blockout and placement operations
 
