@@ -1031,27 +1031,40 @@ pub fn set_param(graph: &Graph, params: &mut AnimParams, name: &str, value: f32)
 
 // ---- The tick ----
 
-type GraphItem<'a> = (
-    &'a marionette_core::scene::SceneId,
-    &'a AnimGraph,
-    &'a Model,
-    &'a mut AnimParams,
-    &'a mut AnimGraphState,
-    &'a mut Animator,
-    Option<&'a mut BlendSpaces>,
-    Option<&'a mut AnimOverlays>,
+type GraphItem = (
+    &'static marionette_core::scene::SceneId,
+    &'static AnimGraph,
+    &'static Model,
+    &'static mut AnimParams,
+    &'static mut AnimGraphState,
+    &'static mut Animator,
+    Option<&'static mut BlendSpaces>,
+    Option<&'static mut AnimOverlays>,
 );
+
+/// Graph entities still missing a component that `prepare` adds.
+type MissingQuery = QueryState<
+    (Entity, &'static AnimGraph),
+    Or<(Without<AnimParams>, Without<AnimGraphState>, Without<Animator>)>,
+>;
+
+/// The graph entities that are on, with everything `drive` reads and writes.
+type GraphQuery = QueryState<GraphItem, Without<Off>>;
 
 /// The graph step: runs before the pose is sampled (see the module docs for the order).
 /// Entities are independent of each other, so query order does not affect results.
-pub(crate) fn step(world: &mut World) {
+/// Both queries are kept in `Local`s: building a `QueryState` allocates its access sets and
+/// archetype lists, and doing that every tick cost 64 allocations per tick in a proof game.
+pub(crate) fn step(
+    world: &mut World,
+    mut missing_q: Local<Option<MissingQuery>>,
+    mut graph_q: Local<Option<GraphQuery>>,
+) {
     let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt);
     // Graph-driven entities added since load (a script, an operation) get their components.
-    let mut q = world.query_filtered::<(Entity, &AnimGraph), Or<(
-        Without<AnimParams>,
-        Without<AnimGraphState>,
-        Without<Animator>,
-    )>>();
+    let q = missing_q.get_or_insert_with(|| world.query_filtered());
+    // The file name is cloned because `prepare` needs `&mut World` while the query borrows it;
+    // the list is empty (no allocation) on every tick that adds no graph entity.
     let missing: Vec<(Entity, String)> = q.iter(world).map(|(e, g)| (e, g.file.clone())).collect();
     for (entity, file) in missing {
         if let Some(g) = world
@@ -1065,7 +1078,7 @@ pub(crate) fn step(world: &mut World) {
     let mut entered: Vec<Entered> = Vec::new();
     world.resource_scope::<Graphs, _>(|world, graphs| {
         world.resource_scope::<Rigs, _>(|world, rigs| {
-            let mut q = world.query_filtered::<GraphItem, Without<Off>>();
+            let q = graph_q.get_or_insert_with(|| world.query_filtered());
             for (id, g, model, mut params, mut state, mut animator, mut spaces, mut overlays) in
                 q.iter_mut(world)
             {
