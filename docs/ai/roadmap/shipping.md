@@ -129,7 +129,9 @@ person-only steps separately.
 
 ## SHP-5 CI for game repositories
 
-- Status (SHP-5): open
+- Status (SHP-5): done 2026-12-06, PR 211, level slice
+- Proof (SHP-5): `crates/marionette-cli/tests/project_ci.rs` makes the maze and platformer starters, writes their checks with `project_ci` and runs the written `marionette-ci.sh` (validate, tests, fast stability) with the CLI under test; a broken test fails it (Linux cloud container, debug build). Own-binary pin from `Cargo.lock` and refusals tested.
+- Unchecked (SHP-5): the workflow on real GitHub runners in a game repository, the script under Windows Git bash, and the tag's package jobs.
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none.
 - Decisions: 0617.
