@@ -206,6 +206,12 @@ impl Module for ScriptModule {
                 .before(Stage::Logic),
         );
     }
+    /// Script files are read, and a bad import refused, when the world is built (decision
+    /// 0351).
+    fn reload_on_edit(&self) -> &'static [&'static str] {
+        &["Script"]
+    }
+
     fn init(&self, world: &mut World) -> marionette_core::Result<()> {
         let host = ScriptHost::build(world, self.registry())?;
         match host {

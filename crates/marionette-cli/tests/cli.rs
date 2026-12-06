@@ -107,6 +107,7 @@ fn every_example_is_valid_and_canonical() {
         "ui-fonts",
         "ui-scale",
         "ui-panels",
+        "ui-focus",
         "rebind",
         "knight",
     ] {

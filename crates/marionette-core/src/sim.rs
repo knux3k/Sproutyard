@@ -39,8 +39,8 @@ impl StateCapture {
 pub struct Sim {
     pub world: World,
     schedule: Schedule,
-    registry: Registry,
-    modules: Modules,
+    pub(crate) registry: Registry,
+    pub(crate) modules: Modules,
     scene_dir: PathBuf,
 }
 

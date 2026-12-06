@@ -227,61 +227,7 @@ impl Module for AnimModule {
             }
         }
         for (id, entity) in animated(world) {
-            let Some(model) = world.get::<Model>(entity) else {
-                errors.push(
-                    Diagnostic::error(
-                        codes::NO_MODEL,
-                        format!("entity {id} has an Animator but no Model"),
-                    )
-                    .entity(id)
-                    .component("Animator")
-                    .fix("add a Model whose asset is a glTF file with animations"),
-                );
-                continue;
-            };
-            let asset = model.asset.clone();
-            if !rigs.contains_key(&asset) {
-                match load_rig(&asset, &dir) {
-                    Ok(rig) => {
-                        rigs.insert(asset.clone(), Arc::new(rig));
-                    }
-                    Err(msg) => {
-                        errors.push(
-                            Diagnostic::error(codes::ASSET, msg)
-                                .entity(id)
-                                .component("Model")
-                                .fix("check the path (relative to the scene file)"),
-                        );
-                        continue;
-                    }
-                }
-            }
-            let rig = &rigs[&asset];
-            let spaces = world.get::<BlendSpaces>(entity);
-            let mut layers: Vec<(&'static str, String, &AnimLayer)> = Vec::new();
-            if let Some(animator) = world.get::<Animator>(entity) {
-                for (i, l) in animator.layers.iter().enumerate() {
-                    layers.push(("Animator", format!("layers/{i}/clip"), l));
-                }
-            }
-            if let Some(o) = world.get::<AnimOverlays>(entity) {
-                for (k, ov) in o.overlays.iter().enumerate() {
-                    for (i, l) in ov.layers.iter().enumerate() {
-                        layers.push(("AnimOverlays", format!("overlays/{k}/layers/{i}/clip"), l));
-                    }
-                }
-            }
-            for (component, field, layer) in layers {
-                if let Some(missing) = blend::missing_clip(rig, spaces, &layer.clip) {
-                    errors.push(
-                        Diagnostic::error(codes::UNKNOWN_CLIP, format!("`{asset}` has no clip `{missing}`"))
-                            .entity(id)
-                            .component(component)
-                            .field(field)
-                            .fix(clip_names_fix(rig)),
-                    );
-                }
-            }
+            check(world, id, entity, &mut rigs, &dir, &mut errors);
         }
         if !errors.is_empty() {
             return Err(Errors(errors));
@@ -289,6 +235,46 @@ impl Module for AnimModule {
         world.insert_resource(Rigs(rigs));
         // Pose straight away, so a loaded or restored scene renders posed before its first tick.
         write_poses(world, None);
+        Ok(())
+    }
+
+    /// A live edit (decision 0351): a new glTF `Model` gets its rig read now, as at load, and
+    /// a touched animated entity gets the checks of load. Poses are written again, as after
+    /// a reload.
+    fn edited(&self, world: &mut World, ids: &[u64]) -> Result<()> {
+        let mut q = world.query::<(Entity, &SceneId, Option<&Model>, Has<Animator>)>();
+        let touched: Vec<(u64, Entity, Option<String>, bool)> = q
+            .iter(world)
+            .filter(|(_, id, _, _)| ids.contains(&id.0))
+            .map(|(e, id, m, a)| (id.0, e, m.map(|m| m.asset.clone()), a))
+            .collect();
+        let Some(mut rigs) = world.remove_resource::<Rigs>().map(|r| r.0) else {
+            return Ok(());
+        };
+        let dir = world
+            .get_resource::<SceneDir>()
+            .map(|d| d.0.clone())
+            .unwrap_or_default();
+        let mut errors = Vec::new();
+        let mut any_animated = false;
+        for (id, entity, asset, animated) in touched {
+            if let Some(asset) = asset.filter(|a| !a.starts_with("primitive:") && !rigs.contains_key(a))
+                && let Ok(rig) = load_rig(&asset, &dir)
+            {
+                rigs.insert(asset, Arc::new(rig));
+            }
+            if animated {
+                any_animated = true;
+                check(world, id, entity, &mut rigs, &dir, &mut errors);
+            }
+        }
+        world.insert_resource(Rigs(rigs));
+        if !errors.is_empty() {
+            return Err(Errors(errors));
+        }
+        if any_animated {
+            write_poses(world, None);
+        }
         Ok(())
     }
 
@@ -340,6 +326,73 @@ pub fn clip_names_fix(rig: &Rig) -> String {
 }
 
 /// Entities with an `Animator`, sorted by scene id.
+/// The checks load makes on an animated entity: it has a glTF `Model` whose rig loads (read
+/// now when `rigs` lacks it), and every clip its layers name is in that rig.
+fn check(
+    world: &World,
+    id: u64,
+    entity: Entity,
+    rigs: &mut BTreeMap<String, Arc<Rig>>,
+    dir: &std::path::Path,
+    errors: &mut Vec<Diagnostic>,
+) {
+    let Some(model) = world.get::<Model>(entity) else {
+        errors.push(
+            Diagnostic::error(
+                codes::NO_MODEL,
+                format!("entity {id} has an Animator but no Model"),
+            )
+            .entity(id)
+            .component("Animator")
+            .fix("add a Model whose asset is a glTF file with animations"),
+        );
+        return;
+    };
+    let asset = model.asset.clone();
+    if !rigs.contains_key(&asset) {
+        match load_rig(&asset, dir) {
+            Ok(rig) => {
+                rigs.insert(asset.clone(), Arc::new(rig));
+            }
+            Err(msg) => {
+                errors.push(
+                    Diagnostic::error(codes::ASSET, msg)
+                        .entity(id)
+                        .component("Model")
+                        .fix("check the path (relative to the scene file)"),
+                );
+                return;
+            }
+        }
+    }
+    let rig = &rigs[&asset];
+    let spaces = world.get::<BlendSpaces>(entity);
+    let mut layers: Vec<(&'static str, String, &AnimLayer)> = Vec::new();
+    if let Some(animator) = world.get::<Animator>(entity) {
+        for (i, l) in animator.layers.iter().enumerate() {
+            layers.push(("Animator", format!("layers/{i}/clip"), l));
+        }
+    }
+    if let Some(o) = world.get::<AnimOverlays>(entity) {
+        for (k, ov) in o.overlays.iter().enumerate() {
+            for (i, l) in ov.layers.iter().enumerate() {
+                layers.push(("AnimOverlays", format!("overlays/{k}/layers/{i}/clip"), l));
+            }
+        }
+    }
+    for (component, field, layer) in layers {
+        if let Some(missing) = blend::missing_clip(rig, spaces, &layer.clip) {
+            errors.push(
+                Diagnostic::error(codes::UNKNOWN_CLIP, format!("`{asset}` has no clip `{missing}`"))
+                    .entity(id)
+                    .component(component)
+                    .field(field)
+                    .fix(clip_names_fix(rig)),
+            );
+        }
+    }
+}
+
 fn animated(world: &mut World) -> Vec<(u64, Entity)> {
     let mut q = world.query_filtered::<(Entity, &SceneId), With<Animator>>();
     let mut v: Vec<(u64, Entity)> = q.iter(world).map(|(e, id)| (id.0, e)).collect();

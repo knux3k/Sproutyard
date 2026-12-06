@@ -84,6 +84,9 @@ pub struct Session {
     /// The world's scene kept indexed between edits (decision 0270). Dropped whenever anything
     /// but an edit reaches the session, since the world may then change.
     pub(crate) edits: Option<crate::edit::SessionEdits>,
+    /// The world's entities by scene id for edits made in place (decision 0350). Dropped
+    /// with `edits`, and whenever the world is built again.
+    pub(crate) live: Option<marionette_core::live_edit::LiveIds>,
     /// The renderer of this session's screenshots, kept between them like a window keeps its
     /// own, so an asset reload replaces GPU copies in place and a file that fails to reload
     /// keeps drawing the old version (decision 0540). Made at the first screenshot.
@@ -135,6 +138,7 @@ pub(crate) fn get_mut<'a>(agent: &'a mut Agent, id: &str) -> Result<&'a mut Sess
         "pending session edits are loaded before anything else uses the session"
     );
     s.edits = None;
+    s.live = None;
     Ok(s)
 }
 
@@ -195,6 +199,7 @@ fn start(agent: &mut Agent, input: StartInput) -> Result<StepOutput, Errors> {
         logged: 0,
         stats: Stats::default(),
         edits: None,
+        live: None,
         view: None,
         watch: Some(crate::assets_reload::AssetWatch::new(dir)),
     };

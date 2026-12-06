@@ -55,8 +55,13 @@ const EDIT_BUILD_10K_MS: f64 = 2000.0;
 const EDIT_FILE_10K_MS: f64 = 20.0;
 /// Adding 10,000 entities to a live session in one batch.
 const EDIT_SESSION_BATCH_10K_MS: f64 = 2500.0;
-/// One edit of that session outside a batch (the world is built again each time).
-const EDIT_SESSION_10K_MS: f64 = 500.0;
+/// One edit of that session outside a batch, made in place (decision 0350; 500 ms while every
+/// edit built the world again).
+const EDIT_SESSION_10K_MS: f64 = 5.0;
+/// One `component_set` on that session after a tick (decision 0350, roadmap CORE-6), median:
+/// under 5 ms, and under this share of building the world again from its scene.
+const LIVE_SET_10K_MS: f64 = 5.0;
+const LIVE_SET_SHARE_OF_RELOAD: f64 = 0.05;
 
 #[test]
 #[ignore = "timing: release builds only, see the file header"]
@@ -129,6 +134,43 @@ fn scene_edit_budgets() {
         "one edit of a 10,000 entity live session",
         t.elapsed().as_secs_f64() * 1000.0,
         EDIT_SESSION_10K_MS,
+    );
+
+    // The usual way of tuning a running game: one value, a tick, the next value. The tick
+    // drops the entity lookup, so each edit pays to find its entity again.
+    let mut sets: Vec<f64> = (0..21)
+        .map(|i| {
+            call(&mut agent, "session_step", json!({ "session": id, "ticks": 1 }));
+            let t = Instant::now();
+            call(
+                &mut agent,
+                "component_set",
+                json!({ "session": id, "id": 200 + i, "component": "Velocity", "value": { "x": 1, "y": 0, "z": i } }),
+            );
+            t.elapsed().as_secs_f64() * 1000.0
+        })
+        .collect();
+    sets.sort_by(f64::total_cmp);
+    let set_ms = sets[10];
+    check(
+        "one component_set on a 10,000 entity live session (median)",
+        set_ms,
+        LIVE_SET_10K_MS,
+    );
+    let sim = agent.session_sim(id).unwrap();
+    let scene = sim.snapshot();
+    let t = Instant::now();
+    sim.reload_scene(&scene).unwrap();
+    let reload_ms = t.elapsed().as_secs_f64() * 1000.0;
+    println!(
+        "budget live set vs reload: {set_ms:.3} ms vs {reload_ms:.3} ms ({:.2}%, budget {}%)",
+        100.0 * set_ms / reload_ms,
+        100.0 * LIVE_SET_SHARE_OF_RELOAD
+    );
+    assert!(
+        set_ms <= LIVE_SET_SHARE_OF_RELOAD * reload_ms,
+        "one live component_set costs {set_ms:.3} ms, over {}% of a reload ({reload_ms:.3} ms)",
+        100.0 * LIVE_SET_SHARE_OF_RELOAD
     );
     let _ = std::fs::remove_dir_all(&d);
 }

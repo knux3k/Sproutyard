@@ -521,6 +521,11 @@ component UiClip.size: object {x, y}
 component UiClip: fields
 component UiContent.items: array of object {height, id, span, widget}
 component UiContent: fields
+component UiFocusLinks.first: string
+component UiFocusLinks.links: array of object {down, item, left, right, up}
+component UiFocusLinks: fields
+component UiFocusTrap.cancel_action: string
+component UiFocusTrap: fields
 component UiImage.color: object {a, b, g, r}
 component UiImage.image: string
 component UiImage: fields
@@ -2352,6 +2357,7 @@ op ui3d_panels in.scene?: string | null
 op ui3d_panels in.seed?: integer
 op ui3d_panels in.session?: string | null
 op ui3d_panels in.ticks?: integer
+op ui3d_panels out.focus: array of FocusOut
 op ui3d_panels out.panels: array of PanelOut
 op ui3d_panels: read-only
 op ui3d_point in.pointers?: array | null
@@ -2497,12 +2503,19 @@ resource TimeControl.scale: number
 resource TimeControl: fields
 resource ToneMapping.exposure: number
 resource ToneMapping: fields
+resource UiFocus.players: array of object {held, held_time, hover_item, hover_panel, item, panel, returns}
+resource UiFocus: fields
 resource UiFontConfig.font: string
 resource UiFontConfig: fields
 resource UiFontDefault.font: string
 resource UiFontDefault: fields
 resource UiFontsReady.fonts: array of string
 resource UiFontsReady: fields
+resource UiNavigation.players: array of object {accept, cancel, down, left, next_tab, prev_tab, right, up}
+resource UiNavigation.repeat_delay: number
+resource UiNavigation.repeat_interval: number
+resource UiNavigation.slider_steps: integer
+resource UiNavigation: fields
 resource Vignette.intensity: number
 resource Vignette.smoothness: number
 resource Vignette: fields

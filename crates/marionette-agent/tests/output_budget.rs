@@ -37,7 +37,8 @@ const INPUTS: &[(&str, &str)] = &[
 const EXEMPT: &[(&str, usize, &str)] = &[(
     "project_schema",
     3072,
-    "lists every registered component and resource name, so it grows with the engine (2,114 bytes after REN-5's seven post effect resources); a shorter default list would change the answer agents read today",
+    "one name per registered component and resource type, so it grows with every module; \
+     `types` narrows the schemas, not the names (it passed 2 KB with UI-4's four types)",
 )];
 
 fn call(agent: &mut Agent, op: &str, input: Value) -> Result<Value, Value> {

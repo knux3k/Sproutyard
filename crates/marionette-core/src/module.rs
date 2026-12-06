@@ -56,6 +56,21 @@ pub trait Module: Send + Sync + 'static {
     fn reload_assets(&self, _world: &mut World, _changed: &crate::reload::AssetChanges) -> Result<()> {
         Ok(())
     }
+    /// Component and resource names whose edit in a live world this module can only follow
+    /// by building its state again (decision 0350): something [`Module::init`] reads once,
+    /// such as a file a value names, or a check only `init` makes. A live edit that touches
+    /// one reloads the whole world instead of changing it in place.
+    fn reload_on_edit(&self) -> &'static [&'static str] {
+        &[]
+    }
+    /// A live edit (decision 0350) created or changed the scene entities `ids` in place,
+    /// between ticks. Bring this module's state up to date for them, as for entities a script
+    /// spawned, and return the problems a scene holding them would be refused for at
+    /// [`Module::init`]; the edit is then undone. Deleted entities are simply gone, as after
+    /// a script's destroy.
+    fn edited(&self, _world: &mut World, _ids: &[u64]) -> Result<()> {
+        Ok(())
+    }
 }
 
 /// The set of modules a simulation runs with.

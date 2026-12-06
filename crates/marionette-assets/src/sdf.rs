@@ -57,8 +57,15 @@ impl FontData {
             .unwrap_or(&NO_GLYPH)
     }
 
-    /// The built-in font, drawn from the 2D UI's bitmap font.
+    /// The built-in font, drawn from the 2D UI's bitmap font. Baked once per process and
+    /// copied after that (the atlas is shared): every world build asks for it, and the bake
+    /// was most of a small world's load time (decision 0350).
     pub fn builtin() -> Self {
+        static BAKED: std::sync::OnceLock<FontData> = std::sync::OnceLock::new();
+        BAKED.get_or_init(Self::bake_builtin).clone()
+    }
+
+    fn bake_builtin() -> Self {
         use crate::font::{CELL_H, CELL_W, atlas, cell};
         const SCALE: u32 = 8;
         const SPREAD: u32 = 8;

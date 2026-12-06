@@ -202,6 +202,11 @@ impl Module for TileMapModule {
         schedule.add_systems(tilemap_tick.in_set(Stage::Logic));
     }
 
+    /// A map that cannot be built is refused when the world is built (decision 0351).
+    fn reload_on_edit(&self) -> &'static [&'static str] {
+        &["TileMap"]
+    }
+
     fn init(&self, world: &mut World) -> Result<()> {
         world.remove_resource::<TileWorld>();
         world.insert_resource(TileAccess {
