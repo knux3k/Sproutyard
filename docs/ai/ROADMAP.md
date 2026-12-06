@@ -155,7 +155,8 @@ Work in progress is the list of open pull requests whose titles start with a pac
 | SCR | [scripting.md](roadmap/scripting.md) | 0360-0374 | script API gaps, imports, cost and errors, checks, game-defined components |
 | REN | [rendering.md](roadmap/rendering.md) | 0380-0409 | lights, edges, materials, post effects, sky, decals, baked light |
 | FRM | [frame.md](roadmap/frame.md) | 0410-0424 | smooth motion, hitches, cameras and views, frame cost, render debugging |
-| WLD, TWO | [world.md](roadmap/world.md) | 0425-0449 | shapes, paths, terrain, scatter, water, blockouts, world cells, weather; tile maps and 2D |
+| WLD | [world.md](roadmap/world.md) | 0425-0439 | shapes, paths, terrain, scatter, water, blockouts, world cells, weather |
+| TWO | [two-d.md](roadmap/two-d.md) | 0440-0449 | tile maps, sprites, 2D lights and helpers |
 | ANI | [animation.md](roadmap/animation.md) | 0450-0469 | a real character, graphs, events, IK, retargeting, ragdolls, timelines |
 | PHY, NAV | [physics-nav.md](roadmap/physics-nav.md) | 0470-0494 | characters, platforms, vehicles, shapes; navigation on flat worlds |
 | AUD | [audio.md](roadmap/audio.md) | 0495-0509 | mixdown, mixer, one-shots, reverb, made sounds, music flow |

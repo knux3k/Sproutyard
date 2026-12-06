@@ -62,6 +62,10 @@ What the review found (the table is in `docs/ai/roadmap/modules.md`):
 - **Code in mods** (the owner's answer, 2026-12-06): sandboxed scripts and sandboxed
   WebAssembly modules, never native code. SHP-7 and SHP-11 say so.
 
+- **The 2D packages have a page of their own** (`roadmap/two-d.md`), moved unchanged:
+  with the new world packages and the fluid surface package the world page reached the
+  32 KB page limit.
+
 ## Why
 
 - Focus 1: each capability is a crate or a component set behind a feature, with a seam

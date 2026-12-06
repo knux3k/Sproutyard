@@ -87,7 +87,7 @@ as places come free, top first.
 | TPL-11 physics toy | Sonnet | [kits.md](kits.md) | the third kind of game; first test of "one folder and one line" (AI-6) | the first template after AI-6 runs alone |
 | REN-2 edge quality | Opus | [rendering.md](rendering.md) | next in the post chain now that REN-5 is on main | pipeline creation: not beside REN-4 or REN-6 |
 | AST-9 generation without hand measuring | Opus | [assets.md](assets.md) | generated models placed by the bounds WLD-8 measures | rigging depends on the provider; spending follows the owner's caps |
-| TWO-2 sprite animation | Sonnet | [world.md](world.md) | 2D games; UI-8's themed images and TWO-4 wait for it | the sprite pass in the renderer: no other 2D package beside it |
+| TWO-2 sprite animation | Sonnet | [two-d.md](two-d.md) | 2D games; UI-8's themed images and TWO-4 wait for it | the sprite pass in the renderer: no other 2D package beside it |
 | AI-9 every agent, not one client | Sonnet | [ai-first.md](ai-first.md) | the engine is for any coding agent; resources, prompts and progress over MCP | `mcp.rs` only |
 | TLS-7 automatic playtests | Opus | [tools.md](tools.md) | proves a template's level can be won without an autopilot written by hand | size L; `marionette-starter` is shared with the templates: its own file |
 | KIT-10, then KIT-11 | Sonnet | [kits.md](kits.md) | enemies and weapons: TPL-1 and TPL-5 wait for them | one thread, two pull requests in order |
