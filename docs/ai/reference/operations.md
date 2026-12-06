@@ -87,7 +87,7 @@ Every operation is available as `marionette op <name> '<json>' --json` and as an
 | `anim_overlay` | yes | Play a clip on a named overlay over the base pose: limited to `mask` bones (with their children), replacing them or `additive`, at strength `weight` (fading over `fade`). E.g. a wave on the upper body while walking. `stop: true` fades it out. |
 | `anim_pose` | no | World position and rotation of an animated entity's nodes (bones) after `ticks` (scene) or now (session). `nodes` limits the list. |
 | `ui3d_point` | yes | Set UI pointers of a live session, run `ticks` ticks (default 1), return the UI events. World pointers: rays or touches; `[]` lifts them. `screen` presses a screen panel at `at` (panel meters). Press, then release, to click. |
-| `ui3d_panels` | no | List widget panels: id, `on_screen`, items (id, kind, rect in panel meters, value), `overflow`. `session` or `scene`. |
+| `ui3d_panels` | no | List widget panels: id, `on_screen`, items (id, kind, rect in panel meters, value), `overflow`; `focus` per player under `UiNavigation`. `session` or `scene`. |
 | `audio_music` | yes | Steer an entity's layered Music: set `intensity` (layers whose `at` is at most it fade in), `playing`, `volume` or `fade` seconds. Target: `scene` or `session`. |
 | `audio_mix` | no | What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is behind; per Music layer its level and gain; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. |
 | `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, voice limit counts (started, stolen, dropped) and a hash; optionally a WAV. |
@@ -2220,7 +2220,7 @@ Output:
 
 ## `ui3d_panels`
 
-List widget panels: id, `on_screen`, items (id, kind, rect in panel meters, value), `overflow`. `session` or `scene`.
+List widget panels: id, `on_screen`, items (id, kind, rect in panel meters, value), `overflow`; `focus` per player under `UiNavigation`. `session` or `scene`.
 
 Mutating: no.
 
@@ -2238,6 +2238,7 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `focus` | array of FocusOut | yes | Empty without `UiNavigation`. |
 | `panels` | array of PanelOut | yes |  |
 
 ## `audio_music`

@@ -88,7 +88,7 @@ pub const ALL: &[Skill] = &[
     skill!("marionette-synth-audio"),
     skill!("marionette-test-game"),
     skill!("marionette-tune-render-cost"),
-    skill!("marionette-world-ui", Some("ui3d")),
+    skill!("marionette-world-ui", Some("ui3d"), ["focus.md"]),
     skill!("marionette-write-job", Some("jobs-ts")),
     skill!("marionette-write-script", Some("script"), ["shared-code.md"]),
 ];

@@ -205,6 +205,146 @@ pub struct UiAnchor {
     pub smoothing: f32,
 }
 
+/// Names of the input actions that move one player's focus (decision 0526). Bind them in the
+/// action map like any action (pad and keys); empty names are never pressed.
+#[derive(Reflect, Debug, Clone, PartialEq)]
+pub struct UiNavActions {
+    pub up: String,
+    pub down: String,
+    pub left: String,
+    pub right: String,
+    /// Presses the focused button, flips a toggle, selects a list row.
+    pub accept: String,
+    /// Presses the open dialog's `UiFocusTrap::cancel_action`.
+    pub cancel: String,
+    /// Move focus to the next or previous panel (tab pages), in scene id order.
+    pub next_tab: String,
+    pub prev_tab: String,
+}
+
+impl UiNavActions {
+    /// `ui.up`, `ui.down`, ... `ui.next_tab`, `ui.prev_tab` with `prefix` in front (`p2.`
+    /// gives `p2.ui.up`).
+    pub fn named(prefix: &str) -> Self {
+        let n = |s: &str| format!("{prefix}ui.{s}");
+        Self {
+            up: n("up"),
+            down: n("down"),
+            left: n("left"),
+            right: n("right"),
+            accept: n("accept"),
+            cancel: n("cancel"),
+            next_tab: n("next_tab"),
+            prev_tab: n("prev_tab"),
+        }
+    }
+}
+
+/// Turns on focus and navigation without a mouse for widget panels (decision 0526): one
+/// focused widget per player, moved by named actions, drawn with a ring in the panel's
+/// `accent` colour. Neighbours come from the item rectangles of the focused panel, or from a
+/// panel's `UiFocusLinks`; `next_tab` and `prev_tab` move between panels. The pointer moves
+/// player 0's focus to the item it comes onto. Focus itself is the `UiFocus` resource.
+#[derive(Resource, Reflect, Debug, Clone, PartialEq)]
+pub struct UiNavigation {
+    /// One entry per player slot; slot 0 also follows the pointer.
+    pub players: Vec<UiNavActions>,
+    /// A held direction repeats after this many seconds...
+    pub repeat_delay: f32,
+    /// ...then every this many seconds.
+    pub repeat_interval: f32,
+    /// Left and right move a focused slider by (max - min) / `slider_steps`.
+    pub slider_steps: u32,
+}
+
+impl Default for UiNavigation {
+    fn default() -> Self {
+        Self {
+            players: vec![UiNavActions::named("")],
+            repeat_delay: 0.4,
+            repeat_interval: 0.1,
+            slider_steps: 20,
+        }
+    }
+}
+
+/// A direction of a navigation action.
+#[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum UiNavDir {
+    #[default]
+    None,
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+/// Where focus goes back to when a dialog closes (decision 0527).
+#[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct UiFocusReturn {
+    /// Scene id of the dialog panel (`UiFocusTrap`).
+    pub dialog: u64,
+    /// Focus before it opened: panel scene id and item index.
+    pub panel: u64,
+    pub item: i32,
+}
+
+/// One player's focus (decision 0526). Simulation state: saved, hashed and replayed.
+#[derive(Reflect, Debug, Clone, PartialEq, Default)]
+pub struct UiFocusSlot {
+    /// Scene id of the focused panel (0: nothing focused).
+    pub panel: u64,
+    /// Index of the focused item in its `UiContent` (-1: none).
+    pub item: i32,
+    /// The direction held down, and for how long (seconds), for repeats.
+    pub held: UiNavDir,
+    pub held_time: f32,
+    /// The item the pointer was on last tick (panel 0: none); focus follows it only when it
+    /// changes, so a resting mouse does not undo pad moves.
+    pub hover_panel: u64,
+    pub hover_item: i32,
+    /// Open dialogs, oldest first, with the focus to restore when each closes.
+    pub returns: Vec<UiFocusReturn>,
+}
+
+/// Focus of every player slot of `UiNavigation`, filled by the widget module. A scene may set
+/// it to start focus on a given item.
+#[derive(Resource, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct UiFocus {
+    pub players: Vec<UiFocusSlot>,
+}
+
+/// Makes a panel a dialog (decision 0527): while it is shown (no `Off`), every player's focus
+/// stays inside it, and when it is hidden or removed focus goes back to where it was. The
+/// newest dialog (highest scene id among those opened together) holds focus.
+#[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct UiFocusTrap {
+    /// Action pressed for one tick when a player presses cancel inside the dialog (a script
+    /// closes it); empty for none.
+    pub cancel_action: String,
+}
+
+/// Explicit focus neighbours of one item, by item `id`. An empty name keeps the neighbour
+/// found from geometry. A name is looked for in the same panel first, then in other panels by
+/// scene id.
+#[derive(Reflect, Debug, Clone, PartialEq, Default)]
+pub struct UiFocusLink {
+    pub item: String,
+    pub up: String,
+    pub down: String,
+    pub left: String,
+    pub right: String,
+}
+
+/// Focus overrides of a panel (decision 0526): which item takes focus first, and explicit
+/// neighbours where the layout's geometry picks the wrong one (or to cross to another panel).
+#[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct UiFocusLinks {
+    /// Item `id` focused when focus enters the panel; empty for the first focusable item.
+    pub first: String,
+    pub links: Vec<UiFocusLink>,
+}
+
 /// Which font draws panel text. A scene resource; without it the small built-in font is used
 /// (capital letters only). `font` is a TrueType or OpenType file relative to the scene.
 #[derive(Resource, Reflect, Debug, Clone, PartialEq, Default)]

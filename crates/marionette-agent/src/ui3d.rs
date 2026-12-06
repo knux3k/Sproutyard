@@ -22,7 +22,7 @@ pub(crate) fn ops() -> Vec<Op> {
         op(
             "ui3d_panels",
             "List widget panels: id, `on_screen`, items (id, kind, rect in panel meters, value), \
-             `overflow`. `session` or `scene`.",
+             `overflow`; `focus` per player under `UiNavigation`. `session` or `scene`.",
             false,
             panels,
         ),
@@ -80,7 +80,7 @@ pub struct EventOut {
     pub tick: u64,
     pub panel: u64,
     pub item: String,
-    /// `click`, `toggle`, `slide`, `select` or `scroll`.
+    /// `click`, `toggle`, `slide`, `select`, `scroll` or `focus` (decision 0526).
     pub kind: String,
     pub value: f32,
     pub pointer: u32,
@@ -210,9 +210,24 @@ pub struct PanelOut {
     pub items: Vec<ItemOut>,
 }
 
+/// One player's focus (decision 0526).
+#[derive(Serialize, JsonSchema)]
+pub struct FocusOut {
+    /// Player slot of `UiNavigation`.
+    pub player: u32,
+    /// Scene id of the focused panel (0: nothing focused).
+    pub panel: u64,
+    /// The focused item's `id` (empty when it has none or nothing is focused).
+    pub item: String,
+    /// Open dialogs (`UiFocusTrap`), oldest first.
+    pub dialogs: Vec<u64>,
+}
+
 #[derive(Serialize, JsonSchema)]
 pub struct PanelsOutput {
     pub panels: Vec<PanelOut>,
+    /// Empty without `UiNavigation`.
+    pub focus: Vec<FocusOut>,
 }
 
 fn panels(agent: &mut Agent, input: PanelsInput) -> Result<PanelsOutput, Errors> {
@@ -232,7 +247,29 @@ fn panels(agent: &mut Agent, input: PanelsInput) -> Result<PanelsOutput, Errors>
             .collect();
         found.sort_by_key(|f| f.0);
         let Some(rt) = sim.world.get_resource::<UiRuntime>() else {
-            return Ok(PanelsOutput { panels: Vec::new() });
+            return Ok(PanelsOutput {
+                panels: Vec::new(),
+                focus: Vec::new(),
+            });
+        };
+        let focus = match sim.world.get_resource::<marionette_ui3d::UiFocus>() {
+            Some(f) if sim.world.contains_resource::<marionette_ui3d::UiNavigation>() => f
+                .players
+                .iter()
+                .zip(0u32..)
+                .map(|(slot, player)| FocusOut {
+                    player,
+                    panel: slot.panel,
+                    item: found
+                        .iter()
+                        .find(|p| p.0 == slot.panel)
+                        .and_then(|p| p.2.items.get(usize::try_from(slot.item).ok()?))
+                        .map(|it| it.id.clone())
+                        .unwrap_or_default(),
+                    dialogs: slot.returns.iter().map(|r| r.dialog).collect(),
+                })
+                .collect(),
+            _ => Vec::new(),
         };
         let panels = found
             .into_iter()
@@ -269,6 +306,6 @@ fn panels(agent: &mut Agent, input: PanelsInput) -> Result<PanelsOutput, Errors>
                 }
             })
             .collect();
-        Ok(PanelsOutput { panels })
+        Ok(PanelsOutput { panels, focus })
     })
 }

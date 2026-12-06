@@ -1,0 +1,478 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/ui-focus.scene.json"
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-focus.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.05,
+       "g": 0.06,
+       "b": 0.09,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 50.0,
+        "fov_y_degrees": 60.0,
+        "near": 0.05
+       }
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 1.2
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-focus.scene.json",
+    "name": "settings",
+    "components": {
+     "UiPanel": {
+      "size": {
+       "x": 0.5,
+       "y": 0.62
+      },
+      "columns": 2,
+      "padding": 0.02,
+      "gap": 0.012,
+      "text_size": 0.03,
+      "face": "Fixed",
+      "max_distance": 0.0,
+      "interactive": true,
+      "background": {
+       "r": 0.02,
+       "g": 0.03,
+       "b": 0.05,
+       "a": 0.92
+      },
+      "text_color": {
+       "r": 0.92,
+       "g": 0.95,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "widget": {
+       "r": 0.12,
+       "g": 0.17,
+       "b": 0.24,
+       "a": 1.0
+      },
+      "hover": {
+       "r": 0.2,
+       "g": 0.3,
+       "b": 0.42,
+       "a": 1.0
+      },
+      "accent": {
+       "r": 1.0,
+       "g": 0.72,
+       "b": 0.2,
+       "a": 1.0
+      }
+     },
+     "UiNode": {
+      "anchor": "Center",
+      "offset": {
+       "x": -150.0,
+       "y": 0.0
+      },
+      "size": {
+       "x": 270.0,
+       "y": 335.0
+      },
+      "layer": 0
+     },
+     "UiContent": {
+      "items": [
+       {
+        "id": "title",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Label": {
+          "text": "SETTINGS",
+          "size": 0.04,
+          "align": "Center"
+         }
+        }
+       },
+       {
+        "id": "music",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Slider": {
+          "text": "MUSIC",
+          "min": 0.0,
+          "max": 1.0,
+          "value": 0.5
+         }
+        }
+       },
+       {
+        "id": "effects",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Slider": {
+          "text": "EFFECTS",
+          "min": 0.0,
+          "max": 1.0,
+          "value": 0.8
+         }
+        }
+       },
+       {
+        "id": "subtitles",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Toggle": {
+          "text": "SUBTITLES",
+          "on": false
+         }
+        }
+       },
+       {
+        "id": "language",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "List": {
+          "rows": [
+           "ENGLISH",
+           "FRANCAIS",
+           "DEUTSCH",
+           "ESPANOL"
+          ],
+          "visible": 3,
+          "scroll": 0.0,
+          "selected": 0
+         }
+        }
+       },
+       {
+        "id": "back",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "BACK",
+          "action": "back"
+         }
+        }
+       },
+       {
+        "id": "quit",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "QUIT",
+          "action": "ask_quit"
+         }
+        }
+       }
+      ]
+     },
+     "UiFocusLinks": {
+      "first": "music",
+      "links": [
+       {
+        "item": "music",
+        "up": "",
+        "down": "",
+        "left": "",
+        "right": ""
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-focus.scene.json",
+    "name": "controls",
+    "components": {
+     "UiPanel": {
+      "size": {
+       "x": 0.5,
+       "y": 0.62
+      },
+      "columns": 1,
+      "padding": 0.02,
+      "gap": 0.012,
+      "text_size": 0.03,
+      "face": "Fixed",
+      "max_distance": 0.0,
+      "interactive": true,
+      "background": {
+       "r": 0.02,
+       "g": 0.03,
+       "b": 0.05,
+       "a": 0.92
+      },
+      "text_color": {
+       "r": 0.92,
+       "g": 0.95,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "widget": {
+       "r": 0.12,
+       "g": 0.17,
+       "b": 0.24,
+       "a": 1.0
+      },
+      "hover": {
+       "r": 0.2,
+       "g": 0.3,
+       "b": 0.42,
+       "a": 1.0
+      },
+      "accent": {
+       "r": 1.0,
+       "g": 0.72,
+       "b": 0.2,
+       "a": 1.0
+      }
+     },
+     "UiNode": {
+      "anchor": "Center",
+      "offset": {
+       "x": 150.0,
+       "y": 0.0
+      },
+      "size": {
+       "x": 270.0,
+       "y": 335.0
+      },
+      "layer": 0
+     },
+     "UiContent": {
+      "items": [
+       {
+        "id": "title",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Label": {
+          "text": "CONTROLS",
+          "size": 0.04,
+          "align": "Center"
+         }
+        }
+       },
+       {
+        "id": "invert",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Toggle": {
+          "text": "INVERT Y",
+          "on": false
+         }
+        }
+       },
+       {
+        "id": "sensitivity",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Slider": {
+          "text": "SENSITIVITY",
+          "min": 0.1,
+          "max": 2.0,
+          "value": 1.0
+         }
+        }
+       },
+       {
+        "id": "vibration",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Toggle": {
+          "text": "VIBRATION",
+          "on": true
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-focus.scene.json",
+    "name": "quit dialog",
+    "components": {
+     "UiPanel": {
+      "size": {
+       "x": 0.4,
+       "y": 0.16
+      },
+      "columns": 2,
+      "padding": 0.02,
+      "gap": 0.012,
+      "text_size": 0.03,
+      "face": "Fixed",
+      "max_distance": 0.0,
+      "interactive": true,
+      "background": {
+       "r": 0.02,
+       "g": 0.03,
+       "b": 0.05,
+       "a": 0.92
+      },
+      "text_color": {
+       "r": 0.92,
+       "g": 0.95,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "widget": {
+       "r": 0.12,
+       "g": 0.17,
+       "b": 0.24,
+       "a": 1.0
+      },
+      "hover": {
+       "r": 0.2,
+       "g": 0.3,
+       "b": 0.42,
+       "a": 1.0
+      },
+      "accent": {
+       "r": 1.0,
+       "g": 0.72,
+       "b": 0.2,
+       "a": 1.0
+      }
+     },
+     "UiNode": {
+      "anchor": "Center",
+      "offset": {
+       "x": 0.0,
+       "y": 0.0
+      },
+      "size": {
+       "x": 320.0,
+       "y": 128.0
+      },
+      "layer": 1
+     },
+     "UiContent": {
+      "items": [
+       {
+        "id": "ask",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Label": {
+          "text": "QUIT THE GAME?",
+          "size": 0.0,
+          "align": "Center"
+         }
+        }
+       },
+       {
+        "id": "yes",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "YES",
+          "action": "quit"
+         }
+        }
+       },
+       {
+        "id": "no",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "NO",
+          "action": "close_dialog"
+         }
+        }
+       }
+      ]
+     },
+     "UiFocusTrap": {
+      "cancel_action": "close_dialog"
+     },
+     "Inactive": {}
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/ui-focus.scene.json",
+    "resource": "UiNavigation",
+    "value": {
+     "players": [
+      {
+       "up": "ui.up",
+       "down": "ui.down",
+       "left": "ui.left",
+       "right": "ui.right",
+       "accept": "ui.accept",
+       "cancel": "ui.cancel",
+       "next_tab": "ui.next_tab",
+       "prev_tab": "ui.prev_tab"
+      }
+     ],
+     "repeat_delay": 0.4,
+     "repeat_interval": 0.1,
+     "slider_steps": 20
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/ui-focus.scene.json",
+    "resource": "InputConfig",
+    "value": {
+     "action_map": "ui-focus.actions.json"
+    }
+   }
+  }
+ ]
+}
