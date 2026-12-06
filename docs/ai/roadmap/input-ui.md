@@ -370,7 +370,7 @@ without canvases keeps its hashes, images and allocation counts; a stability mod
 
 ## UI-10 Widget input in the input stage
 
-- Status (UI-10): done 2026-12-06, PR NNN, level usable
+- Status (UI-10): done 2026-12-06, PR 223, level usable
 - Proof (UI-10): `cargo test -p marionette-ui3d --test input_stage` (a system in `Stage::Script` sees a button's action just pressed in the tick of the pad accept and of the mouse release; a paused game walks focus and presses a button; two paused runs hash the same); all marionette-ui3d tests; `ui-panels` 630646fc and `ui-focus` 9519f9b9 (60 ticks) and the drift hash unchanged. Cloud Linux.
 - Unchecked (UI-10): a real pause menu by pad in a window (OWN-8); paused world panels still do not follow anchors (UI-9).
 - Tier: Opus. Size: S. Wave: 1.
