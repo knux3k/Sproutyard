@@ -102,7 +102,7 @@ fn is_repo(s: &str) -> bool {
 fn rev_from_lock(text: &str) -> Option<String> {
     text.lines()
         .filter_map(|l| l.trim().strip_prefix("source = \"git+"))
-        .filter(|s| s.contains("/marionette"))
+        .filter(|s| s.contains(&format!("/{}", marionette_core::brand::repo_name())))
         .filter_map(|s| s.rsplit_once('#'))
         .map(|(_, rev)| rev.trim_end_matches('"'))
         .find(|rev| is_commit(rev))

@@ -9,6 +9,7 @@
 
 pub mod actions;
 pub mod active;
+pub mod brand;
 pub mod builtin;
 pub mod compat;
 pub mod compose;

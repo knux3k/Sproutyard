@@ -151,7 +151,7 @@ fn status(agent: &mut Agent, _: StatusInput) -> Result<StatusOutput, Errors> {
     Ok(StatusOutput {
         config_file: exists,
         kinds,
-        spent_usd: spend::total(&agent.root().join(spend::LEDGER_PATH))?,
+        spent_usd: spend::total(&spend::ledger_file(agent.root()))?,
         cap: spend::resolve_cap(&env_var)?,
         keys_file_found: providers::keys::status(&|n| std::env::var(n).ok(), agent.root())?,
         provider_caps: spend::resolve_provider_caps(&env_var)?,
@@ -297,7 +297,7 @@ fn generate(agent: &mut Agent, input: GenerateInput) -> Result<GenerateOutput, E
     };
     let (cfg, _) = ProvidersConfig::load(agent.root())?;
     let cfg = providers::endpoints::apply_models(cfg, &env_var);
-    let ledger = agent.root().join(spend::LEDGER_PATH);
+    let ledger = spend::ledger_file(agent.root());
     let wait = |_: u32| std::thread::sleep(std::time::Duration::from_secs(3));
     let transport = transport();
     let env = Env {

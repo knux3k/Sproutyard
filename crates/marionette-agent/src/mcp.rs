@@ -514,7 +514,10 @@ impl ServerHandler for McpServer {
                 .enable_tool_list_changed()
                 .build(),
         )
-        .with_server_info(Implementation::new("marionette", env!("CARGO_PKG_VERSION")))
+        .with_server_info(Implementation::new(
+            marionette_core::brand::SLUG,
+            env!("CARGO_PKG_VERSION"),
+        ))
         .with_instructions(INSTRUCTIONS)
     }
 

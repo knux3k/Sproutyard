@@ -34,7 +34,7 @@ pub fn path() -> Option<PathBuf> {
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
     }?;
-    Some(base.join("marionette").join("studio.json"))
+    Some(marionette_core::brand::user_dir(&base).join("studio.json"))
 }
 
 /// Reads the file; a missing, unreadable or broken file gives the defaults, and a missing
