@@ -55,7 +55,7 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "pool_fetch",
-            "Copies a pooled CC0 asset into the project (default folder `assets/pool/<id>/`) and returns the path of its main file.",
+            "Copies a pooled CC0 asset and its record (asset.json, which package credits read) into the project (default folder `assets/pool/<id>/`) and returns the path of its main file.",
             true,
             fetch,
         ),
@@ -593,6 +593,21 @@ fn fetch(agent: &mut Agent, input: FetchInput) -> Result<FetchOutput, Errors> {
         if std::fs::read(&dest).is_ok_and(|b| b == bytes) {
             continue;
         }
+        write_atomic(&dest, &rel, &bytes)?;
+        copied.push(rel);
+    }
+    // The record travels with the files: a package credits the asset from it and refuses an
+    // asset without one (decision 0621).
+    let rel = format!("{dir}/{}/asset.json", rec.id);
+    let from = p.asset_dir(&rec.id).join("asset.json");
+    let bytes = std::fs::read(&from).map_err(|e| {
+        Errors::from(Diagnostic::error(
+            marionette_core::error::codes::IO_READ,
+            format!("cannot read pool record {}/asset.json: {e}", rec.id),
+        ))
+    })?;
+    let dest = agent.resolve(&rel)?;
+    if !std::fs::read(&dest).is_ok_and(|b| b == bytes) {
         write_atomic(&dest, &rel, &bytes)?;
         copied.push(rel);
     }

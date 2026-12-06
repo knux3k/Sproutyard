@@ -120,3 +120,57 @@ fn zips_are_reproducible_and_list_every_file() {
     let text = String::from_utf8_lossy(&bytes);
     assert!(text.contains("game/a/b/c.txt") && text.contains("game/top.bin"));
 }
+
+/// Every asset of every proof game is named in its credits by a license record (SHP-8,
+/// decision 0621), and an asset planted without one refuses the package before any build.
+#[test]
+fn every_proof_game_credits_every_asset_and_a_planted_asset_fails() {
+    use marionette_package::credits;
+    let tmp = marionette_host::temp_dir("package-credits").unwrap();
+    for dir in games() {
+        let g = read_game(&dir).unwrap();
+        let c = credits::collect(&dir, &g.files);
+        assert!(c.missing.is_empty(), "{}: {:?}", g.name, c.missing);
+        c.check().unwrap();
+        let out = tmp.path().join(&g.name);
+        std::fs::create_dir_all(&out).unwrap();
+        credits::write(&c, &g.name, 1, &out).unwrap();
+        let text = std::fs::read_to_string(out.join(credits::CREDITS_TXT)).unwrap();
+        let assets: Vec<&String> = g.files.iter().filter(|f| credits::is_asset(f)).collect();
+        assert!(!assets.is_empty(), "{}: has assets", g.name);
+        assert_eq!(c.assets.len(), assets.len(), "{}", g.name);
+        for a in assets {
+            assert!(
+                text.contains(&format!("- {a}: made with ")),
+                "{}: {a} credited",
+                g.name
+            );
+        }
+    }
+
+    let d = &tmp.path().join("planted");
+    std::fs::create_dir_all(d.join("scenes")).unwrap();
+    std::fs::create_dir_all(d.join("assets")).unwrap();
+    std::fs::write(d.join("marionette.json"), r#"{"name":"planted"}"#).unwrap();
+    std::fs::write(
+        d.join("scenes/main.scene.json"),
+        r#"{"entities":[{"components":{"Sprite":{"image":"assets/rock.png"}}}]}"#,
+    )
+    .unwrap();
+    std::fs::write(d.join("assets/rock.png"), b"png").unwrap();
+    let opts = marionette_package::Options {
+        workspace: Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        game: d.to_path_buf(),
+        out: d.join("dist"),
+        targets: vec![marionette_package::target("linux-x64").unwrap()],
+        release: false,
+        archive: false,
+        smoke: false,
+        sysroots: Default::default(),
+    };
+    let e = marionette_package::package(&opts).unwrap_err();
+    assert_eq!(e.0.len(), 1, "{e:?}");
+    assert_eq!(e.0[0].code, marionette_package::codes::NO_LICENSE_RECORD);
+    assert_eq!(e.0[0].file.as_deref(), Some("assets/rock.png"));
+    assert!(!d.join("dist").exists(), "nothing built or written");
+}
