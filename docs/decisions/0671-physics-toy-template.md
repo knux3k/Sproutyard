@@ -54,6 +54,10 @@ What "one folder and one line" did not cover, fixed generically here:
   interview lists a third genre: with the template unregistered the old digest comes back.
   The make flow of a maze reads 6,870 bytes (was 6,566), a platformer 6,626 (was 6,305).
 
+- The example is the first made game with a kit record in the repository. The secret scan
+  read `"…/access.prefab.json": "<sha-256>"` as a key, so `.gitleaks.toml` allows a file name
+  ending in `.json` or `.ts` mapped to a 64-digit hex hash, the shape of that record.
+
 ## Consequences
 
 A made physics game is a scene of about 40 static and dynamic bodies and a dozen joints;
