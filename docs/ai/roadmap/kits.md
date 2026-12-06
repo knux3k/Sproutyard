@@ -140,7 +140,7 @@ Objectives with steps, counters and order, shown in a small tracker, saved with 
 Done when: a three-step quest completes by replay and survives a save in the middle.
 
 ### KIT-14 Score, timer, lives and HUD
-- Status (KIT-14): done 2026-12-06, PR 248, level usable
+- Status (KIT-14): done 2026-12-06, PR 251, level usable
 - Proof (KIT-14): `kits/scoreboard/tests/kit-scoreboard*.test.json`: score 15 and a life
   lost at pinned ticks, a 3 s count-down across a 30 tick pause ends at tick 209, HUD texts
   `Score 15`, `Time 0:00`, `Lives 1`, hash pinned; the HUD reference image at 320x180,
