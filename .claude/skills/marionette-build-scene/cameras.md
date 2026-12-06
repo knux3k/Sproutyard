@@ -29,5 +29,4 @@ Recipes:
   layer only it sees, a `UiImage` of `camera:<image>`.
 
 Check: `observe_stats` after `observe_screenshot` lists `views` (camera, size, draw calls,
-instances) for frames of several cameras. Examples: `examples/cameras-split.scene.json`,
-`examples/cameras-monitor.scene.json`.
+instances) for frames of several cameras.
