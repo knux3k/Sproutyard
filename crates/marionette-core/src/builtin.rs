@@ -135,6 +135,8 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_resource::<spatial::Shadows>();
     registry.register_resource::<spatial::ToneMapping>();
     registry.register_resource::<spatial::Fog>();
+    registry.register_resource::<spatial::FogHeight>();
+    registry.set_check("FogHeight", spatial::check_fog_height);
     registry.register_resource::<spatial::SkyLight>();
     // More opt-in looks (decisions 0064 to 0066).
     registry.register_resource::<spatial::Bloom>();

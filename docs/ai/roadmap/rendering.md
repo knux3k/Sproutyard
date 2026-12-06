@@ -253,15 +253,21 @@ the copies recorded and zero when nothing uses them.
 
 ## REN-10 Fog with height
 
-- Status (REN-10): open
+- Status (REN-10): done 2026-12-06, PR 216, level usable, OWN-1 pending
+- Proof (REN-10): `tests/fog_height.rs` (needs `Fog`, thins above base, sun tint also under
+  bloom, particles only with `FogHeight`) and `fog-valley` in `render.rs`; old references
+  unchanged; stability `render-3d-fog-valley`. 1080p p50, lavapipe: valley 125-129 ms
+  without `FogHeight`, 139-148 ms with (software, not hardware).
+- Unchecked (REN-10): hardware GPU and headset cost; long soak; sprites and world quads are
+  not fogged (decision 0397).
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none.
 - Decisions: 0397.
 - Touches: the lit shader's fog function, a core resource.
 
 **Build.** New optional resource `FogHeight { base, falloff, sun_tint }` beside `Fog`: fog
-thins with height and warms toward the sun. Applies to sprites and particles too if they
-are in the 3D world.
+thins with height and warms toward the sun. Applies to particles too (sprites and world
+quads stay unfogged: labels and UI, decision 0397).
 
 **Done when.** Reference image of a valley; `Fog` alone gives the old pixels.
 

@@ -43,6 +43,13 @@ struct EmitterU {
     color_at: array<vec4<f32>, 2>,
     sizes: array<vec4<f32>, 2>,
     size_at: array<vec4<f32>, 2>,
+    // Height fog (decision 0397), as pbr.wgsl draws it: fog rgb (display colors, or linear
+    // into the bloom target) and density; base height, falloff, 1 when on, 1 for alpha blend;
+    // fog color toward the sun; direction toward the sun, w = 1 when there is one.
+    fog: vec4<f32>,
+    fog_height: vec4<f32>,
+    fog_sun: vec4<f32>,
+    sun: vec4<f32>,
 };
 
 // Bits of `e.d.z` (the same as in particles.rs).
@@ -61,6 +68,8 @@ struct VsOut {
     @builtin(position) clip: vec4<f32>,
     @location(0) uv: vec2<f32>,
     @location(1) color: vec4<f32>,
+    // rgb = fog color, a = how much of the particle still shows (decision 0397).
+    @location(2) fog: vec4<f32>,
 };
 
 fn pcg(v: u32) -> u32 {
@@ -296,6 +305,7 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
         var col = color_at(k);
         col.a = col.a * (1.0 - along) * wrap_fade(p);
         out.color = vec4<f32>(col.rgb * e.light.rgb, col.a);
+        out.fog = particle_fog(p);
         return out;
     }
 
@@ -333,7 +343,60 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     var col = color_at(k);
     col.a = col.a * wrap_fade(world);
     out.color = vec4<f32>(col.rgb * e.light.rgb, col.a);
+    out.fog = particle_fog(p);
     return out;
+}
+
+// Fog column up to relative height `h` (same as pbr.wgsl, decision 0397).
+fn fog_column(h: f32, k: f32) -> f32 {
+    if (h <= 0.0) {
+        return h;
+    }
+    let kh = k * h;
+    if (kh < 1e-2) {
+        return h * (1.0 - 0.5 * kh);
+    }
+    return (1.0 - exp(-kh)) / k;
+}
+
+// Fog between the eye and world point `p`, per vertex: particles are small, so the fog
+// across one is even. Same formula as `fog_at` in pbr.wgsl. Off: no fog.
+fn particle_fog(p: vec3<f32>) -> vec4<f32> {
+    if (e.fog_height.z == 0.0) {
+        return vec4<f32>(0.0, 0.0, 0.0, 1.0);
+    }
+    let ray = p - view.eye.xyz;
+    let distance = length(ray);
+    let dir = select(vec3<f32>(0.0), ray / distance, distance > 0.0);
+    let k = e.fog_height.y;
+    let h0 = view.eye.y - e.fog_height.x;
+    let dh = ray.y;
+    var mean: f32;
+    if (abs(dh) < 1e-3) {
+        mean = exp(-k * max(h0 + 0.5 * dh, 0.0));
+    } else {
+        mean = (fog_column(h0 + dh, k) - fog_column(h0, k)) / dh;
+    }
+    let dist = distance * e.fog.w * mean;
+    var color = e.fog.rgb;
+    if (e.sun.w > 0.0) {
+        let t2 = max(dot(dir, e.sun.xyz), 0.0);
+        let t4 = t2 * t2 * t2 * t2;
+        color = mix(color, e.fog_sun.rgb, t4 * t4);
+    }
+    return vec4<f32>(color, exp(-dist * dist));
+}
+
+// Fog over a premultiplied color: an alpha-blended particle turns toward the fog color, an
+// additive one fades (the fog behind it is already drawn).
+fn apply_fog(rgb: vec3<f32>, alpha: f32, fog: vec4<f32>) -> vec3<f32> {
+    if (e.fog_height.z == 0.0) {
+        return rgb;
+    }
+    if (e.fog_height.w > 0.0) {
+        return mix(fog.rgb * alpha, rgb, fog.a);
+    }
+    return rgb * fog.a;
 }
 
 fn tonemap(c: vec3<f32>) -> vec3<f32> {
@@ -349,12 +412,12 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     if (e.c.y > 0.0) {
         rgb = tonemap(rgb * e.c.y);
     }
-    return vec4<f32>(rgb, t.a);
+    return vec4<f32>(apply_fog(rgb, t.a, in.fog), t.a);
 }
 
 // Into the floating-point target of bloom: linear light, tone mapped later.
 @fragment
 fn fs_hdr(in: VsOut) -> @location(0) vec4<f32> {
     let t = textureSample(tex, samp, in.uv) * in.color;
-    return vec4<f32>(max(t.rgb, vec3<f32>(0.0)) * t.a, t.a);
+    return vec4<f32>(apply_fog(max(t.rgb, vec3<f32>(0.0)) * t.a, t.a, in.fog), t.a);
 }

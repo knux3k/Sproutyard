@@ -450,6 +450,43 @@ pub struct Fog {
     pub density: f32,
 }
 
+/// Makes `Fog` thin out with height and warm toward the sun (decision 0397): below `base`
+/// the fog has its full `Fog.density`; above, it thins by a factor of e every `1 / falloff`
+/// meters, so low ground and valleys fill while hills and sky stay clear. Looking toward the
+/// first `DirectionalLight` (the sun), the fog color turns toward `sun_tint`; set it to
+/// `Fog.color` for no warming. Does nothing without `Fog`. Also fogs particles.
+#[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct FogHeight {
+    /// World height (meters) below which fog has its full density.
+    pub base: f32,
+    /// How fast fog thins above `base`, per meter: 0.1 halves it every 7 m. Must be above 0.
+    pub falloff: f32,
+    /// Fog color looking straight at the sun (linear RGB; alpha is ignored).
+    pub sun_tint: Color,
+}
+
+/// Refuses a `FogHeight` whose numbers are not finite or whose `falloff` is not above 0
+/// (a falloff of 0 is plain `Fog`: leave `FogHeight` out instead).
+pub fn check_fog_height(value: &mut dyn Reflect) -> Result<(), String> {
+    let Some(f) = value.downcast_mut::<FogHeight>() else {
+        return Err("a value of another type was given for `FogHeight`".to_string());
+    };
+    if !f.base.is_finite() {
+        return Err(format!("base is {}; give a height in meters", f.base));
+    }
+    if !(f.falloff.is_finite() && f.falloff > 0.0) {
+        return Err(format!(
+            "falloff is {}; give how fast fog thins per meter, above 0 (0.1 halves it every 7 m)",
+            f.falloff
+        ));
+    }
+    let c = f.sun_tint;
+    if ![c.r, c.g, c.b].iter().all(|v| v.is_finite() && *v >= 0.0) {
+        return Err("sun_tint needs finite color values of 0 or more".to_string());
+    }
+    Ok(())
+}
+
 /// Replaces flat `AmbientLight` with sky light: surfaces facing up get `sky`, surfaces
 /// facing down get `ground`, blended by the surface direction, times `intensity`.
 #[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq)]

@@ -848,7 +848,7 @@ impl Renderer {
         );
         self.world_quads
             .upload(&self.shared.device, &self.shared.queue, &frame.quads);
-        particles_pass::prepare(&mut self.particles, &self.shared, frame, &post);
+        particles_pass::prepare(&mut self.particles, &self.shared, frame, &post, &lu);
         if let (true, Some(rt)) = (traced, self.rt.as_mut()) {
             let state = (&self.shared, &self.shadows, &self.lighting);
             let calls = (meshes.calls.as_slice(), &self.plain_material);

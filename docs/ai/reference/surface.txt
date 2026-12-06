@@ -2467,6 +2467,10 @@ resource FixedStep: fields
 resource Fog.color: object {a, b, g, r}
 resource Fog.density: number
 resource Fog: fields
+resource FogHeight.base: number
+resource FogHeight.falloff: number
+resource FogHeight.sun_tint: object {a, b, g, r}
+resource FogHeight: fields
 resource Foveation.inner_radius: number
 resource Foveation: fields
 resource FrameInterpolation.on: boolean

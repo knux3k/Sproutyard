@@ -8,10 +8,11 @@ use marionette_core::active::Off;
 use marionette_core::builtin::Position;
 use marionette_core::scene::SceneId;
 use marionette_core::spatial::{
-    AmbientLight, Bloom, Camera, CastShadows, DirectionalLight, Emissive, Environment, Fog, Foveation,
-    Hidden, LevelOfDetail, LookAt, Material, MaterialTextures, Model, ModelPlacement, ParticleEmitter,
-    PointLight, Projection, RayTracing, ReflectionProbe, RenderScale, ShadowCascades, Shadows, SkyLight,
-    SpotLight, Sprite, SpriteRegion, TextureCompression, Tint, ToneMapping, Transform, WorldTiling,
+    AmbientLight, Bloom, Camera, CastShadows, DirectionalLight, Emissive, Environment, Fog, FogHeight,
+    Foveation, Hidden, LevelOfDetail, LookAt, Material, MaterialTextures, Model, ModelPlacement,
+    ParticleEmitter, PointLight, Projection, RayTracing, ReflectionProbe, RenderScale, ShadowCascades,
+    Shadows, SkyLight, SpotLight, Sprite, SpriteRegion, TextureCompression, Tint, ToneMapping, Transform,
+    WorldTiling,
 };
 use marionette_core::spatial::{CameraTarget, CameraView, RenderLayers, ViewRect};
 use marionette_core::spatial::{Color, MotionSnap, Pose, Vec3 as CVec3};
@@ -54,6 +55,9 @@ pub struct FrameData {
     pub exposure: Option<f32>,
     /// Fog color (linear RGB) and density.
     pub fog: Option<(Vec3, f32)>,
+    /// Fog thinning with height and warming toward the sun (decision 0397); `None` without
+    /// `Fog` too.
+    pub fog_height: Option<FogHeightData>,
     /// Sky and ground ambient (color times intensity), replacing `ambient`.
     pub sky: Option<(Vec3, Vec3)>,
     /// Bloom threshold and intensity (decision 0064).
@@ -592,6 +596,15 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
     frame.fog = world
         .get_resource::<Fog>()
         .map(|f| (rgb(f.color), f.density.max(0.0)));
+    frame.fog_height = frame
+        .fog
+        .and(world.get_resource::<FogHeight>())
+        .map(|h| FogHeightData {
+            base: h.base,
+            // The check refuses 0; the floor keeps a scene loaded without checks finite.
+            falloff: h.falloff.max(1e-4),
+            sun_tint: rgb(h.sun_tint),
+        });
     frame.sky = world
         .get_resource::<SkyLight>()
         .map(|s| (rgb(s.sky) * s.intensity, rgb(s.ground) * s.intensity));
@@ -1186,8 +1199,19 @@ fn surface_index(
     Some((list.len() - 1) as u32)
 }
 
+/// `FogHeight` as the renderer draws it (decision 0397).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FogHeightData {
+    /// Height below which fog has full density (m).
+    pub base: f32,
+    /// Thinning per meter above `base`, above 0.
+    pub falloff: f32,
+    /// Fog color toward the sun (linear RGB).
+    pub sun_tint: Vec3,
+}
+
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 55] = [
+pub const READS: [(&str, Kind); 56] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
@@ -1211,6 +1235,7 @@ pub const READS: [(&str, Kind); 55] = [
     ("Shadows", Kind::Resource),
     ("ToneMapping", Kind::Resource),
     ("Fog", Kind::Resource),
+    ("FogHeight", Kind::Resource),
     ("SkyLight", Kind::Resource),
     ("Bloom", Kind::Resource),
     ("ColorGrading", Kind::Resource),

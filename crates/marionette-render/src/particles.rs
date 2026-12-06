@@ -58,6 +58,29 @@ struct EmitterUniform {
     color_at: [[f32; 4]; 2],
     sizes: [[f32; 4]; 2],
     size_at: [[f32; 4]; 2],
+    /// Height fog (decision 0397): color and density.
+    fog: [f32; 4],
+    /// Base height, falloff, 1 when on, 1 for alpha blend.
+    fog_height: [f32; 4],
+    /// Fog color toward the sun.
+    fog_sun: [f32; 4],
+    /// Direction toward the sun, 1 when there is one.
+    sun: [f32; 4],
+}
+
+/// The frame's height fog as particles draw it (decision 0397), in the colors of the target
+/// they draw into. Built by the renderer from its lights uniform.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ParticleFog {
+    /// Fog color and density.
+    pub fog: [f32; 4],
+    /// Base height and falloff.
+    pub base: f32,
+    pub falloff: f32,
+    /// Fog color toward the sun.
+    pub sun_tint: [f32; 3],
+    /// Direction toward the sun, when there is one.
+    pub sun: Option<[f32; 3]>,
 }
 
 const _: () = assert!(size_of::<EmitterUniform>() as u64 <= STRIDE);
@@ -378,6 +401,7 @@ impl Particles {
         particles: &[ParticleDraw],
         frame: &FrameData,
         exposure: Option<f32>,
+        fog: Option<ParticleFog>,
     ) {
         self.draws.clear();
         let mut bytes: Vec<u8> = Vec::new();
@@ -385,6 +409,15 @@ impl Particles {
         for p in particles {
             let e = &p.emitter;
             let mut u = uniform(p, frame, exposure);
+            if let Some(f) = fog {
+                u.fog = f.fog;
+                let alpha = if e.blend == ParticleBlend::Alpha { 1.0 } else { 0.0 };
+                u.fog_height = [f.base, f.falloff, 1.0, alpha];
+                u.fog_sun = [f.sun_tint[0], f.sun_tint[1], f.sun_tint[2], 0.0];
+                if let Some([x, y, z]) = f.sun {
+                    u.sun = [x, y, z, 1.0];
+                }
+            }
             let vertices = 6 * p
                 .parts
                 .trail
