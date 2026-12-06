@@ -309,7 +309,9 @@ works from the numbers first and the picture second.
 
 ## AI-11 Answers that keep fitting as the engine grows
 
-- Status (AI-11): open
+- Status (AI-11): done 2026-12-06, PR 227, level usable
+- Proof (AI-11): cloud Linux, debug: `cargo test -p marionette-agent --test output_budget` (8 tests, no exemption left; a twin of each of the 151 operations, every group pages under 2 KB) and `--lib` (twice today's 162 types, kits 2x and 20x); `-p marionette-starter` (genre choices at 2x and 12x templates); `-p marionette-cli --test agent_e2e --test skills --test starter` (digest and flow bytes unchanged). `project_schema {}` 2,232 to 940 bytes, `ops --brief` 615. Core listing limit 111,000. Decision 0670.
+- Unchecked (AI-11): no real MCP client run; a game outside the repository that read every type name from one `project_schema` call now pages.
 - Tier: Opus. Size: S. Wave: 1.
 - Needs: AI-2.
 - Decisions: 0670.

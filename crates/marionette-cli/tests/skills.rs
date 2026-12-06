@@ -87,12 +87,17 @@ fn engine() -> Engine {
         .iter()
         .map(|o| o.split('_').next().unwrap().to_string())
         .collect();
-    let schema = agent.call("project_schema", json!({})).unwrap();
-    let types = ["components", "resources"]
-        .iter()
-        .flat_map(|k| schema[k].as_array().unwrap().iter())
-        .map(|v| v.as_str().unwrap().to_string())
-        .collect();
+    // The names come a page at a time (package AI-11).
+    let (mut types, mut offset) = (BTreeSet::new(), Some(0));
+    while let Some(o) = offset {
+        let page = agent.call("project_schema", json!({ "offset": o })).unwrap();
+        for k in ["components", "resources"] {
+            for v in page[k].as_array().unwrap() {
+                types.insert(v.as_str().unwrap().to_string());
+            }
+        }
+        offset = page["next_offset"].as_u64();
+    }
     Engine {
         ops,
         groups,

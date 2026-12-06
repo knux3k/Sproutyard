@@ -2,7 +2,7 @@
 //! validate / format / headless run.
 
 use crate::{Agent, Op, codes, op, read_text, write_atomic};
-use marionette_core::{Diagnostic, Errors, Kind, Sim, scene, schema};
+use marionette_core::{Diagnostic, Errors, Sim, scene};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -32,10 +32,10 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "project_schema",
-            "List component and resource types. Pass `types` for their JSON Schemas, or `full: true` \
-             for the whole scene-file schema.",
+            "Component and resource types: counts per group, then a page of names; `types` for \
+             their schemas.",
             false,
-            schema_op,
+            crate::listing::schema_op,
         ),
         op(
             "scene_create",
@@ -323,55 +323,6 @@ fn check_scene(agent: &Agent, path: &Path, shown: &str) -> Result<(usize, bool, 
         .map(|s| crate::lint::lint(&s).into_iter().map(|d| d.file(shown)).collect())
         .unwrap_or_default();
     Ok((entities, formatted == text, warnings))
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SchemaInput {
-    /// Type names to return JSON Schemas for (e.g. ["Transform", "Camera"]).
-    #[serde(default)]
-    pub types: Vec<String>,
-    /// Return the complete scene-file schema document.
-    #[serde(default)]
-    pub full: bool,
-}
-
-#[derive(Serialize, JsonSchema)]
-pub struct SchemaOutput {
-    pub components: Vec<String>,
-    pub resources: Vec<String>,
-    /// JSON Schemas of the requested `types`.
-    #[serde(skip_serializing_if = "serde_json::Map::is_empty")]
-    pub defs: serde_json::Map<String, Value>,
-    /// The full schema document, only when `full` was set.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub schema: Option<Value>,
-}
-
-fn schema_op(agent: &mut Agent, input: SchemaInput) -> Result<SchemaOutput, Errors> {
-    let doc = schema::schema(agent.registry());
-    let names = |k| agent.registry().of_kind(k).map(|e| e.name.to_string()).collect();
-    let mut defs = serde_json::Map::new();
-    for t in &input.types {
-        match doc["$defs"].get(t) {
-            Some(d) => {
-                defs.insert(t.clone(), d.clone());
-            }
-            None => {
-                return Err(
-                    Diagnostic::error(codes::NOT_FOUND, format!("no type named `{t}`"))
-                        .fix("call project_schema without `types` to list the type names")
-                        .into(),
-                );
-            }
-        }
-    }
-    Ok(SchemaOutput {
-        components: names(Kind::Component),
-        resources: names(Kind::Resource),
-        defs,
-        schema: input.full.then_some(doc),
-    })
 }
 
 #[derive(Deserialize, JsonSchema)]
