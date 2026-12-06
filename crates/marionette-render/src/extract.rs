@@ -47,6 +47,9 @@ pub struct FrameData {
     /// Sprite batches from modules (see `SpriteDrawHooks`, decision 0441), sorted by layer
     /// and order; drawn with `sprites` in one sequence (`spritebatch::merge`).
     pub sprite_batches: Vec<marionette_core::spatial::SpriteBatch>,
+    /// `PixelArt { on: true }` (decision 0443): nearest sampling for sprites and UI images,
+    /// exact region edges, sprites moved onto whole pixels of the first view.
+    pub pixel_art: bool,
     /// Point and spot lights, sorted by entity id (decision 0063).
     pub local_lights: Vec<LocalLightData>,
     /// Opt-in looks; `None` (the default) keeps the plain look.
@@ -335,6 +338,21 @@ pub struct SpriteDraw {
     pub color: [f32; 4],
     pub layer: i32,
     pub region: Option<SpriteRegion>,
+    /// The optional parts (decision 0442); `SpriteLook::default()` without any.
+    pub look: SpriteLook,
+}
+
+/// The optional parts of a sprite (decision 0442): presentation only.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct SpriteLook {
+    /// `SpriteFlip` x and y.
+    pub flip: (bool, bool),
+    /// `SpriteAnchor` as fractions of the size; `None` is the centre.
+    pub anchor: Option<Vec2>,
+    /// World Y of a `SpriteSort { by_y: true }` sprite, which draws after the plain sprites
+    /// and batches of its layer, highest Y first.
+    pub sort_y: Option<f32>,
+    pub slice: Option<marionette_core::sprite::SpriteSlice>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -855,21 +873,37 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         Option<&SpriteRegion>,
         Place,
     )>() {
+        use marionette_core::sprite::{SpriteAnchor, SpriteFlip, SpriteSlice, SpriteSort};
         for (e, id, sprite, region, pl) in q.iter(world) {
             if hidden(e) {
                 continue;
             }
+            let world_m = place(world, blend, e, id.0, pl);
+            let look = SpriteLook {
+                flip: world.get::<SpriteFlip>(e).map_or((false, false), |f| (f.x, f.y)),
+                anchor: world.get::<SpriteAnchor>(e).map(|a| Vec2::new(a.x, a.y)),
+                sort_y: world
+                    .get::<SpriteSort>(e)
+                    .filter(|s| s.by_y)
+                    .map(|_| world_m.w_axis.y),
+                slice: world.get::<SpriteSlice>(e).copied(),
+            };
             frame.sprites.push(SpriteDraw {
                 entity: id.0,
+                // The frame owns its draw list; the image name is copied once per sprite.
                 image: sprite.image.clone(),
-                world: place(world, blend, e, id.0, pl),
+                world: world_m,
                 size: Vec2::new(sprite.size.x, sprite.size.y),
                 color: rgba(sprite.color),
                 layer: sprite.layer,
                 region: region.copied(),
+                look,
             });
         }
     }
+    frame.pixel_art = world
+        .get_resource::<marionette_core::sprite::PixelArt>()
+        .is_some_and(|p| p.on);
     // Nodes on a world canvas are drawn by the canvas's module, not on the screen.
     if let Some(mut q) = world.try_query_filtered::<(
         bevy_ecs::entity::Entity,
@@ -1083,8 +1117,17 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         // Stable: equal keys keep hook order.
         frame.sprite_batches.sort_by_key(|b| (b.layer, b.order));
     }
-    // Stable draw order for sprites: layer, then entity id.
-    frame.sprites.sort_by_key(|s| (s.layer, s.entity));
+    // Stable draw order for sprites: layer, then entity id; inside a layer, sprites sorted by
+    // Y (decision 0442) come after the others, highest Y first.
+    frame.sprites.sort_by(|a, b| {
+        (a.layer, a.look.sort_y.is_some())
+            .cmp(&(b.layer, b.look.sort_y.is_some()))
+            .then_with(|| match (a.look.sort_y, b.look.sort_y) {
+                (Some(ya), Some(yb)) => yb.total_cmp(&ya),
+                _ => std::cmp::Ordering::Equal,
+            })
+            .then(a.entity.cmp(&b.entity))
+    });
     frame.ui.sort_by_key(|u| (u.node.layer, u.entity));
     frame
 }

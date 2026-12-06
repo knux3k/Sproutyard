@@ -164,6 +164,11 @@ interface Entity {
   playOverlay(name: string, clip: string, options?: { weight?: number; mask?: string[]; additive?: boolean; fade?: number; speed?: number; looping?: boolean }): void;
   /** Fades overlay `name` out. */
   stopOverlay(name: string, options?: { fade?: number }): void;
+  /** Plays clip `clip` of this entity's `SpriteAnim` from now (a clip already playing goes
+   *  on unless `restart`); `speed` and `looping` replace the component's when given. An event
+   *  `sprite_anim_done` follows the end of a clip that does not loop. Throws
+   *  `script.no_component` without `SpriteAnim`, `script.bad_value` for an unknown clip. */
+  playSprite(clip: string, options?: { speed?: number; looping?: boolean; restart?: boolean }): void;
   /** Sets parameter `name` of this entity's `AnimGraph` (a number, or a boolean for a bool
    *  parameter); the graph acts on it in this tick's animation step.
    *  Throws `anim.unknown_param` for a name the graph does not have. */

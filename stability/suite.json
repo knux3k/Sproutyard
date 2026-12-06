@@ -654,6 +654,24 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "sprite-walk",
+      "description": "Animated pixel-art walkers (package TWO-2): SpriteAnim clips from a sprite-sheet export, a script switching clips with playSprite, a clip that ends once, a SpriteFrame from an atlas file; headless, saved and restored mid-clip by the suite.",
+      "kind": "sim",
+      "scene": "examples/sprite-walk.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "sprite-walk-render",
+      "description": "The animated walkers rendered every tick under PixelArt: nearest sampling, whole-pixel placement, flip, feet anchors, sort by Y and a nine-slice sign.",
+      "kind": "render",
+      "scene": "examples/sprite-walk.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "proof-cloudstep",
       "description": "Proof game cloudstep: played with random input, headless.",
       "kind": "sim",

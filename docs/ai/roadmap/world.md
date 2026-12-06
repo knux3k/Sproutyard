@@ -273,7 +273,9 @@ importing outside map editors' files (TWO-4).
 
 ## TWO-2 Sprite animation and sprite basics
 
-- Status (TWO-2): open
+- Status (TWO-2): done 2026-12-06, PR 242, level usable, OWN-1 pending
+- Proof (TWO-2): `cargo test -p marionette-render --test sprite_look` (flip, anchor, sort by Y, nine-slice, exact texels and atlas edges under `PixelArt`); `-p marionette-cli --test sprite_anim` (`examples/sprite-walk*.test.json`: clip ends at ticks 63 and 93, images at ticks 40 and 100, hashes; `atlas_pack`, `sprite_sheet_import`); core and agent `sprite` unit tests; `--test render` references unchanged; modes sprite-walk (long 216,000 ticks, p99 0.07 ms) and sprite-walk-render. Cloud Linux, 4 cores, lavapipe.
+- Unchecked (TWO-2): hardware GPU frame time; screen UI images get nearest sampling but no pixel move; `SpriteSlice` on `UiImage` is UI-3's.
 - Tier: Sonnet. Size: M. Wave: 1. Escalate the atlas packer if it needs a new dependency.
 - Needs: SCR-1 merged (script files).
 - Decisions: 0442, 0443.

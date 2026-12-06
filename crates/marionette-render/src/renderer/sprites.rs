@@ -141,7 +141,12 @@ pub(super) fn prepare<'a>(
         Some(Ok(t)) => Some((t.width, t.height)),
         _ => None,
     };
-    crate::spritebatch::build(frame, size, &view_projs, &mut sv, &mut si, &mut batches);
+    let snap = views.first().map(|(v, t)| crate::spritebatch::Snap {
+        view_proj: v.proj * v.view,
+        width: t.width as f32,
+        height: t.height as f32,
+    });
+    crate::spritebatch::build(frame, size, &view_projs, snap, &mut sv, &mut si, &mut batches);
     if !sv.is_empty() {
         write_growable(
             &shared.device,
@@ -180,7 +185,7 @@ pub(super) fn draw(
         pass.set_vertex_buffer(0, vb.slice(..));
         pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
         for (image, range) in &plan.sprites {
-            if let Some(group) = r.image_group(image) {
+            if let Some(group) = r.image_group_for(image, plan.pixel_art) {
                 pass.set_bind_group(1, group, &[]);
                 pass.draw_indexed(range.clone(), 0, 0..1);
                 stats.draw_calls += 1;
