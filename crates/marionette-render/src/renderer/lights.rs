@@ -90,6 +90,10 @@ pub(super) struct Lighting {
     pub env_sampler: wgpu::Sampler,
     /// The clustered light lists' storage buffers (decision 0380).
     pub lists: super::light_lists::LightBuffers,
+    /// A `Sky` environment being re-filtered a few steps a frame (decision 0394).
+    pub rebuild: Option<crate::environment::Rebuild>,
+    /// Re-filter steps the last prepared frame ran (at most `STEPS_PER_FRAME`).
+    pub steps: u32,
 }
 
 impl Lighting {
@@ -125,6 +129,8 @@ impl Lighting {
             no_environment,
             env_sampler,
             lists,
+            rebuild: None,
+            steps: 0,
         }
     }
 
@@ -218,27 +224,73 @@ pub(super) fn write(shared: &Shared, lu: &LightsUniform) {
 }
 
 impl Renderer {
-    /// Builds the environment texture when the scene's source changed (decision 0066).
-    pub(super) fn ensure_environment(&mut self, env: &crate::extract::EnvironmentData) -> Result<(), String> {
+    /// Builds the environment texture when the scene's source changed (decision 0066). A
+    /// `Sky` source (decision 0394) is built at once the first time; after that a sun that
+    /// moved more than `REFILTER_DEGREES`, or a changed look, starts a re-filter that runs at
+    /// most `STEPS_PER_FRAME` steps a frame while the old texture keeps lighting.
+    pub(super) fn ensure_environment(
+        &mut self,
+        env: &crate::extract::EnvironmentData,
+        dome: Option<&crate::extract::SkyDomeData>,
+    ) -> Result<(), String> {
         use crate::environment::{self as e, Source};
-        let source = if env.image.is_empty() {
-            Source::Sky {
+        self.lighting.steps = 0;
+        let source = match dome {
+            Some(d) if env.image.is_empty() => Source::Dome {
+                look: dome_look(d),
+                sun: d.sun.to_array(),
+            },
+            _ if env.image.is_empty() => Source::Sky {
                 sky: env.sky.to_array(),
                 ground: env.ground.to_array(),
-            }
-        } else {
-            Source::Image(env.image.clone())
+            },
+            _ => Source::Image(env.image.clone()),
         };
-        if self
-            .lighting
-            .environment
-            .as_ref()
-            .is_some_and(|g| g.source == source)
-        {
+        let held = self.lighting.environment.as_ref().map(|g| &g.source);
+        if let (Source::Dome { look, sun }, Some(Source::Dome { look: had, sun: was })) = (&source, held) {
+            self.lighting.rebuild = self.lighting.rebuild.take().filter(|r| r.look == *look);
+            if look == had && e::degrees_between(*sun, *was) <= e::REFILTER_DEGREES {
+                // Close enough: finish a re-filter already running toward this look, if any.
+                if self.lighting.rebuild.is_none() {
+                    return Ok(());
+                }
+            }
+            let mut rebuild = self
+                .lighting
+                .rebuild
+                .take()
+                .unwrap_or_else(|| e::Rebuild::new(*look, *sun));
+            while self.lighting.steps < e::STEPS_PER_FRAME && rebuild.step() {
+                self.lighting.steps += 1;
+            }
+            if !rebuild.done() {
+                self.lighting.rebuild = Some(rebuild);
+                return Ok(());
+            }
+            let held = Source::Dome {
+                look: rebuild.look,
+                sun: rebuild.sun,
+            };
+            if let Some(filtered) = rebuild.finish() {
+                self.upload_environment(held, filtered);
+            }
+            return Ok(());
+        }
+        self.lighting.rebuild = None;
+        if held == Some(&source) {
             return Ok(());
         }
         let base = match &source {
             Source::Sky { sky, ground } => e::sky_image(Vec3::from(*sky), Vec3::from(*ground)),
+            Source::Dome { look, sun } => {
+                // First build: all at once, like an image (no light to keep meanwhile).
+                let mut r = e::Rebuild::new(*look, *sun);
+                while r.step() {}
+                if let Some(filtered) = r.finish() {
+                    self.upload_environment(source, filtered);
+                }
+                return Ok(());
+            }
             Source::Image(path) if assets::is_hdr_name(path) => {
                 let img = assets::load_hdr_image(path, &self.base_dir)?;
                 e::from_linear(img.width, img.height, &img.rgb)
@@ -249,6 +301,16 @@ impl Renderer {
             }
         };
         let filtered = e::prefilter(base);
+        self.upload_environment(source, filtered);
+        Ok(())
+    }
+
+    /// Replaces the environment texture with `filtered`, made from `source`.
+    fn upload_environment(
+        &mut self,
+        source: crate::environment::Source,
+        filtered: crate::environment::Prefiltered,
+    ) {
         let view = env_texture(&self.shared.device, &self.shared.queue, &filtered.levels);
         self.lighting.environment = Some(GpuEnvironment {
             source,
@@ -256,7 +318,6 @@ impl Renderer {
             sh: filtered.sh,
         });
         self.rebuild_lights_group();
-        Ok(())
     }
 
     /// Builds group 1 again after the shadow maps, environment or probe pictures it holds
@@ -273,6 +334,18 @@ impl Renderer {
             [&self.shadows.sampler, &self.lighting.env_sampler],
             &self.lighting.lists,
         );
+    }
+}
+
+/// How a `Sky` looks in the environment: a game shader sky lights with its gradient colours.
+fn dome_look(d: &crate::extract::SkyDomeData) -> crate::environment::DomeLook {
+    crate::environment::DomeLook {
+        atmosphere: d.kind == marionette_core::sky::SkyKind::Atmosphere,
+        zenith: d.zenith.to_array(),
+        horizon: d.horizon.to_array(),
+        ground: d.ground.to_array(),
+        haze: d.haze,
+        intensity: d.intensity,
     }
 }
 

@@ -20,8 +20,8 @@ look, then add the next. Use `project_schema` with the type name for exact field
    (`image` empty builds one from the sky colours; or a 2:1 equirectangular PNG, or a
    Radiance `.hdr` / OpenEXR `.exr` that keeps real sun and sky brightness). With a
    `DirectionalLight` for the same sun, keep the image's own sun small or lower `intensity`.
-   Shiny floors and walls that should mirror nearby objects: one `ReflectionProbe` entity
-   (`extent` = half size of the room, at most 4 probes), captured when the scene changes.
+   Shiny floors and walls that mirror nearby objects: a `ReflectionProbe` entity
+   (`extent` = half the room, at most 4), captured when the scene changes.
 4. Resource `ToneMapping`: bright light rolls off instead of clipping at white. Add it
    before judging brightness; re-tune light strengths after.
 5. Local lights: `PointLight` (lamp, torch) and `SpotLight` (flashlight), as many as the
@@ -34,7 +34,8 @@ look, then add the next. Use `project_schema` with the type name for exact field
    resource `Bloom` so light above `threshold` spills. Bloom needs `ToneMapping` to look right.
 7. Resource `Fog` for depth (camera `clear_color` = fog colour); `FogHeight` lays it low.
    Fire, smoke, sparks, rain and snow: `ParticleEmitter` and its parts (page `particles.md`).
-   Mood, lens and post shaders: page `post-effects.md`.
+   Mood, lens and post shaders: page `post-effects.md`. Outdoor sky, sun and stars,
+   time of day: page `sky.md`.
 8. Optional, top quality: resource `RayTracing` (`shadows`, `reflections`, `max_roughness`,
    `sun_size_degrees` for soft sun edges). Exact shadows from every light without shadow
    maps and true mirror reflections. Cards without ray queries (and DX12) draw the fallback

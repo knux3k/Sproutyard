@@ -1,0 +1,390 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/sky-shader.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/sky-shader.scene.json",
+    "resource": "Sky",
+    "value": {
+     "kind": "Shader",
+     "zenith": {
+      "r": 0.2,
+      "g": 0.3,
+      "b": 0.6,
+      "a": 1.0
+     },
+     "horizon": {
+      "r": 0.95,
+      "g": 0.6,
+      "b": 0.45,
+      "a": 1.0
+     },
+     "ground": {
+      "r": 0.25,
+      "g": 0.2,
+      "b": 0.3,
+      "a": 1.0
+     },
+     "haze": 0.0,
+     "sun_size_degrees": 0.0,
+     "stars": 0.0,
+     "shader": "shaders/sky-bands.wgsl",
+     "intensity": 1.0
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/sky-shader.scene.json",
+    "resource": "Environment",
+    "value": {
+     "image": "",
+     "intensity": 0.8,
+     "background": false
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/sky-shader.scene.json",
+    "resource": "ToneMapping",
+    "value": {
+     "exposure": 1.0
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-shader.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0,
+       "g": 0,
+       "b": 0,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 300.0,
+        "fov_y_degrees": 55.0,
+        "near": 0.1
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0,
+       "y": 4.0,
+       "z": -20
+      },
+      "up": {
+       "x": 0,
+       "y": 1,
+       "z": 0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 2.0,
+       "z": 8
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-shader.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 1.0,
+       "g": 0.75,
+       "b": 0.55,
+       "a": 1.0
+      },
+      "direction": {
+       "x": 0.2,
+       "y": -0.25,
+       "z": 0.95
+      },
+      "illuminance": 2.5
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-shader.scene.json",
+    "name": "ground",
+    "components": {
+     "Model": {
+      "asset": "primitive:plane"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.35,
+       "g": 0.3,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 300,
+       "y": 1,
+       "z": 300
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-shader.scene.json",
+    "name": "pillar 0",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.8,
+       "g": 0.8,
+       "b": 0.85,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.5
+     },
+     "Transform": {
+      "translation": {
+       "x": -6,
+       "y": 2.0,
+       "z": -18
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1.2,
+       "y": 4.0,
+       "z": 1.2
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-shader.scene.json",
+    "name": "pillar 1",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.8,
+       "g": 0.8,
+       "b": 0.85,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.5
+     },
+     "Transform": {
+      "translation": {
+       "x": -2,
+       "y": 2.6,
+       "z": -14
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1.2,
+       "y": 5.2,
+       "z": 1.2
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-shader.scene.json",
+    "name": "pillar 2",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.8,
+       "g": 0.8,
+       "b": 0.85,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.5
+     },
+     "Transform": {
+      "translation": {
+       "x": 2,
+       "y": 3.2,
+       "z": -14
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1.2,
+       "y": 6.4,
+       "z": 1.2
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-shader.scene.json",
+    "name": "pillar 3",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.8,
+       "g": 0.8,
+       "b": 0.85,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.5
+     },
+     "Transform": {
+      "translation": {
+       "x": 6,
+       "y": 3.8,
+       "z": -18
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1.2,
+       "y": 7.6,
+       "z": 1.2
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/sky-shader.scene.json",
+    "name": "mirror ball",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.95,
+       "g": 0.95,
+       "b": 0.95,
+       "a": 1.0
+      },
+      "metallic": 1.0,
+      "roughness": 0.1
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 1.2,
+       "z": -4
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 2.4,
+       "y": 2.4,
+       "z": 2.4
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "scene_validate",
+   "input": {
+    "scene": "examples/sky-shader.scene.json"
+   }
+  }
+ ]
+}

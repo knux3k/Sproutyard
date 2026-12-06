@@ -103,6 +103,28 @@ diagnostics naming `PostShader`; the frame is drawn without the pass until it co
 Example: `examples/shaders/ink-outline.wgsl` (outlines where depth jumps), in
 `examples/post-effects.scene.json`.
 
+## Game skies (decision 0394)
+
+`Sky { kind: "Shader", shader }` draws the background with your own function (page
+`.claude/skills/marionette-light-scene/sky.md` for the resource). `shader` is a name stored
+in `GameShaders` or a `.wgsl` file relative to the scene. The source defines:
+
+```wgsl
+fn sky(i: SkyIn) -> vec3<f32> { ... }   // linear light seen looking along i.dir
+```
+
+| Name | What it is |
+| --- | --- |
+| `SkyIn` | `dir: vec3` (world, normalized), `sun: vec3` (toward the sun), `sun_color: vec3` (first directional light's colour times illuminance), `day: f32` (1 day, 0 night), `hours: f32` (`TimeOfDay`, -1 without), `time: f32` (game seconds) |
+| `sky_atmosphere(d, sun)`, `sky_gradient(d, sun)` | the engine's skies, to build on (the `Sky` colours and `haze` apply) |
+| `sky_stars(d, sun)`, `sky_discs(d, sun)` | stars at night; sun and moon discs (`sun_size_degrees`) |
+
+The result is times `Sky.intensity`, then fogged and tone mapped like the rest. With
+`Environment { image: "" }` the scene is lit by the `Sky` gradient colours, not by the
+shader. Errors are `render.shader` diagnostics naming `Sky`; nothing is drawn behind the
+scene until it compiles. Example: `examples/shaders/sky-bands.wgsl` in
+`examples/sky-shader.scene.json`.
+
 ## Limits (v1)
 
 - Morphed glTF parts keep the standard shader. Skinned parts (glTF and skinned game meshes,
@@ -110,6 +132,6 @@ Example: `examples/shaders/ink-outline.wgsl` (outlines where depth jumps), in
   in shadow passes.
 - Blended draws are not sorted back to front between objects.
 - Alpha-cutout (discarding pixels) does not cut shadows.
-- No sky shaders yet (draw a sky as an inverted dome with `// @no_fog` and `// @backdrop`, unlit); textures are 8-bit color images. A post shader has no textures of its own and reads no `game_frame` values yet.
+- Textures are 8-bit color images. A post shader has no textures of its own and reads no `game_frame` values yet.
 - In ray-traced frames (decision 0090) game-shaded draws use the standard shadow maps, not
   ray-traced shadows, and game meshes are left out of the ray-traced scene.

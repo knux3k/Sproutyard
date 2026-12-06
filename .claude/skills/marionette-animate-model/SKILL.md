@@ -29,6 +29,32 @@ is deterministic and replayable.
 `self.stopClip(clip)`. Drive blends from game state in `update`, for example speed over top
 speed as the run weight.
 
+## A character with states: an animation graph
+
+When a character moves between states (idle, walk, run, jump, fall, land), write the logic
+once as a graph file instead of in each script:
+
+1. Write `<name>.animgraph.json` (`"format": "marionette.animgraph", "version": 1`): `params`
+   (`number`, `bool`, `trigger`), `spaces` (a blend space whose `x` is a number param), and
+   `layers`. A layer has `states` (`clip` is a clip or a space, `loop`, `speed`) and
+   `transitions` (`from` a state or `*`, `to`, `when` conditions such as
+   `{ "param": "speed", "op": ">", "value": 0.1 }` or `{ "param": "jump" }`, `exit` as a
+   fraction of the clip, `fade` seconds). The first layer drives the `Animator`; another
+   layer with a `mask` (e.g. `["chest"]`) is an upper-body overlay, and a state without
+   `clip` fades it out.
+2. `anim_graph_check` with `file` and `asset`: missing clips, unreachable states,
+   transitions that never fire. Fix all of them.
+3. Add `AnimGraph { file }` (relative to the scene) to the entity. The engine adds
+   `AnimParams` and writes `AnimGraphState`.
+4. Drive it from a script: `self.setParam("speed", v)`, `self.trigger("jump")`,
+   `self.animState()`. From operations, `component_set` the whole `AnimParams` (every
+   parameter: a missing one goes back to its default). Never `playClip` a graph entity.
+5. Check: `anim_graph_state` at given `ticks`; `observe_events` with kind "anim_state" lists every
+   transition with its tick, so a scenario can pin them.
+
+Transitions are tested in file order and at most one fires per layer per tick; a trigger
+lasts one tick. Two states cannot share a clip on one layer.
+
 ## Checks
 
 - Take `observe_screenshot` at two different `ticks` values: the pose differs.

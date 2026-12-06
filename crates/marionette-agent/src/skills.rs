@@ -81,7 +81,7 @@ pub const ALL: &[Skill] = &[
     skill!(
         "marionette-light-scene",
         None,
-        ["particles.md", "post-effects.md"]
+        ["particles.md", "post-effects.md", "sky.md"]
     ),
     skill!("marionette-make-game", Some("starter"), ["kits.md"]),
     skill!("marionette-make-vr"),

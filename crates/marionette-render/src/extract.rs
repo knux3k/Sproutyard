@@ -66,6 +66,9 @@ pub struct FrameData {
     pub effects: crate::effects::Effects,
     /// Environment lighting and reflections (decision 0066).
     pub environment: Option<EnvironmentData>,
+    /// The `Sky` background (REN-8, decision 0393); with `environment` and its image empty,
+    /// also the environment light (decision 0394).
+    pub sky_dome: Option<SkyDomeData>,
     /// Reduced levels of detail and hiding of small far things (decision 0080).
     pub lod: Option<crate::cull::Lod>,
     /// Block-compressed model textures (decision 0283): `Some(normal maps too)`.
@@ -1034,6 +1037,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
     if let Some(values) = world.get_resource::<marionette_core::shader::GameShaderFrame>() {
         frame.game_frame = Some(values.values);
     }
+    frame.sky_dome = sky_dome(world, &frame.lights);
     if let Some(hooks) = world.get_resource::<marionette_core::spatial::BulkDrawHooks>() {
         let camera = frame.cameras.first().map(|c| c.world);
         let context = marionette_core::spatial::BulkDrawContext {
@@ -1198,6 +1202,58 @@ fn surface_index(
     Some((list.len() - 1) as u32)
 }
 
+/// `Sky` as the renderer draws it (decision 0393), with the sun placed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SkyDomeData {
+    pub kind: marionette_core::sky::SkyKind,
+    /// Linear RGB.
+    pub zenith: Vec3,
+    pub horizon: Vec3,
+    pub ground: Vec3,
+    pub haze: f32,
+    pub sun_size_degrees: f32,
+    pub stars: f32,
+    pub shader: String,
+    pub intensity: f32,
+    /// Toward the sun (normalized): `TimeOfDay`'s sun, else the reverse of the first
+    /// directional light, else a fixed afternoon sun.
+    pub sun: Vec3,
+    /// The first directional light's color times illuminance (zero without one).
+    pub sun_color: Vec3,
+    /// `TimeOfDay` hours and latitude, when the scene has one.
+    pub clock: Option<(f32, f32)>,
+}
+
+/// Where the sky's sun stands without `TimeOfDay` or a directional light.
+pub const DEFAULT_SUN: Vec3 = Vec3::new(-0.36, 0.6, -0.71);
+
+fn sky_dome(world: &bevy_ecs::world::World, lights: &[LightData]) -> Option<SkyDomeData> {
+    let s = world.get_resource::<marionette_core::sky::Sky>()?;
+    let clock = world
+        .get_resource::<marionette_core::sky::TimeOfDay>()
+        .map(|t| (t.hours, t.latitude));
+    let sun = match (clock, lights.first()) {
+        (Some((hours, latitude)), _) => Vec3::from(marionette_core::sky::sun_direction(hours, latitude)),
+        (None, Some(l)) => -l.direction,
+        (None, None) => DEFAULT_SUN,
+    };
+    Some(SkyDomeData {
+        kind: s.kind,
+        zenith: rgb(s.zenith).max(Vec3::ZERO),
+        horizon: rgb(s.horizon).max(Vec3::ZERO),
+        ground: rgb(s.ground).max(Vec3::ZERO),
+        haze: s.haze.clamp(0.0, 1.0),
+        sun_size_degrees: s.sun_size_degrees.clamp(0.0, 20.0),
+        stars: s.stars.max(0.0),
+        // The frame outlives the world borrow: an owned copy of a short name.
+        shader: s.shader.clone(),
+        intensity: s.intensity.max(0.0),
+        sun: sun.normalize_or(DEFAULT_SUN.normalize()),
+        sun_color: lights.first().map_or(Vec3::ZERO, |l| l.radiance),
+        clock,
+    })
+}
+
 /// `FogHeight` as the renderer draws it (decision 0397).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FogHeightData {
@@ -1210,7 +1266,7 @@ pub struct FogHeightData {
 }
 
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 56] = [
+pub const READS: [(&str, Kind); 58] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
@@ -1236,6 +1292,8 @@ pub const READS: [(&str, Kind); 56] = [
     ("Fog", Kind::Resource),
     ("FogHeight", Kind::Resource),
     ("SkyLight", Kind::Resource),
+    ("Sky", Kind::Resource),
+    ("TimeOfDay", Kind::Resource),
     ("Bloom", Kind::Resource),
     ("ColorGrading", Kind::Resource),
     ("Vignette", Kind::Resource),

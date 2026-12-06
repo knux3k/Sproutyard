@@ -174,8 +174,14 @@ component AngularVelocity.x: number
 component AngularVelocity.y: number
 component AngularVelocity.z: number
 component AngularVelocity: fields
+component AnimGraph.file: string
+component AnimGraph: fields
+component AnimGraphState.layers: array of object {fade, from, name, state, time}
+component AnimGraphState: fields
 component AnimOverlays.overlays: array of object {additive, fade, layers, mask, name, target_weight, weight}
 component AnimOverlays: fields
+component AnimParams.values: array of object {name, value}
+component AnimParams: fields
 component Animator.layers: array of object {clip, fade, looping, speed, target_weight, time, weight}
 component Animator: fields
 component AudioListener.volume: number
@@ -644,8 +650,14 @@ error agent.read_only
 error agent.target
 error agent.unknown_operation
 error anim.asset
+error anim.graph
+error anim.graph_clip
+error anim.graph_file
+error anim.graph_never_fires
+error anim.graph_unreachable
 error anim.no_model
 error anim.unknown_clip
+error anim.unknown_param
 error cli.bad_eyes
 error cli.bad_frames
 error cli.bad_msaa
@@ -894,6 +906,27 @@ op anim_clips out.morph_targets: array of array of any
 op anim_clips out.nodes: array of string
 op anim_clips out.skins: array of SkinInfo
 op anim_clips: read-only
+op anim_graph_check in.asset?: string | null
+op anim_graph_check in.file?: string | null
+op anim_graph_check in.id?: integer | null
+op anim_graph_check in.scene?: string | null
+op anim_graph_check out.file: string
+op anim_graph_check out.layers: array of GraphLayerInfo
+op anim_graph_check out.more: integer
+op anim_graph_check out.ok: boolean
+op anim_graph_check out.params: array of string
+op anim_graph_check out.problems: array of any
+op anim_graph_check: read-only
+op anim_graph_state in.id: integer
+op anim_graph_state in.input?: string | null
+op anim_graph_state in.scene?: string | null
+op anim_graph_state in.seed?: integer
+op anim_graph_state in.session?: string | null
+op anim_graph_state in.ticks?: integer
+op anim_graph_state out.layers: array of GraphLayerNow
+op anim_graph_state out.params: object
+op anim_graph_state out.tick: integer
+op anim_graph_state: read-only
 op anim_overlay in.additive?: boolean | null
 op anim_overlay in.clip?: string | null
 op anim_overlay in.fade?: number | null
@@ -2576,6 +2609,16 @@ resource Shadows.softness: number
 resource Shadows: fields
 resource Sharpen.amount: number
 resource Sharpen: fields
+resource Sky.ground: object {a, b, g, r}
+resource Sky.haze: number
+resource Sky.horizon: object {a, b, g, r}
+resource Sky.intensity: number
+resource Sky.kind: "Gradient" | "Atmosphere" | "Shader"
+resource Sky.shader: string
+resource Sky.stars: number
+resource Sky.sun_size_degrees: number
+resource Sky.zenith: object {a, b, g, r}
+resource Sky: fields
 resource SkyLight.ground: object {a, b, g, r}
 resource SkyLight.intensity: number
 resource SkyLight.sky: object {a, b, g, r}
@@ -2588,6 +2631,10 @@ resource TimeControl.paused: boolean
 resource TimeControl.paused_ticks: integer
 resource TimeControl.scale: number
 resource TimeControl: fields
+resource TimeOfDay.day_length_seconds: number
+resource TimeOfDay.hours: number
+resource TimeOfDay.latitude: number
+resource TimeOfDay: fields
 resource ToneMapping.exposure: number
 resource ToneMapping: fields
 resource UiFocus.players: array of object {held, held_time, hover_item, hover_panel, item, panel, returns}
@@ -2612,6 +2659,7 @@ resource WindowControl: fields
 script DeepPartial: type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T
 script Easing: type Easing =
 script Entity.active: readonly active: boolean
+script Entity.animState: animState(layer?: string): string | null
 script Entity.blendClip: blendClip(clip: string, weight: number, options?: { fade?: number; speed?: number; looping?: boolean }): void
 script Entity.children: readonly children: Entity[]
 script Entity.destroy: destroy(seconds?: number): void
@@ -2627,9 +2675,11 @@ script Entity.playOverlay: playOverlay(name: string, clip: string, options?: { w
 script Entity.set: set<K extends keyof Components>(name: K, value: Components[K]): void
 script Entity.setActive: setActive(on: boolean): void
 script Entity.setBlend: setBlend(space: string, x: number, y?: number, options?: { rate?: number }): void
+script Entity.setParam: setParam(name: string, value: number | boolean): void
 script Entity.state: state: Record<string, any>
 script Entity.stopClip: stopClip(clip?: string, options?: { fade?: number }): void
 script Entity.stopOverlay: stopOverlay(name: string, options?: { fade?: number }): void
+script Entity.trigger: trigger(name: string): void
 script JobArg: type JobArg = number | boolean | string | JobArray | JobArgRef
 script JobArgRef: interface JobArgRef { readonly mode: "write" | "read" | "whole" }
 script JobArray: type JobArray = Float32Array | Float64Array | Int32Array

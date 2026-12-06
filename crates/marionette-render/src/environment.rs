@@ -30,6 +30,177 @@ pub(crate) enum Source {
     Image(String),
     /// A sky made from `sky` above, `ground` below.
     Sky { sky: [f32; 3], ground: [f32; 3] },
+    /// A `Sky` resource (decision 0394) with the sun where it stood when this was built.
+    Dome { look: DomeLook, sun: [f32; 3] },
+}
+
+/// What a `Sky` looks like in the environment (decision 0394): the background function
+/// without the sun disc (the directional light gives the highlight) and without stars.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct DomeLook {
+    /// The atmosphere; else the gradient.
+    pub atmosphere: bool,
+    pub zenith: [f32; 3],
+    pub horizon: [f32; 3],
+    pub ground: [f32; 3],
+    pub haze: f32,
+    pub intensity: f32,
+}
+
+/// Re-filter when the sun has moved more than this many degrees since the last build.
+pub(crate) const REFILTER_DEGREES: f32 = 2.0;
+/// Most re-filter steps one frame runs (decision 0394); a whole re-filter is 10.
+pub(crate) const STEPS_PER_FRAME: u32 = 3;
+/// Rows of the base image one step makes.
+const ROWS_PER_STEP: usize = 32;
+/// Steps of a whole re-filter: base rows, then each blurred level, then irradiance.
+#[cfg(test)]
+const STEPS: u32 = (BASE_W / 2 / ROWS_PER_STEP) as u32 + (LEVELS as u32 - 1) + 1;
+
+fn smooth(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+const NIGHT: Vec3 = Vec3::new(0.0012, 0.0018, 0.0035);
+const SUN: f32 = 14.0;
+const MIE_G: f32 = 0.76;
+
+fn daylight(sun_y: f32) -> f32 {
+    smooth(-0.1, 0.02, sun_y)
+}
+
+/// The atmosphere of `sky.wgsl` (`sky_air`), on the CPU: single scattering in closed form.
+fn air(d: Vec3, sun: Vec3, haze: f32) -> Vec3 {
+    use marionette_core::sky::{RAYLEIGH_DEPTH, air_mass};
+    let mie = 0.01 + 0.2 * haze;
+    let c = d.dot(sun);
+    let phase_r = 3.0 / (16.0 * PI) * (1.0 + c * c);
+    let g2 = MIE_G * MIE_G;
+    let phase_m = (1.0 - g2) / (4.0 * PI * (1.0 + g2 - 2.0 * MIE_G * c).powf(1.5));
+    let (mv, ms) = (air_mass(d.y), air_mass(sun.y));
+    let day = daylight(sun.y);
+    let channel = |tau: f32| {
+        let k = tau + mie;
+        let x = k * (ms - mv);
+        let f = if x.abs() < 1e-3 {
+            1.0 - x * 0.5 + x * x / 6.0
+        } else {
+            -(-x).exp_m1() / x
+        };
+        SUN * (tau * phase_r + mie * phase_m) * mv * (-k * mv).exp() * f * day
+    };
+    Vec3::new(
+        channel(RAYLEIGH_DEPTH[0]),
+        channel(RAYLEIGH_DEPTH[1]),
+        channel(RAYLEIGH_DEPTH[2]),
+    ) + NIGHT * (1.0 - day)
+}
+
+/// The sky of `look` toward `d` with the sun toward `sun`, times its intensity (the
+/// background of `sky.wgsl` without discs and stars).
+pub(crate) fn dome_radiance(look: &DomeLook, d: Vec3, sun: Vec3) -> Vec3 {
+    let (zenith, horizon, ground) = (
+        Vec3::from(look.zenith),
+        Vec3::from(look.horizon),
+        Vec3::from(look.ground),
+    );
+    let c = if !look.atmosphere {
+        let c = if d.y >= 0.0 {
+            horizon.lerp(zenith, d.y.sqrt())
+        } else {
+            horizon.lerp(ground, (-d.y * 6.0).min(1.0))
+        };
+        c * (0.03 + 0.97 * smooth(-0.1, 0.05, sun.y))
+    } else if d.y >= 0.0 {
+        air(d, sun, look.haze)
+    } else {
+        let level = (Vec3::new(d.x, 0.0, d.z) + Vec3::new(1e-6, 0.0, 0.0)).normalize();
+        let mie = 0.01 + 0.2 * look.haze;
+        let m = marionette_core::sky::air_mass(sun.y);
+        let t = Vec3::from(marionette_core::sky::RAYLEIGH_DEPTH.map(|tau| (-(tau + mie) * m).exp()));
+        let lit = t * sun.y.max(0.0) * 0.3 + Vec3::splat(0.05 * daylight(sun.y) + 0.002);
+        air(level, sun, look.haze).lerp(ground * lit, (-d.y * 6.0).min(1.0))
+    };
+    c * look.intensity
+}
+
+/// A re-filter of a `Sky` environment split into 10 steps (decision 0394), so a frame
+/// runs at most [`STEPS_PER_FRAME`] of them while the old texture keeps lighting.
+pub(crate) struct Rebuild {
+    pub look: DomeLook,
+    pub sun: [f32; 3],
+    /// Base image rows made so far (`BASE_W` texels each).
+    base: Vec<Vec3>,
+    levels: Vec<EnvImage>,
+    sh: Option<[[f32; 4]; 9]>,
+}
+
+impl Rebuild {
+    pub fn new(look: DomeLook, sun: [f32; 3]) -> Self {
+        Self {
+            look,
+            sun,
+            base: Vec::with_capacity(BASE_W * BASE_W / 2),
+            levels: Vec::with_capacity(LEVELS),
+            sh: None,
+        }
+    }
+
+    /// Runs one step; returns `false` once every step has run.
+    pub fn step(&mut self) -> bool {
+        let (w, h) = (BASE_W, BASE_W / 2);
+        if self.levels.is_empty() {
+            let y0 = self.base.len() / w;
+            let sun = Vec3::from(self.sun);
+            for y in y0..(y0 + ROWS_PER_STEP).min(h) {
+                for x in 0..w {
+                    self.base
+                        .push(dome_radiance(&self.look, direction(x, y, w, h), sun));
+                }
+            }
+            if self.base.len() == w * h {
+                let px = std::mem::take(&mut self.base);
+                self.levels.push(EnvImage { w, h, px });
+            }
+            return true;
+        }
+        if self.levels.len() < LEVELS {
+            let k = self.levels.len();
+            if let Some(prev) = self.levels.last() {
+                let next = level_after(prev, k);
+                self.levels.push(next);
+            }
+            return true;
+        }
+        if self.sh.is_none() {
+            self.sh = Some(irradiance(&self.levels[2]));
+            return true;
+        }
+        false
+    }
+
+    /// Every step has run.
+    pub fn done(&self) -> bool {
+        self.sh.is_some()
+    }
+
+    /// The finished levels and irradiance; `None` before [`Rebuild::done`].
+    pub fn finish(self) -> Option<Prefiltered> {
+        Some(Prefiltered {
+            sh: self.sh?,
+            levels: self.levels,
+        })
+    }
+}
+
+/// The angle in degrees between two unit directions.
+pub(crate) fn degrees_between(a: [f32; 3], b: [f32; 3]) -> f32 {
+    Vec3::from(a)
+        .dot(Vec3::from(b))
+        .clamp(-1.0, 1.0)
+        .acos()
+        .to_degrees()
 }
 
 /// Prefiltered levels (finest first) and irradiance coefficients (already divided by PI,
@@ -236,15 +407,20 @@ pub(crate) fn prefilter(base: EnvImage) -> Prefiltered {
     let mut levels = vec![base];
     for k in 1..LEVELS {
         let Some(prev) = levels.last() else { break };
-        let r0 = (k - 1) as f32 / (LEVELS - 1) as f32;
-        let r1 = k as f32 / (LEVELS - 1) as f32;
-        // Each level adds only the blur the previous one lacks (variances add).
-        let sigma = (spread(r1).powi(2) - spread(r0).powi(2)).max(0.0).sqrt();
-        let next = blur(&downsample(prev), sigma);
+        let next = level_after(prev, k);
         levels.push(next);
     }
     let sh = irradiance(&levels[2]);
     Prefiltered { levels, sh }
+}
+
+/// Mip level `k` from level `k - 1`: half the size, blurred by what roughness `k` adds.
+fn level_after(prev: &EnvImage, k: usize) -> EnvImage {
+    let r0 = (k - 1) as f32 / (LEVELS - 1) as f32;
+    let r1 = k as f32 / (LEVELS - 1) as f32;
+    // Each level adds only the blur the previous one lacks (variances add).
+    let sigma = (spread(r1).powi(2) - spread(r0).powi(2)).max(0.0).sqrt();
+    blur(&downsample(prev), sigma)
 }
 
 /// SH9 projection of the radiance, convolved with the cosine lobe and divided by PI, so
@@ -353,6 +529,70 @@ mod tests {
         let up = p.sh[0][2] * 0.282095 + p.sh[1][2] * 0.488603;
         let down = p.sh[0][2] * 0.282095 - p.sh[1][2] * 0.488603;
         assert!(up > down);
+    }
+
+    fn look(atmosphere: bool) -> DomeLook {
+        DomeLook {
+            atmosphere,
+            zenith: [0.2, 0.4, 0.9],
+            horizon: [0.7, 0.8, 0.9],
+            ground: [0.3, 0.25, 0.2],
+            haze: 0.2,
+            intensity: 1.0,
+        }
+    }
+
+    #[test]
+    fn atmosphere_is_blue_overhead_by_day_and_dark_at_night() {
+        let l = look(true);
+        let noon = Vec3::new(0.0, 0.87, -0.5).normalize();
+        let up = dome_radiance(&l, Vec3::Y, noon);
+        assert!(up.z > up.y && up.y > up.x, "{up}");
+        // The horizon is paler (closer to white) than the zenith.
+        let level = dome_radiance(&l, Vec3::new(0.0, 0.02, 1.0).normalize(), noon);
+        assert!(level.x / level.z > up.x / up.z, "{level} {up}");
+        // A low sun turns the horizon below it orange.
+        let low = Vec3::new(0.0, 0.05, -1.0).normalize();
+        let glow = dome_radiance(&l, Vec3::new(0.0, 0.02, -1.0).normalize(), low);
+        assert!(glow.x > 2.0 * glow.z, "{glow}");
+        // Night: only the faint night colour.
+        let night = dome_radiance(&l, Vec3::Y, -noon);
+        assert!((night - NIGHT).abs().max_element() < 1e-4, "{night}");
+        // The gradient dims at night too.
+        let g = look(false);
+        assert!(dome_radiance(&g, Vec3::Y, -noon).z < 0.05 * dome_radiance(&g, Vec3::Y, noon).z);
+    }
+
+    #[test]
+    fn a_rebuild_takes_its_steps_and_matches_prefilter() {
+        let sun = Vec3::new(0.3, 0.5, -0.8).normalize().to_array();
+        let mut r = Rebuild::new(look(true), sun);
+        let mut steps = 0;
+        while r.step() {
+            steps += 1;
+        }
+        assert_eq!(steps, STEPS);
+        assert!(r.done());
+        let Some(p) = r.finish() else { panic!("not done") };
+        let mut px = Vec::new();
+        for y in 0..BASE_W / 2 {
+            for x in 0..BASE_W {
+                px.push(dome_radiance(
+                    &look(true),
+                    direction(x, y, BASE_W, BASE_W / 2),
+                    Vec3::from(sun),
+                ));
+            }
+        }
+        let q = prefilter(EnvImage {
+            w: BASE_W,
+            h: BASE_W / 2,
+            px,
+        });
+        assert_eq!(p.sh, q.sh);
+        assert_eq!(p.levels.len(), q.levels.len());
+        assert!(p.levels.iter().zip(&q.levels).all(|(a, b)| a.px == b.px));
+        assert!((degrees_between(sun, sun)).abs() < 0.1);
     }
 
     #[test]

@@ -77,6 +77,15 @@ interface Entity {
   playOverlay(name: string, clip: string, options?: { weight?: number; mask?: string[]; additive?: boolean; fade?: number; speed?: number; looping?: boolean }): void;
   /** Fades overlay `name` out. */
   stopOverlay(name: string, options?: { fade?: number }): void;
+  /** Sets parameter `name` of this entity's `AnimGraph` (a number, or a boolean for a bool
+   *  parameter); the graph acts on it in this tick's animation step.
+   *  Throws `anim.unknown_param` for a name the graph does not have. */
+  setParam(name: string, value: number | boolean): void;
+  /** Sets trigger `name` of this entity's `AnimGraph` for this tick (e.g. "jump"). */
+  trigger(name: string): void;
+  /** The current state of the graph's first layer, or of `layer`; null without a graph or
+   *  before its first step. The whole picture is the `AnimGraphState` component. */
+  animState(layer?: string): string | null;
   /** Same as `engine.destroy(this, seconds)`: takes the entity's children with it. */
   destroy(seconds?: number): void;
   /** True when the entity's `Tags` list has `tag` (Unity `CompareTag`, Unreal `ActorHasTag`). */
@@ -353,6 +362,28 @@ type AngularVelocity = {
   z: number;
 };
 
+/** Drives this entity's `Animator` (and `AnimOverlays`) from a graph file: states, blend spaces and transitions over named parameters. Set parameters with `AnimParams`, the `component_set` or a script's `setParam` / `trigger`. */
+type AnimGraph = {
+  /** `*.animgraph.json` file, relative to the scene file. */
+  file: string;
+};
+
+/** Current state of each layer of this entity's `AnimGraph`. Written by the engine; read it with `anim_graph_state` or a script's `animState()`. */
+type AnimGraphState = {
+  layers: Array<{
+    /** Seconds the transition into the current state fades over. */
+    fade: number;
+    /** State being faded out of; empty once the fade is complete. */
+    from: string;
+    /** Layer name in the graph file. */
+    name: string;
+    /** Current state. */
+    state: string;
+    /** Seconds in the current state. */
+    time: number;
+  }>;
+};
+
 /** Overlays applied in order on top of the entity's `Animator` pose. */
 type AnimOverlays = {
   overlays: Array<{
@@ -383,6 +414,15 @@ type AnimOverlays = {
     target_weight: number;
     /** Strength now (0..1). */
     weight: number;
+  }>;
+};
+
+/** Parameter values of this entity's `AnimGraph`, in the graph's order. Missing ones are added with the graph's defaults at load; triggers go back to 0 after each tick's step. */
+type AnimParams = {
+  values: Array<{
+    name: string;
+    /** Numbers as they are; a bool or a trigger is 1 (true, set) or 0. */
+    value: number;
   }>;
 };
 
@@ -1648,6 +1688,43 @@ type Sharpen = {
   amount: number;
 };
 
+/** Draws a sky behind everything (REN-8, decision 0393), in place of the camera's clear colour. The sun is the first `DirectionalLight` (lowest entity id), or the sun of `TimeOfDay` when the scene has one. With `Environment { image: "" }` the sky also lights and reflects on surfaces, and that light follows the sun as it moves (decision 0394). */
+type Sky = {
+  /** Colour of the ground below the horizon (every kind). */
+  ground: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** `Atmosphere`: 0 is clear mountain air, 1 a hazy summer day. */
+  haze: number;
+  /** Colour at the horizon (`Gradient`, `Shader` environment light). */
+  horizon: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Brightness of the whole sky, background and environment light alike. */
+  intensity: number;
+  /** How a [`Sky`] is drawn. */
+  kind: "Gradient" | "Atmosphere" | "Shader";
+  /** `Shader`: a `.wgsl` file relative to the scene, or a name stored in `GameShaders`. */
+  shader: string;
+  /** Brightness of the stars at night (0 none, 1 normal). */
+  stars: number;
+  /** Size of the sun's disc in degrees (the real sun is 0.53; 0 hides it). */
+  sun_size_degrees: number;
+  /** Colour straight up (`Gradient`; also the environment light of a `Shader` sky). */
+  zenith: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+};
+
 /** Replaces flat `AmbientLight` with sky light: surfaces facing up get `sky`, surfaces facing down get `ground`, blended by the surface direction, times `intensity`. */
 type SkyLight = {
   /** Linear RGBA color, each channel 0..1. */
@@ -1839,6 +1916,16 @@ type TimeControl = {
   paused: boolean;
   paused_ticks: number;
   scale: number;
+};
+
+/** A clock that turns the sun (REN-8, decision 0393). Each tick adds `24 * dt / day_length_seconds` to `hours` (wrapping at 24) and points the first `DirectionalLight` (lowest entity id) along the sun of an equinox day at `latitude`: rising due east at 6, highest at 12, setting due west at 18. The light's colour follows the air the sunlight crosses (white at noon, orange when low); below the horizon the same light becomes a dim blue moon opposite the sun. Its `illuminance` is left as set: the brightness at noon. Stopped while the game is paused. */
+type TimeOfDay = {
+  /** Real seconds one whole day takes; 0 stops the clock. */
+  day_length_seconds: number;
+  /** Hour of the day, 0 to 24 (12.5 is half past noon). */
+  hours: number;
+  /** Degrees north (positive) or south of the equator, -90 to 90. */
+  latitude: number;
 };
 
 /** Multiplies the base color of a `Model` (every part) by `color` and keeps the model's own textures, unlike `Material`, which replaces its whole look (decision 0401). With `Material` the tint multiplies that color. Alpha below 1 draws the model see-through. White changes nothing. */
@@ -2407,7 +2494,10 @@ type XrTracked = {
 /** Every component, by the name used in scene files. */
 interface Components {
   AngularVelocity: AngularVelocity;
+  AnimGraph: AnimGraph;
+  AnimGraphState: AnimGraphState;
   AnimOverlays: AnimOverlays;
+  AnimParams: AnimParams;
   Animator: Animator;
   AudioListener: AudioListener;
   AudioSource: AudioSource;
@@ -2561,10 +2651,12 @@ interface Resources {
   ShadowCascades: ShadowCascades;
   Shadows: Shadows;
   Sharpen: Sharpen;
+  Sky: Sky;
   SkyLight: SkyLight;
   SpawnIds: SpawnIds;
   TextureCompression: TextureCompression;
   TimeControl: TimeControl;
+  TimeOfDay: TimeOfDay;
   ToneMapping: ToneMapping;
   UiFocus: UiFocus;
   UiFontConfig: UiFontConfig;

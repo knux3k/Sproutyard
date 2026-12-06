@@ -213,7 +213,14 @@ marked to refuse them; cost recorded for 64 and 512.
 
 ## REN-8 Sky, atmosphere and time of day
 
-- Status (REN-8): open
+- Status (REN-8): done 2026-12-06, PR 232, level usable, OWN-1 pending
+- Proof (REN-8): `tests/sky.rs` (sky-dawn/noon/dusk/night and sky-shader references, at most
+  3 re-filter steps a frame through a 24 s day, stereo equals mono, broken shader is a
+  diagnostic); core `sky::tests` pins the light direction at 9:00, 30 N; old references and
+  drift hash unchanged; stability `render-3d-sky-day` (7200 frames) and
+  `render-3d-sky-shader`. 1080p p50, lavapipe, release: 76 ms without `Sky`, 101 ms with,
+  sun moving or not (re-filter +0.07 ms CPU).
+- Unchecked (REN-8): hardware GPU cost (software numbers only); `RenderScale` with a sky.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0393, 0394.
