@@ -109,6 +109,7 @@ fn every_example_is_valid_and_canonical() {
         "cameras-split",
         "cameras-monitor",
         "tweens",
+        "placed-assets",
         "particles-weather",
         "particles-effects",
         "ui-fonts",

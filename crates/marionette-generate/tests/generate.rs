@@ -152,6 +152,7 @@ fn recipe(name: &str, output: OutputKind) -> Recipe {
         model: None,
         provider: None,
         notes: None,
+        style: true,
     }
 }
 
@@ -217,6 +218,7 @@ fn three_recipes(root: &Path) {
                 height_m: Some(1.0),
                 max_triangles: Some(10),
                 max_texture_px: None,
+                ..ModelOptions::default()
             }),
             ..recipe("crate", OutputKind::Model)
         },
@@ -828,4 +830,273 @@ fn per_provider_caps_unlimited_images_and_a_capped_model_provider() {
     assert_eq!(code(&err), providers::codes::SPEND_CAP);
     assert!(err.0[0].message.contains("tripo"));
     assert!(t2.sent().is_empty());
+}
+
+// AST-9 (decisions 0554, 0555): measuring for placement and the new recipe kinds.
+
+fn mock_model(model: &str) -> Option<Choice> {
+    Some(Choice {
+        provider: "mock".into(),
+        model: Some(model.into()),
+    })
+}
+
+#[test]
+fn a_sprite_reports_the_box_of_its_visible_pixels() {
+    let root = temp_project("sprite_bounds");
+    write(
+        &root,
+        &Recipe {
+            prompt: Some("a beetle, side view, plain background".into()),
+            size: Some([128, 128]),
+            texture: Some(TextureOptions {
+                resize: None,
+                tileable: false,
+                remove_background: true,
+            }),
+            provider: mock_model("mock-sprite"),
+            ..recipe("beetle", OutputKind::Texture)
+        },
+    );
+    let none = vars(&[]);
+    let r = generate::run(
+        &target(&root, &[]),
+        &env(&none, &NoNetwork, SpendCap::ZERO),
+        false,
+    )
+    .unwrap();
+    let b = &r.built[0];
+    let [x, y, w, h] = b
+        .measured
+        .opaque_bounds
+        .expect("a sprite with padding has a visible box");
+    assert_eq!(b.measured.image_size, Some([128, 128]));
+    // The mock pads every side by 6 to 25 percent.
+    for v in [x, y, 128 - x - w, 128 - y - h] {
+        assert!((7..=33).contains(&v), "padding {v} of {:?}", [x, y, w, h]);
+    }
+    // Check against the pixels: everything outside the box is see-through.
+    let img = marionette_assets::decode_png(&read(&root, "beetle.png")).unwrap();
+    for (i, p) in img.rgba.chunks_exact(4).enumerate() {
+        let (px, py) = (i as u32 % 128, i as u32 / 128);
+        let inside = (x..x + w).contains(&px) && (y..y + h).contains(&py);
+        if !inside {
+            assert!(
+                p[3] < generate::texture::VISIBLE_ALPHA,
+                "pixel {px},{py} outside the box is visible"
+            );
+        }
+    }
+    // The second run reads the same numbers back from the record.
+    let again = generate::run(
+        &target(&root, &[]),
+        &env(&none, &NoNetwork, SpendCap::ZERO),
+        false,
+    )
+    .unwrap();
+    assert_eq!(again.built[0].how, "up_to_date");
+    assert_eq!(again.built[0].measured, b.measured);
+}
+
+#[test]
+fn a_model_is_grounded_turned_to_face_forward_and_measured() {
+    let root = temp_project("figure");
+    write(
+        &root,
+        &Recipe {
+            prompt: Some("a small robot".into()),
+            provider: mock_model("mock-figure"),
+            model: Some(ModelOptions {
+                facing: Some(generate::recipe::Facing::PosX),
+                collider: Some(generate::recipe::ColliderKind::Box),
+                ..ModelOptions::default()
+            }),
+            ..recipe("robot", OutputKind::Model)
+        },
+    );
+    let none = vars(&[]);
+    let r = generate::run(
+        &target(&root, &[]),
+        &env(&none, &NoNetwork, SpendCap::ZERO),
+        false,
+    )
+    .unwrap();
+    let m = &r.built[0].measured;
+    assert_eq!(m.facing, Some(generate::recipe::Facing::NegZ));
+    let size = m.size.unwrap();
+    // Loaded by the engine: lowest point on the ground, centered, the nose toward -Z.
+    let model = marionette_assets::load_gltf(&root.join(DIR).join("robot.glb")).unwrap();
+    let (mut lo, mut hi) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+    let mut nose_z = f32::INFINITY;
+    for part in &model.parts {
+        for v in &part.mesh.positions {
+            let p = part.transform.transform_point3(glam::Vec3::from(*v));
+            for i in 0..3 {
+                lo[i] = lo[i].min(p[i]);
+                hi[i] = hi[i].max(p[i]);
+            }
+            nose_z = nose_z.min(p.z);
+        }
+    }
+    assert!(lo[1].abs() < 1e-4, "lowest point {}", lo[1]);
+    assert!((lo[0] + hi[0]).abs() < 1e-4 && (lo[2] + hi[2]).abs() < 1e-4);
+    for i in 0..3 {
+        assert!(((hi[i] - lo[i]) as f64 - size[i]).abs() < 1e-4, "axis {i}");
+    }
+    // The nose sticks out in front: the body is narrower along x than the model is deep.
+    assert!(
+        size[2] > size[0],
+        "the nose made the model longer along z: {size:?}"
+    );
+    assert!(nose_z < -0.0, "front toward -Z");
+    // Ground contact is the body's footprint only (the nose is in the air).
+    let [[cx0, cz0], [cx1, cz1]] = m.ground_contact.unwrap();
+    assert!(
+        cz0 > lo[2] as f64 + 1e-3,
+        "the nose is not on the ground: {cz0} vs {}",
+        lo[2]
+    );
+    assert!(cx1 - cx0 > 0.1 && cz1 - cz0 > 0.1);
+    let c = m.collider.as_ref().unwrap();
+    assert_eq!(
+        c.pointer("/Collider/shape/Cuboid/half_extents/y")
+            .and_then(|v| v.as_f64()),
+        Some((size[1] * 0.5 * 1e6).round() / 1e6)
+    );
+}
+
+#[test]
+fn environments_wrap_and_texture_sets_come_with_their_maps() {
+    let root = temp_project("env_set");
+    write(
+        &root,
+        &Recipe {
+            prompt: Some("a dusk sky over dunes".into()),
+            size: Some([256, 128]),
+            ..recipe("dusk", OutputKind::Environment)
+        },
+    );
+    write(
+        &root,
+        &Recipe {
+            prompt: Some("mossy cobblestones".into()),
+            size: Some([128, 128]),
+            ..recipe("cobbles", OutputKind::TextureSet)
+        },
+    );
+    let none = vars(&[]);
+    let r = generate::run(
+        &target(&root, &[]),
+        &env(&none, &NoNetwork, SpendCap::ZERO),
+        false,
+    )
+    .unwrap();
+    assert!(r.blocked.is_empty(), "{:?}", r.blocked);
+    let sky = marionette_assets::decode_png(&read(&root, "dusk.png")).unwrap();
+    assert_eq!([sky.width, sky.height], [256, 128]);
+    for y in 0..128usize {
+        let (a, b) = (y * 256 * 4, (y * 256 + 255) * 4);
+        for c in 0..3 {
+            let d = (sky.rgba[a + c] as i32 - sky.rgba[b + c] as i32).abs();
+            assert!(d <= 1, "row {y} does not meet across the seam");
+        }
+    }
+    let set = r.built.iter().find(|b| b.name == "cobbles").unwrap();
+    assert_eq!(
+        set.extra_files,
+        ["cobbles_normal.png", "cobbles_metallic_roughness.png"]
+    );
+    let normal = marionette_assets::decode_png(&read(&root, "cobbles_normal.png")).unwrap();
+    assert_eq!([normal.width, normal.height], [128, 128]);
+    // Normals point out of the surface (blue above the middle).
+    assert!(normal.rgba.chunks_exact(4).all(|p| p[2] > 128));
+    let mr = marionette_assets::decode_png(&read(&root, "cobbles_metallic_roughness.png")).unwrap();
+    assert!(mr.rgba.chunks_exact(4).all(|p| p[2] == 0 && p[1] >= 140));
+    // A changed map makes the recipe stale; the next run rebuilds it from the cache.
+    std::fs::write(root.join(DIR).join("cobbles_normal.png"), b"x").unwrap();
+    let again = generate::run(&target(&root, &[]), &env(&none, &NoNetwork, SpendCap::ZERO), true).unwrap();
+    let set = again.built.iter().find(|b| b.name == "cobbles").unwrap();
+    assert_eq!(set.how, "cached");
+    assert_eq!(again.calls, 0);
+}
+
+#[test]
+fn the_style_line_joins_every_prompt_unless_a_recipe_opts_out() {
+    let root = temp_project("style");
+    write(&root, &image_recipe("a", "a lantern", [64, 64]));
+    write(
+        &root,
+        &Recipe {
+            style: false,
+            ..image_recipe("b", "a lantern", [64, 64])
+        },
+    );
+    std::fs::write(
+        root.join(DIR).join("style.txt"),
+        "\n  flat colours, thick outlines  \n",
+    )
+    .unwrap();
+    let none = vars(&[]);
+    generate::run(
+        &target(&root, &[]),
+        &env(&none, &NoNetwork, SpendCap::ZERO),
+        false,
+    )
+    .unwrap();
+    let pa = provenance::read(&root.join(DIR), "a").unwrap();
+    let pb = provenance::read(&root.join(DIR), "b").unwrap();
+    assert_eq!(
+        pa.source.prompt.as_deref(),
+        Some("a lantern. flat colours, thick outlines")
+    );
+    assert_eq!(pb.source.prompt.as_deref(), Some("a lantern"));
+    assert_ne!(pa.source.cache_key, pb.source.cache_key);
+    std::fs::write(root.join(DIR).join("style.txt"), "x".repeat(401)).unwrap();
+    let e = generate::plan(&target(&root, &[]), &env(&none, &NoNetwork, SpendCap::ZERO)).unwrap_err();
+    assert_eq!(code(&e), codes::BAD_RECIPE);
+}
+
+#[test]
+fn a_rig_is_refused_while_no_provider_can_rig() {
+    let root = temp_project("rig");
+    write(
+        &root,
+        &Recipe {
+            prompt: Some("a fox".into()),
+            model: Some(ModelOptions {
+                rig: true,
+                ..ModelOptions::default()
+            }),
+            ..recipe("fox", OutputKind::Model)
+        },
+    );
+    let none = vars(&[]);
+    let e = generate::plan(&target(&root, &[]), &env(&none, &NoNetwork, SpendCap::ZERO)).unwrap_err();
+    assert_eq!(code(&e), codes::RIG_UNSUPPORTED);
+}
+
+#[test]
+fn new_kinds_check_their_fields() {
+    let bad_env = Recipe {
+        prompt: Some("sky".into()),
+        size: Some([512, 512]),
+        ..recipe("sky", OutputKind::Environment)
+    };
+    assert!(bad_env.validate("sky").is_err(), "an environment is 2:1");
+    let set_with_cutout = Recipe {
+        prompt: Some("stone".into()),
+        texture: Some(TextureOptions {
+            resize: None,
+            tileable: false,
+            remove_background: true,
+        }),
+        ..recipe("stone", OutputKind::TextureSet)
+    };
+    assert!(set_with_cutout.validate("stone").is_err());
+    let ok = Recipe {
+        prompt: Some("sky".into()),
+        ..recipe("sky", OutputKind::Environment)
+    };
+    assert_eq!(ok.size(), [2048, 1024]);
+    assert!(ok.validate("sky").is_ok());
 }

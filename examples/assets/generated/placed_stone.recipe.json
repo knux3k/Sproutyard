@@ -1,0 +1,11 @@
+{
+  "format": "marionette.recipe/1",
+  "name": "placed_stone",
+  "output": "texture_set",
+  "prompt": "worn paving stones",
+  "size": [
+    64,
+    64
+  ],
+  "notes": "AST-9 example: colour, normal and roughness maps that tile (decision 0555)."
+}

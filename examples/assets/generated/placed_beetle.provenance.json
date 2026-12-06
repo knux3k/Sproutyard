@@ -1,0 +1,48 @@
+{
+  "format": "marionette.generated_asset/1",
+  "name": "placed_beetle",
+  "output": "texture",
+  "file": "placed_beetle.png",
+  "sha256": "0d69fd190ce4d97547f464574705d581cfa8ef99211e0122222edf33e5733922",
+  "recipe": "placed_beetle.recipe.json",
+  "recipe_sha256": "bb5b22471b92fc690cc9d5fb66900a57d0d4187b92a195ba9f1d14e890b4417b",
+  "source": {
+    "provider": "mock",
+    "model": "mock-sprite",
+    "provider_verified": true,
+    "kind": "image",
+    "prompt": "a beetle seen from the side, plain background",
+    "size": [
+      128,
+      128
+    ],
+    "cache_key": "dbcd09ecee39fc4b0150696d940ca081b4aceb05b614e2ab208e5332d68e52de",
+    "raw_sha256": "e01251d6787c5d0cc3c3f55e9cf86497a91141c8a0b4affc1421526072c31d42",
+    "cost_usd": 0.0
+  },
+  "postprocess": {
+    "background_removed": true,
+    "opaque_bounds": [
+      32,
+      21,
+      67,
+      83
+    ],
+    "resized": false,
+    "size": [
+      128,
+      128
+    ],
+    "source_size": [
+      128,
+      128
+    ],
+    "tileable": false
+  },
+  "license": {
+    "status": "generated",
+    "terms": "made by the offline mock provider; no third-party terms apply"
+  },
+  "pool": "blocked",
+  "pool_reason": "generated assets are not offered to the CC0 pool: the provider's terms decide who owns the output, so it is not CC0 by default (decision 0045)"
+}

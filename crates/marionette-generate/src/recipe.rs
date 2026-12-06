@@ -25,6 +25,13 @@ pub const SUFFIX: &str = ".recipe.json";
 pub const DEFAULT_DIR: &str = "assets/generated";
 /// Default image request size when a recipe gives none.
 pub const DEFAULT_SIZE: [u32; 2] = [1024, 1024];
+/// Default request size of an environment image (equirectangular, 2:1).
+pub const DEFAULT_ENVIRONMENT_SIZE: [u32; 2] = [2048, 1024];
+/// The project's style line: one line of text in the recipe folder that every recipe's prompt
+/// inherits unless the recipe says `"style": false` (decision 0555).
+pub const STYLE_FILE: &str = "style.txt";
+/// Longest style line, in bytes.
+pub const MAX_STYLE_BYTES: usize = 400;
 /// Largest model height a recipe may ask for, in meters.
 pub const MAX_HEIGHT_M: f64 = 1000.0;
 
@@ -39,21 +46,30 @@ pub enum OutputKind {
     Texture,
     /// A GLB model: from a prompt, from an approved image recipe (`from`), or both.
     Model,
+    /// A 2:1 sky image for `Environment`, edges blended to meet.
+    Environment,
+    /// A tiling colour PNG plus `<name>_normal.png` and `<name>_metallic_roughness.png`.
+    TextureSet,
 }
 
 impl OutputKind {
     pub fn provider_kind(self) -> Kind {
         match self {
-            OutputKind::Image | OutputKind::Texture => Kind::Image,
             OutputKind::Model => Kind::Model3d,
+            _ => Kind::Image,
         }
     }
 
     pub fn extension(self) -> &'static str {
         match self {
-            OutputKind::Image | OutputKind::Texture => "png",
             OutputKind::Model => "glb",
+            _ => "png",
         }
+    }
+
+    /// Makes an image (every kind but a model).
+    pub fn is_image(self) -> bool {
+        self != OutputKind::Model
     }
 
     pub fn as_str(self) -> &'static str {
@@ -61,6 +77,8 @@ impl OutputKind {
             OutputKind::Image => "image",
             OutputKind::Texture => "texture",
             OutputKind::Model => "model",
+            OutputKind::Environment => "environment",
+            OutputKind::TextureSet => "texture_set",
         }
     }
 }
@@ -99,6 +117,52 @@ pub struct ModelOptions {
     /// re-encoded (JPEG when opaque, PNG otherwise).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_texture_px: Option<u32>,
+    /// Where the provider's front points; given, the model is turned to face -Z (forward).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facing: Option<Facing>,
+    /// Also make a collider (`place` writes it on an entity that has none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collider: Option<ColliderKind>,
+    /// Rig the model for animation; refused unless the provider can rig.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub rig: bool,
+}
+
+/// An axis direction in the model's own space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum Facing {
+    #[serde(rename = "+x")]
+    PosX,
+    #[serde(rename = "-x")]
+    NegX,
+    #[serde(rename = "+z")]
+    PosZ,
+    #[serde(rename = "-z")]
+    NegZ,
+}
+
+impl Facing {
+    /// Turn about +Y, in degrees, that points this direction along -Z.
+    pub fn turn_to_forward_degrees(self) -> f64 {
+        match self {
+            Facing::PosX => 90.0,
+            Facing::NegX => -90.0,
+            Facing::PosZ => 180.0,
+            Facing::NegZ => 0.0,
+        }
+    }
+}
+
+/// A collider made for a generated model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ColliderKind {
+    /// `Cuboid` around the model.
+    Box,
+    /// `ConvexHull` of a reduced copy.
+    Hull,
+    /// `ConvexParts` (up to 8) of a reduced copy.
+    Parts,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -140,6 +204,17 @@ pub struct Recipe {
     /// Free text for people (not sent to the provider).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
+    /// `false`: leave out the folder's `style.txt` line.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub style: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_true(b: &bool) -> bool {
+    *b
 }
 
 fn bad(file: &str, msg: impl Into<String>, fix: &str) -> Errors {
@@ -170,7 +245,21 @@ impl Recipe {
 
     /// Requested image size.
     pub fn size(&self) -> [u32; 2] {
-        self.size.unwrap_or(DEFAULT_SIZE)
+        self.size.unwrap_or(match self.output {
+            OutputKind::Environment => DEFAULT_ENVIRONMENT_SIZE,
+            _ => DEFAULT_SIZE,
+        })
+    }
+
+    /// Every file a run writes for this recipe besides the main output and its record.
+    pub fn extra_file_names(&self) -> Vec<String> {
+        match self.output {
+            OutputKind::TextureSet => vec![
+                format!("{}_normal.png", self.name),
+                format!("{}_metallic_roughness.png", self.name),
+            ],
+            _ => Vec::new(),
+        }
     }
 
     /// Checks fields that do not need other recipes. `file` is used in diagnostics.
@@ -198,13 +287,26 @@ impl Recipe {
             )
         };
         match self.output {
-            OutputKind::Image | OutputKind::Texture => {
+            OutputKind::Image | OutputKind::Texture | OutputKind::Environment | OutputKind::TextureSet => {
                 if prompt.is_none() {
                     return Err(bad(
                         file,
-                        "an image or texture recipe needs a prompt",
+                        format!("a {} recipe needs a prompt", self.output.as_str()),
                         "add \"prompt\"",
                     ));
+                }
+                if self.output == OutputKind::Environment {
+                    if self.texture.is_some() {
+                        return Err(only("texture", "texture and texture_set"));
+                    }
+                    let [w, h] = self.size();
+                    if w != 2 * h {
+                        return Err(bad(
+                            file,
+                            format!("an environment image is 2:1; size {w} x {h} is not"),
+                            "use a size like [2048, 1024]",
+                        ));
+                    }
                 }
                 if self.from.is_some() {
                     return Err(only("from", "model"));
@@ -213,7 +315,16 @@ impl Recipe {
                     return Err(only("model", "model"));
                 }
                 if self.output == OutputKind::Image && self.texture.is_some() {
-                    return Err(only("texture", "texture"));
+                    return Err(only("texture", "texture and texture_set"));
+                }
+                if self.output == OutputKind::TextureSet
+                    && self.texture.as_ref().is_some_and(|t| t.remove_background)
+                {
+                    return Err(bad(
+                        file,
+                        "a texture set covers a surface, so it has no background to remove",
+                        "remove `texture.remove_background`",
+                    ));
                 }
                 for v in self.size() {
                     if !(MIN_IMAGE_SIDE..=MAX_IMAGE_SIDE).contains(&v) {
@@ -248,7 +359,7 @@ impl Recipe {
                     return Err(only("size", "image and texture"));
                 }
                 if self.texture.is_some() {
-                    return Err(only("texture", "texture"));
+                    return Err(only("texture", "texture and texture_set"));
                 }
                 if let Some(from) = &self.from
                     && (!valid_name(from) || from == &self.name)

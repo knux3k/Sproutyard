@@ -1,0 +1,52 @@
+{
+  "format": "marionette.generated_asset/1",
+  "name": "placed_stone",
+  "output": "texture_set",
+  "file": "placed_stone.png",
+  "sha256": "fcf5167166084e37290bdefb8c48b17434294e82d6df4dea9349e279ae8c045c",
+  "recipe": "placed_stone.recipe.json",
+  "recipe_sha256": "6a87b4f48397f2343ad4cc121c30a541fa0ce72d41194c78902141b196658911",
+  "source": {
+    "provider": "mock",
+    "model": "mock-image",
+    "provider_verified": true,
+    "kind": "image",
+    "prompt": "worn paving stones",
+    "size": [
+      64,
+      64
+    ],
+    "cache_key": "c3da836646d4166df6b89ce2147948435e0239d9edf56df2534621a5822141f8",
+    "raw_sha256": "40af83b9b20e5d024b4bc4529339068c242415ac1a2a928e46f2b0f658d7d153",
+    "cost_usd": 0.0
+  },
+  "postprocess": {
+    "maps": true,
+    "resized": false,
+    "size": [
+      64,
+      64
+    ],
+    "source_size": [
+      64,
+      64
+    ],
+    "tileable": true
+  },
+  "license": {
+    "status": "generated",
+    "terms": "made by the offline mock provider; no third-party terms apply"
+  },
+  "pool": "blocked",
+  "pool_reason": "generated assets are not offered to the CC0 pool: the provider's terms decide who owns the output, so it is not CC0 by default (decision 0045)",
+  "extra_files": [
+    {
+      "file": "placed_stone_normal.png",
+      "sha256": "eed11f2dba0588f50ba1ba9a4c6868595e9d7c6ee85af508a52981011ccfc340"
+    },
+    {
+      "file": "placed_stone_metallic_roughness.png",
+      "sha256": "225ed6426b4b9536e3eecea78af9263b83d3c5ddb1bb361e20f7e5cd1434f487"
+    }
+  ]
+}

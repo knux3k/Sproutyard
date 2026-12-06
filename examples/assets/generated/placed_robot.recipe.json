@@ -1,0 +1,15 @@
+{
+  "format": "marionette.recipe/1",
+  "name": "placed_robot",
+  "output": "model",
+  "prompt": "a small boxy robot with a nose",
+  "model": {
+    "facing": "+x",
+    "collider": "box"
+  },
+  "provider": {
+    "provider": "mock",
+    "model": "mock-figure"
+  },
+  "notes": "AST-9 example: a model that floats off center, front along +x; normalization grounds it and turns it to face -z."
+}

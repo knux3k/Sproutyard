@@ -1,0 +1,395 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "generate_recipe",
+   "input": {
+    "dir": "examples/assets/generated",
+    "replace": true,
+    "name": "placed_beetle",
+    "output": "texture",
+    "prompt": "a beetle seen from the side, plain background",
+    "size": [
+     128,
+     128
+    ],
+    "texture": {
+     "remove_background": true
+    },
+    "provider": {
+     "provider": "mock",
+     "model": "mock-sprite"
+    },
+    "notes": "AST-9 example: a sprite on a padded canvas; generate_run place crops it (decision 0554)."
+   }
+  },
+  {
+   "op": "generate_recipe",
+   "input": {
+    "dir": "examples/assets/generated",
+    "replace": true,
+    "name": "placed_robot",
+    "output": "model",
+    "prompt": "a small boxy robot with a nose",
+    "provider": {
+     "provider": "mock",
+     "model": "mock-figure"
+    },
+    "model": {
+     "facing": "+x",
+     "collider": "box"
+    },
+    "notes": "AST-9 example: a model that floats off center, front along +x; normalization grounds it and turns it to face -z."
+   }
+  },
+  {
+   "op": "generate_recipe",
+   "input": {
+    "dir": "examples/assets/generated",
+    "replace": true,
+    "name": "placed_stone",
+    "output": "texture_set",
+    "prompt": "worn paving stones",
+    "size": [
+     64,
+     64
+    ],
+    "notes": "AST-9 example: colour, normal and roughness maps that tile (decision 0555)."
+   }
+  },
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/placed-assets.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/placed-assets.scene.json",
+    "resource": "SkyLight",
+    "value": {
+     "sky": {
+      "r": 0.5,
+      "g": 0.6,
+      "b": 0.85,
+      "a": 1.0
+     },
+     "ground": {
+      "r": 0.25,
+      "g": 0.2,
+      "b": 0.16,
+      "a": 1.0
+     },
+     "intensity": 0.45
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/placed-assets.scene.json",
+    "resource": "Shadows",
+    "value": {
+     "distance": 14.0,
+     "resolution": 2048,
+     "softness": 1.5
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/placed-assets.scene.json",
+    "id": 1,
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.55,
+       "g": 0.65,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 100.0,
+        "fov_y_degrees": 40.0,
+        "near": 0.1
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0.0,
+       "y": 0.8,
+       "z": 0.0
+      },
+      "up": {
+       "x": 0.0,
+       "y": 1.0,
+       "z": 0.0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 6.0,
+       "y": 2.8,
+       "z": 3.2
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/placed-assets.scene.json",
+    "id": 2,
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "direction": {
+       "x": -0.4,
+       "y": -1.0,
+       "z": -0.6
+      },
+      "color": {
+       "r": 1.0,
+       "g": 0.96,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "illuminance": 2.5
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/placed-assets.scene.json",
+    "id": 3,
+    "name": "ground",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": -0.25,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 12.0,
+       "y": 0.5,
+       "z": 6.0
+      }
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.5,
+         "y": 0.5,
+         "z": 0.5
+        }
+       }
+      },
+      "friction": 0.5,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     },
+     "WorldTiling": {
+      "metres": 1.5
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/placed-assets.scene.json",
+    "id": 4,
+    "name": "robot_on_its_box",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 1.6,
+       "y": 1.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.45,
+         "y": 1.0,
+         "z": 0.45
+        }
+       }
+      },
+      "friction": 0.5,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/placed-assets.scene.json",
+    "id": 5,
+    "name": "robot_with_its_own_collider",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": -0.4,
+       "y": 0.0,
+       "z": -0.5
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/placed-assets.scene.json",
+    "id": 6,
+    "name": "beetle",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": -2.6,
+       "y": 0.75,
+       "z": 0.5
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Sprite": {
+      "image": "builtin:white",
+      "size": {
+       "x": 1.0,
+       "y": 1.5
+      },
+      "color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1.0
+      },
+      "layer": 0
+     }
+    }
+   }
+  },
+  {
+   "op": "generate_run",
+   "input": {
+    "dir": "examples/assets/generated",
+    "names": [
+     "placed_beetle",
+     "placed_robot",
+     "placed_stone"
+    ],
+    "place": [
+     {
+      "recipe": "placed_stone",
+      "scene": "examples/placed-assets.scene.json",
+      "entity": 3
+     },
+     {
+      "recipe": "placed_robot",
+      "scene": "examples/placed-assets.scene.json",
+      "entity": 4,
+      "fit": "contain"
+     },
+     {
+      "recipe": "placed_robot",
+      "scene": "examples/placed-assets.scene.json",
+      "entity": 5
+     },
+     {
+      "recipe": "placed_beetle",
+      "scene": "examples/placed-assets.scene.json",
+      "entity": 6
+     }
+    ]
+   }
+  }
+ ]
+}
