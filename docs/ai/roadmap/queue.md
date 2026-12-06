@@ -116,7 +116,7 @@ is satisfied on main; a package named in brackets is what an entry waits for.
 | Kits: rules | KIT-3, KIT-5, KIT-14 (one thread); KIT-10, KIT-11 (one thread); KIT-12; KIT-13 (CORE-5); KIT-4 (CORE-7); KIT-8 and KIT-18 (INP-2); KIT-15 (AUD-5); KIT-16 (UI-5); KIT-17 (REN-8); KIT-19 (PHY-3) | Sonnet |
 | Kits: feel | KIT-7; KIT-6 (CORE-7); KIT-9 (KIT-6; its third-person body after ANI-2) | Opus |
 | Templates | TPL-11 alone first. Then two at a time: TPL-7 (KIT-7), TPL-5 (KIT-5, KIT-10), TPL-8 (KIT-12), TPL-1 (KIT-8, KIT-10, KIT-11), TPL-4 (KIT-18), TPL-10 (KIT-12, KIT-13), TPL-3 (KIT-9, KIT-16), TPL-9 (KIT-18, UI-8), TPL-2 (KIT-4, KIT-9, ANI-2) | Sonnet; TPL-2 Opus |
-| Renderer | Three chains side by side, one thread at a time in each: the lit shader (REN-10, REN-7, REN-9, then WLD-5 after PHY-5), the post chain (REN-2, REN-4, REN-6), the sky (REN-8) | Opus; REN-10 Sonnet |
+| Renderer | Three chains side by side, one thread at a time in each: the lit shader (REN-10, REN-7, REN-9, then WLD-5 after PHY-11), the post chain (REN-2, REN-4, REN-6), the sky (REN-8) | Opus; REN-10 Sonnet |
 | Frame | FRM-7; FRM-8; FRM-4 | Sonnet, Opus, Sonnet |
 | Frame cost | FRM-5, FRM-6 | Opus |
 | Observe | FRM-7 (the same thread as in Frame), TLS-4, TLS-2, AI-10, PHY-6 | TLS-4 Opus; rest Sonnet |
@@ -134,7 +134,7 @@ is satisfied on main; a package named in brackets is what an entry waits for.
 | Sound | AUD-5, AUD-4, AUD-7 (CORE-5), AUD-6, A11Y-1 | AUD-4 and AUD-7 Opus; rest Sonnet |
 | Assets | AST-9 beside one Sonnet chain: AST-10, AST-7, AST-6. Then AST-5 (PHY-4), AST-3 (ANI-2), AST-12 | AST-9, AST-5, AST-3, AST-12 Opus |
 | Network | NET-1, NET-8, NET-6; then NET-9, NET-4 | Sonnet; NET-9 and NET-4 Opus |
-| Physics | PHY-4, PHY-3, PHY-5 | Opus, Opus, Sonnet |
+| Physics | PHY-3; PHY-7. Fluids (decision 0719), one thread: PHY-5, then PHY-8, PHY-11, PHY-9, WLD-10, PHY-12 (after PHY-7), PHY-10 (after WLD-3) | Opus; PHY-7 Sonnet |
 | Navigation | NAV-2, NAV-4 | Opus |
 | Docs | DOC-4, DOC-5 | Sonnet |
 | Devices | PLT-4 | Sonnet |

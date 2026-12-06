@@ -1191,7 +1191,7 @@
       "pattern": "AddExplosionForce",
       "marionette": "",
       "status": "gap",
-      "note": "Blasts: PHY-5. Until then query the bodies in range and set `ExternalImpulse` on each."
+      "note": "Blasts: PHY-7. Until then query the bodies in range and set `ExternalImpulse` on each."
     },
     {
       "pattern": "MovePosition",
