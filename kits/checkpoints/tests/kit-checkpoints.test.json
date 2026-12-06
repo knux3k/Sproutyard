@@ -1,0 +1,14 @@
+{
+  "scene": "scenes/kit-checkpoints.scene.json",
+  "seed": 1,
+  "ticks": 190,
+  "assertions": [
+    { "event": { "kind": "checkpoint.reached", "at_least": 2, "at_most": 2 } },
+    { "event": { "kind": "checkpoint.respawned", "at_least": 2, "at_most": 2 } },
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "field": { "entity": 20, "path": "ScriptState.data.respawn.deaths", "op": "eq", "value": 2 } },
+    { "field": { "entity": 20, "path": "ScriptState.data.respawn.checkpoint", "op": "eq", "value": 11 } },
+    { "state_hash": "87d9dc8824a2729f2785a2f7f63c8b5b843401b6a1d9ed1a87b29182fcaecdd8" }
+  ],
+  "image": { "reference": "tests/kit-checkpoints.png", "camera": 1, "size": "320x180" }
+}
