@@ -1,0 +1,14 @@
+{
+  "format": "marionette.input-map",
+  "version": 1,
+  "actions": {
+    "jump": {
+      "bindings": [
+        {
+          "input": "key:Space",
+          "scale": 1
+        }
+      ]
+    }
+  }
+}

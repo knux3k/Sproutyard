@@ -641,6 +641,7 @@ component XrTracked: fields
 error agent.asset_reload
 error agent.bad_input
 error agent.bad_name
+error agent.cancelled
 error agent.duplicate
 error agent.errors_truncated
 error agent.exists
@@ -663,6 +664,8 @@ error anim.graph_unreachable
 error anim.no_model
 error anim.unknown_clip
 error anim.unknown_param
+error camera.none
+error camera.sees_nothing
 error cli.bad_eyes
 error cli.bad_frames
 error cli.bad_msaa
@@ -674,6 +677,7 @@ error cli.quick_load
 error cli.write_failed
 error docs.stale
 error docs.surface_break
+error file.missing
 error generate.approval_needs_person
 error generate.bad_recipe
 error generate.cache
@@ -702,6 +706,7 @@ error input.bind_unknown_action
 error input.bindings
 error input.events
 error input.map
+error input.unbound_action
 error io.read
 error io.write
 error jobts.args
@@ -725,6 +730,8 @@ error library.no_asset
 error library.not_a_library
 error library.not_configured
 error library.relative_path
+error light.none
+error model.no_meshes
 error nav.no_surface
 error nav.snapshot
 error net.io
@@ -742,12 +749,16 @@ error package.smoke
 error package.toolchain
 error package.unknown_target
 error perf.machine_busy
+error physics.ball_scale
+error physics.body_no_collider
 error physics.character_cuboid
 error physics.child_body
+error physics.layers_never_meet
 error physics.missing_collider
 error physics.position_conflict
 error physics.shape
 error physics.snapshot
+error physics.starts_inside
 error platform.definitions
 error platform.io
 error platform.kind
@@ -816,6 +827,7 @@ error save.not_found
 error save.other_game
 error scene.dangling_ref
 error scene.duplicate_id
+error scene.far_coordinates
 error scene.field_type
 error scene.format
 error scene.insert
@@ -831,6 +843,7 @@ error scene.unknown_resource
 error scene.version
 error script.budget
 error script.engine
+error script.find_shared_name
 error script.import_bare
 error script.import_dynamic
 error script.import_missing
@@ -861,7 +874,9 @@ error synth.bad_score
 error tilemap.map
 error tilemap.snapshot
 error tilemap.tileset
+error ui.off_screen
 error ui.too_many_sizes
+error ui.zero_size
 error ui3d.font
 error ui3d.no_screen_panel
 error xr.no_headset
@@ -1536,6 +1551,20 @@ op observe_events out.next_offset: integer | null
 op observe_events out.tick: integer
 op observe_events out.total: integer
 op observe_events: read-only
+op observe_explain in.id: integer
+op observe_explain in.input?: string | null
+op observe_explain in.question: Question
+op observe_explain in.scene?: string | null
+op observe_explain in.seed?: integer
+op observe_explain in.session?: string | null
+op observe_explain in.ticks?: integer
+op observe_explain out.answer: boolean
+op observe_explain out.cause: string | null
+op observe_explain out.facts: array of Fact
+op observe_explain out.fix: string | null
+op observe_explain out.id: integer
+op observe_explain out.tick: integer
+op observe_explain: read-only
 op observe_frame in.camera?: integer | null
 op observe_frame in.input?: string | null
 op observe_frame in.limit?: integer | null

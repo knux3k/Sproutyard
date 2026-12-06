@@ -52,7 +52,14 @@ Things to collect, a counted inventory in script state, items that unlock someth
 count. Done when: collect, save, load and the count is the same.
 
 ### KIT-3 Checkpoints and respawn
-- Status (KIT-3): open
+- Status (KIT-3): done 2026-12-06, PR 246, level usable
+- Proof (KIT-3): `kits/checkpoints/tests/kit-checkpoints.test.json`: a runner touches two
+  checkpoints, falls out of the world twice and is back at the second one, 190 ticks, hash
+  pinned, reference image; `--test kits` (new project gets the kit, test passes); stability
+  mode `kit-checkpoints`; 100 runners 1.4 ms p50 a tick (`kit.json`). Cloud Linux; the image
+  drew on a software Vulkan adapter. Decision 0671.
+- Unchecked (KIT-3): the health kit's `revive` after `respawned` (documented, not in a test).
+- Decisions: 0671.
 - Size: S. Wave: 2. Needs: AI-5, KIT-1.
 Touch a checkpoint, die, come back there with stated things reset. Done when: a pinned
 replay dies twice and ends at the second checkpoint.
@@ -215,8 +222,11 @@ A turn-based game with a hand, a board and a simple computer opponent.
 A top-down town and field on tile maps, talk, fetch and return.
 
 ### TPL-11 Physics toy
-- Status (TPL-11): open
+- Status (TPL-11): done 2026-12-06, PR 244, level usable
+- Proof (TPL-11): cloud Linux, debug: `cargo test -p marionette-starter` (courses: each piece, start, goal); `-p marionette-cli --test starter` (made from a prompt, autopilot wins, 4 tests pass; digest moved only by the third genre; flow 381 sent, 6,268 read); test 9 draws `examples/reference/starter-physics.png` (llvmpipe). Autopilot won 56 of 56 sampled courses on the first seed. Release stability: `starter-physics` 216,000 ticks, tick p99 0.74 ms, no memory growth; `starter-physics-render` passes. Decision 0672.
+- Unchecked (TPL-11): feel on a real pad and keyboard by a person (OWN-4); frame budget on a hardware GPU; Windows hash of the example on main.
 - Size: S. Wave: 2. Needs: AI-6.
+- Decisions: 0672.
 Roll a ball through a generated course of ramps, hinges and springs to a goal.
 
 ### TPL-12 VR room

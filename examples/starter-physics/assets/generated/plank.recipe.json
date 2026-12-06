@@ -1,0 +1,14 @@
+{
+  "format": "marionette.recipe/1",
+  "name": "plank",
+  "notes": "Starter slot `plank` of \"Marble Workshop\" (game_make, decision 0150).",
+  "output": "texture",
+  "prompt": "a dark metal deck plate, bright sci-fi cartoon, clean shapes, glowing accents, seamless tileable game texture seen from the front, even flat light, no text",
+  "texture": {
+    "resize": [
+      256,
+      256
+    ],
+    "tileable": true
+  }
+}
