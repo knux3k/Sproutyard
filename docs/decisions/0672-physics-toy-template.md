@@ -1,4 +1,4 @@
-# 0671: The physics toy template, and what a third template needed
+# 0672: The physics toy template, and what a third template needed
 
 Date: 2026-12-06. Status: accepted (package TPL-11). Focuses 1 (modularity), 2 (limited
 context), 3 (performance), 4 (graphics).

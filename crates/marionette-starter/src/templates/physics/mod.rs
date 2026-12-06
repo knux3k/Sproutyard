@@ -1,4 +1,4 @@
-//! Template `physics` (decision 0671): a physics toy. Roll a ball through a generated course
+//! Template `physics` (decision 0672): a physics toy. Roll a ball through a generated course
 //! of ramps, hinged seesaws and flaps, and spring pads to the goal. 2D side view on the
 //! engine's own rigid bodies and joints (Rapier in `Dim2`), so the course moves for real.
 
@@ -99,7 +99,7 @@ fn config(brief: &Brief, map: &[String]) -> Value {
         Difficulty::Easy => 5,
         Difficulty::Normal | Difficulty::Hard => 3,
     };
-    // Tuned 2026-12-06 (decision 0671): a 0.35 m ball of density 1 under 12 m/s² reaches
+    // Tuned 2026-12-06 (decision 0672): a 0.35 m ball of density 1 under 12 m/s² reaches
     // 3 m/s on a flat in about a second with 1.6 N, and still steers in the air.
     json!({
         "lives": lives, "timeLimit": time_limit(map),

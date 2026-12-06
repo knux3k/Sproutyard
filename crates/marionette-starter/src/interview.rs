@@ -589,7 +589,7 @@ mod tests {
 
     /// Today's templates each keep their meaning; twice and twelve times as many keep the
     /// genre choices under 1.5 KB, every template still a choice (package AI-11). Twice
-    /// today's no longer all keep theirs since the third template (decision 0671): the
+    /// today's no longer all keep theirs since the third template (decision 0672): the
     /// budget names the later ones only, as decision 0670 meant it to.
     #[test]
     fn many_templates_keep_the_genre_choices_small() {

@@ -1,4 +1,4 @@
-// Physics toy (starter template `physics`, decision 0671).
+// Physics toy (starter template `physics`, decision 0672).
 // Roll the ball through the course to the goal before time runs out: down ramps, over
 // seesaws that tip once the ball is past their hinge, through hanging flaps and off spring
 // pads at the bottom of pits. Falling off the course, or sitting stuck in a pit, costs a

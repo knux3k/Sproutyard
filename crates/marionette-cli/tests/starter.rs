@@ -8,7 +8,7 @@
 //! 4. Bad briefs are refused with every problem listed.
 //! 5. The interview (decision 0151): a bare prompt is refused until the person was asked;
 //!    answers change the brief and are kept in interview.json.
-//! 9. The physics toy (decision 0671): its example game draws its reference image.
+//! 9. The physics toy (decision 0672): its example game draws its reference image.
 
 use marionette_agent::Agent;
 use serde_json::{Value, json};
@@ -440,7 +440,7 @@ fn templates_make_the_same_games_as_before() {
         h = fnv(h, out["autoplay"].to_string().as_bytes());
     }
     let _ = std::fs::remove_dir_all(&root);
-    // Decision 0671 moved it from `fe7dcf35b18df95c`: the interview lists a third genre. With
+    // Decision 0672 moved it from `fe7dcf35b18df95c`: the interview lists a third genre. With
     // the physics template unregistered the old digest comes back, so no made game changed.
     assert_eq!(format!("{h:016x}"), "c854c66f02a6d848", "starter output moved");
 }
@@ -493,7 +493,7 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
         );
         // Measured 2026-12-06 with the menus kit (decision 0717): maze 381 sent, 6566 read;
         // platformer 360 sent, 6305 read (the made files list grew by the kit's). With the
-        // physics toy (decision 0671): maze 6870, platformer 6626 (a third genre choice),
+        // physics toy (decision 0672): maze 6870, platformer 6626 (a third genre choice),
         // physics 381 sent, 6268 read.
         assert!(sent < 460, "{name}: {sent} bytes sent");
         assert!(read < 7_000, "{name}: {read} bytes read");
@@ -501,7 +501,7 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// 9. The physics toy (decision 0671): `examples/starter-physics`, made by `game_make`, drawn
+/// 9. The physics toy (decision 0672): `examples/starter-physics`, made by `game_make`, drawn
 ///    after 15 seconds of its autopilot (the ball on the course, seesaws, a flap and a pad in
 ///    view) matches `examples/reference/starter-physics.png`. Skipped without a GPU unless
 ///    MARIONETTE_REQUIRE_GPU=1; MARIONETTE_UPDATE_REFERENCES=1 rewrites the image.

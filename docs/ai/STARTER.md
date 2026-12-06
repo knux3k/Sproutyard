@@ -50,7 +50,7 @@ enemy, pickup, goal, wall, floor; maze 3D player, enemy, pickup, goal, wall (mod
 player, enemy, pickup, goal, spikes, ground, background; physics player, pickup, goal, plank,
 spring, background.
 
-## Physics toy (decision 0671)
+## Physics toy (decision 0672)
 
 Template `physics`: a 2D side view on the engine's rigid bodies and joints. The player pushes a
 ball (A/D, also in the air) down ramps, over seesaws and through flaps on hinges and off spring
