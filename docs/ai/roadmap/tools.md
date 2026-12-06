@@ -434,7 +434,9 @@ or `overlay.rs` checks that workstream's open pull requests first.
 
 ## TLS-16 Nightly alarms that clear and name themselves
 
-- Status (TLS-16): open
+- Status (TLS-16): done 2026-12-06, PR 228, level usable, real night pending
+- Proof (TLS-16): dispatched dry runs on the branch (GitHub runners): audit run 47648801147 and soak run 47648798992 (`plant_fault`, mode filter) printed the title, red text and closing line and touched no issue; both YAML files parse. Decision 0651.
+- Unchecked (TLS-16): a real scheduled night (close of issue 144, the stale notice with a real old run) is read after 2026-12-07 07:17 UTC; the dry run's shards all failed on the mode filter, so its red text is the missing-reports one.
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: TLS-1, TLS-13.
 - Decisions: 0651.
