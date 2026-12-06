@@ -5,7 +5,7 @@
   "assertions": [
     { "field": { "entity": 21, "path": "AnimGraphState.layers.0.state", "op": "eq", "value": "jump" } },
     { "field": { "entity": 20, "path": "CharacterState.grounded", "op": "eq", "value": false } },
-    { "state_hash": "c1c85a0295cde8ec9e7531e6ab9ece32a158f580002c64e80f2d60ef0b0fc1a6" }
+    { "state_hash": "81cc5dd8f055ec303379aab94214b5d7a93035f9a652f7c4b4a7d3d4c2ce3b55" }
   ],
   "image": { "reference": "tests/kit-locomotion-jump.png", "camera": 1, "size": "320x180" }
 }

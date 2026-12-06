@@ -258,15 +258,18 @@ macro_rules! backend {
         }
 
         /// The push that brings a character back to the controller's usual gap from what it
-        /// touches (decision 0705). Rapier's `move_shape` keeps that gap only for a character
+        /// touches (decision 0718). Rapier's `move_shape` keeps that gap only for a character
         /// that starts outside it: one that starts inside it (spawned on the floor, or
         /// resting after a teleport) is let through by every downward step and sinks. Only
-        /// contacts closer than `gap` count, so a character already in place gets a zero push.
+        /// fixed ground under it, closer than half of `gap`, counts: a character resting where
+        /// the controller left it, or pushed against a wall or a box, gets a zero push, so recorded
+        /// runs of such characters stay the same.
         fn lift_to_gap(
             pw: &PhysicsWorld,
             filter: QueryFilter,
             shape: &dyn Shape,
             pose: &Pose,
+            up: Vector,
             gap: f32,
         ) -> Vector {
             let queries = pw.broad_phase.as_query_pipeline(
@@ -282,9 +285,18 @@ macro_rules! backend {
                 let Ok(Some(contact)) = queries.dispatcher.contact(&pos12, shape, c.shape(), gap) else {
                     continue;
                 };
-                if contact.dist < gap {
+                // Half the gap: a character resting where the controller left it sits at the
+                // gap itself (within float noise), and must not be moved by this pass.
+                if contact.dist < 0.5 * gap {
+                    let fixed = c
+                        .parent()
+                        .and_then(|b| pw.bodies.get(b))
+                        .is_some_and(|b| b.is_fixed());
                     // `normal1` is in the character's frame and points at the obstacle.
                     let n = pose.rotation * contact.normal1;
+                    if !fixed || n.dot(up) > -0.7 {
+                        continue;
+                    }
                     // One contact per obstacle; the deepest along each axis wins by the
                     // largest push, so two floors do not add up.
                     let d = n * (gap - contact.dist);
@@ -1237,13 +1249,14 @@ macro_rules! backend {
                             }
                             _ => None,
                         };
-                        // Start from the usual gap (decision 0705); the push is added to the
+                        // Start from the usual gap (decision 0718); the push is added to the
                         // result below, so a character spawned on a floor rests on it.
                         let lift = lift_to_gap(
                             pw,
                             char_filter(h.body, layers, &pass),
                             shape.as_ref(),
                             &spose,
+                            controller.up,
                             // The controller's own gap: 1 % of the shape's height along `up`
                             // (its default offset; the options do not change it).
                             0.01 * shape.compute_local_aabb().extents().dot(controller.up.abs()),

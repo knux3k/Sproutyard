@@ -1,4 +1,4 @@
-//! Standing on a box floor (decision 0705): a character and a plain dynamic capsule stay on
+//! Standing on a box floor (decision 0718): a character and a plain dynamic capsule stay on
 //! top of it instead of sinking in.
 
 use marionette_core::Sim;

@@ -15,10 +15,19 @@ penetration fix only acts on a real overlap.
 
 ## Decision
 
-Before the move, physics asks for contacts closer than the gap (one contact query per
-character per step, `lift_to_gap` in `backend.rs`) and starts the move from a pose pushed out
-along the largest push; the push is added to the body's new position. A character already at
-or beyond the gap gets a zero push, so a character that stood correctly moves as before.
+Before the move, physics asks for contacts closer than half the gap with fixed ground under
+the character (one contact query per character per step, `lift_to_gap` in `backend.rs`) and
+starts the move from a pose pushed out to the full gap; the push is added to the body's new
+position. A character resting where the controller left it, one pushed against a wall, and one
+touching a dynamic box get a zero push, so recorded runs of those do not change (the frozen
+format runs, the platform and one-way tests keep their hashes).
+
+## Pinned hashes that moved
+
+Scenes that place a character exactly on a floor were sinking in their recorded runs, so their
+hashes changed with the fix: `kits/locomotion` (two tests), `examples/one-way-platforms`,
+`games/ember-run` (play), `games/crystal-ward` (idle), `games/dust-circuit` (idle, play). Only
+the state hash assertions changed; every other assertion in those tests passes as before.
 
 Test: `crates/marionette-physics/tests/standing_floor.rs`.
 

@@ -10,6 +10,6 @@
     { "field": { "entity": 3, "path": "ScriptState.data.result", "op": "eq", "value": "lost" } },
     { "field": { "entity": 31, "path": "ScriptState.data.laps", "op": "eq", "value": 3 } },
     { "field": { "entity": 30, "path": "ScriptState.data.passed", "op": "eq", "value": 0 } },
-    { "state_hash": "340c1f1972895b92c8dc47644f15c5185ee63e5a507cf24b21b211e88917a3b2" }
+    { "state_hash": "3895efc7d9efce0c02e66cb3467a0ef33b3d2f6075fd1a24f046d684cb89b7d2" }
   ]
 }
