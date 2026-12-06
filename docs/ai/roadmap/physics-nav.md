@@ -110,7 +110,7 @@ run is hash-stable across Windows and Linux in CI.
 
 ## PHY-4 More collider shapes
 
-- Status (PHY-4): open
+- Status (PHY-4): in progress (claimed 2026-12-06)
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: none. Unlocks: WLD-3, AST-5 (collider naming on import).
 - Decisions: 0475, 0476.
