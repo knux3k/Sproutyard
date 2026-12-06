@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       plant_fault:
-        description: Dry run of the alarm. Pretends the audit found something; the issue text is printed, no issue is made.
+        description: Dry run of the alarm. Prints the issue title, the red text, the closing line and the stale notice; no issue is touched.
         type: boolean
         default: false
 
