@@ -727,6 +727,30 @@
       "note": "Bind the key to an action."
     },
     {
+      "pattern": "GetMousePosition",
+      "marionette": "engine.pointer",
+      "status": "rewrite",
+      "note": "`x` and `y` are 0 to 1 across the game view from the top-left corner, not pixels."
+    },
+    {
+      "pattern": "DeprojectMousePositionToWorld",
+      "marionette": "engine.screenRay(engine.pointer.x, engine.pointer.y, camera)",
+      "status": "rewrite",
+      "note": "Returns { origin, direction } for `engine.raycast`."
+    },
+    {
+      "pattern": "DeprojectScreenPositionToWorld",
+      "marionette": "engine.screenRay(x, y, camera)",
+      "status": "rewrite",
+      "note": "Takes the pointer's 0 to 1 units, not pixels."
+    },
+    {
+      "pattern": "ProjectWorldLocationToScreen",
+      "marionette": "engine.worldToScreen(position, camera)",
+      "status": "rewrite",
+      "note": "Returns x and y in the pointer's 0 to 1 units (y down), depth and inFront."
+    },
+    {
       "pattern": "WasInputKeyJustPressed",
       "marionette": "engine.justPressed(action)",
       "status": "script"

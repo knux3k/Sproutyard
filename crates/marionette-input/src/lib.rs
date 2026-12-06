@@ -25,6 +25,9 @@
 //! for the one tick after the movement, then 0 (scripted tests use the same two axes).
 //! `window:Focus` is 1 while the window has focus and 0 after it lost it (decision 0174), so
 //! a game can pause or show a "click to play" card; it changes only on a focus change.
+//! The cursor's place is not a device input: the window sets the directly set actions
+//! `pointer.x`, `pointer.y`, `pointer.inside`, `pointer.hover` and `window.aspect`
+//! (`marionette_core::pointer`, decision 0512), so every recording carries them.
 //!
 //! Headset controllers (fed by `marionette-openxr`, decision 0190) are `xr:<hand>/<input>`
 //! with hand `left` or `right` and input one of [`XR_INPUTS`]: `trigger`, `squeeze` (grip)

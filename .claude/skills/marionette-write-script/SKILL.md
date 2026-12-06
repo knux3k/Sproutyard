@@ -43,6 +43,9 @@ Helper files and `import` rules: page `shared-code.md`.
   tick only `WhilePaused` entities' scripts run. `scale: 0.5` is half speed.
 - Random numbers come from `engine.rand()`. `Math.random` does not exist.
 - Input is actions: `engine.action(name)`, `engine.pressed(name)`, `engine.justPressed(name)`.
+- Pointer (recorded, 0 to 1 from the top-left): `engine.pointer` (`x`, `y`, `inside`, `hover`).
+  Click the world: `const r = engine.screenRay(p.x, p.y)` then `engine.raycast(r.origin,
+  r.direction)`; `engine.worldToScreen(pos)` places a marker. Never pixels.
 - Timers: `engine.after(seconds, fn, arg)`, `engine.every(...)`, `engine.cancel(...)`; `fn` is
   an exported function of the same script. No generators or async.
 - Other entities: `engine.find(name)`, `engine.entity(id)`, `engine.query("Collider")`,

@@ -24,6 +24,12 @@ export function update(self: Entity): void {
     const d: number = ray.distance + ray.point.x + ray.normal.y;
     engine.log(d, ray.entity.id);
   }
+  const p = engine.pointer;
+  const aspect: number = engine.screen.aspect;
+  const pick = p.inside ? engine.screenRay(p.x, p.y) : null;
+  if (pick) engine.log(pick.origin.z + pick.direction.z, p.hover ? p.hover.id : 0, aspect);
+  const shown = engine.worldToScreen({ x: 0, y: 1, z: 0 }, 1);
+  if (shown && shown.inFront) engine.log(shown.x + shown.y + shown.depth);
   const map = engine.find("map");
   if (map) {
     const cell: string = engine.tile(map, 1, 2, 0);

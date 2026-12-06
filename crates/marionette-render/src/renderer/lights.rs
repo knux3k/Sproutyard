@@ -29,6 +29,8 @@ const FLAG_PROBES: u32 = 256;
 pub(super) const FLAG_CLUSTERS: u32 = 512;
 /// Fog thins with height and warms toward the sun (decision 0397); set only with `FLAG_FOG`.
 pub(super) const FLAG_FOG_HEIGHT: u32 = 1024;
+/// Bits from here hold the debug view's code (decision 0420; `DEBUG_SHIFT` in `pbr.wgsl`).
+pub(super) const DEBUG_SHIFT: u32 = 16;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]

@@ -716,6 +716,7 @@ error package.build
 error package.game
 error package.glibc
 error package.io
+error package.no_license_record
 error package.smoke
 error package.toolchain
 error package.unknown_target
@@ -782,6 +783,7 @@ error render.no_adapter
 error render.no_camera
 error render.shader
 error render.surface
+error render.unsupported
 error save.bad_slot
 error save.corrupt
 error save.format
@@ -1489,6 +1491,33 @@ op observe_events out.next_offset: integer | null
 op observe_events out.tick: integer
 op observe_events out.total: integer
 op observe_events: read-only
+op observe_frame in.camera?: integer | null
+op observe_frame in.input?: string | null
+op observe_frame in.limit?: integer | null
+op observe_frame in.msaa?: integer | null
+op observe_frame in.offset?: integer
+op observe_frame in.scene?: string | null
+op observe_frame in.seed?: integer
+op observe_frame in.session?: string | null
+op observe_frame in.size?: string | null
+op observe_frame in.ticks?: integer
+op observe_frame out.draw_calls: integer
+op observe_frame out.gpu_wait_ms: number
+op observe_frame out.instances_culled: integer
+op observe_frame out.instances_drawn: integer
+op observe_frame out.local_lights: integer
+op observe_frame out.next_offset: integer | null
+op observe_frame out.pass_timing: boolean
+op observe_frame out.passes: array of PassTime
+op observe_frame out.record_ms: number
+op observe_frame out.shadow_instances: integer
+op observe_frame out.texture_bytes: integer
+op observe_frame out.texture_list: array of TextureEntry
+op observe_frame out.textures: integer
+op observe_frame out.tick: integer
+op observe_frame out.triangles: integer
+op observe_frame out.views: integer
+op observe_frame: read-only
 op observe_logs in.cursor?: integer
 op observe_logs in.limit?: integer | null
 op observe_logs in.session: string
@@ -1546,6 +1575,7 @@ op observe_screenshot in.session?: string | null
 op observe_screenshot in.size?: string | null
 op observe_screenshot in.ticks?: integer
 op observe_screenshot in.ui_scale?: number | null
+op observe_screenshot in.view?: ScreenshotView
 op observe_screenshot out.gpu: string
 op observe_screenshot out.height: integer
 op observe_screenshot out.path: string
@@ -1651,9 +1681,11 @@ op package_build in.targets?: array of string
 op package_build out.packages: array of Built
 op package_build: mutating
 op package_targets in.game?: string | null
+op package_targets out.credited: integer | null
 op package_targets out.game: Game | null
 op package_targets out.host: string
 op package_targets out.targets: array of TargetRow
+op package_targets out.unlicensed: array of string
 op package_targets: read-only
 op perf_compare in.base: Reports [experimental]
 op perf_compare in.new: Reports [experimental]
@@ -2581,6 +2613,12 @@ script RayHit.distance: distance: number
 script RayHit.entity: entity: Entity
 script RayHit.normal: normal: Vec3
 script RayHit.point: point: Vec3
+script ScreenPoint.depth: depth: number
+script ScreenPoint.inFront: inFront: boolean
+script ScreenPoint.x: x: number
+script ScreenPoint.y: y: number
+script ScreenRay.direction: direction: Vec3
+script ScreenRay.origin: origin: Vec3
 script ScriptHooks.onCollisionEnter: onCollisionEnter?(self: Entity, other: Entity): void
 script ScriptHooks.onCollisionExit: onCollisionExit?(self: Entity, other: Entity): void
 script ScriptHooks.onDestroy: onDestroy?(self: Entity): void
@@ -2611,12 +2649,15 @@ script engine.log: log(...parts: unknown[]): void
 script engine.overlap: overlap(shape: QueryShape, at: Vec3, options?: QueryOptions): Entity[]
 script engine.pending: pending(which?: number | TimerCallback): number
 script engine.playSound: playSound(sound: string, options?: { at?: Vec3; follow?: Entity | number; volume?: number; pitch?: number; bus?: string }): void
+script engine.pointer: readonly pointer: { readonly x: number; readonly y: number; readonly inside: boolean; readonly hover: Entity | null }
 script engine.pressed: pressed(name: string): boolean
 script engine.query: query(name: keyof Components): Entity[]
 script engine.rand: rand(): number
 script engine.raycast: raycast(origin: Vec3, direction: Vec3, maxDistance?: number, exclude?: Entity | number): RayHit | null
 script engine.raycastAll: raycastAll(origin: Vec3, direction: Vec3, max?: number, options?: QueryOptions): RayHit[]
 script engine.resource: resource<K extends keyof Resources>(name: K): Resources[K] | undefined
+script engine.screen: readonly screen: { readonly aspect: number }
+script engine.screenRay: screenRay(x: number, y: number, camera?: Entity | number): ScreenRay | null
 script engine.send: send(target: Entity | number, kind: string, detail?: unknown): void
 script engine.setResource: setResource<K extends keyof Resources>(name: K, value: Resources[K]): void
 script engine.setTile: setTile(map: Entity | number, x: number, y: number, symbol: string, layer?: number): void
@@ -2627,3 +2668,4 @@ script engine.stopSound: stopSound(entity: Entity | number, fade?: number): void
 script engine.tagged: tagged(tag: string): Entity[]
 script engine.tick: readonly tick: number
 script engine.tile: tile(map: Entity | number, x: number, y: number, layer?: number): string
+script engine.worldToScreen: worldToScreen(position: Vec3, camera?: Entity | number): ScreenPoint | null

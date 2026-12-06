@@ -185,11 +185,14 @@ are refused.
 
 ## SHP-8 Credits and notices from the records
 
-- Status (SHP-8): open
+- Status (SHP-8): done 2026-12-06, PR 218, level slice
+- Proof (SHP-8): `cargo test -p marionette-package` (Linux cloud container): all eight games in `games/` credit every asset from its provenance file and write `CREDITS.txt`; a planted `assets/rock.png` with no record makes `package` fail with `package.no_license_record` and its path before any build; unit test covers pool, generated, owned and declared records and a declaration that forbids other engines. `pool_e2e`, `prefab_e2e`: the records now travel with fetched and placed assets. Decision 0621.
+- Unchecked (SHP-8): a full package build with `CREDITS.txt` inside (main's Package job builds cloudstep); a real pool library asset with author and page, and a real owned import, in a package.
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none. The credits screen itself is part of UI-6.
 - Decisions: 0621.
-- Touches: `crates/marionette-package/src/licenses.rs`.
+- Touches: `crates/marionette-package/src/licenses.rs`, `src/credits.rs`; `pool_fetch` and
+  `prefab_instantiate` copy the asset's record.
 
 **Build.** `package_build` writes a credits file from what the project already records:
 pool assets and their authors, generated assets and their providers, fonts, imported assets'

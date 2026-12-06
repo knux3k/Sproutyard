@@ -62,7 +62,9 @@ test keeps bindings across runs.
 
 ## INP-2 Pointer position and clicks in the world
 
-- Status (INP-2): open
+- Status (INP-2): done 2026-12-06, PR 219, level usable, OWN-8 pending
+- Proof (INP-2): `cargo test -p marionette-cli --test pointer` (a script clicks two cubes through `screenRay` and `raycast` and misses in between; window feed at 1200x600 and 600x300 gives one hash; recordings replay to it; split-screen views take the pointer), unit tests in `marionette-core` (`pointer`) and `marionette-render` (`screen_pointer`). Linux x64 cloud VM.
+- Unchecked (INP-2): a real cursor in a window, hover highlight on screen panels and buttons by eye (OWN-8); camera scale is ignored.
 - Tier: Sonnet. Size: M. Wave: 1. Escalate if a value would have to bypass recorded input.
 - Needs: SCR-1 merged (script files).
 - Decisions: 0512.
@@ -77,13 +79,14 @@ table lists `Input.mousePosition` and `Screen.width` as gaps.
 presses `UiButton`s itself. No position reaches the simulation.
 
 **Build.**
-1. Inputs `axis:PointerX` and `axis:PointerY` (0 to 1 across the game view) and
-   `window:Aspect` (width over height), fed by the window and recorded like any input.
+1. Directly set actions `pointer.x` and `pointer.y` (0 to 1 across the game view),
+   `pointer.inside` and `window.aspect` (width over height), set by the window and recorded
+   like any action (decision 0512: device inputs reach a recording only through a binding).
 2. Scripts: `engine.pointer` (`x`, `y`, `inside`), `engine.screenRay(x, y, camera)` and
    `engine.worldToScreen(position, camera)`, computed from the recorded values and the
    camera's components only.
-3. Hover: the entity under the pointer for `UiButton` and widgets is derived from the same
-   recorded values (UI-4 uses it).
+3. Hover: the window records `pointer.hover` (the `UiButton` under the cursor) and, with no
+   press held, the `ui.screen.*` actions over screen panels (UI-4 moves focus with it).
 
 **Done when.** A scripted-input test clicks a cube in a scene through `screenRay` and
 `engine.raycast`; the same recording at another window size gives the same hash; typings,
