@@ -36,6 +36,8 @@ keywords = ["_API_KEY"]
 description = "Known non-secrets"
 # Generated-asset provenance records carry `cache_key`: the SHA-256 of the request (decision 0045).
 regexTarget = "match"
-regexes = ['''cache_key"?:\s*"[0-9a-f]{64}''']
+# A made game's kit record in `marionette.json` maps each copied kit file to its SHA-256
+# (decision 0672: the first one in the repository; "access" in a file name read as a key).
+regexes = ['''cache_key"?:\s*"[0-9a-f]{64}''', '''[A-Za-z0-9_\-]+\.(prefab\.json|json|ts)"?:\s*"?[0-9a-f]{64}''']
 # Key-file parser tests use obviously fake keys (0123456789...).
 paths = ['''crates/marionette-providers/src/keys\.rs''']

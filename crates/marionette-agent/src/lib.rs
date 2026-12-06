@@ -25,6 +25,7 @@ pub mod edit;
 #[cfg(feature = "editor")]
 pub mod editor;
 pub mod engine;
+pub mod explain;
 #[cfg(feature = "generate")]
 pub mod generate;
 pub mod handoff;

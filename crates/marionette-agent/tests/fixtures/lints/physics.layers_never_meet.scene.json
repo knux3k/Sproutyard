@@ -1,0 +1,197 @@
+{
+  "format": "marionette.scene",
+  "version": 1,
+  "resources": {},
+  "entities": [
+    {
+      "id": 1,
+      "name": "camera",
+      "components": {
+        "Transform": {
+          "translation": {
+            "x": 0,
+            "y": 2,
+            "z": 8
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "up": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "Camera": {
+          "projection": {
+            "Perspective": {
+              "fov_y_degrees": 50,
+              "near": 0.1,
+              "far": 100
+            }
+          },
+          "clear_color": {
+            "r": 0.3,
+            "g": 0.4,
+            "b": 0.6,
+            "a": 1
+          }
+        }
+      }
+    },
+    {
+      "id": 2,
+      "name": "sun",
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "r": 1,
+            "g": 1,
+            "b": 1,
+            "a": 1
+          },
+          "direction": {
+            "x": -0.4,
+            "y": -1,
+            "z": -0.3
+          },
+          "illuminance": 1
+        }
+      }
+    },
+    {
+      "id": 3,
+      "name": "cube",
+      "components": {
+        "Transform": {
+          "translation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Material": {
+          "base_color": {
+            "r": 0.8,
+            "g": 0.8,
+            "b": 0.8,
+            "a": 1
+          },
+          "metallic": 0,
+          "roughness": 0.8
+        }
+      }
+    },
+    {
+      "id": 4,
+      "name": "wall",
+      "components": {
+        "Transform": {
+          "translation": {
+            "x": 3,
+            "y": 0,
+            "z": 0
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        },
+        "Collider": {
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          },
+          "friction": 0.5,
+          "restitution": 0,
+          "density": 1,
+          "sensor": false
+        }
+      }
+    },
+    {
+      "id": 5,
+      "name": "ghost",
+      "components": {
+        "Transform": {
+          "translation": {
+            "x": -3,
+            "y": 0,
+            "z": 0
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        },
+        "Collider": {
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          },
+          "friction": 0.5,
+          "restitution": 0,
+          "density": 1,
+          "sensor": false
+        },
+        "CollisionLayers": {
+          "member": 2,
+          "collides_with": 2
+        }
+      }
+    }
+  ]
+}
