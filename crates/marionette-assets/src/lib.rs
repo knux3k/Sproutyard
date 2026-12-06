@@ -48,8 +48,8 @@ pub struct MeshData {
     pub normals: Vec<[f32; 3]>,
     pub uvs: Vec<[f32; 2]>,
     /// Linear RGBA per vertex, multiplied into the base color. Empty means white (no
-    /// vertex colors). Filled for meshes a game builds in code (decision 0180); glTF
-    /// `COLOR_0` is not read yet.
+    /// vertex colors). Filled for meshes a game builds in code (decision 0180) and from
+    /// glTF `COLOR_0` (decision 0385).
     pub colors: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
     /// Up to four joints per vertex (indices into the part's skin). Empty when not skinned.
@@ -88,6 +88,37 @@ pub struct MaterialData {
     pub alpha_mode: AlphaMode,
     /// Both faces drawn (glTF `doubleSided`); single-sided materials cull back faces.
     pub double_sided: bool,
+    /// Linear image whose red channel darkens ambient and environment light (glTF
+    /// `occlusionTexture`, decision 0385).
+    pub occlusion_texture: Option<usize>,
+    /// How much of the occlusion applies: 0 none, 1 all (glTF `strength`).
+    pub occlusion_strength: f32,
+    /// Offset, rotation and scale of texture coordinates (`KHR_texture_transform`), for every
+    /// texture of the material. `None` leaves them as the mesh has them.
+    pub uv_transform: Option<UvTransform>,
+    /// Drawn without lighting: base color (times vertex colors) plus emissive
+    /// (`KHR_materials_unlit`).
+    pub unlit: bool,
+}
+
+/// A texture coordinate transform (`KHR_texture_transform`): scale first, then a rotation
+/// about the origin, then the offset. `uv' = offset + R(rotation) * (scale * uv)`, with
+/// `R` turning (1, 0) toward (cos, -sin) as the extension's own example draws it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UvTransform {
+    pub offset: [f32; 2],
+    /// Radians.
+    pub rotation: f32,
+    pub scale: [f32; 2],
+}
+
+impl UvTransform {
+    /// Where `uv` lands (the same sum the lit shader does).
+    pub fn apply(&self, uv: [f32; 2]) -> [f32; 2] {
+        let (s, c) = self.rotation.sin_cos();
+        let (x, y) = (uv[0] * self.scale[0], uv[1] * self.scale[1]);
+        [self.offset[0] + c * x + s * y, self.offset[1] - s * x + c * y]
+    }
 }
 
 /// How a material's alpha is used (glTF `alphaMode`, decision 0280).
@@ -117,6 +148,10 @@ impl Default for MaterialData {
             emissive_texture: None,
             alpha_mode: AlphaMode::Opaque,
             double_sided: false,
+            occlusion_texture: None,
+            occlusion_strength: 1.0,
+            uv_transform: None,
+            unlit: false,
         }
     }
 }
@@ -143,7 +178,20 @@ pub struct ModelData {
     pub images: Vec<Image>,
     /// Nodes, skins and animation clips.
     pub rig: Rig,
+    /// What the loader read but does not apply, one short line each, at most
+    /// [`NOTES_LIMIT`] (decision 0385). Empty when everything in the file is drawn.
+    pub notes: Vec<String>,
 }
+
+/// Most notes one model load keeps; the last says how many more there were.
+pub const NOTES_LIMIT: usize = 8;
+
+/// glTF extensions the loader applies; any other extension a file uses gets a note.
+pub const GLTF_EXTENSIONS: &[&str] = &[
+    "KHR_materials_emissive_strength",
+    "KHR_materials_unlit",
+    "KHR_texture_transform",
+];
 
 impl ModelData {
     fn single(mesh: MeshData) -> Self {
@@ -158,6 +206,7 @@ impl ModelData {
             materials: vec![MaterialData::default()],
             images: Vec::new(),
             rig: Rig::default(),
+            notes: Vec::new(),
         }
     }
 }
@@ -481,32 +530,18 @@ pub fn load_gltf(path: &Path) -> Result<ModelData, String> {
         rig: rig::rig_from(&doc, &buffers)?,
         ..Default::default()
     };
+    let mut notes = Notes::default();
+    for ext in doc.extensions_used() {
+        if !GLTF_EXTENSIONS.contains(&ext) {
+            notes.push(format!("extension {ext} ignored"));
+        }
+    }
+    // Per material, the texture coordinate set its textures read (the mesh carries one).
+    let mut uv_sets = Vec::new();
     for mat in doc.materials() {
-        let pbr = mat.pbr_metallic_roughness();
-        model.materials.push(MaterialData {
-            base_color: pbr.base_color_factor(),
-            metallic: pbr.metallic_factor(),
-            roughness: pbr.roughness_factor(),
-            base_color_texture: pbr.base_color_texture().map(|t| t.texture().source().index()),
-            metallic_roughness_texture: pbr
-                .metallic_roughness_texture()
-                .map(|t| t.texture().source().index()),
-            normal_texture: mat.normal_texture().map(|t| t.texture().source().index()),
-            normal_scale: mat.normal_texture().map_or(1.0, |t| t.scale()),
-            emissive: {
-                let strength = mat.emissive_strength().unwrap_or(1.0).max(0.0);
-                mat.emissive_factor().map(|c| c * strength)
-            },
-            emissive_texture: mat.emissive_texture().map(|t| t.texture().source().index()),
-            alpha_mode: match mat.alpha_mode() {
-                gltf::material::AlphaMode::Opaque => AlphaMode::Opaque,
-                gltf::material::AlphaMode::Mask => AlphaMode::Mask {
-                    cutoff: mat.alpha_cutoff().unwrap_or(0.5),
-                },
-                gltf::material::AlphaMode::Blend => AlphaMode::Blend,
-            },
-            double_sided: mat.double_sided(),
-        });
+        let (data, set) = gltf_material(&mat, &mut notes);
+        model.materials.push(data);
+        uv_sets.push(set);
     }
     let default_material = model.materials.len();
     model.materials.push(MaterialData::default());
@@ -536,9 +571,28 @@ pub fn load_gltf(path: &Path) -> Result<ModelData, String> {
                     Some(n) => n.collect(),
                     None => flat_normals(&positions, &indices),
                 };
-                let uvs = match reader.read_tex_coords(0) {
+                let set = prim
+                    .material()
+                    .index()
+                    .and_then(|m| uv_sets.get(m).copied())
+                    .unwrap_or(0);
+                let uvs = match reader.read_tex_coords(set) {
                     Some(t) => t.into_f32().collect(),
-                    None => vec![[0.0, 0.0]; positions.len()],
+                    None => {
+                        if set > 0 {
+                            notes.push(format!("a mesh has no TEXCOORD_{set} for its material"));
+                        }
+                        vec![[0.0, 0.0]; positions.len()]
+                    }
+                };
+                let colors: Vec<[f32; 4]> = reader
+                    .read_colors(0)
+                    .map_or_else(Vec::new, |c| c.into_rgba_f32().collect());
+                // A broken file with too few colors draws without them.
+                let colors = if colors.len() == positions.len() {
+                    colors
+                } else {
+                    Vec::new()
                 };
                 let skin = node.skin().map(|s| s.index());
                 let (mut joints, mut weights) = (Vec::new(), Vec::new());
@@ -567,7 +621,7 @@ pub fn load_gltf(path: &Path) -> Result<ModelData, String> {
                         positions,
                         normals,
                         uvs,
-                        colors: Vec::new(),
+                        colors,
                         indices,
                         joints,
                         weights,
@@ -585,7 +639,122 @@ pub fn load_gltf(path: &Path) -> Result<ModelData, String> {
     if model.parts.is_empty() {
         return Err(format!("glTF {} has no triangle meshes", path.display()));
     }
+    model.notes = notes.finish();
     Ok(model)
+}
+
+/// Notes of one load, without repeats, bounded by [`NOTES_LIMIT`].
+#[derive(Default)]
+struct Notes {
+    kept: Vec<String>,
+    more: usize,
+}
+
+impl Notes {
+    fn push(&mut self, note: String) {
+        if self.kept.contains(&note) {
+            return;
+        }
+        if self.kept.len() < NOTES_LIMIT {
+            self.kept.push(note);
+        } else {
+            self.more += 1;
+        }
+    }
+
+    fn finish(mut self) -> Vec<String> {
+        if self.more > 0 {
+            self.kept.truncate(NOTES_LIMIT - 1);
+            self.kept.push(format!("{} more notes", self.more + 1));
+        }
+        self.kept
+    }
+}
+
+/// One glTF material and the texture coordinate set its textures read (decision 0385). A
+/// mesh carries one set, so a texture on another set than the base color's (or the first
+/// texture's) is left out with a note. The transform comes from the same texture; one that
+/// differs on another texture gets a note.
+fn gltf_material(mat: &gltf::Material, notes: &mut Notes) -> (MaterialData, u32) {
+    let pbr = mat.pbr_metallic_roughness();
+    let named = |name: &'static str, info: Option<gltf::texture::Info>| {
+        info.map(|t| {
+            let tr = t.texture_transform();
+            let set = tr.as_ref().and_then(|x| x.tex_coord()).unwrap_or(t.tex_coord());
+            let transform = tr.map(|x| UvTransform {
+                offset: x.offset(),
+                rotation: x.rotation(),
+                scale: x.scale(),
+            });
+            (name, t.texture().source().index(), set, transform)
+        })
+    };
+    let base = named("base color", pbr.base_color_texture());
+    let mr = named("metallic-roughness", pbr.metallic_roughness_texture());
+    let emissive = named("emissive", mat.emissive_texture());
+    // The crate reads no transform on normal and occlusion textures: they follow the rest.
+    let normal = mat
+        .normal_texture()
+        .map(|t| ("normal", t.texture().source().index(), t.tex_coord(), None));
+    let occlusion = mat
+        .occlusion_texture()
+        .map(|t| ("occlusion", t.texture().source().index(), t.tex_coord(), None));
+    let all = [base, mr, emissive, normal, occlusion];
+    let lead = all.iter().flatten().next();
+    let set = lead.map_or(0, |l| l.2);
+    let transform = lead.and_then(|l| l.3);
+    let mut keep = |t: Option<(&str, usize, u32, Option<UvTransform>)>| -> Option<usize> {
+        let (name, image, s, tr) = t?;
+        if s != set {
+            notes.push(format!(
+                "{name} texture on TEXCOORD_{s} left out (the others use TEXCOORD_{set})"
+            ));
+            return None;
+        }
+        // Normal and occlusion textures carry no readable transform of their own.
+        if tr.is_some() && tr != transform {
+            notes.push(format!(
+                "{name} texture's own transform ignored (the material uses one)"
+            ));
+        }
+        Some(image)
+    };
+    let data = MaterialData {
+        base_color: pbr.base_color_factor(),
+        metallic: pbr.metallic_factor(),
+        roughness: pbr.roughness_factor(),
+        base_color_texture: keep(base),
+        metallic_roughness_texture: keep(mr),
+        normal_texture: keep(normal),
+        normal_scale: mat.normal_texture().map_or(1.0, |t| t.scale()),
+        emissive: {
+            let strength = mat.emissive_strength().unwrap_or(1.0).max(0.0);
+            mat.emissive_factor().map(|c| c * strength)
+        },
+        emissive_texture: keep(emissive),
+        alpha_mode: match mat.alpha_mode() {
+            gltf::material::AlphaMode::Opaque => AlphaMode::Opaque,
+            gltf::material::AlphaMode::Mask => AlphaMode::Mask {
+                cutoff: mat.alpha_cutoff().unwrap_or(0.5),
+            },
+            gltf::material::AlphaMode::Blend => AlphaMode::Blend,
+        },
+        double_sided: mat.double_sided(),
+        occlusion_texture: keep(occlusion),
+        occlusion_strength: mat
+            .occlusion_texture()
+            .map_or(1.0, |t| t.strength().clamp(0.0, 1.0)),
+        // An identity transform is left out, so such a material draws as one without it.
+        uv_transform: transform.filter(|t| {
+            *t != UvTransform {
+                offset: [0.0; 2],
+                rotation: 0.0,
+                scale: [1.0; 2],
+            }
+        }),
+        unlit: mat.unlit(),
+    };
+    (data, set)
 }
 
 /// Scales skin weights to sum to 1 (files are allowed to be slightly off).

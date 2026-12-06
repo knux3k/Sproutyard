@@ -75,13 +75,15 @@ struct LocalLight {
 struct MaterialU {
     emissive: vec4<f32>, // rgb = glTF emissive factor times strength, w = alpha cutoff (0: none)
     uv: vec4<f32>,       // xy = tiling, zw = offset of texture coordinates (decision 0401)
-    // x = metres per repeat in world tiling (0: mesh coordinates), y = SURFACE_* bits
+    // x = metres per repeat in world tiling (0: mesh coordinates), y = SURFACE_* bits,
+    // z = 1 - occlusion strength, w = rotation of texture coordinates (radians, decision 0385)
     surface: vec4<f32>,
 };
 
 // `MaterialU.surface.y` bits (decision 0401). Both off: texture coordinates are the mesh's.
 const SURFACE_UV: u32 = 1u;        // texture coordinates through `uv` and `surface.x`
 const SURFACE_OCCLUSION: u32 = 2u; // `occlusion_tex` darkens ambient light
+const SURFACE_UNLIT: u32 = 4u;     // no lighting: base color plus emissive (decision 0385)
 
 
 @group(0) @binding(0) var<uniform> view: ViewU;
@@ -192,7 +194,11 @@ fn vs_shadow_masked(in: VsIn, inst: InstIn) -> MaskedShadowOut {
 
 @fragment
 fn fs_shadow_masked(in: MaskedShadowOut) {
-    if (in.alpha * textureSample(base_tex, samp, in.uv).a < material.emissive.w) {
+    var uv = in.uv;
+    if ((u32(material.surface.y + 0.5) & SURFACE_UV) != 0u && material.surface.x <= 0.0) {
+        uv = transform_uv(uv);
+    }
+    if (in.alpha * textureSample(base_tex, samp, uv).a < material.emissive.w) {
         discard;
     }
 }
@@ -701,7 +707,20 @@ fn surface_uv(uv: vec2<f32>, p: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
         }
         base = base / metres;
     }
-    return base * material.uv.xy + material.uv.zw;
+    return transform_uv(base);
+}
+
+// Tiling, then rotation about the origin, then offset (`KHR_texture_transform` order, with
+// the rotation its example draws; decision 0385).
+fn transform_uv(uv: vec2<f32>) -> vec2<f32> {
+    let t = uv * material.uv.xy;
+    let angle = material.surface.w;
+    if (angle == 0.0) {
+        return t + material.uv.zw;
+    }
+    let c = cos(angle);
+    let s = sin(angle);
+    return vec2<f32>(c * t.x + s * t.y, c * t.y - s * t.x) + material.uv.zw;
 }
 
 @fragment
@@ -719,7 +738,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
     }
     var ao = 1.0;
     if ((surface_bits & SURFACE_OCCLUSION) != 0u) {
-        ao = textureSample(occlusion_tex, samp, uv).r;
+        ao = mix(textureSample(occlusion_tex, samp, uv).r, 1.0, material.surface.z);
     }
     let base0 = tint * textureSample(base_tex, samp, uv);
     let mr = textureSample(mr_tex, samp, uv);
@@ -739,7 +758,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         clamp(in.params.y * mr.g, 0.045, 1.0),
         n0,
         in.emissive.rgb + material.emissive.rgb * emissive_s.rgb,
-        0.0,
+        select(0.0, 1.0, (surface_bits & SURFACE_UNLIT) != 0u),
     );
     surface_hook(&s, SurfaceIn(in.world_pos, geo, in.uv, in.color, view.eye.xyz, view.eye.w, in.value));
     // Cut-out materials (decision 0280): nothing under the cutoff is drawn.
