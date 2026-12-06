@@ -135,6 +135,21 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_resource::<spatial::SkyLight>();
     // More opt-in looks (decisions 0064 to 0066).
     registry.register_resource::<spatial::Bloom>();
+    // Post effects (REN-5, decisions 0388, 0389): one resource each, combined in one order.
+    registry.register_resource::<crate::post::ColorGrading>();
+    registry.set_check("ColorGrading", crate::post::check_color_grading);
+    registry.register_resource::<crate::post::Vignette>();
+    registry.set_check("Vignette", crate::post::check_numbers);
+    registry.register_resource::<crate::post::FilmGrain>();
+    registry.set_check("FilmGrain", crate::post::check_numbers);
+    registry.register_resource::<crate::post::ChromaticAberration>();
+    registry.set_check("ChromaticAberration", crate::post::check_numbers);
+    registry.register_resource::<crate::post::Sharpen>();
+    registry.set_check("Sharpen", crate::post::check_numbers);
+    registry.register_resource::<crate::post::AutoExposure>();
+    registry.set_check("AutoExposure", crate::post::check_auto_exposure);
+    registry.register_resource::<crate::post::PostShader>();
+    registry.set_check("PostShader", crate::post::check_post_shader);
     registry.register_component::<spatial::CastShadows>();
     registry.register_component::<spatial::Hidden>();
     registry.register_resource::<spatial::Environment>();

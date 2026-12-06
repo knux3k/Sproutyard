@@ -89,7 +89,7 @@ impl Renderer {
             w.particles_wanted |= 1 << u8::from(p.emitter.blend == ParticleBlend::Alpha);
         }
         w.targets |= 1 << variants::FINAL;
-        if frame.bloom.is_some() || !frame.probes.is_empty() {
+        if frame.bloom.is_some() || frame.effects.any() || !frame.probes.is_empty() {
             w.targets |= 1 << variants::HDR;
         }
         let new_targets = w.targets & !w.targets_made;

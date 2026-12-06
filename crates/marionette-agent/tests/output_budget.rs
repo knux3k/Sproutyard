@@ -34,7 +34,11 @@ const INPUTS: &[(&str, &str)] = &[
 ];
 
 /// Operations allowed over [`LIMIT`] with the bytes they may use and why.
-const EXEMPT: &[(&str, usize, &str)] = &[];
+const EXEMPT: &[(&str, usize, &str)] = &[(
+    "project_schema",
+    3072,
+    "lists every registered component and resource name, so it grows with the engine (2,114 bytes after REN-5's seven post effect resources); a shorter default list would change the answer agents read today",
+)];
 
 fn call(agent: &mut Agent, op: &str, input: Value) -> Result<Value, Value> {
     agent

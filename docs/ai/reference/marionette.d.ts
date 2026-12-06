@@ -393,6 +393,20 @@ type AudioSource = {
   volume: number;
 };
 
+/** Brightens dark views and darkens bright ones from the average brightness of the scene, like an eye or a camera adapting. Multiplies the exposure, within `min` and `max` stops. Neutral: `min`, `max` and `compensation` all 0. */
+type AutoExposure = {
+  /** Stops added after adapting (0 aims the average at middle grey; 1 is brighter). */
+  compensation: number;
+  /** Highest change in stops (2 lets a dark view get four times brighter). */
+  max: number;
+  /** Lowest change in stops (-2 lets a bright view get four times darker). */
+  min: number;
+  /** Stops per second when it gets darker (0 = at once; eyes adapt to dark more slowly). */
+  speed_down: number;
+  /** Stops per second when the view gets brighter than the eye is used to (0 = at once). */
+  speed_up: number;
+};
+
 /** Blend spaces of an entity (used by its `Animator` and `AnimOverlays` layers). */
 type BlendSpaces = {
   spaces: Array<{
@@ -540,6 +554,12 @@ type ChildOf = {
   };
 };
 
+/** Splits red and blue toward the edges, like a cheap lens. Neutral: `intensity` 0. */
+type ChromaticAberration = {
+  /** 0 (none) to 1 (strong: about 1% of the image width at the corners). */
+  intensity: number;
+};
+
 /** The shape and surface of a body. An entity with a `Collider` but no `RigidBody` is fixed. */
 type Collider = {
   density: number;
@@ -596,6 +616,22 @@ type CollisionLayers = {
   collides_with: number;
   /** Bits of the layers this collider is on (32 layers). */
   member: number;
+};
+
+/** Colour grading of the scene, before and after the tone curve. Neutral: `exposure` 0, `contrast` 1, `saturation` 1, `temperature` 0, `tint` 0, `lookup` empty. */
+type ColorGrading = {
+  /** Spread of brightness around middle grey (1 = unchanged, 1.2 punchier, 0.8 flatter). */
+  contrast: number;
+  /** Brightness change in stops (1 doubles the light, -1 halves it), on top of `ToneMapping.exposure`. */
+  exposure: number;
+  /** Optional lookup image applied last: a PNG strip of N squares of N by N pixels side by side (N 2 to 64; 256 by 16 or 1024 by 32), red across each square, green down, blue from square to square, colours in sRGB. Relative to the scene file, or `generated:`. An identity strip leaves the picture as it is. Empty = none. */
+  lookup: string;
+  /** Colour strength (0 = grey, 1 = unchanged, 1.3 vivid). */
+  saturation: number;
+  /** White balance from -1 (cooler, blue) to 1 (warmer, orange); 0 = unchanged. */
+  temperature: number;
+  /** From -1 (greener) to 1 (more magenta); 0 = unchanged. */
+  tint: number;
 };
 
 /** Continuous collision detection for a fast dynamic body (Unity's `ContinuousDynamic`): it sweeps from its old to its new pose each step, so it cannot pass through a thin wall between two steps. Costs a little per body, so use it for thrown or shot things only. */
@@ -673,6 +709,14 @@ type ExternalImpulse = {
     y: number;
     z: number;
   };
+};
+
+/** Fine noise over the picture, like film. Neutral: `intensity` 0. */
+type FilmGrain = {
+  /** Strength, 0 (none) to 1 (heavy); 0.1 to 0.3 is subtle. */
+  intensity: number;
+  /** Grain size in pixels of the drawn image (1 or more). */
+  size: number;
 };
 
 /** Length of one simulation tick in seconds. */
@@ -1313,6 +1357,14 @@ type Position = {
   z: number;
 };
 
+/** A game's own full-screen pass over the scene light, before every other effect (decision 0389). The shader writes `fn post(i: PostIn) -> vec3<f32>`; see docs/ai/SHADERS.md, "Post shaders". Neutral: an empty `shader`. */
+type PostShader = {
+  /** Up to 16 numbers, read in the shader as `post_params.values[i / 4][i % 4]`; missing ones are zero. */
+  params: Array<number>;
+  /** A name stored in `GameShaders`, or a `.wgsl` file relative to the scene file. */
+  shader: string;
+};
+
 /** Marks a scene entity as part of a prefab copy. `prefab` is the file (relative to the scene's folder, or to the folder of the prefab file that holds this marker), `key` the entity's id in that file, `root` the scene id of the copy's root, and `overrides` the components this copy owns: `prefab_sync` leaves those alone and edit operations add to the list. The root's `Transform`, `ChildOf` and name always belong to the copy. The marker changes nothing while the game runs. */
 type PrefabLink = {
   key: number;
@@ -1486,6 +1538,12 @@ type Shadows = {
   resolution: number;
   /** Edge blur in texels (0 = hard edges, 1 to 2 = soft). */
   softness: number;
+};
+
+/** Crisper edges (an unsharp mask of the four neighbours). Neutral: `amount` 0. */
+type Sharpen = {
+  /** 0 (none) to 1 (strong); 0.2 to 0.5 helps a scaled-down `RenderScale`. */
+  amount: number;
 };
 
 /** Replaces flat `AmbientLight` with sky light: surfaces facing up get `sky`, surfaces facing down get `ground`, blended by the surface direction, times `intensity`. */
@@ -1996,6 +2054,14 @@ type Velocity = {
   z: number;
 };
 
+/** Darkens the picture toward its corners. Neutral: `intensity` 0. */
+type Vignette = {
+  /** How dark the corners get, 0 (none) to 1 (black). */
+  intensity: number;
+  /** How far in the darkening starts, 0 (only at the corners, hard) to 1 (from the centre, soft). */
+  smoothness: number;
+};
+
 /** Put on an entity whose script keeps running while the game is paused (a pause menu). Its `engine.tick` and timers count every tick (the tick counter), not game time. Animation and particles on it stay frozen with the rest of the game. */
 type WhilePaused = Record<string, never>;
 
@@ -2261,8 +2327,12 @@ interface Resources {
   ActionState: ActionState;
   AmbientLight: AmbientLight;
   AudioMix: AudioMix;
+  AutoExposure: AutoExposure;
   Bloom: Bloom;
+  ChromaticAberration: ChromaticAberration;
+  ColorGrading: ColorGrading;
   Environment: Environment;
+  FilmGrain: FilmGrain;
   FixedStep: FixedStep;
   Fog: Fog;
   Foveation: Foveation;
@@ -2272,6 +2342,7 @@ interface Resources {
   NavSettings: NavSettings;
   NetPlayers: NetPlayers;
   PhysicsSettings: PhysicsSettings;
+  PostShader: PostShader;
   PrefabSet: PrefabSet;
   RayTracing: RayTracing;
   RebindRequest: RebindRequest;
@@ -2283,6 +2354,7 @@ interface Resources {
   SettingsRequest: SettingsRequest;
   ShadowCascades: ShadowCascades;
   Shadows: Shadows;
+  Sharpen: Sharpen;
   SkyLight: SkyLight;
   SpawnIds: SpawnIds;
   TextureCompression: TextureCompression;
@@ -2291,5 +2363,6 @@ interface Resources {
   UiFontConfig: UiFontConfig;
   UiFontDefault: UiFontDefault;
   UiFontsReady: UiFontsReady;
+  Vignette: Vignette;
   WindowControl: WindowControl;
 }

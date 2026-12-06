@@ -3,7 +3,12 @@
 //! records the render passes: the HDR pass and its glow, the main pass, and the output pass
 //! that scales the internal image to the screen.
 //!
-//! `Post` and `Scale` own the intermediate textures; this file only sizes and uses them.
+//! Post effects (REN-5, decision 0388) take the bloom path: the world goes to the HDR target,
+//! an optional game post shader runs on it, auto exposure measures it, and the effects pass
+//! replaces the bloom composite.
+//!
+//! `Post`, `EffectsGpu` and `Scale` own the intermediate textures; this file only sizes and
+//! uses them.
 
 use super::lights::{FLAG_FOG, FLAG_HDR, LightsUniform};
 use super::shared::VIEW_STRIDE;
@@ -20,9 +25,21 @@ pub(super) struct PostPlan {
     /// Render scale and foveation, when active.
     pub scaled: Option<crate::scale::ScaleSettings>,
     pub exposure: Option<f32>,
+    /// The effects pass replaces the bloom composite (REN-5).
+    pub effects: bool,
+    /// A compiled post shader runs on each view's scene light.
+    pub shader: bool,
+    /// Per view: it measures and adapts the auto exposure of its size (the first view of
+    /// each size; stereo eyes of one size share one adaptation).
+    pub adapts: Vec<bool>,
 }
 
 impl PostPlan {
+    /// The world goes to the floating-point target first (bloom or effects).
+    pub fn hdr(&self) -> bool {
+        self.bloom.is_some() || self.effects
+    }
+
     /// A clear or fog color as the HDR target must hold it to come out unchanged.
     fn hdr_color(&self, c: Vec3) -> Vec3 {
         match self.exposure {
@@ -49,7 +66,8 @@ pub(super) fn prepare(
     // mapped back through the tone curve so they come out unchanged (decision 0064).
     // A probe capture writes linear light the same way, without the glow, at full size.
     let capture = r.capturing;
-    let plan = PostPlan {
+    let effects = !capture && frame.effects.any() && r.effects.is_some();
+    let mut plan = PostPlan {
         capture,
         bloom: if capture { None } else { frame.bloom },
         // Render scale and foveation: the world goes to an internal image per view size.
@@ -58,6 +76,9 @@ pub(super) fn prepare(
             .and_then(crate::scale::ScaleSettings::active)
             .filter(|_| !capture),
         exposure: frame.exposure,
+        effects,
+        shader: effects && r.effects.as_ref().is_some_and(|f| f.shader_ready(&frame.effects)),
+        adapts: Vec::new(),
     };
     let world_size = |t: &Target| match plan.scaled {
         Some(s) => s.internal((t.width, t.height)),
@@ -74,14 +95,14 @@ pub(super) fn prepare(
         r.scale
             .prepare(&r.shared.device, &r.shared.queue, plan.scaled, &outputs);
     }
-    if plan.bloom.is_some() || capture {
+    if plan.hdr() || capture {
         lu.count[2] |= FLAG_HDR;
         if lu.count[2] & FLAG_FOG != 0 {
             let f = plan.hdr_color(Vec3::from_slice(&lu.fog[..3]));
             lu.fog = f.extend(lu.fog[3]).to_array();
         }
     }
-    if plan.bloom.is_some() {
+    if plan.hdr() {
         let sizes: Vec<(u32, u32)> = views
             .iter()
             .enumerate()
@@ -94,6 +115,23 @@ pub(super) fn prepare(
             })
             .collect();
         r.post.prepare(&r.shared.device, &sizes);
+        if frame.effects.auto_exposure.is_some() {
+            plan.adapts = sizes
+                .iter()
+                .enumerate()
+                .map(|(i, s)| !sizes[..i].contains(s))
+                .collect();
+        }
+        if let (true, Some(fx)) = (plan.effects, r.effects.as_mut()) {
+            let shared = &r.shared;
+            fx.prepare(
+                &shared.device,
+                &shared.queue,
+                &frame.effects,
+                frame.time_f64,
+                r.post.effect_targets(),
+            );
+        }
     } else if !capture {
         // Frees the HDR targets of earlier frames with bloom.
         r.post.prepare(&r.shared.device, &[]);
@@ -155,8 +193,12 @@ pub(super) fn draw_view(
     };
     // With bloom, models (and the sky) go to the HDR target first; the final pass
     // then starts with the composite and keeps the depth for sprites.
-    let hdr = post.bloom.map(|(threshold, intensity)| {
+    // With effects, a post shader's frame draws the world into its own images and depth
+    // (which the shader reads), then writes the HDR image from them.
+    let fx = r.effects.as_ref().filter(|_| post.effects);
+    let hdr = post.hdr().then(|| {
         let t = r.post.targets((target.width, target.height));
+        let (threshold, intensity) = post.bloom.unwrap_or((0.0, 0.0));
         r.post.write(
             &r.shared.queue,
             t,
@@ -165,15 +207,21 @@ pub(super) fn draw_view(
             post.exposure,
             (target.width, target.height),
         );
+        let shader = t.extra.shader.as_ref().filter(|_| post.shader);
+        let (color, resolve) = match shader {
+            Some(s) => (s.msaa.as_ref().unwrap_or(&s.pre), s.msaa.as_ref().map(|_| &s.pre)),
+            None => (t.msaa.as_ref().unwrap_or(&t.hdr), t.msaa.as_ref().map(|_| &t.hdr)),
+        };
+        let depth = shader.map_or(target.depth, |s| &s.depth);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("hdr"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: t.msaa.as_ref().unwrap_or(&t.hdr),
+                view: color,
                 depth_slice: None,
-                resolve_target: t.msaa.as_ref().map(|_| &t.hdr),
+                resolve_target: resolve,
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(clear(post.hdr_color(rgb), c[3])),
-                    store: if t.msaa.is_some() {
+                    store: if resolve.is_some() {
                         wgpu::StoreOp::Discard
                     } else {
                         wgpu::StoreOp::Store
@@ -181,7 +229,7 @@ pub(super) fn draw_view(
                 },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: target.depth,
+                view: depth,
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(1.0),
                     store: wgpu::StoreOp::Store,
@@ -194,8 +242,16 @@ pub(super) fn draw_view(
         });
         super::draw_world(r, plan, &mut pass, &world(variants::HDR), stats);
         drop(pass);
-        stats.draw_calls += r.post.glow(t, encoder);
-        t
+        if let (Some(fx), true) = (fx, shader.is_some()) {
+            stats.draw_calls += fx.draw_shader(&t.extra, &t.hdr, encoder);
+        }
+        if post.bloom.is_some() {
+            stats.draw_calls += r.post.glow(t, encoder);
+        }
+        if let (Some(fx), true) = (fx, post.adapts.get(i).copied().unwrap_or(false)) {
+            stats.draw_calls += fx.draw_exposure(&t.extra, encoder);
+        }
+        (t, depth)
     });
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("main"),
@@ -213,7 +269,7 @@ pub(super) fn draw_view(
             },
         })],
         depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-            view: target.depth,
+            view: hdr.map_or(target.depth, |(_, depth)| depth),
             depth_ops: Some(wgpu::Operations {
                 load: if hdr.is_some() {
                     wgpu::LoadOp::Load
@@ -229,8 +285,15 @@ pub(super) fn draw_view(
         multiview_mask: None,
     });
     match hdr {
-        Some(t) => {
-            r.post.composite(t, &mut pass);
+        Some((t, _)) => {
+            match fx {
+                Some(fx) => fx.composite(
+                    &t.extra,
+                    crate::post::Post::effects_group(t, post.bloom.is_some()),
+                    &mut pass,
+                ),
+                None => r.post.composite(t, &mut pass),
+            }
             stats.draw_calls += 1;
         }
         // A probe capture draws into the floating-point target.
@@ -265,4 +328,42 @@ pub(super) fn draw_view(
     r.scale.resolve(internal, &mut pass);
     stats.draw_calls += 1;
     ui::draw(r, plan, &mut pass, (i, true, ui_offset), stats);
+}
+
+/// Makes the effects' GPU objects on the first frame with an effect, loads the lookup image
+/// and compiles the post shader (REN-5). Returns a diagnostic per problem; the effect is
+/// then left out until it is fixed.
+pub(super) fn sync_effects(r: &mut Renderer, frame: &FrameData) -> Vec<marionette_core::Diagnostic> {
+    use marionette_core::Diagnostic;
+    if !frame.effects.any() {
+        return Vec::new();
+    }
+    // A stored source is compared every frame (a pointer check); a file is read once.
+    let source = frame.effects.shader.as_ref().and_then(|p| {
+        let cached_file = !frame.game_shaders.contains_key(&p.shader)
+            && p.shader.ends_with(".wgsl")
+            && r.effects.as_ref().is_some_and(|f| f.has_shader(&p.shader));
+        (!cached_file).then(|| r.shader_source(&p.shader, frame))
+    });
+    let fx = r.effects.get_or_insert_with(|| {
+        crate::effects::EffectsGpu::new(
+            &r.shared.pipes,
+            &r.shared.queue,
+            r.post.layout(),
+            r.color_format,
+            r.sample_count,
+            r.post.composite_depth(),
+        )
+    });
+    fx.sync(&r.shared.pipes, &r.shared.queue, &frame.effects, &r.base_dir, source)
+        .into_iter()
+        .map(|(resource, msg)| match resource {
+            "PostShader" => Diagnostic::error(super::codes::SHADER, format!("PostShader: {msg}"))
+                .component(resource)
+                .fix("see docs/ai/SHADERS.md, \"Post shaders\"; the frame is drawn without it until this is fixed"),
+            _ => Diagnostic::error(super::codes::ASSET, msg)
+                .component(resource)
+                .fix("give a PNG strip of N squares of N by N pixels (256 by 16 or 1024 by 32) relative to the scene file; the frame is graded without it until this is fixed"),
+        })
+        .collect()
 }
