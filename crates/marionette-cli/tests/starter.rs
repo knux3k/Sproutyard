@@ -525,7 +525,7 @@ fn the_physics_example_matches_its_reference_image() {
         .call(
             "observe_screenshot",
             json!({"scene": "scenes/main.scene.json", "seed": 1, "ticks": 900,
-                   "input": "tests/autoplay.inputs.json", "size": "320x180",
+                   "input": "tests/autoplay.inputs.json", "size": "640x360",
                    "out": out.to_string_lossy()}),
         )
         .unwrap();
