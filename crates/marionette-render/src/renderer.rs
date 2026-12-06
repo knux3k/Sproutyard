@@ -154,6 +154,8 @@ pub struct Renderer {
     /// Drawing a probe's faces: linear light into the HDR target, no bloom, sprites or UI.
     capturing: bool,
     post: crate::post::Post,
+    /// Post effects (REN-5); made on the first frame that has one.
+    effects: Option<crate::effects::EffectsGpu>,
     /// Render scale and foveation (decisions 0081, 0082).
     scale: crate::scale::Scale,
     /// Static mesh instances and the arrays reused to prepare them.
@@ -408,6 +410,7 @@ impl Renderer {
             light_lists: light_lists::LightLists::default(),
             lit,
             post,
+            effects: None,
             scale,
             instances: Default::default(),
             material_sampler,
@@ -617,6 +620,7 @@ impl Renderer {
         if let Err(msg) = self.update_probes(frame) {
             errors.push(Diagnostic::error(codes::DEVICE, msg).component("ReflectionProbe"));
         }
+        errors.extend(post_chain::sync_effects(self, frame));
         self.warm_pipelines(frame);
         self.prepared_once = true;
         errors

@@ -11,6 +11,7 @@ pub mod camera_views;
 pub mod compare;
 pub mod cull;
 pub mod device_lost;
+pub mod effects;
 mod environment;
 pub mod extract;
 pub mod frame_stats;

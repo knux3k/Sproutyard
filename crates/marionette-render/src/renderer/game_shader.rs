@@ -587,7 +587,7 @@ impl Renderer {
         problems
     }
 
-    fn shader_source(&self, name: &str, frame: &FrameData) -> Result<Arc<str>, String> {
+    pub(super) fn shader_source(&self, name: &str, frame: &FrameData) -> Result<Arc<str>, String> {
         if let Some(s) = frame.game_shaders.get(name) {
             return Ok(Arc::clone(s));
         }

@@ -58,6 +58,8 @@ pub struct FrameData {
     pub sky: Option<(Vec3, Vec3)>,
     /// Bloom threshold and intensity (decision 0064).
     pub bloom: Option<(f32, f32)>,
+    /// Post effects (REN-5, decision 0388); all `None` takes the plain path.
+    pub effects: crate::effects::Effects,
     /// Environment lighting and reflections (decision 0066).
     pub environment: Option<EnvironmentData>,
     /// Reduced levels of detail and hiding of small far things (decision 0080).
@@ -596,6 +598,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
     frame.bloom = world
         .get_resource::<Bloom>()
         .map(|b| (b.threshold.max(0.0), b.intensity.max(0.0)));
+    frame.effects = crate::effects::Effects::from_world(world);
     frame.texture_compression = world.get_resource::<TextureCompression>().map(|t| t.normal_maps);
     frame.lod = world.get_resource::<LevelOfDetail>().map(|l| crate::cull::Lod {
         medium_below: l.medium_below.max(0.0),
@@ -1184,7 +1187,7 @@ fn surface_index(
 }
 
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 48] = [
+pub const READS: [(&str, Kind); 55] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
@@ -1210,6 +1213,13 @@ pub const READS: [(&str, Kind); 48] = [
     ("Fog", Kind::Resource),
     ("SkyLight", Kind::Resource),
     ("Bloom", Kind::Resource),
+    ("ColorGrading", Kind::Resource),
+    ("Vignette", Kind::Resource),
+    ("FilmGrain", Kind::Resource),
+    ("ChromaticAberration", Kind::Resource),
+    ("Sharpen", Kind::Resource),
+    ("AutoExposure", Kind::Resource),
+    ("PostShader", Kind::Resource),
     ("CastShadows", Kind::Component),
     ("Hidden", Kind::Component),
     ("Inactive", Kind::Component),

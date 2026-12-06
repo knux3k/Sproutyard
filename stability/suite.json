@@ -219,6 +219,17 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-post-effects",
+      "description": "Post effects (REN-5, decisions 0388, 0389) over the looks scene: grading with a lookup image, vignette, grain, chromatic aberration, sharpening, auto exposure and a game post shader that inks outlines from depth, both eyes of an emulated headset.",
+      "kind": "render",
+      "scene": "examples/post-effects.scene.json",
+      "views": 2,
+      "size": "640x360",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-settings",
       "description": "Options screen over the looks scene: setting buttons and {setting:...} labels, random player input (decisions 0610, 0611).",
       "kind": "render",

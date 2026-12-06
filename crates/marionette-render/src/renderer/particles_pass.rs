@@ -18,7 +18,7 @@ pub(super) fn prepare(
         &shared.queue,
         list,
         frame,
-        frame.exposure.filter(|_| post.bloom.is_none()),
+        frame.exposure.filter(|_| !post.hdr()),
     );
 }
 

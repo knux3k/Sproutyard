@@ -1437,6 +1437,20 @@ Rust type: `marionette_audio::mixer::AudioMix`.
 | --- | --- | --- | --- |
 | `buses` | array of object {duck, highpass_hz, lowpass_hz, mute, name, parent, pause_with_game, reverb_send, volume} | yes |  |
 
+### `AutoExposure`
+
+Brightens dark views and darkens bright ones from the average brightness of the scene, like an eye or a camera adapting. Multiplies the exposure, within `min` and `max` stops. Neutral: `min`, `max` and `compensation` all 0.
+
+Rust type: `marionette_core::post::AutoExposure`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `compensation` | number | yes | Stops added after adapting (0 aims the average at middle grey; 1 is brighter). |
+| `max` | number | yes | Highest change in stops (2 lets a dark view get four times brighter). |
+| `min` | number | yes | Lowest change in stops (-2 lets a bright view get four times darker). |
+| `speed_down` | number | yes | Stops per second when it gets darker (0 = at once; eyes adapt to dark more slowly). |
+| `speed_up` | number | yes | Stops per second when the view gets brighter than the eye is used to (0 = at once). |
+
 ### `Bloom`
 
 Turns on bloom: light brighter than `threshold` spills into a soft glow around it (lamps, emissive screens, the sun on metal). Works best with `ToneMapping`, which keeps colors above 1.0 for the glow to pick up. Renders models into a floating-point target first (decision 0064).
@@ -1447,6 +1461,31 @@ Rust type: `marionette_core::spatial::Bloom`.
 | --- | --- | --- | --- |
 | `intensity` | number | yes | How strong the glow is; 0.05 to 0.3 is subtle to strong. |
 | `threshold` | number | yes | Brightness (linear, before exposure) where glow starts; 1.0 is a good default. |
+
+### `ChromaticAberration`
+
+Splits red and blue toward the edges, like a cheap lens. Neutral: `intensity` 0.
+
+Rust type: `marionette_core::post::ChromaticAberration`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `intensity` | number | yes | 0 (none) to 1 (strong: about 1% of the image width at the corners). |
+
+### `ColorGrading`
+
+Colour grading of the scene, before and after the tone curve. Neutral: `exposure` 0, `contrast` 1, `saturation` 1, `temperature` 0, `tint` 0, `lookup` empty.
+
+Rust type: `marionette_core::post::ColorGrading`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `contrast` | number | yes | Spread of brightness around middle grey (1 = unchanged, 1.2 punchier, 0.8 flatter). |
+| `exposure` | number | yes | Brightness change in stops (1 doubles the light, -1 halves it), on top of `ToneMapping.exposure`. |
+| `lookup` | string | yes | Optional lookup image applied last: a PNG strip of N squares of N by N pixels side by side (N 2 to 64; 256 by 16 or 1024 by 32), red across each square, green down, blue from square to square, colours in sRGB. Relative to the scene file, or `generated:`. An identity strip leaves the picture as it is. Empty = none. |
+| `saturation` | number | yes | Colour strength (0 = grey, 1 = unchanged, 1.3 vivid). |
+| `temperature` | number | yes | White balance from -1 (cooler, blue) to 1 (warmer, orange); 0 = unchanged. |
+| `tint` | number | yes | From -1 (greener) to 1 (more magenta); 0 = unchanged. |
 
 ### `Environment`
 
@@ -1459,6 +1498,17 @@ Rust type: `marionette_core::spatial::Environment`.
 | `background` | boolean | yes | Draw the environment behind everything instead of the camera's clear color. |
 | `image` | string | yes |  |
 | `intensity` | number | yes | Strength of the light and reflections from the environment. |
+
+### `FilmGrain`
+
+Fine noise over the picture, like film. Neutral: `intensity` 0.
+
+Rust type: `marionette_core::post::FilmGrain`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `intensity` | number | yes | Strength, 0 (none) to 1 (heavy); 0.1 to 0.3 is subtle. |
+| `size` | number | yes | Grain size in pixels of the drawn image (1 or more). |
 
 ### `FixedStep`
 
@@ -1557,6 +1607,17 @@ Rust type: `marionette_physics::components::PhysicsSettings`.
 | --- | --- | --- | --- |
 | `gravity` | object {x, y, z} | yes | Acceleration in m/s² (2D uses x and y). |
 | `mode` | "Dim3" \| "Dim2" | yes |  |
+
+### `PostShader`
+
+A game's own full-screen pass over the scene light, before every other effect (decision 0389). The shader writes `fn post(i: PostIn) -> vec3<f32>`; see docs/ai/SHADERS.md, "Post shaders". Neutral: an empty `shader`.
+
+Rust type: `marionette_core::post::PostShader`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `params` | array of number | yes | Up to 16 numbers, read in the shader as `post_params.values[i / 4][i % 4]`; missing ones are zero. |
+| `shader` | string | yes | A name stored in `GameShaders`, or a `.wgsl` file relative to the scene file. |
 
 ### `PrefabSet`
 
@@ -1686,6 +1747,16 @@ Rust type: `marionette_core::spatial::Shadows`.
 | `resolution` | integer | yes | Shadow map size in texels (256 to 4096; 2048 is a good default). |
 | `softness` | number | yes | Edge blur in texels (0 = hard edges, 1 to 2 = soft). |
 
+### `Sharpen`
+
+Crisper edges (an unsharp mask of the four neighbours). Neutral: `amount` 0.
+
+Rust type: `marionette_core::post::Sharpen`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `amount` | number | yes | 0 (none) to 1 (strong); 0.2 to 0.5 helps a scaled-down `RenderScale`. |
+
 ### `SkyLight`
 
 Replaces flat `AmbientLight` with sky light: surfaces facing up get `sky`, surfaces facing down get `ground`, blended by the surface direction, times `intensity`.
@@ -1792,6 +1863,17 @@ Rust type: `marionette_ui3d::components::UiNavigation`.
 | `repeat_delay` | number | yes | A held direction repeats after this many seconds... |
 | `repeat_interval` | number | yes | ...then every this many seconds. |
 | `slider_steps` | integer | yes | Left and right move a focused slider by (max - min) / `slider_steps`. |
+
+### `Vignette`
+
+Darkens the picture toward its corners. Neutral: `intensity` 0.
+
+Rust type: `marionette_core::post::Vignette`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `intensity` | number | yes | How dark the corners get, 0 (none) to 1 (black). |
+| `smoothness` | number | yes | How far in the darkening starts, 0 (only at the corners, hard) to 1 (from the centre, soft). |
 
 ### `WindowControl`
 
