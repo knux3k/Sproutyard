@@ -163,6 +163,7 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     text.push_str("// the game's own change\n");
     std::fs::write(game.join(edited), &text).unwrap();
     let st = call(&mut agent, "kit_status", json!({ "name": "health" }));
+    assert_eq!(st["kits"][0]["name"], "health", "{st}");
     let row = st["kits"][0]["files"]
         .as_array()
         .unwrap()
@@ -179,7 +180,13 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
         "same kit version: nothing beside"
     );
     let st = call(&mut agent, "kit_status", json!({}));
-    let states: Vec<&str> = st["kits"][0]["files"]
+    let health = st["kits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|k| k["name"] == "health")
+        .unwrap();
+    let states: Vec<&str> = health["files"]
         .as_array()
         .unwrap()
         .iter()

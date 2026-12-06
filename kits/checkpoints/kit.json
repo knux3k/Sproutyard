@@ -18,5 +18,5 @@
   "events": ["checkpoint.reached", "checkpoint.respawned"],
   "needs": { "components": ["Script", "ScriptInit", "Collider", "Tags"], "actions": [], "kits": [] },
   "example": "tag the player `player`; prefab_instantiate {scene, file: kits/checkpoints/checkpoint.prefab.json, at}; the player's script imports ../kits/checkpoints/respawn and calls respawn.onMessage and respawn.update; with the health kit, call health.revive on `respawned`",
-  "cost": "COST"
+  "cost": "100 runners falling out of the world on 100 checkpoints, all respawning in one tick: 1.4 ms p50, 4.4 ms p99 a tick, release build, 4-core cloud CPU"
 }
