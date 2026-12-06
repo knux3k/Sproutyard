@@ -124,11 +124,11 @@ pub fn process(
 /// The box `[x, y, width, height]` of the pixels with alpha of at least [`VISIBLE_ALPHA`],
 /// when some pixel is see-through and some is visible.
 pub fn opaque_bounds(rgba: &[u8], w: u32, h: u32) -> Option<[u32; 4]> {
-    if rgba.chunks_exact(4).all(|p| p[3] == 255) {
+    if rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 255) {
         return None;
     }
     let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0u32, 0u32);
-    for (i, p) in rgba.chunks_exact(4).enumerate() {
+    for (i, p) in rgba.as_chunks::<4>().0.iter().enumerate() {
         if p[3] >= VISIBLE_ALPHA {
             let (x, y) = (i as u32 % w, i as u32 / w);
             x0 = x0.min(x);
@@ -163,7 +163,7 @@ pub fn wrap_edges(rgba: &mut [u8], w: u32, h: u32) {
 }
 
 /// Integer luminance (Rec. 709 weights over 256).
-fn luma(p: &[u8]) -> i64 {
+fn luma(p: &[u8; 4]) -> i64 {
     (54 * i64::from(p[0]) + 183 * i64::from(p[1]) + 19 * i64::from(p[2])) >> 8
 }
 
@@ -188,7 +188,7 @@ fn isqrt(v: u64) -> u64 {
 /// colour. Integer arithmetic.
 pub fn normal_map(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
     let (w, h) = (w as usize, h as usize);
-    let height: Vec<i64> = rgba.chunks_exact(4).map(luma).collect();
+    let height: Vec<i64> = rgba.as_chunks::<4>().0.iter().map(luma).collect();
     let at = |x: usize, y: usize, dx: isize, dy: isize| {
         let xx = (x as isize + dx).rem_euclid(w as isize) as usize;
         let yy = (y as isize + dy).rem_euclid(h as isize) as usize;
@@ -222,7 +222,7 @@ pub fn normal_map(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
 /// rougher, 0.55 to 0.94), no metal in blue, red unused (255).
 pub fn roughness_map(rgba: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(rgba.len());
-    for p in rgba.chunks_exact(4) {
+    for p in rgba.as_chunks::<4>().0 {
         let rough = 140 + (255 - luma(p)) * 100 / 255;
         out.extend_from_slice(&[255, rough as u8, 0, 255]);
     }

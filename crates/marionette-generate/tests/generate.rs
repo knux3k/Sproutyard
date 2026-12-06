@@ -877,7 +877,7 @@ fn a_sprite_reports_the_box_of_its_visible_pixels() {
     }
     // Check against the pixels: everything outside the box is see-through.
     let img = marionette_assets::decode_png(&read(&root, "beetle.png")).unwrap();
-    for (i, p) in img.rgba.chunks_exact(4).enumerate() {
+    for (i, p) in img.rgba.as_chunks::<4>().0.iter().enumerate() {
         let (px, py) = (i as u32 % 128, i as u32 / 128);
         let inside = (x..x + w).contains(&px) && (y..y + h).contains(&py);
         if !inside {
@@ -1009,9 +1009,15 @@ fn environments_wrap_and_texture_sets_come_with_their_maps() {
     let normal = marionette_assets::decode_png(&read(&root, "cobbles_normal.png")).unwrap();
     assert_eq!([normal.width, normal.height], [128, 128]);
     // Normals point out of the surface (blue above the middle).
-    assert!(normal.rgba.chunks_exact(4).all(|p| p[2] > 128));
+    assert!(normal.rgba.as_chunks::<4>().0.iter().all(|p| p[2] > 128));
     let mr = marionette_assets::decode_png(&read(&root, "cobbles_metallic_roughness.png")).unwrap();
-    assert!(mr.rgba.chunks_exact(4).all(|p| p[2] == 0 && p[1] >= 140));
+    assert!(
+        mr.rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|p| p[2] == 0 && p[1] >= 140)
+    );
     // A changed map makes the recipe stale; the next run rebuilds it from the cache.
     std::fs::write(root.join(DIR).join("cobbles_normal.png"), b"x").unwrap();
     let again = generate::run(&target(&root, &[]), &env(&none, &NoNetwork, SpendCap::ZERO), true).unwrap();
