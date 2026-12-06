@@ -168,9 +168,10 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// Bytes of the whole tool listing per preset (tools/list). Measured 2026-12-03: all 337,120,
 /// all lean 172,470, core 102,337, core lean 58,438. The limits leave room for about two
 /// dozen new operations; raising one needs a decision record (decision 0657), because every
-/// listed byte is read on every request of a client that does not cache it.
+/// listed byte is read on every request of a client that does not cache it. "all" went from
+/// 360,000 to 365,000 on 2026-12-06 (decision 0506): main stood at 359,110 and `sfx_make` is 2,005.
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 360_000),
+    ("all", 365_000),
     ("all lean", 185_000),
     ("core", 110_000),
     ("core lean", 63_000),

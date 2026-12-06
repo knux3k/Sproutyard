@@ -154,7 +154,7 @@ budgeted for 64 occluded sources.
 - Unchecked (AUD-5): nobody has listened to them (OWN-2); sample hashes are per platform.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: none.
-- Decisions: 0501.
+- Decisions: 0501, 0506.
 - Touches: `crates/marionette-synth/src/` (presets), `crates/marionette-agent/src/synth.rs`,
   `crates/marionette-starter/src/template.rs`.
 
