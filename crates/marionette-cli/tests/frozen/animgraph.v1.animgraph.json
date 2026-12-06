@@ -1,0 +1,45 @@
+{
+  "format": "marionette.animgraph",
+  "version": 1,
+  "params": [
+    { "name": "speed", "type": "number" },
+    { "name": "grounded", "type": "bool", "default": true },
+    { "name": "jump", "type": "trigger" },
+    { "name": "cheer", "type": "trigger" }
+  ],
+  "spaces": [
+    { "name": "move", "x": "speed", "sync": true, "rate": 6,
+      "points": [ { "clip": "Idle", "x": 0 }, { "clip": "Walking_A", "x": 1.5 }, { "clip": "Running_A", "x": 4 } ] }
+  ],
+  "layers": [
+    {
+      "name": "base",
+      "states": [
+        { "name": "move", "clip": "move" },
+        { "name": "jump", "clip": "Jump_Start", "loop": false },
+        { "name": "fall", "clip": "Jump_Idle" },
+        { "name": "land", "clip": "Jump_Land", "loop": false }
+      ],
+      "transitions": [
+        { "from": "move", "to": "jump", "when": [ { "param": "jump" } ], "fade": 0.1 },
+        { "from": "move", "to": "fall", "when": [ { "param": "grounded", "op": "==", "value": false } ] },
+        { "from": "jump", "to": "fall", "exit": 0.9, "fade": 0.1 },
+        { "from": "fall", "to": "land", "when": [ { "param": "grounded" } ], "fade": 0.1 },
+        { "from": "land", "to": "jump", "when": [ { "param": "jump" } ], "fade": 0.1 },
+        { "from": "land", "to": "move", "exit": 0.8, "fade": 0.25 }
+      ]
+    },
+    {
+      "name": "upper",
+      "mask": [ "chest" ],
+      "states": [
+        { "name": "none" },
+        { "name": "cheer", "clip": "Cheer", "loop": false }
+      ],
+      "transitions": [
+        { "from": "none", "to": "cheer", "when": [ { "param": "cheer" } ], "fade": 0.15 },
+        { "from": "cheer", "to": "none", "exit": 1, "fade": 0.3 }
+      ]
+    }
+  ]
+}

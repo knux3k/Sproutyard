@@ -198,6 +198,12 @@
       "format": "marionette.standin/1",
       "version": 1,
       "sha256": "455d16bd06881d18e5e18e8be048e77e43da5065cfd2b008ee7e273bae528a8e"
+    },
+    {
+      "file": "animgraph.v1.animgraph.json",
+      "format": "marionette.animgraph",
+      "version": 1,
+      "sha256": "147fe386dd09e032745efb59c52572c957ab4dfac82653ed066c8dcd86251b5c"
     }
   ],
   "runs": [

@@ -97,9 +97,9 @@
     {
       "name": "UAnimInstance",
       "role": "other",
-      "marionette": "",
-      "status": "gap",
-      "note": "Animation graphs: ANI-2. Until then the script calls `entity.playClip`."
+      "marionette": "AnimGraph, AnimParams",
+      "status": "rewrite",
+      "note": "The state machine becomes an `*.animgraph.json` named by `AnimGraph`; the event graph's variable updates become script `setParam` and `trigger` calls."
     }
   ],
   "hooks": [

@@ -14,9 +14,11 @@
 #![deny(clippy::clone_on_ref_ptr)]
 
 pub mod blend;
+pub mod graph;
 pub mod sample;
 
 pub use blend::{AnimOverlay, AnimOverlays, BlendPoint, BlendSpace, BlendSpaces};
+pub use graph::{AnimGraph, AnimGraphLayer, AnimGraphState, AnimParam, AnimParams, Graphs};
 
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
@@ -199,10 +201,14 @@ impl Module for AnimModule {
         r.register_component::<Animator>();
         r.register_component::<BlendSpaces>();
         r.register_component::<AnimOverlays>();
+        r.register_component::<AnimGraph>();
+        r.register_component::<AnimParams>();
+        r.register_component::<AnimGraphState>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
-        schedule.add_systems(animate.in_set(Stage::Effects));
+        // The graph sets the Animator's layers, then the same tick samples them.
+        schedule.add_systems((graph::step, animate).chain().in_set(Stage::Effects));
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
@@ -226,6 +232,8 @@ impl Module for AnimModule {
                 rigs.insert(asset, Arc::new(rig));
             }
         }
+        let mut graphs = BTreeMap::new();
+        graph::load_for(world, None, &mut graphs, &rigs, &dir, &mut errors);
         for (id, entity) in animated(world) {
             check(world, id, entity, &mut rigs, &dir, &mut errors);
         }
@@ -233,6 +241,7 @@ impl Module for AnimModule {
             return Err(Errors(errors));
         }
         world.insert_resource(Rigs(rigs));
+        world.insert_resource(Graphs(graphs));
         // Pose straight away, so a loaded or restored scene renders posed before its first tick.
         write_poses(world, None);
         Ok(())
@@ -268,6 +277,11 @@ impl Module for AnimModule {
                 check(world, id, entity, &mut rigs, &dir, &mut errors);
             }
         }
+        // A graph file is read once per run of the world: a touched entity naming a new file
+        // gets it read now, as at load (decision 0451).
+        let mut graphs = world.remove_resource::<Graphs>().map(|g| g.0).unwrap_or_default();
+        graph::load_for(world, Some(ids), &mut graphs, &rigs, &dir, &mut errors);
+        world.insert_resource(Graphs(graphs));
         world.insert_resource(Rigs(rigs));
         if !errors.is_empty() {
             return Err(Errors(errors));
@@ -307,6 +321,19 @@ impl Module for AnimModule {
             }
         }
         world.insert_resource(rigs);
+        // Changed graph files are read again; one that fails keeps its old graph.
+        if let Some(mut graphs) = world.remove_resource::<Graphs>() {
+            for (file, g) in graphs.0.iter_mut() {
+                if !changed.touches(file) {
+                    continue;
+                }
+                match graph::load(file, &dir) {
+                    Ok(new) => *g = Arc::new(new),
+                    Err(e) => errors.extend(e),
+                }
+            }
+            world.insert_resource(graphs);
+        }
         if errors.is_empty() {
             Ok(())
         } else {

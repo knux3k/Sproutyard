@@ -63,6 +63,22 @@ pub(crate) fn ops() -> Vec<Op> {
             overlay,
         ),
         op(
+            "anim_graph_check",
+            "Check an animation graph (`*.animgraph.json`): `file` (from the project root; \
+             `asset`: a model whose clips it must name) or the AnimGraph of entity `id` in \
+             `scene`. Lists params and states; `problems`: missing clips, unreachable states, \
+             transitions that never fire (at most 20, `more` counts the rest).",
+            false,
+            graph_check,
+        ),
+        op(
+            "anim_graph_state",
+            "An entity's animation graph after `ticks` (scene) or now (session): per layer the \
+             state, `from` (while fading), seconds in it, fade progress; parameter values.",
+            false,
+            graph_state,
+        ),
+        op(
             "anim_pose",
             "World position and rotation of an animated entity's nodes (bones) after `ticks` \
              (scene) or now (session). `nodes` limits the list.",
@@ -642,6 +658,215 @@ fn pose(agent: &mut Agent, input: PoseInput) -> Result<PoseOutput, Errors> {
         Ok(PoseOutput {
             tick: sim.tick(),
             nodes: out,
+        })
+    })
+}
+
+// ---- Animation graphs (decisions 0451, 0452) ----
+
+#[derive(Deserialize, JsonSchema)]
+pub struct GraphCheckInput {
+    pub file: Option<String>,
+    pub asset: Option<String>,
+    pub scene: Option<String>,
+    pub id: Option<u64>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct GraphLayerInfo {
+    pub name: String,
+    pub states: Vec<String>,
+    pub transitions: usize,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct GraphCheckOutput {
+    pub file: String,
+    pub ok: bool,
+    pub params: Vec<String>,
+    pub layers: Vec<GraphLayerInfo>,
+    #[schemars(with = "Vec<serde_json::Value>")]
+    pub problems: Vec<Diagnostic>,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub more: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+/// Most problems listed by `anim_graph_check` (output stays bounded).
+const MAX_PROBLEMS: usize = 20;
+
+fn graph_check(agent: &mut Agent, input: GraphCheckInput) -> Result<GraphCheckOutput, Errors> {
+    use marionette_anim::graph;
+    // (graph path as shown, its directory base, the path inside it, model asset, its base)
+    let (shown, dir, file, asset, asset_dir) = match (&input.file, &input.scene, input.id) {
+        (Some(file), None, None) => (
+            file.clone(),
+            agent.root().to_path_buf(),
+            file.clone(),
+            input.asset.clone(),
+            agent.root().to_path_buf(),
+        ),
+        (None, Some(scene), Some(id)) => {
+            let path = agent.resolve(scene)?;
+            let text = std::fs::read_to_string(&path).map_err(|e| {
+                Errors::from(Diagnostic::error(
+                    codes::BAD_INPUT,
+                    format!("cannot read {scene}: {e}"),
+                ))
+            })?;
+            let parsed = marionette_core::scene::parse(&text).map_err(|e| e.with_file(scene))?;
+            let e = parsed.entities.iter().find(|e| e.id == id).ok_or_else(|| {
+                Errors::from(
+                    Diagnostic::error(codes::NO_ENTITY, format!("{scene} has no entity {id}")).entity(id),
+                )
+            })?;
+            let file = e
+                .components
+                .get("AnimGraph")
+                .and_then(|g| g.get("file"))
+                .and_then(|f| f.as_str())
+                .ok_or_else(|| {
+                    Errors::from(
+                        Diagnostic::error(codes::BAD_INPUT, format!("entity {id} has no AnimGraph"))
+                            .entity(id),
+                    )
+                })?
+                .to_string();
+            let asset = model_of(&parsed, id, scene).ok();
+            let dir = parent(&path);
+            (file.clone(), dir.clone(), file, asset, dir)
+        }
+        _ => {
+            return Err(Diagnostic::error(
+                codes::BAD_INPUT,
+                "give `file` (and optionally `asset`), or `scene` and `id`",
+            )
+            .into());
+        }
+    };
+    let mut problems = Vec::new();
+    let mut out = GraphCheckOutput {
+        file: shown.clone(),
+        ok: true,
+        params: Vec::new(),
+        layers: Vec::new(),
+        problems: Vec::new(),
+        more: 0,
+    };
+    match graph::load(&file, &dir) {
+        Err(e) => {
+            out.ok = false;
+            problems.extend(e.into_iter().map(|d| d.file(shown.as_str())));
+        }
+        Ok(g) => {
+            out.params = g.params.iter().map(|p| p.name.clone()).collect();
+            out.layers = g
+                .layers
+                .iter()
+                .map(|l| GraphLayerInfo {
+                    name: l.name.clone(),
+                    states: l.states.iter().map(|s| s.name.clone()).collect(),
+                    transitions: l.transitions.len(),
+                })
+                .collect();
+            if let Some(asset) = &asset {
+                let rig = load_rig(asset, &asset_dir).map_err(|m| rig_error(asset, m))?;
+                for (pointer, layer, state, clip) in g.missing_clips(&rig) {
+                    out.ok = false;
+                    let whose = if layer.is_empty() {
+                        format!("space `{state}`")
+                    } else {
+                        format!("layer `{layer}` state `{state}`")
+                    };
+                    problems.push(
+                        Diagnostic::error(
+                            graph::codes::CLIP,
+                            format!("{whose} names clip `{clip}`, which `{asset}` does not have"),
+                        )
+                        .file(shown.as_str())
+                        .pointer(pointer)
+                        .fix(marionette_anim::clip_names_fix(&rig)),
+                    );
+                }
+            }
+            problems.extend(g.lint().into_iter().map(|d| d.file(shown.as_str())));
+        }
+    }
+    out.more = problems.len().saturating_sub(MAX_PROBLEMS);
+    problems.truncate(MAX_PROBLEMS);
+    out.problems = problems;
+    Ok(out)
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct GraphStateInput {
+    #[serde(flatten)]
+    pub target: WorldTarget,
+    pub id: u64,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct GraphLayerNow {
+    pub name: String,
+    pub state: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub from: String,
+    pub time: f32,
+    pub progress: f32,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct GraphStateOutput {
+    pub tick: u64,
+    pub layers: Vec<GraphLayerNow>,
+    pub params: std::collections::BTreeMap<String, f32>,
+}
+
+fn graph_state(agent: &mut Agent, input: GraphStateInput) -> Result<GraphStateOutput, Errors> {
+    with_world(agent, &input.target, |_, sim, _| {
+        let id = input.id;
+        let world = &mut sim.world;
+        let mut q = world.query::<(bevy_ecs::entity::Entity, &marionette_core::scene::SceneId)>();
+        let entity = q
+            .iter(world)
+            .find(|(_, s)| s.0 == id)
+            .map(|(e, _)| e)
+            .ok_or_else(|| {
+                Errors::from(Diagnostic::error(codes::NO_ENTITY, format!("no entity {id}")).entity(id))
+            })?;
+        if world.get::<marionette_anim::AnimGraph>(entity).is_none() {
+            return Err(
+                Diagnostic::error(codes::BAD_INPUT, format!("entity {id} has no AnimGraph"))
+                    .entity(id)
+                    .into(),
+            );
+        }
+        let layers = world
+            .get::<marionette_anim::AnimGraphState>(entity)
+            .map(|s| {
+                s.layers
+                    .iter()
+                    .map(|l| GraphLayerNow {
+                        name: l.name.clone(),
+                        state: l.state.clone(),
+                        from: l.from.clone(),
+                        time: l.time,
+                        progress: l.progress(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let params = world
+            .get::<marionette_anim::AnimParams>(entity)
+            .map(|p| p.values.iter().map(|v| (v.name.clone(), v.value)).collect())
+            .unwrap_or_default();
+        Ok(GraphStateOutput {
+            tick: sim.tick(),
+            layers,
+            params,
         })
     })
 }

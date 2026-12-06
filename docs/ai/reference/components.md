@@ -16,6 +16,26 @@ Rust type: `marionette_physics::components::AngularVelocity`.
 | `y` | number | yes |  |
 | `z` | number | yes |  |
 
+### `AnimGraph`
+
+Drives this entity's `Animator` (and `AnimOverlays`) from a graph file: states, blend spaces and transitions over named parameters. Set parameters with `AnimParams`, the `component_set` or a script's `setParam` / `trigger`.
+
+Rust type: `marionette_anim::graph::AnimGraph`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file` | string | yes | `*.animgraph.json` file, relative to the scene file. |
+
+### `AnimGraphState`
+
+Current state of each layer of this entity's `AnimGraph`. Written by the engine; read it with `anim_graph_state` or a script's `animState()`.
+
+Rust type: `marionette_anim::graph::AnimGraphState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `layers` | array of object {fade, from, name, state, time} | yes |  |
+
 ### `AnimOverlays`
 
 Overlays applied in order on top of the entity's `Animator` pose.
@@ -25,6 +45,16 @@ Rust type: `marionette_anim::blend::AnimOverlays`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `overlays` | array of object {additive, fade, layers, mask, name, target_weight, weight} | yes |  |
+
+### `AnimParams`
+
+Parameter values of this entity's `AnimGraph`, in the graph's order. Missing ones are added with the graph's defaults at load; triggers go back to 0 after each tick's step.
+
+Rust type: `marionette_anim::graph::AnimParams`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `values` | array of object {name, value} | yes |  |
 
 ### `Animator`
 

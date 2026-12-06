@@ -48,6 +48,7 @@ is still unchecked (hardware GPU, a rig from a paid tool).
 ## ANI-2 Animation graphs
 
 - Status (ANI-2): open
+- Main has (ANI-2, PR 230): graph files, `AnimGraph`/`AnimParams`/`AnimGraphState`, `anim_graph_check`, `anim_graph_state`, script `setParam`/`trigger`/`animState`, the knight example and its tests. Left: the locomotion kit and the 500-character budget.
 - Tier: Opus. Size: L. Wave: 1.
 - Needs: ANI-1; SCR-1 merged (script files).
 - Decisions: 0451, 0452, 0453.

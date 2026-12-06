@@ -75,6 +75,11 @@ export function update(self: Entity): void {
   self.setBlend("move", 0.5, 0.5, { rate: 2 });
   self.playOverlay("wave", "wave", { weight: 1, mask: ["arm"], additive: true });
   self.stopOverlay("wave", { fade: 0.1 });
+  self.setParam("speed", 2.5);
+  self.setParam("grounded", true);
+  self.trigger("jump");
+  const graphState: string | null = self.animState();
+  void graphState;
   self.stopClip("walk", { fade: 0.1 });
   self.stopClip();
   const parent: Entity | null = self.parent;

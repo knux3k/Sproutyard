@@ -116,6 +116,19 @@
     stopOverlay(name, o = {}) {
       h.anim(this.id, JSON.stringify({ op: "overlay_stop", name: String(name), fade: o.fade }));
     }
+    // Animation graphs (decision 0451): parameters of the entity's AnimGraph.
+    setParam(name, value) {
+      h.anim(this.id, JSON.stringify({ op: "set_param", name: String(name), value: typeof value === "boolean" ? (value ? 1 : 0) : value }));
+    }
+    trigger(name) {
+      h.anim(this.id, JSON.stringify({ op: "trigger", name: String(name) }));
+    }
+    animState(layer) {
+      const s = this.get("AnimGraphState");
+      if (!s || !s.layers.length) return null;
+      const l = layer === undefined ? s.layers[0] : s.layers.find((x) => x.name === String(layer));
+      return l ? l.state : null;
+    }
     get name() {
       return h.name(this.id) ?? null;
     }

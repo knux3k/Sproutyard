@@ -164,6 +164,15 @@ interface Entity {
   playOverlay(name: string, clip: string, options?: { weight?: number; mask?: string[]; additive?: boolean; fade?: number; speed?: number; looping?: boolean }): void;
   /** Fades overlay `name` out. */
   stopOverlay(name: string, options?: { fade?: number }): void;
+  /** Sets parameter `name` of this entity's `AnimGraph` (a number, or a boolean for a bool
+   *  parameter); the graph acts on it in this tick's animation step.
+   *  Throws `anim.unknown_param` for a name the graph does not have. */
+  setParam(name: string, value: number | boolean): void;
+  /** Sets trigger `name` of this entity's `AnimGraph` for this tick (e.g. "jump"). */
+  trigger(name: string): void;
+  /** The current state of the graph's first layer, or of `layer`; null without a graph or
+   *  before its first step. The whole picture is the `AnimGraphState` component. */
+  animState(layer?: string): string | null;
   /** Same as `engine.destroy(this, seconds)`: takes the entity's children with it. */
   destroy(seconds?: number): void;
   /** True when the entity's `Tags` list has `tag` (Unity `CompareTag`, Unreal `ActorHasTag`). */

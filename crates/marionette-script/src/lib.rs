@@ -664,6 +664,9 @@ fn animate(world: &mut World, e: Entity, json: &str) -> Result<(), String> {
         .unwrap_or(true);
     let op = v.get("op").and_then(serde_json::Value::as_str);
     let clip = v.get("clip").and_then(serde_json::Value::as_str);
+    if matches!(op, Some("set_param") | Some("trigger")) {
+        return graph_param(world, e, &v, op == Some("trigger"));
+    }
     let mut spaces = world.get::<BlendSpaces>(e).cloned();
     if op == Some("param") {
         let space = v.get("space").and_then(serde_json::Value::as_str).unwrap_or("");
@@ -748,6 +751,37 @@ fn animate(world: &mut World, e: Entity, json: &str) -> Result<(), String> {
         _ => return Err("script.bad_value: unknown animation call".into()),
     }
     world.entity_mut(e).insert(animator);
+    Ok(())
+}
+
+/// `Entity.setParam` / `trigger`: one value of the entity's `AnimParams` (decision 0451). Unknown parameters throw `anim.unknown_param`.
+fn graph_param(world: &mut World, e: Entity, v: &serde_json::Value, trigger: bool) -> Result<(), String> {
+    use marionette_anim::{AnimGraph, AnimParams, Graphs};
+    let name = v.get("name").and_then(serde_json::Value::as_str).unwrap_or("");
+    let value = if trigger {
+        1.0
+    } else {
+        match v.get("value").and_then(serde_json::Value::as_f64) {
+            Some(f) => f as f32,
+            None => {
+                return Err(format!(
+                    "script.bad_value: parameter `{name}` takes a number or a boolean"
+                ));
+            }
+        }
+    };
+    let file = world
+        .get::<AnimGraph>(e)
+        .map(|g| g.file.as_str())
+        .ok_or_else(|| "anim.no_graph: this entity has no AnimGraph".to_string())?;
+    let graph = world
+        .get_resource::<Graphs>()
+        .and_then(|g| g.0.get(file))
+        .map(std::sync::Arc::clone)
+        .ok_or_else(|| format!("anim.graph_file: `{file}` was not loaded as an animation graph"))?;
+    let mut params = world.get::<AnimParams>(e).cloned().unwrap_or_default();
+    marionette_anim::graph::set_param(&graph, &mut params, name, value)?;
+    world.entity_mut(e).insert(params);
     Ok(())
 }
 
