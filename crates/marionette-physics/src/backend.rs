@@ -320,6 +320,44 @@ macro_rules! backend {
             errors
         }
 
+        /// Builds the bodies of `ids` again from their components after a live edit changed
+        /// them (decision 0350): their bodies and every joint that touches them go, then each
+        /// entity of `found` (the ones not off) gets a body as at load. Joints come back at the
+        /// next tick's `sync_joints`. A body that cannot be built is refused, as at load.
+        pub fn rebuild(
+            state: &mut State,
+            world: &World,
+            found: &BTreeMap<u64, Entity>,
+            ids: &[u64],
+            scene_dir: &Path,
+            track: &mut BodyTracking,
+        ) -> Result<(), Errors> {
+            let joints: Vec<u64> = state
+                .extra
+                .joints
+                .keys()
+                .filter(|j| ids.contains(j) || track.joints.get(j).is_some_and(|t| ids.contains(&t.other)))
+                .copied()
+                .collect();
+            for j in joints {
+                if let Some(h) = state.extra.joints.remove(&j) {
+                    state.world.remove_impulse_joint(h);
+                }
+                track.joints.remove(&j);
+            }
+            for id in ids {
+                if let Some(h) = state.entities.remove(id) {
+                    state.world.remove_body(h.body);
+                }
+                track.meshes.remove(id);
+                track.failed.remove(id);
+            }
+            for (&id, &e) in found {
+                add(state, world, id, e, scene_dir, track)?;
+            }
+            Ok(())
+        }
+
         /// Gives colliders built from a game mesh the mesh's current shape when it was stored
         /// again since they were built. A removed mesh leaves the last shape in place.
         fn remesh(

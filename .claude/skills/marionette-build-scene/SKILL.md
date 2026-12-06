@@ -29,14 +29,13 @@ Run operations as `marionette op <name> '<json>' --json`, or as MCP tools of the
    - Levels: blockouts (page `levels.md`); grid maps as one `TileMap` (page `tilemaps.md`).
 4. Run: `scene_run` gives a state hash for scene, seed and ticks. To look again and again,
    `session_start`, then `session_step`; edits with `session` change only the live world,
-   and `session_save` writes it back.
+   in place (one value costs that value), and `session_save` writes it back.
 5. Observe: `observe_tree`, `observe_query`, `observe_entity`, `observe_events`,
    `observe_raycast`, and `observe_screenshot` (a PNG path; open it only when the picture
    is the question). Lists are paged: pass `offset` for more.
 
 Many edits at once: write a `*.ops.json` file and run `batch_run`; keep it beside the scene
-as the recipe that rebuilds it. A batch writes the file and
-builds a live world once (10,000 creates take about a second), so batch session edits too.
+as the recipe that rebuilds it. A batch writes the file once.
 
 ## Common pieces
 

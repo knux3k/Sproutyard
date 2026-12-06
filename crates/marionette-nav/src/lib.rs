@@ -332,6 +332,12 @@ impl Module for NavModule {
         schedule.add_systems(nav_bake.in_set(Stage::Effects));
     }
 
+    /// The navigation world exists only when the built world had a surface or an area (decision
+    /// 0351).
+    fn reload_on_edit(&self) -> &'static [&'static str] {
+        &["NavSurface", "NavArea"]
+    }
+
     fn init(&self, world: &mut World) -> Result<()> {
         world.remove_resource::<NavWorld>();
         let any = world

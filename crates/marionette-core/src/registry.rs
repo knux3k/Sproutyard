@@ -47,6 +47,8 @@ pub struct TypeEntry {
     get: for<'w> fn(&'w World, Option<Entity>) -> Option<&'w dyn Reflect>,
     /// Copies the value with the type's own `Clone` (fast; used to save off the tick).
     copy: CopyFn,
+    /// Takes the value out; true when there was one. `entity` is `None` for resources.
+    remove: RemoveFn,
     /// Makes the type known to a world before any value exists (components only), so
     /// queries that mention it optionally work on every world.
     init: fn(&mut World),
@@ -77,6 +79,12 @@ impl TypeEntry {
         (self.copy)(world, entity)
     }
 
+    /// Takes the value out of `world` (a live edit, decision 0350). True when there was one.
+    /// `entity` is `None` for resources.
+    pub fn remove(&self, world: &mut World, entity: Option<Entity>) -> bool {
+        (self.remove)(world, entity)
+    }
+
     /// Applies the type's own value rule to `value` (from [`Self::from_reflect`]): makes it
     /// canonical or says why it is refused. Types without a rule accept every value.
     pub fn check(&self, value: &mut dyn Reflect) -> Result<(), String> {
@@ -96,6 +104,9 @@ pub struct Registry {
 fn boxed_from_reflect<T: FromReflect>(v: &dyn PartialReflect) -> Option<Box<dyn Reflect>> {
     T::from_reflect(v).map(|t| Box::new(t) as Box<dyn Reflect>)
 }
+
+/// Takes a value out; `entity` is `None` for resources.
+type RemoveFn = fn(&mut World, Option<Entity>) -> bool;
 
 /// Inserts a concrete value; `entity` is `None` for resources.
 type InsertFn = fn(&mut World, Option<Entity>, Box<dyn Reflect>) -> Result<(), String>;
@@ -144,6 +155,12 @@ impl Registry {
                     .get::<T>(entity)
                     .map(|c| Box::new(c.clone()) as Box<dyn Reflect>)
             },
+            |world, entity| {
+                entity
+                    .and_then(|e| world.get_entity_mut(e).ok())
+                    .and_then(|mut e| e.take::<T>())
+                    .is_some()
+            },
         );
     }
 
@@ -164,6 +181,7 @@ impl Registry {
                     .get_resource::<T>()
                     .map(|r| Box::new(r.clone()) as Box<dyn Reflect>)
             },
+            |world, _| world.remove_resource::<T>().is_some(),
         );
     }
 
@@ -174,6 +192,7 @@ impl Registry {
         insert: InsertFn,
         get: for<'w> fn(&'w World, Option<Entity>) -> Option<&'w dyn Reflect>,
         copy: CopyFn,
+        remove: RemoveFn,
     ) where
         T: Reflect + FromReflect + Typed + TypePath + GetTypeRegistration,
     {
@@ -207,6 +226,7 @@ impl Registry {
                 insert,
                 get,
                 copy,
+                remove,
                 init,
                 check: None,
             },
