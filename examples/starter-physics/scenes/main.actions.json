@@ -1,0 +1,158 @@
+{
+  "actions": {
+    "autoplay": {
+      "bindings": [
+        {
+          "input": "key:F1",
+          "scale": 1.0
+        }
+      ]
+    },
+    "menu.pause": {
+      "bindings": [
+        {
+          "input": "key:Escape",
+          "scale": 1.0
+        },
+        {
+          "input": "pad:Start",
+          "scale": 1.0
+        }
+      ]
+    },
+    "move_x": {
+      "bindings": [
+        {
+          "input": "key:KeyD",
+          "scale": 1.0
+        },
+        {
+          "input": "key:KeyA",
+          "scale": -1.0
+        },
+        {
+          "input": "key:ArrowRight",
+          "scale": 1.0
+        },
+        {
+          "input": "key:ArrowLeft",
+          "scale": -1.0
+        },
+        {
+          "input": "axis:LeftStickX",
+          "scale": 1.0
+        }
+      ]
+    },
+    "restart": {
+      "bindings": [
+        {
+          "input": "key:KeyR",
+          "scale": 1.0
+        },
+        {
+          "input": "pad:North",
+          "scale": 1.0
+        }
+      ]
+    },
+    "ui.accept": {
+      "bindings": [
+        {
+          "input": "key:Enter",
+          "scale": 1.0
+        },
+        {
+          "input": "pad:South",
+          "scale": 1.0
+        }
+      ]
+    },
+    "ui.cancel": {
+      "bindings": [
+        {
+          "input": "key:Backspace",
+          "scale": 1.0
+        },
+        {
+          "input": "pad:East",
+          "scale": 1.0
+        }
+      ]
+    },
+    "ui.down": {
+      "bindings": [
+        {
+          "input": "key:ArrowDown",
+          "scale": 1.0
+        },
+        {
+          "input": "pad:DPadDown",
+          "scale": 1.0
+        }
+      ]
+    },
+    "ui.left": {
+      "bindings": [
+        {
+          "input": "key:ArrowLeft",
+          "scale": 1.0
+        },
+        {
+          "input": "pad:DPadLeft",
+          "scale": 1.0
+        }
+      ]
+    },
+    "ui.next_tab": {
+      "bindings": [
+        {
+          "input": "key:KeyE",
+          "scale": 1.0
+        },
+        {
+          "input": "pad:RightTrigger",
+          "scale": 1.0
+        }
+      ]
+    },
+    "ui.prev_tab": {
+      "bindings": [
+        {
+          "input": "key:KeyQ",
+          "scale": 1.0
+        },
+        {
+          "input": "pad:LeftTrigger",
+          "scale": 1.0
+        }
+      ]
+    },
+    "ui.right": {
+      "bindings": [
+        {
+          "input": "key:ArrowRight",
+          "scale": 1.0
+        },
+        {
+          "input": "pad:DPadRight",
+          "scale": 1.0
+        }
+      ]
+    },
+    "ui.up": {
+      "bindings": [
+        {
+          "input": "key:ArrowUp",
+          "scale": 1.0
+        },
+        {
+          "input": "pad:DPadUp",
+          "scale": 1.0
+        }
+      ]
+    }
+  },
+  "format": "marionette.input-map",
+  "version": 1
+}
