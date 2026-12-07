@@ -110,6 +110,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `tilemap_set` | yes | Write rows of text into a TileMap layer: `rows[0]` goes to row `y` from column `x`, one ASCII character per cell (characters not in the palette are empty). The rectangle must fit inside the map. A session is edited in place; only touched chunks are rebuilt. |
 | `tilemap_fill` | yes | Fill a rectangle of a TileMap layer with one character (`symbol`; '.' or ' ' clears). The rectangle must fit inside the map. |
 | `tilemap_get` | no | Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became. |
+| `world_cells_info` | no | Cells around the anchors after `ticks`: settings, live and arriving counts, live per band, members, kept cells, counters; `x`,`z` adds one cell's state. |
+| `world_cells_bake` | yes | Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
 | `synth_patches` | no | Synth preset names and every Patch field with its default; `preset` or `all` adds presets in full. |
 | `sfx_make` | yes | Make game sound effects from recipes (coin, jump, land, hit, hurt, explosion, laser, click, hover, power-up, door, footstep, error, win, lose) as WAV files with a licence record; reports length, peak and rms. |
@@ -2859,6 +2861,72 @@ Output:
 | `symbols` | string | yes | Palette symbols in order, and those that are solid. |
 | `tileset` | string | yes |  |
 | `width` | integer | yes |  |
+
+## `world_cells_info`
+
+Cells around the anchors after `ticks`: settings, live and arriving counts, live per band, members, kept cells, counters; `x`,`z` adds one cell's state.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `limit` | integer \| null |  |  |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+| `x` | integer \| null |  |  |
+| `z` | integer \| null |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `anchors` | integer | yes |  |
+| `arriving` | integer | yes |  |
+| `arriving_cells` | array of Arriving | yes |  |
+| `cell` | string \| null |  |  |
+| `cell_m` | number | yes |  |
+| `kept_bytes` | integer | yes |  |
+| `kept_cells` | integer | yes |  |
+| `lead` | integer | yes |  |
+| `live` | integer | yes |  |
+| `live_per_band` | array of integer | yes |  |
+| `members` | integer | yes |  |
+| `per_tick` | integer | yes |  |
+| `stats` | any | yes |  |
+| `tick` | integer | yes |  |
+
+## `world_cells_bake`
+
+Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell_m` | number | yes |  |
+| `folder` | string \| null |  | Relative to `out` (default `cells`). |
+| `out` | string \| null |  | Default: `scene`. |
+| `scene` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cells` | integer | yes |  |
+| `folder` | string | yes |  |
+| `groups` | integer | yes |  |
+| `kept_in_main` | integer | yes |  |
+| `largest_cell` | integer | yes |  |
+| `moved` | integer | yes |  |
+| `out` | string | yes |  |
+| `stale_files` | integer | yes | Older `.cell.json` files left in the folder. |
 
 ## `synth_render`
 

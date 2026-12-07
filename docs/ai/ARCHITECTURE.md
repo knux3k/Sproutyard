@@ -14,6 +14,7 @@
 | `crates/engine-physics` | Rapier 3D/2D bodies from components, character controller, events, raycast, snapshots; round worlds (`GravityWell`, `PlanetCharacter`, decision 0230) | core, assets, rapier3d, rapier2d, postcard | render, input, audio |
 | `crates/engine-hands` | Hands with any device (decisions 0517, 0518): `Hand` with a pointer, pad or tracked source, `HandTarget` with a kind from the core `HitKinds` hook, grab, carry by velocity, throw, two-hand holds, `HandFeedback`; owns `Grabbable` and `Held` and the carry code the headset module shares; scripted hand steps | core, input, physics, libm | render, xr, script |
 | `crates/engine-tilemap` | Tile maps: a grid level as one `TileMap` of text rows, drawn as sprite batches per 32 x 32 chunk, solid cells merged into fixed game bodies, edits that rebuild only their chunk (decisions 0440, 0441) | core, assets, physics, postcard | render, input, audio |
+| `crates/engine-cells` | World cells: a large world cut into square cells of added scene files, loaded and unloaded between ticks by the positions of `StreamAnchor`s (lead ticks, an entity budget per tick, arrivals switched off), member border crossings, changed cells kept in state, detail bands offered through core's `CellAccess` (decisions 0377, 0378) | core, sha2 | render, input, physics, audio |
 | `crates/engine-audio` | Sound triggers, `hear` (3D gain, pan, rear low-pass, Doppler), headless sound log, layered `Music`, kira player with live voices (decision 0075) | core, host, kira | render, input, physics |
 | `crates/engine-import` | Owned library, license declarations and records, Unity project and `.unitypackage` import, pool admission gate | core, assets, flate2, image | render, input, physics, audio |
 | `crates/engine-nav` | Navigation on round, flat and 2D changing worlds: cube-sphere grids (`NavSurface`) and flat grids (`NavArea`, ground from the core shape queries physics offers), obstacles, shared route searches and crowd steering on `Jobs` (decisions 0231, 0232, 0485) | core, jobs, postcard | render, input, physics, audio |
@@ -74,6 +75,11 @@ Planned crates (not created yet): sproutyard-ai-runtime (line 10).
    0485, 0489). The three systems
    touch disjoint data, so their order inside the stage does not matter.
 6. `Stage::End`: `advance_clock` increments `SimClock.tick`.
+
+After the stages, between ticks: a `SceneChange`, then `SceneRemove` and `SceneAdd` requests
+(decisions 0176, 0349), then the world's `CellStreamer` if it has one
+(`crates/engine-core/src/cells.rs`; the world cells module loads, switches on and unloads
+cells there, decision 0377).
 
 `dt` comes from the `FixedStep` resource (default 1/60). Nothing reads the wall clock.
 

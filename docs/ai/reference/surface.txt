@@ -209,6 +209,8 @@ component CameraView: fields
 component CastShadows.resolution: integer
 component CastShadows.softness: number
 component CastShadows: fields
+component CellArriving.switched_off: boolean
+component CellArriving: fields
 component CharacterController.gravity: number
 component CharacterController.jump: string
 component CharacterController.jump_speed: number
@@ -330,6 +332,9 @@ component HeldSecond.offset_rotation: object {w, x, y, z}
 component HeldSecond.offset_translation: object {x, y, z}
 component HeldSecond: fields
 component Hidden: fields
+component InCell.x: integer
+component InCell.z: integer
+component InCell: fields
 component Inactive: fields
 component JobData.arrays: array of object {name, values}
 component JobData: fields
@@ -582,6 +587,9 @@ component SpriteSlice.top: integer
 component SpriteSlice: fields
 component SpriteSort.by_y: boolean
 component SpriteSort: fields
+component StreamAnchor.keep: number
+component StreamAnchor.radius: number
+component StreamAnchor: fields
 component Tags.tags: array of string
 component Tags: fields
 component TileMap.cell_size: object {x, y}
@@ -741,6 +749,9 @@ error anim.unknown_clip
 error anim.unknown_param
 error camera.none
 error camera.sees_nothing
+error cells.anchor
+error cells.cell_file
+error cells.settings
 error cli.bad_eyes
 error cli.bad_frames
 error cli.bad_msaa
@@ -2697,6 +2708,42 @@ op ui_layout out.tick: integer
 op ui_layout out.warning_count: integer
 op ui_layout out.warnings: array of LayoutWarning
 op ui_layout: read-only
+op world_cells_bake in.cell_m: number
+op world_cells_bake in.folder?: string | null
+op world_cells_bake in.out?: string | null
+op world_cells_bake in.scene: string
+op world_cells_bake out.cells: integer
+op world_cells_bake out.folder: string
+op world_cells_bake out.groups: integer
+op world_cells_bake out.kept_in_main: integer
+op world_cells_bake out.largest_cell: integer
+op world_cells_bake out.moved: integer
+op world_cells_bake out.out: string
+op world_cells_bake out.stale_files: integer
+op world_cells_bake: mutating
+op world_cells_info in.input?: string | null
+op world_cells_info in.limit?: integer | null
+op world_cells_info in.scene?: string | null
+op world_cells_info in.seed?: integer
+op world_cells_info in.session?: string | null
+op world_cells_info in.ticks?: integer
+op world_cells_info in.x?: integer | null
+op world_cells_info in.z?: integer | null
+op world_cells_info out.anchors: integer
+op world_cells_info out.arriving: integer
+op world_cells_info out.arriving_cells: array of Arriving
+op world_cells_info out.cell: string | null
+op world_cells_info out.cell_m: number
+op world_cells_info out.kept_bytes: integer
+op world_cells_info out.kept_cells: integer
+op world_cells_info out.lead: integer
+op world_cells_info out.live: integer
+op world_cells_info out.live_per_band: array of integer
+op world_cells_info out.members: integer
+op world_cells_info out.per_tick: integer
+op world_cells_info out.stats: any
+op world_cells_info out.tick: integer
+op world_cells_info: read-only
 resource ActionState.previous: object
 resource ActionState.values: object
 resource ActionState: fields
@@ -2866,6 +2913,16 @@ resource Vignette: fields
 resource WindowControl.close: boolean
 resource WindowControl.lock_cursor: boolean
 resource WindowControl: fields
+resource WorldCellState.arriving: array of object {due, first, from_file, next, total, x, z}
+resource WorldCellState.live: array of object {sig, x, z}
+resource WorldCellState.stored: array of object {entities, with_file, x, z}
+resource WorldCellState: fields
+resource WorldCells.bands: array of number
+resource WorldCells.cell_m: number
+resource WorldCells.folder: string
+resource WorldCells.lead: integer
+resource WorldCells.per_tick: integer
+resource WorldCells: fields
 script DeepPartial: type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T
 script Easing: type Easing =
 script Entity.active: readonly active: boolean
@@ -2940,6 +2997,7 @@ script engine.addScene: addScene(path: string, tag?: string): void
 script engine.after: after(seconds: number, fn: TimerCallback, arg?: unknown): number
 script engine.afterTicks: afterTicks(ticks: number, fn: TimerCallback, arg?: unknown): number
 script engine.cancel: cancel(which?: number | TimerCallback): number
+script engine.cells: readonly cells: {
 script engine.clone: clone(source: Entity | number, overrides?: Partial<Components>, name?: string, state?: Record<string, any>): Entity
 script engine.curve: curve(keys: { t: number; v: number; mode?: "step" | "linear" | "cubic" }[]): { at(t: number): number }
 script engine.destroy: destroy(entity: Entity | number, seconds?: number): void
@@ -2984,3 +3042,4 @@ script engine.tick: readonly tick: number
 script engine.tile: tile(map: Entity | number, x: number, y: number, layer?: number): string
 script engine.tween: tween(entity: Entity | number, path: string, to: number, seconds: number, options?: { from?: number; ease?: Easing; delay?: number; repeat?: number; yoyo?: boolean }): void
 script engine.worldToScreen: worldToScreen(position: Vec3, camera?: Entity | number): ScreenPoint | null
+script engine.}: }

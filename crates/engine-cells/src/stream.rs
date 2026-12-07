@@ -1,0 +1,785 @@
+//! The between-tick hook: border crossings, unloads, cancels, asks, arrivals, go-lives, in
+//! that order, each in (x, z) or id order (decision 0377).
+//!
+//! Ownership: [`run`] takes [`WorldCellState`] out of the world for the length of the call (a
+//! move, not a copy) and puts it back at the end, so the state and the world can be borrowed
+//! mutably side by side. Parsed entities waiting to arrive live in [`CellCache`] as boxed
+//! reflected values (heap), moved into the world when they spawn.
+
+use crate::{
+    ArrivingCell, CellArriving, CellCache, CellReader, CellView, InCell, LiveCell, StoredCell,
+    WorldCellState, WorldCells, anchors, cell_dist2, cell_of,
+};
+use bevy_ecs::prelude::*;
+use bevy_reflect::Reflect;
+use engine_core::active::Inactive;
+use engine_core::builtin::{Position, SimClock};
+use engine_core::hierarchy::ChildOf;
+use engine_core::module::{EventLog, Modules};
+use engine_core::registry::{Kind, Registry};
+use engine_core::scene::{SceneId, SceneName};
+use engine_core::spatial::Transform;
+use engine_core::{cells::settle, copy, scene};
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::path::{Path, PathBuf};
+
+/// What a [`CellReader`] gives for a cell file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReadResult {
+    Ready(String),
+    /// No such file: an empty cell.
+    Missing,
+    /// Not read yet (a background loader); the tick waits and asks again.
+    NotYet,
+    Failed(String),
+}
+
+/// The default [`CellReader`]: the file from disk.
+pub fn read_file(path: &Path) -> ReadResult {
+    match std::fs::read_to_string(path) {
+        Ok(text) => ReadResult::Ready(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => ReadResult::Missing,
+        Err(e) => ReadResult::Failed(e.to_string()),
+    }
+}
+
+/// Times a tick asks a reader that says [`ReadResult::NotYet`] before giving up, one
+/// millisecond apart (about a minute). Giving up depends on the disk, so it is an error the
+/// game sees (`cell_load_failed`), never a quiet difference.
+const MAX_WAIT_POLLS: u32 = 60_000;
+
+/// One entity ready to spawn: its final id, name and typed components.
+pub(crate) struct ReadyEntity {
+    id: u64,
+    name: Option<String>,
+    comps: Vec<(String, Box<dyn Reflect>)>,
+    inactive: bool,
+}
+
+/// The entities of an arriving cell that have not spawned yet, in spawn order.
+pub(crate) struct Pending {
+    entities: VecDeque<ReadyEntity>,
+}
+
+/// The file of cell `c`.
+pub fn cell_path(dir: &Path, cells: &WorldCells, c: (i32, i32)) -> PathBuf {
+    let folder = Path::new(&cells.folder);
+    let base = if folder.is_absolute() {
+        folder.to_path_buf()
+    } else {
+        dir.join(folder)
+    };
+    base.join(crate::bake::file_name(c))
+}
+
+fn log(world: &mut World, kind: &str, detail: Value) {
+    let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+    if let Some(mut events) = world.get_resource_mut::<EventLog>() {
+        events.push(tick, kind, None, None, detail);
+    }
+}
+
+/// A set of cells, ordered by (x, z).
+type CellSet = BTreeSet<(i32, i32)>;
+
+/// Cells within `radius` of some anchor (wanted) and within `radius + keep` (kept).
+fn reach(anchors: &[(u64, [f32; 2], crate::StreamAnchor)], cell_m: f32) -> (CellSet, CellSet) {
+    let cm = f64::from(cell_m);
+    let mut want = BTreeSet::new();
+    let mut keep = BTreeSet::new();
+    for (_, p, a) in anchors {
+        let (x, z) = (f64::from(p[0]), f64::from(p[1]));
+        let r = f64::from(a.radius);
+        let k = r + f64::from(a.keep);
+        let lo = cell_of((x - k) as f32, (z - k) as f32, cell_m);
+        let hi = cell_of((x + k) as f32, (z + k) as f32, cell_m);
+        for cx in lo.0..=hi.0 {
+            for cz in lo.1..=hi.1 {
+                let d2 = cell_dist2(x, z, (cx, cz), cm);
+                if d2 <= k * k {
+                    keep.insert((cx, cz));
+                    if d2 <= r * r {
+                        want.insert((cx, cz));
+                    }
+                }
+            }
+        }
+    }
+    (want, keep)
+}
+
+/// Rebuilds [`CellView`] from the state and the anchors.
+pub(crate) fn refresh_view(world: &mut World, cells: &WorldCells) {
+    let anchors: Vec<[f32; 2]> = anchors(world).into_iter().map(|a| a.1).collect();
+    let (live, arriving) = world
+        .get_resource::<WorldCellState>()
+        .map(|s| {
+            (
+                s.live.iter().map(|c| (c.x, c.z)).collect(),
+                s.arriving.iter().map(|c| (c.x, c.z)).collect(),
+            )
+        })
+        .unwrap_or_default();
+    world.insert_resource(CellView {
+        cell_m: cells.cell_m,
+        bands: cells.bands.clone(),
+        anchors,
+        live,
+        arriving,
+    });
+}
+
+/// The hook ([`engine_core::cells::CellStreamer`]).
+pub(crate) fn run(world: &mut World, registry: &Registry, modules: &Modules, dir: &Path) {
+    let Some(cells) = world.get_resource::<WorldCells>().cloned() else {
+        return;
+    };
+    let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+    // The first run of a world asks for the cells it starts in without a lead, so a game
+    // starts with its ground under it one tick in.
+    let first_run = !world.contains_resource::<WorldCellState>();
+    let mut state = world.remove_resource::<WorldCellState>().unwrap_or_default();
+    let mut cache = world.remove_resource::<CellCache>().unwrap_or_default();
+    let reader = world.get_resource::<CellReader>().copied().unwrap_or_default();
+    let anchors = anchors(world);
+    let (want, keep) = reach(&anchors, cells.cell_m);
+
+    let mut s = Step {
+        world,
+        registry,
+        modules,
+        dir,
+        cells: &cells,
+        tick,
+        state: &mut state,
+        cache: &mut cache,
+        reader,
+        spawned_now: 0,
+    };
+    s.crossings();
+    let leaving: Vec<(i32, i32)> = s
+        .state
+        .live
+        .iter()
+        .map(|c| (c.x, c.z))
+        .filter(|c| !keep.contains(c))
+        .collect();
+    if !leaving.is_empty() {
+        for c in &leaving {
+            s.unload(*c);
+        }
+        let _ = settle(s.world, s.modules, &[], false);
+    }
+    let cancelled: Vec<(i32, i32)> = s
+        .state
+        .arriving
+        .iter()
+        .map(|c| (c.x, c.z))
+        .filter(|c| !keep.contains(c))
+        .collect();
+    if !cancelled.is_empty() {
+        for c in &cancelled {
+            s.cancel(*c);
+        }
+        let _ = settle(s.world, s.modules, &[], false);
+    }
+    let loaded: BTreeSet<(i32, i32)> = s
+        .state
+        .live
+        .iter()
+        .map(|c| (c.x, c.z))
+        .chain(s.state.arriving.iter().map(|c| (c.x, c.z)))
+        .collect();
+    let lead = if first_run { 0 } else { u64::from(cells.lead) };
+    for c in want.difference(&loaded) {
+        s.ask(*c, tick + lead);
+    }
+    s.arrive();
+    s.go_live();
+    let spawned_now = s.spawned_now;
+    cache.stats.most_in_a_tick = cache.stats.most_in_a_tick.max(spawned_now);
+    world.insert_resource(state);
+    world.insert_resource(cache);
+    refresh_view(world, &cells);
+}
+
+/// One run of the hook: what every step borrows.
+struct Step<'a> {
+    world: &'a mut World,
+    registry: &'a Registry,
+    modules: &'a Modules,
+    dir: &'a Path,
+    cells: &'a WorldCells,
+    tick: u64,
+    state: &'a mut WorldCellState,
+    cache: &'a mut CellCache,
+    reader: CellReader,
+    spawned_now: u32,
+}
+
+impl Step<'_> {
+    fn is_loaded(&self, c: (i32, i32)) -> bool {
+        self.live_index(c).is_ok() || self.arriving_index(c).is_ok()
+    }
+
+    fn live_index(&self, c: (i32, i32)) -> std::result::Result<usize, usize> {
+        self.state.live.binary_search_by(|l| (l.x, l.z).cmp(&c))
+    }
+
+    fn arriving_index(&self, c: (i32, i32)) -> std::result::Result<usize, usize> {
+        self.state.arriving.binary_search_by(|l| (l.x, l.z).cmp(&c))
+    }
+
+    fn stored_index(&self, c: (i32, i32)) -> std::result::Result<usize, usize> {
+        self.state.stored.binary_search_by(|l| (l.x, l.z).cmp(&c))
+    }
+
+    /// Member roots whose position is in another cell change cell, in id order; into a cell
+    /// that is not loaded they go to its store, with everything under them.
+    fn crossings(&mut self) {
+        let cell_m = self.cells.cell_m;
+        let mut q = self.world.query_filtered::<
+            (&SceneId, &InCell, Option<&Position>, Option<&Transform>),
+            (Without<ChildOf>, Without<CellArriving>),
+        >();
+        let mut moving: Vec<(u64, (i32, i32))> = q
+            .iter(self.world)
+            .filter_map(|(id, ic, p, t)| {
+                let at = crate::place(p, t)?;
+                let target = cell_of(at[0], at[2], cell_m);
+                let here = (ic.x, ic.z);
+                (target != here || !self.is_loaded(here)).then_some((id.0, target))
+            })
+            .collect();
+        if moving.is_empty() {
+            return;
+        }
+        moving.sort_unstable();
+        let ids = entity_map(self.world);
+        let mut gone = false;
+        for (id, target) in moving {
+            let mut family = vec![id];
+            family.extend(engine_core::hierarchy::descendants(self.world, &[id]));
+            if self.is_loaded(target) {
+                for m in &family {
+                    if let Some(e) = ids.get(m) {
+                        self.world.entity_mut(*e).insert(InCell {
+                            x: target.0,
+                            z: target.1,
+                        });
+                    }
+                }
+                continue;
+            }
+            // Into an unloaded cell: kept in its store, and gone from the world.
+            for m in &family {
+                if let Some(e) = ids.get(m) {
+                    self.world.entity_mut(*e).insert(InCell {
+                        x: target.0,
+                        z: target.1,
+                    });
+                }
+            }
+            let entities = extract(self.world, self.registry, &ids, &family);
+            let at = match self.stored_index(target) {
+                Ok(i) => i,
+                Err(i) => {
+                    self.state.stored.insert(
+                        i,
+                        StoredCell {
+                            x: target.0,
+                            z: target.1,
+                            with_file: true,
+                            entities: "[]".into(),
+                        },
+                    );
+                    i
+                }
+            };
+            let stored = &mut self.state.stored[at];
+            stored.entities = append(&stored.entities, entities);
+            for m in &family {
+                if let Some(e) = ids.get(m) {
+                    self.world.despawn(*e);
+                }
+            }
+            self.cache.stats.moved_to_store += 1;
+            gone = true;
+        }
+        if gone {
+            let _ = settle(self.world, self.modules, &[], false);
+        }
+    }
+
+    /// Takes a live cell's members out; keeps them in the store when the cell changed since
+    /// it went live.
+    fn unload(&mut self, c: (i32, i32)) {
+        let Ok(at) = self.live_index(c) else {
+            return;
+        };
+        let live = self.state.live.remove(at);
+        let ids = entity_map(self.world);
+        let members = members(self.world, c);
+        let entities = extract(self.world, self.registry, &ids, &members);
+        let text = Value::Array(entities).to_string();
+        let changed = signature(&text) != live.sig;
+        if changed {
+            let cell = StoredCell {
+                x: c.0,
+                z: c.1,
+                with_file: false,
+                entities: text,
+            };
+            match self.stored_index(c) {
+                Ok(i) => self.state.stored[i] = cell,
+                Err(i) => self.state.stored.insert(i, cell),
+            }
+        }
+        for m in &members {
+            if let Some(e) = ids.get(m) {
+                self.world.despawn(*e);
+            }
+        }
+        self.cache.stats.left += 1;
+        log(
+            self.world,
+            "cell_left",
+            json!({ "x": c.0, "z": c.1, "count": members.len(), "stored": changed }),
+        );
+    }
+
+    /// An arriving cell no longer wanted: what arrived goes (it never ran, so nothing to keep).
+    fn cancel(&mut self, c: (i32, i32)) {
+        let Ok(at) = self.arriving_index(c) else {
+            return;
+        };
+        self.state.arriving.remove(at);
+        self.cache.pending.remove(&c);
+        let mut q = self.world.query::<(Entity, &InCell, &CellArriving)>();
+        let doomed: Vec<Entity> = q
+            .iter(self.world)
+            .filter(|(_, ic, _)| (ic.x, ic.z) == c)
+            .map(|(e, _, _)| e)
+            .collect();
+        for e in doomed {
+            self.world.despawn(e);
+        }
+    }
+
+    /// Asks for cell `c`: reads its file (waiting if the reader is not ready), sets ids aside
+    /// for the file's entities, and queues them with the stored ones.
+    fn ask(&mut self, c: (i32, i32), due: u64) {
+        let stored = self.stored_index(c).ok().map(|i| self.state.stored[i].clone());
+        let with_file = stored.as_ref().is_none_or(|s| s.with_file);
+        let mut list: VecDeque<ReadyEntity> = VecDeque::new();
+        let mut first = 0;
+        if with_file {
+            match self.file_entities(c, None) {
+                Ok((f, entities)) => {
+                    first = f;
+                    list.extend(entities);
+                }
+                Err(error) => log(
+                    self.world,
+                    "cell_load_failed",
+                    json!({ "x": c.0, "z": c.1, "error": error }),
+                ),
+            }
+        }
+        let from_file = list.len() as u32;
+        if let Some(s) = &stored {
+            match stored_entities(self.registry, &s.entities) {
+                Ok(entities) => list.extend(entities),
+                Err(error) => log(
+                    self.world,
+                    "cell_load_failed",
+                    json!({ "x": c.0, "z": c.1, "error": error }),
+                ),
+            }
+        }
+        let arrival = ArrivingCell {
+            x: c.0,
+            z: c.1,
+            due,
+            next: 0,
+            total: list.len() as u32,
+            first,
+            from_file,
+        };
+        if let Err(i) = self.arriving_index(c) {
+            self.state.arriving.insert(i, arrival);
+        }
+        self.cache.pending.insert(c, Pending { entities: list });
+    }
+
+    /// The cell file's entities, typed, with ids from `first` on in id order. `again` is
+    /// `(first, count)` for an arrival that already set its ids aside (after a restore);
+    /// otherwise ids are taken now. A missing file is an empty cell.
+    fn file_entities(
+        &mut self,
+        c: (i32, i32),
+        again: Option<(u64, u32)>,
+    ) -> std::result::Result<(u64, Vec<ReadyEntity>), String> {
+        let path = cell_path(self.dir, self.cells, c);
+        let text = match self.read_waiting(&path) {
+            ReadResult::Ready(t) => t,
+            ReadResult::Missing => return Ok((0, Vec::new())),
+            ReadResult::NotYet => return Err("the cell file was never ready".into()),
+            ReadResult::Failed(e) => return Err(format!("cannot read {}: {e}", path.display())),
+        };
+        let parsed = scene::parse(&text).map_err(|e| first_problem(&e))?;
+        if !parsed.resources.is_empty() {
+            let names: Vec<&String> = parsed.resources.keys().collect();
+            log(
+                self.world,
+                "cell_resources_ignored",
+                json!({ "x": c.0, "z": c.1, "resources": names }),
+            );
+        }
+        let mut entities = parsed.entities;
+        entities.sort_by_key(|e| e.id);
+        let first = match again {
+            Some((f, n)) if n as usize == entities.len() => f,
+            Some((_, n)) => {
+                return Err(format!(
+                    "the cell file now has {} entities, not the {n} it had when it was asked for",
+                    entities.len()
+                ));
+            }
+            None if entities.is_empty() => 0,
+            None => {
+                let next = self.world.get_resource::<copy::SpawnIds>().map_or(0, |s| s.next);
+                next.max(copy::max_scene_id(self.world) + 1)
+            }
+        };
+        let map = copy::id_map(&entities, first);
+        let mut out = Vec::with_capacity(entities.len());
+        for (e, id) in entities.iter().zip(first..) {
+            let mut comps = Vec::with_capacity(e.components.len());
+            let mut inactive = false;
+            for (name, value) in &e.components {
+                let (_, boxed) = copy::typed_copy(self.registry, name, value, &map, e.id)
+                    .map_err(|e| first_problem(&e))?;
+                inactive |= name == "Inactive";
+                comps.push((name.clone(), boxed));
+            }
+            out.push(ReadyEntity {
+                id,
+                name: e.name.clone(),
+                comps,
+                inactive,
+            });
+        }
+        if again.is_none() && !entities.is_empty() {
+            // Taken only once every value is known to be good.
+            let max_live = copy::max_scene_id(self.world);
+            copy::take_ids(self.world, entities.len() as u64, max_live);
+        }
+        Ok((first, out))
+    }
+
+    fn read_waiting(&mut self, path: &Path) -> ReadResult {
+        let mut waited = false;
+        for _ in 0..MAX_WAIT_POLLS {
+            match (self.reader.0)(path) {
+                ReadResult::NotYet => {
+                    if !waited {
+                        self.cache.stats.waits += 1;
+                        waited = true;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                other => return other,
+            }
+        }
+        ReadResult::NotYet
+    }
+
+    /// The not yet spawned entities of an arrival, read again when the cache lost them (a
+    /// restored world).
+    fn pending(&mut self, a: &ArrivingCell) -> &mut Pending {
+        let c = (a.x, a.z);
+        if !self.cache.pending.contains_key(&c) {
+            let mut list: VecDeque<ReadyEntity> = VecDeque::new();
+            if a.from_file > 0 {
+                match self.file_entities(c, Some((a.first, a.from_file))) {
+                    Ok((_, e)) => list.extend(e),
+                    Err(error) => log(
+                        self.world,
+                        "cell_load_failed",
+                        json!({ "x": c.0, "z": c.1, "error": error }),
+                    ),
+                }
+            }
+            if let Ok(i) = self.stored_index(c) {
+                let text = self.state.stored[i].entities.clone();
+                if let Ok(e) = stored_entities(self.registry, &text) {
+                    list.extend(e);
+                }
+            }
+            for _ in 0..a.next {
+                list.pop_front();
+            }
+            self.cache.pending.insert(c, Pending { entities: list });
+        }
+        // Present: inserted just above when missing.
+        self.cache.pending.entry(c).or_insert_with(|| Pending {
+            entities: VecDeque::new(),
+        })
+    }
+
+    /// Spawns up to `n` entities of arrival `i`, switched off.
+    fn spawn(&mut self, i: usize, n: u32) {
+        let a = self.state.arriving[i].clone();
+        let c = (a.x, a.z);
+        let mut batch: Vec<ReadyEntity> = Vec::with_capacity(n as usize);
+        {
+            let p = self.pending(&a);
+            for _ in 0..n {
+                match p.entities.pop_front() {
+                    Some(e) => batch.push(e),
+                    None => break,
+                }
+            }
+        }
+        let mut ids = Vec::with_capacity(batch.len());
+        for e in batch {
+            let mut ent = self.world.spawn(SceneId(e.id));
+            if let Some(name) = e.name {
+                ent.insert(SceneName(name));
+            }
+            let entity = ent.id();
+            for (name, value) in e.comps {
+                let inserted = self
+                    .registry
+                    .get(&name)
+                    .filter(|entry| entry.kind == Kind::Component)
+                    .map(|entry| entry.insert(self.world, Some(entity), value));
+                if !matches!(inserted, Some(Ok(()))) {
+                    log(
+                        self.world,
+                        "cell_load_failed",
+                        json!({ "x": c.0, "z": c.1, "error": format!("cannot insert `{name}` on {}", e.id) }),
+                    );
+                }
+            }
+            let mut ent = self.world.entity_mut(entity);
+            ent.insert((
+                InCell { x: c.0, z: c.1 },
+                CellArriving {
+                    switched_off: !e.inactive,
+                },
+            ));
+            if !e.inactive {
+                ent.insert(Inactive);
+            }
+            ids.push(e.id);
+        }
+        let count = ids.len() as u32;
+        self.state.arriving[i].next += count;
+        self.spawned_now += count;
+        self.cache.stats.spawned += u64::from(count);
+        if count > 0
+            && let Err(e) = settle(self.world, self.modules, &ids, true)
+        {
+            log(
+                self.world,
+                "cell_load_failed",
+                json!({ "x": c.0, "z": c.1, "error": first_problem(&e) }),
+            );
+        }
+    }
+
+    /// Arrivals not yet due take turns at the tick's budget, in (x, z) order.
+    fn arrive(&mut self) {
+        let mut budget = self.cells.per_tick.saturating_sub(self.spawned_now);
+        for i in 0..self.state.arriving.len() {
+            if budget == 0 {
+                break;
+            }
+            let a = &self.state.arriving[i];
+            if a.due <= self.tick || a.next >= a.total {
+                continue;
+            }
+            let n = (a.total - a.next).min(budget);
+            self.spawn(i, n);
+            budget -= n;
+        }
+    }
+
+    /// Arrivals that are due: the rest of their entities, then all of them switched on.
+    fn go_live(&mut self) {
+        let due: Vec<(i32, i32)> = self
+            .state
+            .arriving
+            .iter()
+            .filter(|a| a.due <= self.tick)
+            .map(|a| (a.x, a.z))
+            .collect();
+        for c in due {
+            let Ok(i) = self.arriving_index(c) else {
+                continue;
+            };
+            let a = &self.state.arriving[i];
+            let rest = a.total - a.next.min(a.total);
+            if rest > 0 {
+                let before = self.spawned_now;
+                self.spawn(i, rest);
+                if self.spawned_now > self.cells.per_tick && before <= self.cells.per_tick {
+                    self.cache.stats.over_budget_ticks += 1;
+                }
+            }
+            self.state.arriving.remove(i);
+            self.cache.pending.remove(&c);
+            // Switch on what the cell switched off.
+            let mut q = self.world.query::<(Entity, &SceneId, &InCell, &CellArriving)>();
+            let mut on: Vec<(u64, Entity, bool)> = q
+                .iter(self.world)
+                .filter(|(_, _, ic, _)| (ic.x, ic.z) == c)
+                .map(|(e, id, _, a)| (id.0, e, a.switched_off))
+                .collect();
+            on.sort_unstable_by_key(|x| x.0);
+            for (_, e, off) in &on {
+                let mut ent = self.world.entity_mut(*e);
+                ent.remove::<CellArriving>();
+                if *off {
+                    ent.remove::<Inactive>();
+                }
+            }
+            let ids: Vec<u64> = on.iter().map(|x| x.0).collect();
+            if let Err(e) = settle(self.world, self.modules, &ids, false) {
+                log(
+                    self.world,
+                    "cell_load_failed",
+                    json!({ "x": c.0, "z": c.1, "error": first_problem(&e) }),
+                );
+            }
+            let emap = entity_map(self.world);
+            let members = members(self.world, c);
+            let text = Value::Array(extract(self.world, self.registry, &emap, &members)).to_string();
+            let live = LiveCell {
+                x: c.0,
+                z: c.1,
+                sig: signature(&text),
+            };
+            if let Err(at) = self.live_index(c) {
+                self.state.live.insert(at, live);
+            }
+            self.cache.stats.went_live += 1;
+            log(
+                self.world,
+                "cell_live",
+                json!({ "x": c.0, "z": c.1, "count": members.len() }),
+            );
+        }
+    }
+}
+
+fn first_problem(e: &engine_core::Errors) -> String {
+    e.0.first()
+        .map_or_else(String::new, |d| format!("{}: {}", d.code, d.message))
+}
+
+/// Scene id to ECS entity, for every scene entity.
+fn entity_map(world: &mut World) -> BTreeMap<u64, Entity> {
+    let mut q = world.query::<(Entity, &SceneId)>();
+    q.iter(world).map(|(e, id)| (id.0, e)).collect()
+}
+
+/// The members of cell `c` and everything under them, ascending.
+pub(crate) fn members(world: &mut World, c: (i32, i32)) -> Vec<u64> {
+    let mut q = world.query::<(&SceneId, &InCell)>();
+    let mut ids: Vec<u64> = q
+        .iter(world)
+        .filter(|(_, ic)| (ic.x, ic.z) == c)
+        .map(|(id, _)| id.0)
+        .collect();
+    let under = engine_core::hierarchy::descendants(world, &ids);
+    ids.extend(under);
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
+/// The entities `ids` as compact JSON objects `{"components", "id", "name"}`, in the order
+/// given, every registered component included.
+fn extract(world: &World, registry: &Registry, map: &BTreeMap<u64, Entity>, ids: &[u64]) -> Vec<Value> {
+    let mut out = Vec::with_capacity(ids.len());
+    for id in ids {
+        let Some(&e) = map.get(id) else {
+            continue;
+        };
+        let mut comps = Map::new();
+        for entry in registry.of_kind(Kind::Component) {
+            if entry.name == "CellArriving" {
+                continue;
+            }
+            if let Some(v) = entry.get(world, Some(e)) {
+                comps.insert(entry.name.to_string(), registry.to_json(v.as_partial_reflect()));
+            }
+        }
+        let mut obj = Map::new();
+        obj.insert("components".into(), Value::Object(comps));
+        obj.insert("id".into(), json!(id));
+        if let Some(n) = world.get::<SceneName>(e) {
+            obj.insert("name".into(), json!(n.0));
+        }
+        out.push(Value::Object(obj));
+    }
+    out
+}
+
+/// Adds `more` to the compact JSON array `text`, kept in id order.
+fn append(text: &str, more: Vec<Value>) -> String {
+    let mut list: Vec<Value> = match serde_json::from_str(text) {
+        Ok(Value::Array(a)) => a,
+        _ => Vec::new(),
+    };
+    list.extend(more);
+    list.sort_by_key(|v| v.get("id").and_then(Value::as_u64).unwrap_or(0));
+    Value::Array(list).to_string()
+}
+
+/// 16 hex characters of the SHA-256 of `text`.
+pub(crate) fn signature(text: &str) -> String {
+    let digest = Sha256::digest(text.as_bytes());
+    digest.iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+/// A store's entities, typed, keeping their own ids (ids are never reused, so references
+/// to and from them still hold).
+fn stored_entities(registry: &Registry, text: &str) -> std::result::Result<Vec<ReadyEntity>, String> {
+    let list: Vec<Value> = serde_json::from_str(text).map_err(|e| format!("stored cell: {e}"))?;
+    let mut out = Vec::with_capacity(list.len());
+    for item in list {
+        let id = item
+            .get("id")
+            .and_then(Value::as_u64)
+            .ok_or("stored cell: an entity without an id")?;
+        let name = item.get("name").and_then(Value::as_str).map(str::to_owned);
+        let mut comps = Vec::new();
+        let mut inactive = false;
+        if let Some(Value::Object(map)) = item.get("components") {
+            for (n, v) in map {
+                let entry = registry
+                    .get(n)
+                    .filter(|e| e.kind == Kind::Component)
+                    .ok_or_else(|| format!("stored cell: unknown component `{n}`"))?;
+                let boxed = registry
+                    .from_json(entry, v)
+                    .map_err(|e| format!("stored cell: `{n}` of {id}: {e}"))?;
+                inactive |= n == "Inactive";
+                comps.push((n.clone(), boxed));
+            }
+        }
+        out.push(ReadyEntity {
+            id,
+            name,
+            comps,
+            inactive,
+        });
+    }
+    Ok(out)
+}
