@@ -60,3 +60,11 @@ turn a copy into a full character when one comes close or is picked, without a v
   standard lights group in ray-traced frames, and are not drawn in the depth prepass.
 - Distance is measured from the first camera; a second camera sees the same levels.
 - Bake files are not hot-reloaded yet: a new bake shows once the scene reloads.
+
+## Tool listing
+
+`anim_bake_crowd` lists 2,443 bytes. The full tool listing (`all`, measured with
+`--all-features`) stood at 402,938 on main before it and 405,381 with it, over the 403,000 limit
+of `crates/engine-agent/tests/output_budget.rs`. The limit goes to 406,000. Folding the bake into
+an existing operation would save little (its inputs are the bulk) and the package names the
+operation, so the bytes are paid where agents need them.
