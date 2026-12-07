@@ -56,6 +56,8 @@ pub mod codes {
 
 /// Most cells a field may have (4096 x 4096).
 pub const MAX_CELLS: u64 = 1 << 24;
+/// Most meetings that begin reported per field and step, the first by cell order.
+pub const MAX_MEETS: usize = 32;
 
 /// A fluid grid. Cell (0, 0) has its corner at the entity's position; columns run along +X,
 /// rows along +Z, each `cell_mm` millimetres wide.
@@ -223,6 +225,12 @@ struct FieldRt {
     encoded: BTreeMap<usize, String>,
     /// Chunks the last step went through.
     stepped: usize,
+    /// Meeting rules `(a, b, event)` from the types file.
+    meets: Vec<(u8, u8, String)>,
+    /// Every `(cell, rule)` meeting after the last step, sorted: a meeting is reported when
+    /// it begins. Rebuilt from the state at load, so a loaded run reports what a straight
+    /// run does.
+    met: Vec<(usize, usize)>,
 }
 
 impl FieldRt {
@@ -300,9 +308,21 @@ impl FieldRt {
     fn drain(&mut self, cells: &[usize], kind: Option<u8>, vol: Option<u64>) -> Vec<(u8, u64)> {
         let mut have: Vec<(usize, u8, u64)> = Vec::new();
         for &c in cells {
-            for s in self.grid.cell_slots(c) {
-                if s.kind != EMPTY && kind.is_none_or(|k| k == s.kind) && s.vol > 0 {
-                    have.push((c, s.kind, s.vol));
+            match kind {
+                // One type: its own layer and what is dissolved in carriers.
+                Some(k) => {
+                    let v = self.grid.amount(c, k, &self.consts);
+                    if v > 0 {
+                        have.push((c, k, v));
+                    }
+                }
+                // Every type: whole layers, whose dissolved types go with them.
+                None => {
+                    for s in self.grid.cell_slots(c) {
+                        if s.kind != EMPTY && s.vol > 0 {
+                            have.push((c, s.kind, s.vol));
+                        }
+                    }
                 }
             }
         }
@@ -327,11 +347,17 @@ impl FieldRt {
             *p += room as u64;
             left -= room;
         }
+        let mut count = |k: u8, v: u64| match taken.iter_mut().find(|t| t.0 == k) {
+            Some(t) => t.1 += v,
+            None => taken.push((k, v)),
+        };
         for (p, h) in plan.iter().zip(&have) {
-            let got = self.grid.take(h.0, h.1, *p, &self.consts);
-            match taken.iter_mut().find(|t| t.0 == h.1) {
-                Some(t) => t.1 += got,
-                None => taken.push((h.1, got)),
+            let t = self.grid.take(h.0, h.1, *p, &self.consts);
+            count(h.1, t.got);
+            for (k, v) in t.with {
+                if v > 0 {
+                    count(k, v);
+                }
             }
         }
         taken.sort_unstable();
@@ -363,13 +389,20 @@ impl FieldRt {
         any
     }
 
+    /// Cubic centimetres of a type in the field, in its own layers and dissolved.
     fn stored(&self, kind: u8) -> u64 {
-        self.grid
-            .slots
-            .iter()
-            .filter(|s| s.kind == kind)
-            .map(|s| s.vol)
-            .sum()
+        let g = &self.grid;
+        let mut v = 0;
+        for (s, d) in g.slots.iter().zip(&g.dis) {
+            if s.kind == kind {
+                v += s.vol;
+            } else if s.kind != EMPTY
+                && let Some(p) = self.consts[s.kind as usize].place(kind)
+            {
+                v += d[p];
+            }
+        }
+        v
     }
 }
 
@@ -455,7 +488,7 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                 let mut encoded = BTreeMap::new();
                 let mut bad = None;
                 for text in &field.chunks {
-                    match codec::decode(&mut grid, text, types.list.len()) {
+                    match codec::decode(&mut grid, text, &consts) {
                         Ok(c) => {
                             encoded.insert(c, text.clone());
                         }
@@ -484,8 +517,11 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                     dt: tick_dt * field.every.max(1) as f32,
                     encoded,
                     stepped: 0,
+                    meets: types.meets(),
+                    met: Vec::new(),
                     types,
                 };
+                rt.met = rt.grid.meets(&rt.meets, &rt.consts, usize::MAX);
                 // Cells written by a scene in a non-canonical form are written again.
                 rt.grid.dirty.fill(true);
                 rt.encode_dirty();
@@ -668,6 +704,7 @@ fn fluid_tick(world: &mut World) {
     let sources = flows::<FluidSource>(world, |s| (s.field, s.kind.clone(), s.rate, s.radius));
     let sinks = flows::<FluidSink>(world, |s| (s.field, s.kind.clone(), s.rate, s.radius));
     let mut ledger = world.remove_resource::<FluidLedger>().unwrap_or_default();
+    let mut met: Vec<(u64, Meeting)> = Vec::new();
     for (&id, rt) in fw.fields.iter_mut() {
         rt.stepped = 0;
         if world.get::<Off>(rt.entity).is_some() || !tick.is_multiple_of(u64::from(rt.every)) {
@@ -712,9 +749,80 @@ fn fluid_tick(world: &mut World) {
             let name = rt.types.name(k).to_string();
             ledger.entry(id, &name).removed += got;
         }
+        // No chunk stepped: nothing changed, so no meeting began (still fields stay free).
+        if !rt.meets.is_empty() && report.chunks > 0 {
+            let now = rt.grid.meets(&rt.meets, &rt.consts, usize::MAX);
+            let begun: Vec<(usize, usize)> = now
+                .iter()
+                .filter(|m| rt.met.binary_search(m).is_err())
+                .take(MAX_MEETS)
+                .copied()
+                .collect();
+            met.extend(rt.describe(&begun).into_iter().map(|m| (id, m)));
+            rt.met = now;
+        }
     }
     world.insert_resource(ledger);
     world.insert_resource(fw);
+    if !met.is_empty()
+        && let Some(mut log) = world.get_resource_mut::<engine_core::EventLog>()
+    {
+        for (id, m) in met {
+            log.push(
+                tick,
+                "fluid_meet",
+                Some(id),
+                None,
+                serde_json::json!({ "name": m.event, "a": m.a, "b": m.b, "cell": m.cell, "at": m.at }),
+            );
+        }
+    }
+}
+
+/// Two types of a meeting rule in one cell.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Meeting {
+    /// The rule's event name.
+    pub event: String,
+    pub a: String,
+    pub b: String,
+    /// Column and row.
+    pub cell: [usize; 2],
+    /// World X and Z of the cell's centre.
+    pub at: [f32; 2],
+}
+
+impl FieldRt {
+    /// `(cell, rule)` pairs as meetings.
+    fn describe(&self, list: &[(usize, usize)]) -> Vec<Meeting> {
+        let g = &self.grid;
+        let l = g.cell_mm as f32 / 1000.0;
+        list.iter()
+            .map(|&(cell, ri)| {
+                let (a, b, event) = &self.meets[ri];
+                let (x, z) = (cell % g.nx, cell / g.nx);
+                Meeting {
+                    event: event.clone(),
+                    a: self.types.name(*a).to_string(),
+                    b: self.types.name(*b).to_string(),
+                    cell: [x, z],
+                    at: [
+                        self.origin[0] + (x as f32 + 0.5) * l,
+                        self.origin[2] + (z as f32 + 0.5) * l,
+                    ],
+                }
+            })
+            .collect()
+    }
+}
+
+/// Where the types of a field's meeting rules share a cell now (`None`: the field with the
+/// lowest id), at most [`MAX_MEETS`], by cell order. The `fluid_meet` event reports each
+/// such cell once, in the step its meeting begins.
+pub fn meetings(world: &World, field: Option<u64>) -> Option<Vec<Meeting>> {
+    let fw = world.get_resource::<FluidWorld>()?;
+    let (_, rt) = pick(fw, field)?;
+    Some(rt.describe(&rt.grid.meets(&rt.meets, &rt.consts, MAX_MEETS)))
 }
 
 fn log_errors(world: &mut World, errors: Vec<Diagnostic>) {
@@ -748,6 +856,8 @@ pub struct LayerSample {
     pub kind: String,
     /// Metres.
     pub depth: f32,
+    /// Types dissolved in it, with their volume as a fraction of the layer's.
+    pub dissolved: Vec<(String, f32)>,
 }
 
 /// Fluid at a point.
@@ -780,9 +890,18 @@ pub fn sample(world: &World, field: Option<u64>, x: f32, z: f32) -> Option<Sampl
             continue;
         }
         let d = um(g.depth_um(s.vol));
+        let ds = g.dis[cell * g.layers + si];
+        let dissolved = rt.consts[s.kind as usize]
+            .solutes
+            .iter()
+            .zip(ds)
+            .filter(|(k, v)| **k != EMPTY && *v > 0)
+            .map(|(k, v)| (rt.types.name(*k).to_string(), (v as f64 / s.vol.max(1) as f64) as f32))
+            .collect();
         layers.push(LayerSample {
             kind: rt.types.name(s.kind).to_string(),
             depth: d,
+            dissolved,
         });
         // Net flow through the cell, in m3/s over the layer's cross-section.
         let o = g.out[cell * g.layers + si];
@@ -818,10 +937,19 @@ pub fn volume(
         None => None,
     };
     let mut sums = vec![0u64; rt.types.list.len()];
+    let g = &rt.grid;
     for c in rt.cells_in(region) {
-        for s in rt.grid.cell_slots(c) {
-            if s.kind != EMPTY {
-                sums[s.kind as usize] += s.vol;
+        for (i, s) in g.cell_slots(c).iter().enumerate() {
+            if s.kind == EMPTY {
+                continue;
+            }
+            sums[s.kind as usize] += s.vol;
+            // Dissolved types count with their own type.
+            let places = rt.consts[s.kind as usize].solutes;
+            for (p, k) in places.iter().enumerate() {
+                if *k != EMPTY {
+                    sums[*k as usize] += g.dis[c * g.layers + i][p];
+                }
             }
         }
     }

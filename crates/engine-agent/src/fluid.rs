@@ -386,6 +386,8 @@ pub struct ReadOutput {
     pub area: Vec<TypeVolume>,
     /// Per point (null outside): ground, surface, depth, layers (type, depth), flow [x, z].
     pub points: Vec<Option<Point>>,
+    /// Cells where the types of a `meet` rule are together now (first 32): event, cell, x z.
+    pub meets: Vec<(String, [usize; 2], [f32; 2])>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -395,6 +397,9 @@ pub struct Point {
     pub depth: f32,
     pub layers: Vec<(String, f32)>,
     pub flow: [f32; 2],
+    /// Dissolved: (layer type, type, share of the layer's volume).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub dissolved: Vec<(String, String, f32)>,
 }
 
 fn fluid_read(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Errors> {
@@ -417,12 +422,21 @@ fn fluid_read(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Errors>
             .points
             .iter()
             .map(|&[x, z]| {
-                engine_fluid::sample(world, Some(field), x, z).map(|p| Point {
-                    ground: p.ground,
-                    surface: p.surface,
-                    depth: p.depth,
-                    layers: p.layers.into_iter().map(|l| (l.kind, l.depth)).collect(),
-                    flow: p.flow,
+                engine_fluid::sample(world, Some(field), x, z).map(|p| {
+                    // The answer owns its strings: each dissolved entry names its layer.
+                    let dissolved = p
+                        .layers
+                        .iter()
+                        .flat_map(|l| l.dissolved.iter().map(|(k, f)| (l.kind.clone(), k.clone(), *f)))
+                        .collect();
+                    Point {
+                        ground: p.ground,
+                        surface: p.surface,
+                        depth: p.depth,
+                        layers: p.layers.into_iter().map(|l| (l.kind, l.depth)).collect(),
+                        flow: p.flow,
+                        dissolved,
+                    }
                 })
             })
             .collect();
@@ -446,6 +460,11 @@ fn fluid_read(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Errors>
             conserved: s.conserved,
             area: volumes(list),
             points,
+            meets: engine_fluid::meetings(world, Some(field))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|m| (m.event, m.cell, m.at))
+                .collect(),
         })
     })
 }

@@ -4,10 +4,18 @@
 //! slots, then per slot its type id, volume, four outflows and four carries. The same state always gives
 //! the same bytes, so the state hash needs no special case.
 //!
+//! A slot holding dissolved types (package PHY-8) writes its type id plus [`DISSOLVED`] and,
+//! after the carries, its dissolved volumes and the parts of a cubic centimetre each still
+//! owes, by place; a state without any reads and writes as before.
+//!
 //! Ownership: encoding borrows the grid and returns an owned `String`; decoding writes into
 //! the grid it is given.
 
 use crate::grid::{CHUNK, EMPTY, Grid, Slot};
+use crate::types::{Consts, MAX_SOLUTES};
+
+/// Added to a slot's type id when dissolved volumes follow (type ids are below 64).
+const DISSOLVED: u64 = 256;
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -34,7 +42,9 @@ pub fn encode(g: &Grid, c: usize) -> Option<String> {
                 continue;
             }
             any = true;
-            put(&mut bytes, u64::from(s.kind));
+            let dis = g.dis[base + i];
+            let has = dis.iter().any(|d| *d > 0) || g.drem[base + i].iter().any(|q| *q > 0);
+            put(&mut bytes, u64::from(s.kind) + if has { DISSOLVED } else { 0 });
             put(&mut bytes, s.vol);
             for f in g.out[base + i] {
                 put(&mut bytes, f);
@@ -42,14 +52,24 @@ pub fn encode(g: &Grid, c: usize) -> Option<String> {
             for r in g.carry[base + i] {
                 put(&mut bytes, u64::from(r));
             }
+            if has {
+                for d in dis {
+                    put(&mut bytes, d);
+                }
+                for q in g.drem[base + i] {
+                    put(&mut bytes, u64::from(q));
+                }
+            }
         }
     }
     any.then(|| format!("{c}:{}", base64(&bytes)))
 }
 
-/// Reads one chunk string into the grid (its cells must be dry before). `kinds` is the
-/// number of types; a slot naming another is refused.
-pub fn decode(g: &mut Grid, text: &str, kinds: usize) -> Result<usize, String> {
+/// Reads one chunk string into the grid (its cells must be dry before). `consts` has one
+/// entry per type; a slot naming another type, or dissolving in a type that carries none,
+/// is refused.
+pub fn decode(g: &mut Grid, text: &str, consts: &[Consts]) -> Result<usize, String> {
+    let kinds = consts.len();
     let (head, body) = text.split_once(':').ok_or("a chunk string has no `:`")?;
     let c: usize = head
         .parse()
@@ -72,7 +92,12 @@ pub fn decode(g: &mut Grid, text: &str, kinds: usize) -> Result<usize, String> {
             ));
         }
         for i in 0..used {
-            let kind = get(&bytes, &mut at).ok_or_else(|| format!("chunk {c} ends early"))?;
+            let raw = get(&bytes, &mut at).ok_or_else(|| format!("chunk {c} ends early"))?;
+            let (kind, has) = if raw >= DISSOLVED {
+                (raw - DISSOLVED, true)
+            } else {
+                (raw, false)
+            };
             if kind as usize >= kinds {
                 return Err(format!("chunk {c}: type {kind} is not in the types file"));
             }
@@ -86,6 +111,25 @@ pub fn decode(g: &mut Grid, text: &str, kinds: usize) -> Result<usize, String> {
                 let v = get(&bytes, &mut at).ok_or_else(|| format!("chunk {c} ends early"))?;
                 *x = u32::try_from(v).map_err(|_| format!("chunk {c}: a carry is too large"))?;
             }
+            let mut dis = [0u64; MAX_SOLUTES];
+            if has {
+                let places = consts[kind as usize].solutes;
+                for (p, d) in dis.iter_mut().enumerate() {
+                    *d = get(&bytes, &mut at).ok_or_else(|| format!("chunk {c} ends early"))?;
+                    if *d > 0 && places[p] == EMPTY {
+                        return Err(format!("chunk {c}: type {kind} has nothing dissolved in place {p}"));
+                    }
+                }
+            }
+            let mut owed = [0u32; MAX_SOLUTES];
+            if has {
+                for q in &mut owed {
+                    let v = get(&bytes, &mut at).ok_or_else(|| format!("chunk {c} ends early"))?;
+                    *q = u32::try_from(v).map_err(|_| format!("chunk {c}: an owed part is too large"))?;
+                }
+            }
+            g.dis[cell * g.layers + i] = dis;
+            g.drem[cell * g.layers + i] = owed;
             g.slots[cell * g.layers + i] = Slot {
                 kind: kind as u8,
                 vol,
@@ -177,15 +221,39 @@ mod tests {
         assert_eq!(texts.len(), 2);
         let mut h = Grid::new(40, 33, 2, 250, 1.0 / 60.0, false);
         for t in &texts {
-            decode(&mut h, t, 1).unwrap();
+            decode(&mut h, t, &c).unwrap();
         }
         assert!(g.slots == h.slots && g.out == h.out && g.carry == h.carry);
         let again: Vec<String> = (0..h.awake.len()).filter_map(|i| encode(&h, i)).collect();
         assert_eq!(texts, again);
-        assert!(decode(&mut h, "0:////", 1).is_err());
+        assert!(decode(&mut h, "0:////", &c).is_err());
         for n in 0..7usize {
             let b: Vec<u8> = (0..n as u8).collect();
             assert_eq!(unbase64(&base64(&b)).unwrap(), b);
         }
+    }
+
+    #[test]
+    fn dissolved_volumes_round_trip() {
+        let t = Types::parse(
+            r#"{"format":1,"types":[{"name":"water","density":1000},
+            {"name":"dye","density":1100,"dissolves_in":["water"]}]}"#,
+        )
+        .unwrap();
+        let c = t.consts(1.0 / 60.0);
+        let mut g = Grid::new(8, 8, 2, 250, 1.0 / 60.0, false);
+        g.add(3, 0, 50_000, &c);
+        assert_eq!(g.add(3, 1, 1234, &c), 1234);
+        g.add(9, 1, 77, &c);
+        assert_eq!((g.dis[3 * 2], g.slots[9 * 2].kind), ([1234, 0], 1));
+        let text = encode(&g, 0).unwrap();
+        let mut h = Grid::new(8, 8, 2, 250, 1.0 / 60.0, false);
+        decode(&mut h, &text, &c).unwrap();
+        assert!(g.slots == h.slots && g.dis == h.dis);
+        assert_eq!(encode(&h, 0).unwrap(), text);
+        // Dissolved volume in a type that carries nothing is refused.
+        let lone = Types::builtin().consts(1.0 / 60.0);
+        let mut k = Grid::new(8, 8, 2, 250, 1.0 / 60.0, false);
+        assert!(decode(&mut k, &text, &lone).is_err());
     }
 }

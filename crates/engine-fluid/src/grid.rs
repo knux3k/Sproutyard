@@ -17,6 +17,15 @@
 //! What a face moves leaves one cell and enters another in the same integer, so the total
 //! never changes except through open edges (counted by the caller) and explicit edits.
 //!
+//! Dissolved amounts (package PHY-8): a slot of a carrier type holds up to two dissolved
+//! volumes (`dis`, places fixed per carrier by the types file). They add no depth and leave
+//! with the carrier's flow in proportion. Only whole cubic centimetres move, so `drem` keeps
+//! the part of one a slot still owes (1/2^32 cm3), as `carry` does for the carrier: a weak
+//! flow or a faint trace still moves its share over several steps instead of sticking. When a
+//! slot sends everything its dissolved amounts go with it. Sender and receiver work out the
+//! same shares from the state before the step, so dissolved volume is kept exactly too. A
+//! dissolving type that shares a cell with its carrier joins it.
+//!
 //! Sleep: chunks of 32 x 32 cells whose outflows are all zero and whose cells and neighbours
 //! did not change are skipped. Stepping them would give the same result (see `rest` below),
 //! so sleep never changes a hash; `always_awake` lets tests prove it.
@@ -25,7 +34,7 @@
 // flows and carries), as a C loop would; iterators over one of them would hide the others.
 #![allow(clippy::needless_range_loop)]
 
-use crate::types::Consts;
+use crate::types::{Consts, MAX_SOLUTES};
 use engine_jobs::Jobs;
 
 /// Chunk side in cells.
@@ -76,6 +85,12 @@ pub struct Grid {
     /// cm3): a face moves `(out + carry) >> OUT_SHIFT` whole cm3 and keeps the rest, so a
     /// flow below one cm3 a step still moves its share over several steps instead of nothing.
     pub carry: Vec<[u32; 4]>,
+    /// Per slot, cubic centimetres dissolved in it, by the carrier's places
+    /// (`Consts::solutes`).
+    pub dis: Vec<[u64; MAX_SOLUTES]>,
+    /// Per slot and place, the part of a dissolved cubic centimetre the slot still owes its
+    /// flow (1/2^32 cm3); 0 where nothing is dissolved.
+    pub drem: Vec<[u32; MAX_SOLUTES]>,
     /// Per chunk: step it next time.
     pub awake: Vec<bool>,
     /// Per chunk: changed since it was last encoded.
@@ -123,6 +138,8 @@ impl Grid {
             slots: vec![Slot::NONE; cells * layers],
             out: vec![[0; 4]; cells * layers],
             carry: vec![[0; 4]; cells * layers],
+            dis: vec![[0; MAX_SOLUTES]; cells * layers],
+            drem: vec![[0; MAX_SOLUTES]; cells * layers],
             awake: vec![false; chunks],
             dirty: vec![false; chunks],
             always_awake: false,
@@ -169,6 +186,39 @@ impl Grid {
             .map_or(0, |s| s.vol)
     }
 
+    /// Volume of a type in a cell, its own layer and what is dissolved in carriers.
+    pub fn amount(&self, cell: usize, kind: u8, consts: &[Consts]) -> u64 {
+        let base = cell * self.layers;
+        let mut v = 0;
+        for (i, s) in self.cell_slots(cell).iter().enumerate() {
+            if s.kind == kind {
+                v += s.vol;
+            } else if s.kind != EMPTY
+                && let Some(p) = consts[s.kind as usize].place(kind)
+            {
+                v += self.dis[base + i][p];
+            }
+        }
+        v
+    }
+
+    /// Whether a type is in a cell, in its own layer or dissolved.
+    pub fn holds(&self, cell: usize, kind: u8, consts: &[Consts]) -> bool {
+        self.amount(cell, kind, consts) > 0
+    }
+
+    /// The arrays of one cell, borrowed together.
+    fn cell_mut(&mut self, cell: usize) -> CellMut<'_> {
+        let r = cell * self.layers..(cell + 1) * self.layers;
+        CellMut {
+            cs: &mut self.slots[r.clone()],
+            os: &mut self.out[r.clone()],
+            rs: &mut self.carry[r.clone()],
+            ds: &mut self.dis[r.clone()],
+            qs: &mut self.drem[r],
+        }
+    }
+
     /// Ground plus every layer, micrometres.
     pub fn surface_um(&self, cell: usize) -> i64 {
         self.ground[cell]
@@ -202,53 +252,115 @@ impl Grid {
         if vol == 0 {
             return 0;
         }
-        let base = cell * self.layers;
-        let layers = self.layers;
-        let cs = &mut self.slots[base..base + layers];
-        let os = &mut self.out[base..base + layers];
-        let rs = &mut self.carry[base..base + layers];
-        let at = match cs.iter().position(|s| s.kind == kind) {
-            Some(i) => i,
-            None => match cs.iter().position(|s| s.kind == EMPTY) {
-                Some(i) => {
-                    cs[i] = Slot { kind, vol: 0 };
-                    os[i] = [0; 4];
-                    rs[i] = [0; 4];
-                    i
-                }
-                None => return 0,
-            },
+        let mut c = self.cell_mut(cell);
+        // A dissolving type goes straight into a carrier that is there.
+        let carrier = consts[kind as usize]
+            .carriers
+            .iter()
+            .filter(|k| **k != EMPTY)
+            .find_map(|k| c.cs.iter().position(|s| s.kind == *k));
+        let put = if let Some(i) = carrier {
+            let p = consts[c.cs[i].kind as usize].place(kind).unwrap_or(0);
+            let put = vol.min(u64::MAX - c.ds[i][p]);
+            c.ds[i][p] += put;
+            put
+        } else {
+            let at = match c.cs.iter().position(|s| s.kind == kind) {
+                Some(i) => i,
+                None => match c.cs.iter().position(|s| s.kind == EMPTY) {
+                    Some(i) => {
+                        c.clear(i);
+                        c.cs[i].kind = kind;
+                        i
+                    }
+                    None => return 0,
+                },
+            };
+            let put = vol.min(u64::MAX - c.cs[at].vol);
+            c.cs[at].vol += put;
+            put
         };
-        let room = u64::MAX - cs[at].vol;
-        let put = vol.min(room);
-        cs[at].vol += put;
-        sort_cell(cs, os, rs, consts);
+        c.dissolve(consts);
+        c.sort(consts);
         self.wake_cell(cell);
         put
     }
 
-    /// Takes up to `vol` cm3 of `kind` from a cell; returns what was taken.
-    pub fn take(&mut self, cell: usize, kind: u8, vol: u64, consts: &[Consts]) -> u64 {
-        let base = cell * self.layers;
-        let layers = self.layers;
-        let cs = &mut self.slots[base..base + layers];
-        let os = &mut self.out[base..base + layers];
-        let rs = &mut self.carry[base..base + layers];
-        let Some(i) = cs.iter().position(|s| s.kind == kind) else {
-            return 0;
-        };
-        let got = vol.min(cs[i].vol);
-        cs[i].vol -= got;
-        if cs[i].vol == 0 {
-            cs[i] = Slot::NONE;
-            os[i] = [0; 4];
-            rs[i] = [0; 4];
+    /// Takes up to `vol` cm3 of `kind` from a cell, from its own layer first, then from what
+    /// is dissolved in carriers. Taking a carrier takes its dissolved types in proportion
+    /// (floor; all of them with the last of it).
+    pub fn take(&mut self, cell: usize, kind: u8, vol: u64, consts: &[Consts]) -> Taken {
+        let mut c = self.cell_mut(cell);
+        let mut t = Taken::default();
+        if let Some(i) = c.cs.iter().position(|s| s.kind == kind) {
+            let have = c.cs[i].vol;
+            let got = vol.min(have);
+            let solutes = consts[kind as usize].solutes;
+            for (p, &k) in solutes.iter().enumerate() {
+                if k == EMPTY || c.ds[i][p] == 0 {
+                    continue;
+                }
+                let d = if got == have {
+                    c.ds[i][p]
+                } else {
+                    (u128::from(c.ds[i][p]) * u128::from(got) / u128::from(have)) as u64
+                };
+                c.ds[i][p] -= d;
+                if c.ds[i][p] == 0 {
+                    c.qs[i][p] = 0;
+                }
+                t.with[p] = (k, d);
+            }
+            c.cs[i].vol -= got;
+            if c.cs[i].vol == 0 {
+                c.clear(i);
+            }
+            t.got = got;
         }
-        sort_cell(cs, os, rs, consts);
-        if got > 0 {
+        for i in 0..c.cs.len() {
+            if t.got == vol || c.cs[i].kind == EMPTY {
+                continue;
+            }
+            if let Some(p) = consts[c.cs[i].kind as usize].place(kind) {
+                let d = (vol - t.got).min(c.ds[i][p]);
+                c.ds[i][p] -= d;
+                if c.ds[i][p] == 0 {
+                    c.qs[i][p] = 0;
+                }
+                t.got += d;
+            }
+        }
+        c.sort(consts);
+        if t.got > 0 || t.with.iter().any(|w| w.1 > 0) {
             self.wake_cell(cell);
         }
-        got
+        t
+    }
+
+    /// Cells where both types of a meeting rule `(a, b, _)` are, in cell order, at most
+    /// `max`: `(cell, rule index)`.
+    pub fn meets<T>(&self, rules: &[(u8, u8, T)], consts: &[Consts], max: usize) -> Vec<(usize, usize)> {
+        let mut v = Vec::new();
+        if rules.is_empty() {
+            return v;
+        }
+        for cell in 0..self.cells() {
+            // Most cells hold one layer of a type that carries nothing: no meeting there.
+            let slots = self.cell_slots(cell);
+            let used = slots.iter().filter(|s| s.kind != EMPTY).count();
+            if used == 0 || (used == 1 && !consts[slots[0].kind as usize].carries()) {
+                continue;
+            }
+            for (ri, (a, b, _)) in rules.iter().enumerate() {
+                if self.holds(cell, *a, consts) && self.holds(cell, *b, consts) {
+                    v.push((cell, ri));
+                    if v.len() == max {
+                        return v;
+                    }
+                }
+            }
+        }
+        v
     }
 
     /// One step. `consts` are the field's type constants.
@@ -302,11 +414,18 @@ impl Grid {
         }
         // Open edges: what leaves the field.
         if self.open {
-            report.left = self.edge_losses(&set_a);
+            report.left = self.edge_losses(&set_a, consts);
         }
         // Pass B: every cell of set B takes off what it sends and adds what it receives.
         let me = &*self;
-        type Band = (Vec<Slot>, Vec<[u64; 4]>, Vec<[u32; 4]>, Vec<bool>);
+        type Band = (
+            Vec<Slot>,
+            Vec<[u64; 4]>,
+            Vec<[u32; 4]>,
+            Vec<[u64; MAX_SOLUTES]>,
+            Vec<[u32; MAX_SOLUTES]>,
+            Vec<bool>,
+        );
         let bands_b: Vec<Option<Band>> = jobs.map_chunks(cells, band, |range| {
             let bz = range.start / band;
             if !(0..ncx).any(|cx| set_b[bz * ncx + cx]) {
@@ -317,25 +436,33 @@ impl Grid {
             let mut slots = me.slots[start..start + n].to_vec();
             let mut outs = me.out[start..start + n].to_vec();
             let mut cars = me.carry[start..start + n].to_vec();
+            let mut dis = me.dis[start..start + n].to_vec();
+            let mut drem = me.drem[start..start + n].to_vec();
             let mut busy = vec![false; ncx];
             me.each_cell(&range, bz, &set_b, |cell, x, z| {
-                let local = (cell - range.start) * me.layers;
-                let cs = &mut slots[local..local + me.layers];
-                let os = &mut outs[local..local + me.layers];
-                let rs = &mut cars[local..local + me.layers];
-                if me.settle(cell, (x, z), consts, cs, os, rs) {
+                let r = (cell - range.start) * me.layers..(cell - range.start + 1) * me.layers;
+                let mut c = CellMut {
+                    cs: &mut slots[r.clone()],
+                    os: &mut outs[r.clone()],
+                    rs: &mut cars[r.clone()],
+                    ds: &mut dis[r.clone()],
+                    qs: &mut drem[r],
+                };
+                if me.settle(cell, (x, z), consts, &mut c) {
                     busy[x / CHUNK] = true;
                 }
             });
-            Some((slots, outs, cars, busy))
+            Some((slots, outs, cars, dis, drem, busy))
         });
         let mut next_awake = vec![false; awake.len()];
         for (bz, b) in bands_b.into_iter().enumerate() {
-            if let Some((slots, outs, cars, busy)) = b {
+            if let Some((slots, outs, cars, dis, drem, busy)) = b {
                 let start = bz * band * self.layers;
                 self.slots[start..start + slots.len()].copy_from_slice(&slots);
                 self.out[start..start + outs.len()].copy_from_slice(&outs);
                 self.carry[start..start + cars.len()].copy_from_slice(&cars);
+                self.dis[start..start + dis.len()].copy_from_slice(&dis);
+                self.drem[start..start + drem.len()].copy_from_slice(&drem);
                 for (cx, b) in busy.into_iter().enumerate() {
                     if b {
                         next_awake[bz * ncx + cx] = true;
@@ -532,7 +659,7 @@ impl Grid {
     }
 
     /// What leaves through open edges this step, by type.
-    fn edge_losses(&self, set_a: &[bool]) -> Vec<(u8, u64)> {
+    fn edge_losses(&self, set_a: &[bool], consts: &[Consts]) -> Vec<(u8, u64)> {
         let mut left: Vec<(u8, u64)> = Vec::new();
         for cell in 0..self.cells() {
             let (x, z) = (cell % self.nx, cell / self.nx);
@@ -547,16 +674,27 @@ impl Grid {
                     self.out[cell * self.layers + si],
                     self.carry[cell * self.layers + si],
                 );
-                let gone: u64 = (0..4)
-                    .filter(|d| self.neighbour(cell, *d).is_none())
-                    .map(|d| moved(o[d], rs[d]))
-                    .sum();
+                let m: [u64; 4] = std::array::from_fn(|d| moved(o[d], rs[d]));
+                let edge: Vec<usize> = (0..4).filter(|d| self.neighbour(cell, *d).is_none()).collect();
+                let gone: u64 = edge.iter().map(|d| m[*d]).sum();
                 if gone == 0 {
                     continue;
                 }
-                match left.iter_mut().find(|(k, _)| *k == s.kind) {
-                    Some(e) => e.1 += gone,
-                    None => left.push((s.kind, gone)),
+                let mut lose = |k: u8, v: u64| match left.iter_mut().find(|(x, _)| *x == k) {
+                    Some(e) => e.1 += v,
+                    None => left.push((k, v)),
+                };
+                lose(s.kind, gone);
+                let k = cell * self.layers + si;
+                let ds = self.dis[k];
+                if ds.iter().any(|d| *d > 0) {
+                    let sh = shares(s.vol, m, ds, self.drem[k]).0;
+                    for (p, &k) in consts[s.kind as usize].solutes.iter().enumerate() {
+                        let v: u64 = edge.iter().map(|d| sh[*d][p]).sum();
+                        if k != EMPTY && v > 0 {
+                            lose(k, v);
+                        }
+                    }
                 }
             }
         }
@@ -566,25 +704,22 @@ impl Grid {
 
     /// Pass B for one cell: its slots after sending and receiving. Returns whether anything
     /// in it changed or still flows (it stays awake).
-    fn settle(
-        &self,
-        cell: usize,
-        (x, z): (usize, usize),
-        consts: &[Consts],
-        cs: &mut [Slot],
-        os: &mut [[u64; 4]],
-        rs: &mut [[u32; 4]],
-    ) -> bool {
-        // A copy on the stack (at most four slots): this runs for every awake cell.
+    fn settle(&self, cell: usize, (x, z): (usize, usize), consts: &[Consts], c: &mut CellMut) -> bool {
+        // Copies on the stack (at most four slots): this runs for every awake cell.
         let mut before = [Slot::NONE; MAX_LAYERS];
-        before[..cs.len()].copy_from_slice(cs);
-        for ((s, o), r) in cs.iter_mut().zip(os.iter()).zip(rs.iter_mut()) {
+        before[..c.cs.len()].copy_from_slice(c.cs);
+        let mut dis_before = [[0u64; MAX_SOLUTES]; MAX_LAYERS];
+        dis_before[..c.ds.len()].copy_from_slice(c.ds);
+        let mut rem_before = [[0u32; MAX_SOLUTES]; MAX_LAYERS];
+        rem_before[..c.qs.len()].copy_from_slice(c.qs);
+        for i in 0..c.cs.len() {
+            let s = c.cs[i];
             if s.kind == EMPTY {
                 continue;
             }
-            let mut sent = 0;
+            let (o, r) = (c.os[i], &mut c.rs[i]);
+            let m: [u64; 4] = std::array::from_fn(|d| moved(o[d], r[d]));
             for d in 0..4 {
-                sent += moved(o[d], r[d]);
                 // What is left of this cm3 waits for the next step; a stopped face owes none.
                 r[d] = if o[d] == 0 {
                     0
@@ -592,7 +727,16 @@ impl Grid {
                     ((o[d] + u64::from(r[d])) & ((1 << OUT_SHIFT) - 1)) as u32
                 };
             }
-            s.vol -= sent.min(s.vol);
+            let sent: u64 = m.iter().sum();
+            if c.ds[i].iter().any(|v| *v > 0) && sent > 0 {
+                let (sh, rem) = shares(s.vol, m, c.ds[i], c.qs[i]);
+                for p in 0..MAX_SOLUTES {
+                    c.ds[i][p] -= sh.iter().map(|f| f[p]).sum::<u64>();
+                    // Nothing owed on nothing: an emptied place is all zero, as saved.
+                    c.qs[i][p] = if c.ds[i][p] == 0 { 0 } else { rem[p] };
+                }
+            }
+            c.cs[i].vol -= sent.min(s.vol);
         }
         for d in 0..4 {
             let Some(n) = self.nb(cell, x, z, d) else {
@@ -603,36 +747,162 @@ impl Grid {
                     continue;
                 }
                 let k = n * self.layers + si;
-                let got = moved(self.out[k][BACK[d]], self.carry[k][BACK[d]]);
+                let (o, r) = (self.out[k], self.carry[k]);
+                let got = moved(o[BACK[d]], r[BACK[d]]);
                 if got == 0 {
                     continue;
                 }
-                match cs.iter().position(|x| x.kind == s.kind) {
-                    Some(i) => cs[i].vol += got,
-                    None => {
-                        // Room was checked in pass A and `refuse_new_kinds`.
-                        if let Some(i) = cs.iter().position(|x| x.kind == EMPTY) {
-                            cs[i] = Slot {
-                                kind: s.kind,
-                                vol: got,
-                            };
-                            os[i] = [0; 4];
-                            rs[i] = [0; 4];
+                let i = match c.cs.iter().position(|x| x.kind == s.kind) {
+                    Some(i) => i,
+                    // Room was checked in pass A and `refuse_new_kinds`.
+                    None => match c.cs.iter().position(|x| x.kind == EMPTY) {
+                        Some(i) => {
+                            c.clear(i);
+                            c.cs[i].kind = s.kind;
+                            i
                         }
+                        None => continue,
+                    },
+                };
+                c.cs[i].vol += got;
+                let nd = self.dis[k];
+                if nd.iter().any(|v| *v > 0) {
+                    let m: [u64; 4] = std::array::from_fn(|f| moved(o[f], r[f]));
+                    let sh = shares(s.vol, m, nd, self.drem[k]).0;
+                    for p in 0..MAX_SOLUTES {
+                        c.ds[i][p] += sh[BACK[d]][p];
                     }
                 }
             }
         }
-        for ((s, o), r) in cs.iter_mut().zip(os.iter_mut()).zip(rs.iter_mut()) {
-            if s.kind != EMPTY && s.vol == 0 {
-                *s = Slot::NONE;
-                *o = [0; 4];
-                *r = [0; 4];
+        for i in 0..c.cs.len() {
+            if c.cs[i].kind != EMPTY && c.cs[i].vol == 0 {
+                c.clear(i);
             }
         }
-        sort_cell(cs, os, rs, consts);
-        cs != &before[..cs.len()] || os.iter().any(|o| o.iter().any(|f| *f != 0))
+        c.dissolve(consts);
+        c.sort(consts);
+        c.cs != &before[..c.cs.len()]
+            || c.ds != &dis_before[..c.ds.len()]
+            || c.qs != &rem_before[..c.qs.len()]
+            || c.os.iter().any(|o| o.iter().any(|f| *f != 0))
     }
+}
+
+/// The arrays of one cell: its slots and, per slot, flows, carries and dissolved volumes.
+pub struct CellMut<'a> {
+    pub cs: &'a mut [Slot],
+    pub os: &'a mut [[u64; 4]],
+    pub rs: &'a mut [[u32; 4]],
+    pub ds: &'a mut [[u64; MAX_SOLUTES]],
+    pub qs: &'a mut [[u32; MAX_SOLUTES]],
+}
+
+impl CellMut<'_> {
+    fn clear(&mut self, i: usize) {
+        self.cs[i] = Slot::NONE;
+        self.os[i] = [0; 4];
+        self.rs[i] = [0; 4];
+        self.ds[i] = [0; MAX_SOLUTES];
+        self.qs[i] = [0; MAX_SOLUTES];
+    }
+
+    /// Keeps the slots densest first, empty slots last (insertion sort of at most four).
+    fn sort(&mut self, consts: &[Consts]) {
+        let key = |s: &Slot| {
+            if s.kind == EMPTY {
+                u16::MAX
+            } else {
+                u16::from(consts[s.kind as usize].rank)
+            }
+        };
+        for i in 1..self.cs.len() {
+            let mut j = i;
+            while j > 0 && key(&self.cs[j - 1]) > key(&self.cs[j]) {
+                self.cs.swap(j - 1, j);
+                self.os.swap(j - 1, j);
+                self.rs.swap(j - 1, j);
+                self.ds.swap(j - 1, j);
+                self.qs.swap(j - 1, j);
+                j -= 1;
+            }
+        }
+    }
+
+    /// Moves every dissolving type's own layer into the first of its carriers that is here.
+    fn dissolve(&mut self, consts: &[Consts]) {
+        for i in 0..self.cs.len() {
+            let k = self.cs[i].kind;
+            if k == EMPTY || !consts[k as usize].dissolves() {
+                continue;
+            }
+            let carrier = consts[k as usize]
+                .carriers
+                .iter()
+                .filter(|c| **c != EMPTY)
+                .find_map(|c| self.cs.iter().position(|s| s.kind == *c));
+            let Some(j) = carrier else {
+                continue;
+            };
+            let Some(p) = consts[self.cs[j].kind as usize].place(k) else {
+                continue;
+            };
+            self.ds[j][p] = self.ds[j][p].saturating_add(self.cs[i].vol);
+            self.clear(i);
+        }
+    }
+}
+
+/// Dissolved volume one slot sends through each face, and what it then still owes. Of
+/// each dissolved volume the slot sends the share `sent / vol` of the whole cubic centimetres
+/// `m` it moves, plus what it owed (`rem`, 1/2^32 cm3); whole cubic centimetres go, split over
+/// the faces in proportion (floor, the rest to the last face that moves), and the fraction
+/// is owed next step. A slot that sends all it holds sends all that is dissolved in it.
+pub fn shares(
+    vol: u64,
+    m: [u64; 4],
+    dis: [u64; MAX_SOLUTES],
+    rem: [u32; MAX_SOLUTES],
+) -> ([[u64; MAX_SOLUTES]; 4], [u32; MAX_SOLUTES]) {
+    let mut out = [[0u64; MAX_SOLUTES]; 4];
+    let mut owed = rem;
+    let total: u64 = m.iter().sum();
+    if total == 0 || vol == 0 {
+        return (out, owed);
+    }
+    let last = (0..4).rev().find(|d| m[*d] > 0).unwrap_or(0);
+    for p in 0..MAX_SOLUTES {
+        if dis[p] == 0 {
+            owed[p] = 0;
+            continue;
+        }
+        let go = if total >= vol {
+            owed[p] = 0;
+            dis[p]
+        } else {
+            // dis * total / vol in 1/2^32 cm3, without overflow: the whole part and the
+            // fraction apart (each below 2^96 since total < vol).
+            let prod = u128::from(dis[p]) * u128::from(total);
+            let v = u128::from(vol);
+            let q = ((prod / v) << 32) + (((prod % v) << 32) / v) + u128::from(rem[p]);
+            owed[p] = (q & 0xffff_ffff) as u32;
+            ((q >> 32) as u64).min(dis[p])
+        };
+        let mut given = 0;
+        for d in 0..4 {
+            out[d][p] = (u128::from(go) * u128::from(m[d]) / u128::from(total)) as u64;
+            given += out[d][p];
+        }
+        out[last][p] += go - given;
+    }
+    (out, owed)
+}
+
+/// What [`Grid::take`] took: of the type asked for, and of the types dissolved in it.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Taken {
+    pub got: u64,
+    pub with: [(u8, u64); MAX_SOLUTES],
 }
 
 /// Whole cubic centimetres a face moves this step: its flow plus what it still owes.
@@ -660,25 +930,6 @@ fn flow(old: u64, depth: i64, dh: i64, keep_q16: u64, k_q40: i64, still_um: i64)
     kept.saturating_add(pull).max(0) as u64
 }
 
-/// Keeps a cell's slots densest first, empty slots last (insertion sort of at most four).
-fn sort_cell(cs: &mut [Slot], os: &mut [[u64; 4]], rs: &mut [[u32; 4]], consts: &[Consts]) {
-    let key = |s: &Slot| {
-        if s.kind == EMPTY {
-            u16::MAX
-        } else {
-            u16::from(consts[s.kind as usize].rank)
-        }
-    };
-    for i in 1..cs.len() {
-        let mut j = i;
-        while j > 0 && key(&cs[j - 1]) > key(&cs[j]) {
-            cs.swap(j - 1, j);
-            os.swap(j - 1, j);
-            rs.swap(j - 1, j);
-            j -= 1;
-        }
-    }
-}
 
 /// Chunks in `set` and their eight neighbours.
 fn dilate(set: &[bool], ncx: usize, ncz: usize) -> Vec<bool> {
@@ -790,5 +1041,74 @@ mod tests {
         // Each face may stop within `still_um`, so the bound grows with the pool's width.
         let bound = 2 * 16 * g.still_um;
         assert!(spread <= bound, "level to {bound} um, got {spread} um");
+    }
+
+    #[test]
+    fn shares_hand_out_every_dissolved_cm3() {
+        let mut r: u64 = 99;
+        let mut next = |m: u64| {
+            r = r.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (r >> 33) % m
+        };
+        for _ in 0..10_000 {
+            let vol = 1 + next(100_000);
+            let m: [u64; 4] = std::array::from_fn(|_| next(vol / 3 + 1));
+            let dis = [next(1 << 40), next(50)];
+            let rem = [next(1 << 32) as u32, next(1 << 32) as u32];
+            let (sh, owed) = shares(vol, m, dis, rem);
+            for p in 0..MAX_SOLUTES {
+                let sent: u64 = sh.iter().map(|f| f[p]).sum();
+                assert!(sent <= dis[p]);
+                for d in 0..4 {
+                    assert!(m[d] > 0 || sh[d][p] == 0, "a still face sends nothing");
+                }
+                if m.iter().sum::<u64>() >= vol {
+                    assert_eq!((sent, owed[p]), (dis[p], 0), "a slot that empties sends it all");
+                }
+            }
+        }
+        // A trace of 1 cm3 in 10,000 moving 10 cm3 a step leaves after about 1,000 steps (the
+        // owed part rounds down), not never.
+        let (mut dis, mut rem, mut steps) = ([1u64, 0], [0u32; 2], 0);
+        while dis[0] > 0 {
+            let (sh, owed) = shares(10_000, [10, 0, 0, 0], dis, rem);
+            dis[0] -= sh[0][0];
+            rem = owed;
+            steps += 1;
+        }
+        assert!((1000..=1001).contains(&steps), "{steps}");
+    }
+
+    #[test]
+    fn dye_joins_water_that_reaches_it_and_goes_with_it() {
+        let t = Types::parse(
+            r#"{"format":1,"types":[{"name":"water","density":1000},
+            {"name":"dye","density":1100,"dissolves_in":["water"]}]}"#,
+        )
+        .unwrap();
+        let c = t.consts(1.0 / 60.0);
+        let mut g = Grid::new(24, 1, 2, 250, 1.0 / 60.0, false);
+        let jobs = Jobs::with_threads(1);
+        g.add(20, 1, 5_000, &c);
+        assert_eq!(g.slots[40].kind, 1, "dye on a dry cell is its own layer");
+        g.add(0, 0, g.vol_of_um(400_000), &c);
+        let amounts = |g: &Grid| -> (u64, u64) { (0..24).map(|i| (g.amount(i, 0, &c), g.amount(i, 1, &c))).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1)) };
+        let start = amounts(&g);
+        for _ in 0..3000 {
+            g.step(&c, &jobs);
+            assert_eq!(amounts(&g), start);
+        }
+        assert!(g.slots.iter().all(|s| s.kind != 1), "the water took the dye in");
+        let far = g.amount(2, 1, &c);
+        assert!(far > 0, "and carried some back upstream");
+        // Taking water takes its dye in proportion; taking dye takes it out of the water.
+        let cell = 10;
+        let (w, d) = (g.amount(cell, 0, &c), g.amount(cell, 1, &c));
+        let half = g.take(cell, 0, w / 2, &c);
+        assert_eq!(half.with[0].0, 1);
+        assert!(half.with[0].1 * 2 <= d + 1 && half.with[0].1 * 2 + 2 >= d - 1);
+        let rest = g.take(cell, 1, u64::MAX, &c);
+        assert_eq!(rest.got, d - half.with[0].1);
+        assert_eq!(g.amount(cell, 1, &c), 0);
     }
 }

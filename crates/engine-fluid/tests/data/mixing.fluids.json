@@ -1,0 +1,5 @@
+{"format": 1, "types": [
+  {"name": "water", "density": 1000, "viscosity": 0.05, "rest_depth": 0.0005},
+  {"name": "dye", "density": 1100, "dissolves_in": ["water"], "color": [0.8, 0.2, 0.1, 1.0]},
+  {"name": "lava", "density": 2600, "viscosity": 0.9, "rest_depth": 0.02, "meet": {"water": "lava_cools"}}
+]}
