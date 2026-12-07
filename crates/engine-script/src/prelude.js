@@ -144,6 +144,16 @@
       const l = layer === undefined ? s.layers[0] : s.layers.find((x) => x.name === String(layer));
       return l ? l.state : null;
     }
+    // Hands (decision 0517): code grabs and releases through HandCommand; the hands step
+    // acts on it in this tick's logic stage.
+    grab(target) {
+      if (!h.has(this.id, "Hand")) throw new Error(`script.no_component: entity ${this.id} has no Hand to grab with`);
+      this.set("HandCommand", { grab: idOf(target), release: false });
+    }
+    release() {
+      if (!h.has(this.id, "Hand")) throw new Error(`script.no_component: entity ${this.id} has no Hand to release`);
+      this.set("HandCommand", { grab: 0, release: true });
+    }
     get name() {
       return h.name(this.id) ?? null;
     }
@@ -389,6 +399,15 @@
         if (value === undefined || value === null) delete o[String(key)];
         else o[String(key)] = JSON.parse(JSON.stringify(value));
         h.set_resource("GameState", JSON.stringify({ data: JSON.stringify(o) }));
+      },
+    }),
+    // World cells (decision 0377): a cell's state, the cell holding a point, a point's band.
+    cells: Object.freeze({
+      state: (x, z) => h.cell_state(x, z),
+      at: (p) => parse(h.cell_at(p.x, p.y ?? 0, p.z ?? 0)),
+      band: (p) => {
+        const b = h.cell_band(p.x, p.y ?? 0, p.z ?? 0);
+        return b < 0 ? null : b;
       },
     }),
     // Requests honoured after the tick, appended so several in one tick all run.

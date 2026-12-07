@@ -119,6 +119,7 @@ fn every_example_is_valid_and_canonical() {
         "ui-panels",
         "ui-focus",
         "rebind",
+        "hands",
         "knight",
         "knight-ik",
         "knight-crowd",
@@ -127,6 +128,7 @@ fn every_example_is_valid_and_canonical() {
         "levels/hud",
         "levels/cycle",
         "levels/crowd",
+        "world-cells/world",
     ] {
         let path = format!("{EXAMPLES}/{name}.scene.json");
         let (ok, v) = sproutyard(&["scene", "fmt", "--check", &path, "--json"]);

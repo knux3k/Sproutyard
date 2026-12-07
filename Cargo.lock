@@ -1373,9 +1373,11 @@ dependencies = [
  "engine-anim",
  "engine-assets",
  "engine-audio",
+ "engine-cells",
  "engine-core",
  "engine-editor",
  "engine-generate",
+ "engine-hands",
  "engine-host",
  "engine-import",
  "engine-input",
@@ -1452,6 +1454,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-cells"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-core",
+ "engine-host",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+]
+
+[[package]]
 name = "engine-cli"
 version = "0.1.0"
 dependencies = [
@@ -1459,6 +1474,7 @@ dependencies = [
  "clap",
  "engine-agent",
  "engine-audio",
+ "engine-cells",
  "engine-core",
  "engine-editor",
  "engine-gamepad",
@@ -1469,6 +1485,7 @@ dependencies = [
  "engine-net",
  "engine-openxr",
  "engine-package",
+ "engine-physics",
  "engine-providers",
  "engine-render",
  "engine-save",
@@ -1528,6 +1545,20 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
+]
+
+[[package]]
+name = "engine-hands"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-core",
+ "engine-input",
+ "engine-physics",
+ "libm",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1875,6 +1906,7 @@ dependencies = [
  "bevy_ecs",
  "bevy_reflect",
  "engine-core",
+ "engine-hands",
  "engine-input",
  "engine-physics",
  "libm",

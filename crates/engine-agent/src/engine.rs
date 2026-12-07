@@ -1,6 +1,6 @@
 //! The engine as the agent runs it: core, the built-in modules (input, and those of the
-//! cargo features compiled in: physics, audio, script, animation, XR gameplay, job
-//! TypeScript, save, navigation, tile maps, netplay) and the operation table, plus whatever a game adds.
+//! cargo features compiled in: physics, audio, script, animation, XR gameplay, hands, job
+//! TypeScript, save, navigation, tile maps, world cells, netplay) and the operation table, plus whatever a game adds.
 //!
 //! A game adds its own Rust modules and operations without editing the engine (decision
 //! 0062):
@@ -63,6 +63,8 @@ impl EngineBuilder {
                 Part::Module(Box::new(engine_anim::AnimModule)),
                 #[cfg(feature = "xr")]
                 Part::Module(Box::new(engine_xr::XrModule)),
+                #[cfg(feature = "hands")]
+                Part::Module(Box::new(engine_hands::HandsModule)),
                 #[cfg(feature = "ui3d")]
                 Part::Module(Box::new(engine_ui3d::Ui3dModule)),
                 #[cfg(feature = "jobs-ts")]
@@ -73,6 +75,8 @@ impl EngineBuilder {
                 Part::Module(Box::new(engine_nav::NavModule)),
                 #[cfg(feature = "tilemap")]
                 Part::Module(Box::new(engine_tilemap::TileMapModule)),
+                #[cfg(feature = "cells")]
+                Part::Module(Box::new(engine_cells::CellsModule)),
                 #[cfg(feature = "netplay")]
                 Part::Module(Box::new(engine_net::NetModule)),
             ],

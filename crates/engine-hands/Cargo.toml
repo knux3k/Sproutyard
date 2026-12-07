@@ -1,0 +1,20 @@
+[package]
+name = "engine-hands"
+description = "Sproutyard hands: point, grab, carry and throw with a mouse, a pad or a tracked hand, from recorded input. Deterministic."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core.workspace = true
+engine-input = { path = "../engine-input" }
+engine-physics = { path = "../engine-physics" }
+bevy_ecs.workspace = true
+bevy_reflect.workspace = true
+libm = "0.2"
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

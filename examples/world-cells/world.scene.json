@@ -1,0 +1,167 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.55,
+            "r": 0.25
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:capsule"
+        },
+        "Position": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 120.0
+        },
+        "Script": {
+          "path": "scripts/walker.ts"
+        },
+        "StreamAnchor": {
+          "keep": 20.0,
+          "radius": 50.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 2.0,
+            "y": 2.0,
+            "z": 2.0
+          },
+          "translation": {
+            "x": 20.0,
+            "y": 0.0,
+            "z": 120.0
+          }
+        },
+        "Velocity": {
+          "x": 15.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 1,
+      "name": "walker"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.35,
+            "g": 0.22,
+            "r": 0.15
+          },
+          "projection": {
+            "Perspective": {
+              "far": 400.0,
+              "fov_y_degrees": 50.0,
+              "near": 0.5
+            }
+          }
+        },
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 0.94693,
+            "x": -0.32144,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 50.0,
+            "z": 62.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 20.0,
+            "y": 70.0,
+            "z": 190.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.96,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.45,
+            "y": -0.75,
+            "z": -0.5
+          },
+          "illuminance": 1.6
+        }
+      },
+      "id": 3,
+      "name": "sun"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 1.0,
+        "g": 0.85,
+        "r": 0.8
+      },
+      "intensity": 0.12
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    },
+    "WorldCells": {
+      "bands": [
+        40.0,
+        100.0
+      ],
+      "cell_m": 40.0,
+      "folder": "cells",
+      "lead": 8,
+      "per_tick": 2
+    }
+  },
+  "version": 1
+}
