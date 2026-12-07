@@ -18,7 +18,7 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "hand_state",
-            "Each Hand: source, position, grip, what it holds and points at.",
+            "Each Hand: source, grip, what it holds and points at.",
             false,
             state,
         ),
@@ -30,7 +30,7 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "input_script",
-            "Write an input events file from hand steps: aim at a world point, grip, trigger, depth.",
+            "Hand steps (aim at a point, grip, trigger, depth) to an input events file.",
             true,
             input_script,
         ),
@@ -56,9 +56,7 @@ pub struct TargetRow {
 pub struct HandRow {
     pub id: u64,
     pub source: String,
-    pub position: [f32; 3],
     pub grip: f32,
-    pub trigger: f32,
     pub holding: u64,
     pub straining: bool,
     pub target: Option<TargetRow>,
@@ -89,13 +87,10 @@ fn state(agent: &mut Agent, input: StateInput) -> Result<StateOutput, Errors> {
             .filter(|(id, ..)| input.hand.is_none_or(|h| h == id.0))
             .map(|(id, hand, st, t)| {
                 let st = st.cloned().unwrap_or_default();
-                let p = st.position;
                 HandRow {
                     id: id.0,
                     source: source_name(&hand.source).into(),
-                    position: [p.x, p.y, p.z],
                     grip: st.grip,
-                    trigger: st.trigger,
                     holding: st.holding,
                     straining: st.straining,
                     target: t.filter(|t| t.entity != 0).map(|t| TargetRow {

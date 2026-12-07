@@ -1,7 +1,7 @@
 # Roadmap: input and user interface (INP, UI)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers: INP 0510 to 0519 (spare 0519); UI 0520 to 0539
+your package only. Decision numbers: INP 0510 to 0519 (spare used by INP-6); UI 0520 to 0539
 (spare 0536 to 0539).
 
 ## Area rules
@@ -158,7 +158,7 @@ switching sets mid-press releases the old action.
 - Unchecked (INP-6): haptics on a worn headset (OWN-3), a real mouse and pad (OWN-8); a cursor change in the window is not built; `ViewScale` scaling waits for WLD-12.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: INP-2. INP-4 for pad rumble (without it rumble is a part left pending).
-- Decisions: 0517, 0518.
+- Decisions: 0517, 0518, 0519.
 - Touches: a new crate for hands, `crates/engine-xr/src/systems.rs` (grab moves out
   behind the same component names), script host, agent operations.
 
