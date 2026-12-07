@@ -94,7 +94,7 @@ fn the_written_checks_pass_on_both_starter_templates() {
         let wf = std::fs::read_to_string(game.join(".github/workflows/sproutyard.yml")).unwrap();
         for needle in [
             &format!("SPROUTYARD_REV: {REV}") as &str,
-            "SPROUTYARD_REPO: knux3k/marionette",
+            "SPROUTYARD_REPO: knux3k/sproutyard",
             "os: [ubuntu-latest, windows-latest]",
             "tags: [\"v*\"]",
             "if: startsWith(github.ref, 'refs/tags/v')",
@@ -171,7 +171,7 @@ fn a_game_with_its_own_binary_is_pinned_by_its_lock_file() {
         root.join("Cargo.lock"),
         format!(
             "[[package]]\nname = \"engine-cli\"\nversion = \"0.1.0\"\n\
-             source = \"git+https://github.com/knux3k/marionette?rev=x#{REV}\"\n"
+             source = \"git+https://github.com/knux3k/sproutyard?rev=x#{REV}\"\n"
         ),
     )
     .unwrap();

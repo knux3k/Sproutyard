@@ -218,7 +218,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `engine_repo` | string \| null |  | Engine repository on GitHub as `owner/name` (default `knux3k/marionette`). |
+| `engine_repo` | string \| null |  | Engine repository on GitHub as `owner/name` (default `knux3k/sproutyard`). |
 | `engine_rev` | string \| null |  | Engine commit to build against: 40 hex digits (`git ls-remote <engine> main`). Default: the engine commit in the game's `Cargo.lock`, when it has one. |
 | `path` | string \| null |  | Game folder, relative to the project root; it should be the repository root, where `.github/` is read (default: the root itself). |
 | `targets` | array of string |  | Package targets built on a `v*` tag: windows-x64, linux-x64, steamdeck, steam-frame (default linux-x64 and windows-x64). |
