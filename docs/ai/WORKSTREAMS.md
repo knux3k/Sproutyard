@@ -64,7 +64,7 @@ Unity prefabs, scenes, animation clips and audio are not covered and are listed 
 
 ## W3: assets B, CC0 pool and library search
 
-Status: done (decision 0041). The public pool is `knux3k/marionette-assets` (seeded from
+Status: done (decision 0041). The public pool is `knux3k/sproutyard-assets` (seeded from
 `pool/`, checked by `pool_verify` in its CI); online adapters are tested against scripted answers.
 
 - Scope: the CC0 pool (lives in the assets repository; CC0 only, source recorded), search of
