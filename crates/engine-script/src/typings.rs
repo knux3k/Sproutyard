@@ -306,6 +306,14 @@ declare const engine: {
    *  elastic overshoot between. The same function `engine.tween` and `Tweens` use. Throws
    *  `script.bad_value` for an unknown name. */
   ease(name: Easing, t: number): number;
+  /** Seeded 2D noise in [-1, 1] (pure: same inputs, same bits, on every machine; job TypeScript
+   *  has the same `noise2`). `kind`: 0 value, 1 gradient (default), 2 simplex. */
+  noise2(x: number, y: number, seed?: number, kind?: number): number;
+  /** Seeded 3D noise in [-1, 1]; see `noise2`. */
+  noise3(x: number, y: number, z: number, seed?: number, kind?: number): number;
+  /** Layered 2D noise in [-1, 1]: `octaves` 1 to 16 (default 4), each `lacunarity` times finer
+   *  (default 2) and `gain` times weaker (default 0.5). */
+  fbm2(x: number, y: number, seed?: number, kind?: number, octaves?: number, lacunarity?: number, gain?: number): number;
   /** A value over time from keys (times strictly increasing, 1 to 256 keys). A key's `mode`
    *  is how it reaches the next key: `step` holds, `linear` (default) or `cubic` (smooth).
    *  `at(t)` holds the first value before the first key and the last after the last. */

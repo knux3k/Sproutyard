@@ -50,6 +50,7 @@ use engine_core::module::{
     DestroyHooks, EventLog, Module, OverlapQuery, Pose, QueryFilter, QueryShape, RayAllQuery, RayCaster,
     RayFilter, SceneDir, ShapeCastQuery, Stage, TileAccess,
 };
+use engine_core::noise;
 use engine_core::pointer;
 use engine_core::rng::SimRng;
 use engine_core::scene::{SceneId, SceneName};
@@ -1517,6 +1518,61 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             })?;
             Ok(f64::from(tween::ease(easing, t as f32)))
         })?,
+    )?;
+    // `engine.noise2`, `noise3`, `fbm2` (decision 0353): pure functions of
+    // `engine_core::noise`; job TypeScript calls the same ones, so results are bit-equal.
+    h.set(
+        "noise2",
+        Function::new(
+            ctx.clone(),
+            |x: f64, y: f64, seed: Opt<f64>, kind: Opt<f64>| -> f64 {
+                noise::noise2(
+                    noise::Kind::from_number(kind.0.unwrap_or(1.0)),
+                    noise::seed_of(seed.0.unwrap_or(0.0)),
+                    x,
+                    y,
+                )
+            },
+        )?,
+    )?;
+    h.set(
+        "noise3",
+        Function::new(
+            ctx.clone(),
+            |x: f64, y: f64, z: f64, seed: Opt<f64>, kind: Opt<f64>| -> f64 {
+                noise::noise3(
+                    noise::Kind::from_number(kind.0.unwrap_or(1.0)),
+                    noise::seed_of(seed.0.unwrap_or(0.0)),
+                    x,
+                    y,
+                    z,
+                )
+            },
+        )?,
+    )?;
+    h.set(
+        "fbm2",
+        Function::new(
+            ctx.clone(),
+            |x: f64,
+             y: f64,
+             seed: Opt<f64>,
+             kind: Opt<f64>,
+             octaves: Opt<f64>,
+             lacunarity: Opt<f64>,
+             gain: Opt<f64>|
+             -> f64 {
+                noise::fbm2(
+                    noise::Kind::from_number(kind.0.unwrap_or(1.0)),
+                    noise::seed_of(seed.0.unwrap_or(0.0)),
+                    x,
+                    y,
+                    octaves.0.unwrap_or(4.0),
+                    lacunarity.0.unwrap_or(2.0),
+                    gain.0.unwrap_or(0.5),
+                )
+            },
+        )?,
     )?;
     // Keys come flat as `[time, value, mode, ...]` (mode 0 step, 1 linear, 2 cubic).
     h.set(

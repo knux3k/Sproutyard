@@ -350,7 +350,7 @@ impl Fonts {
             let bytes = match name {
                 BUILTIN_SANS => Ok(Cow::Borrowed(SANS)),
                 BUILTIN_MONO => Ok(Cow::Borrowed(MONO)),
-                _ => std::fs::read(base_dir.join(name))
+                _ => engine_host::files::read(&base_dir.join(name))
                     .map(Cow::Owned)
                     .map_err(|e| format!("cannot read {name}: {e}")),
             };

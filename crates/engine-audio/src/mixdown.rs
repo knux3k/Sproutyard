@@ -74,6 +74,12 @@ impl Player<MemoryBackend> {
             .map_err(|e| format!("cannot start the mixdown: {e}"))?;
         Ok(Self::with_manager(manager, base_dir))
     }
+
+    /// Renders the next `frames` stereo frames into `out`, for a caller that steps the world
+    /// and calls [`Player::frame`] itself (a timing budget, a host's own offline loop).
+    pub fn render_frames(&mut self, frames: usize, out: &mut Vec<[f32; 2]>) -> Result<(), String> {
+        self.backend_mut().render(frames, out)
+    }
 }
 
 /// The rendered audio of `ticks` ticks.

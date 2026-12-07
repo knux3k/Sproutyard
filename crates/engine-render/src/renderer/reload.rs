@@ -135,7 +135,7 @@ impl Renderer {
             .collect();
         let mut any = false;
         for name in shaders {
-            let built = std::fs::read_to_string(self.base_dir.join(&name))
+            let built = engine_host::files::read_to_string(&self.base_dir.join(&name))
                 .map_err(|e| format!("cannot read shader {name}: {e}"))
                 .and_then(|source| {
                     let gpu = self.build_game_shader(&source)?;

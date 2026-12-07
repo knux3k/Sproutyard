@@ -7,7 +7,8 @@ use crate::edit::{EditOutput, EditTarget, apply};
 use crate::observe::{WorldTarget, with_world};
 use crate::{Agent, Op, codes, op, write_atomic};
 use engine_audio::{
-    AudioMix, AudioSource, BusLevel, MixReport, Music, SoundSpatial, analyze_mix, hear, listener_ear,
+    AudioMix, AudioSource, BusLevel, MAX_VOICES, MixReport, Music, SoundCounts, SoundField, SoundSpatial,
+    analyze_mix, field_count, field_heard, hear, listener_ear,
 };
 use engine_core::scene::SceneId;
 use engine_core::{Diagnostic, Errors};
@@ -28,7 +29,8 @@ pub(crate) fn ops() -> Vec<Op> {
             "What the listener hears now (session) or after `ticks` (scene), as numbers: per \
              AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is \
              behind; per Music layer its level and gain; per AudioMix bus its gain through \
-             parents and duck rule. Sorted loudest first, paged by `limit`.",
+             parents and duck rule. Sorted loudest first, paged by `limit`. `voices`: how many \
+             would sound (real), keep time silently, and the SoundField counts.",
             false,
             mix,
         ),
@@ -115,6 +117,26 @@ pub struct HeardSource {
     pub behind: bool,
     /// Has `SoundSpatial` (otherwise the plain `1 / (1 + distance)` rule).
     pub spatial: bool,
+    /// A `SoundField`: the count it stands for now (decision 0507).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field: Option<u32>,
+    /// Past the voice limit: the player would keep it silent (decision 0506). Shown only when
+    /// true.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub silent: bool,
+}
+
+/// What the player would do with every source and field listed (decisions 0506, 0507).
+#[derive(Serialize, JsonSchema)]
+pub struct MixVoices {
+    /// The loudest, up to the default voice limit: real voices.
+    pub real: usize,
+    /// The rest: they keep time silently.
+    pub silent: usize,
+    /// `SoundField`s.
+    pub fields: usize,
+    /// Sources those fields stand for (the sum of their counts).
+    pub grouped: u64,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -138,6 +160,7 @@ pub struct MixOutput {
     /// The `AudioMix` buses (empty without one): gain through parents and the duck rule.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub buses: Vec<MixBus>,
+    pub voices: MixVoices,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -178,15 +201,7 @@ fn mix(agent: &mut Agent, input: MixInput) -> Result<MixOutput, Errors> {
         let mut sources: Vec<HeardSource> = found
             .into_iter()
             .map(|(e, id, s, sp)| {
-                let t = world
-                    .get::<engine_core::spatial::Transform>(e)
-                    .copied()
-                    .unwrap_or_default();
-                let pos = world
-                    .get::<engine_core::builtin::Position>(e)
-                    .map_or([t.translation.x, t.translation.y, t.translation.z], |p| {
-                        [p.x, p.y, p.z]
-                    });
+                let pos = place_of(world, e);
                 let h = hear(ear.as_ref(), pos, [0.0; 3], s.volume, sp.as_ref());
                 let behind = ear.is_some_and(|ear| {
                     let probe = SoundSpatial {
@@ -203,10 +218,52 @@ fn mix(agent: &mut Agent, input: MixInput) -> Result<MixOutput, Errors> {
                     lowpass_hz: h.lowpass_hz,
                     behind,
                     spatial: sp.is_some(),
+                    field: None,
+                    silent: false,
                 }
             })
             .collect();
+        // Fields: one entry each, heard from their count (decision 0507).
+        let counts = world.get_resource::<SoundCounts>().cloned();
+        let mut fq = world.query::<(
+            bevy_ecs::entity::Entity,
+            &SceneId,
+            &SoundField,
+            Option<&SoundSpatial>,
+        )>();
+        let fields: Vec<(bevy_ecs::entity::Entity, u64, SoundField, Option<SoundSpatial>)> = fq
+            .iter(world)
+            .map(|(e, id, f, sp)| (e, id.0, f.clone(), sp.copied()))
+            .collect();
+        let mut grouped = 0u64;
+        for (e, id, f, sp) in &fields {
+            let pos = place_of(world, *e);
+            let count = field_count(counts.as_ref(), f, pos);
+            grouped += u64::from(count);
+            let h = field_heard(ear.as_ref(), f, count, pos, sp.as_ref());
+            sources.push(HeardSource {
+                id: *id,
+                sound: f.sound.clone(),
+                gain: h.gain,
+                pan: h.pan,
+                lowpass_hz: h.lowpass_hz,
+                behind: h.lowpass_hz < engine_audio::OPEN_HZ,
+                spatial: sp.is_some(),
+                field: Some(count),
+                silent: false,
+            });
+        }
         sources.sort_by(|a, b| b.gain.total_cmp(&a.gain).then(a.id.cmp(&b.id)));
+        for s in sources.iter_mut().skip(MAX_VOICES) {
+            s.silent = true;
+        }
+        let real = sources.len().min(MAX_VOICES);
+        let voices = MixVoices {
+            real,
+            silent: sources.len() - real,
+            fields: fields.len(),
+            grouped,
+        };
         let limit = input.limit.unwrap_or(20);
         let more = sources.len().saturating_sub(limit);
         sources.truncate(limit);
@@ -250,8 +307,22 @@ fn mix(agent: &mut Agent, input: MixInput) -> Result<MixOutput, Errors> {
             more,
             music,
             buses,
+            voices,
         })
     })
+}
+
+/// Where an entity is, as the audio module places it (`Position` before `Transform`).
+fn place_of(world: &bevy_ecs::world::World, e: bevy_ecs::entity::Entity) -> [f32; 3] {
+    let t = world
+        .get::<engine_core::spatial::Transform>(e)
+        .copied()
+        .unwrap_or_default();
+    world
+        .get::<engine_core::builtin::Position>(e)
+        .map_or([t.translation.x, t.translation.y, t.translation.z], |p| {
+            [p.x, p.y, p.z]
+        })
 }
 
 #[derive(Deserialize, JsonSchema)]

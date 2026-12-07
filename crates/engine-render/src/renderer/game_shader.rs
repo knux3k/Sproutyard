@@ -641,7 +641,7 @@ impl Renderer {
         }
         if name.ends_with(".wgsl") {
             let path = self.base_dir.join(name);
-            return std::fs::read_to_string(&path)
+            return engine_host::files::read_to_string(&path)
                 .map(Arc::from)
                 .map_err(|e| format!("cannot read shader {}: {e}", path.display()));
         }

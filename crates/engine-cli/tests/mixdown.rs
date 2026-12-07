@@ -180,6 +180,60 @@ fn renders_are_bounded() {
 // Mixer buses (decisions 0496, 0497, roadmap AUD-2).
 
 /// A bus as JSON, open and at full volume.
+/// 60 looping sources on a line and a `SoundField` over a square of counts (decisions 0506
+/// and 0507, roadmap AUD-8).
+#[test]
+fn many_sources_report_real_silent_and_grouped_voices() {
+    let dir = std::env::temp_dir().join(format!("sproutyard-mixdown-many-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut entities = vec![json!({ "id": 1, "components": { "AudioListener": { "volume": 1.0 } } })];
+    for i in 0..60u64 {
+        entities.push(json!({ "id": 10 + i, "components": {
+            "Position": { "x": 2.0 + i as f32, "y": 0.0, "z": 0.0 },
+            "AudioSource": { "sound": "builtin:beep", "volume": 0.05, "looping": true, "trigger": "OnStart" } } }));
+    }
+    entities.push(json!({ "id": 2, "components": {
+        "Position": { "x": 0.0, "y": 0.0, "z": 0.0 },
+        "SoundField": { "sound": "builtin:music_pad", "count_from": "rain", "radius": 6.0, "volume": 0.2, "full": 400 } } }));
+    let cells: Vec<Value> = (-1..1)
+        .flat_map(|x| (-1..1).map(move |z| json!({ "x": x, "z": z, "count": 50 })))
+        .collect();
+    let scene = json!({ "format": "marionette.scene", "version": 1,
+        "resources": { "SoundCounts": { "layers": [ { "name": "rain", "cell": 4.0, "cells": cells } ] } },
+        "entities": entities });
+    std::fs::write(dir.join("s.scene.json"), scene.to_string()).unwrap();
+    let mut a = Agent::new(&dir, false);
+    let m = call(
+        &mut a,
+        "audio_mix",
+        json!({ "scene": "s.scene.json", "ticks": 1, "limit": 60 }),
+    );
+    assert_eq!(
+        m["voices"],
+        json!({ "real": 48, "silent": 13, "fields": 1, "grouped": 200 }),
+        "{m}"
+    );
+    let sources = m["sources"].as_array().unwrap();
+    // The field is all round the listener: the loudest, at sqrt(200 / 400) of its volume.
+    assert_eq!(sources[0]["field"], 200, "{m}");
+    assert!((f(&sources[0]["gain"]) - 0.2 * 0.5f64.sqrt()).abs() < 1e-6);
+    assert_eq!(sources.iter().filter(|s| s["silent"] == true).count(), 12);
+    assert_eq!(m["more"], 1);
+    let r = call(
+        &mut a,
+        "audio_render",
+        json!({ "scene": "s.scene.json", "ticks": 10 }),
+    );
+    let v = &r["voices"];
+    assert_eq!(
+        (&v["playing"], &v["silent"], &v["fields"], &v["grouped"]),
+        (&json!(48), &json!(13), &json!(1), &json!(200)),
+        "{v}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 fn bus(name: &str, parent: &str) -> Value {
     json!({ "name": name, "parent": parent, "volume": 1.0, "mute": false,
         "lowpass_hz": 20000.0, "highpass_hz": 0.0, "reverb_send": 0.0,

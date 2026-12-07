@@ -568,18 +568,27 @@ impl Agent {
     }
 }
 
-/// Reads a text file, with a diagnostic on failure.
+/// Reads a text file, with a diagnostic on failure. Scene edits read here: they change the
+/// file in the game folder, never a copy laid over it.
 pub(crate) fn read_text(path: &Path, shown: &str) -> Result<String, Errors> {
-    std::fs::read_to_string(path).map_err(|e| {
-        Errors::from(
-            Diagnostic::error(
-                engine_core::error::codes::IO_READ,
-                format!("cannot read {shown}: {e}"),
-            )
-            .file(shown)
-            .fix("check the path exists and is readable (relative paths start at the project root)"),
+    std::fs::read_to_string(path).map_err(|e| read_error(shown, e))
+}
+
+/// Reads a game file to run it, through the file layer (decision 0563): a folder laid over
+/// the game folder can replace or add it.
+pub(crate) fn read_game_text(path: &Path, shown: &str) -> Result<String, Errors> {
+    engine_host::files::read_to_string(path).map_err(|e| read_error(shown, e))
+}
+
+fn read_error(shown: &str, e: std::io::Error) -> Errors {
+    Errors::from(
+        Diagnostic::error(
+            engine_core::error::codes::IO_READ,
+            format!("cannot read {shown}: {e}"),
         )
-    })
+        .file(shown)
+        .fix("check the path exists and is readable (relative paths start at the project root)"),
+    )
 }
 
 /// Writes a file atomically (temporary file, then rename) so a crash never leaves half a

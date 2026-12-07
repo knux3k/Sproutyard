@@ -7,6 +7,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+engine-host.workspace = true
 rayon = "1.12"
 engine-core.workspace = true
 engine-assets = { path = "../engine-assets", features = ["text"] }
@@ -30,7 +31,6 @@ lod = ["dep:meshopt"]
 compress = ["engine-assets/compress"]
 
 [dev-dependencies]
-engine-host.workspace = true
 png = "0.18.1"
 # Same sine and cosine on every platform, so generated test models match byte for byte.
 libm = "0.2"

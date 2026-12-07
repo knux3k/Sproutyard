@@ -219,6 +219,14 @@ declare const engine: {
    *  elastic overshoot between. The same function `engine.tween` and `Tweens` use. Throws
    *  `script.bad_value` for an unknown name. */
   ease(name: Easing, t: number): number;
+  /** Seeded 2D noise in [-1, 1] (pure: same inputs, same bits, on every machine; job TypeScript
+   *  has the same `noise2`). `kind`: 0 value, 1 gradient (default), 2 simplex. */
+  noise2(x: number, y: number, seed?: number, kind?: number): number;
+  /** Seeded 3D noise in [-1, 1]; see `noise2`. */
+  noise3(x: number, y: number, z: number, seed?: number, kind?: number): number;
+  /** Layered 2D noise in [-1, 1]: `octaves` 1 to 16 (default 4), each `lacunarity` times finer
+   *  (default 2) and `gain` times weaker (default 0.5). */
+  fbm2(x: number, y: number, seed?: number, kind?: number, octaves?: number, lacunarity?: number, gain?: number): number;
   /** A value over time from keys (times strictly increasing, 1 to 256 keys). A key's `mode`
    *  is how it reaches the next key: `step` holds, `linear` (default) or `cubic` (smooth).
    *  `at(t)` holds the first value before the first key and the last after the last. */
@@ -2030,6 +2038,21 @@ type SoundBus = {
   bus: string;
 };
 
+/** Counts per cell that `SoundField`s read (decision 0507). A crowd module, a weather field or the game writes them; they are scene data like any other (hashed, saved). Absent, every field counts zero and is silent. */
+type SoundCounts = {
+  layers: Array<{
+    /** Side of a square cell in metres. Cell (x, z) covers `x * cell .. (x + 1) * cell`. */
+    cell: number;
+    /** Cells with a count; cells not listed count zero. */
+    cells: Array<{
+      count: number;
+      x: number;
+      z: number;
+    }>;
+    name: string;
+  }>;
+};
+
 /** Sounds an entity makes when something happens, so most sounds need no script. Uses the entity's `SoundSpatial`, `SoundPitch`, `SoundBus` and `SoundVariants` when it has them. */
 type SoundCues = {
   cues: Array<{
@@ -2045,6 +2068,20 @@ type SoundCues = {
       };
     };
   }>;
+};
+
+/** One emitter that stands for many sources (decision 0507): a crowd, rain on a roof, a forest. It loops `sound`; its level follows the sum of the counts of layer `count_from` in the cells whose centre lies within `radius` of the entity (X and Z). Inside the radius the sound is all round the listener; outside, it comes from the nearest edge. Add `SoundSpatial` for its distance curve and `SoundBus` for its bus. */
+type SoundField = {
+  /** The `SoundCounts` layer it sums. */
+  count_from: string;
+  /** The count that plays at `volume`. Fewer play quieter by the square root of the share, as many unrelated sources add up in power, not in amplitude. */
+  full: number;
+  /** Metres round the entity. */
+  radius: number;
+  /** A file, `builtin:` or `bank:` sound, played as a loop. */
+  sound: string;
+  /** Gain at `full` and above. */
+  volume: number;
 };
 
 /** Playback rate of the `AudioSource` on the same entity (1 = as recorded, 2 = an octave up), multiplied with any Doppler shift. Changed every tick, a looping sound follows it. */
@@ -2921,6 +2958,7 @@ interface Components {
   ShaderMaterial: ShaderMaterial;
   SoundBus: SoundBus;
   SoundCues: SoundCues;
+  SoundField: SoundField;
   SoundPitch: SoundPitch;
   SoundSpatial: SoundSpatial;
   SoundVariants: SoundVariants;
@@ -3009,6 +3047,7 @@ interface Resources {
   Sharpen: Sharpen;
   Sky: Sky;
   SkyLight: SkyLight;
+  SoundCounts: SoundCounts;
   SpawnIds: SpawnIds;
   TextureCompression: TextureCompression;
   TimeControl: TimeControl;

@@ -4,6 +4,7 @@
 
 use crate::compile::{self, Compiled, Elem, FunctionInfo, MATH1, MATH2, ParamType, Safety, codes, trap};
 use engine_core::Diagnostic;
+use engine_core::noise;
 use engine_jobs::Jobs;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -137,6 +138,32 @@ fn linker(safety: Safety) -> wasmtime::Result<Linker<()>> {
         let f = math2(n);
         l.func_wrap("math", n, move |x: f64, y: f64| f(x, y))?;
     }
+    // Noise (decision 0353): the same functions scripts call, so results are bit-equal.
+    l.func_wrap("noise", "noise2", |x: f64, y: f64, seed: f64, kind: f64| {
+        noise::noise2(noise::Kind::from_number(kind), noise::seed_of(seed), x, y)
+    })?;
+    l.func_wrap(
+        "noise",
+        "noise3",
+        |x: f64, y: f64, z: f64, seed: f64, kind: f64| {
+            noise::noise3(noise::Kind::from_number(kind), noise::seed_of(seed), x, y, z)
+        },
+    )?;
+    l.func_wrap(
+        "noise",
+        "fbm2",
+        |x: f64, y: f64, seed: f64, kind: f64, octaves: f64, lacunarity: f64, gain: f64| {
+            noise::fbm2(
+                noise::Kind::from_number(kind),
+                noise::seed_of(seed),
+                x,
+                y,
+                octaves,
+                lacunarity,
+                gain,
+            )
+        },
+    )?;
     Ok(l)
 }
 
@@ -350,7 +377,7 @@ impl JobProgram {
     /// Reads and compiles a job file.
     pub fn load(path: &std::path::Path) -> Result<Self, Vec<Diagnostic>> {
         let file = path.to_string_lossy().replace('\\', "/");
-        let source = std::fs::read_to_string(path).map_err(|e| {
+        let source = engine_host::files::read_to_string(path).map_err(|e| {
             vec![
                 Diagnostic::error(codes::READ, format!("cannot read the job file: {e}"))
                     .file(&file)
