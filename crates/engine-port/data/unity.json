@@ -1316,9 +1316,9 @@
     },
     {
       "pattern": "Mathf.PerlinNoise",
-      "sproutyard": "",
-      "status": "gap",
-      "note": "Noise helpers: CORE-8. Until then copy a small noise function into the script."
+      "sproutyard": "engine.noise2",
+      "status": "script",
+      "note": "engine.noise2(x, y, seed) is in -1..1, Perlin returns 0..1: use 0.5 + 0.5 * engine.noise2(x, y). Same function in job code."
     },
     {
       "pattern": "Mathf.Sqrt",

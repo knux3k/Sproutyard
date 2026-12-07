@@ -40,11 +40,7 @@ pub const MAX_OCTAVES: u32 = 16;
 /// A `f64` as the `u32` seed, the same way in every host: finite values truncate toward zero
 /// and wrap, NaN and infinities are 0.
 pub fn seed_of(seed: f64) -> u32 {
-    if seed.is_finite() {
-        (seed as i64) as u32
-    } else {
-        0
-    }
+    if seed.is_finite() { (seed as i64) as u32 } else { 0 }
 }
 
 /// Hash of a seed and up to three lattice coordinates (murmur3 finaliser over a mix).
@@ -147,11 +143,7 @@ fn gradient2(seed: u32, x: f64, y: f64) -> f64 {
         gx * (fx - f64::from(dx)) + gy * (fy - f64::from(dy))
     };
     let (u, v) = (fade(fx), fade(fy));
-    let r = lerp(
-        lerp(dot(0, 0), dot(1, 0), u),
-        lerp(dot(0, 1), dot(1, 1), u),
-        v,
-    );
+    let r = lerp(lerp(dot(0, 0), dot(1, 0), u), lerp(dot(0, 1), dot(1, 1), u), v);
     r.clamp(-1.0, 1.0)
 }
 
@@ -201,8 +193,7 @@ fn simplex2(seed: u32, x: f64, y: f64) -> f64 {
         t2 * t2 * (gx * fx + gy * fy)
     };
     // 70 maps the sum into [-1, 1] for these gradients (checked over 10^6 samples in tests).
-    (70.0 * (corner(0, 0, x0, y0) + corner(i1, j1, x1, y1) + corner(1, 1, x2, y2)))
-        .clamp(-1.0, 1.0)
+    (70.0 * (corner(0, 0, x0, y0) + corner(i1, j1, x1, y1) + corner(1, 1, x2, y2))).clamp(-1.0, 1.0)
 }
 
 fn simplex3(seed: u32, x: f64, y: f64, z: f64) -> f64 {
@@ -210,11 +201,7 @@ fn simplex3(seed: u32, x: f64, y: f64, z: f64) -> f64 {
         return 0.0;
     }
     let s = (x + y + z) * F3;
-    let (i, j, k) = (
-        libm::floor(x + s),
-        libm::floor(y + s),
-        libm::floor(z + s),
-    );
+    let (i, j, k) = (libm::floor(x + s), libm::floor(y + s), libm::floor(z + s));
     let t = (i + j + k) * G3;
     let (x0, y0, z0) = (x - (i - t), y - (j - t), z - (k - t));
     // Which of the six tetrahedra of the skewed cube the point is in.
@@ -289,14 +276,7 @@ pub fn fbm2(kind: Kind, seed: u32, x: f64, y: f64, octaves: f64, lacunarity: f64
 }
 
 /// Layered 3D noise, like [`fbm2`].
-pub fn fbm3(
-    kind: Kind,
-    seed: u32,
-    p: [f64; 3],
-    octaves: f64,
-    lacunarity: f64,
-    gain: f64,
-) -> f64 {
+pub fn fbm3(kind: Kind, seed: u32, p: [f64; 3], octaves: f64, lacunarity: f64, gain: f64) -> f64 {
     let n = octaves_of(octaves);
     let (mut freq, mut amp, mut sum, mut total) = (1.0, 1.0, 0.0, 0.0);
     for o in 0..n {

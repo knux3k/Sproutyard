@@ -288,6 +288,12 @@
     tagged: (tag) => h.tagged(String(tag)).map((id) => new Entity(id)),
     // Easing and curves (decision 0352). `ease` and `Curve.at` are the engine's own functions.
     ease: (name, t) => h.ease(String(name), Number(t)),
+    // Noise (decision 0353): defaults are seed 0, gradient noise, 4 octaves, 2 and 0.5.
+    noise2: (x, y, seed = 0, kind = 1) => h.noise2(Number(x), Number(y), Number(seed), Number(kind)),
+    noise3: (x, y, z, seed = 0, kind = 1) =>
+      h.noise3(Number(x), Number(y), Number(z), Number(seed), Number(kind)),
+    fbm2: (x, y, seed = 0, kind = 1, octaves = 4, lacunarity = 2, gain = 0.5) =>
+      h.fbm2(Number(x), Number(y), Number(seed), Number(kind), Number(octaves), Number(lacunarity), Number(gain)),
     curve: (keys) => {
       const modes = { step: 0, linear: 1, cubic: 2 };
       if (!Array.isArray(keys)) throw new Error("script.bad_value: curve keys must be a list of { t, v, mode? }");
