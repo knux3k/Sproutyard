@@ -133,6 +133,35 @@ pub struct NavAgent {
     pub drive: NavDrive,
 }
 
+/// How an agent with [`NavPassing`] steers round others (decision 0490).
+#[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NavPassRule {
+    /// Sidestep predicted close approaches as without `NavPassing`, but pass oncoming agents
+    /// on the kept side and drift to it while they come.
+    KeepSide,
+    /// Reciprocal avoidance: each of a pair takes half the turn.
+    Reciprocal,
+    /// Reciprocal avoidance where the lower id of a pair takes a quarter of the turn.
+    YieldById,
+}
+
+/// Which side an agent keeps to when it meets others head-on.
+#[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NavSide {
+    Right,
+    Left,
+    /// No preference.
+    Either,
+}
+
+/// Opt-in steering that lets opposing streams pass (decision 0490), beside a [`NavAgent`].
+/// Without it the agent steers by the shared rule (decision 0232), so scenes hash as before.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct NavPassing {
+    pub rule: NavPassRule,
+    pub side: NavSide,
+}
+
 #[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum NavStatus {
     #[default]
@@ -325,6 +354,7 @@ impl Module for NavModule {
         r.register_component::<NavObstacle>();
         r.register_component::<NavAgent>();
         r.register_component::<NavAgentState>();
+        r.register_component::<NavPassing>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -978,6 +1008,7 @@ struct AgentIn {
     id: u64,
     entity: Entity,
     agent: NavAgent,
+    pass: Option<NavPassing>,
     pos: [f32; 3],
     vel: [f32; 3],
 }
@@ -988,7 +1019,58 @@ struct Job {
     goal: u32,
     starts: Vec<u32>,
     agents: Vec<usize>,
+    /// A jammed agent's own search: cells round the jam, sorted (decision 0491).
+    avoid: Vec<u32>,
 }
+
+/// Extra cost of stepping into a jammed cell, in the searches' millimetres at weight 1: a
+/// way round a jam a few metres across wins when it is up to a few tens of metres longer.
+const JAM_PENALTY: u64 = 4_000;
+
+/// The cells a jammed agent `i` should route round (decision 0491), sorted: those under and
+/// next to neighbours (within the buckets round it) that are not walking its way toward
+/// `corner`, its next route corner.
+fn jam_cells(
+    s: &Surface,
+    bodies: &[steer::Body],
+    buckets: &steer::Buckets,
+    i: usize,
+    corner: [f32; 3],
+) -> Vec<u32> {
+    let me = bodies[i];
+    let to = sub(corner, me.pos);
+    let Some(dir) = norm(sub(to, scale(me.up, dot(to, me.up)))) else {
+        return Vec::new();
+    };
+    let dirs = |p: [f32; 3]| {
+        if s.grid.is_flat() {
+            p
+        } else {
+            norm(p).unwrap_or(me.up)
+        }
+    };
+    let mut out = Vec::new();
+    buckets.around(me.surface, me.pos, |j| {
+        let o = bodies[j as usize];
+        if j as usize == i || dot(o.vel, dir) > JAM_SPEED {
+            return;
+        }
+        let c = s.grid.cell_of(dirs(o.pos));
+        out.push(c);
+        out.extend(
+            s.grid.nbr[c as usize]
+                .iter()
+                .copied()
+                .filter(|&n| n != grid::NONE),
+        );
+    });
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// A neighbour slower than this (m/s) along an agent's way is part of a jam.
+const JAM_SPEED: f32 = 0.5;
 
 /// Per-agent result of the target phase.
 #[derive(Clone, Copy)]
@@ -1046,15 +1128,17 @@ fn nav_tick(world: &mut World) {
             &NavAgent,
             Option<&Transform>,
             Option<&NavAgentState>,
+            Option<&NavPassing>,
         ), Without<Off>>()
         .iter(world)
-        .map(|(e, id, a, t, st)| {
+        .map(|(e, id, a, t, st, pass)| {
             let t = t.copied().unwrap_or_default().translation;
             let v = st.copied().unwrap_or_default().velocity;
             AgentIn {
                 id: id.0,
                 entity: e,
                 agent: *a,
+                pass: pass.copied(),
                 pos: [t.x, t.y, t.z],
                 vel: [v.x, v.y, v.z],
             }
@@ -1063,13 +1147,40 @@ fn nav_tick(world: &mut World) {
     agents.sort_unstable_by_key(|a| a.id);
     let ids: Vec<u64> = agents.iter().map(|a| a.id).collect();
     align(&mut nav, &ids);
+    // Agents as steering sees them (surface-local), and their neighbour buckets: made before
+    // the route phase, which reads them to find jams (decision 0491).
+    let bodies: Vec<steer::Body> = agents
+        .iter()
+        .map(|a| match nav.surfaces.get(&a.agent.surface.0) {
+            Some(s) => {
+                let pos = s.to_local(a.pos);
+                steer::Body {
+                    pos,
+                    vel: qrot(qconj(s.rot), a.vel),
+                    up: s.grid.up(pos),
+                    radius: a.agent.radius,
+                    surface: a.agent.surface.0,
+                }
+            }
+            None => steer::Body {
+                pos: a.pos,
+                vel: [0.0; 3],
+                up: [0.0, 1.0, 0.0],
+                radius: a.agent.radius,
+                surface: u64::MAX,
+            },
+        })
+        .collect();
+    let buckets = steer::Buckets::new(&bodies, settings.neighbour_distance);
     let index: BTreeMap<u64, usize> = if nav.queue.is_empty() {
         BTreeMap::new()
     } else {
         ids.iter().enumerate().map(|(i, id)| (*id, i)).collect()
     };
 
-    // Who needs a route.
+    // Who needs a route. Passing agents stuck in a jam (decision 0491) note the cells of
+    // the jam for this tick's search.
+    let mut jams: BTreeMap<usize, Vec<u32>> = BTreeMap::new();
     {
         let NavWorld {
             surfaces, rts, queue, ..
@@ -1112,6 +1223,13 @@ fn nav_tick(world: &mut World) {
                     }
                 }
             }
+            if replan && !fresh && a.pass.is_some() && rt.stuck >= STUCK_TICKS && !rt.route.is_empty() {
+                let corner = s.on_ground(
+                    s.grid.centre[rt.route[(rt.next as usize).min(rt.route.len() - 1)] as usize],
+                    0.0,
+                );
+                jams.insert(i, jam_cells(s, &bodies, &buckets, i, corner));
+            }
             if replan {
                 rt.goal_bits = gb;
                 rt.surface = a.agent.surface.0;
@@ -1138,7 +1256,8 @@ fn nav_tick(world: &mut World) {
         index
     };
     let take = (settings.searches_per_tick as usize).min(nav.queue.len());
-    let mut groups: BTreeMap<(u64, u32), Job> = BTreeMap::new();
+    // Keyed by surface, goal and, for a jammed agent's own search, its index.
+    let mut groups: BTreeMap<(u64, u32, usize), Job> = BTreeMap::new();
     let taken: Vec<u64> = nav.queue.drain(..take).collect();
     for id in taken {
         let i = index[&id];
@@ -1155,11 +1274,14 @@ fn nav_tick(world: &mut World) {
             continue;
         };
         rt.exact = goal == goal_cell;
-        let job = groups.entry((rt.surface, goal)).or_insert_with(|| Job {
+        let avoid = jams.remove(&i).unwrap_or_default();
+        let solo = if avoid.is_empty() { usize::MAX } else { i };
+        let job = groups.entry((rt.surface, goal, solo)).or_insert_with(|| Job {
             surface: rt.surface,
             goal,
             starts: Vec::new(),
             agents: Vec::new(),
+            avoid,
         });
         job.starts.push(start);
         job.agents.push(i);
@@ -1173,6 +1295,24 @@ fn nav_tick(world: &mut World) {
                 .map(|j| {
                     let job = &job_list[j];
                     let g = &surfaces[&job.surface].grid;
+                    if !job.avoid.is_empty() {
+                        let r = search::astar_avoiding(
+                            g,
+                            job.starts[0],
+                            job.goal,
+                            budget,
+                            &job.avoid,
+                            JAM_PENALTY,
+                        );
+                        let cells = search::smooth(g, &r.cells);
+                        return vec![(
+                            job.agents[0],
+                            search::Route {
+                                cells,
+                                complete: r.complete,
+                            },
+                        )];
+                    }
                     let shared = if job.starts.len() > 1 {
                         search::shared(g, job.goal, &job.starts, budget)
                     } else {
@@ -1230,28 +1370,6 @@ fn nav_tick(world: &mut World) {
     }
 
     // Steer and move (parallel; each agent reads everyone, writes only its own result).
-    let bodies: Vec<steer::Body> = agents
-        .iter()
-        .map(|a| match nav.surfaces.get(&a.agent.surface.0) {
-            Some(s) => {
-                let pos = s.to_local(a.pos);
-                steer::Body {
-                    pos,
-                    vel: qrot(qconj(s.rot), a.vel),
-                    up: s.grid.up(pos),
-                    radius: a.agent.radius,
-                    surface: a.agent.surface.0,
-                }
-            }
-            None => steer::Body {
-                pos: a.pos,
-                vel: [0.0; 3],
-                up: [0.0, 1.0, 0.0],
-                radius: a.agent.radius,
-                surface: u64::MAX,
-            },
-        })
-        .collect();
     let wants: Vec<steer::Want> = agents
         .iter()
         .zip(&aims)
@@ -1260,6 +1378,18 @@ fn nav_tick(world: &mut World) {
             last: aim.last,
             speed: a.agent.speed,
             accel: a.agent.acceleration,
+            pass: a.pass.map(|p| steer::Pass {
+                rule: match p.rule {
+                    NavPassRule::KeepSide => steer::Rule::KeepSide,
+                    NavPassRule::Reciprocal => steer::Rule::Reciprocal,
+                    NavPassRule::YieldById => steer::Rule::YieldById,
+                },
+                side: match p.side {
+                    NavSide::Right => 1.0,
+                    NavSide::Left => -1.0,
+                    NavSide::Either => 0.0,
+                },
+            }),
         })
         .collect();
     let params = steer::Params {
@@ -1268,7 +1398,6 @@ fn nav_tick(world: &mut World) {
         max_neighbours: 16,
         dt,
     };
-    let buckets = steer::Buckets::new(&bodies, settings.neighbour_distance);
     let moved: Vec<Moved> = {
         let surfaces = &nav.surfaces;
         let (agents, bodies, wants) = (&agents, &bodies, &wants);
@@ -1307,14 +1436,38 @@ fn nav_tick(world: &mut World) {
         }
         let m = moved[i];
         let rt = &mut nav.rts[i];
+        // A passing agent pushed off its route (decision 0491) may not see its next corner
+        // from the cell it walks back to: it plans again from there instead of circling.
+        let mut lost = false;
         if let Some(c) = m.blocked {
             rt.recentre = Some(c);
+            if a.pass.is_some()
+                && let (Some(&corner), Some(s)) = (
+                    rt.route.get(rt.next as usize),
+                    nav.surfaces.get(&a.agent.surface.0),
+                )
+            {
+                lost = !s.grid.line_open(c, corner);
+            }
         }
         let speed = len(m.vel);
-        if wants[i].target.is_some() && speed < 0.05 * a.agent.speed {
+        // A passing agent (decision 0491) is stuck while it gains less than a quarter of its
+        // speed toward its target: in a crowd it is pushed about without getting anywhere.
+        let slow = match (a.pass, wants[i].target, nav.surfaces.get(&a.agent.surface.0)) {
+            (Some(_), Some(t), Some(s)) => {
+                let to = sub(t, bodies[i].pos);
+                let gain = norm(to).map_or(0.0, |d| dot(qrot(qconj(s.rot), m.vel), d));
+                gain < 0.25 * a.agent.speed
+            }
+            _ => speed < 0.05 * a.agent.speed,
+        };
+        if wants[i].target.is_some() && slow {
             rt.stuck = rt.stuck.saturating_add(1);
         } else {
             rt.stuck = 0;
+        }
+        if lost {
+            rt.stuck = rt.stuck.max(STUCK_TICKS);
         }
         match (a.agent.drive, m.place) {
             (NavDrive::Direct, Some((p, rot))) => {
@@ -1437,7 +1590,7 @@ fn aim(a: &AgentIn, rt: &AgentRt, s: Option<&Surface>) -> Aim {
                     NavStatus::Arrived
                 };
             } else {
-                out.target = Some(point);
+                out.target = Some(lane(s, a, pos, up, point, d));
                 out.last = true;
             }
             return out;
@@ -1454,10 +1607,80 @@ fn aim(a: &AgentIn, rt: &AgentRt, s: Option<&Surface>) -> Aim {
             out.next += 1;
             continue;
         }
-        out.target = Some(point);
+        // Passing agents (decision 0491) take a corner as passed from further off, as soon
+        // as the corner after it is in sight: a crowd cannot all touch one corner, and two
+        // streams that must touch the same corner from both sides jam on it.
+        if a.pass.is_some() && d <= CORNER_SIGHT && wide_open(s, pos, up, rt.route[n + 1], a.agent.radius) {
+            out.next += 1;
+            continue;
+        }
+        out.target = Some(lane(s, a, pos, up, point, d));
         return out;
     }
 }
+
+/// The point a passing agent with a kept side heads for instead of `point` (decision 0491):
+/// shifted to that side by up to [`LANE`] metres, so that two streams through one gap each
+/// take a half of it. The shift is halved, then dropped, when the shifted point is not in
+/// open sight; it shrinks to nothing over the last metres to the point.
+fn lane(s: &Surface, a: &AgentIn, pos: [f32; 3], up: [f32; 3], point: [f32; 3], d: f32) -> [f32; 3] {
+    let side = match a.pass.map(|p| p.side) {
+        Some(NavSide::Right) => 1.0,
+        Some(NavSide::Left) => -1.0,
+        _ => return point,
+    };
+    let to = sub(point, pos);
+    let Some(right) = norm(cross(sub(to, scale(up, dot(to, up))), up)) else {
+        return point;
+    };
+    let mut shift = LANE.min(d * 0.25) * side;
+    let dirs = |p: [f32; 3]| {
+        if s.grid.is_flat() {
+            p
+        } else {
+            norm(p).unwrap_or(up)
+        }
+    };
+    for _ in 0..2 {
+        let q = add(point, scale(right, shift));
+        let c = s.grid.cell_of(dirs(q));
+        if s.grid.weight(c) > 0 && s.grid.line_open_dirs(dirs(pos), dirs(q)) {
+            return q;
+        }
+        shift *= 0.5;
+    }
+    point
+}
+
+/// The largest sideways shift of a kept side (metres).
+const LANE: f32 = 1.0;
+
+/// Whether the way from local point `pos` to cell `to` is open for a body of `radius`: the
+/// centre line and the two lines a radius to either side. A line test samples every half
+/// cell and can miss a cell's corner; a body that steers along the line also sways, so the
+/// side lines keep a corner taken by sight from leading it into a blocked cell.
+fn wide_open(s: &Surface, pos: [f32; 3], up: [f32; 3], to: u32, radius: f32) -> bool {
+    let end = s.on_ground(s.grid.centre[to as usize], 0.0);
+    let gap = sub(end, pos);
+    let Some(side) = norm(cross(sub(gap, scale(up, dot(gap, up))), up)) else {
+        return true;
+    };
+    let dirs = |p: [f32; 3]| {
+        if s.grid.is_flat() {
+            p
+        } else {
+            norm(p).unwrap_or(up)
+        }
+    };
+    [0.0, radius, -radius].into_iter().all(|k| {
+        let o = scale(side, k);
+        s.grid.line_open_dirs(dirs(add(pos, o)), dirs(add(end, o)))
+    })
+}
+
+/// Metres from a corner within which a passing agent checks whether it can already see the
+/// corner after it (decision 0491).
+const CORNER_SIGHT: f32 = 4.0;
 
 /// Moves one agent by velocity `v` (surface-local) for `dt`: `Direct` agents slide along
 /// blocked cells and stay on the ground; `Intent` agents only report the velocity.
