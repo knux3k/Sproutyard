@@ -712,6 +712,107 @@ impl BulkDrawHooks {
     }
 }
 
+/// One drawn copy of a crowd model (decision 0466): where it stands, which baked clip it plays
+/// and how it is coloured. Presentation only: copies are drawn, never simulated or hashed.
+#[derive(Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct CrowdCopy {
+    /// World position of the model's origin (its feet for most characters).
+    pub position: Vec3,
+    /// Turn about +Y in degrees; 0 faces the way the model faces in its file.
+    pub yaw_degrees: f32,
+    /// Size; 1 is the model's own.
+    pub scale: f32,
+    /// Clip, by its index in the bake (`anim_bake_crowd` lists them in order).
+    pub clip: u32,
+    /// Where the clip is at time zero, as a share of its length (0 to 1), so copies that play
+    /// one clip do not move in step.
+    pub phase: f32,
+    /// Playback rate; 1 is normal speed.
+    pub speed: f32,
+    /// Multiplies the model's base colour (alpha is ignored: copies are opaque).
+    pub tint: Color,
+    /// A second clip that near copies blend in, by `blend` (0 to 1, 0 is none), at the same
+    /// phase and speed. Mid and far copies play whichever of the two weighs more.
+    pub blend_clip: u32,
+    pub blend: f32,
+}
+
+impl Default for CrowdCopy {
+    fn default() -> Self {
+        Self {
+            position: Vec3::default(),
+            yaw_degrees: 0.0,
+            scale: 1.0,
+            clip: 0,
+            phase: 0.0,
+            speed: 1.0,
+            tint: Color::default(),
+            blend_clip: 0,
+            blend: 0.0,
+        }
+    }
+}
+
+/// Many copies of one skinned model drawn from a crowd bake (decision 0466): the vertex stage
+/// reads each copy's pose from the bake's pose image, so the CPU skins nothing. By distance from
+/// the camera, copies nearer than `near` blend two clips on the full mesh, copies nearer than
+/// `mid` play one clip on the mid mesh, and the rest play one clip on the far mesh. The copies are `copies` plus those that game code or a crowd
+/// module adds for this entity through [`CrowdDrawHooks`]. Presentation only: what it draws
+/// never enters the state hash, and no system reads it.
+#[derive(Component, Reflect, Debug, Clone, PartialEq)]
+pub struct CrowdDraw {
+    /// Bake file made by `anim_bake_crowd`, relative to the scene file. It names its model.
+    pub bake: String,
+    /// Metres from the camera within which copies blend two clips on the full mesh.
+    pub near: f32,
+    /// Metres from the camera within which copies use the mid mesh; past it, the far mesh.
+    pub mid: f32,
+    /// Metres from the camera past which copies are not drawn (0: no limit).
+    pub far: f32,
+    /// Near and mid copies cast shadows (far ones never do).
+    pub shadows: bool,
+    /// Copies written in the scene; keep this short and add large crowds from code.
+    pub copies: Vec<CrowdCopy>,
+}
+
+impl Default for CrowdDraw {
+    fn default() -> Self {
+        Self {
+            bake: String::new(),
+            near: 12.0,
+            mid: 40.0,
+            far: 0.0,
+            shadows: false,
+            copies: Vec::new(),
+        }
+    }
+}
+
+/// Copies a [`CrowdDrawHook`] adds to the `CrowdDraw` of the entity with scene id `entity`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct CrowdCopies {
+    pub entity: u64,
+    pub copies: Vec<CrowdCopy>,
+}
+
+/// A function that adds crowd copies for the current world and frame (decision 0466).
+pub type CrowdDrawHook = fn(&bevy_ecs::world::World, &BulkDrawContext, &mut Vec<CrowdCopies>);
+
+/// Crowd draw hooks registered by modules or game code. Not simulation state: not in the scene,
+/// the schema or the state hash.
+#[derive(bevy_ecs::prelude::Resource, Default, Clone)]
+pub struct CrowdDrawHooks(pub Vec<CrowdDrawHook>);
+
+impl CrowdDrawHooks {
+    /// Adds `hook` to the world's hooks (once).
+    pub fn add(world: &mut bevy_ecs::world::World, hook: CrowdDrawHook) {
+        let mut hooks = world.get_resource_or_insert_with(CrowdDrawHooks::default);
+        if !hooks.0.iter().any(|h| std::ptr::fn_addr_eq(*h, hook)) {
+            hooks.0.push(hook);
+        }
+    }
+}
+
 /// One corner of a world-space quad drawn by a [`QuadDrawHook`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct QuadVertex {

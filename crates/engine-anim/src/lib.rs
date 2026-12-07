@@ -14,6 +14,7 @@
 #![deny(clippy::clone_on_ref_ptr)]
 
 pub mod blend;
+pub mod crowd;
 pub mod graph;
 pub mod ik;
 pub mod sample;
@@ -210,6 +211,7 @@ impl Module for AnimModule {
         r.register_component::<AnimParams>();
         r.register_component::<AnimGraphState>();
         r.register_component::<AnimIk>();
+        r.register_component::<engine_core::spatial::CrowdDraw>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {

@@ -62,6 +62,11 @@ lasts one tick. Two states cannot share a clip on one layer.
 A hand on a target, a head that follows something, feet on slopes and steps: `AnimIk`
 chains, page `ik.md`.
 
+## Crowds
+
+Thousands of animated copies drawn from a baked pose image (`anim_bake_crowd`, `CrowdDraw`):
+page `crowd.md`.
+
 ## Checks
 
 - Take `observe_screenshot` at two different `ticks` values: the pose differs.

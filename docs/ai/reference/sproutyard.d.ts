@@ -913,6 +913,49 @@ type ContinuousCollision = {
   enabled: boolean;
 };
 
+/** Many copies of one skinned model drawn from a crowd bake (decision 0466): the vertex stage reads each copy's pose from the bake's pose image, so the CPU skins nothing. By distance from the camera, copies nearer than `near` blend two clips on the full mesh, copies nearer than `mid` play one clip on the mid mesh, and the rest play one clip on the far mesh. The copies are `copies` plus those that game code or a crowd module adds for this entity through [`CrowdDrawHooks`]. Presentation only: what it draws never enters the state hash, and no system reads it. */
+type CrowdDraw = {
+  /** Bake file made by `anim_bake_crowd`, relative to the scene file. It names its model. */
+  bake: string;
+  /** Copies written in the scene; keep this short and add large crowds from code. */
+  copies: Array<{
+    blend: number;
+    /** A second clip that near copies blend in, by `blend` (0 to 1, 0 is none), at the same phase and speed. Mid and far copies play whichever of the two weighs more. */
+    blend_clip: number;
+    /** Clip, by its index in the bake (`anim_bake_crowd` lists them in order). */
+    clip: number;
+    /** Where the clip is at time zero, as a share of its length (0 to 1), so copies that play one clip do not move in step. */
+    phase: number;
+    /** World position of the model's origin (its feet for most characters). */
+    position: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** Size; 1 is the model's own. */
+    scale: number;
+    /** Playback rate; 1 is normal speed. */
+    speed: number;
+    /** Multiplies the model's base colour (alpha is ignored: copies are opaque). */
+    tint: {
+      a: number;
+      b: number;
+      g: number;
+      r: number;
+    };
+    /** Turn about +Y in degrees; 0 faces the way the model faces in its file. */
+    yaw_degrees: number;
+  }>;
+  /** Metres from the camera past which copies are not drawn (0: no limit). */
+  far: number;
+  /** Metres from the camera within which copies use the mid mesh; past it, the far mesh. */
+  mid: number;
+  /** Metres from the camera within which copies blend two clips on the full mesh. */
+  near: number;
+  /** Near and mid copies cast shadows (far ones never do). */
+  shadows: boolean;
+};
+
 /** Marks an entity for removal: at the end of the script stage of tick `tick` (or the first later one), the entity's script gets `onDestroy`, then the entity is removed. `engine.destroy` adds it; scene files may use it for a fixed lifetime. */
 type DestroyAt = {
   tick: number;
@@ -3117,6 +3160,7 @@ interface Components {
   ColliderOffset: ColliderOffset;
   CollisionLayers: CollisionLayers;
   ContinuousCollision: ContinuousCollision;
+  CrowdDraw: CrowdDraw;
   DestroyAt: DestroyAt;
   DirectionalLight: DirectionalLight;
   Emissive: Emissive;

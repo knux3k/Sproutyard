@@ -626,6 +626,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "knight-crowd",
+      "description": "Crowd from baked poses: 51 CC0 knights drawn from a pose image (five near blending walk into run, ten mid, 36 far on reduced meshes), shadows, offscreen frame every tick.",
+      "kind": "render",
+      "scene": "examples/knight-crowd.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "kit-locomotion",
       "description": "Kit locomotion: a capsule character controller whose knight walks, runs, jumps, falls and lands through the kit's animation graph, scripted input.",
       "kind": "sim",
