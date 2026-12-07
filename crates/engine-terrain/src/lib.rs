@@ -195,43 +195,9 @@ impl Module for TerrainModule {
         }
     }
 
-    /// Bodies are rebuilt from the components at the first refresh after a restore; the
-    /// physics snapshot holds the old ones, so their keys are saved to be removed.
-    fn save(&self, world: &World) -> Option<Vec<u8>> {
-        let tw = world.get_resource::<TerrainWorld>()?;
-        let keys: Vec<u64> = tw
-            .terrains
-            .values()
-            .flat_map(|s| s.bodies.values().copied())
-            .collect();
-        let mut out = Vec::with_capacity(keys.len() * 8);
-        for k in keys {
-            out.extend_from_slice(&k.to_le_bytes());
-        }
-        Some(out)
-    }
-
-    fn load(&self, world: &mut World, bytes: &[u8]) -> Result<()> {
-        if world.contains_resource::<Physics>() {
-            for k in bytes.chunks_exact(8) {
-                let mut b = [0u8; 8];
-                b.copy_from_slice(k);
-                engine_physics::remove_body(world, u64::from_le_bytes(b));
-            }
-        }
-        // Build everything again, bodies included.
-        world.remove_resource::<TerrainWorld>();
-        if !any_terrain(world) {
-            return Ok(());
-        }
-        install(world);
-        let errors = refresh(world);
-        if errors.is_empty() {
-            Ok(())
-        } else {
-            Err(Errors(errors))
-        }
-    }
+    // No `save` or `load`: on a restore `init` builds the grid from the component (whose
+    // edit strings are the snapshot's) with the same body keys, and the physics snapshot
+    // then puts back the bodies exactly as they were, contacts included.
 
     fn reload_assets(&self, world: &mut World, changed: &engine_core::reload::AssetChanges) -> Result<()> {
         let touched = {

@@ -1,0 +1,14 @@
+{
+  "scene": "examples/terrain-valley.scene.json",
+  "seed": 1,
+  "ticks": 400,
+  "assertions": [
+    { "event": { "kind": "sculpted", "at_least": 12, "at_most": 12 } },
+    { "event": { "kind": "pad" } },
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "event": { "kind": "terrain_error", "at_most": 0 } },
+    { "count": { "with": ["Terrain"], "equals": 1 } },
+    { "state_hash": "9689b0a433c43515e12e4f16a4048ce1bcec891e4a9ff9099c7fd668df36583f" }
+  ],
+  "image": { "reference": "examples/reference/terrain-valley.png", "camera": 1, "size": "480x270" }
+}

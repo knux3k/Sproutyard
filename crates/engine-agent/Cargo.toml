@@ -26,6 +26,7 @@ engine-jobs.workspace = true
 engine-jobs-ts = { path = "../engine-jobs-ts", optional = true }
 engine-save = { workspace = true, optional = true }
 engine-nav = { path = "../engine-nav", optional = true }
+engine-terrain = { path = "../engine-terrain", optional = true }
 engine-tilemap = { path = "../engine-tilemap", optional = true }
 engine-providers = { path = "../engine-providers", optional = true }
 engine-generate = { path = "../engine-generate", optional = true }
@@ -115,6 +116,10 @@ nav = ["physics", "dep:engine-nav"]
 # Tile maps: a grid level as one entity, drawn per chunk, solid cells as merged boxes
 # (TileMap; tilemap_* operations; decision 0440).
 tilemap = ["physics", "dep:engine-tilemap"]
+# Terrain: ground from a height image or noise in whole-millimetre steps, four layers,
+# edits at run time as scene state (Terrain; terrain_* operations; decision 0428). Not in
+# the default list: a game opts in.
+terrain = ["physics", "dep:engine-terrain"]
 # Network transport for paid providers (off by default; decision 0045).
 net = ["generate", "engine-providers/net"]
 

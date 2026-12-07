@@ -543,6 +543,16 @@ component SpriteSort.by_y: boolean
 component SpriteSort: fields
 component Tags.tags: array of string
 component Tags: fields
+component Terrain.cell_mm: integer
+component Terrain.columns: integer
+component Terrain.edits: array of string
+component Terrain.heights: string
+component Terrain.layers: array of object {color, numbers, roughness, texture, tiling_m}
+component Terrain.noise: object {amplitude_m, kind, octaves, seed, wavelength_m}
+component Terrain.rows: integer
+component Terrain.splat: string
+component Terrain.step_mm: integer
+component Terrain: fields
 component TileMap.cell_size: object {x, y}
 component TileMap.color: object {a, b, g, r}
 component TileMap.depth: number
@@ -909,6 +919,9 @@ error steam.call
 error steam.init
 error steam.library
 error synth.bad_score
+error terrain.edits
+error terrain.image
+error terrain.terrain
 error tilemap.map
 error tilemap.snapshot
 error tilemap.tileset
@@ -2513,6 +2526,47 @@ op synth_render out.report: any
 op synth_render out.stats: any
 op synth_render out.wav: string | null
 op synth_render: read-only
+op terrain_create in.cell_mm?: integer | null
+op terrain_create in.columns: integer
+op terrain_create in.heights?: string
+op terrain_create in.layers?: array of LayerInput
+op terrain_create in.name?: string | null
+op terrain_create in.noise?: NoiseInput | null
+op terrain_create in.position?: array of number
+op terrain_create in.rows: integer
+op terrain_create in.scene?: string | null
+op terrain_create in.session?: string | null
+op terrain_create in.splat?: string
+op terrain_create in.step_mm?: integer | null
+op terrain_create out.entity: integer
+op terrain_create out.size_m: array of number
+op terrain_create out.target: string
+op terrain_create out.vertices: integer
+op terrain_create: mutating
+op terrain_edit in.entity: integer
+op terrain_edit in.scene?: string | null
+op terrain_edit in.session?: string | null
+op terrain_edit in.strokes: array of Stroke
+op terrain_edit out.changed: integer
+op terrain_edit out.edited_blocks: integer
+op terrain_edit out.target: string
+op terrain_edit: mutating
+op terrain_sample in.entity: integer
+op terrain_sample in.input?: string | null
+op terrain_sample in.points?: array of array of number
+op terrain_sample in.scene?: string | null
+op terrain_sample in.seed?: integer
+op terrain_sample in.session?: string | null
+op terrain_sample in.ticks?: integer
+op terrain_sample out.bodies: integer
+op terrain_sample out.chunks: integer
+op terrain_sample out.columns: integer
+op terrain_sample out.edited_blocks: integer
+op terrain_sample out.high_m: number
+op terrain_sample out.low_m: number
+op terrain_sample out.rows: integer
+op terrain_sample out.samples: array of Sample
+op terrain_sample: read-only
 op test_run in.path?: string | null
 op test_run in.scenario?: Scenario | null
 op test_run out.failed: integer
@@ -2850,6 +2904,8 @@ script engine.every: every(seconds: number, fn: TimerCallback, arg?: unknown, fi
 script engine.fbm2: fbm2(x: number, y: number, seed?: number, kind?: number, octaves?: number, lacunarity?: number, gain?: number): number
 script engine.find: find(name: string): Entity | null
 script engine.game: readonly game: { get(key: string): any; set(key: string, value: any): void }
+script engine.groundEdit: groundEdit(edit: { mode: "raise" | "lower" | "smooth" | "flatten" | "paint"; x: number; z: number; radius: number; amount: number; layer?: number; height?: number }): number
+script engine.groundHeight: groundHeight(x: number, z: number): number
 script engine.jobs: readonly jobs: Jobs
 script engine.justPressed: justPressed(name: string): boolean
 script engine.load: load(slot?: string): void

@@ -691,6 +691,24 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "terrain-valley",
+      "description": "A 256 m noise terrain (package WLD-3) sculpted and painted by a script while it runs, boulders resting on the height field colliders; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/terrain-valley.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "terrain-valley-render",
+      "description": "The sculpted terrain rendered every tick: chunk meshes at four detail levels with skirts, the layer shader, shadows.",
+      "kind": "render",
+      "scene": "examples/terrain-valley.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "sprite-walk",
       "description": "Animated pixel-art walkers (package TWO-2): SpriteAnim clips from a sprite-sheet export, a script switching clips with playSprite, a clip that ends once, a SpriteFrame from an atlas file; headless, saved and restored mid-clip by the suite.",
       "kind": "sim",

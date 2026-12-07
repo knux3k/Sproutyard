@@ -1646,6 +1646,66 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             },
         )?,
     )?;
+    // `engine.groundHeight` and `engine.groundEdit` (decision 0430): offered by the ground
+    // module (terrain) through `GroundAccess`, so scripts do not depend on it. Height is NaN
+    // off the ground or without a ground module.
+    let b = Arc::clone(bridge);
+    h.set(
+        "ground_height",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, x: f64, z: f64| -> rquickjs::Result<f64> {
+                in_world(&ctx, &b, |world, _| {
+                    let access = world.get_resource::<engine_core::ground::GroundAccess>().copied();
+                    access
+                        .and_then(|a| (a.height_at)(world, x, z))
+                        .map_or(f64::NAN, |(h, _)| h)
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "ground_edit",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, mode: String, n: Vec<f64>| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    use engine_core::ground::{GroundAccess, GroundEdit, GroundEditMode};
+                    let Some(access) = world.get_resource::<GroundAccess>().copied() else {
+                        return Err(throw(&ctx, "script.no_module: groundEdit needs the terrain module".into()));
+                    };
+                    let mode = match mode.as_str() {
+                        "raise" => GroundEditMode::Raise,
+                        "lower" => GroundEditMode::Lower,
+                        "smooth" => GroundEditMode::Smooth,
+                        "flatten" => GroundEditMode::Flatten,
+                        "paint" => GroundEditMode::Paint,
+                        other => {
+                            return Err(throw(
+                                &ctx,
+                                format!("script.bad_value: groundEdit mode {other:?}; use raise, lower, smooth, flatten or paint"),
+                            ));
+                        }
+                    };
+                    // x, z, radius, amount, layer, height.
+                    let v = |i: usize| n.get(i).copied().unwrap_or(0.0);
+                    let edit = GroundEdit {
+                        mode,
+                        x: v(0),
+                        z: v(1),
+                        radius: v(2),
+                        amount: v(3) as i64,
+                        layer: v(4).max(0.0) as usize,
+                        height: v(5) as i64,
+                    };
+                    (access.edit)(world, &edit)
+                        .map(|n| n as f64)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: groundEdit: {m}")))
+                })
+            },
+        )?,
+    )?;
     // `engine.setResource`: the registry checks the value as the `resource_set` operation
     // does; the new value is what later reads in this tick see.
     let b = Arc::clone(bridge);

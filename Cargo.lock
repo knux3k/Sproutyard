@@ -1395,6 +1395,7 @@ dependencies = [
  "engine-settings",
  "engine-starter",
  "engine-synth",
+ "engine-terrain",
  "engine-tilemap",
  "engine-ui3d",
  "engine-xr",

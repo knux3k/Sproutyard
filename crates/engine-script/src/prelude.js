@@ -350,6 +350,9 @@
     // Tile maps (decision 0440): column x, row y (row 0 at the top), layer default 0.
     tile: (map, x, y, layer) => h.tile(idOf(map), x, y, layer ?? 0),
     setTile: (map, x, y, symbol, layer) => h.set_tile(idOf(map), x, y, String(symbol), layer ?? 0),
+    // Ground (decision 0430): height in metres (NaN off the ground); edits as terrain_edit.
+    groundHeight: (x, z) => h.ground_height(x, z),
+    groundEdit: (e) => h.ground_edit(String(e.mode), [e.x, e.z, e.radius, e.amount, e.layer ?? 0, e.height ?? 0].map(Number)),
     // `state` is what the new entity's first `start` sees as `self.state`.
     spawn: (components, name, state) =>
       new Entity(h.spawn(json(components), name === undefined ? undefined : String(name), startState(state))),

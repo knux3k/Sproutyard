@@ -368,6 +368,14 @@ declare const engine: {
    *  colliders follow before this tick's physics step; only the cell's chunk is rebuilt.
    *  Throws `script.bad_value` outside the map. */
   setTile(map: Entity | number, x: number, y: number, symbol: string, layer?: number): void;
+  /** Ground height in metres at world `x`, `z` (a `Terrain`), or NaN off the ground or
+   *  without one. */
+  groundHeight(x: number, z: number): number;
+  /** One stroke on the ground under its centre, the same edit `terrain_edit` makes:
+   *  `mode` raise | lower (amount in steps), smooth (0-100 %), flatten (toward `height`
+   *  steps), paint (`layer` 0-3, 1-255); `x`, `z`, `radius` in metres. Returns the vertices
+   *  changed; drawing and colliders follow before this tick's physics step. */
+  groundEdit(edit: { mode: "raise" | "lower" | "smooth" | "flatten" | "paint"; x: number; z: number; radius: number; amount: number; layer?: number; height?: number }): number;
   /** Adds an entity now, with a new id that is never reused (Unity `Instantiate`, Unreal
    *  `SpawnActor`). Throws `script.bad_value` and spawns nothing if a component does not
    *  fit. Its script's `start` and `update` first run on the next tick; physics gives it a

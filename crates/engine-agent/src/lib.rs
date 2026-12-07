@@ -79,6 +79,8 @@ pub mod starter;
 pub mod state;
 #[cfg(feature = "audio")]
 pub mod synth;
+#[cfg(feature = "terrain")]
+pub mod terrain;
 #[cfg(feature = "tilemap")]
 pub mod tilemap;
 #[cfg(feature = "ui3d")]
@@ -231,6 +233,8 @@ pub const FEATURES: &[&str] = &[
     "nav",
     #[cfg(feature = "tilemap")]
     "tilemap",
+    #[cfg(feature = "terrain")]
+    "terrain",
     #[cfg(feature = "net")]
     "net",
     #[cfg(feature = "editor")]
@@ -277,6 +281,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         sprite::ops(),
         #[cfg(feature = "tilemap")]
         tilemap::ops(),
+        #[cfg(feature = "terrain")]
+        terrain::ops(),
         #[cfg(feature = "audio")]
         synth::ops(),
         #[cfg(any(feature = "audio", feature = "starter"))]

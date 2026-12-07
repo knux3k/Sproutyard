@@ -738,6 +738,132 @@ fn tilemap_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package WLD-3 (decisions 0428, 0429): a 1 km terrain at 1 m cells. Loading builds the
+/// grid from noise, 256 chunks of four meshes and 256 height field bodies (measured 0.11 s
+/// on four threads).
+const TERRAIN_LOAD_MS: f64 = 1000.0;
+/// A tick with the terrain still: one change check (measured 0.02 ms).
+const TERRAIN_TICK_MS: f64 = 0.1;
+/// A tick in which a script raises or lowers ground 4 m round a point (one to four chunks
+/// rebuilt: meshes, collider, body; measured 0.8 ms).
+const TERRAIN_EDIT_TICK_MS: f64 = 3.0;
+/// Render CPU (extract and record) of the 1 km terrain from above it, both eyes, p50
+/// (measured 1.6 ms).
+const TERRAIN_RENDER_CPU_MS: f64 = 3.0;
+
+fn terrain_scene(edit: bool) -> String {
+    let place = |x: f32, y: f32, z: f32| {
+        json!({ "translation": { "x": x, "y": y, "z": z },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } })
+    };
+    let mut entities = vec![
+        json!({ "id": 1, "name": "camera", "components": {
+            "Camera": { "clear_color": { "r": 0.5, "g": 0.6, "b": 0.8, "a": 1 },
+                "projection": { "Perspective": { "far": 2000, "fov_y_degrees": 60, "near": 0.2 } } },
+            "LookAt": { "target": { "x": 0, "y": 0, "z": 0 }, "up": { "x": 0, "y": 1, "z": 0 } },
+            "Transform": place(0.0, 60.0, 520.0) } }),
+        json!({ "id": 2, "name": "sun", "components": { "DirectionalLight": {
+            "color": { "r": 1, "g": 1, "b": 1, "a": 1 }, "direction": { "x": -0.4, "y": -0.7, "z": -0.6 }, "illuminance": 1.5 } } }),
+        json!({ "id": 3, "name": "ground", "components": {
+            "Transform": place(-500.0, 0.0, -500.0),
+            "Terrain": { "heights": "", "noise": { "kind": 1, "seed": 5, "wavelength_m": 200, "amplitude_m": 40, "octaves": 6 },
+                "columns": 1000, "rows": 1000, "cell_mm": 1000, "step_mm": 10,
+                "layers": [{ "texture": "", "color": { "r": 0.3, "g": 0.5, "b": 0.2, "a": 1 }, "roughness": 0.9, "tiling_m": 4, "numbers": [] }],
+                "splat": "", "edits": [] } } }),
+    ];
+    if edit {
+        entities
+            .push(json!({ "id": 4, "name": "digger", "components": { "Script": { "path": "digger.ts" } } }));
+    }
+    json!({ "format": "marionette.scene", "version": 1,
+        "resources": { "FixedStep": { "dt": 1.0 / 60.0 },
+            "PhysicsSettings": { "mode": "Dim3", "gravity": { "x": 0, "y": -9.81, "z": 0 } } },
+        "entities": entities })
+    .to_string()
+}
+
+/// Raises ground round a point that walks over the terrain, and lowers it the tick after.
+const TERRAIN_DIGGER: &str = r##"export function update(self: Entity): void {
+  const t = engine.tick;
+  const k = Math.floor(t / 2);
+  const x = ((k * 37) % 900) - 450;
+  const z = ((k * 53) % 900) - 450;
+  engine.groundEdit({ mode: t % 2 === 0 ? "raise" : "lower", x, z, radius: 4, amount: 100 });
+}
+"##;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn terrain_budgets() {
+    let d = dir().join("terrain");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("land.scene.json"), terrain_scene(false)).unwrap();
+    std::fs::write(d.join("dig.scene.json"), terrain_scene(true)).unwrap();
+    std::fs::write(d.join("digger.ts"), TERRAIN_DIGGER).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": "land.scene.json", "ticks": 300, "warmup": 30 }),
+    );
+    check(
+        "loading a 1 km terrain at 1 m cells (grid, meshes, bodies)",
+        r["load_ms"].as_f64().unwrap(),
+        TERRAIN_LOAD_MS,
+    );
+    check(
+        "a tick of a still 1 km terrain",
+        r["avg_ms"].as_f64().unwrap(),
+        TERRAIN_TICK_MS,
+    );
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": "dig.scene.json", "ticks": 300, "warmup": 30 }),
+    );
+    check(
+        "a tick with one 4 m stroke by a script",
+        r["avg_ms"].as_f64().unwrap(),
+        TERRAIN_EDIT_TICK_MS,
+    );
+    let gpu = match engine_render::Gpu::headless() {
+        Ok(g) => g,
+        Err(e) if std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1") => {
+            eprintln!("skipping the terrain render budget: {e}");
+            let _ = std::fs::remove_dir_all(&d);
+            return;
+        }
+        Err(e) => panic!("GPU required but unavailable: {e}"),
+    };
+    let engine = engine_agent::engine::Engine::standard();
+    let mut sim = engine
+        .load_text(&terrain_scene(false), None, 1, &d)
+        .unwrap_or_else(|e| panic!("{e}"));
+    sim.run(2);
+    // A small target keeps GPU time out of the way: this budget is the CPU's part.
+    let mut off = engine_render::Offscreen::new(&gpu, 64, 64, 1, d.clone());
+    let mut cpu = Vec::new();
+    let mut stats = None;
+    for i in 0..40 {
+        let t = Instant::now();
+        let frame = engine_render::extract::extract(&sim.world);
+        let extract_ms = t.elapsed().as_secs_f64() * 1000.0;
+        off.render_eyes(&gpu, &frame, None, 2, 0.064).unwrap();
+        if i >= 5 {
+            cpu.push(extract_ms + off.last_timing.record_ms);
+        }
+        stats = Some(frame.bulk.len());
+    }
+    cpu.sort_by(f64::total_cmp);
+    assert_eq!(stats, Some(256), "one bulk copy per chunk");
+    check(
+        "render CPU of a 1 km terrain, two eyes, p50",
+        cpu[cpu.len() / 2],
+        TERRAIN_RENDER_CPU_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Decision 0272: a tick of 10,000 children in chains of four under moving parents (measured
 /// 1.3 ms).
 const CHILDREN_10K_MS: f64 = 3.0;
