@@ -246,10 +246,12 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// module's three operations (decision 0477): about 7,600 bytes, 391,490 and 200,930 with
 /// them on main 5787c97 (`--all-features`); seven operations had listed 13,900. All went to
 /// 398,000 and all lean to 207,500 with the replay and ghost operations and the watcher
-/// fields of net_simulate (decision 0573).
+/// fields of net_simulate (decision 0573), then to 403,000 and 212,500 together with the three
+/// terrain operations (decision 0428; schemas cut from 8.3 to 6.1 KB first, inputs and
+/// descriptions about 4,200 bytes).
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 398_000),
-    ("all lean", 207_500),
+    ("all", 403_000),
+    ("all lean", 212_500),
     ("core", 112_500),
     ("core lean", 64_500),
 ];

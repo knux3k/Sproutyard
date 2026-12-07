@@ -93,7 +93,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `SphereCollider` | `Collider { shape: Ball }` | ready |  |
 | `SpriteRenderer` | `Sprite (+ SpriteRegion for atlas cells)` | ready | sortingOrder -> layer; color -> color. |
 | `TMP_Text` | `UiNode + UiText` | ready |  |
-| `Terrain` |  | gap | Terrain: WLD-3. Until then use a glTF model with a TriMesh collider. |
+| `Terrain` | `Terrain` | ready | Heights in whole millimetre steps from an image or noise, four layers; `terrain_edit` sculpts and paints (WLD-3). Holes and tiles are not in it. |
 | `Text` | `UiNode + UiText` | ready | Built-in bitmap font only, upper case. |
 | `TextMeshProUGUI` | `UiNode + UiText` | ready | Built-in bitmap font only, upper case. |
 | `TrailRenderer` |  | gap | Lines and trails: FRM-4. |

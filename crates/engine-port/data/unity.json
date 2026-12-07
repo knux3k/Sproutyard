@@ -459,9 +459,9 @@
     },
     {
       "name": "Terrain",
-      "sproutyard": "",
-      "status": "gap",
-      "note": "Terrain: WLD-3. Until then use a glTF model with a TriMesh collider."
+      "sproutyard": "Terrain",
+      "status": "ready",
+      "note": "Heights in whole millimetre steps from an image or noise, four layers; `terrain_edit` sculpts and paints (WLD-3). Holes and tiles are not in it."
     },
     {
       "name": "Joint",

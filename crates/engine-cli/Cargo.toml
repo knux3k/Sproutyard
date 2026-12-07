@@ -36,6 +36,7 @@ default = [
     "script",
     "starter",
     "studio",
+    "terrain",
     "tilemap",
     "ui3d",
     "xr",
@@ -71,6 +72,8 @@ studio = ["editor", "dep:engine-studio"]
 nav = ["engine-agent/nav"]
 # Tile maps (decision 0440).
 tilemap = ["engine-agent/tilemap"]
+# Terrain (decision 0428): on in the CLI and Studio; a game opts in.
+terrain = ["engine-agent/terrain"]
 # Fluid fields (decision 0719): on in the CLI and Studio; a game opts in.
 fluid = ["engine-agent/fluid"]
 # World cells: a large world loaded by anchor positions (decision 0377).

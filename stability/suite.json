@@ -107,6 +107,15 @@
       "tick_budget_ms": 4.0
     },
     {
+      "name": "nav-passing-crowd",
+      "description": "Passing crowd: the flat crowd with NavPassing on every agent (corners by sight, detours round jams).",
+      "kind": "sim",
+      "scene": "examples/nav-passing-crowd.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 4.0
+    },
+    {
       "name": "physics-2d",
       "description": "2D game: 2D physics, character controller, random player input.",
       "kind": "sim",
@@ -724,6 +733,24 @@
       "kind": "render",
       "scene": "examples/tile-keeper.scene.json",
       "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "terrain-valley",
+      "description": "A 256 m noise terrain (package WLD-3) sculpted and painted by a script while it runs, boulders resting on the height field colliders; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/terrain-valley.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "terrain-valley-render",
+      "description": "The sculpted terrain rendered every tick: chunk meshes at four detail levels with skirts, the layer shader, shadows.",
+      "kind": "render",
+      "scene": "examples/terrain-valley.scene.json",
       "fast_ticks": 120,
       "long_ticks": 18000,
       "frame_budget_ms": 11.1
