@@ -94,7 +94,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `ui3d_point` | yes | Set UI pointers of a live session, run `ticks` ticks (default 1), return the UI events. World pointers: rays or touches; `[]` lifts them. `screen` presses a screen panel at `at` (panel meters). Press, then release, to click. |
 | `ui3d_panels` | no | List widget panels: id, `on_screen`, items (id, kind, rect in panel meters, value), `overflow`; `focus` per player under `UiNavigation`. `session` or `scene`. |
 | `audio_music` | yes | Steer an entity's layered Music: set `intensity` (layers whose `at` is at most it fade in), `playing`, `volume` or `fade` seconds. Target: `scene` or `session`. |
-| `audio_mix` | no | What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is behind; per Music layer its level and gain; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. |
+| `audio_mix` | no | What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is behind; per Music layer its level and gain; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. `voices`: how many would sound (real), keep time silently, and the SoundField counts. |
 | `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, voice limit counts (started, stolen, dropped) and a hash; optionally a WAV. |
 | `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners, length, and whether it reaches `to`. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
@@ -213,7 +213,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `engine_repo` | string \| null |  | Engine repository on GitHub as `owner/name` (default `knux3k/marionette`). |
+| `engine_repo` | string \| null |  | Engine repository on GitHub as `owner/name` (default `knux3k/sproutyard`). |
 | `engine_rev` | string \| null |  | Engine commit to build against: 40 hex digits (`git ls-remote <engine> main`). Default: the engine commit in the game's `Cargo.lock`, when it has one. |
 | `path` | string \| null |  | Game folder, relative to the project root; it should be the repository root, where `.github/` is read (default: the root itself). |
 | `targets` | array of string |  | Package targets built on a `v*` tag: windows-x64, linux-x64, steamdeck, steam-frame (default linux-x64 and windows-x64). |
@@ -2442,7 +2442,7 @@ Output:
 
 ## `audio_mix`
 
-What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is behind; per Music layer its level and gain; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`.
+What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is behind; per Music layer its level and gain; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. `voices`: how many would sound (real), keep time silently, and the SoundField counts.
 
 Mutating: no.
 
@@ -2467,6 +2467,7 @@ Output:
 | `music` | array of HeardLayer | yes |  |
 | `sources` | array of HeardSource | yes |  |
 | `tick` | integer | yes |  |
+| `voices` | MixVoices | yes |  |
 
 ## `audio_render`
 

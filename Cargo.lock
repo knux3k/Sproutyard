@@ -1416,6 +1416,7 @@ dependencies = [
  "bevy_reflect",
  "engine-assets",
  "engine-core",
+ "libm",
  "serde",
  "serde_json",
 ]
@@ -1469,6 +1470,7 @@ dependencies = [
  "bevy_ecs",
  "clap",
  "engine-agent",
+ "engine-audio",
  "engine-cells",
  "engine-core",
  "engine-editor",

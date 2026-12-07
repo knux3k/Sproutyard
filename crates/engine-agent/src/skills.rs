@@ -60,7 +60,7 @@ pub const ALL: &[Skill] = &[
     skill!("engine-finish-change"),
     skill!("engine-rename-brand"),
     skill!("sproutyard-add-rust-code", None, ["meshes-shaders.md"]),
-    skill!("sproutyard-animate-model"),
+    skill!("sproutyard-animate-model", None, ["ik.md"]),
     skill!(
         "sproutyard-build-scene",
         None,
@@ -94,7 +94,11 @@ pub const ALL: &[Skill] = &[
     skill!("sproutyard-port-unity-unreal", Some("port")),
     skill!("sproutyard-round-worlds", Some("nav")),
     skill!("sproutyard-save-games", Some("save")),
-    skill!("sproutyard-synth-audio", None, ["sound-effects.md"]),
+    skill!(
+        "sproutyard-synth-audio",
+        None,
+        ["many-sounds.md", "sound-effects.md"]
+    ),
     skill!("sproutyard-test-game"),
     skill!("sproutyard-tune-render-cost", None, ["edges.md"]),
     skill!("sproutyard-world-ui", Some("ui3d"), ["focus.md"]),

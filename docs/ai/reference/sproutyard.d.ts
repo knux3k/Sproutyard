@@ -411,6 +411,48 @@ type AnimGraphState = {
   }>;
 };
 
+/** Inverse kinematics on an animated model, applied after its overlays: limbs reach, heads look, feet stand on the ground. Chains run in order, each on the pose the one before left. A model without it animates as before. */
+type AnimIk = {
+  chains: Array<{
+    /** `Look`: the direction in the last bone's own axes that should point at the target (for example the face's forward). */
+    axis: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** Bone (node) names, root first: 3 for `Reach` and `Foot` (upper, lower, end), 1 or more for `Look`, 2 or more for `Chain`. */
+    bones: Array<string>;
+    /** `Chain`: FABRIK passes per tick (at most 32). */
+    iterations: number;
+    /** What an [`IkChain`] does with its bones. */
+    kind: "Reach" | "Look" | "Chain" | "Foot";
+    /** `Look`: the most degrees the last bone may turn away from the clip's direction (180 or more: no limit). */
+    max_angle: number;
+    /** A name for the chain (shown in errors). */
+    name: string;
+    /** World point to reach or look at (with `target`: offset from that entity). Unused by `Foot`. */
+    point: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** World point the elbow or knee bends toward (`Reach`, `Foot`); none keeps the clip's bend (`null` in a scene file). */
+    pole: {
+      x: number;
+      y: number;
+      z: number;
+    } | null;
+    /** `Foot`: metres above and below the clip's ground the ray looks for ground. */
+    probe: number;
+    /** Entity to reach or look at (`null`: none); `point` is then an offset from it in world axes. */
+    target: number | null;
+    /** 0 to 1: how far the bones move from the clip's pose to the solved pose. */
+    weight: number;
+  }>;
+  /** Bone moved down so that `Foot` chains standing on lower ground reach it (usually the hips); empty: none. */
+  hips: string;
+};
+
 /** Overlays applied in order on top of the entity's `Animator` pose. */
 type AnimOverlays = {
   overlays: Array<{
@@ -1856,6 +1898,21 @@ type SoundBus = {
   bus: string;
 };
 
+/** Counts per cell that `SoundField`s read (decision 0507). A crowd module, a weather field or the game writes them; they are scene data like any other (hashed, saved). Absent, every field counts zero and is silent. */
+type SoundCounts = {
+  layers: Array<{
+    /** Side of a square cell in metres. Cell (x, z) covers `x * cell .. (x + 1) * cell`. */
+    cell: number;
+    /** Cells with a count; cells not listed count zero. */
+    cells: Array<{
+      count: number;
+      x: number;
+      z: number;
+    }>;
+    name: string;
+  }>;
+};
+
 /** Sounds an entity makes when something happens, so most sounds need no script. Uses the entity's `SoundSpatial`, `SoundPitch`, `SoundBus` and `SoundVariants` when it has them. */
 type SoundCues = {
   cues: Array<{
@@ -1871,6 +1928,20 @@ type SoundCues = {
       };
     };
   }>;
+};
+
+/** One emitter that stands for many sources (decision 0507): a crowd, rain on a roof, a forest. It loops `sound`; its level follows the sum of the counts of layer `count_from` in the cells whose centre lies within `radius` of the entity (X and Z). Inside the radius the sound is all round the listener; outside, it comes from the nearest edge. Add `SoundSpatial` for its distance curve and `SoundBus` for its bus. */
+type SoundField = {
+  /** The `SoundCounts` layer it sums. */
+  count_from: string;
+  /** The count that plays at `volume`. Fewer play quieter by the square root of the share, as many unrelated sources add up in power, not in amplitude. */
+  full: number;
+  /** Metres round the entity. */
+  radius: number;
+  /** A file, `builtin:` or `bank:` sound, played as a loop. */
+  sound: string;
+  /** Gain at `full` and above. */
+  volume: number;
 };
 
 /** Playback rate of the `AudioSource` on the same entity (1 = as recorded, 2 = an octave up), multiplied with any Doppler shift. Changed every tick, a looping sound follows it. */
@@ -2710,6 +2781,7 @@ interface Components {
   AngularVelocity: AngularVelocity;
   AnimGraph: AnimGraph;
   AnimGraphState: AnimGraphState;
+  AnimIk: AnimIk;
   AnimOverlays: AnimOverlays;
   AnimParams: AnimParams;
   Animator: Animator;
@@ -2794,6 +2866,7 @@ interface Components {
   ShaderMaterial: ShaderMaterial;
   SoundBus: SoundBus;
   SoundCues: SoundCues;
+  SoundField: SoundField;
   SoundPitch: SoundPitch;
   SoundSpatial: SoundSpatial;
   SoundVariants: SoundVariants;
@@ -2883,6 +2956,7 @@ interface Resources {
   Sharpen: Sharpen;
   Sky: Sky;
   SkyLight: SkyLight;
+  SoundCounts: SoundCounts;
   SpawnIds: SpawnIds;
   TextureCompression: TextureCompression;
   TimeControl: TimeControl;
