@@ -30,8 +30,8 @@ once. It reads recorded input only: runs replay to their hash.
   `onMessage` gets messages of kind "hand_touch", "hand_grab" (detail `kind`, `grabbed`,
   `target`), "hand_strain", "hand_impact" and "hand_release" the next tick, on the hand's
   script and on the object's; tests see them as engine events of the same kinds.
-- Operations: `hand_state` (what each hand points at and holds), `hand_grab`,
-  `hand_release` on a session.
+- Operations: `hand_state` (what each hand points at and holds); `hand_grab` on a session
+  (`entity` 0 lets go).
 - Feedback: tracked hands get haptic pulses from the headset module; pad rumble is not
   played yet.
 

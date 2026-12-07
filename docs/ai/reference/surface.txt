@@ -1372,13 +1372,8 @@ op hand_grab in.hand: integer
 op hand_grab in.session: string
 op hand_grab out.at_tick: integer
 op hand_grab: mutating
-op hand_release in.hand: integer
-op hand_release in.session: string
-op hand_release out.at_tick: integer
-op hand_release: mutating
 op hand_state in.hand?: integer | null
 op hand_state in.input?: string | null
-op hand_state in.limit?: integer | null
 op hand_state in.scene?: string | null
 op hand_state in.seed?: integer
 op hand_state in.session?: string | null
@@ -1454,13 +1449,9 @@ op input_rebind out.answer: number
 op input_rebind out.input: string
 op input_rebind out.other: string | null
 op input_rebind: mutating
-op input_script in.input?: string | null
 op input_script in.path: string
-op input_script in.scene?: string | null
-op input_script in.seed?: integer
-op input_script in.session?: string | null
+op input_script in.scene: string
 op input_script in.steps: array of ScriptStep
-op input_script in.ticks?: integer
 op input_script out.events: integer
 op input_script out.last_tick: integer
 op input_script out.path: string

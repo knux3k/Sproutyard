@@ -1,5 +1,5 @@
 //! Hands operations (decisions 0517, 0518): what each hand points at and holds, grab and
-//! release from outside, and `input_script`, which turns hand steps ("aim here, close the
+//! let go from outside (`hand_grab`, entity 0 lets go), and `input_script`, which turns hand steps ("aim here, close the
 //! grip") into the recorded input a mouse, a pad or a tracked hand would give.
 
 use crate::observe::{WorldTarget, with_world};
@@ -8,7 +8,7 @@ use crate::{Agent, Op, codes, op, write_atomic};
 use engine_core::scene::SceneId;
 use engine_core::{Diagnostic, Errors};
 use engine_hands::steps::{self, Step};
-use engine_hands::{Hand, HandCommand, HandSource, HandState, HandTarget, HeldSecond};
+use engine_hands::{Hand, HandCommand, HandSource, HandState, HandTarget};
 use engine_input::{EventsFile, InputEvent};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -18,28 +18,19 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "hand_state",
-            "Every Hand (or one): source, position, grip, what it holds and what it points at \
-             (entity, kind, distance, grabbable).",
+            "Each Hand: source, position, grip, what it holds and points at.",
             false,
             state,
         ),
         op(
             "hand_grab",
-            "In a session, hand `hand` takes `entity` (Grabbable; reach does not apply) at the next \
-             step and holds it until hand_release.",
+            "Session: hand takes Grabbable `entity` next step and holds it; `entity` 0 lets go (throws).",
             true,
             grab,
         ),
         op(
-            "hand_release",
-            "In a session, hand `hand` lets go at the next step, throwing with its motion.",
-            true,
-            release,
-        ),
-        op(
             "input_script",
-            "Write an input events file from steps: hand steps (aim at a world point, grip, trigger, \
-             depth) become pointer, pad or tracked-pose input; plain action or input steps pass through.",
+            "Write an input events file from hand steps: aim at a world point, grip, trigger, depth.",
             true,
             input_script,
         ),
@@ -50,10 +41,7 @@ pub(crate) fn ops() -> Vec<Op> {
 pub struct StateInput {
     #[serde(flatten)]
     pub target: WorldTarget,
-    /// One hand's id; all hands when left out.
     pub hand: Option<u64>,
-    /// Most hands to list. Default 8.
-    pub limit: Option<usize>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -61,22 +49,17 @@ pub struct TargetRow {
     pub entity: u64,
     pub kind: String,
     pub distance: f32,
-    pub point: [f32; 3],
     pub grabbable: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
 pub struct HandRow {
     pub id: u64,
-    /// `pointer`, `pad` or `tracked`.
     pub source: String,
     pub position: [f32; 3],
     pub grip: f32,
     pub trigger: f32,
-    /// The entity held, 0 for none.
     pub holding: u64,
-    /// Held together with another hand.
-    pub two_handed: bool,
     pub straining: bool,
     pub target: Option<TargetRow>,
 }
@@ -100,12 +83,6 @@ fn state(agent: &mut Agent, input: StateInput) -> Result<StateOutput, Errors> {
     with_world(agent, &input.target, |_, sim, _| {
         let tick = sim.tick();
         let world = &mut sim.world;
-        let mut held_twice = std::collections::BTreeSet::new();
-        let mut q2 = world.query::<(&SceneId, &HeldSecond)>();
-        for (id, h) in q2.iter(world) {
-            held_twice.insert(id.0);
-            held_twice.insert(h.hand.0);
-        }
         let mut q = world.query::<(&SceneId, &Hand, Option<&HandState>, Option<&HandTarget>)>();
         let mut rows: Vec<HandRow> = q
             .iter(world)
@@ -120,13 +97,11 @@ fn state(agent: &mut Agent, input: StateInput) -> Result<StateOutput, Errors> {
                     grip: st.grip,
                     trigger: st.trigger,
                     holding: st.holding,
-                    two_handed: st.holding != 0 && held_twice.contains(&st.holding),
                     straining: st.straining,
                     target: t.filter(|t| t.entity != 0).map(|t| TargetRow {
                         entity: t.entity,
                         kind: t.kind.name().into(),
                         distance: t.distance,
-                        point: [t.point.x, t.point.y, t.point.z],
                         grabbable: t.grabbable,
                     }),
                 }
@@ -143,7 +118,7 @@ fn state(agent: &mut Agent, input: StateInput) -> Result<StateOutput, Errors> {
             );
         }
         rows.sort_by_key(|r| r.id);
-        let limit = input.limit.unwrap_or(8);
+        let limit = 8;
         let more = rows.len().saturating_sub(limit);
         rows.truncate(limit);
         Ok(StateOutput {
@@ -161,15 +136,8 @@ pub struct GrabInput {
     pub entity: u64,
 }
 
-#[derive(Deserialize, JsonSchema)]
-pub struct ReleaseInput {
-    pub session: String,
-    pub hand: u64,
-}
-
 #[derive(Serialize, JsonSchema)]
 pub struct CommandOutput {
-    /// The step that acts on it.
     pub at_tick: u64,
 }
 
@@ -191,57 +159,31 @@ fn command(agent: &mut Agent, session: &str, hand: u64, cmd: HandCommand) -> Res
 }
 
 fn grab(agent: &mut Agent, input: GrabInput) -> Result<CommandOutput, Errors> {
-    command(
-        agent,
-        &input.session,
-        input.hand,
-        HandCommand {
-            grab: input.entity,
-            release: false,
-        },
-    )
+    let cmd = HandCommand {
+        grab: input.entity,
+        release: input.entity == 0,
+    };
+    command(agent, &input.session, input.hand, cmd)
 }
 
-fn release(agent: &mut Agent, input: ReleaseInput) -> Result<CommandOutput, Errors> {
-    command(
-        agent,
-        &input.session,
-        input.hand,
-        HandCommand {
-            grab: 0,
-            release: true,
-        },
-    )
-}
-
-/// One step: a hand step (with `hand`) or a plain input event (with `action` or `input`).
 #[derive(Deserialize, JsonSchema, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct ScriptStep {
     pub tick: u64,
-    /// The hand this step moves.
-    pub hand: Option<u64>,
-    /// A world point: the cursor goes over it (pointer, pad) or the hand goes there (tracked).
+    pub hand: u64,
+    /// World point to aim at.
     pub aim: Option<[f32; 3]>,
-    /// Ticks to glide from the previous aim to this one.
     #[serde(default)]
     pub over: u64,
     pub grip: Option<f32>,
     pub trigger: Option<f32>,
     pub depth: Option<f32>,
-    /// A plain step: set this action directly ...
-    pub action: Option<String>,
-    /// ... or press this device input (`key:Space`).
-    pub input: Option<String>,
-    pub value: Option<f32>,
 }
 
 #[derive(Deserialize, JsonSchema)]
 pub struct ScriptInput {
-    /// The scene the steps are for (cameras, rigs and hands are read from it at `ticks`).
-    #[serde(flatten)]
-    pub target: WorldTarget,
-    /// Where to write the events file (relative to the project root), e.g. `tests/grab.inputs.json`.
+    pub scene: String,
+    /// Events file to write.
     pub path: String,
     pub steps: Vec<ScriptStep>,
 }
@@ -250,7 +192,6 @@ pub struct ScriptInput {
 pub struct ScriptOutput {
     pub path: String,
     pub events: usize,
-    /// The last tick with an event.
     pub last_tick: u64,
 }
 
@@ -262,30 +203,23 @@ fn input_script(agent: &mut Agent, input: ScriptInput) -> Result<ScriptOutput, E
     let mut events: Vec<InputEvent> = Vec::new();
     let mut by_hand: BTreeMap<u64, Vec<Step>> = BTreeMap::new();
     for s in &input.steps {
-        match (s.hand, &s.action, &s.input) {
-            (Some(h), None, None) => by_hand.entry(h).or_default().push(Step {
-                tick: s.tick,
-                aim: s.aim,
-                over: s.over,
-                grip: s.grip,
-                trigger: s.trigger,
-                depth: s.depth,
-            }),
-            (None, Some(_), None) | (None, None, Some(_)) => events.push(InputEvent {
-                tick: s.tick,
-                input: s.input.clone(),
-                action: s.action.clone(),
-                value: s.value.unwrap_or(1.0),
-            }),
-            _ => {
-                return Err(bad(format!(
-                    "step at tick {} needs exactly one of `hand`, `action` or `input`",
-                    s.tick
-                )));
-            }
-        }
+        by_hand.entry(s.hand).or_default().push(Step {
+            tick: s.tick,
+            aim: s.aim,
+            over: s.over,
+            grip: s.grip,
+            trigger: s.trigger,
+            depth: s.depth,
+        });
     }
-    let hand_events = with_world(agent, &input.target, |_, sim, _| {
+    let target = WorldTarget {
+        session: None,
+        scene: Some(input.scene.clone()),
+        seed: 0,
+        ticks: 0,
+        input: None,
+    };
+    let hand_events = with_world(agent, &target, |_, sim, _| {
         let world = &mut sim.world;
         let mut out = Vec::new();
         for (id, steps) in &by_hand {

@@ -46,7 +46,7 @@ module (`XrHand`, `Grabbable`, `Held`, `XrHaptics`). A mouse could click the wor
    also engine events `hand_*` (hand as `entity`, object as `other`), which the script module
    delivers next tick as `onMessage` to the hand's and the object's scripts.
 7. Code grabs and releases with `HandCommand` (scripts: `entity.grab(target)`,
-   `entity.release()`; operations `hand_grab`, `hand_release`); a hold from code ignores the
+   `entity.release()`; operation `hand_grab`, whose entity 0 lets go); a hold from code ignores the
    grip until released. `hand_state` reports every hand in under 2 KB.
 
 ## Rejected

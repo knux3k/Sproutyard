@@ -11,10 +11,11 @@ right number of ticks, or tracked poses in a rig's play space.
 
 ## Decision
 
-1. Operation `input_script` writes an input events file from steps. A hand step names a
-   hand and any of `aim` (a world point), `over` (ticks to glide from the last aim), `grip`,
-   `trigger`, `depth`; a plain step passes an `action` or `input` through. The scene is read
-   (at `ticks`, or a session) for cameras, rigs and hands.
+1. Operation `input_script` writes an input events file from steps. A step names a hand
+   and any of `aim` (a world point), `over` (ticks to glide from the last aim), `grip`,
+   `trigger`, `depth`. The scene is read as loaded for cameras, rigs and hands. Plain events
+   are not taken: the tool listing has a byte budget (decision 0657), and an agent can write
+   those directly.
 2. Pointer hands get `pointer.x`, `pointer.y` and `pointer.inside` from `worldToScreen`
    through the hand's camera. Pad hands get stick values computed with the hands module's
    own cursor arithmetic (`engine_hands::steps::pad_events`), so the cursor lands on the

@@ -2,7 +2,8 @@
 //! operations: one scenario (pick up a box, carry it round a wall, throw it at a target) with
 //! a scripted mouse, a scripted pad and scripted tracked poses, each written by `input_script`;
 //! each run's recording replays to its hash. A grab on the ground or on a crowd agent reaches
-//! the hand's script with its kind, code grabs through `grab()`, and `hand_state` reports it.
+//! the hand's script with its kind, code grabs through `grab()`, `hand_state` reports it and
+//! `hand_grab` with entity 0 lets go.
 #![cfg(feature = "script")]
 
 use engine_agent::Agent;
@@ -320,8 +321,12 @@ fn a_grab_on_the_ground_or_a_crowd_agent_reaches_the_script_with_its_kind() {
         ],
         "{got}"
     );
-    // And lets go through the operation.
-    call(&mut a, "hand_release", json!({ "session": id, "hand": HAND }));
+    // And lets go through the operation (entity 0).
+    call(
+        &mut a,
+        "hand_grab",
+        json!({ "session": id, "hand": HAND, "entity": 0 }),
+    );
     call(&mut a, "session_step", json!({ "session": id, "ticks": 2 }));
     let st = call(&mut a, "hand_state", json!({ "session": id, "hand": HAND }));
     assert_eq!(st["hands"][0]["holding"], 0, "{st}");
