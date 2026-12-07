@@ -34,8 +34,7 @@ Run operations as `sproutyard op <name> '<json>' --json`, or as MCP tools.
    `observe_raycast`, `observe_screenshot` (a PNG path; open it only when needed). Lists are
    paged (`offset`). Why it does not show or move: `observe_explain`.
 
-Many edits at once: a `*.ops.json` file run by `batch_run`; keep it beside the scene as the
-recipe that rebuilds it.
+Many edits at once: a `*.ops.json` file run by `batch_run`; keep it as the scene's recipe.
 
 ## Common pieces
 
@@ -46,6 +45,7 @@ recipe that rebuilds it.
 | Fire, sparks, smoke, dust | `ParticleEmitter` (image `builtin:soft`, blend Additive or Alpha); drawn from game time, no state |
 | Something visible in 2D | `Transform`, `Sprite`; clips, pixel art: `sprites.md` |
 | A solid object | `Collider`; `RigidBody` moves it; compounds, terrain: `physics-shapes.md` |
+| Water, lava, oil | `FluidField`: page `fluids.md` |
 | Hinges, ropes, springs, welds | `Joint` (`other` scene id, 0 = world; limits, motors) |
 | Layers, fast bodies, pushes | `CollisionLayers`, `ContinuousCollision`, `ExternalForce`, `ExternalImpulse` |
 | Overlap and sweep checks | `observe_overlap`, `observe_shape_cast` |
@@ -55,7 +55,7 @@ recipe that rebuilds it.
 | Sound | `AudioSource` (heard by an `AudioListener`) |
 | Screen UI | `UiNode` with `UiRect`, `UiText`, `UiImage`, `UiButton`; `UiClip` clips; fonts, scaling, `ui_layout`: `fonts.md`; options: `settings.md` |
 | Split screen, minimap, monitor | `CameraView`, `CameraTarget`, `RenderLayers`: page `cameras.md` |
-| Mouse look, pause menu, Quit | resource `WindowControl` (`lock_cursor` frees or locks the mouse, `close` quits); bind `window:Focus` to pause on focus loss |
+| Mouse look, pause menu, Quit | resource `WindowControl` (`lock_cursor`, `close`); bind `window:Focus` to pause on focus loss |
 | Behaviour | `Script` (`sproutyard-write-script`) |
 
 Asset paths are relative to the scene file.

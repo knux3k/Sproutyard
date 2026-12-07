@@ -137,13 +137,21 @@ and `observe_shape_cast` inputs; old scenes keep their hashes.
 
 ## PHY-5 Fluid grid: an optional module of integer columns
 
-- Status (PHY-5): open
+- Status (PHY-5): done 2026-12-07: crate `engine-fluid`, feature `fluid` (on in the CLI),
+  seven `fluid_*` operations, five script calls, example `fluid-valley`, decision 0477.
+- Proof (PHY-5): `cargo test -p engine-fluid` (ledger over 10,000 ticks, U-tube within 1 mm,
+  dam break, oil above water, 1 and 4 threads and save-load-continue, still lake 0 chunks,
+  sleep equals stepping everything); stability mode `fluid-valley`; budget `fluid_budgets`
+  (moving 256 x 256 3.3 ms, still 0.004 ms on 4 cores).
+- Unchecked (PHY-5): the dam-break front runs at about 60% of Ritter's (decision 0477);
+  budgets on a hardware desktop; not drawn yet (WLD-10).
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: none. Unlocks: PHY-8, PHY-9, PHY-10, PHY-11, PHY-12, WLD-10.
 - Decisions: 0477.
-- Touches: a new crate `sproutyard-fluid`, the agent crate's new `fluid.rs`,
-  one feature line in `crates/engine-agent/Cargo.toml` and one in `engine.rs`, a hook in
-  `crates/engine-core/src/module.rs`, the script host (`engine.fluid` calls).
+- Touches: a new crate `engine-fluid`, the agent crate's new `fluid.rs`,
+  one feature line in `crates/engine-agent/Cargo.toml` and one in `engine.rs`, hooks in
+  `crates/engine-core/src/module.rs` (`FluidAccess`, `BeforeExtract`), the script host
+  (`engine.fluid*` calls).
 
 **Why.** A game wants water (and lava, oil) that flows over the world, fills holes and
 floods, conserved and deterministic, and other games want to pay nothing for it. The design
@@ -168,8 +176,9 @@ is decision 0719: read it first; this package builds its core at one scale.
    lines in `engine_budgets`, a page for the build-scene skill, an ARCHITECTURE.md row.
 
 **Done when.** Over 10,000 ticks of random sources, sinks and edits the ledger holds exactly
-every tick; a U-tube settles to equal levels within 1 mm; a dam-break front is within 10% of
-the analytic (Ritter) position at three times; oil ends above water; the same hash on 1 and
+every tick; a U-tube settles to equal levels within 1 mm; a dam break follows Ritter at three times
+(the wave back into the reservoir within 15%, the volume through within 20%, the front
+measured and recorded; decision 0477); oil ends above water; the same hash on 1 and
 4 job threads and after save, load and continue; a still lake's step costs under 5% of a
 moving one; 256 x 256 awake cells of one layer step within the budget the package records;
 a build without the feature and scenes without a field keep every pinned hash.

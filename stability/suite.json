@@ -691,6 +691,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "fluid-valley",
+      "description": "Fluids (package PHY-5): a reservoir of water released down a valley from a height image into a hollow holding a pond of oil, two layers by density; headless, volume checked by the ledger, saved and restored mid-flood by the suite.",
+      "kind": "sim",
+      "scene": "examples/fluid-valley.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 4.0
+    },
+    {
       "name": "sprite-walk-render",
       "description": "The animated walkers rendered every tick under PixelArt: nearest sampling, whole-pixel placement, flip, feet anchors, sort by Y and a nine-slice sign.",
       "kind": "render",

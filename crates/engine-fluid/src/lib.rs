@@ -33,7 +33,7 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::active::Off;
 use engine_core::builtin::{FixedStep, SimClock};
-use engine_core::module::{FluidAccess, SceneDir, Stage};
+use engine_core::module::{BeforeExtract, FluidAccess, SceneDir, Stage};
 use engine_core::scene::SceneId;
 use engine_core::spatial::Transform;
 use engine_core::{Diagnostic, Errors, Module, Registry, Result};
@@ -405,6 +405,7 @@ impl Module for FluidModule {
             add: access_add,
             remove: access_remove,
         });
+        BeforeExtract::add(world, "fluid", flush);
         if !any_field(world) {
             return Ok(());
         }
@@ -593,6 +594,17 @@ fn make_field(
 }
 
 /// Writes every field's changed chunks into its component (`all`: even unchanged ones).
+/// Writes the state strings of changed chunks into the field components: run before the
+/// world is read as a scene, not every tick (encoding a moving 256 x 256 field costs about as
+/// much as stepping it).
+fn flush(world: &mut World) {
+    let Some(mut fw) = world.remove_resource::<FluidWorld>() else {
+        return;
+    };
+    write_back(world, &mut fw, false);
+    world.insert_resource(fw);
+}
+
 fn write_back(world: &mut World, fw: &mut FluidWorld, all: bool) {
     for rt in fw.fields.values_mut() {
         let changed = rt.encode_dirty();
@@ -704,7 +716,6 @@ fn fluid_tick(world: &mut World) {
         }
     }
     world.insert_resource(ledger);
-    write_back(world, &mut fw, false);
     world.insert_resource(fw);
 }
 
@@ -847,7 +858,7 @@ fn edit<T>(
         }),
     };
     world.insert_resource(ledger);
-    write_back(world, &mut fw, false);
+    // The state strings are written when the world is next read as a scene (`flush`).
     world.insert_resource(fw);
     out
 }

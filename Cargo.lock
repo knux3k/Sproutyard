@@ -1375,6 +1375,7 @@ dependencies = [
  "engine-audio",
  "engine-core",
  "engine-editor",
+ "engine-fluid",
  "engine-generate",
  "engine-host",
  "engine-import",

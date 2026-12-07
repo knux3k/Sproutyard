@@ -13,6 +13,7 @@
 | `crates/engine-gamepad` | Controllers (gilrs) to `pad:`/`axis:` device inputs, polled by window hooks (decision 0172) | gilrs | core, render, winit |
 | `crates/engine-physics` | Rapier 3D/2D bodies from components, character controller, events, raycast, snapshots; round worlds (`GravityWell`, `PlanetCharacter`, decision 0230) | core, assets, rapier3d, rapier2d, postcard | render, input, audio |
 | `crates/engine-tilemap` | Tile maps: a grid level as one `TileMap` of text rows, drawn as sprite batches per 32 x 32 chunk, solid cells merged into fixed game bodies, edits that rebuild only their chunk (decisions 0440, 0441) | core, assets, physics, postcard | render, input, audio |
+| `crates/engine-fluid` | Fluids: `FluidField` height-field columns (integer volumes in cm3, virtual pipes per density layer, chunks of 32 x 32 that sleep), `FluidSource`, `FluidSink`, the `FluidLedger`, state strings written before the world is read as a scene; the `FluidAccess` hook for scripts (decisions 0719, 0477; feature `fluid`, not default) | core, jobs, assets, libm | render, input, physics, audio, agent, script |
 | `crates/engine-audio` | Sound triggers, `hear` (3D gain, pan, rear low-pass, Doppler), headless sound log, layered `Music`, kira player with live voices (decision 0075) | core, kira | render, input, physics |
 | `crates/engine-import` | Owned library, license declarations and records, Unity project and `.unitypackage` import, pool admission gate | core, assets, flate2, image | render, input, physics, audio |
 | `crates/engine-nav` | Navigation on round, flat and 2D changing worlds: cube-sphere grids (`NavSurface`) and flat grids (`NavArea`, ground from the core shape queries physics offers), obstacles, shared route searches and crowd steering on `Jobs` (decisions 0231, 0232, 0485) | core, jobs, postcard | render, input, physics, audio |
@@ -60,6 +61,8 @@ Planned crates (not created yet): sproutyard-ai-runtime (line 10).
    then `nav_tick` (`crates/engine-nav/src/lib.rs`): obstacles, route searches, steering,
    moving `Direct` agents or writing `MoveIntent`; then `tilemap_tick` (`crates/engine-tilemap/src/lib.rs`):
    chunks of tile maps whose cells changed get new batches and boxes.
+   With the `fluid` feature, `fluid_tick` (`crates/engine-fluid/src/lib.rs`) follows on the
+   ticks its field steps: sources and sinks, then the grid's two passes over awake chunks.
 4. `Stage::Physics`: `physics_tick` (`crates/engine-physics/src/lib.rs`): bodies for
    spawned entities and removal of bodies of removed ones (`sync`), kinematic targets,
    character controllers, Rapier step, collision events, write-back to components.

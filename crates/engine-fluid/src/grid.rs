@@ -280,13 +280,10 @@ impl Grid {
             }
             let mut outs = me.out[range.start * me.layers..range.end * me.layers].to_vec();
             let mut new_kind = false;
-            for cell in range.clone() {
-                if !set_a[me.chunk_of(cell)] {
-                    continue;
-                }
+            me.each_cell(&range, bz, &set_a, |cell, x, z| {
                 let local = (cell - range.start) * me.layers;
-                new_kind |= me.outflow(cell, consts, &mut outs[local..local + me.layers]);
-            }
+                new_kind |= me.outflow(cell, x, z, consts, &mut outs[local..local + me.layers]);
+            });
             Some((outs, new_kind))
         });
         let mut new_kind = false;
@@ -321,19 +318,15 @@ impl Grid {
             let mut outs = me.out[start..start + n].to_vec();
             let mut cars = me.carry[start..start + n].to_vec();
             let mut busy = vec![false; ncx];
-            for cell in range.clone() {
-                let ch = me.chunk_of(cell);
-                if !set_b[ch] {
-                    continue;
-                }
+            me.each_cell(&range, bz, &set_b, |cell, x, z| {
                 let local = (cell - range.start) * me.layers;
                 let cs = &mut slots[local..local + me.layers];
                 let os = &mut outs[local..local + me.layers];
                 let rs = &mut cars[local..local + me.layers];
-                if me.settle(cell, consts, cs, os, rs) {
-                    busy[ch % ncx] = true;
+                if me.settle(cell, (x, z), consts, cs, os, rs) {
+                    busy[x / CHUNK] = true;
                 }
-            }
+            });
             Some((slots, outs, cars, busy))
         });
         let mut next_awake = vec![false; awake.len()];
@@ -388,17 +381,48 @@ impl Grid {
         }
     }
 
+    /// Calls `f(cell, x, z)` for every cell of the band of rows `range` (band `bz`) whose
+    /// chunk is in `set`, row by row; sleeping chunks are skipped a chunk at a time.
+    fn each_cell(
+        &self,
+        range: &std::ops::Range<usize>,
+        bz: usize,
+        set: &[bool],
+        mut f: impl FnMut(usize, usize, usize),
+    ) {
+        let ncx = self.chunks_x();
+        let (z0, z1) = (range.start / self.nx, range.end / self.nx);
+        for z in z0..z1 {
+            for cx in 0..ncx {
+                if !set[bz * ncx + cx] {
+                    continue;
+                }
+                for x in cx * CHUNK..((cx + 1) * CHUNK).min(self.nx) {
+                    f(z * self.nx + x, x, z);
+                }
+            }
+        }
+    }
+
     fn neighbour(&self, cell: usize, d: usize) -> Option<usize> {
-        let (x, z) = ((cell % self.nx) as i64, (cell / self.nx) as i64);
-        let (dx, dz) = DIRS[d];
-        let (x, z) = (x + i64::from(dx), z + i64::from(dz));
-        (x >= 0 && z >= 0 && (x as usize) < self.nx && (z as usize) < self.nz)
-            .then(|| z as usize * self.nx + x as usize)
+        self.nb(cell, cell % self.nx, cell / self.nx, d)
+    }
+
+    /// The neighbour through face `d` of `cell`, which is at column `x`, row `z`. The hot
+    /// loops pass `x` and `z` in, so they pay no division per neighbour.
+    #[inline]
+    fn nb(&self, cell: usize, x: usize, z: usize, d: usize) -> Option<usize> {
+        match d {
+            0 => (x + 1 < self.nx).then(|| cell + 1),
+            1 => (x > 0).then(|| cell - 1),
+            2 => (z + 1 < self.nz).then(|| cell + self.nx),
+            _ => (z > 0).then(|| cell - self.nx),
+        }
     }
 
     /// Pass A for one cell: writes the new outflow of each of its slots into `outs`.
     /// Returns whether some flow goes to a cell that has no slot of its type yet.
-    fn outflow(&self, cell: usize, consts: &[Consts], outs: &mut [[u64; 4]]) -> bool {
+    fn outflow(&self, cell: usize, x: usize, z: usize, consts: &[Consts], outs: &mut [[u64; 4]]) -> bool {
         let mut new_kind = false;
         for (si, s) in self.cell_slots(cell).iter().enumerate() {
             if s.kind == EMPTY || s.vol == 0 {
@@ -414,7 +438,7 @@ impl Grid {
             let depth = self.depth_um(s.vol);
             let mut o = outs[si];
             for d in 0..4 {
-                let there = match self.neighbour(cell, d) {
+                let there = match self.nb(cell, x, z, d) {
                     Some(n) => {
                         let (ok, new) = self.accepts(n, s.kind);
                         if !ok {
@@ -434,7 +458,7 @@ impl Grid {
                 };
                 // The pipe's water is that of the higher side (upwind), so a front running onto
                 // a dry bed is pushed by its whole depth rather than half of it.
-                let face = match self.neighbour(cell, d) {
+                let face = match self.nb(cell, x, z, d) {
                     Some(_) if here >= there => depth,
                     Some(n) => self.depth_um(self.vol_in(n, s.kind)),
                     None => depth,
@@ -545,12 +569,15 @@ impl Grid {
     fn settle(
         &self,
         cell: usize,
+        (x, z): (usize, usize),
         consts: &[Consts],
         cs: &mut [Slot],
         os: &mut [[u64; 4]],
         rs: &mut [[u32; 4]],
     ) -> bool {
-        let before: Vec<Slot> = cs.to_vec();
+        // A copy on the stack (at most four slots): this runs for every awake cell.
+        let mut before = [Slot::NONE; MAX_LAYERS];
+        before[..cs.len()].copy_from_slice(cs);
         for ((s, o), r) in cs.iter_mut().zip(os.iter()).zip(rs.iter_mut()) {
             if s.kind == EMPTY {
                 continue;
@@ -568,7 +595,7 @@ impl Grid {
             s.vol -= sent.min(s.vol);
         }
         for d in 0..4 {
-            let Some(n) = self.neighbour(cell, d) else {
+            let Some(n) = self.nb(cell, x, z, d) else {
                 continue;
             };
             for (si, s) in self.cell_slots(n).iter().enumerate() {
@@ -604,7 +631,7 @@ impl Grid {
             }
         }
         sort_cell(cs, os, rs, consts);
-        cs != before.as_slice() || os.iter().any(|o| o.iter().any(|f| *f != 0))
+        cs != &before[..cs.len()] || os.iter().any(|o| o.iter().any(|f| *f != 0))
     }
 }
 

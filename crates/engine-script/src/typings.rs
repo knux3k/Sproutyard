@@ -360,6 +360,18 @@ declare const engine: {
    *  colliders follow before this tick's physics step; only the cell's chunk is rebuilt.
    *  Throws `script.bad_value` outside the map. */
   setTile(map: Entity | number, x: number, y: number, symbol: string, layer?: number): void;
+  /** Fluid depth in metres at world `x`, `z` (all layers; 0 outside a `FluidField`). */
+  fluidDepth(x: number, z: number): number;
+  /** World height of the fluid surface (the ground where dry), or null outside a field. */
+  fluidSurface(x: number, z: number): number | null;
+  /** Cubic metres of a type ("": every type) within `radius` of `x`, `z` (0: one cell). */
+  fluidVolume(kind: string, x: number, z: number, radius?: number): number;
+  /** Adds cubic metres of a type over a circle; returns what fitted. The ledger counts it.
+   *  Throws `script.no_module` without a field, `script.bad_value` for an unknown type. */
+  fluidAdd(kind: string, x: number, z: number, radius: number, volume: number): number;
+  /** Takes up to `volume` cubic metres (omit: all) of a type ("": every type) from a
+   *  circle; returns what was taken. */
+  fluidRemove(kind: string, x: number, z: number, radius?: number, volume?: number): number;
   /** Adds an entity now, with a new id that is never reused (Unity `Instantiate`, Unreal
    *  `SpawnActor`). Throws `script.bad_value` and spawns nothing if a component does not
    *  fit. Its script's `start` and `update` first run on the next tick; physics gives it a

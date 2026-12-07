@@ -19,6 +19,7 @@ default = [
     "anim",
     "audio",
     "editor",
+    "fluid",
     "gamepad",
     "generate",
     "import",
@@ -66,6 +67,8 @@ studio = ["editor", "dep:engine-studio"]
 nav = ["engine-agent/nav"]
 # Tile maps (decision 0440).
 tilemap = ["engine-agent/tilemap"]
+# Fluid fields (decision 0719): on in the CLI and Studio; a game opts in.
+fluid = ["engine-agent/fluid"]
 # Network transport for paid providers (off by default; decision 0045).
 net = ["generate", "engine-agent/net"]
 

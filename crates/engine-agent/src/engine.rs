@@ -73,6 +73,8 @@ impl EngineBuilder {
                 Part::Module(Box::new(engine_nav::NavModule)),
                 #[cfg(feature = "tilemap")]
                 Part::Module(Box::new(engine_tilemap::TileMapModule)),
+                #[cfg(feature = "fluid")]
+                Part::Module(Box::new(engine_fluid::FluidModule)),
                 #[cfg(feature = "netplay")]
                 Part::Module(Box::new(engine_net::NetModule)),
             ],

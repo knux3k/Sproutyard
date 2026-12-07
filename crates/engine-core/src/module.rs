@@ -158,6 +158,39 @@ pub struct TileAccess {
     pub set: TileSetFn,
 }
 
+/// Functions run on the world just before it is read as a scene ([`crate::scene::extract`]
+/// and [`crate::scene::capture`]: snapshots, state hashes, saves). A module whose working
+/// state is cheaper to keep outside its components writes them here, once per read instead
+/// of every tick (the fluid module's state strings, decision 0477). Named, so a module that
+/// initialises again adds its function once. Not simulation state.
+#[derive(Resource, Default, Clone)]
+pub struct BeforeExtract(pub Vec<(&'static str, BeforeExtractFn)>);
+
+/// One [`BeforeExtract`] function.
+pub type BeforeExtractFn = fn(&mut World);
+
+impl BeforeExtract {
+    /// Adds `f` under `name` unless a function of that name is there already.
+    pub fn add(world: &mut World, name: &'static str, f: BeforeExtractFn) {
+        let mut hooks = world.get_resource_or_insert_with(BeforeExtract::default);
+        if !hooks.0.iter().any(|(n, _)| *n == name) {
+            hooks.0.push((name, f));
+        }
+    }
+
+    /// Runs every function, in the order they were added.
+    pub fn run(world: &mut World) {
+        let Some(hooks) = world.get_resource::<BeforeExtract>() else {
+            return;
+        };
+        // A few function pointers, copied because each call borrows the world mutably.
+        let hooks = hooks.0.clone();
+        for (_, f) in hooks {
+            f(world);
+        }
+    }
+}
+
 /// Fluid reads and edits offered by the fluid module to code that must not depend on it
 /// (scripts' `engine.fluid*` calls, decision 0719). The module inserts it in its `init`; not
 /// simulation state. Points are world `x`, `z`; an area is `[x, z, radius]` (radius 0: the

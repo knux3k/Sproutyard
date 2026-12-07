@@ -1,0 +1,14 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {"op": "scene_create", "input": {"scene": "examples/fluid-valley.scene.json"}},
+  {"op": "fluid_create", "input": {"scene": "examples/fluid-valley.scene.json", "name": "valley",
+   "types": "fluid-valley.fluids.json", "cells": [64, 128], "cell_mm": 500, "layers": 2,
+   "image": "assets/valley.png", "low": 0.0, "high": 8.0}},
+  {"op": "fluid_fill_level", "input": {"scene": "examples/fluid-valley.scene.json", "kind": "water",
+   "level": 3.4, "rect": [0, 0, 32, 10]}},
+  {"op": "fluid_fill_level", "input": {"scene": "examples/fluid-valley.scene.json", "kind": "oil",
+   "level": 0.5, "rect": [10, 42, 22, 54]}}
+ ]
+}
