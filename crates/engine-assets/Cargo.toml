@@ -1,0 +1,33 @@
+[package]
+name = "engine-assets"
+description = "Sproutyard CPU-side assets: glTF models, PNG images, built-in shapes and images. No GPU."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+glam = "0.34"
+gltf = { version = "1.4.1", default-features = false, features = ["import", "utils", "names", "KHR_materials_emissive_strength", "KHR_materials_unlit", "KHR_texture_transform"] }
+png = "0.18.1"
+exr = { version = "1.74", default-features = false, optional = true }
+intel_tex_2 = { version = "0.5", optional = true }
+sha2 = { workspace = true, optional = true }
+fontdue = { version = "0.9", optional = true }
+ttf-parser = { version = "0.25", default-features = false, features = ["opentype-layout", "no-std-float"], optional = true }
+
+[features]
+default = ["exr", "text"]
+# OpenEXR environment images (decision 0091); `.hdr` files need no feature.
+exr = ["dep:exr"]
+# Text from font files (decision 0520): distance-field glyph atlases, layout, two embedded
+# fonts. Without it only the 5x7 bitmap font exists.
+text = ["dep:fontdue", "dep:ttf-parser", "dep:sha2"]
+# GPU block compression of model textures (decision 0283): BC7.
+compress = ["dep:intel_tex_2", "dep:sha2"]
+
+[dev-dependencies]
+engine-host.workspace = true
+
+[lints]
+workspace = true

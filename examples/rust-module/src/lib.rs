@@ -5,19 +5,19 @@
 //! - [`ops`] adds the `spring_set` operation (CLI `op` and MCP tool alike).
 //! - [`spawn_bob`] adds an entity from Rust code while the game runs.
 //! - [`engine`] puts both on top of the built-in engine; `src/main.rs` runs it as a
-//!   `marionette`-style binary.
+//!   `sproutyard`-style binary.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
-use marionette_agent::{Agent, Engine, Op, codes, op};
-use marionette_core::builtin::{FixedStep, Position, Velocity};
-use marionette_core::copy::spawn_scene_entity;
-use marionette_core::module::Stage;
-use marionette_core::scene::SceneId;
-use marionette_core::spatial::Vec3;
-use marionette_core::{Diagnostic, Errors, Module, Registry};
+use engine_agent::{Agent, Engine, Op, codes, op};
+use engine_core::builtin::{FixedStep, Position, Velocity};
+use engine_core::copy::spawn_scene_entity;
+use engine_core::module::Stage;
+use engine_core::scene::SceneId;
+use engine_core::spatial::Vec3;
+use engine_core::{Diagnostic, Errors, Module, Registry};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

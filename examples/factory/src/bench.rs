@@ -3,8 +3,8 @@
 //! engine's `perf_suite` runs it as `sim/factory-*` and `render/factory-*` when the engine it
 //! runs in has this operation (decision 0290).
 
-use marionette_agent::{Agent, Op, codes, op};
-use marionette_core::{Diagnostic, Errors, scene};
+use engine_agent::{Agent, Op, codes, op};
+use engine_core::{Diagnostic, Errors, scene};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

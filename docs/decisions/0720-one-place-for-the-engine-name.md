@@ -42,3 +42,12 @@ variables, 26 skills, docs, scripts, CI).
 
 Renaming the GitHub repositories (GitHub redirects the old address), a release under the new
 name, the trademark search, and each game's dependency (its pin and the same script).
+
+## Pinned hashes that moved
+
+Text that a scene or a made game carries now says the new name, so three state hashes of the
+menus kit's tests (`kit-menus`, `kit-menus-play`, `kit-menus-settings`: the credits line "made
+with ...") and the starter digest of `starter.rs` moved. Nothing else did: the drift hash and
+every frozen fixture are unchanged. The `generator` text inside generated model files, the
+example texts drawn in the UI reference images and the save header keep their old spelling,
+so those files, pinned hashes and images did not change.

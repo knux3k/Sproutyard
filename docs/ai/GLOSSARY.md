@@ -12,10 +12,10 @@
 - **Snapshot**: a complete copy of a session's state (`session_snapshot`), restorable exactly.
 - **Save slot**: a named save game file `<slot>.msave` (plus `.bak`) holding snapshot content,
   a header and a checksum; autosaves use `auto-N` (decision 0076).
-- **Operation**: one entry of the shared table in `crates/marionette-agent` (for example
-  `entity_create`), callable as `marionette op <name>` and as an MCP tool.
+- **Operation**: one entry of the shared table in `crates/engine-agent` (for example
+  `entity_create`), callable as `sproutyard op <name>` and as an MCP tool.
 - **Module**: an optional engine part (input, physics, audio) plugged into the simulation through
-  `marionette_core::Module`.
+  `engine_core::Module`.
 - **Action**: a named input value (`move_x`, `jump`) computed per tick from device bindings or set
   directly; stored in `ActionState`.
 - **Recording**: the list of action changes of a run (`*.inputs.json`); replaying it reproduces
@@ -30,7 +30,7 @@
   (`model3d`): `mock`, `claude`, `qwen`, `tripo`. Chosen per kind in the project's
   `providers.json` (decision 0019).
 - **Spend cap**: the most money paid providers may cost a project in total, set only by a person
-  (`MARIONETTE_SPEND_CAP_USD` or the user config file); zero by default.
+  (`SPROUTYARD_SPEND_CAP_USD` or the user config file); zero by default.
 - **Pool**: the public CC0 asset collection in the assets repository.
 - **Owned library**: a per-user folder of assets the user owns (for example imported from Unity
   or Unreal), shared across their projects, private, never pooled.

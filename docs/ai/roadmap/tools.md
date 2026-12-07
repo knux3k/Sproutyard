@@ -9,12 +9,12 @@ your package only. Decision numbers for this area: 0630 to 0654 (spare: 0652 to 
   (the cursor of `observe_logs` is the pattern). A window, an overlay or a key comes second
   and calls the same code. A result over 2 KB by default is a bug (AI-2).
 - A tool never changes the simulation. Overlays are added to a copy of the frame, as
-  `crates/marionette-editor/src/overlay.rs` does; a test holds `state_hash` equal with the
+  `crates/engine-editor/src/overlay.rs` does; a test holds `state_hash` equal with the
   tool on and off.
 - Prove a tool on a planted fault: the test plants the bug the tool exists to find and
   checks the tool names it.
 - Name operations so they land in the groups an agent already has loaded: the group is the
-  name up to the first `_` (`crates/marionette-agent/src/mcp.rs`), and the `core` preset
+  name up to the first `_` (`crates/engine-agent/src/mcp.rs`), and the `core` preset
   holds `project`, `scene`, `entity`, `session`, `observe`, `test`.
 - The pull request gate stays the fast Linux check (decision 0260). A new job says how many
   minutes it takes; anything heavy runs nightly.
@@ -25,13 +25,13 @@ your package only. Decision numbers for this area: 0630 to 0654 (spare: 0652 to 
 ## TLS-1 A nightly soak that finishes
 
 - Status (TLS-1): done 2026-12-05, PR 202, level usable
-- Proof (TLS-1): dispatched run 47520133996 (GitHub runners, Linux and Windows, render runs 18,000 frames): all 12 shards ended in 50 to 80 minutes, join green, 106 runs passed, 32 of 138 rotated out (Windows only; was 69 with 54,000 frames). Run 46880051808 (planted fault: red, issue text printed) proved the alarm. `cargo test -p marionette-cli --test stability` 17 pass. Decision 0630. First scheduled night: run 47541949071 (2026-12-05), all 13 jobs green in 80 minutes.
+- Proof (TLS-1): dispatched run 47520133996 (GitHub runners, Linux and Windows, render runs 18,000 frames): all 12 shards ended in 50 to 80 minutes, join green, 106 runs passed, 32 of 138 rotated out (Windows only; was 69 with 54,000 frames). Run 46880051808 (planted fault: red, issue text printed) proved the alarm. `cargo test -p engine-cli --test stability` 17 pass. Decision 0630. First scheduled night: run 47541949071 (2026-12-05), all 13 jobs green in 80 minutes.
 - Unchecked (TLS-1): Windows rotates out about a quarter of the runs each night (software rendering), so a Windows mode runs every night or two; the issue creation by `gh` on a real red night (issue 144 came from an unfinished run before the fixes); the nightly issue stays open after a green night (TLS-16).
 - Tier: Sonnet. Size: S. Wave: 0.
 - Needs: none.
 - Decisions: 0630.
-- Touches: `.github/workflows/stability-soak.yml`, `crates/marionette-cli/src/stability.rs`,
-  `crates/marionette-agent/src/stability.rs`, STABILITY.md.
+- Touches: `.github/workflows/stability-soak.yml`, `crates/engine-cli/src/stability.rs`,
+  `crates/engine-agent/src/stability.rs`, STABILITY.md.
 
 **Today.** The nightly job runs all 44 modes at long length with 3 seeds on two systems
 under a 120-minute limit. All 19 scheduled runs so far (2026-11-13 to 2026-12-02) were
@@ -63,7 +63,7 @@ limits and rotation; the next session records the first scheduled result.
 - Needs: FRM-7 merged (same `observe_screenshot` input), AI-3 (the list of visible
   entities). Unlocks: PHY-6, NAV-2 drawing, AI-10.
 - Decisions: 0631, 0632.
-- Touches: `crates/marionette-agent/src/observe.rs`, the editor overlay, the script prelude.
+- Touches: `crates/engine-agent/src/observe.rs`, the editor overlay, the script prelude.
   Collides with: the editor workstream (ask before changing `overlay.rs`).
 
 **Why.** An agent sees a picture but cannot tell which box is entity 41, where a collider
@@ -75,7 +75,7 @@ really is, or what path an enemy is following.
 2. Named layers filled by the engine: `colliders`, `triggers`, `contacts`, `joints`,
    `velocity`, `nav`, `lights`, `cameras`, `bounds`, `names`, `ids`, `sounds`. A module adds
    a layer with one registration call, the way draw hooks are registered in
-   `crates/marionette-core/src/spatial.rs`.
+   `crates/engine-core/src/spatial.rs`.
 3. Scripts: `engine.debug.line`, `box`, `sphere`, `text`. Write-only, so they cannot change
    state; they do nothing in a release package.
 4. `observe_screenshot` and `editor_view` gain `debug: [layers]` and `labels: true` (ids
@@ -86,7 +86,7 @@ really is, or what path an enemy is following.
 
 **Done when.** Reference images of a playground scene with `colliders` and with `nav`;
 hashes equal with every layer on for 600 ticks; default output under 2 KB; skills
-`marionette-inspect-scene` and `marionette-test-game` name it.
+`sproutyard-inspect-scene` and `sproutyard-test-game` name it.
 
 ## TLS-3 Profiles as data
 
@@ -94,12 +94,12 @@ hashes equal with every layer on for 600 ticks; default output under 2 KB; skill
 - Tier: Sonnet. Size: M. Wave: 1. Escalate if per-system times need a new dependency.
 - Needs: SCR-3 for script times (optional).
 - Decisions: 0633, 0634.
-- Touches: `crates/marionette-core/src/sim.rs`, `crates/marionette-agent/src/observe.rs`,
-  `crates/marionette-agent/src/perf_suite.rs`.
+- Touches: `crates/engine-core/src/sim.rs`, `crates/engine-agent/src/observe.rs`,
+  `crates/engine-agent/src/perf_suite.rs`.
 
 **Today.** `observe_stats` gives average, worst and last step time; `perf_suite` gives
-percentiles per case; `crates/marionette-render/src/pass_timer.rs` times render passes;
-`crates/marionette-host/src/alloc.rs` counts allocations. Nothing says which system or which
+percentiles per case; `crates/engine-render/src/pass_timer.rs` times render passes;
+`crates/engine-host/src/alloc.rs` counts allocations. Nothing says which system or which
 script made tick 9,412 slow.
 
 **Build.**
@@ -116,18 +116,18 @@ script made tick 9,412 slow.
 
 **Done when.** A planted slow system in a test module is named first; cost with profiling
 off is within the noise of `perf_suite`, and under 3% when on; the trace file passes a
-format test; `marionette-find-slowdown` uses it.
+format test; `sproutyard-find-slowdown` uses it.
 
 ## TLS-4 "Why" diagnostics
 
 - Status (TLS-4): done 2026-12-06, PR 241, level usable
-- Proof (TLS-4): `cargo test -p marionette-agent --test lint_ops --test explain --test output_budget` (cloud Linux, debug): each of 15 lint fixtures raises exactly its code, a quiet scene none; `observe_explain` names 16 planted causes, answers under 2 KB, a session's hash unchanged. `project_validate` on the 8 proof and starter games: only Ember Run's older `physics.character_cuboid`. Decisions 0635, 0636.
+- Proof (TLS-4): `cargo test -p engine-agent --test lint_ops --test explain --test output_budget` (cloud Linux, debug): each of 15 lint fixtures raises exactly its code, a quiet scene none; `observe_explain` names 16 planted causes, answers under 2 KB, a session's hash unchanged. `project_validate` on the 8 proof and starter games: only Ember Run's older `physics.character_cuboid`. Decisions 0635, 0636.
 - Unchecked (TLS-4): script imports are not followed for actions and `find` names; file models count as 5 m across for camera views; `speed` only on bodies with `Velocity`; not used by a real agent client yet (OWN-4).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: WLD-1 merged (it creates the lint file). SCR-4 adds the script check when it lands.
 - Decisions: 0635, 0636.
-- Touches: the lint file in the agent crate, `crates/marionette-agent/src/observe.rs`,
-  `crates/marionette-agent/src/project.rs`.
+- Touches: the lint file in the agent crate, `crates/engine-agent/src/observe.rs`,
+  `crates/engine-agent/src/project.rs`.
 
 **Why.** Most of an agent's lost turns are "I added it and nothing shows, moves, collides
 or sounds". The engine knows why and stays silent. Answering as data is where an AI-first
@@ -150,17 +150,17 @@ engine can beat one built for hands: no searching, no guessing.
 **Done when.** One fixture scene per check raises exactly that code (a table test); the
 proof games and both starters raise none, or each warning is fixed or recorded;
 `observe_explain` names the planted cause in ten planted faults; outputs stay under 2 KB;
-skills `marionette-build-scene` and `marionette-inspect-scene` point at both.
+skills `sproutyard-build-scene` and `sproutyard-inspect-scene` point at both.
 
 ## TLS-5 State diff and finding the first different tick
 
 - Status (TLS-5): done 2026-12-02, PR 135, level usable
-- Proof (TLS-5): `cargo test -p marionette-agent --test state_diff` (4 pass, cloud Linux, debug): a module folding a hash map's order into `Bag.acc` is found at tick 6 with component `Bag`, field `/acc`, owner `hashbag`; two 10,000-entity scenes diff in about 130 ms (limit 2 s); a session started from is left unchanged. Core unit tests for order and counts. Decision 0637.
+- Proof (TLS-5): `cargo test -p engine-agent --test state_diff` (4 pass, cloud Linux, debug): a module folding a hash map's order into `Bag.acc` is found at tick 6 with component `Bag`, field `/acc`, owner `hashbag`; two 10,000-entity scenes diff in about 130 ms (limit 2 s); a session started from is left unchanged. Core unit tests for order and counts. Decision 0637.
 - Unchecked (TLS-5): `state_bisect` of two builds or thread counts (one process runs both runs; compare saved slots with `state_diff` across builds); the check against NET-8 and SHP-2 bundles (those packages are not on main).
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: none. Unlocks: NET-8, SHP-2 reports, TLS-12.
 - Decisions: 0637.
-- Touches: `crates/marionette-core/src/sim.rs`, `crates/marionette-agent/src/session.rs`.
+- Touches: `crates/engine-core/src/sim.rs`, `crates/engine-agent/src/session.rs`.
 
 **Today.** Two different `state_hash` values say only that something differs.
 
@@ -175,7 +175,7 @@ skills `marionette-build-scene` and `marionette-inspect-scene` point at both.
 
 **Done when.** A test module that iterates a hash map is found, with the tick and the
 component named; two 10,000-entity snapshots diff within a stated time; the "a state hash
-differs" part of `marionette-test-game` uses it.
+differs" part of `sproutyard-test-game` uses it.
 
 ## TLS-6 Development console
 
@@ -200,7 +200,7 @@ hash; a release package holds no console (checked on its feature list).
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: NAV-1; AI-6 for goals in templates.
 - Decisions: 0639, 0640, 0641.
-- Touches: `crates/marionette-agent/src/scenario.rs`, a new file, `crates/marionette-starter/src/`.
+- Touches: `crates/engine-agent/src/scenario.rs`, a new file, `crates/engine-starter/src/`.
 
 **Why.** "Can it be won, where do players get stuck, is level 3 too hard" is what a person
 learns by playing. The starter already proves its two templates winnable with an autopilot
@@ -243,12 +243,12 @@ on the way is fixed or listed with its seed.
 ## TLS-9 Old files keep loading
 
 - Status (TLS-9): done 2026-12-03, PR 172, level usable
-- Proof (TLS-9): `cargo test -p marionette-cli --test frozen_formats` (8 pass, cloud Linux, debug): 33 fixtures, one per format constant (perf report exempt), pinned by SHA-256; a planted edit and a planted new constant fail; scene, prefab, test, project, input, save, settings, recipe, provenance load; two runs keep their hashes. Decision 0643.
+- Proof (TLS-9): `cargo test -p engine-cli --test frozen_formats` (8 pass, cloud Linux, debug): 33 fixtures, one per format constant (perf report exempt), pinned by SHA-256; a planted edit and a planted new constant fail; scene, prefab, test, project, input, save, settings, recipe, provenance load; two runs keep their hashes. Decision 0643.
 - Unchecked (TLS-9): brief, interview, material, importer prefab, pool, import and bench files are fixtures with a format check only (no reader run); deleting a fixture with its manifest row passes.
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none. Unlocks: DOC-2.
 - Decisions: 0643.
-- Touches: a new fixtures folder under `crates/marionette-cli/tests/`.
+- Touches: a new fixtures folder under `crates/engine-cli/tests/`.
 
 **Build.** Frozen fixtures for every `format` the engine reads (scene, save, recording,
 input map, test, package manifest, recipes): one per version, with pinned hashes after a
@@ -279,7 +279,7 @@ tests or justified in one line each.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0645.
-- Touches: the budgets job in `.github/workflows/ci.yml`, `crates/marionette-agent/src/perf_suite.rs`.
+- Touches: the budgets job in `.github/workflows/ci.yml`, `crates/engine-agent/src/perf_suite.rs`.
 
 **Today.** CI holds fixed budgets and `perf_compare` compares two reports by hand. A slow
 2% a week passes every budget until it does not.
@@ -297,14 +297,14 @@ floor is recorded in PERFORMANCE.md; the history stays inside its bound.
 ## TLS-12 Determinism on every axis
 
 - Status (TLS-12): done 2026-12-06, PR 217, level usable
-- Proof (TLS-12): `cargo test -p marionette-cli --test determinism` (4 pass, cloud Linux): tree clean; planted `.sin()` named by file, line 7, token; trace ends on the drift hash; a planted divergence at tick 137 is named exactly (every tick), as 130..140 (every 10), then tick 140 with entity, `Position`, `/x` after `explain`. Whole set locally: 26 runs, 260,000 ticks, debug, 16 min; Matrix run 47622293408 (GitHub runners): 5 axes x 26 runs all equal to the x86-64 release build, digest e85b6351ad8f2042; debug axis 31 min. Decisions 0646, 0647.
+- Proof (TLS-12): `cargo test -p engine-cli --test determinism` (4 pass, cloud Linux): tree clean; planted `.sin()` named by file, line 7, token; trace ends on the drift hash; a planted divergence at tick 137 is named exactly (every tick), as 130..140 (every 10), then tick 140 with entity, `Position`, `/x` after `explain`. Whole set locally: 26 runs, 260,000 ticks, debug, 16 min; Matrix run 47622293408 (GitHub runners): 5 axes x 26 runs all equal to the x86-64 release build, digest e85b6351ad8f2042; debug axis 31 min. Decisions 0646, 0647.
 - Unchecked (TLS-12): the scheduled start and a red night on a runner; the source check is lexical (it does not see platform math inside other crates; the matrix does).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: TLS-5 (to explain a mismatch). Unlocks: NET-2, PLT-2.
 - Decisions: 0646, 0647.
 - Touches: `.github/workflows/determinism.yml` (new; the heavy matrix stays out of `ci.yml`
-  and `package.yml`), `determinism/`, `crates/marionette-agent/src/determinism.rs`,
-  `crates/marionette-cli/tests/determinism.rs`, ARCHITECTURE.md.
+  and `package.yml`), `determinism/`, `crates/engine-agent/src/determinism.rs`,
+  `crates/engine-cli/tests/determinism.rs`, ARCHITECTURE.md.
 
 **Today.** Tests pin hashes, so x86-64 Linux, x86-64 Windows and ARM64 Linux agree on the
 short runs they share. Not held by any test: long runs, debug against release against the
@@ -328,15 +328,15 @@ system fails the source check; a mismatch report names the first different tick 
 ## TLS-13 Dependencies: licences and advisories
 
 - Status (TLS-13): done 2026-12-02, PR 149, level usable
-- Proof (TLS-13): `cargo test -p marionette-cli --test dependency_licenses` (4 pass, cloud Linux): today's tree passes; MPL-2.0 exceptions (symphonia, triple_buffer) explained and checked as used; a planted GPL crate, a blank licence and a GPL side under AND fail. `cargo audit` 0.23.0 run by hand: 8 wasmtime advisories, fixed by 48.0.8 -> 48.0.10; now 0 vulnerabilities, 30 notices. Decision 0648. Scheduled runs: 2026-12-04 green; 2026-12-05 red on wasmtime advisories with a comment on the nightly issue (run 47538900380), fixed by PR 213.
+- Proof (TLS-13): `cargo test -p engine-cli --test dependency_licenses` (4 pass, cloud Linux): today's tree passes; MPL-2.0 exceptions (symphonia, triple_buffer) explained and checked as used; a planted GPL crate, a blank licence and a GPL side under AND fail. `cargo audit` 0.23.0 run by hand: 8 wasmtime advisories, fixed by 48.0.8 -> 48.0.10; now 0 vulnerabilities, 30 notices. Decision 0648. Scheduled runs: 2026-12-04 green; 2026-12-05 red on wasmtime advisories with a comment on the nightly issue (run 47538900380), fixed by PR 213.
 - Unchecked (TLS-13): a finding with no nightly issue open would open one under the soak's title (TLS-16); heapless unsound notices (no direct use).
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none. Unlocks: AST-6, AUD-6, NET-4.
 - Decisions: 0648.
-- Touches: a test beside `crates/marionette-cli/tests/repo_hygiene.rs`, a nightly job,
+- Touches: a test beside `crates/engine-cli/tests/repo_hygiene.rs`, a nightly job,
   CODE-RULES.md.
 
-**Today.** `crates/marionette-package/src/licenses.rs` lists every linked crate's licence
+**Today.** `crates/engine-package/src/licenses.rs` lists every linked crate's licence
 for a package. Nothing refuses a licence the project cannot ship, and nothing watches for
 security advisories.
 
@@ -352,16 +352,16 @@ with a refused licence fails; the nightly job reports to the same `nightly` issu
 ## TLS-14 Script typings checked in the pull request gate
 
 - Status (TLS-14): done 2026-12-02, PR 165, level usable
-- Proof (TLS-14): `cargo test -p marionette-script --test typings_check` (with `tsc` 5.9.3 and 6.0.2): the scripts of all games, the examples, the starter templates and one sample per `engine` call, entity member, job call and hook pass `--strict`; a planted wrong parameter type fails; no typings fault found. Gate cost: an npm install plus about 1 s. Linux cloud machine. Packages checked: SCR-1, CORE-2, CORE-3, CORE-4, AUD-3 typings among all.
+- Proof (TLS-14): `cargo test -p engine-script --test typings_check` (with `tsc` 5.9.3 and 6.0.2): the scripts of all games, the examples, the starter templates and one sample per `engine` call, entity member, job call and hook pass `--strict`; a planted wrong parameter type fails; no typings fault found. Gate cost: an npm install plus about 1 s. Linux cloud machine. Packages checked: SCR-1, CORE-2, CORE-3, CORE-4, AUD-3 typings among all.
 - Unchecked (TLS-14): the job's own install step (first seen on this pull request's run).
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none.
 - Decisions: 0649.
 - Touches: the Linux job in `.github/workflows/ci.yml`, the tests that call `tsc`
-  (`skeletons_type_check_with_tsc` in `crates/marionette-port/tests/port.rs` is the
+  (`skeletons_type_check_with_tsc` in `crates/engine-port/tests/port.rs` is the
   pattern), a new test beside the script tests.
 
-**Why.** The generated typings (`docs/ai/reference/marionette.d.ts`) are how an agent learns
+**Why.** The generated typings (`docs/ai/reference/sproutyard.d.ts`) are how an agent learns
 the script API. The tests that type-check against them skip where `tsc` is missing, and it
 is missing in CI, so SCR-1, CORE-3 and CORE-4 landed with the `tsc` check of their
 typings unchecked. A wrong typing misleads every script written after it (first plan refresh,
@@ -386,12 +386,12 @@ typings are now checked.
 ## TLS-15 Commit messages are checked
 
 - Status (TLS-15): done 2026-12-02, PR 158, level usable
-- Proof (TLS-15): `cargo test -p marionette-cli --test commit_messages`: planted commits (session link, address, longer credit) each fail naming the commit, a clean one passes, merges and commits before the cutoff are skipped; the hook refuses the same messages (run by hand). Job adds a full clone, a few seconds. Linux cloud machine.
+- Proof (TLS-15): `cargo test -p engine-cli --test commit_messages`: planted commits (session link, address, longer credit) each fail naming the commit, a clean one passes, merges and commits before the cutoff are skipped; the hook refuses the same messages (run by hand). Job adds a full clone, a few seconds. Linux cloud machine.
 - Unchecked (TLS-15): the pull request job's fetch of full history (first seen on this pull request's own run).
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none.
 - Decisions: 0650.
-- Touches: a new test beside `crates/marionette-cli/tests/repo_hygiene.rs`,
+- Touches: a new test beside `crates/engine-cli/tests/repo_hygiene.rs`,
   `docs/ai/forbidden-patterns.txt`, the history depth of the pull request job in
   `.github/workflows/ci.yml`, a new `commit-msg` hook in a tracked folder, the skill
   `engine-finish-change`.
@@ -426,7 +426,7 @@ rewrote them (DOC-7, decision 0702).
 
 ## The editor
 
-Not packages here. The editor view (`marionette edit`, decision 0130) and the chat-first
+Not packages here. The editor view (`sproutyard edit`, decision 0130) and the chat-first
 window (decision 0131, in review when this was written) belong to their own workstream.
 This roadmap serves them through operations they can show without new engine code:
 prefab status (CORE-4), layout preview (UI-2, UI-5), animation graph state (ANI-2), tile

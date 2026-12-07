@@ -1,9 +1,9 @@
 #!/bin/sh
 # Link-time sysroots for Linux packages (decision 0140): the ALSA and udev (gamepads) libraries of Ubuntu 20.04
-# (glibc 2.31, the Steam Linux Runtime 3.0 floor) for x86-64 and ARM64. `marionette package`
+# (glibc 2.31, the Steam Linux Runtime 3.0 floor) for x86-64 and ARM64. `sproutyard package`
 # links against these instead of the build machine's newer libasound.
 #   scripts/package-sysroots.sh [dir]   (default target/sysroots)
-# then: export MARIONETTE_SYSROOT_X86_64=<dir>/x86_64 MARIONETTE_SYSROOT_AARCH64=<dir>/aarch64
+# then: export SPROUTYARD_SYSROOT_X86_64=<dir>/x86_64 SPROUTYARD_SYSROOT_AARCH64=<dir>/aarch64
 set -eu
 dir=${1:-target/sysroots}
 fetch() { # arch, mirror, folder
@@ -20,5 +20,5 @@ fetch() { # arch, mirror, folder
 }
 fetch amd64 http://archive.ubuntu.com/ubuntu x86_64
 fetch arm64 http://ports.ubuntu.com/ubuntu-ports aarch64
-echo "MARIONETTE_SYSROOT_X86_64=$(cd "$dir/x86_64" && pwd)"
-echo "MARIONETTE_SYSROOT_AARCH64=$(cd "$dir/aarch64" && pwd)"
+echo "SPROUTYARD_SYSROOT_X86_64=$(cd "$dir/x86_64" && pwd)"
+echo "SPROUTYARD_SYSROOT_AARCH64=$(cd "$dir/aarch64" && pwd)"

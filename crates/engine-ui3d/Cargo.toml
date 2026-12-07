@@ -1,0 +1,24 @@
+[package]
+name = "engine-ui3d"
+description = "Sproutyard world-space UI: panels and distance-field text placed in the 3D world, with a pointer and touch input hook."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core.workspace = true
+engine-input = { path = "../engine-input" }
+engine-assets = { path = "../engine-assets", features = ["text"] }
+bevy_ecs.workspace = true
+bevy_reflect.workspace = true
+glam = "0.34"
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+engine-agent = { path = "../engine-agent", default-features = false }
+engine-render = { path = "../engine-render" }
+
+[lints]
+workspace = true

@@ -16,7 +16,7 @@ cleanly.
 Things written or assumed but not checked, each with what would check it. Remove a line when
 it is checked.
 
-- Some art is still a placeholder shape (`assets/generated/*.recipe.json`); check by running `marionette generate run` and then `game_make` with `refresh`.
+- Some art is still a placeholder shape (`assets/generated/*.recipe.json`); check by running `sproutyard generate run` and then `game_make` with `refresh`.
 
 ## Next
 

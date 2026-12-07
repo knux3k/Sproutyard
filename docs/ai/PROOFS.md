@@ -29,7 +29,7 @@ Commands and tests that prove each done part of the engine, one file per area in
   Say what was run, on what class of machine, and what was not checked.
 - A new area gets a new file `docs/ai/proofs/<area>.md` and a row here. Do not create other
   overflow files in `docs/ai/`.
-- Each file stays under the size limit in `crates/marionette-cli/tests/doc_budget.rs`; when
+- Each file stays under the size limit in `crates/engine-cli/tests/doc_budget.rs`; when
   one fills up, split it by feature.
 - Measurement tables that a doc explains (budgets, frame cost) stay with that doc; the proof
   entry links to it.

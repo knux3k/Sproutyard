@@ -1,6 +1,6 @@
 // The player. When the level starts it puts itself and every enemy at a random spot of the
 // yard (seeded, so a run repeats exactly). The player does not move.
-// Hooks and engine API: marionette.d.ts (`marionette op script_types`).
+// Hooks and engine API: sproutyard.d.ts (`sproutyard op script_types`).
 
 const ENEMIES = ["enemy-1", "enemy-2", "enemy-3", "enemy-4"];
 

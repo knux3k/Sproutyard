@@ -2,15 +2,15 @@
 
 Does a fresh agent, given a plain request, get a working result, and what does it cost?
 Package AI-1 (`docs/ai/roadmap/ai-first.md`), decisions 0655 and 0656. The harness is the
-operation `agent_bench` (`crates/marionette-agent/src/bench.rs`).
+operation `agent_bench` (`crates/engine-agent/src/bench.rs`).
 
 ```bash
 # The scripted stand-in (no model): every task passes.
-marionette op agent_bench '{"standin": "standin/solve.standin.json"}'
+sproutyard op agent_bench '{"standin": "standin/solve.standin.json"}'
 # Nothing: every task fails (the checks bite on the starting project).
-marionette op agent_bench '{}'
+sproutyard op agent_bench '{}'
 # A real agent (an owner session, it spends model credits; see docs/ai/roadmap/owner.md OWN-5).
-marionette op agent_bench '{"command": ["<agent>", "<its flags>", "{request}"], "report": "bench-report.json"}'
+sproutyard op agent_bench '{"command": ["<agent>", "<its flags>", "{request}"], "report": "bench-report.json"}'
 ```
 
 ## One task per folder
@@ -48,7 +48,7 @@ scenes are exempt from the stability suite (`stability/suite.json`).
 
 - `setup`: exactly one of `fixture` (a folder copied as the project) or `starter` (a brief
   file; the project is what `game_make` makes from it). `pool` names the CC0 pool the agent
-  may use (`MARIONETTE_POOL` for a command, `{pool}` in stand-in steps). Paths are relative
+  may use (`SPROUTYARD_POOL` for a command, `{pool}` in stand-in steps). Paths are relative
   to the task file.
 - `held_back_seeds`: seeds the checks also run with. The harness refuses a task whose
   starting project's own tests use one, so an agent cannot tune its work to them.
@@ -79,18 +79,18 @@ Checks test behaviour, never the text of the agent's files.
 
 ## How a run goes
 
-For each task, in a temporary run folder (`marionette_host::temp_dir`, removed after):
+For each task, in a temporary run folder (`engine_host::temp_dir`, removed after):
 `start/` is the starting project, `work/` the agent's copy, `bench/` the request, the MCP
 configuration, the call log and the agent's output.
 
 1. Baselines (`perf`) are measured on `start/`.
 2. The agent runs in `work/`:
-   - `command`: started through `marionette_host::spawn` with the placeholders `{request}`,
+   - `command`: started through `engine_host::spawn` with the placeholders `{request}`,
      `{request_file}`, `{workspace}`, `{mcp_config}` (an `mcpServers` file that starts
-     `marionette --project <work> mcp`) and `{marionette}` filled in, and the environment
-     variables `MARIONETTE_CALL_LOG` (every `marionette op` or `marionette mcp` call is
-     appended there), `MARIONETTE_BENCH_USAGE` (the agent may write
-     `{"input_tokens": n, "output_tokens": n}` there) and `MARIONETTE_POOL` when the task has
+     `sproutyard --project <work> mcp`) and `{sproutyard}` filled in, and the environment
+     variables `SPROUTYARD_CALL_LOG` (every `sproutyard op` or `sproutyard mcp` call is
+     appended there), `SPROUTYARD_BENCH_USAGE` (the agent may write
+     `{"input_tokens": n, "output_tokens": n}` there) and `SPROUTYARD_POOL` when the task has
      a pool. Any agent works: it needs only a command line.
    - `standin`: a `marionette.standin/1` file in the task folder, run in process. Steps are
      `{"op", "input"}`, `{"write", "text" | "from"}` and `{"edit", "old", "new"}`.
@@ -103,6 +103,6 @@ failed checks. `report` writes every check's message and the changed files.
 ## Adding a task
 
 A new task is a folder like the ones above. It is done when the stand-in solves it and the
-untouched project fails it (`crates/marionette-cli/tests/agent_bench.rs` runs both for every
+untouched project fails it (`crates/engine-cli/tests/agent_bench.rs` runs both for every
 task); add a wrong stand-in there too when the task can be half done or done the wrong way.
 Every check holds a seed back where the outcome depends on the seed.

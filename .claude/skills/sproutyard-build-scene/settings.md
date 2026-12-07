@@ -1,0 +1,25 @@
+# Settings: options screen, quality presets, volumes
+
+A player's settings (window, quality, volumes, UI scale, language) are their own, kept in a
+file per player (`settings.json` beside a packaged game's saves). They never enter the state
+hash, and no system or script reads them.
+
+1. Built-in keys: `window.mode` (windowed, fullscreen), `window.size` (`1920x1080`, empty =
+   the game's), `sync` (vsync, mailbox, immediate), frame_cap (0 = none), `quality` (low,
+   medium, high), render_scale and `brightness` (0.5 to 2), ui_scale (0.75 to 2),
+   `language`, `a11y.subtitles`, a11y.reduce_motion, `volume.<bus>` (0 to 1; `master`,
+   `music`, `effects`, `voice` or any `AudioMix` bus).
+2. A game's own keys go in `marionette.json`: `"settings": {"game.fov": {"type": "number",
+   "default": 90, "min": 60, "max": 110}}` (types number, bool, choice with `choices`, text;
+   names start with `game.`).
+3. Options screen without a script: a `UiButton` plus `SettingButton {key, value}` (value as
+   text: `low`, `0.5`, `true`). Show values with `{setting:quality}` in any `UiText`.
+   From a script, set resource `SettingsRequest {key, value}`.
+4. The answer is action `settings.set` for one tick: 1 applied, -1 unknown key, -2 bad value,
+   -3 not saved; `settings.value` carries the new value as a number (a choice: its place).
+5. Presets only lower looks the scene turned on (shadow size, cascades, level of detail,
+   render scale, bloom, ray tracing, multisampling); `high` changes nothing, every preset
+   hashes the same. Window keys apply at the next start.
+6. Check: `settings_get` / `settings_set` on a file; `scene_run` with `settings` answers
+   requests as a window does; `audio_render` with `settings` applies its volumes;
+   `sproutyard run --settings <file>`.

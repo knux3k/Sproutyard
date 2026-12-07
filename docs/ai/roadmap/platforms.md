@@ -10,13 +10,13 @@ your package only. Decision numbers: PLT 0585 to 0599 (spare 0596 to 0599); XR 0
   and the proof games' hashes are equal to the other platforms', and the stability suite
   runs on it. "It compiled" is not support. Until then the package's `Unchecked` line says
   what is missing.
-- Platform code sits behind the existing seams: `crates/marionette-host/src/` (processes,
-  files, machine), the window and GPU set-up in `crates/marionette-render/src/`, audio
+- Platform code sits behind the existing seams: `crates/engine-host/src/` (processes,
+  files, machine), the window and GPU set-up in `crates/engine-render/src/`, audio
   devices in the audio player, pads in the gamepad crate, packaging in
-  `crates/marionette-package/src/`. Game code and scene data never branch on the platform.
+  `crates/engine-package/src/`. Game code and scene data never branch on the platform.
 - Calling an operating system or a C library needs `unsafe`, and every new use needs the
   owner's review first (CODE-RULES.md, `UNSAFE_ALLOWED` in
-  `crates/marionette-cli/tests/repo_hygiene.rs`). Packages below say where that is likely.
+  `crates/engine-cli/tests/repo_hygiene.rs`). Packages below say where that is likely.
   Prefer a safe crate that already wraps the call.
 - Signing, store accounts, paid CI minutes and devices are the owner's
   ([owner.md](owner.md)). Prepare everything up to that line and stop.
@@ -29,7 +29,7 @@ your package only. Decision numbers: PLT 0585 to 0599 (spare 0596 to 0599); XR 0
 - Needs: owner's review for any new `unsafe`; an owner decision on CI cost if the
   repository's plan charges for macOS runners.
 - Decisions: 0585, 0586.
-- Touches: `crates/marionette-host/src/child.rs`, `crates/marionette-host/src/machine.rs`,
+- Touches: `crates/engine-host/src/child.rs`, `crates/engine-host/src/machine.rs`,
   `.github/workflows/ci.yml`, the package crate.
 
 **Today.** ENVIRONMENT.md says macOS "is not a target but may work". The host crate has
@@ -138,8 +138,8 @@ STATUS.md until that session.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: owner's review (changes inside the reviewed OpenXR files), XR-1 for the proof.
 - Decisions: 0600, 0601.
-- Touches: `crates/marionette-openxr/src/lib.rs`, `crates/marionette-openxr/src/gpu.rs`,
-  `crates/marionette-render/src/renderer/multiview.rs`.
+- Touches: `crates/engine-openxr/src/lib.rs`, `crates/engine-openxr/src/gpu.rs`,
+  `crates/engine-render/src/renderer/multiview.rs`.
 
 **Today.** The renderer can draw both eyes in one pass (decision 0285) and has fixed
 foveation (decision 0082); the headset path does not use the single pass yet, submits no
@@ -160,14 +160,14 @@ cleanly when the runtime lacks it.
 - Needs: UI-3 (touchable widgets), ANI-4 for arms, INP-6 (grab lives there since decision
   0333); XR-1 for proof.
 - Decisions: 0602, 0603.
-- Touches: `crates/marionette-xr/src/systems.rs`, `crates/marionette-openxr/src/controls.rs`.
+- Touches: `crates/engine-xr/src/systems.rs`, `crates/engine-openxr/src/controls.rs`.
 
 **Build.** Tracked hand joints as poses (ANI-9 shapes the fingers); poking world UI with a
 finger; climbing; haptic patterns for INP-6's feedback events; two-handed grab is INP-6's; a passthrough background where the runtime offers one;
 recentring and seated or standing modes as player settings.
 
 **Done when.** Each interaction has a scripted-pose test in the simulated headset; the
-skill `marionette-make-vr` covers them; worn checks wait for an owner session
+skill `sproutyard-make-vr` covers them; worn checks wait for an owner session
 (`OWN-3 pending`).
 
 ## XR-4 Standalone headsets

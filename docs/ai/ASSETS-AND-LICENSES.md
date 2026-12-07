@@ -26,11 +26,11 @@ the engine.
 5b. Provider-generated assets MUST be refused unless a PERSON wrote a CC0 dedication
     (`<name>.cc0.json`, format `marionette.cc0_dedication/1`). An AI agent MUST NOT write it.
 
-Pool layout, record format and rules in code: decision 0041, `crates/marionette-pool`
+Pool layout, record format and rules in code: decision 0041, `crates/engine-pool`
 (`src/admit.rs`). Operations: `asset_search` (the search order above), `pool_info`,
 `pool_list`, `pool_get`, `pool_add`, `pool_ingest`, `pool_fetch`, `pool_index`, `pool_verify`.
 The public pool is the repository `knux3k/marionette-assets`; the engine's `pool/` is its seed
-(made by `crates/marionette-pool/src/seed.rs`).
+(made by `crates/engine-pool/src/seed.rs`).
 
 ## Importing owned Unity and Unreal assets
 
@@ -74,7 +74,7 @@ A person writes one JSON file named `<anything>.license.json` per pack, beside t
 
 ## Where the rules are enforced
 
-`crates/marionette-import` (decision 0018; Unreal sources decision 0029): `src/license.rs`
+`crates/engine-import` (decision 0018; Unreal sources decision 0029): `src/license.rs`
 (declarations, engine content, license text), `src/unreal.rs` (Unreal engine content: `Engine/`,
 template, Starter Content and mannequin folders, plugins whose `.uplugin` says `CreatedBy`
 Epic), `src/import.rs` (refusal order, import report), `src/library.rs` (location
@@ -84,8 +84,8 @@ gate the pool MUST call). Operations: `library_import`, `library_list`, `library
 prefabs (decision 0040, `src/prefab.rs`) follow the same rules: a prefab needs its own covering
 declaration, a nested prefab is expanded only under the same declaration (rule 12a), and the
 models and materials it uses are separate library assets referenced by id. Proofs:
-`crates/marionette-import/tests/import.rs`, `crates/marionette-import/tests/unreal.rs`,
-`crates/marionette-import/tests/prefab.rs`, `crates/marionette-cli/tests/library_e2e.rs`.
+`crates/engine-import/tests/import.rs`, `crates/engine-import/tests/unreal.rs`,
+`crates/engine-import/tests/prefab.rs`, `crates/engine-cli/tests/library_e2e.rs`.
 
 ## Spending
 
@@ -104,5 +104,5 @@ models and materials it uses are separate library assets referenced by id. Proof
 
 16. Assets committed to the engine repository MUST be CC0 or made for the project, each listed
     with its source in `examples/assets/LICENSE.md`. Built-in images, sounds and the font are
-    generated in code (`crates/marionette-assets/src/lib.rs`,
-    `crates/marionette-assets/src/font.rs`, `crates/marionette-audio/src/lib.rs`).
+    generated in code (`crates/engine-assets/src/lib.rs`,
+    `crates/engine-assets/src/font.rs`, `crates/engine-audio/src/lib.rs`).

@@ -2,16 +2,16 @@
 
 ## Performance (workstream WP)
 
-Proofs: `cargo test -p marionette-example-factory --test perf_proofs` (thread-independent factory hash,
-draw calls and instances with 2 eyes); `cargo test -p marionette-jobs`;
-`cargo test -p marionette-example-factory` (also its stability modes and the `perf_suite`
+Proofs: `cargo test -p sproutyard-example-factory --test perf_proofs` (thread-independent factory hash,
+draw calls and instances with 2 eyes); `cargo test -p engine-jobs`;
+`cargo test -p sproutyard-example-factory` (also its stability modes and the `perf_suite`
 factory cases, decision 0290); timing budgets in release:
-`cargo test --release -p marionette-example-factory --test perf_budgets -- --ignored --test-threads=1`.
+`cargo test --release -p sproutyard-example-factory --test perf_budgets -- --ignored --test-threads=1`.
 Numbers and budgets: `docs/ai/PERFORMANCE.md`.
 
 ## Porting Burst jobs (decision 0072)
 
-- `cargo test -p marionette-port --test port unity_jobs_partials_and_tuples`: fixture
+- `cargo test -p engine-port --test port unity_jobs_partials_and_tuples`: fixture
   `tests/fixtures/unity-jobs` (job struct, data struct, partial class over two files, tuple
   types): role `job`, summary `jobs`, one merged partial class, native-container and `math.*`
   statuses, and the `jobs.rs` skeleton compiles with `rustc` when it is on the path.
@@ -21,20 +21,20 @@ Numbers and budgets: `docs/ai/PERFORMANCE.md`.
 
 ## Saving off the tick (decision 0073)
 
-- `cargo test -p marionette-cli --test perf_proofs capture_saved_on_another_thread_equals_snapshot`:
+- `cargo test -p engine-cli --test perf_proofs capture_saved_on_another_thread_equals_snapshot`:
   factory and swarm scenes; the scene built from `Sim::capture` on another thread equals the
   snapshot byte for byte.
-- `cargo test --release -p marionette-cli --test perf_budgets -- --ignored save_capture_budget`:
+- `cargo test --release -p engine-cli --test perf_budgets -- --ignored save_capture_budget`:
   4x factory capture 0.75 ms (budget 2 ms); the whole snapshot as text 72 ms, 2.3 MB (container).
 
 ## Serializable to serde (decision 0240)
 
-- `cargo test -p marionette-port --test port serde`: a synthetic C# fixture
+- `cargo test -p engine-port --test port serde`: a synthetic C# fixture
   (`tests/fixtures/serial`) generates `tests/generated/serial_fixture.rs`, which is committed,
-  compiled and checked equal to the generator's output (`MARIONETTE_BLESS=1` rewrites it).
+  compiled and checked equal to the generator's output (`SPROUTYARD_BLESS=1` rewrites it).
   Checks: missing keys keep initializers, byte order mark ignored, unknown keys ignored,
   unknown enum integers and raw JSON survive a round trip, field order base class first.
-- `serde_generation_writes_once_and_reports` (marionette-cli `port_e2e`): the operation returns
+- `serde_generation_writes_once_and_reports` (engine-cli `port_e2e`): the operation returns
   code on a dry run, writes once, refuses to overwrite, and reports skipped fields.
 - Not checked against files written by a real Unity build.
 - Decision 0241 (`serde_generator_handles_consts_properties_and_external_types`): const and
@@ -45,7 +45,7 @@ Numbers and budgets: `docs/ai/PERFORMANCE.md`.
 
 ## Shared performance suite (decision 0100) and the `dist` profile (decision 0101)
 
-- `cargo test -p marionette-cli --test perf_suite`: a quick run repeats state hashes, two runs
+- `cargo test -p engine-cli --test perf_suite`: a quick run repeats state hashes, two runs
   compare as identical, a changed hash is reported, several runs per side compare without
   changes, a held bench lock refuses the run and the run removes its own lock.
 - Build settings, same source, suite `core/1`: `release`, thin LTO, fat LTO + 1 codegen unit,
@@ -101,46 +101,46 @@ tick; the rest is physics and other stages (decision 0363). Error positions and 
 
 First run, 2026-11-14, main at `afb832a`, 8-core desktop CPU, RTX 2080, `--profile dist`; Unity
 6000.3.4f1, URP 17.3.0, an empty project built by `tools/unity-bench` (no script changes
-needed). 1920x1080, 4x MSAA, 1,000 timed frames after warm-up. Marionette on Vulkan, offscreen;
+needed). 1920x1080, 4x MSAA, 1,000 timed frames after warm-up. Sproutyard on Vulkan, offscreen;
 Unity on Direct3D 12, a window, vertical sync off.
 
 | | Frame p50 / p99 ms | Where the time goes (p50 ms) |
 | --- | --- | --- |
-| Marionette | 19.31 / 24.73 | GPU wait 10.52, recording 7.95, extract 0.62, sim 0.20 (one after another) |
+| Sproutyard | 19.31 / 24.73 | GPU wait 10.52, recording 7.95, extract 0.62, sim 0.20 (one after another) |
 | Unity | 11.13 / 15.95 | main thread 11.13, render thread 1.40, GPU about 4.3 (overlapped) |
 | Unity, static batching | 11.21 / 16.05 | the same |
 
-- Unity is 1.7x faster on this scene. Marionette's bench waits for the GPU every frame, so
+- Unity is 1.7x faster on this scene. Sproutyard's bench waits for the GPU every frame, so
   its CPU and GPU time add up; overlapped, it would be bound by its GPU at about 10.5 ms,
   still about 2.4x Unity's GPU time. Recording 1,285 draws (24,897 instances) takes 8 ms.
-- Marionette draws 14.9 million triangles after culling (3,776 parts culled).
+- Sproutyard draws 14.9 million triangles after culling (3,776 parts culled).
 - Unity's GPU numbers are rough: some frames report 0 ms (average 3.26 below median 4.29).
 - Nobody looked at the Unity player's picture; its log shows no errors.
 - Headset, 2 eyes at 2160x2160: 21.05 ms p50 (GPU wait 12.49, recording 7.69), 1,542 draws.
-  This run drew a pass per eye: `marionette bench --headset` did not turn on single-pass stereo
+  This run drew a pass per eye: `sproutyard bench --headset` did not turn on single-pass stereo
   (decision 0285) until the fix that followed it.
 - Next: the deferred optimization pass (decision 0100) starts from these two gaps, GPU time
   per frame and CPU time per draw.
 
 ### After the optimization pass (decisions 0102-0109, 0300)
 
-2026-11-15, main at `81e9ba2`, same PC, scene and settings (driver 595.97). Marionette 1,000
+2026-11-15, main at `81e9ba2`, same PC, scene and settings (driver 595.97). Sproutyard 1,000
 frames after 30 warm-up; Unity players unchanged, rerun the same way.
 
 | | Frame p50 / p99 ms | Where the time goes (p50 ms) |
 | --- | --- | --- |
-| Marionette, 2 frames in flight | 6.56 / 6.96 | recording 4.75, GPU wait 0.89, extract 0.69, sim 0.23 |
-| Marionette, 1 frame in flight | 12.32 / 13.14 | GPU wait 6.68, recording 4.73, extract 0.68, sim 0.22 |
+| Sproutyard, 2 frames in flight | 6.56 / 6.96 | recording 4.75, GPU wait 0.89, extract 0.69, sim 0.23 |
+| Sproutyard, 1 frame in flight | 12.32 / 13.14 | GPU wait 6.68, recording 4.73, extract 0.68, sim 0.22 |
 | Unity | 11.23 / 16.04 | main thread 11.22, render thread 1.40, GPU 4.33 |
 | Unity, static batching | 11.27 / 16.76 | the same |
 
-- Marionette is 1.7x faster than Unity at the median and 2.3x at p99 (2 frames in flight,
+- Sproutyard is 1.7x faster than Unity at the median and 2.3x at p99 (2 frames in flight,
   `--in-flight 2`, decision 0103). Recording fell from 9.5 to 4.7 ms; 742 draws (was 786),
   26,745 sun shadow instances (was 30,496).
 - GPU time per pass (`--gpu-passes`, p50 ms): main 3.71, sun maps 2.53 / 0.25 / 0.04 / 0.00
   (far to near), about 6.5 in all (was 7.0). Unity's GPU needs about 4.3: GPU time is the
   next gap, the far sun map first.
-- Still not like for like: Marionette renders offscreen, Unity presents to a window.
+- Still not like for like: Sproutyard renders offscreen, Unity presents to a window.
 
 ### Windowed, after 0301-0303
 
@@ -149,15 +149,15 @@ frames after 30 warm-up; Unity players unchanged, rerun the same way.
 
 | | Frame p50 / p99 ms |
 | --- | --- |
-| Marionette, windowed | 6.45 / 8.40, 6.45 / 8.45, 6.95 / 11.10 |
-| Marionette, offscreen, 2 in flight | 6.30 / 8.53 (recording 4.60, GPU wait 0.38) |
+| Sproutyard, windowed | 6.45 / 8.40, 6.45 / 8.45, 6.95 / 11.10 |
+| Sproutyard, offscreen, 2 in flight | 6.30 / 8.53 (recording 4.60, GPU wait 0.38) |
 | Unity, windowed | 13.43 / 19.92, 14.02 / 21.68, 11.90 / 17.31 |
 | Unity, static batching | 13.35 / 19.31, 12.12 / 17.57, 13.31 / 19.04 |
 
-- Like for like now: Marionette about 2x faster at the median (about 155 against 75 frames
+- Like for like now: Sproutyard about 2x faster at the median (about 155 against 75 frames
   per second). Unity's GPU needs about 4.4 ms; its main thread bounds it.
 - Sun maps 2.83 to 1.91 ms on the GPU (0302) and vertex reuse 3.69 to 3.25 ms in the main pass
-  (0301) leave recording (about 4.6 ms) as Marionette's limit.
+  (0301) leave recording (about 4.6 ms) as Sproutyard's limit.
 
 ### Recording copies cut (0304)
 

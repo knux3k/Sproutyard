@@ -1,0 +1,122 @@
+[package]
+name = "engine-agent"
+description = "The Sproutyard operation set shared by the CLI and the MCP server: project, edit, run, observe, test."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core.workspace = true
+engine-host.workspace = true
+engine-render = { path = "../engine-render" }
+engine-input = { path = "../engine-input" }
+engine-physics = { path = "../engine-physics", optional = true }
+engine-audio = { path = "../engine-audio", optional = true }
+engine-synth = { path = "../engine-synth", optional = true }
+engine-import = { path = "../engine-import", optional = true }
+engine-anim = { path = "../engine-anim", optional = true }
+engine-xr = { path = "../engine-xr", optional = true }
+engine-ui3d = { path = "../engine-ui3d", optional = true }
+bevy_ecs.workspace = true
+bevy_reflect.workspace = true
+engine-assets = { path = "../engine-assets" }
+engine-pool = { path = "../engine-pool", optional = true }
+engine-jobs.workspace = true
+engine-jobs-ts = { path = "../engine-jobs-ts", optional = true }
+engine-save = { workspace = true, optional = true }
+engine-nav = { path = "../engine-nav", optional = true }
+engine-tilemap = { path = "../engine-tilemap", optional = true }
+engine-providers = { path = "../engine-providers", optional = true }
+engine-generate = { path = "../engine-generate", optional = true }
+engine-script = { path = "../engine-script", optional = true }
+engine-settings = { path = "../engine-settings" }
+engine-port = { path = "../engine-port", optional = true }
+engine-package = { path = "../engine-package", optional = true }
+engine-editor = { path = "../engine-editor", optional = true }
+glam = { version = "0.34", optional = true }
+engine-starter = { path = "../engine-starter", optional = true }
+engine-net = { path = "../engine-net", optional = true }
+engine-platform = { path = "../engine-platform", optional = true }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+schemars = "1.2"
+rmcp = { version = "3.9.0", default-features = false, features = ["server", "transport-io"] }
+tokio = { version = "1", features = ["rt", "sync"] }
+
+[dev-dependencies]
+# The SDK's own client drives the server in tests (decision 0668).
+rmcp = { version = "3.9.0", default-features = false, features = ["client", "server", "transport-io"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+
+[features]
+# Optional engine parts (decision 0062). A game that does not use one builds without it:
+# `default-features = false, features = ["script"]`. Each feature adds its operations (and
+# for `script`, the script module).
+default = [
+    "anim",
+    "audio",
+    "editor",
+    "generate",
+    "import",
+    "jobs-ts",
+    "nav",
+    "netplay",
+    "package",
+    "physics",
+    "pool",
+    "port",
+    "save",
+    "script",
+    "starter",
+    "tilemap",
+    "ui3d",
+    "xr",
+]
+# Rigid bodies, colliders, character controllers and raycasts (Rapier; decision 0290).
+physics = ["dep:engine-physics"]
+# Sound playback, spatial audio and the synth (kira; audio_*, synth_* operations).
+audio = ["dep:engine-audio", "dep:engine-synth"]
+# Skeletal animation: clips, cross-fades, blend spaces (anim_* operations).
+anim = ["dep:engine-anim"]
+# XR gameplay: poses as recorded input, hands, grab and throw (needs physics).
+xr = ["physics", "dep:engine-xr"]
+# TypeScript game scripts (QuickJS and the oxc TypeScript stripper; scripts can play clips).
+script = ["anim", "dep:engine-script"]
+# Owned-asset library and prefab import (library_*, prefab_* operations).
+import = ["dep:engine-import"]
+# The CC0 asset pool (pool_* operations).
+pool = ["import", "generate", "dep:engine-pool"]
+# Image and model generation through providers (generate_*, provider_* operations).
+generate = ["dep:engine-generate", "dep:engine-providers"]
+# Unity and Unreal porting tools (port_* operations).
+port = ["dep:engine-port"]
+# Job TypeScript compiled to WebAssembly (wasmtime, jobs_ts_* operations).
+jobs-ts = ["dep:engine-jobs-ts"]
+# Game packaging for Windows, Linux, Steam Deck and Steam Frame (package_* operations).
+package = ["dep:engine-package"]
+# Save games: slots, crash-safe files, migrations, autosave (save_* operations; decision 0076).
+save = ["dep:engine-save"]
+# Co-op networking (lockstep, transports, lobbies), achievements and cloud files: the
+# `NetModule` and the net_simulate and achievements_check operations (decision 0210). The
+# Steam backend is a separate crate a game adds itself (decision 0212).
+netplay = ["dep:engine-net", "dep:engine-platform"]
+# The game starter: a brief or a prompt to a playable, tested project (game_* operations).
+starter = ["script", "pool", "generate", "dep:engine-starter", "dep:engine-synth"]
+# Widget panels (labels, buttons, toggles, sliders, bars, lists) on the screen and in the 3D
+# world (ui3d_* operations; decisions 0200, 0524). In the default build since UI-3; a game
+# leaves it out with `default-features = false`.
+ui3d = ["dep:engine-ui3d"]
+# Scene editor view: the `editor_view` operation (decision 0130).
+editor = ["dep:engine-editor", "dep:glam"]
+# Navigation on round, changing worlds (NavSurface, NavAgent; decision 0231).
+nav = ["physics", "dep:engine-nav"]
+# Tile maps: a grid level as one entity, drawn per chunk, solid cells as merged boxes
+# (TileMap; tilemap_* operations; decision 0440).
+tilemap = ["physics", "dep:engine-tilemap"]
+# Network transport for paid providers (off by default; decision 0045).
+net = ["generate", "engine-providers/net"]
+
+[lints]
+workspace = true

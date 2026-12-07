@@ -2,7 +2,7 @@
 
 Generation is the last step of the asset lookup order (ASSETS-AND-LICENSES.md rule 1): search
 the project, the owned library and CC0 sources first. Design: decision 0045. Code:
-`crates/marionette-generate`, operations in `crates/marionette-agent/src/generate.rs`.
+`crates/engine-generate`, operations in `crates/engine-agent/src/generate.rs`.
 
 ## Recipe to asset
 
@@ -34,14 +34,14 @@ the project, the owned library and CC0 sources first. Design: decision 0045. Cod
    colours near it fade out, and a band along the cut loses the key's tint (ask the model for
    a flat magenta background, which subjects rarely use). Post-processing is not part of the
    cache key, so changing these options rebuilds offline for free.
-2. `generate_plan` (or `marionette generate plan`): per step `up_to_date`, `cached`, `call`,
+2. `generate_plan` (or `sproutyard generate plan`): per step `up_to_date`, `cached`, `call`,
    `waits_for_image` or `blocked` with the reason; estimates and caps.
-3. `generate_run` (`marionette generate run [names] [--offline]`): writes `<name>.png|.glb`
+3. `generate_run` (`sproutyard generate run [names] [--offline]`): writes `<name>.png|.glb`
    and `<name>.provenance.json`. Steps already built are left alone; cached steps cost nothing.
 4. A model from an image with a paid 3D provider: the run builds the image and refuses the model
    (`generate.not_approved`). The project owner looks at the image and runs
-   `marionette generate approve <image name>` in a terminal; run again. For many images at
-   once, `marionette generate approve --all` from the project root lists every reference image
+   `sproutyard generate approve <image name>` in a terminal; run again. For many images at
+   once, `sproutyard generate approve --all` from the project root lists every reference image
    models wait on and approves them all after the person types `yes`. Agents cannot approve,
    even when the owner says so in chat: the owner runs the command. An owner who wants no
    approval step lists the model provider in their personal config,
@@ -88,10 +88,10 @@ names later.
 
 ## Paid providers (a person sets these up; agents never do)
 
-- Providers: `marionette provider use image qwen`, `marionette provider use model3d tripo`.
+- Providers: `sproutyard provider use image qwen`, `sproutyard provider use model3d tripo`.
 - Keys, on the machine that makes the calls, outside every project: environment variables
   (`DASHSCOPE_API_KEY`, `TRIPO_API_KEY`), or the user config file
-  (`%APPDATA%\marionette\config.json` on Windows, `~/.config/marionette/config.json` elsewhere)
+  (`%APPDATA%\sproutyard\config.json` on Windows, `~/.config/sproutyard/config.json` elsewhere)
   naming files:
 
   ```json
@@ -100,16 +100,16 @@ names later.
   ```
 
 - Caps: `spend_cap_usd` (total, default zero) and `provider_caps_usd` in that file, or
-  `MARIONETTE_SPEND_CAP_USD` and `MARIONETTE_SPEND_CAP_<PROVIDER>_USD`.
+  `SPROUTYARD_SPEND_CAP_USD` and `SPROUTYARD_SPEND_CAP_<PROVIDER>_USD`.
 - Qwen keys from any Model Studio region work: the international, China and US addresses are
   tried in order.
 - A Model Studio plan key (`sk-sp-...`) needs the plan's own address and model, in the same
   file (decision 0046): `"provider_endpoints": {"qwen": {"url": "<address, or a file holding
   it>", "model": "qwen-image-3.0-pro"}}`. Coding-plan addresses serve chat models only.
-- In Windows PowerShell 5.1, inner JSON quotes are stripped from arguments: run `marionette op`
+- In Windows PowerShell 5.1, inner JSON quotes are stripped from arguments: run `sproutyard op`
   with JSON from Git Bash or `cmd`, or escape quotes as `\"`.
-- A network build: `cargo build --release -p marionette-cli --features net`.
-- `marionette provider status` shows readiness, spending and caps without showing any key.
+- A network build: `cargo build --release -p engine-cli --features net`.
+- `sproutyard provider status` shows readiness, spending and caps without showing any key.
 
 ## Refusal codes
 
@@ -121,7 +121,7 @@ names later.
 
 ## Proofs
 
-`crates/marionette-generate/tests/generate.rs`, `crates/marionette-cli/tests/generate_e2e.rs`,
-`crates/marionette-cli/tests/placed_assets.rs` (reference `examples/reference/placed-assets.png`),
-`crates/marionette-providers/tests/network.rs` (`--features net`), unit tests in
-`crates/marionette-generate/src/texture.rs` and `crates/marionette-providers/src/keys.rs`.
+`crates/engine-generate/tests/generate.rs`, `crates/engine-cli/tests/generate_e2e.rs`,
+`crates/engine-cli/tests/placed_assets.rs` (reference `examples/reference/placed-assets.png`),
+`crates/engine-providers/tests/network.rs` (`--features net`), unit tests in
+`crates/engine-generate/src/texture.rs` and `crates/engine-providers/src/keys.rs`.

@@ -1,16 +1,16 @@
 # Game starter (decision 0150)
 
-One idea to a playable, tested game. Code: `crates/marionette-starter` (brief, levels,
-templates in `templates/*.ts`), operations in `crates/marionette-agent/src/starter.rs`.
+One idea to a playable, tested game. Code: `crates/engine-starter` (brief, levels,
+templates in `templates/*.ts`), operations in `crates/engine-agent/src/starter.rs`.
 
 ## Use it
 
 ```bash
-marionette make "a 3d maze where a moth collects lanterns and avoids bats"   # asks the interview first
-marionette make "a moth maze" --answer genre=maze --answer view=3d          # answers up front (or --yes)
-marionette make --brief my.brief.json --path games/my-game                   # your own brief
-marionette generate run --project games/my-game                              # paid art (keys on the machine)
-marionette make --refresh --path games/my-game                               # art in, tests re-pinned
+sproutyard make "a 3d maze where a moth collects lanterns and avoids bats"   # asks the interview first
+sproutyard make "a moth maze" --answer genre=maze --answer view=3d          # answers up front (or --yes)
+sproutyard make --brief my.brief.json --path games/my-game                   # your own brief
+sproutyard generate run --project games/my-game                              # paid art (keys on the machine)
+sproutyard make --refresh --path games/my-game                               # art in, tests re-pinned
 ```
 
 ## Interview (decision 0151)
@@ -38,7 +38,7 @@ copied into `scenes/kits/<name>/` by `game_make`. For `menus` that means
 `scenes/title.scene.json` (the package entry), a pause menu in `main.scene.json` (Esc or pad
 Start; restart is R or pad North), `tests/title.test.json` and `tests/pause.test.json`. The
 title scene is rebuilt by refresh together with `main`; change the look in
-`scenes/kits/menus/theme.ts`. The wiring is `crates/marionette-starter/src/menus.rs`.
+`scenes/kits/menus/theme.ts`. The wiring is `crates/engine-starter/src/menus.rs`.
 
 ## Brief (`brief.json`)
 

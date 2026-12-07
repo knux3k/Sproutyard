@@ -1,4 +1,4 @@
-// Times the benchmark the way `marionette bench` reports it (decision 0284): untimed warm-up
+// Times the benchmark the way `sproutyard bench` reports it (decision 0284): untimed warm-up
 // frames, then timed frames; writes medians and percentiles as JSON and quits. Command line:
 //   -benchOut <file.json>   where to write the report (default: next to the player)
 //   -benchFrames <n>        timed frames (default 1000)
@@ -11,7 +11,7 @@ using System.IO;
 using System.Text;
 using UnityEngine;
 
-namespace MarionetteBench
+namespace SproutyardBench
 {
     public class RealisticBenchTimer : MonoBehaviour
     {

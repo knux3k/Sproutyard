@@ -1,7 +1,7 @@
 // Director of both levels of the levels example (decisions 0348, 0349). Each level adds the
 // shared HUD scene when it starts; each press of "collect" takes a coin and adds 10 to the
 // score in game state, which outlives the scene change to the next level.
-// Hooks and engine API: docs/ai/reference/marionette.d.ts.
+// Hooks and engine API: docs/ai/reference/sproutyard.d.ts.
 
 export function start(self: Entity): void {
   engine.addScene("hud.scene.json", "hud");

@@ -3,4 +3,4 @@
 # Turn on once per clone: git config core.hooksPath scripts/git-hooks
 # The test runs inside the crate folder, so the message path must be absolute.
 file=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
-MARIONETTE_COMMIT_MESSAGE_FILE="$file" exec cargo test -q -p marionette-cli --test commit_messages hook_message_is_clean
+SPROUTYARD_COMMIT_MESSAGE_FILE="$file" exec cargo test -q -p engine-cli --test commit_messages hook_message_is_clean

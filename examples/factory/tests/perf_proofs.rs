@@ -3,17 +3,17 @@
 //! instancing keeps draw calls flat however many objects a scene has. Timing budgets are in
 //! `perf_budgets.rs` (release builds only).
 
-use marionette_agent::{Agent, Engine};
-use marionette_core::Sim;
-use marionette_render::{Gpu, Offscreen, extract};
+use engine_agent::{Agent, Engine};
+use engine_core::Sim;
+use engine_render::{Gpu, Offscreen, extract};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 fn factory_engine() -> Engine {
-    marionette_example_factory::engine().unwrap()
+    sproutyard_example_factory::engine().unwrap()
 }
 
-fn load(path: &Path, shown: &str, seed: u64) -> Result<Sim, marionette_core::Errors> {
+fn load(path: &Path, shown: &str, seed: u64) -> Result<Sim, engine_core::Errors> {
     factory_engine().load_file(path, shown, seed)
 }
 
@@ -22,8 +22,8 @@ fn load(path: &Path, shown: &str, seed: u64) -> Result<Sim, marionette_core::Err
 const HASH_FACTORY_1: &str = "13f72b12e6a829c27f4f4834d1255b7fd3bbd50ddc71bb0161d56f9edca22e69";
 
 /// A folder of its own for each test: tests run in parallel and write the same file names.
-fn temp_dir() -> marionette_host::TempDir {
-    marionette_host::temp_dir("perf-proofs").unwrap()
+fn temp_dir() -> engine_host::TempDir {
+    engine_host::temp_dir("perf-proofs").unwrap()
 }
 
 fn call(agent: &mut Agent, op: &str, input: Value) -> Value {
@@ -67,7 +67,7 @@ fn factory_benchmark_hash_is_recorded_and_independent_of_threads() {
 fn gpu() -> Option<Gpu> {
     match Gpu::headless() {
         Ok(g) => Some(g),
-        Err(e) if std::env::var("MARIONETTE_REQUIRE_GPU").as_deref() != Ok("1") => {
+        Err(e) if std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1") => {
             eprintln!("skipping GPU test: {e}");
             None
         }

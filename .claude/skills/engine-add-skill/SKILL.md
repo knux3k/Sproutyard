@@ -20,7 +20,7 @@ permanent cost and bodies are free until used (decision 0160).
 
 ## Two kinds
 
-- `marionette-*`: for people's games. Installed into game projects by `skills_install` and
+- `sproutyard-*`: for people's games. Installed into game projects by `skills_install` and
   `project_init`, so the body may name operations, CLI commands and component types but no
   path in the engine repository (it would not exist there).
 - `engine-*`: for work on the engine itself. May name repository paths and doc sections.
@@ -40,11 +40,11 @@ no existing description would match.
    task would contain. The description decides whether the skill is ever loaded.
 2. Body: the shortest path through the task, the traps, and the checks that prove it worked.
    Imperative steps, real commands. Point at reference instead of repeating it.
-3. Register it in `crates/marionette-agent/src/skills.rs` (one line; name the cargo feature
+3. Register it in `crates/engine-agent/src/skills.rs` (one line; name the cargo feature
    it needs, if any, and its pages: `skill!("name", None, ["page.md"])`). A page has no
    front matter and is installed with its skill.
 4. Add it to the index in `AGENTS.md`.
-5. `cargo test -p marionette-cli --test skills`. It checks every operation, CLI command and
+5. `cargo test -p engine-cli --test skills`. It checks every operation, CLI command and
    flag, component type, repository path and quoted doc heading the skill names, the size
    limits, and that the index and registry match the folders.
 

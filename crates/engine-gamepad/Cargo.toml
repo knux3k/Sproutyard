@@ -1,0 +1,13 @@
+[package]
+name = "engine-gamepad"
+description = "Sproutyard gamepads: turns connected controllers into pad:/axis: device inputs (gilrs)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+gilrs = "0.11.2"
+
+[lints]
+workspace = true

@@ -1,0 +1,1666 @@
+{
+  "engine": "unreal",
+  "language": "C++",
+  "bases": [
+    {
+      "name": "AActor",
+      "role": "actor",
+      "sproutyard": "An entity with a TypeScript script (`Script { path }` component).",
+      "status": "script"
+    },
+    {
+      "name": "APawn",
+      "role": "actor",
+      "sproutyard": "An entity with a script; possession is not a concept, input actions are global.",
+      "status": "script"
+    },
+    {
+      "name": "ACharacter",
+      "role": "actor",
+      "sproutyard": "An entity with CharacterController + Collider (Capsule) + a script.",
+      "status": "script",
+      "note": "UCharacterMovementComponent maps to CharacterController (walk, jump, slopes, pushing)."
+    },
+    {
+      "name": "AGameModeBase",
+      "role": "actor",
+      "sproutyard": "A script on a 'game' entity that holds rules and score in self.state.",
+      "status": "rewrite"
+    },
+    {
+      "name": "AGameMode",
+      "role": "actor",
+      "sproutyard": "A script on a 'game' entity.",
+      "status": "rewrite"
+    },
+    {
+      "name": "AGameStateBase",
+      "role": "actor",
+      "sproutyard": "self.state of the 'game' entity.",
+      "status": "rewrite"
+    },
+    {
+      "name": "APlayerController",
+      "role": "actor",
+      "sproutyard": "The action map file plus a script on the player entity.",
+      "status": "rewrite"
+    },
+    {
+      "name": "AHUD",
+      "role": "actor",
+      "sproutyard": "UiNode + UiText / UiRect / UiImage entities updated by a script.",
+      "status": "rewrite"
+    },
+    {
+      "name": "UActorComponent",
+      "role": "component",
+      "sproutyard": "A TypeScript script on the owning entity (one script per entity today; merge several components into one script).",
+      "status": "script"
+    },
+    {
+      "name": "USceneComponent",
+      "role": "component",
+      "sproutyard": "A script; attachment is a `ChildOf` component.",
+      "status": "script"
+    },
+    {
+      "name": "UObject",
+      "role": "data",
+      "sproutyard": "Plain TypeScript data or self.state.",
+      "status": "rewrite"
+    },
+    {
+      "name": "UDataAsset",
+      "role": "data",
+      "sproutyard": "Constants in the script or a JSON data file.",
+      "status": "rewrite"
+    },
+    {
+      "name": "UPrimaryDataAsset",
+      "role": "data",
+      "sproutyard": "Constants in the script.",
+      "status": "rewrite"
+    },
+    {
+      "name": "UUserWidget",
+      "role": "other",
+      "sproutyard": "UiNode + UiText / UiImage / UiButton entities.",
+      "status": "rewrite"
+    },
+    {
+      "name": "UGameInstance",
+      "role": "other",
+      "sproutyard": "GameState",
+      "status": "rewrite",
+      "note": "Values that outlive a level go in the `GameState` resource (`engine.game.get` / `engine.game.set` in scripts); it survives a `SceneChange` and is saved. Level streaming of sublevels is `engine.addScene` / `engine.removeScene`."
+    },
+    {
+      "name": "UAnimInstance",
+      "role": "other",
+      "sproutyard": "AnimGraph, AnimParams",
+      "status": "rewrite",
+      "note": "The state machine becomes an `*.animgraph.json` named by `AnimGraph`; the event graph's variable updates become script `setParam` and `trigger` calls."
+    }
+  ],
+  "hooks": [
+    {
+      "name": "BeginPlay",
+      "sproutyard": "start",
+      "status": "script",
+      "note": "Drop the Super::BeginPlay() call."
+    },
+    {
+      "name": "PostInitializeComponents",
+      "sproutyard": "start",
+      "status": "script"
+    },
+    {
+      "name": "OnConstruction",
+      "sproutyard": "the entity's components in the scene file",
+      "status": "rewrite",
+      "note": "Construction scripts become data written through operations."
+    },
+    {
+      "name": "Tick",
+      "sproutyard": "update",
+      "status": "script",
+      "note": "DeltaTime is engine.dt (fixed step). PrimaryActorTick.bCanEverTick is not needed: update is optional."
+    },
+    {
+      "name": "TickComponent",
+      "sproutyard": "update",
+      "status": "script"
+    },
+    {
+      "name": "NotifyHit",
+      "sproutyard": "onCollisionEnter",
+      "status": "script",
+      "note": "Receives the other Entity; no hit result."
+    },
+    {
+      "name": "ReceiveHit",
+      "sproutyard": "onCollisionEnter",
+      "status": "script"
+    },
+    {
+      "name": "NotifyActorBeginOverlap",
+      "sproutyard": "onTriggerEnter",
+      "status": "script",
+      "note": "The overlapping collider is a sensor (Collider.sensor: true)."
+    },
+    {
+      "name": "NotifyActorEndOverlap",
+      "sproutyard": "onTriggerExit",
+      "status": "script",
+      "note": "Collider.sensor: true."
+    },
+    {
+      "name": "EndPlay",
+      "sproutyard": "onDestroy",
+      "status": "script",
+      "note": "Runs when engine.destroy removes the entity (end of the script stage), not when the run ends."
+    },
+    {
+      "name": "Destroyed",
+      "sproutyard": "onDestroy",
+      "status": "script",
+      "note": "Runs when engine.destroy removes the entity (end of the script stage), not when the run ends."
+    },
+    {
+      "name": "BeginDestroy",
+      "sproutyard": "onDestroy",
+      "status": "script",
+      "note": "Garbage-collection hook; put cleanup in onDestroy."
+    },
+    {
+      "name": "SetupPlayerInputComponent",
+      "sproutyard": "the action map file (*.actions.json)",
+      "status": "rewrite",
+      "note": "Each BindAxis / BindAction / Enhanced Input action becomes an action in the map; the bound function's body moves into update, reading engine.action / engine.justPressed."
+    },
+    {
+      "name": "PossessedBy",
+      "sproutyard": "",
+      "status": "gap",
+      "note": "Not planned: there are no controllers; input actions are global."
+    },
+    {
+      "name": "Landed",
+      "sproutyard": "update, when CharacterState.grounded turns true",
+      "status": "rewrite"
+    },
+    {
+      "name": "OnJumped",
+      "sproutyard": "AudioSource trigger OnJump, or justPressed(jump) && grounded in update",
+      "status": "rewrite"
+    },
+    {
+      "name": "NativeConstruct",
+      "sproutyard": "start",
+      "status": "rewrite"
+    },
+    {
+      "name": "NativeTick",
+      "sproutyard": "update",
+      "status": "rewrite"
+    },
+    {
+      "name": "ReceiveBeginPlay",
+      "sproutyard": "start",
+      "status": "script",
+      "note": "Blueprint Event BeginPlay."
+    },
+    {
+      "name": "ReceiveTick",
+      "sproutyard": "update",
+      "status": "script",
+      "note": "Blueprint Event Tick; Delta Seconds is engine.dt."
+    },
+    {
+      "name": "ReceiveActorBeginOverlap",
+      "sproutyard": "onTriggerEnter",
+      "status": "script",
+      "note": "Blueprint overlap event; Collider.sensor: true."
+    },
+    {
+      "name": "ReceiveActorEndOverlap",
+      "sproutyard": "onTriggerExit",
+      "status": "script",
+      "note": "Collider.sensor: true."
+    },
+    {
+      "name": "ReceiveEndPlay",
+      "sproutyard": "onDestroy",
+      "status": "script",
+      "note": "Runs when engine.destroy removes the entity (end of the script stage), not when the run ends."
+    },
+    {
+      "name": "ReceiveDestroyed",
+      "sproutyard": "onDestroy",
+      "status": "script",
+      "note": "Runs when engine.destroy removes the entity (end of the script stage), not when the run ends."
+    }
+  ],
+  "components": [
+    {
+      "name": "USceneComponent",
+      "sproutyard": "Transform",
+      "status": "ready",
+      "note": "A `ChildOf` component places it relative to a parent; `entity_attach` keeps the world placement."
+    },
+    {
+      "name": "UStaticMeshComponent",
+      "sproutyard": "Model + Material",
+      "status": "ready",
+      "note": "Export the mesh as glTF (File > Export) and import it; SetSimulatePhysics(true) adds RigidBody { kind: Dynamic } + Collider."
+    },
+    {
+      "name": "USkeletalMeshComponent",
+      "sproutyard": "Model",
+      "status": "ready",
+      "note": "A glTF model with a skin and clips plays through `Animator`."
+    },
+    {
+      "name": "UBoxComponent",
+      "sproutyard": "Collider { shape: Cuboid }",
+      "status": "ready",
+      "note": "half_extents = BoxExtent / 100 (BoxExtent is already a half size, in cm). Overlap-only (no blocking) -> sensor: true."
+    },
+    {
+      "name": "USphereComponent",
+      "sproutyard": "Collider { shape: Ball }",
+      "status": "ready",
+      "note": "radius = SphereRadius / 100."
+    },
+    {
+      "name": "UCapsuleComponent",
+      "sproutyard": "Collider { shape: Capsule }",
+      "status": "ready",
+      "note": "radius = CapsuleRadius / 100; half_height = (CapsuleHalfHeight - CapsuleRadius) / 100 (Unreal's half height includes the cap)."
+    },
+    {
+      "name": "UCharacterMovementComponent",
+      "sproutyard": "CharacterController",
+      "status": "ready",
+      "note": "MaxWalkSpeed / 100 -> speed; JumpZVelocity / 100 -> jump_speed; GravityScale * 9.81 -> gravity."
+    },
+    {
+      "name": "UProjectileMovementComponent",
+      "sproutyard": "RigidBody { kind: Dynamic } with an initial Velocity, or Velocity + integrate",
+      "status": "rewrite"
+    },
+    {
+      "name": "UFloatingPawnMovement",
+      "sproutyard": "Kinematic RigidBody moved by script",
+      "status": "rewrite"
+    },
+    {
+      "name": "URotatingMovementComponent",
+      "sproutyard": "AngularVelocity on a kinematic or dynamic body",
+      "status": "rewrite"
+    },
+    {
+      "name": "UCameraComponent",
+      "sproutyard": "Camera",
+      "status": "ready",
+      "note": "FieldOfView is horizontal in Unreal; fov_y = 2 * atan(tan(fov_x / 2) / aspect) (compute once while porting)."
+    },
+    {
+      "name": "USpringArmComponent",
+      "sproutyard": "Follow or LookAt on the camera entity",
+      "status": "rewrite"
+    },
+    {
+      "name": "UDirectionalLightComponent",
+      "sproutyard": "DirectionalLight",
+      "status": "ready"
+    },
+    {
+      "name": "UPointLightComponent",
+      "sproutyard": "PointLight",
+      "status": "ready",
+      "note": "Shadows: add CastShadows."
+    },
+    {
+      "name": "USpotLightComponent",
+      "sproutyard": "SpotLight",
+      "status": "ready",
+      "note": "Shadows: add CastShadows."
+    },
+    {
+      "name": "UAudioComponent",
+      "sproutyard": "AudioSource",
+      "status": "ready",
+      "note": "bAutoActivate -> trigger OnStart; Play() from code: trigger OnAction, or AUD-3 for any sound from a script."
+    },
+    {
+      "name": "UPaperSpriteComponent",
+      "sproutyard": "Sprite",
+      "status": "ready"
+    },
+    {
+      "name": "UPaperFlipbookComponent",
+      "sproutyard": "Sprite + SpriteRegion stepped by script",
+      "status": "rewrite"
+    },
+    {
+      "name": "UTextRenderComponent",
+      "sproutyard": "UiText + UiOnCanvas",
+      "status": "rewrite",
+      "note": "Text in the world is `UiText` on a world canvas (`UiOnCanvas`, decision 0202). Screen text: `UiText` with `UiNode`."
+    },
+    {
+      "name": "UWidgetComponent",
+      "sproutyard": "UiNode + UiOnCanvas",
+      "status": "rewrite",
+      "note": "A widget in the world is a `UiNode` tree drawn on a world canvas with `UiOnCanvas`."
+    },
+    {
+      "name": "UNiagaraComponent",
+      "sproutyard": "ParticleEmitter",
+      "status": "rewrite",
+      "note": "GPU particles drawn from game time alone: no collision, no per-particle script access."
+    },
+    {
+      "name": "UParticleSystemComponent",
+      "sproutyard": "ParticleEmitter",
+      "status": "rewrite",
+      "note": "GPU particles drawn from game time alone: no collision, no per-particle script access."
+    },
+    {
+      "name": "UPhysicsConstraintComponent",
+      "sproutyard": "Joint",
+      "status": "ready",
+      "note": "`kind` Fixed, Ball, Hinge, Slider, Rope or Spring."
+    },
+    {
+      "name": "UInputComponent",
+      "sproutyard": "action map file",
+      "status": "ready"
+    },
+    {
+      "name": "UEnhancedInputComponent",
+      "sproutyard": "action map file",
+      "status": "ready"
+    }
+  ],
+  "types": [
+    {
+      "name": "float",
+      "sproutyard": "number",
+      "status": "ready"
+    },
+    {
+      "name": "double",
+      "sproutyard": "number",
+      "status": "ready"
+    },
+    {
+      "name": "int32",
+      "sproutyard": "number",
+      "status": "ready"
+    },
+    {
+      "name": "int64",
+      "sproutyard": "number",
+      "status": "ready",
+      "note": "Exact only up to 2^53."
+    },
+    {
+      "name": "uint8",
+      "sproutyard": "number",
+      "status": "ready"
+    },
+    {
+      "name": "uint32",
+      "sproutyard": "number",
+      "status": "ready"
+    },
+    {
+      "name": "int",
+      "sproutyard": "number",
+      "status": "ready"
+    },
+    {
+      "name": "bool",
+      "sproutyard": "boolean",
+      "status": "ready"
+    },
+    {
+      "name": "FString",
+      "sproutyard": "string",
+      "status": "ready"
+    },
+    {
+      "name": "FName",
+      "sproutyard": "string",
+      "status": "ready"
+    },
+    {
+      "name": "FText",
+      "sproutyard": "string",
+      "status": "ready"
+    },
+    {
+      "name": "FVector",
+      "sproutyard": "{ x: number, y: number, z: number }",
+      "status": "ready",
+      "note": "Convert axes and units: Sproutyard (x, y, z) = Unreal (Y, Z, -X) / 100."
+    },
+    {
+      "name": "FVector2D",
+      "sproutyard": "{ x: number, y: number }",
+      "status": "ready"
+    },
+    {
+      "name": "FRotator",
+      "sproutyard": "{ x: number, y: number, z: number, w: number } (quaternion)",
+      "status": "rewrite",
+      "note": "Convert to a quaternion while porting (Pitch, Yaw, Roll in degrees); per-tick sin/cos is a determinism hazard."
+    },
+    {
+      "name": "FQuat",
+      "sproutyard": "{ x: number, y: number, z: number, w: number }",
+      "status": "ready",
+      "note": "Axis change: Sproutyard (x, y, z, w) = Unreal (-Y, -Z, X, W)."
+    },
+    {
+      "name": "FTransform",
+      "sproutyard": "Transform",
+      "status": "ready"
+    },
+    {
+      "name": "FLinearColor",
+      "sproutyard": "{ r: number, g: number, b: number, a: number }",
+      "status": "ready"
+    },
+    {
+      "name": "FColor",
+      "sproutyard": "{ r: number, g: number, b: number, a: number }",
+      "status": "ready",
+      "note": "Divide by 255; FColor is sRGB, Sproutyard colors are linear."
+    },
+    {
+      "name": "FTimerHandle",
+      "sproutyard": "the number returned by engine.after / engine.every",
+      "status": "script",
+      "note": "Keep it in self.state to cancel later."
+    },
+    {
+      "name": "AActor",
+      "sproutyard": "entity id (number)",
+      "status": "ready",
+      "note": "Pointers to actors become entity ids; look up with engine.entity(id) or engine.find(name)."
+    },
+    {
+      "name": "APawn",
+      "sproutyard": "entity id (number)",
+      "status": "ready"
+    },
+    {
+      "name": "ACharacter",
+      "sproutyard": "entity id (number)",
+      "status": "ready"
+    },
+    {
+      "name": "UStaticMesh",
+      "sproutyard": "string (glTF path)",
+      "status": "ready"
+    },
+    {
+      "name": "USoundBase",
+      "sproutyard": "string (sound path or builtin:)",
+      "status": "ready"
+    },
+    {
+      "name": "USoundCue",
+      "sproutyard": "string (sound path)",
+      "status": "rewrite",
+      "note": "Cues become single sounds."
+    },
+    {
+      "name": "UTexture2D",
+      "sproutyard": "string (PNG path)",
+      "status": "ready"
+    },
+    {
+      "name": "UMaterialInterface",
+      "sproutyard": "Material component values",
+      "status": "ready"
+    },
+    {
+      "name": "TSubclassOf",
+      "sproutyard": "a template entity name for engine.clone, or a components object for engine.spawn",
+      "status": "rewrite",
+      "note": "Entities have no classes: pick the template by name (engine.find) and clone it."
+    },
+    {
+      "name": "UCurveFloat",
+      "sproutyard": "engine.curve(keys).at(t)",
+      "status": "rewrite",
+      "note": "Keys are { t, v, mode } with step, linear or cubic segments (no hand-set tangents); named easings are engine.ease(name, t), and engine.tween eases a component field."
+    },
+    {
+      "name": "FGameplayTag",
+      "sproutyard": "a string in the Tags component",
+      "status": "rewrite",
+      "note": "Flat tags: a hierarchy like `Enemy.Flying` is one string; test each level as its own tag if needed."
+    }
+  ],
+  "api": [
+    {
+      "pattern": "GetWorld.GetDeltaSeconds",
+      "sproutyard": "engine.dt",
+      "status": "script"
+    },
+    {
+      "pattern": "GetDeltaSeconds",
+      "sproutyard": "engine.dt",
+      "status": "script"
+    },
+    {
+      "pattern": "GetWorld.GetTimeSeconds",
+      "sproutyard": "engine.tick * engine.dt",
+      "status": "script"
+    },
+    {
+      "pattern": "GetTimeSeconds",
+      "sproutyard": "engine.tick * engine.dt",
+      "status": "script"
+    },
+    {
+      "pattern": "UGameplayStatics.GetTimeSeconds",
+      "sproutyard": "engine.tick * engine.dt",
+      "status": "script"
+    },
+    {
+      "pattern": "GetRealTimeSeconds",
+      "sproutyard": "engine.tick * engine.dt",
+      "status": "hazard",
+      "note": "Real time breaks determinism."
+    },
+    {
+      "pattern": "FPlatformTime.Seconds",
+      "sproutyard": "",
+      "status": "hazard",
+      "note": "Wall clock breaks determinism."
+    },
+    {
+      "pattern": "FDateTime.Now",
+      "sproutyard": "",
+      "status": "hazard",
+      "note": "Wall clock."
+    },
+    {
+      "pattern": "FDateTime.UtcNow",
+      "sproutyard": "",
+      "status": "hazard",
+      "note": "Wall clock."
+    },
+    {
+      "pattern": "UGameplayStatics.SetGlobalTimeDilation",
+      "sproutyard": "engine.setResource",
+      "status": "script",
+      "note": "`TimeControl.scale` (0.05 to 8) sets ticks per real second; `paused` stops play while `WhilePaused` scripts run; `dt` never changes."
+    },
+    {
+      "pattern": "GetTimerManager.SetTimer",
+      "sproutyard": "engine.after(seconds, fn) or engine.every(seconds, fn) when looping",
+      "status": "script",
+      "note": "fn is an exported function of the same script, called as fn(self, arg); FirstDelay is the fourth argument of engine.every."
+    },
+    {
+      "pattern": "GetTimerManager.ClearTimer",
+      "sproutyard": "engine.cancel(handle)",
+      "status": "script"
+    },
+    {
+      "pattern": "GetTimerManager.IsTimerActive",
+      "sproutyard": "engine.pending(handle) > 0",
+      "status": "script"
+    },
+    {
+      "pattern": "GetTimerManager.SetTimerForNextTick",
+      "sproutyard": "engine.afterTicks(1, fn)",
+      "status": "script"
+    },
+    {
+      "pattern": "UKismetSystemLibrary.Delay",
+      "sproutyard": "engine.after(seconds, nextStep)",
+      "status": "rewrite",
+      "note": "Split the function at the Delay: the rest moves into an exported nextStep(self, arg)."
+    },
+    {
+      "pattern": "FLatentActionInfo",
+      "sproutyard": "engine.after(seconds, nextStep)",
+      "status": "rewrite",
+      "note": "Latent actions become timer steps (see Delay)."
+    },
+    {
+      "pattern": "UE_LOG",
+      "sproutyard": "engine.log(message)",
+      "status": "script"
+    },
+    {
+      "pattern": "GEngine.AddOnScreenDebugMessage",
+      "sproutyard": "engine.log, or a UiText entity",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "DrawDebugLine",
+      "sproutyard": "",
+      "status": "gap",
+      "note": "Debug shapes in a running game: TLS-2."
+    },
+    {
+      "pattern": "DrawDebugSphere",
+      "sproutyard": "",
+      "status": "gap",
+      "note": "Debug shapes in a running game: TLS-2."
+    },
+    {
+      "pattern": "DrawDebugBox",
+      "sproutyard": "",
+      "status": "gap",
+      "note": "Debug shapes in a running game: TLS-2."
+    },
+    {
+      "pattern": "UKismetSystemLibrary.PrintString",
+      "sproutyard": "engine.log(message)",
+      "status": "script"
+    },
+    {
+      "pattern": "PlayerInputComponent.BindAxis",
+      "sproutyard": "an axis action in the action map; engine.action(name) in update",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "PlayerInputComponent.BindAction",
+      "sproutyard": "a button action in the action map; engine.justPressed(name) in update",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "BindAxis",
+      "sproutyard": "axis action in the action map",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "BindAction",
+      "sproutyard": "action in the action map",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "EnhancedInputComponent.BindAction",
+      "sproutyard": "action in the action map",
+      "status": "rewrite",
+      "note": "ETriggerEvent::Triggered -> engine.pressed / engine.action; Started -> engine.justPressed."
+    },
+    {
+      "pattern": "UInputAction",
+      "sproutyard": "an action name",
+      "status": "ready"
+    },
+    {
+      "pattern": "UInputMappingContext",
+      "sproutyard": "the action map file",
+      "status": "ready"
+    },
+    {
+      "pattern": "FInputActionValue",
+      "sproutyard": "engine.action(name)",
+      "status": "script"
+    },
+    {
+      "pattern": "Value.Get",
+      "sproutyard": "engine.action(name)",
+      "status": "script"
+    },
+    {
+      "pattern": "GetInputAxisValue",
+      "sproutyard": "engine.action(name)",
+      "status": "script"
+    },
+    {
+      "pattern": "IsInputKeyDown",
+      "sproutyard": "engine.pressed(action)",
+      "status": "script",
+      "note": "Bind the key to an action."
+    },
+    {
+      "pattern": "GetMousePosition",
+      "sproutyard": "engine.pointer",
+      "status": "rewrite",
+      "note": "`x` and `y` are 0 to 1 across the game view from the top-left corner, not pixels."
+    },
+    {
+      "pattern": "DeprojectMousePositionToWorld",
+      "sproutyard": "engine.screenRay(engine.pointer.x, engine.pointer.y, camera)",
+      "status": "rewrite",
+      "note": "Returns { origin, direction } for `engine.raycast`."
+    },
+    {
+      "pattern": "DeprojectScreenPositionToWorld",
+      "sproutyard": "engine.screenRay(x, y, camera)",
+      "status": "rewrite",
+      "note": "Takes the pointer's 0 to 1 units, not pixels."
+    },
+    {
+      "pattern": "ProjectWorldLocationToScreen",
+      "sproutyard": "engine.worldToScreen(position, camera)",
+      "status": "rewrite",
+      "note": "Returns x and y in the pointer's 0 to 1 units (y down), depth and inFront."
+    },
+    {
+      "pattern": "WasInputKeyJustPressed",
+      "sproutyard": "engine.justPressed(action)",
+      "status": "script"
+    },
+    {
+      "pattern": "AddMovementInput",
+      "sproutyard": "CharacterController reads move_x / move_forward actions directly",
+      "status": "rewrite",
+      "note": "Drop the call and bind the axes to the CharacterController's actions."
+    },
+    {
+      "pattern": "AddControllerYawInput",
+      "sproutyard": "an axis action in the action map; Transform.rotation",
+      "status": "rewrite",
+      "note": "Mouse look: bind an axis action to `axis:MouseX` / `axis:MouseY`, read it with `engine.action(name)` and turn `Transform.rotation`. Lock the cursor with `WindowControl.lock_cursor` from a game module."
+    },
+    {
+      "pattern": "AddControllerPitchInput",
+      "sproutyard": "an axis action in the action map; Transform.rotation",
+      "status": "rewrite",
+      "note": "Same as yaw: an axis action on `axis:MouseY`, applied to the camera rotation."
+    },
+    {
+      "pattern": "Jump",
+      "sproutyard": "CharacterController.jump action",
+      "status": "rewrite",
+      "note": "Jumping is driven by the controller's jump action."
+    },
+    {
+      "pattern": "StopJumping",
+      "sproutyard": "",
+      "status": "ready",
+      "note": "Not needed."
+    },
+    {
+      "pattern": "LaunchCharacter",
+      "sproutyard": "CharacterState",
+      "status": "rewrite",
+      "note": "Set `CharacterState.vertical_velocity` for a launch up; horizontal launches: PHY-1."
+    },
+    {
+      "pattern": "FMath.RandRange",
+      "sproutyard": "min + engine.rand() * (max - min)",
+      "status": "script",
+      "note": "Integer overload includes max: Math.floor(min + engine.rand() * (max - min + 1))."
+    },
+    {
+      "pattern": "FMath.FRandRange",
+      "sproutyard": "min + engine.rand() * (max - min)",
+      "status": "script"
+    },
+    {
+      "pattern": "FMath.FRand",
+      "sproutyard": "engine.rand()",
+      "status": "script"
+    },
+    {
+      "pattern": "FMath.RandBool",
+      "sproutyard": "engine.rand() < 0.5",
+      "status": "script"
+    },
+    {
+      "pattern": "FMath.Rand",
+      "sproutyard": "Math.floor(engine.rand() * 2147483647)",
+      "status": "script"
+    },
+    {
+      "pattern": "FMath.VRand",
+      "sproutyard": "rejection-sample with engine.rand()",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "FRandomStream",
+      "sproutyard": "engine.rand()",
+      "status": "rewrite",
+      "note": "One seeded engine RNG per run."
+    },
+    {
+      "pattern": "FMath.Sin",
+      "sproutyard": "",
+      "status": "hazard",
+      "note": "Platform sin/cos/atan2/pow/exp differ between machines and break the state hash. Precompute, or use quaternion math with sqrt only."
+    },
+    {
+      "pattern": "FMath.Cos",
+      "sproutyard": "",
+      "status": "hazard",
+      "note": "See FMath.Sin."
+    },
+    {
+      "pattern": "FMath.Tan",
+      "sproutyard": "",
+      "status": "hazard",
+      "note": "See FMath.Sin."
+    },
+    {
+      "pattern": "FMath.Atan2",
+      "sproutyard": "",
+      "status": "hazard",
+      "note": "See FMath.Sin."
+    },
+    {
+      "pattern": "FMath.Pow",
+      "sproutyard": "x * x ... for small integer powers",
+      "status": "hazard",
+      "note": "See FMath.Sin."
+    },
+    {
+      "pattern": "FMath.Exp",
+      "sproutyard": "",
+      "status": "hazard",
+      "note": "See FMath.Sin."
+    },
+    {
+      "pattern": "FMath.SinCos",
+      "sproutyard": "",
+      "status": "hazard",
+      "note": "See FMath.Sin."
+    },
+    {
+      "pattern": "FMath.Sqrt",
+      "sproutyard": "Math.sqrt",
+      "status": "script"
+    },
+    {
+      "pattern": "FMath.Abs",
+      "sproutyard": "Math.abs",
+      "status": "script"
+    },
+    {
+      "pattern": "FMath.Min",
+      "sproutyard": "Math.min",
+      "status": "script"
+    },
+    {
+      "pattern": "FMath.Max",
+      "sproutyard": "Math.max",
+      "status": "script"
+    },
+    {
+      "pattern": "FMath.Clamp",
+      "sproutyard": "Math.min(Math.max(v, lo), hi)",
+      "status": "script"
+    },
+    {
+      "pattern": "FMath.Lerp",
+      "sproutyard": "a + (b - a) * t",
+      "status": "script"
+    },
+    {
+      "pattern": "FMath.FInterpTo",
+      "sproutyard": "",
+      "status": "hazard",
+      "note": "Frame-rate based easing; with a fixed step it is a + (b - a) * Math.min(dt * speed, 1)."
+    },
+    {
+      "pattern": "FMath.VInterpTo",
+      "sproutyard": "component-wise a + (b - a) * Math.min(dt * speed, 1)",
+      "status": "script"
+    },
+    {
+      "pattern": "FMath.IsNearlyEqual",
+      "sproutyard": "Math.abs(a - b) <= tolerance",
+      "status": "script"
+    },
+    {
+      "pattern": "FVector.Dist",
+      "sproutyard": "Math.sqrt(dx*dx + dy*dy + dz*dz)",
+      "status": "script"
+    },
+    {
+      "pattern": "FVector.DotProduct",
+      "sproutyard": "a.x*b.x + a.y*b.y + a.z*b.z",
+      "status": "script"
+    },
+    {
+      "pattern": "GetSafeNormal",
+      "sproutyard": "divide by the length if it is not zero",
+      "status": "script"
+    },
+    {
+      "pattern": "Rotation.Quaternion",
+      "sproutyard": "precomputed quaternion",
+      "status": "hazard",
+      "note": "Converting an FRotator at run time needs sin/cos; precompute the quaternion with port_convert."
+    },
+    {
+      "pattern": "GetActorLocation",
+      "sproutyard": "self.get(\"Transform\").translation",
+      "status": "script",
+      "note": "Convert units and axes when porting constants: Sproutyard = Unreal (Y, Z, -X) / 100."
+    },
+    {
+      "pattern": "SetActorLocation",
+      "sproutyard": "const t = self.get(\"Transform\"); t.translation = p; self.set(\"Transform\", t)",
+      "status": "script",
+      "note": "Sweep (bSweep) is not available; kinematic bodies follow Transform."
+    },
+    {
+      "pattern": "AddActorWorldOffset",
+      "sproutyard": "add to Transform.translation",
+      "status": "script"
+    },
+    {
+      "pattern": "AddActorLocalOffset",
+      "sproutyard": "rotate the offset by Transform.rotation, then add",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "GetActorRotation",
+      "sproutyard": "self.get(\"Transform\").rotation",
+      "status": "script",
+      "note": "A quaternion, not an FRotator."
+    },
+    {
+      "pattern": "SetActorRotation",
+      "sproutyard": "set Transform.rotation",
+      "status": "script"
+    },
+    {
+      "pattern": "AddActorWorldRotation",
+      "sproutyard": "multiply Transform.rotation by a precomputed quaternion",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "AddActorLocalRotation",
+      "sproutyard": "multiply Transform.rotation by a precomputed quaternion",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "GetActorScale3D",
+      "sproutyard": "self.get(\"Transform\").scale",
+      "status": "script"
+    },
+    {
+      "pattern": "SetActorScale3D",
+      "sproutyard": "set Transform.scale",
+      "status": "script"
+    },
+    {
+      "pattern": "GetActorForwardVector",
+      "sproutyard": "rotate (0, 0, -1) by Transform.rotation",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "GetActorRightVector",
+      "sproutyard": "rotate (1, 0, 0) by Transform.rotation",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "GetActorUpVector",
+      "sproutyard": "rotate (0, 1, 0) by Transform.rotation",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "SetActorTransform",
+      "sproutyard": "self.set(\"Transform\", t)",
+      "status": "script"
+    },
+    {
+      "pattern": "GetVelocity",
+      "sproutyard": "self.get(\"Velocity\")",
+      "status": "script",
+      "note": "Read only for dynamic bodies."
+    },
+    {
+      "pattern": "FindComponentByClass",
+      "sproutyard": "self.get(\"<Component>\")",
+      "status": "script"
+    },
+    {
+      "pattern": "GetComponentByClass",
+      "sproutyard": "self.get(\"<Component>\")",
+      "status": "script"
+    },
+    {
+      "pattern": "CreateDefaultSubobject",
+      "sproutyard": "add the component to the entity in the scene file",
+      "status": "rewrite",
+      "note": "Constructor-created components are scene data, written with entity_create / component_set."
+    },
+    {
+      "pattern": "SetupAttachment",
+      "sproutyard": "ChildOf",
+      "status": "rewrite",
+      "note": "Scene data: give the child a ChildOf component (operation entity_attach keeps its world placement)."
+    },
+    {
+      "pattern": "AttachToComponent",
+      "sproutyard": "ChildOf",
+      "status": "rewrite",
+      "note": "Give the child a `ChildOf` component."
+    },
+    {
+      "pattern": "AttachToActor",
+      "sproutyard": "ChildOf",
+      "status": "rewrite",
+      "note": "Give the child a `ChildOf` component."
+    },
+    {
+      "pattern": "SetRootComponent",
+      "sproutyard": "",
+      "status": "ready",
+      "note": "Not needed."
+    },
+    {
+      "pattern": "RootComponent",
+      "sproutyard": "the entity's Transform",
+      "status": "ready"
+    },
+    {
+      "pattern": "PrimaryActorTick.bCanEverTick",
+      "sproutyard": "",
+      "status": "ready",
+      "note": "Not needed; export update only if the script ticks."
+    },
+    {
+      "pattern": "GetWorld.SpawnActor",
+      "sproutyard": "engine.clone(templateEntity, { Transform: t }) or engine.spawn({ ...components })",
+      "status": "script",
+      "note": "The new entity gets a new id; its script starts next tick; physics bodies are added in the same tick."
+    },
+    {
+      "pattern": "SpawnActor",
+      "sproutyard": "engine.clone(templateEntity, overrides) or engine.spawn(components)",
+      "status": "script"
+    },
+    {
+      "pattern": "UGameplayStatics.SpawnEmitterAtLocation",
+      "sproutyard": "engine.spawn({ ParticleEmitter, Transform }), engine.destroy",
+      "status": "rewrite",
+      "note": "Spawn an entity with a `ParticleEmitter` and remove it after the lifetime with `engine.destroy(e, seconds)`."
+    },
+    {
+      "pattern": "Destroy",
+      "sproutyard": "engine.destroy(entity)",
+      "status": "script",
+      "note": "Removed at the end of the script stage, after onDestroy."
+    },
+    {
+      "pattern": "SetLifeSpan",
+      "sproutyard": "engine.destroy(self, seconds)",
+      "status": "script"
+    },
+    {
+      "pattern": "SetActorHiddenInGame",
+      "sproutyard": "Hidden",
+      "status": "rewrite",
+      "note": "Add the `Hidden` component to hide, take it off to show."
+    },
+    {
+      "pattern": "SetActorEnableCollision",
+      "sproutyard": "CollisionLayers",
+      "status": "rewrite",
+      "note": "Set `collides_with` to 0 to touch nothing, or back to the old bits."
+    },
+    {
+      "pattern": "SetActorTickEnabled",
+      "sproutyard": "an `active` flag in self.state",
+      "status": "rewrite",
+      "note": "Inactive entities: CORE-2. Until then an `active` flag in self.state."
+    },
+    {
+      "pattern": "UGameplayStatics.GetPlayerPawn",
+      "sproutyard": "engine.find(\"player\")",
+      "status": "script"
+    },
+    {
+      "pattern": "UGameplayStatics.GetPlayerCharacter",
+      "sproutyard": "engine.find(\"player\")",
+      "status": "script"
+    },
+    {
+      "pattern": "UGameplayStatics.GetPlayerController",
+      "sproutyard": "",
+      "status": "rewrite",
+      "note": "No controllers; input actions are global."
+    },
+    {
+      "pattern": "UGameplayStatics.GetAllActorsOfClass",
+      "sproutyard": "engine.query(\"<Component>\")",
+      "status": "script"
+    },
+    {
+      "pattern": "UGameplayStatics.GetActorOfClass",
+      "sproutyard": "engine.query(\"<Component>\")[0]",
+      "status": "script"
+    },
+    {
+      "pattern": "UGameplayStatics.GetAllActorsWithTag",
+      "sproutyard": "engine.tagged(\"<tag>\")",
+      "status": "script",
+      "note": "In id order."
+    },
+    {
+      "pattern": "TActorIterator",
+      "sproutyard": "engine.query(\"<Component>\")",
+      "status": "script"
+    },
+    {
+      "pattern": "ActorHasTag",
+      "sproutyard": "other.hasTag(\"<tag>\")",
+      "status": "script"
+    },
+    {
+      "pattern": "Tags.Add",
+      "sproutyard": "self.set(\"Tags\", { tags: [...self.get(\"Tags\")?.tags ?? [], \"<tag>\"] })",
+      "status": "script",
+      "note": "The engine sorts the list and drops repeats."
+    },
+    {
+      "pattern": "GetName",
+      "sproutyard": "the entity name in the scene file",
+      "status": "ready"
+    },
+    {
+      "pattern": "GetOwner",
+      "sproutyard": "self (one script per entity)",
+      "status": "script"
+    },
+    {
+      "pattern": "Cast",
+      "sproutyard": "other.has(\"<Component>\")",
+      "status": "rewrite",
+      "note": "Entities have no classes; test for the component or script data you need."
+    },
+    {
+      "pattern": "IsA",
+      "sproutyard": "other.has(\"<Component>\")",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "UGameplayStatics.OpenLevel",
+      "sproutyard": "engine.setResource",
+      "status": "script",
+      "note": "`engine.setResource(\"SceneChange\", { path })`; the scene is replaced after the tick."
+    },
+    {
+      "pattern": "UGameplayStatics.PlaySound2D",
+      "sproutyard": "AudioSource trigger",
+      "status": "rewrite",
+      "note": "Sounds are triggered by data; any sound from a script: AUD-3."
+    },
+    {
+      "pattern": "UGameplayStatics.PlaySoundAtLocation",
+      "sproutyard": "AudioSource trigger",
+      "status": "rewrite",
+      "note": "Sounds are triggered by data; any sound from a script: AUD-3."
+    },
+    {
+      "pattern": "UGameplayStatics.ApplyDamage",
+      "sproutyard": "write the other entity's health in its data, or engine.emit(\"damage\", ...)",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "TakeDamage",
+      "sproutyard": "a health value in self.state and an event",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "LineTraceSingleByChannel",
+      "sproutyard": "engine.raycast",
+      "status": "script",
+      "note": "`engine.raycast(origin, direction, maxDistance, exclude)` returns the first solid hit or null."
+    },
+    {
+      "pattern": "LineTraceMultiByChannel",
+      "sproutyard": "engine.raycastAll",
+      "status": "script",
+      "note": "`engine.raycastAll(origin, direction, max, options)`, nearest first."
+    },
+    {
+      "pattern": "SweepSingleByChannel",
+      "sproutyard": "engine.shapeCast",
+      "status": "script",
+      "note": "`engine.shapeCast(shape, from, direction, max, options)`."
+    },
+    {
+      "pattern": "OverlapMultiByChannel",
+      "sproutyard": "engine.overlap",
+      "status": "script",
+      "note": "`engine.overlap(shape, at, options)`."
+    },
+    {
+      "pattern": "AddImpulse",
+      "sproutyard": "ExternalImpulse",
+      "status": "rewrite",
+      "note": "Set `ExternalImpulse.linear` with `self.set(...)`."
+    },
+    {
+      "pattern": "AddForce",
+      "sproutyard": "ExternalForce",
+      "status": "rewrite",
+      "note": "Set `ExternalForce.force` with `self.set(...)`; it acts every tick until removed."
+    },
+    {
+      "pattern": "AddTorqueInRadians",
+      "sproutyard": "ExternalForce",
+      "status": "rewrite",
+      "note": "`ExternalForce.torque`, or `ExternalImpulse.angular` for one push."
+    },
+    {
+      "pattern": "SetPhysicsLinearVelocity",
+      "sproutyard": "ExternalImpulse",
+      "status": "rewrite",
+      "note": "Push by the wanted velocity change times the body mass with `ExternalImpulse.linear`; writing `Velocity` on a dynamic body has no effect."
+    },
+    {
+      "pattern": "SetSimulatePhysics",
+      "sproutyard": "RigidBody { kind: Dynamic } in the scene",
+      "status": "ready"
+    },
+    {
+      "pattern": "SetCollisionEnabled",
+      "sproutyard": "CollisionLayers",
+      "status": "rewrite",
+      "note": "Set `collides_with` to 0 to touch nothing, or back to the old bits."
+    },
+    {
+      "pattern": "SetCollisionProfileName",
+      "sproutyard": "CollisionLayers",
+      "status": "rewrite",
+      "note": "A profile becomes `member` and `collides_with` layer bits (32 layers); queries take a layer mask too."
+    },
+    {
+      "pattern": "SetGenerateOverlapEvents",
+      "sproutyard": "Collider.sensor: true",
+      "status": "ready"
+    },
+    {
+      "pattern": "OnComponentBeginOverlap.AddDynamic",
+      "sproutyard": "export function onTriggerEnter(self, other)",
+      "status": "script",
+      "note": "Delegates become exported hooks; the overlapping collider needs sensor: true."
+    },
+    {
+      "pattern": "OnComponentEndOverlap.AddDynamic",
+      "sproutyard": "export function onTriggerExit(self, other)",
+      "status": "script"
+    },
+    {
+      "pattern": "OnComponentHit.AddDynamic",
+      "sproutyard": "export function onCollisionEnter(self, other)",
+      "status": "script"
+    },
+    {
+      "pattern": "OnActorBeginOverlap.AddDynamic",
+      "sproutyard": "export function onTriggerEnter(self, other)",
+      "status": "script",
+      "note": "Delegates become exported hooks; the overlapping collider needs sensor: true."
+    },
+    {
+      "pattern": "OnActorEndOverlap.AddDynamic",
+      "sproutyard": "export function onTriggerExit(self, other)",
+      "status": "script"
+    },
+    {
+      "pattern": "OnActorHit.AddDynamic",
+      "sproutyard": "export function onCollisionEnter(self, other)",
+      "status": "script"
+    },
+    {
+      "pattern": "OnClicked.AddDynamic",
+      "sproutyard": "UiButton { action } + engine.justPressed(action)",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "DECLARE_DYNAMIC_MULTICAST_DELEGATE",
+      "sproutyard": "engine.emit(kind, detail)",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "Broadcast",
+      "sproutyard": "engine.emit(kind, detail)",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "CreateWidget",
+      "sproutyard": "UiNode entities in the scene",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "AddToViewport",
+      "sproutyard": "",
+      "status": "ready",
+      "note": "UI entities are always shown."
+    },
+    {
+      "pattern": "SetText",
+      "sproutyard": "set UiText.text on the UI entity",
+      "status": "script"
+    },
+    {
+      "pattern": "PlayAnimMontage",
+      "sproutyard": "self.playClip, self.playOverlay",
+      "status": "rewrite",
+      "note": "A montage is `entity.playClip`, or `entity.playOverlay` limited to some bones."
+    },
+    {
+      "pattern": "PlayAnimation",
+      "sproutyard": "self.playClip",
+      "status": "rewrite",
+      "note": "`entity.playClip(clip, { fade, speed, looping })`."
+    },
+    {
+      "pattern": "UAIBlueprintHelperLibrary.SimpleMoveToLocation",
+      "sproutyard": "NavAgent",
+      "status": "rewrite",
+      "note": "Set `NavAgent.goal`. Round worlds today; flat worlds: NAV-1."
+    },
+    {
+      "pattern": "MoveToActor",
+      "sproutyard": "NavAgent",
+      "status": "rewrite",
+      "note": "Set `NavAgent.goal` to the target position, or use `Follow`. Flat worlds: NAV-1."
+    },
+    {
+      "pattern": "MoveToLocation",
+      "sproutyard": "NavAgent",
+      "status": "rewrite",
+      "note": "Set `NavAgent.goal`. Round worlds today; flat worlds: NAV-1."
+    },
+    {
+      "pattern": "UGameplayStatics.SaveGameToSlot",
+      "sproutyard": "engine.save, SaveFormat",
+      "status": "script",
+      "note": "`engine.save(slot, label)` saves the whole world to a slot after the tick (crash-safe, with a backup); game values live in `self.state`, not in a save object."
+    },
+    {
+      "pattern": "UGameplayStatics.LoadGameFromSlot",
+      "sproutyard": "engine.load, engine.saveSlot",
+      "status": "script",
+      "note": "`engine.load(slot)` loads after the tick and migrates old saves; the answer is the action `save.load`. `engine.saveSlot(slot)` says whether a slot would load; `{save:<slot>}` text shows it."
+    },
+    {
+      "pattern": "NewObject",
+      "sproutyard": "a plain TypeScript object",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "LoadObject",
+      "sproutyard": "reference the asset path in a component",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "ConstructorHelpers.FObjectFinder",
+      "sproutyard": "reference the asset path in a component",
+      "status": "rewrite"
+    },
+    {
+      "pattern": "FRunnableThread",
+      "sproutyard": "",
+      "status": "hazard",
+      "note": "Simulation is single-threaded."
+    },
+    {
+      "pattern": "AsyncTask",
+      "sproutyard": "",
+      "status": "hazard",
+      "note": "Background work breaks determinism."
+    },
+    {
+      "pattern": "ParallelFor",
+      "sproutyard": "",
+      "status": "hazard",
+      "note": "Simulation is single-threaded; run the loop in order."
+    },
+    {
+      "pattern": "FHttpModule",
+      "sproutyard": "",
+      "status": "hazard",
+      "note": "No network in the simulation."
+    },
+    {
+      "pattern": "TMap",
+      "sproutyard": "Map (iterate in insertion order) or a sorted array",
+      "status": "rewrite",
+      "note": "TMap iteration order is not stable across runs; never let order affect game state."
+    },
+    {
+      "pattern": "TSet",
+      "sproutyard": "Set (insertion order)",
+      "status": "rewrite",
+      "note": "Iteration order is not stable in Unreal."
+    },
+    {
+      "pattern": "TArray",
+      "sproutyard": "array",
+      "status": "script"
+    },
+    {
+      "pattern": "Delay",
+      "sproutyard": "engine.after(seconds, nextStep)",
+      "status": "rewrite",
+      "note": "Blueprint Delay node: the nodes after it move into an exported nextStep(self, arg)."
+    },
+    {
+      "pattern": "PrintString",
+      "sproutyard": "engine.log(message)",
+      "status": "script"
+    },
+    {
+      "pattern": "K2_SetTimer",
+      "sproutyard": "engine.after(seconds, \"FunctionName\") or engine.every when looping",
+      "status": "script",
+      "note": "Blueprint Set Timer by Function Name; the name is an exported function of the script."
+    },
+    {
+      "pattern": "K2_SetTimerDelegate",
+      "sproutyard": "engine.after(seconds, fn) or engine.every(seconds, fn)",
+      "status": "script"
+    },
+    {
+      "pattern": "K2_GetActorLocation",
+      "sproutyard": "self.get(\"Transform\").translation",
+      "status": "script"
+    },
+    {
+      "pattern": "K2_SetActorLocation",
+      "sproutyard": "set Transform.translation",
+      "status": "script"
+    },
+    {
+      "pattern": "K2_GetActorRotation",
+      "sproutyard": "self.get(\"Transform\").rotation",
+      "status": "script"
+    },
+    {
+      "pattern": "K2_SetActorRotation",
+      "sproutyard": "set Transform.rotation",
+      "status": "script"
+    },
+    {
+      "pattern": "K2_AddActorWorldOffset",
+      "sproutyard": "add to Transform.translation",
+      "status": "script"
+    },
+    {
+      "pattern": "K2_DestroyActor",
+      "sproutyard": "engine.destroy(self)",
+      "status": "script"
+    },
+    {
+      "pattern": "BeginDeferredActorSpawnFromClass",
+      "sproutyard": "engine.spawn(components) then set more components",
+      "status": "script",
+      "note": "Spawning is already deferred: the script starts next tick."
+    },
+    {
+      "pattern": "RandomFloatInRange",
+      "sproutyard": "min + engine.rand() * (max - min)",
+      "status": "script"
+    },
+    {
+      "pattern": "RandomIntegerInRange",
+      "sproutyard": "Math.floor(min + engine.rand() * (max - min + 1))",
+      "status": "script"
+    },
+    {
+      "pattern": "GetWorldDeltaSeconds",
+      "sproutyard": "engine.dt",
+      "status": "script"
+    },
+    {
+      "pattern": "GetGameTimeInSeconds",
+      "sproutyard": "engine.tick * engine.dt",
+      "status": "script"
+    },
+    {
+      "pattern": "FVector",
+      "sproutyard": "{ x, y, z }",
+      "status": "script",
+      "note": "Convert axes and units of constants: Sproutyard = Unreal (Y, Z, -X) / 100 for positions (port_convert)."
+    },
+    {
+      "pattern": "FVector2D",
+      "sproutyard": "{ x, y }",
+      "status": "script"
+    },
+    {
+      "pattern": "FRotator",
+      "sproutyard": "a precomputed quaternion (port_convert kind euler)",
+      "status": "rewrite",
+      "note": "Building rotations from angles at run time needs sin/cos."
+    },
+    {
+      "pattern": "FQuat",
+      "sproutyard": "{ x, y, z, w }",
+      "status": "script",
+      "note": "Axis change: (x, y, z, w) -> (-y, -z, x, w)."
+    },
+    {
+      "pattern": "FLinearColor",
+      "sproutyard": "{ r, g, b, a }",
+      "status": "script"
+    },
+    {
+      "pattern": "FVector.ZeroVector",
+      "sproutyard": "{ x: 0, y: 0, z: 0 }",
+      "status": "script"
+    },
+    {
+      "pattern": "FVector.UpVector",
+      "sproutyard": "{ x: 0, y: 1, z: 0 }",
+      "status": "script",
+      "note": "Unreal up is +Z; Sproutyard up is +Y."
+    },
+    {
+      "pattern": "FVector.ForwardVector",
+      "sproutyard": "{ x: 0, y: 0, z: -1 }",
+      "status": "script",
+      "note": "Unreal forward is +X; Sproutyard forward is -Z."
+    },
+    {
+      "pattern": "FVector.RightVector",
+      "sproutyard": "{ x: 1, y: 0, z: 0 }",
+      "status": "script",
+      "note": "Unreal right is +Y; Sproutyard right is +X."
+    },
+    {
+      "pattern": "FVector.OneVector",
+      "sproutyard": "{ x: 1, y: 1, z: 1 }",
+      "status": "script"
+    },
+    {
+      "pattern": "FRotator.ZeroRotator",
+      "sproutyard": "{ x: 0, y: 0, z: 0, w: 1 }",
+      "status": "script"
+    },
+    {
+      "pattern": "Size",
+      "sproutyard": "Math.sqrt(v.x*v.x + v.y*v.y + v.z*v.z)",
+      "status": "script"
+    },
+    {
+      "pattern": "GetClass",
+      "sproutyard": "engine.clone",
+      "status": "rewrite",
+      "note": "Entities have no classes: spawn a copy of a template entity with `engine.clone(source, overrides)`."
+    },
+    {
+      "pattern": "Super.BeginPlay",
+      "sproutyard": "",
+      "status": "ready",
+      "note": "Not needed: drop Super calls."
+    },
+    {
+      "pattern": "Super.Tick",
+      "sproutyard": "",
+      "status": "ready",
+      "note": "Not needed: drop Super calls."
+    },
+    {
+      "pattern": "Super.SetupPlayerInputComponent",
+      "sproutyard": "",
+      "status": "ready",
+      "note": "Not needed."
+    },
+    {
+      "pattern": "Super.EndPlay",
+      "sproutyard": "",
+      "status": "ready",
+      "note": "Not needed."
+    },
+    {
+      "pattern": "GetCharacterMovement",
+      "sproutyard": "self.get(\"CharacterController\")",
+      "status": "script",
+      "note": "MaxWalkSpeed -> speed (cm/s / 100), JumpZVelocity -> jump_speed (/ 100)."
+    },
+    {
+      "pattern": "GetCapsuleComponent",
+      "sproutyard": "self.get(\"Collider\")",
+      "status": "script"
+    },
+    {
+      "pattern": "GetMesh",
+      "sproutyard": "self.get(\"Model\")",
+      "status": "script"
+    }
+  ],
+  "roots": [
+    "UGameplayStatics",
+    "UKismetSystemLibrary",
+    "UKismetMathLibrary",
+    "FMath",
+    "GEngine",
+    "GetWorld",
+    "FVector",
+    "FRotator",
+    "FQuat",
+    "FTransform",
+    "UE_LOG",
+    "GetTimerManager",
+    "PlayerInputComponent",
+    "UEnhancedInputComponent",
+    "EnhancedInputComponent",
+    "UAIBlueprintHelperLibrary",
+    "FPlatformTime",
+    "FDateTime",
+    "GetCharacterMovement",
+    "CharacterMovement",
+    "GetMesh",
+    "GetCapsuleComponent",
+    "UWidgetBlueprintLibrary",
+    "UNiagaraFunctionLibrary",
+    "GetController",
+    "Controller",
+    "FCollisionQueryParams",
+    "FHitResult",
+    "ECollisionChannel"
+  ]
+}

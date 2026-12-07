@@ -26,7 +26,7 @@ area page: its "Area rules" and its own package. Nothing else.
    moves while you work, and work outside the roadmap lands on it too: where main already
    has a part of your package, build on that, never a second copy, and correct your
    package's text. A rename, removal or changed shape of anything promised follows
-   [COMPATIBILITY.md](COMPATIBILITY.md); `marionette docs` refuses it otherwise.
+   [COMPATIBILITY.md](COMPATIBILITY.md); `sproutyard docs` refuses it otherwise.
 6. Decisions: one record per real choice, using the numbers on your "Decisions" line (a
    file `NNNN-short-title.md` in `docs/decisions/`, first line `# NNNN: Title`). Unused
    numbers stay unused. Add no row to DECISIONS.md. Out of numbers: add the lowest spare of
@@ -91,15 +91,15 @@ Many threads work at once. These rules keep their pull requests from meeting in 
 | STATE.md, SESSION-LOG.md, DECISIONS.md, STATUS.md, FOCUSES.md, the gap table in PROOF-SCENES.md | A package does not edit them. Its record is under its own package (step 7) and stays there: results are read from the status board (decision 0331). |
 | UNVERIFIED.md, the files under `docs/ai/proofs/`, `roadmap/owner.md` | The same, with one exception: add or change a line there where your own package tells you to (it narrows a named line, records a measurement table, or lists commands for the owner). |
 | Your area page | Only under your own package: the status, proof and unchecked lines, and an "Open question". |
-| `crates/marionette-agent/src/lib.rs` | Put operations in an existing file's list when the group exists. A new file adds one `pub mod` line in alphabetical place and one line in `builtin_ops` beside its group, never at the end. |
-| `crates/marionette-agent/src/engine.rs` | One line per new module in `EngineBuilder::standard`, behind its cargo feature, beside the module it builds on. |
+| `crates/engine-agent/src/lib.rs` | Put operations in an existing file's list when the group exists. A new file adds one `pub mod` line in alphabetical place and one line in `builtin_ops` beside its group, never at the end. |
+| `crates/engine-agent/src/engine.rs` | One line per new module in `EngineBuilder::standard`, behind its cargo feature, beside the module it builds on. |
 | `Cargo.toml` files | Lists are one entry per line: add yours in alphabetical place. |
 | The crate map in ARCHITECTURE.md | A new crate's row goes directly below the crate it builds on, not at the end. |
 | The stability suite file | Insert a mode after the mode of the most related scene, never as the last element. |
 | `Cargo.lock`, `docs/ai/reference/` | Generated. Never merge by hand: on a conflict take main's copy, finish the merge, then run `cargo build` or the docs command and commit. |
 | Files many packages extend (test files, the script prelude and typings) | Add beside related entries, never at the end of the file. |
 | Skills | The description budget is full. Add to a skill's body within its limit, or a page once AI-8 has landed. Where a package says "a skill", read it this way. |
-| Hot code files (the renderer, the window loop, `crates/marionette-core/src/sim.rs`) | Put new code in a new file and add one call. The lanes in [roadmap/queue.md](roadmap/queue.md) keep one thread at a time in each. |
+| Hot code files (the renderer, the window loop, `crates/engine-core/src/sim.rs`) | Put new code in a new file and add one call. The lanes in [roadmap/queue.md](roadmap/queue.md) keep one thread at a time in each. |
 
 When your pull request conflicts: fetch main, merge it into your branch (do not rebase a
 pushed branch), run the docs command, rerun what failed, push.
@@ -239,7 +239,7 @@ kits and templates sits in Wave 2.
 ## In flight outside the roadmap
 
 The editor workstream (decisions 0130 to 0139): the editor view and the chat-first window
-(Marionette Studio, decision 0131, pull request 191) are on main. It owns the window
+(Sproutyard Studio, decision 0131, pull request 191) are on main. It owns the window
 loop's editor parts and the editor overlay. Roadmap packages serve it with operations (see
 "The editor" in the tools page) and do not add panels.
 

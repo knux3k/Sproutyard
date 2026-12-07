@@ -1,33 +1,33 @@
-// Builds Marionette's realistic render benchmark (decision 0284) as a Unity scene and player,
-// from the folder `marionette op perf_realistic_scene` writes. Needs URP (Forward+ is set).
+// Builds Sproutyard's realistic render benchmark (decision 0284) as a Unity scene and player,
+// from the folder `sproutyard op perf_realistic_scene` writes. Needs URP (Forward+ is set).
 //
 // Batch mode (no window):
-//   Unity -batchmode -quit -projectPath <project> -executeMethod MarionetteBench.RealisticBenchBuilder.Build
+//   Unity -batchmode -quit -projectPath <project> -executeMethod SproutyardBench.RealisticBenchBuilder.Build
 //         -benchFolder <generated folder> -benchPlayer <out>/RealisticBench.exe [-benchStatic]
-// Or the menu: Marionette > Build realistic benchmark (asks for the folder).
+// Or the menu: Sproutyard > Build realistic benchmark (asks for the folder).
 //
 // What it makes, under Assets/RealisticBench: the textures (BC7, mipmaps, 16x anisotropic),
 // one mesh asset per model (one submesh per part), one URP Lit material per part, and a scene
-// with the same camera, sun, cascaded shadows, static models and movers as the Marionette
+// with the same camera, sun, cascaded shadows, static models and movers as the Sproutyard
 // scene. `-benchStatic` marks the static models for Unity's static batching (off by default:
-// Marionette has none, so the default compares like for like).
+// Sproutyard has none, so the default compares like for like).
 using System;
 using System.Collections.Generic;
 using System.IO;
-using MarionetteBench;
+using SproutyardBench;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
-namespace MarionetteBench
+namespace SproutyardBench
 {
     public static class RealisticBenchBuilder
     {
         const string Root = "Assets/RealisticBench";
 
-        [MenuItem("Marionette/Build realistic benchmark")]
+        [MenuItem("Sproutyard/Build realistic benchmark")]
         static void BuildFromMenu()
         {
             string folder = EditorUtility.OpenFolderPanel("Generated benchmark folder (has manifest.json)", "", "");

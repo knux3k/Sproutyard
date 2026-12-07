@@ -5,6 +5,20 @@ Notable changes to Marionette, newest first. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0, a minor version (0.x) may break scenes,
 operations or the Rust API; such changes are listed under **Changed** with what to do.
 
+## [Unreleased]
+
+### Changed
+
+- The engine is renamed from Marionette to Sproutyard (decision 0720). The command line tool is
+  `sproutyard` (was `marionette`), the MCP server is named `sproutyard`, the environment
+  variables start with `SPROUTYARD_` (was `MARIONETTE_`; the old ones are no longer read), the
+  project folder is `.sproutyard/` (an existing `.marionette/` spend ledger, and a per-user
+  `marionette` settings folder, are still found when the new one does not exist), the skills are
+  named `sproutyard-*`, and the crates are renamed to `engine-*`. Ids inside saved files keep
+  their spelling (`marionette.scene`, `marionette.json` and the other format tags), so every
+  scene, project and save made before still loads and hashes the same.
+- `brand.toml` holds the names; `tools/rename-brand.sh` renames in one pass.
+
 ## [0.1.0] - 2026-12-06
 
 First public release. Feature levels (slice, usable, proven) are in `docs/ai/STATUS.md`.
