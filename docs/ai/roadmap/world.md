@@ -295,11 +295,13 @@ budget lines above.
 
 ## WLD-11 World cells: load and unload a large world by position
 
-- Status (WLD-11): open
+- Status (WLD-11): done 2026-12-07, PR 259, level usable, loading off the frame pending
+- Proof (WLD-11): `cargo test -p engine-cells` (lead tick, budget, slow disk same hash, restore mid-arrival, kept cells, crossings, bake); its `large_world` in release: 100 km, 10,000 cells, two anchors, 216,000 ticks, at most 36 cells live, none kept; cli `world_cells` (no bodies while arriving, lockstep and late joiner, 1 and 4 threads, `world-cells.png`); stability `world-cells` long +0.44 MiB, `render-world-cells` long worst frame 14.5 ms on lavapipe; drift hash kept; Linux cloud container.
+- Unchecked (WLD-11): Windows; a hardware GPU (frame budget); cells read in the asking tick until AST-8; SHP-10 save parts (kept cells live in `WorldCellState`, decision 0378).
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: CORE-5 (added scenes); AST-8 for loading off the frame (without it cells load
   inside the tick that waits, and the package says so in its status line).
-- Decisions: 0377, 0378.
+- Decisions: 0377, 0378, 0374.
 - Touches: a new crate for world cells, one call in `crates/engine-core/src/sim.rs`,
   agent operations.
 
@@ -315,7 +317,8 @@ need to know which part of a world is live, and should not each invent it.
    T + `lead` exactly; if its files are not ready by then the simulation waits, as AST-8
    does for a scene change, so the result never depends on disk speed.
 3. Unloading writes the cell's changed entities to the save's part for that cell (SHP-10)
-   and removes them; entities that cross a border change cell in id order.
+   and removes them; entities that cross a border change cell in id order. Until SHP-10
+   lands, a changed cell is kept in the hashed `WorldCellState` (decision 0378).
 4. Bands: `bands` are distances from the nearest anchor. A core hook answers "which band
    is this point in" for any module, so crowds, animation, fluids and sound scale their
    work by the same rule. Band 0 is full detail.

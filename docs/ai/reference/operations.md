@@ -109,6 +109,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `fluid_create` | yes | Add a fluid field: `cells` [x, z] of `cell_mm` from `position` in the XZ plane, flat ground or a height image; types from a `*.fluids.json` (none: water). |
 | `fluid_edit` | yes | Change fluid in an area (`at` + `radius`, `rect`, or the whole field): `add` `volume` m3 of `kind`, `remove` up to `volume` (all) of `kind` (every type), or `fill` to world height `level`. |
 | `fluid_read` | no | A field's size, chunks awake, per type m3 stored/added/removed and `conserved`; m3 per type in an area; at `points` [x, z] ground, surface, depth per type, flow m/s. |
+| `world_cells_info` | no | Cells around the anchors after `ticks`: settings, live and arriving counts, live per band, members, kept cells, counters; `x`,`z` adds one cell's state. |
+| `world_cells_bake` | yes | Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
 | `synth_patches` | no | Synth preset names and every Patch field with its default; `preset` or `all` adds presets in full. |
 | `sfx_make` | yes | Make game sound effects from recipes (coin, jump, land, hit, hurt, explosion, laser, click, hover, power-up, door, footstep, error, win, lose) as WAV files with a licence record; reports length, peak and rms. |
@@ -2869,6 +2871,72 @@ Output:
 | `stepped` | integer | yes |  |
 | `totals` | array of array of any | yes | Per type m3: stored, ever added, ever removed. |
 | `wet` | integer | yes |  |
+
+## `world_cells_info`
+
+Cells around the anchors after `ticks`: settings, live and arriving counts, live per band, members, kept cells, counters; `x`,`z` adds one cell's state.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `limit` | integer \| null |  |  |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+| `x` | integer \| null |  |  |
+| `z` | integer \| null |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `anchors` | integer | yes |  |
+| `arriving` | integer | yes |  |
+| `arriving_cells` | array of Arriving | yes |  |
+| `cell` | string \| null |  |  |
+| `cell_m` | number | yes |  |
+| `kept_bytes` | integer | yes |  |
+| `kept_cells` | integer | yes |  |
+| `lead` | integer | yes |  |
+| `live` | integer | yes |  |
+| `live_per_band` | array of integer | yes |  |
+| `members` | integer | yes |  |
+| `per_tick` | integer | yes |  |
+| `stats` | any | yes |  |
+| `tick` | integer | yes |  |
+
+## `world_cells_bake`
+
+Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell_m` | number | yes |  |
+| `folder` | string \| null |  | Relative to `out` (default `cells`). |
+| `out` | string \| null |  | Default: `scene`. |
+| `scene` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cells` | integer | yes |  |
+| `folder` | string | yes |  |
+| `groups` | integer | yes |  |
+| `kept_in_main` | integer | yes |  |
+| `largest_cell` | integer | yes |  |
+| `moved` | integer | yes |  |
+| `out` | string | yes |  |
+| `stale_files` | integer | yes | Older `.cell.json` files left in the folder. |
 
 ## `synth_render`
 
