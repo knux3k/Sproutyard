@@ -1347,6 +1347,24 @@ Rust type: `engine_core::tags::Tags`.
 | --- | --- | --- | --- |
 | `tags` | array of string | yes |  |
 
+### `Terrain`
+
+Ground on one entity. Its corner (cell 0, 0) is at the entity's position; columns run along +X and rows along +Z. Only the position of the `Transform` is used: a terrain is never turned or scaled, so its millimetres are world millimetres.
+
+Rust type: `engine_terrain::Terrain`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell_mm` | integer | yes | Cell side in millimetres (10 to 100000). |
+| `columns` | integer | yes | Cells along X and Z (vertices are one more each way). |
+| `edits` | array of string | yes | Edits made since the scene was made, one string per edited block. Written by the module; leave it empty and edit with `terrain_edit`. |
+| `heights` | string | yes | Greyscale PNG relative to the scene (16 bits keep every step; black 0, white 65535 steps), resampled to the vertex grid by nearest pixel. Empty: flat at 0. |
+| `layers` | array of object {color, numbers, roughness, texture, tiling_m} | yes | Up to four layers, blended by the weights. |
+| `noise` | object {amplitude_m, kind, octaves, seed, wavelength_m} | yes | Noise added on top of the image. |
+| `rows` | integer | yes |  |
+| `splat` | string | yes | RGBA PNG of layer weights (red layer 0 ... alpha layer 3), resampled like `heights`. Empty: layer 0 everywhere. |
+| `step_mm` | integer | yes | One height step in millimetres (1 to 1000): 65535 steps is the tallest ground. |
+
 ### `TileMap`
 
 A grid level on one entity. Cell (column 0, row 0) is the top-left corner at the entity's position; columns go along local +X and rows along local -Y, each cell `cell_size` world units. The map lies in the entity's XY plane like a `Sprite` (turn the entity -90 degrees about X for a floor in a 3D world).

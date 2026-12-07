@@ -360,6 +360,9 @@
     // Tile maps (decision 0440): column x, row y (row 0 at the top), layer default 0.
     tile: (map, x, y, layer) => h.tile(idOf(map), x, y, layer ?? 0),
     setTile: (map, x, y, symbol, layer) => h.set_tile(idOf(map), x, y, String(symbol), layer ?? 0),
+    // Ground (decision 0430): height in metres (NaN off the ground); edits as terrain_edit.
+    groundHeight: (x, z) => h.ground_height(x, z),
+    groundEdit: (e) => h.ground_edit(String(e.mode), [e.x, e.z, e.radius, e.amount, e.layer ?? 0, e.height ?? 0].map(Number)),
     // Fluids (decision 0719): world x, z; an area is a circle (radius 0: one cell); m3.
     fluidDepth: (x, z) => h.fluid_sample(x, z)[0] ?? 0,
     fluidSurface: (x, z) => h.fluid_sample(x, z)[1] ?? null,

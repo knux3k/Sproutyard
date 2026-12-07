@@ -79,7 +79,13 @@ samples meets a budget; reference image; skill text in `sproutyard-build-scene`.
 
 ## WLD-3 Terrain
 
-- Status (WLD-3): open
+- Status (WLD-3): done 2026-12-07, PR 273, level usable, OWN-1 pending
+- Proof (WLD-3): crate tests `engine-terrain` (rest within 1 cm, same bytes twice, restore,
+  seam in mm); `engine-cli --test terrain`; `terrain-valley` scenario hash 9689b0a4, image
+  `terrain-valley.png`; stability `terrain-valley` 216,000 ticks p99 0.83 ms. Release, 4-core
+  container, lavapipe: 1 km at 1 m loads in 0.11 s, still tick 0.02 ms, tick with a 4 m stroke
+  (1 to 4 chunks) 0.8 ms, render CPU two eyes 1.6 ms (`terrain_budgets`).
+- Unchecked (WLD-3): frame time on a hardware GPU (OWN-1); layer normal maps (open question).
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: PHY-4 (height field collider), CORE-8 (noise). Unlocks: WLD-4, WLD-9, NAV-6,
   PHY-10.
@@ -97,8 +103,9 @@ table lists `Terrain` as a gap.
    up to four tiling layers (base colour, normal, roughness) and a weight image.
 2. Chunked mesh with distance-based detail and no cracks, culled per chunk with the existing
    culling; shadows and all opt-in looks work on it.
-3. Operations: `terrain_create` (flat, from an image or from a noise recipe), `terrain_sculpt`
-   (raise, lower, smooth, flatten at a point with a radius), `terrain_paint`, and
+3. Operations: `terrain_create` (flat, from an image or from a noise recipe), `terrain_edit`
+   (strokes in order: raise, lower, smooth, flatten, paint at a point with a radius; one
+   operation instead of `terrain_sculpt` and `terrain_paint`, decision 0428), and
    `terrain_sample` (height and normal at points, so an agent can place things).
 4. Scripts and Rust: height at a point. Runtime sculpting rebuilds only touched chunks and
    their collider rows.
@@ -124,6 +131,11 @@ for the 1 km terrain with both eyes of a headset view.
 
 **Not in this package.** Holes, overhangs, more than four layers. Tiles, streaming and
 worlds past one image are WLD-9.
+
+**Open question (WLD-3).** Layer normal maps are not drawn: a game shader binds four images
+and the four layer colours use them (decision 0429). Choices: game shaders bind more images
+(a renderer change, its own package), pack normals into the colour images' alpha, or one
+detail normal shared by all layers. Default until decided: no layer normals.
 
 ## WLD-4 Scatter: many props, grass, wind
 

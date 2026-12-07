@@ -105,6 +105,7 @@ fn every_example_is_valid_and_canonical() {
         "nav-flat-crowd",
         "nav-passing-crowd",
         "tile-keeper",
+        "terrain-valley",
         "sprite-walk",
         "fluid-valley",
         "primitives",

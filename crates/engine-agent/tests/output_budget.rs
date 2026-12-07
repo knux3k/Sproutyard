@@ -244,10 +244,12 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// to 197,500 with the world cell operations (decision 0374): 383,895 and 196,160 with them on
 /// main 1b149f6. All went to 394,000 and all lean to 203,500 with the optional fluid
 /// module's three operations (decision 0477): about 7,600 bytes, 391,490 and 200,930 with
-/// them on main 5787c97 (`--all-features`); seven operations had listed 13,900.
+/// them on main 5787c97 (`--all-features`); seven operations had listed 13,900. All went to
+/// 398,500 and all lean to 208,000 with the three terrain operations (decision 0428; schemas
+/// cut from 8.3 to 6.1 KB first, inputs and descriptions about 4,200 bytes).
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 394_000),
-    ("all lean", 203_500),
+    ("all", 398_500),
+    ("all lean", 208_000),
     ("core", 112_500),
     ("core lean", 64_500),
 ];
