@@ -236,12 +236,10 @@ impl CrowdBake {
             return Err(format!("the pose image has {rest} bytes, {need} expected"));
         }
         let mut poses = Vec::with_capacity(rows);
-        for chunk in bytes[r.at..].chunks_exact(48) {
-            let mut row = [0.0f32; 12];
-            for (v, b) in row.iter_mut().zip(chunk.chunks_exact(4)) {
-                *v = f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
-            }
-            poses.push(row);
+        let (chunks, _) = bytes[r.at..].as_chunks::<48>();
+        for chunk in chunks {
+            let (floats, _) = chunk.as_chunks::<4>();
+            poses.push(std::array::from_fn(|i| f32::from_le_bytes(floats[i])));
         }
         Ok(Self {
             model,
