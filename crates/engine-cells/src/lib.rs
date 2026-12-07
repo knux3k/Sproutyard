@@ -27,6 +27,10 @@
 //! the world mutably and the registry immutably for the length of one call. Parsed cell files
 //! waiting to arrive are heap buffers in [`CellCache`], dropped once the cell is live.
 
+// Application code returns errors instead of panicking (decision 0104, docs/ai/CODE-RULES.md).
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![deny(clippy::clone_on_ref_ptr)]
+
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::builtin::Position;
@@ -61,8 +65,8 @@ pub const MAX_CELLS_PER_ANCHOR: u64 = 4096;
 pub const MAX_ANCHORS: usize = 256;
 
 /// Keeps the cells around an entity loaded. Put it on a simulation entity with a `Position`
-/// (a player, a town, a camera rig); never on the presentation camera, so every machine
-/// loads the same cells. Cells within `radius` metres (nearest point of the cell, on the XZ
+/// or a `Transform` (a player, a town, a camera rig); never on the presentation camera, so
+/// every machine loads the same cells. Cells within `radius` metres (nearest point of the cell, on the XZ
 /// plane) are loaded; a loaded cell stays until it is farther than `radius + keep`.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct StreamAnchor {

@@ -21,6 +21,19 @@
           "x": 0,
           "z": 1
         },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.12,
+            "g": 0.3,
+            "r": 0.16
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
         "Transform": {
           "rotation": {
             "w": 1.0,
@@ -29,9 +42,9 @@
             "z": 0.0
           },
           "scale": {
-            "x": 1.0,
+            "x": 40.0,
             "y": 1.0,
-            "z": 1.0
+            "z": 40.0
           },
           "translation": {
             "x": 20.0,
@@ -58,9 +71,9 @@
           "shape": {
             "Cuboid": {
               "half_extents": {
-                "x": 0.5,
-                "y": 0.5,
-                "z": 0.5
+                "x": 1.5,
+                "y": 1.5,
+                "z": 1.5
               }
             }
           }
@@ -68,6 +81,19 @@
         "InCell": {
           "x": 0,
           "z": 1
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.15,
+            "g": 0.45,
+            "r": 0.85
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
         },
         "RigidBody": {
           "angular_damping": 0.1,
@@ -84,14 +110,14 @@
             "z": 0.0
           },
           "scale": {
-            "x": 1.0,
-            "y": 1.0,
-            "z": 1.0
+            "x": 3.0,
+            "y": 3.0,
+            "z": 3.0
           },
           "translation": {
-            "x": 23.0,
-            "y": 3.0,
-            "z": 58.0
+            "x": 26.0,
+            "y": 5.0,
+            "z": 55.0
           }
         },
         "Velocity": {
@@ -124,5 +150,6 @@
     }
   ],
   "format": "marionette.scene",
+  "resources": {},
   "version": 1
 }

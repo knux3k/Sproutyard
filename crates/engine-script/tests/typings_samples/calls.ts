@@ -25,6 +25,10 @@ export function update(self: Entity): void {
   engine.setResource("AudioMix", mix as NonNullable<typeof mix>);
   const score: number = (engine.game.get("score") ?? 0) + 1;
   engine.game.set("score", score);
+  const here = engine.cells.at({ x: 0, y: 0, z: 0 });
+  const live: boolean = here !== null && engine.cells.state(here.x, here.z) === "live";
+  const band: number | null = engine.cells.band({ x: 0, y: 0, z: 0 });
+  if (live && band === 0) engine.log("full detail");
   engine.addScene("hud.scene.json", "hud");
   engine.removeScene("hud");
   engine.playSound("builtin:click", { at: { x: 0, y: 1, z: 0 }, volume: 0.5, pitch: 1 });

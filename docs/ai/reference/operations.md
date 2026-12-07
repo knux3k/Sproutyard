@@ -103,6 +103,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `tilemap_set` | yes | Write rows of text into a TileMap layer: `rows[0]` goes to row `y` from column `x`, one ASCII character per cell (characters not in the palette are empty). The rectangle must fit inside the map. A session is edited in place; only touched chunks are rebuilt. |
 | `tilemap_fill` | yes | Fill a rectangle of a TileMap layer with one character (`symbol`; '.' or ' ' clears). The rectangle must fit inside the map. |
 | `tilemap_get` | no | Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became. |
+| `world_cells_info` | no | WorldCells of a scene or session after `ticks`: cell size, lead, budget, anchors, live and arriving cells, live cells per detail band, member entities, kept (changed) cells and their bytes, counters (spawned, most in a tick, waits). With `x`, `z`: that cell's state. Lists at most `limit` arriving cells. |
+| `world_cells_bake` | yes | Cut a large scene into cell files by position: entities that refer to each other stay together, groups with a StreamAnchor or without a Position stay in the main scene. Writes `<folder>/<x>_<z>.cell.json` next to `out` and `out` with WorldCells. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
 | `synth_patches` | no | Synth preset names and every Patch field with its default; `preset` or `all` adds presets in full. |
 | `sfx_make` | yes | Make game sound effects from recipes (coin, jump, land, hit, hurt, explosion, laser, click, hover, power-up, door, footstep, error, win, lose) as WAV files with a licence record; reports length, peak and rms. |
@@ -2693,6 +2695,72 @@ Output:
 | `symbols` | string | yes | Palette symbols in order, and those that are solid. |
 | `tileset` | string | yes |  |
 | `width` | integer | yes |  |
+
+## `world_cells_info`
+
+WorldCells of a scene or session after `ticks`: cell size, lead, budget, anchors, live and arriving cells, live cells per detail band, member entities, kept (changed) cells and their bytes, counters (spawned, most in a tick, waits). With `x`, `z`: that cell's state. Lists at most `limit` arriving cells.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `limit` | integer \| null |  | Most arriving cells listed (default 8, at most 64). |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+| `x` | integer \| null |  | A cell column to ask about (with `z`). |
+| `z` | integer \| null |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `anchors` | integer | yes |  |
+| `arriving` | integer | yes |  |
+| `arriving_cells` | array of Arriving | yes |  |
+| `cell` | string \| null |  | `unloaded`, `arriving` or `live`, when `x` and `z` were given. |
+| `cell_m` | number | yes |  |
+| `kept_bytes` | integer | yes |  |
+| `kept_cells` | integer | yes |  |
+| `lead` | integer | yes |  |
+| `live` | integer | yes |  |
+| `live_per_band` | array of integer | yes | Live cells per detail band of their middle (index = band; the last is beyond every band). |
+| `members` | integer | yes | Entities that belong to a cell (`InCell`). |
+| `per_tick` | integer | yes |  |
+| `stats` | any | yes |  |
+| `tick` | integer | yes |  |
+
+## `world_cells_bake`
+
+Cut a large scene into cell files by position: entities that refer to each other stay together, groups with a StreamAnchor or without a Position stay in the main scene. Writes `<folder>/<x>_<z>.cell.json` next to `out` and `out` with WorldCells.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell_m` | number | yes | Side of a cell in metres. |
+| `folder` | string \| null |  | Folder of the cell files, relative to `out`'s folder (default `cells`). |
+| `out` | string \| null |  | The scene to write (default: `scene` itself). |
+| `scene` | string | yes | The large scene to cut. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cells` | integer | yes |  |
+| `folder` | string | yes |  |
+| `groups` | integer | yes |  |
+| `kept_in_main` | integer | yes |  |
+| `largest_cell` | integer | yes |  |
+| `moved` | integer | yes |  |
+| `out` | string | yes |  |
+| `stale_files` | integer | yes | `.cell.json` files already in the folder that this bake did not write (an older bake). |
 
 ## `synth_render`
 

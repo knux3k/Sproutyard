@@ -123,3 +123,64 @@ fn a_baked_scene_runs_with_its_cells() {
     // Cells within 60 m of (10, 10): x and z from -1 to 1, of which (0..=1, 0..=1) hold rocks.
     assert_eq!(live, 100);
 }
+
+/// The example drawn after four seconds: the walker on the cells loaded around it, the rest
+/// of the world not there. Matches `examples/reference/world-cells.png`. Skipped without a GPU
+/// unless SPROUTYARD_REQUIRE_GPU=1; SPROUTYARD_UPDATE_REFERENCES=1 rewrites the image.
+#[test]
+fn the_example_matches_its_reference_image() {
+    use engine_render::assets::{decode_png, encode_png};
+    use engine_render::compare::{REFERENCE_THRESHOLD, diff, within_reference_tolerance};
+    if let Err(e) = engine_render::Gpu::headless() {
+        assert!(
+            std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1"),
+            "GPU required but unavailable: {e}"
+        );
+        eprintln!("skipping GPU test: {e}");
+        return;
+    }
+    let dir = engine_host::temp_dir("cells-shot").unwrap();
+    let out = dir.path().join("shot.png");
+    let mut agent = Agent::new(repo(), false);
+    call(
+        &mut agent,
+        "observe_screenshot",
+        json!({"scene": SCENE, "seed": 1, "ticks": 240, "size": "640x360", "out": out.to_string_lossy()}),
+    );
+    let pixels = decode_png(&std::fs::read(&out).unwrap()).unwrap();
+    let reference = repo().join("examples/reference/world-cells.png");
+    if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(pixels.width, pixels.height, &pixels.rgba)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    assert_eq!((pixels.width, pixels.height), (expected.width, expected.height));
+    let d = diff(&pixels.rgba, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "world-cells.png: {d:?}");
+}
+
+/// The same hash on one job thread and on four (the job pool is fixed when a process starts,
+/// so each count is its own run of the binary).
+#[test]
+fn one_and_four_job_threads_give_the_same_hash() {
+    let hash = |threads: &str| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_sproutyard"))
+            .args([
+                "run",
+                SCENE,
+                "--headless",
+                "--ticks",
+                "900",
+                "--seed",
+                "1",
+                "--json",
+            ])
+            .current_dir(repo())
+            .env("SPROUTYARD_JOB_THREADS", threads)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+        v["state_hash"].as_str().unwrap().to_string()
+    };
+    assert_eq!(hash("1"), hash("4"));
+}
