@@ -2,18 +2,25 @@
 //! log); the player keeps one voice per playing sound and, every frame, re-hears it from the
 //! current listener (or a tracked head pose) so sounds follow moving sources and turning
 //! heads between fixed ticks. Music stems start on one clock tick, so they stay in sync.
+//!
+//! Only what is heard is played (decision 0506): every frame the voices are ranked by how
+//! loud they are at the listener; the loudest up to the limit are real kira voices, the rest
+//! keep time silently and start mid-sound when they rank in (`voices.rs`).
 
 use crate::fx::{FxBuilder, FxHandle};
 use crate::mixer::{AudioMix, BusLevel, Mixer, SoundBus};
 use crate::music::Music;
 use crate::synth_host::SynthHost;
+use crate::voices::{Candidate, FAR_EVERY, FAR_SHARE, Ranker, SoundCounts, SoundField, advance};
 use crate::{
     AudioSource, Ear, Heard, OPEN_HZ, SoundBank, SoundPitch, SoundSpatial, SynthOutbox, hear, listener_ear,
     load_sound, place,
 };
 use bevy_ecs::prelude::*;
+use engine_core::builtin::Position;
 use engine_core::module::EventLog;
 use engine_core::scene::SceneId;
+use engine_core::spatial::Transform;
 use kira::backend::{Backend, DefaultBackend};
 use kira::clock::{ClockHandle, ClockSpeed, ClockTime};
 use kira::sound::PlaybackState;
@@ -25,10 +32,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Most voices at once by default (bounded, MEMORY-AND-CRASHES.md). A new one-shot past it
-/// takes the place of the oldest, quietest one-shot, or is dropped if it is quieter still
-/// (decision 0498). Looping sounds are never stolen.
+/// Most real voices at once by default (bounded, MEMORY-AND-CRASHES.md). Past it the
+/// quietest voices keep time silently (decision 0506); a point one-shot that ranks out
+/// stops, as the steal of decision 0498 did.
 pub const MAX_VOICES: usize = 48;
+/// Most voices kept at all, real or silent (bounded): sounds past it are dropped.
+pub const MAX_KEPT: usize = 65_536;
 /// Most voices of one sound at once by default.
 pub const MAX_PER_SOUND: usize = 12;
 /// Sounds that get their own steal counts in [`VoiceStats`] (bounded).
@@ -39,6 +48,9 @@ const MAX_MUSIC: usize = 4;
 const GLIDE: Duration = Duration::from_millis(30);
 /// Tracks the player may hold: one per voice and per music stem (decision 0495).
 const TRACKS: usize = 256;
+/// Tracks of voices that went silent, kept to wake the next voice on the same bus without
+/// making a track (decision 0506; making one is most of the cost of waking a voice).
+const MAX_SPARES: usize = 32;
 
 fn glide() -> Tween {
     Tween {
@@ -59,6 +71,83 @@ fn stop_after_fade(fx: &FxHandle, handle: &mut StaticSoundHandle, seconds: f32) 
         duration: Duration::ZERO,
         ..Default::default()
     });
+}
+
+/// Counts a steal or a drop of `sound` (the first [`MAX_COUNTED_SOUNDS`] sounds only).
+fn count_sound(per_sound: &mut BTreeMap<String, (u64, u64)>, sound: &str, stolen: bool) {
+    if per_sound.len() >= MAX_COUNTED_SOUNDS && !per_sound.contains_key(sound) {
+        return;
+    }
+    let c = per_sound.entry(sound.to_string()).or_default();
+    if stolen {
+        c.0 += 1;
+    } else {
+        c.1 += 1;
+    }
+}
+
+/// What a followed voice reads of its entity each frame, with component ids resolved once
+/// (a `world.get` per component looks its type up again; at 5,000 voices that is most of the
+/// frame).
+type FollowQuery = QueryState<(
+    &'static SceneId,
+    Has<engine_core::active::Off>,
+    Option<&'static AudioSource>,
+    Option<&'static Transform>,
+    Option<&'static Position>,
+    Option<&'static SoundSpatial>,
+    Option<&'static SoundPitch>,
+)>;
+
+/// A followed entity as read this frame (owned copies of a few numbers).
+struct Followed {
+    pos: [f32; 3],
+    /// Its `AudioSource`'s volume, when it has one playing the voice's sound.
+    volume: Option<f32>,
+    spatial: Option<SoundSpatial>,
+    /// Its `SoundPitch` rate (1 without one).
+    rate: f32,
+}
+
+/// The entity voice `v` follows, if it is still there and on: the one it had, else the one
+/// with its scene id (the scene is searched once per frame at most, through `ids`).
+fn follow(
+    q: &mut FollowQuery,
+    world: &World,
+    v: &mut Voice,
+    ids: &mut Option<BTreeMap<u64, Entity>>,
+) -> Option<Followed> {
+    let id = v.id?;
+    let mut read = |e: Entity| {
+        let (sid, off, source, t, p, spatial, pitch) = q.get(world, e).ok()?;
+        if sid.0 != id || off {
+            return None;
+        }
+        let t = t.copied().unwrap_or_default();
+        Some(Followed {
+            pos: p.map_or([t.translation.x, t.translation.y, t.translation.z], |p| {
+                [p.x, p.y, p.z]
+            }),
+            volume: source.filter(|s| s.sound == v.sound).map(|s| s.volume),
+            spatial: spatial.copied(),
+            rate: pitch.map_or(1.0, |p| p.rate),
+        })
+    };
+    if let Some(e) = v.entity
+        && let Some(f) = read(e)
+    {
+        return Some(f);
+    }
+    let map = ids.get_or_insert_with(|| {
+        world
+            .try_query::<(Entity, &SceneId)>()
+            .map(|mut q| q.iter(world).map(|(e, s)| (s.0, e)).collect())
+            .unwrap_or_default()
+    });
+    let e = map.get(&id).copied()?;
+    let f = read(e)?;
+    v.entity = Some(e);
+    Some(f)
 }
 
 /// The manager settings both backends share: room for a track per voice and stem.
@@ -94,26 +183,88 @@ enum Follow {
     Source,
     /// It follows an entity that `playSound` named: `volume` and `pitch` as requested.
     Request { volume: f32, pitch: f32 },
+    /// It is the loop of the entity's `SoundField` (decision 0507).
+    Field,
+}
+
+/// A voice's kira side, while it sounds.
+struct Real {
+    handle: StaticSoundHandle,
+    /// The voice's own track: gain, and a low-pass for sources with `SoundSpatial`.
+    fx: FxHandle,
+    track: TrackHandle,
+}
+
+/// The track of a voice that went silent, free for another once its sound has faded out.
+struct Spare {
+    real: Real,
+    bus: usize,
+    filtered: bool,
 }
 
 struct Voice {
     /// Scene id of the entity it belongs to, if any.
     id: Option<u64>,
+    /// The entity it follows as last found; checked against `id` every frame, so the scene
+    /// is searched only when it went (decision 0506).
+    entity: Option<Entity>,
     follow: Follow,
-    /// Gain as last heard (to find the quietest voice).
+    /// How it was last heard: gain (to rank voices), pan, low-pass and playback rate.
     gain: f32,
+    pan: f32,
+    lowpass_hz: f32,
+    rate: f32,
     /// Start order (the oldest has the lowest).
     born: u64,
     sound: String,
     looping: bool,
-    handle: StaticSoundHandle,
-    /// The voice's own track: gain, and a low-pass for sources with `SoundSpatial`.
-    fx: FxHandle,
-    _track: TrackHandle,
     filtered: bool,
     /// Its mixer bus (meaningful while the mixer is active).
     bus: usize,
     last_position: Option<[f32; 3]>,
+    /// Seconds of the sound at rate 1.
+    length: f64,
+    /// While silent: seconds into the sound.
+    at: f64,
+    /// Added this frame: its clock has not run yet, and it starts at full gain as before.
+    fresh: bool,
+    /// Silent and heard far below the quietest real voice: heard every `FAR_EVERY` frames.
+    far: bool,
+    /// Ranked in by the last ranking.
+    ranked_in: bool,
+    /// The count its `SoundField` stands for now (fields only).
+    count: u32,
+    /// `Some` while it sounds; `None` while it keeps time silently.
+    real: Option<Real>,
+}
+
+impl Voice {
+    /// Takes a new hearing, and passes it to kira while the voice sounds.
+    fn hear(&mut self, h: Heard, rate: f32) {
+        self.gain = h.gain;
+        self.pan = h.pan;
+        self.lowpass_hz = h.lowpass_hz;
+        self.rate = rate.clamp(0.05, 8.0);
+        if let Some(r) = self.real.as_mut() {
+            r.fx.set_gain(h.gain);
+            r.handle.set_panning(Panning(h.pan), glide());
+            r.handle
+                .set_playback_rate(PlaybackRate(f64::from(self.rate)), glide());
+            if self.filtered {
+                r.fx.set_cutoff(h.lowpass_hz);
+            }
+        }
+    }
+
+    /// Velocity from the last position, then remembers `pos`.
+    fn velocity(&mut self, pos: [f32; 3], dt: f32) -> [f32; 3] {
+        let v = match (self.last_position, dt > 0.0) {
+            (Some(l), true) => [(pos[0] - l[0]) / dt, (pos[1] - l[1]) / dt, (pos[2] - l[2]) / dt],
+            _ => [0.0; 3],
+        };
+        self.last_position = Some(pos);
+        v
+    }
 }
 
 struct Stem {
@@ -158,6 +309,14 @@ pub struct Player<B: Backend = DefaultBackend> {
     /// The player's `master` volume on the main track while there are no buses (a scene
     /// without `AudioMix`; decision 0611). With buses the master bus carries it instead.
     main_volume: f32,
+    /// Ranking scratch, kept so a frame allocates nothing (decision 0506).
+    ranker: Ranker,
+    /// Frames followed (staggers the far voices' hearing).
+    frames: u64,
+    /// Tracks of silenced voices, to wake others on (at most [`MAX_SPARES`]).
+    spares: Vec<Spare>,
+    /// Made on the first frame (and again for another world).
+    follow_query: Option<(bevy_ecs::world::WorldId, FollowQuery)>,
 }
 
 /// How many voices may sound at once (decision 0498).
@@ -181,16 +340,26 @@ impl Default for VoiceLimits {
 /// What the player did about the voice limits since it started.
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
 pub struct VoiceStats {
-    /// Voices sounding now.
+    /// Voices sounding now (real).
     pub playing: usize,
     /// The most voices sounding at once since the player started.
     pub peak: usize,
-    /// Sounds started.
+    /// Sounds taken on, real at once or silent.
     pub started: u64,
-    /// Voices stopped to make room for a louder or newer sound.
+    /// Voices stopped for good to make room for a louder or newer sound.
     pub stolen: u64,
-    /// Sounds not started because they were quieter than every voice they could replace.
+    /// Sounds not taken on: quieter than every voice of the same sound they could replace.
     pub dropped: u64,
+    /// Voices keeping time silently now (decision 0506).
+    pub silent: usize,
+    /// Real voices that went silent because louder ones ranked above them.
+    pub silenced: u64,
+    /// Silent voices that ranked in and started mid-sound.
+    pub woken: u64,
+    /// `SoundField`s playing now, real or silent (decision 0507).
+    pub fields: usize,
+    /// Sources those fields stand for now (the sum of their counts).
+    pub grouped: u64,
     /// Steals and drops per sound, for the first sounds that met a limit.
     pub by_sound: Vec<SoundSteal>,
 }
@@ -232,6 +401,10 @@ impl<B: Backend> Player<B> {
             per_sound: BTreeMap::new(),
             born: 0,
             main_volume: 1.0,
+            ranker: Ranker::default(),
+            frames: 0,
+            spares: Vec::new(),
+            follow_query: None,
         }
     }
 
@@ -244,7 +417,10 @@ impl<B: Backend> Player<B> {
     /// Voice limit counters: voices playing, started, stolen and dropped.
     pub fn voice_stats(&self) -> VoiceStats {
         let mut s = self.stats.clone();
-        s.playing = self.voices.len();
+        s.playing = self.real_voices();
+        s.silent = self.voices.len() - s.playing;
+        let fields = self.voices.iter().filter(|v| matches!(v.follow, Follow::Field));
+        (s.fields, s.grouped) = fields.fold((0, 0), |(n, sum), v| (n + 1, sum + u64::from(v.count)));
         s.by_sound = self
             .per_sound
             .iter()
@@ -263,41 +439,33 @@ impl<B: Backend> Player<B> {
         } else {
             self.stats.dropped += 1;
         }
-        if self.per_sound.len() >= MAX_COUNTED_SOUNDS && !self.per_sound.contains_key(sound) {
-            return;
-        }
-        let c = self.per_sound.entry(sound.to_string()).or_default();
-        if stolen {
-            c.0 += 1;
-        } else {
-            c.1 += 1;
-        }
+        count_sound(&mut self.per_sound, sound, stolen);
     }
 
-    /// Makes room for a new one-shot of `sound` at `gain`: stops the oldest, quietest
-    /// one-shot while a limit is reached, or returns false when the new sound is quieter than
-    /// every voice it could replace (it is then dropped).
+    /// Makes room for a new one-shot of `sound` at `gain` under the per-sound limit: stops
+    /// the oldest, quietest one-shot of that sound, or returns false when the new sound is
+    /// quieter than every one it could replace (it is then dropped). The total limit is the
+    /// ranking's (decision 0506).
     fn make_room(&mut self, sound: &str, gain: f32) -> bool {
         let per_sound = self.limits.per_sound.max(1);
-        let total = self.limits.total.max(1);
         loop {
             let same = self.voices.iter().filter(|v| v.sound == sound).count();
-            let same_full = same >= per_sound;
-            if !same_full && self.voices.len() < total {
+            if same < per_sound && self.voices.len() < MAX_KEPT {
                 return true;
             }
-            // The sound's own limit takes only its own voices; the total takes any.
             let victim = self
                 .voices
                 .iter()
                 .enumerate()
-                .filter(|(_, v)| !v.looping && (!same_full || v.sound == sound))
+                .filter(|(_, v)| !v.looping && (same < per_sound || v.sound == sound))
                 .min_by(|(_, a), (_, b)| a.gain.total_cmp(&b.gain).then(a.born.cmp(&b.born)))
                 .map(|(i, v)| (i, v.gain));
             match victim {
                 Some((i, g)) if g <= gain => {
-                    let mut v = self.voices.remove(i);
-                    stop_after_fade(&v.fx, &mut v.handle, 0.0);
+                    let v = self.voices.remove(i);
+                    if let Some(mut r) = v.real {
+                        stop_after_fade(&r.fx, &mut r.handle, 0.0);
+                    }
                     self.count(&v.sound, true);
                 }
                 _ => {
@@ -310,13 +478,19 @@ impl<B: Backend> Player<B> {
 
     /// Fades out and forgets every voice of entity `id`.
     fn stop_voices(&mut self, id: u64, fade: f32) {
-        let (gone, kept): (Vec<Voice>, Vec<Voice>) = std::mem::take(&mut self.voices)
-            .into_iter()
-            .partition(|v| v.id == Some(id));
-        self.voices = kept;
-        for mut v in gone {
-            stop_after_fade(&v.fx, &mut v.handle, fade);
-        }
+        self.voices.retain_mut(|v| {
+            if v.id != Some(id) || matches!(v.follow, Follow::Field) {
+                return true;
+            }
+            if let Some(r) = v.real.as_mut() {
+                stop_after_fade(&r.fx, &mut r.handle, fade);
+            }
+            false
+        });
+    }
+
+    fn real_voices(&self) -> usize {
+        self.voices.iter().filter(|v| v.real.is_some()).count()
     }
 
     /// A player's own volume for a bus (settings menu; decision 0497). It multiplies in the
@@ -381,9 +555,9 @@ impl<B: Backend> Player<B> {
         &mut self.manager
     }
 
-    /// Voices sounding now.
+    /// Voices sounding now (real; silent voices are in [`Player::voice_stats`]).
     pub fn voices(&self) -> usize {
-        self.voices.len()
+        self.real_voices()
     }
 
     fn data(&mut self, sound: &str) -> Result<StaticSoundData, String> {
@@ -396,9 +570,17 @@ impl<B: Backend> Player<B> {
     }
 
     /// Plays every `sound` event added since the last call (without moving existing voices;
-    /// see [`Player::update`]) and acts on `sound_stop` events, in log order. Problems are
-    /// returned, not fatal.
+    /// see [`Player::update`]) and acts on `sound_stop` events, in log order, then ranks the
+    /// voices. Problems are returned, not fatal.
     pub fn play_new(&mut self, log: &EventLog) -> Vec<String> {
+        let mut problems = self.take_new(log);
+        self.rank(&mut problems);
+        problems
+    }
+
+    /// Takes on the new `sound` events as silent voices (the ranking starts them) and acts on
+    /// `sound_stop` events, in log order.
+    fn take_new(&mut self, log: &EventLog) -> Vec<String> {
         let mut problems = Vec::new();
         let new: Vec<(String, Option<u64>, serde_json::Value)> = log
             .since(self.seen)
@@ -416,8 +598,8 @@ impl<B: Backend> Player<B> {
             let Some(sound) = detail["sound"].as_str() else {
                 continue;
             };
-            let base = match self.data(sound) {
-                Ok(d) => d,
+            let length = match self.data(sound) {
+                Ok(d) => d.duration().as_secs_f64(),
                 Err(m) => {
                     problems.push(m);
                     continue;
@@ -430,16 +612,13 @@ impl<B: Backend> Player<B> {
                 lowpass_hz: detail["lowpass_hz"].as_f64().unwrap_or(OPEN_HZ as f64) as f32,
                 pitch: detail["pitch"].as_f64().unwrap_or(1.0).clamp(0.05, 8.0) as f32,
             };
-            // Looping sounds are the game's to manage; only one-shots meet the limits.
+            // Looping sounds are the game's to manage; only one-shots meet the per-sound limit.
             if !looping && !self.make_room(sound, heard.gain) {
                 continue;
             }
-            // Gain lives on the voice's track (fx.rs); the sound itself stays at 0 dB.
-            let mut data = base
-                .panning(Panning(heard.pan))
-                .playback_rate(PlaybackRate(heard.pitch as f64));
-            if looping {
-                data = data.loop_region(..);
+            if self.voices.len() >= MAX_KEPT {
+                self.count(sound, false);
+                continue;
             }
             let follow = match entity {
                 None => Follow::Fixed,
@@ -449,42 +628,160 @@ impl<B: Backend> Player<B> {
                 },
                 Some(_) => Follow::Source,
             };
-            let filtered = detail.get("lowpass_hz").is_some();
-            let fx = FxBuilder::voice(heard.gain, filtered.then_some(heard.lowpass_hz));
-            let mut b = TrackBuilder::new().persist_until_sounds_finish(true);
-            let fx = b.add_effect(fx);
-            let result = self
-                .voice_track(detail["bus"].as_str(), b)
-                .and_then(|(mut track, bus)| {
-                    track
-                        .play(data)
-                        .map(|h| (h, track, bus))
-                        .map_err(|e| e.to_string())
-                });
-            match result {
-                Ok((handle, track, bus)) => {
-                    self.born += 1;
-                    self.stats.started += 1;
-                    self.voices.push(Voice {
-                        id: entity,
-                        follow,
-                        gain: heard.gain,
-                        born: self.born,
-                        sound: sound.to_string(),
-                        looping,
-                        handle,
-                        fx,
-                        _track: track,
-                        filtered,
-                        bus,
-                        last_position: None,
-                    });
-                    self.stats.peak = self.stats.peak.max(self.voices.len());
-                }
-                Err(err) => problems.push(format!("cannot play {sound}: {err}")),
-            }
+            let bus = if self.mixer.active() {
+                self.mixer.index(detail["bus"].as_str())
+            } else {
+                0
+            };
+            self.born += 1;
+            self.stats.started += 1;
+            self.voices.push(Voice {
+                id: entity,
+                entity: None,
+                follow,
+                gain: heard.gain,
+                pan: heard.pan,
+                lowpass_hz: heard.lowpass_hz,
+                rate: heard.pitch,
+                born: self.born,
+                sound: sound.to_string(),
+                looping,
+                filtered: detail.get("lowpass_hz").is_some(),
+                bus,
+                last_position: None,
+                length,
+                at: 0.0,
+                fresh: true,
+                far: false,
+                ranked_in: false,
+                count: 0,
+                real: None,
+            });
         }
         problems
+    }
+
+    /// Starts a silent voice's sound where its clock says. A voice added this frame starts at
+    /// its gain, as before decision 0506; one that kept time glides in from silence.
+    fn start(&mut self, v: &mut Voice) -> Result<(), String> {
+        let base = self.data(&v.sound)?;
+        let mut data = base
+            .panning(Panning(v.pan))
+            .playback_rate(PlaybackRate(f64::from(v.rate)));
+        if v.looping {
+            data = data.loop_region(..);
+        }
+        if v.at > 0.0 {
+            data = data.start_position(v.at);
+        }
+        let glide_in = !v.fresh;
+        if glide_in
+            && let Some(i) = self.spares.iter().position(|s| {
+                s.bus == v.bus && s.filtered == v.filtered && s.real.handle.state() == PlaybackState::Stopped
+            })
+        {
+            // A spare's gain has faded to zero: the new sound glides in from there.
+            let Real { fx, mut track, .. } = self.spares.swap_remove(i).real;
+            fx.set_glide(crate::fx::GLIDE_SECONDS);
+            if v.filtered {
+                fx.set_cutoff(v.lowpass_hz);
+            }
+            let handle = track
+                .play(data)
+                .map_err(|e| format!("cannot play {}: {e}", v.sound))?;
+            fx.set_gain(v.gain);
+            self.stats.woken += 1;
+            v.real = Some(Real { handle, fx, track });
+            return Ok(());
+        }
+        // Gain lives on the voice's track (fx.rs); the sound itself stays at 0 dB.
+        let fx = FxBuilder::voice(
+            if glide_in { 0.0 } else { v.gain },
+            v.filtered.then_some(v.lowpass_hz),
+        );
+        let mut b = TrackBuilder::new().persist_until_sounds_finish(true);
+        let fx = b.add_effect(fx);
+        let mut track = if self.mixer.active() {
+            self.mixer.add_voice_track(v.bus, b)?
+        } else {
+            self.manager.add_sub_track(b).map_err(|e| e.to_string())?
+        };
+        let handle = track
+            .play(data)
+            .map_err(|e| format!("cannot play {}: {e}", v.sound))?;
+        if glide_in {
+            fx.set_gain(v.gain);
+            self.stats.woken += 1;
+        }
+        v.real = Some(Real { handle, fx, track });
+        Ok(())
+    }
+
+    /// Ranks every voice by how loud it is at the listener and its bus (decision 0506): the
+    /// loudest up to the limit sound, the rest keep time silently. A point one-shot that ranks
+    /// out stops for good: it can never get louder.
+    fn rank(&mut self, problems: &mut Vec<String>) {
+        let bus_gain: Vec<f32> = self.mixer.rank_gains();
+        let gain_of = |bus: usize| bus_gain.get(bus).copied().unwrap_or(1.0);
+        self.ranker.rank(
+            self.voices.iter().map(|v| Candidate {
+                loudness: v.gain * gain_of(v.bus),
+                born: v.born,
+                real: v.real.is_some(),
+            }),
+            self.limits.total,
+        );
+        let far_below = self.ranker.threshold * FAR_SHARE;
+        let mut voices = std::mem::take(&mut self.voices);
+        let mut i = 0;
+        voices.retain_mut(|v| {
+            let ranked_in = self.ranker.ranked_in.get(i).copied().unwrap_or(true);
+            i += 1;
+            v.ranked_in = ranked_in;
+            v.far = !ranked_in && v.gain * gain_of(v.bus) < far_below;
+            if ranked_in {
+                return true;
+            }
+            if matches!(v.follow, Follow::Fixed) && !v.looping {
+                if let Some(mut r) = v.real.take() {
+                    stop_after_fade(&r.fx, &mut r.handle, 0.0);
+                }
+                self.stats.stolen += 1;
+                count_sound(&mut self.per_sound, &v.sound, true);
+                return false;
+            }
+            if let Some(mut r) = v.real.take() {
+                stop_after_fade(&r.fx, &mut r.handle, 0.0);
+                self.stats.silenced += 1;
+                if self.spares.len() < MAX_SPARES {
+                    self.spares.push(Spare {
+                        real: r,
+                        bus: v.bus,
+                        filtered: v.filtered,
+                    });
+                }
+            }
+            true
+        });
+        let mut failed = Vec::new();
+        for (j, v) in voices.iter_mut().enumerate() {
+            if v.ranked_in
+                && v.real.is_none()
+                && let Err(e) = self.start(v)
+            {
+                failed.push(j);
+                let e = format!("cannot play {}: {e}", v.sound);
+                if !problems.contains(&e) {
+                    problems.push(e);
+                }
+            }
+            v.fresh = false;
+        }
+        for j in failed.into_iter().rev() {
+            voices.remove(j);
+        }
+        self.voices = voices;
+        self.stats.peak = self.stats.peak.max(self.real_voices());
     }
 
     /// Follows the world: re-hears every voice from the listener (or tracked head) now,
@@ -514,110 +811,178 @@ impl<B: Backend> Player<B> {
             }
             self.last_ear = Some(e.position);
         }
-        // A voice whose entity went off stops like one whose entity is gone (decision 0342).
-        let mut q = world.query_filtered::<(
-            Entity,
-            &SceneId,
-            &AudioSource,
-            Option<&SoundSpatial>,
-            Option<&SoundPitch>,
-        ), Without<engine_core::active::Off>>();
-        #[allow(clippy::type_complexity)]
-        let sources: BTreeMap<u64, (Entity, AudioSource, Option<SoundSpatial>, f32)> = q
-            .iter(world)
-            // Owned copies: the world is read again (places) while these are used.
-            .map(|(e, id, s, sp, pi)| (id.0, (e, s.clone(), sp.copied(), pi.map_or(1.0, |p| p.rate))))
-            .collect();
-        // Entities that `playSound` follows: place and `SoundSpatial`, read once per frame.
-        let follows: BTreeMap<u64, (Entity, Option<SoundSpatial>)> = if self
-            .voices
-            .iter()
-            .any(|v| matches!(v.follow, Follow::Request { .. }))
-        {
-            let mut fq = world.query_filtered::<
-                    (Entity, &SceneId, Option<&SoundSpatial>),
-                    Without<engine_core::active::Off>,
-                >();
-            fq.iter(world)
-                .map(|(e, id, sp)| (id.0, (e, sp.copied())))
-                .collect()
-        } else {
-            BTreeMap::new()
+        self.frames += 1;
+        let frame = self.frames;
+        // Scene ids to entities, built only when a voice's entity is not where it was.
+        let mut ids: Option<BTreeMap<u64, Entity>> = None;
+        let id = world.id();
+        let q = match self.follow_query.as_mut() {
+            Some((w, q)) if *w == id => q,
+            _ => &mut self.follow_query.insert((id, QueryState::new(world))).1,
         };
-        let mut keep = Vec::with_capacity(self.voices.len());
-        for mut v in std::mem::take(&mut self.voices) {
-            if v.handle.state() == PlaybackState::Stopped {
-                continue;
+        let w: &World = world;
+        let mut voices = std::mem::take(&mut self.voices);
+        let mixer = &self.mixer;
+        voices.retain_mut(|v| {
+            if v.real
+                .as_ref()
+                .is_some_and(|r| r.handle.state() == PlaybackState::Stopped)
+            {
+                return false;
+            }
+            // Every voice keeps its own clock, real or silent: kira's reported position lags by
+            // a device buffer, so a voice going silent could not take it from there. A held
+            // bus (the game's pause) holds its voices' clocks too.
+            if !v.fresh && !mixer.held(v.bus) {
+                match advance(v.at, v.rate, dt, v.length, v.looping) {
+                    Some(at) => v.at = at,
+                    // A real one-shot ends when kira says so.
+                    None if v.real.is_some() => v.at = v.length,
+                    None => return false,
+                }
+            }
+            // Far silent voices are heard again every few frames, staggered (decision 0506).
+            if v.real.is_none() && v.far && !(v.born + frame).is_multiple_of(FAR_EVERY) {
+                return true;
             }
             match v.follow {
-                Follow::Fixed => {}
+                Follow::Fixed | Follow::Field => {}
                 Follow::Request { volume, pitch } => {
                     // A one-shot whose entity is gone finishes where it was.
-                    if let Some((entity, spatial)) = v.id.and_then(|id| follows.get(&id)) {
-                        let (pos, _) = place(world, *entity);
-                        let velocity = match (v.last_position, dt > 0.0) {
-                            (Some(l), true) => {
-                                [(pos[0] - l[0]) / dt, (pos[1] - l[1]) / dt, (pos[2] - l[2]) / dt]
-                            }
-                            _ => [0.0; 3],
-                        };
-                        v.last_position = Some(pos);
-                        let h = hear(ear.as_ref(), pos, velocity, volume, spatial.as_ref());
-                        v.gain = h.gain;
-                        v.fx.set_gain(h.gain);
-                        v.handle.set_panning(Panning(h.pan), glide());
-                        v.handle.set_playback_rate(
-                            PlaybackRate((h.pitch * pitch).clamp(0.05, 8.0) as f64),
-                            glide(),
-                        );
-                        if v.filtered {
-                            v.fx.set_cutoff(h.lowpass_hz);
-                        }
+                    if let Some(f) = follow(q, w, v, &mut ids) {
+                        let velocity = v.velocity(f.pos, dt);
+                        let h = hear(ear.as_ref(), f.pos, velocity, volume, f.spatial.as_ref());
+                        v.hear(h, h.pitch * pitch);
                     }
                 }
                 Follow::Source => {
-                    let found =
-                        v.id.and_then(|id| sources.get(&id))
-                            .filter(|(_, s, _, _)| s.sound == v.sound);
-                    let Some((entity, source, spatial, rate)) = found else {
+                    // A voice whose entity went off stops like one whose entity is gone
+                    // (decision 0342), and so does one whose `AudioSource` changed sound.
+                    let found = follow(q, w, v, &mut ids).and_then(|f| f.volume.map(|vol| (f, vol)));
+                    let Some((f, volume)) = found else {
                         if v.looping {
-                            stop_after_fade(&v.fx, &mut v.handle, 0.0);
-                            continue;
+                            if let Some(r) = v.real.as_mut() {
+                                stop_after_fade(&r.fx, &mut r.handle, 0.0);
+                            }
+                            return false;
                         }
                         // One-shots finish where they were.
-                        keep.push(v);
-                        continue;
+                        return true;
                     };
-                    let (pos, _) = place(world, *entity);
-                    let velocity = match (v.last_position, dt > 0.0) {
-                        (Some(l), true) => [(pos[0] - l[0]) / dt, (pos[1] - l[1]) / dt, (pos[2] - l[2]) / dt],
-                        _ => [0.0; 3],
-                    };
-                    v.last_position = Some(pos);
-                    let h = hear(ear.as_ref(), pos, velocity, source.volume, spatial.as_ref());
-                    v.gain = h.gain;
-                    v.fx.set_gain(h.gain);
-                    v.handle.set_panning(Panning(h.pan), glide());
-                    v.handle
-                        .set_playback_rate(PlaybackRate((h.pitch * rate).clamp(0.05, 8.0) as f64), glide());
-                    if v.filtered {
-                        v.fx.set_cutoff(h.lowpass_hz);
-                    }
+                    let velocity = v.velocity(f.pos, dt);
+                    let h = hear(ear.as_ref(), f.pos, velocity, volume, f.spatial.as_ref());
+                    v.hear(h, h.pitch * f.rate);
                 }
             }
-            keep.push(v);
-        }
-        self.voices = keep;
+            true
+        });
+        self.voices = voices;
+        self.update_fields(world, ear.as_ref(), &mut problems);
+        self.rank(&mut problems);
         self.update_music(world, &mut problems);
         let sounding: Vec<usize> = self
             .voices
             .iter()
+            .filter(|v| v.real.is_some())
             .map(|v| v.bus)
             .chain(self.music.values().map(|m| m.bus))
             .collect();
         self.mixer
             .update(&sounding, dt, engine_core::time::paused_now(world));
         problems
+    }
+
+    /// Keeps one looping voice per `SoundField` (decision 0507) and hears each from its count:
+    /// adds the voices of new fields, forgets those whose field went, changed sound or is off.
+    fn update_fields(&mut self, world: &mut World, ear: Option<&Ear>, problems: &mut Vec<String>) {
+        let has_fields = self.voices.iter().any(|v| matches!(v.follow, Follow::Field));
+        let mut q = world.query_filtered::<(
+            Entity,
+            &SceneId,
+            &SoundField,
+            Option<&SoundSpatial>,
+            Option<&SoundBus>,
+        ), Without<engine_core::active::Off>>();
+        if !has_fields && q.iter(world).next().is_none() {
+            return;
+        }
+        let counts = world.get_resource::<SoundCounts>();
+        // Owned copies of the few fields: the voices are changed while they are used.
+        #[allow(clippy::type_complexity)]
+        let fields: BTreeMap<u64, (Entity, SoundField, Option<SoundSpatial>, Option<String>)> = q
+            .iter(world)
+            .map(|(e, id, f, sp, b)| (id.0, (e, f.clone(), sp.copied(), b.map(|b| b.bus.clone()))))
+            .collect();
+        let mut seen = Vec::with_capacity(fields.len());
+        self.voices.retain_mut(|v| {
+            if !matches!(v.follow, Follow::Field) {
+                return true;
+            }
+            let found =
+                v.id.and_then(|id| fields.get(&id))
+                    .filter(|(_, f, _, _)| f.sound == v.sound);
+            let Some((e, f, spatial, _)) = found else {
+                if let Some(r) = v.real.as_mut() {
+                    stop_after_fade(&r.fx, &mut r.handle, 0.0);
+                }
+                return false;
+            };
+            let (pos, _) = place(world, *e);
+            v.count = crate::voices::field_count(counts, f, pos);
+            let h = crate::voices::field_heard(ear, f, v.count, pos, spatial.as_ref());
+            v.hear(h, h.pitch);
+            seen.extend(v.id);
+            true
+        });
+        for (id, (e, f, spatial, bus)) in &fields {
+            if seen.contains(id) {
+                continue;
+            }
+            let length = match self.data(&f.sound) {
+                Ok(d) => d.duration().as_secs_f64(),
+                Err(m) => {
+                    if !problems.contains(&m) {
+                        problems.push(m);
+                    }
+                    continue;
+                }
+            };
+            if self.voices.len() >= MAX_KEPT {
+                continue;
+            }
+            let (pos, _) = place(world, *e);
+            let count = crate::voices::field_count(counts, f, pos);
+            let h = crate::voices::field_heard(ear, f, count, pos, spatial.as_ref());
+            let bus = if self.mixer.active() {
+                self.mixer.index(bus.as_deref())
+            } else {
+                0
+            };
+            self.born += 1;
+            self.stats.started += 1;
+            self.voices.push(Voice {
+                id: Some(*id),
+                entity: Some(*e),
+                follow: Follow::Field,
+                gain: h.gain,
+                pan: h.pan,
+                lowpass_hz: h.lowpass_hz,
+                rate: h.pitch,
+                born: self.born,
+                sound: f.sound.clone(),
+                looping: true,
+                filtered: spatial.is_some(),
+                bus,
+                last_position: None,
+                length,
+                at: 0.0,
+                fresh: true,
+                far: false,
+                ranked_in: false,
+                count,
+                real: None,
+            });
+        }
     }
 
     /// The whole per-frame job of a windowed runner: converts new `SoundBank` sounds, plays
@@ -630,7 +995,7 @@ impl<B: Backend> Player<B> {
             .sync(&mut self.manager, world.get_resource::<AudioMix>(), &mut problems);
         self.follow_main_volume();
         if let Some(log) = world.get_resource::<EventLog>() {
-            problems.extend(self.play_new(log));
+            problems.extend(self.take_new(log));
         }
         problems.extend(self.update(world, dt));
         self.drain_outbox(world, &mut problems);
@@ -877,7 +1242,7 @@ mod tests {
     }
 
     #[test]
-    fn the_total_limit_takes_the_oldest_of_equal_gain_and_never_a_loop() {
+    fn the_total_limit_keeps_the_newest_of_equal_gain_and_a_quieter_loop_goes_silent() {
         let mut p = Player::offline(PathBuf::from("."), 48_000).unwrap();
         p.set_voice_limits(VoiceLimits {
             per_sound: 8,
@@ -901,11 +1266,23 @@ mod tests {
             );
         }
         p.play_new(&log);
-        // The loop stays; of the equal one-shots the oldest went each time.
-        let names: Vec<String> = p.voices.iter().map(|v| v.sound.clone()).collect();
-        assert_eq!(names, ["builtin:beep", "builtin:thud"]);
-        assert_eq!(p.voice_stats().stolen, 2);
-        assert_eq!(p.voice_stats().peak, 2);
+        // Of the equal one-shots the newest two sound and the oldest stopped for good; the
+        // quieter loop keeps time silently (decision 0506).
+        let names: Vec<(String, bool)> = p
+            .voices
+            .iter()
+            .map(|v| (v.sound.clone(), v.real.is_some()))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("builtin:beep".into(), false),
+                ("builtin:thud".into(), true),
+                ("builtin:thud".into(), true)
+            ]
+        );
+        let s = p.voice_stats();
+        assert_eq!((s.stolen, s.peak, s.playing, s.silent), (1, 2, 2, 1), "{s:?}");
     }
 
     #[test]

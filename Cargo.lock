@@ -1455,6 +1455,7 @@ dependencies = [
  "bevy_ecs",
  "clap",
  "engine-agent",
+ "engine-audio",
  "engine-core",
  "engine-editor",
  "engine-gamepad",

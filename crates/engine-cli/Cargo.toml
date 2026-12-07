@@ -94,6 +94,7 @@ windows-sys = { version = "0.61", features = ["Win32_System_Console", "Win32_UI_
 
 [dev-dependencies]
 bevy_ecs.workspace = true
+engine-audio = { path = "../engine-audio" }
 engine-xr = { path = "../engine-xr" }
 engine-net = { path = "../engine-net" }
 engine-providers = { path = "../engine-providers" }

@@ -12,10 +12,11 @@ a sound that walked into earshot had no way to take a place from a quieter one.
 ## Decision
 
 - **Two kinds of voice.** A voice is *real* (a kira sound on its own track, as before) or
-  *silent*: no track, no sound, only a clock. A silent voice adds its playback rate times the
-  frame's seconds to its position every frame, wraps at the end of a loop and is forgotten at
-  the end of a one-shot. Sound files are known by length once loaded, so this costs a few
-  adds per voice.
+  *silent*: no track, no sound. Every voice, real or silent, keeps its own clock: it adds its
+  playback rate times the frame's seconds every frame, wraps at the end of a loop, and a
+  silent one-shot is forgotten at its end. kira's reported position lags by a device buffer
+  (one render in the mixdown), so a voice going silent cannot take its place from kira. A
+  voice on a bus the game's pause holds keeps its clock still.
 - **Ranking.** Every frame, after new sounds are added and every voice is heard again, voices
   are ranked by the gain the listener hears times the gain of their bus through its parents
   (decision 0496). The loudest up to `VoiceLimits::total` (48 by default) are real. A real
@@ -25,18 +26,23 @@ a sound that walked into earshot had no way to take a place from a quieter one.
 - **Coming into earshot.** A silent voice that ranks in starts its sound at the position its
   clock says, with its gain gliding up from zero over the usual 30 ms. A voice that has never
   been real (a sound added this frame) starts at gain as before, so scenes under the limit
-  render the same bytes. A real voice that ranks out reads its position from kira, fades out
-  over 30 ms and goes on as silent.
-- **One-shots that follow nothing.** A point sound (`Follow::Fixed`) can never get louder, so
+  render the same bytes. A real voice that ranks out fades out over 30 ms and goes on as
+  silent. Its track is kept as a spare (at most 32): the next voice woken on the same bus
+  plays on it once the fade is over, because making a kira track is most of what waking a
+  voice costs. Sounds that end on their own do not leave spares, so scenes that never rank a
+  voice out use their tracks exactly as before.
+- **One-shots that follow nothing.** A point one-shot (no entity) can never get louder, so
   ranking out stops it for good, as the old steal did (counted as stolen). The per-sound limit
   stays where it was, at start, for one-shots only.
 - **Distance bands.** A silent voice that follows an entity and was heard below a quarter of
   the quietest real voice is heard again only every fourth frame (staggered by start order),
   so far crowds cost a quarter. Real voices are heard every frame.
-- **Entities are found once.** A voice keeps the `Entity` it follows and checks it each frame
-  (same scene id, not off, same sound); only when that fails is the scene searched. The
-  per-frame map of every `AudioSource` (an owned copy each) is gone, which is what lets 5,000
-  sources fit the frame.
+- **Entities are found once.** A voice keeps the `Entity` it follows and reads it each frame
+  through one query state the player keeps (same scene id, not off, same sound); only when
+  that fails is the scene searched. The per-frame map of every `AudioSource` (an owned copy
+  each) is gone. A frame of 5,000 moving sources, with about four waking and four going
+  silent each frame, takes 0.34 to 0.38 ms in a release build on a cloud container (budget
+  0.5 ms, `many_sound_sources_budget`).
 - **Reports.** `VoiceStats` (in `audio_render`) gains `silent` (silent voices now),
   `woken` (silent voices that ranked in) and `silenced` (real voices that went silent). Only
   real voices trigger duck rules.

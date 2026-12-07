@@ -44,8 +44,8 @@ reverb_send, pause_with_game, duck:{when, db, attack, release} or null}]}`; put 
 ## One-shots, cues, variants, limits
 
 `engine.playSound`/`stopSound` or `engine_audio::play_sound` log requests. No script: `SoundCues {cues:[{when:"OnDestroy"|{OnEvent:{kind,anywhere}}, sound, volume}]}`;
-`SoundVariants {sounds, pitch_range, volume_range}` picks by sim RNG. At most 12 voices per
-sound, 48 in all (the quietest one-shot goes); see `audio_render` `voices`.
+`SoundVariants {sounds, pitch_range, volume_range}` picks by sim RNG. 12 voices per sound;
+past 48 the quietest keep time silently. Crowds, rain: `SoundField`, see `many-sounds.md`.
 
 ## In a game (Rust)
 
