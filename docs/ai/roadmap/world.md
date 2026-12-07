@@ -301,7 +301,7 @@ budget lines above.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: CORE-5 (added scenes); AST-8 for loading off the frame (without it cells load
   inside the tick that waits, and the package says so in its status line).
-- Decisions: 0377, 0378.
+- Decisions: 0377, 0378, 0374.
 - Touches: a new crate for world cells, one call in `crates/engine-core/src/sim.rs`,
   agent operations.
 
