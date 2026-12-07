@@ -20,7 +20,10 @@ export function update(self: Entity): void {
   const curved: number = engine.curve([{ t: 0, v: 0, mode: "cubic" }, { t: 1, v: 5 }]).at(0.5);
   engine.tween(self, "Transform.translation.y", 2, 1.5, { ease: "BackOut", delay: 0.5, repeat: 1, yoyo: true });
   engine.tween(1, "Tint.a", 0, 1, { from: 1, repeat: Infinity });
-  engine.log(eased, curved);
+  const n2: number = engine.noise2(1.5, 2.5);
+  const n3: number = engine.noise3(1.5, 2.5, 3.5, 7, 2);
+  const layered: number = engine.fbm2(1.5, 2.5, 7, 1, 5, 2, 0.5);
+  engine.log(eased, curved, n2, n3, layered);
   const mix = engine.resource("AudioMix");
   engine.setResource("AudioMix", mix as NonNullable<typeof mix>);
   const score: number = (engine.game.get("score") ?? 0) + 1;

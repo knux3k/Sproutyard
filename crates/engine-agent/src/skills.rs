@@ -105,7 +105,7 @@ pub const ALL: &[Skill] = &[
     skill!(
         "sproutyard-write-script",
         Some("script"),
-        ["shared-code.md", "tweens.md"]
+        ["noise.md", "shared-code.md", "tweens.md"]
     ),
 ];
 

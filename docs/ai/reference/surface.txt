@@ -2847,12 +2847,15 @@ script engine.ease: ease(name: Easing, t: number): number
 script engine.emit: emit(kind: string, detail?: unknown): void
 script engine.entity: entity(id: number): Entity | null
 script engine.every: every(seconds: number, fn: TimerCallback, arg?: unknown, firstSeconds?: number): number
+script engine.fbm2: fbm2(x: number, y: number, seed?: number, kind?: number, octaves?: number, lacunarity?: number, gain?: number): number
 script engine.find: find(name: string): Entity | null
 script engine.game: readonly game: { get(key: string): any; set(key: string, value: any): void }
 script engine.jobs: readonly jobs: Jobs
 script engine.justPressed: justPressed(name: string): boolean
 script engine.load: load(slot?: string): void
 script engine.log: log(...parts: unknown[]): void
+script engine.noise2: noise2(x: number, y: number, seed?: number, kind?: number): number
+script engine.noise3: noise3(x: number, y: number, z: number, seed?: number, kind?: number): number
 script engine.overlap: overlap(shape: QueryShape, at: Vec3, options?: QueryOptions): Entity[]
 script engine.pending: pending(which?: number | TimerCallback): number
 script engine.playSound: playSound(sound: string, options?: { at?: Vec3; follow?: Entity | number; volume?: number; pitch?: number; bus?: string }): void
