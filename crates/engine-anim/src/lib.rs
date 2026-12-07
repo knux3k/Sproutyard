@@ -20,6 +20,7 @@ pub mod sample;
 
 pub use blend::{AnimOverlay, AnimOverlays, BlendPoint, BlendSpace, BlendSpaces};
 pub use graph::{AnimGraph, AnimGraphLayer, AnimGraphState, AnimParam, AnimParams, Graphs};
+pub use ik::{AnimIk, IkChain, IkKind};
 
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
@@ -40,6 +41,9 @@ pub mod codes {
     pub const UNKNOWN_CLIP: &str = "anim.unknown_clip";
     /// The entity has an `Animator` but no `Model`.
     pub const NO_MODEL: &str = "anim.no_model";
+    /// An `AnimIk` chain names a bone the model lacks, has the wrong number of bones for
+    /// its kind, bones that are not parent and child, or a value out of range.
+    pub const IK_CHAIN: &str = "anim.ik_chain";
 }
 
 /// One clip playing on an `Animator`.
@@ -205,6 +209,7 @@ impl Module for AnimModule {
         r.register_component::<AnimGraph>();
         r.register_component::<AnimParams>();
         r.register_component::<AnimGraphState>();
+        r.register_component::<AnimIk>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -404,6 +409,28 @@ fn check(
             }
         }
     }
+    if let Some(ik) = world.get::<AnimIk>(entity) {
+        for (k, chain) in ik.chains.iter().enumerate() {
+            if let Some((msg, field)) = ik::chain_problem(rig, chain) {
+                errors.push(
+                    Diagnostic::error(codes::IK_CHAIN, format!("`{asset}`: {msg}"))
+                        .entity(id)
+                        .component("AnimIk")
+                        .field(format!("chains/{k}/{field}"))
+                        .fix("anim_clips lists the model's bones; Reach and Foot take upper, lower and end"),
+                );
+            }
+        }
+        if !ik.hips.is_empty() && rig.node(&ik.hips).is_none() {
+            errors.push(
+                Diagnostic::error(codes::IK_CHAIN, format!("`{asset}` has no bone `{}`", ik.hips))
+                    .entity(id)
+                    .component("AnimIk")
+                    .field("hips")
+                    .fix("name a bone from anim_clips, or leave it empty"),
+            );
+        }
+    }
     for (component, field, layer) in layers {
         if let Some(missing) = blend::missing_clip(rig, spaces, &layer.clip) {
             errors.push(
@@ -509,6 +536,7 @@ fn write_poses(world: &mut World, dt: Option<f32>) {
     };
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
     let mut finished: Vec<(u64, String)> = Vec::new();
+    let mut targets = ik::Targets::default();
     for (id, entity) in animated(world) {
         // An off entity's clips hold where they are (decision 0342); load still poses it.
         if dt.is_some() && engine_core::active::is_off(world, entity) {
@@ -574,8 +602,15 @@ fn write_poses(world: &mut World, dt: Option<f32>) {
                 );
             }
         }
+        // Inverse kinematics last, on the blended pose (decision 0456).
+        let nodes = match world.get::<AnimIk>(entity) {
+            Some(chains) if !chains.chains.is_empty() => {
+                ik::solve(world, entity, &rig, chains, &mut local, &mut targets)
+            }
+            _ => local.model_space(&rig),
+        };
         let pose = Pose {
-            nodes: local.model_space(&rig),
+            nodes,
             morph_weights: local.morph_weights,
         };
         world.entity_mut(entity).insert(pose);

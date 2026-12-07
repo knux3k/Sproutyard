@@ -581,6 +581,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "knight-ik",
+      "description": "Inverse kinematics on four CC0 knights: feet on a slope and a step with sinking hips (ground found by ray), a hand on a ball, an arm straight toward a ball out of reach, heads looking within angle limits.",
+      "kind": "sim",
+      "scene": "examples/knight-ik.scene.json",
+      "fast_ticks": 300,
+      "long_ticks": 18000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "kit-locomotion",
       "description": "Kit locomotion: a capsule character controller whose knight walks, runs, jumps, falls and lands through the kit's animation graph, scripted input.",
       "kind": "sim",
