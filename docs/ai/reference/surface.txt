@@ -2587,9 +2587,9 @@ op synth_render: read-only
 op terrain_create in.cell_mm?: integer | null
 op terrain_create in.columns: integer
 op terrain_create in.heights?: string
-op terrain_create in.layers?: array of LayerInput
+op terrain_create in.layers?: array of any
 op terrain_create in.name?: string | null
-op terrain_create in.noise?: NoiseInput | null
+op terrain_create in.noise?: any
 op terrain_create in.position?: array of number
 op terrain_create in.rows: integer
 op terrain_create in.scene?: string | null
@@ -2599,7 +2599,6 @@ op terrain_create in.step_mm?: integer | null
 op terrain_create out.entity: integer
 op terrain_create out.size_m: array of number
 op terrain_create out.target: string
-op terrain_create out.vertices: integer
 op terrain_create: mutating
 op terrain_edit in.entity: integer
 op terrain_edit in.scene?: string | null

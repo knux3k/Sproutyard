@@ -240,10 +240,13 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// recipe fields add about 5,050 and 2,050 bytes (367,684 and 188,297 before them, measured
 /// with `--all-features`; the workspace build lists about 1,150 more; all lean stood at
 /// 191,963 with `--all-features` when it merged). All went to 382,500 with the hands
-/// operations (decision 0519): 380,133 with them on main 46fddd7.
+/// operations (decision 0519): 380,133 with them on main 46fddd7. All went to 387,000 with
+/// the three terrain operations (decision 0428): 386,331 with them on main 35ceebc, after
+/// their schemas were cut from 8.3 to 6.1 KB; all lean went to 199,500 with them (198,874;
+/// their inputs and descriptions are about 4,200 bytes).
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 382_500),
-    ("all lean", 194_500),
+    ("all", 387_000),
+    ("all lean", 199_500),
     ("core", 112_500),
     ("core lean", 64_500),
 ];

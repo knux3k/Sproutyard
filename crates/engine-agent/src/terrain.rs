@@ -26,10 +26,10 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "terrain_create",
-            "Add a Terrain entity: `columns` x `rows` cells of `cell_mm` millimetres, heights in \
-             steps of `step_mm` from a greyscale PNG (`heights`, 16-bit keeps every step), a noise \
-             recipe (`noise`), or flat; up to four `layers` blended by a weight image (`splat`). Its \
-             corner sits at `position`. Needs PhysicsSettings for colliders.",
+            "Add a Terrain entity: `columns` x `rows` cells of `cell_mm` mm (default 1000), \
+             heights in steps of `step_mm` mm (default 10) from a greyscale PNG (`heights`), a \
+             `noise` recipe, or flat; up to four `layers` blended by an RGBA weight image \
+             (`splat`). Its corner sits at `position`. Needs PhysicsSettings for colliders.",
             true,
             terrain_create,
         ),
@@ -63,66 +63,26 @@ const MAX_POINTS: usize = 64;
 const MAX_STROKES: usize = 256;
 
 #[derive(Deserialize, JsonSchema)]
-pub struct NoiseInput {
-    /// 0 value, 1 gradient (default), 2 simplex.
-    #[serde(default = "one")]
-    pub kind: u32,
-    #[serde(default)]
-    pub seed: u32,
-    /// Size of the largest hills in metres.
-    pub wavelength_m: f32,
-    /// Height the noise adds from lowest to highest, in metres.
-    pub amplitude_m: f32,
-    /// 1 to 16 (default 5).
-    #[serde(default = "five")]
-    pub octaves: u32,
-}
-
-fn one() -> u32 {
-    1
-}
-
-fn five() -> u32 {
-    5
-}
-
-#[derive(Deserialize, JsonSchema)]
-pub struct LayerInput {
-    /// PNG relative to the scene or a `builtin:` image; default white.
-    #[serde(default)]
-    pub texture: String,
-    /// Linear RGB, default white.
-    pub color: Option<[f32; 3]>,
-    /// Default 0.9.
-    pub roughness: Option<f32>,
-    /// Metres per texture repeat, default 4.
-    pub tiling_m: Option<f32>,
-    /// The game's own numbers for this layer, handed back through the ground seam.
-    #[serde(default)]
-    pub numbers: Vec<i64>,
-}
-
-#[derive(Deserialize, JsonSchema)]
 pub struct CreateInput {
     #[serde(flatten)]
     pub target: EditTarget,
     pub name: Option<String>,
-    /// World position of the corner (cell 0, 0), metres.
+    /// Corner, metres.
     #[serde(default)]
     pub position: [f32; 3],
     pub columns: u32,
     pub rows: u32,
-    /// Cell side in millimetres (default 1000).
+    /// Default 1000.
     pub cell_mm: Option<u32>,
-    /// One height step in millimetres (default 10).
+    /// Default 10.
     pub step_mm: Option<u32>,
-    /// Greyscale PNG relative to the scene; empty for flat.
     #[serde(default)]
     pub heights: String,
-    pub noise: Option<NoiseInput>,
+    /// As `Terrain.noise`; `kind` 1 and `octaves` 5 by default.
+    pub noise: Option<Value>,
+    /// As `Terrain.layers`; missing fields take defaults, `color` may be [r, g, b].
     #[serde(default)]
-    pub layers: Vec<LayerInput>,
-    /// RGBA PNG of layer weights; empty puts layer 0 everywhere.
+    pub layers: Vec<Value>,
     #[serde(default)]
     pub splat: String,
 }
@@ -131,32 +91,38 @@ pub struct CreateInput {
 pub struct CreateOutput {
     pub target: String,
     pub entity: u64,
-    /// Size in metres along X and Z.
     pub size_m: [f64; 2],
-    pub vertices: u64,
 }
 
 fn terrain_create(agent: &mut Agent, input: CreateInput) -> Result<CreateOutput, Errors> {
     let cell_mm = input.cell_mm.unwrap_or(1000);
     let step_mm = input.step_mm.unwrap_or(10);
-    let noise = input.noise.as_ref().map_or_else(
-        || json!({"kind": 1, "seed": 0, "wavelength_m": 0.0, "amplitude_m": 0.0, "octaves": 1}),
-        |n| json!({"kind": n.kind, "seed": n.seed, "wavelength_m": n.wavelength_m, "amplitude_m": n.amplitude_m, "octaves": n.octaves}),
-    );
-    let layers: Vec<Value> = input
-        .layers
-        .iter()
-        .map(|l| {
-            let c = l.color.unwrap_or([1.0; 3]);
-            json!({
-                "texture": l.texture,
-                "color": {"r": c[0], "g": c[1], "b": c[2], "a": 1.0},
-                "roughness": l.roughness.unwrap_or(0.9),
-                "tiling_m": l.tiling_m.unwrap_or(4.0),
-                "numbers": l.numbers,
-            })
-        })
-        .collect();
+    let mut noise = json!({"kind": 1, "seed": 0, "wavelength_m": 0.0, "amplitude_m": 0.0, "octaves": 5});
+    if let (Some(Value::Object(given)), Some(n)) = (&input.noise, noise.as_object_mut()) {
+        for (k, v) in given {
+            n.insert(k.clone(), v.clone()); // the recipe's own fields win over the defaults
+        }
+    }
+    let mut layers = Vec::with_capacity(input.layers.len());
+    for l in &input.layers {
+        let mut layer = json!({"texture": "", "color": {"r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0},
+            "roughness": 0.9, "tiling_m": 4.0, "numbers": []});
+        if let (Value::Object(given), Some(out)) = (l, layer.as_object_mut()) {
+            for (k, v) in given {
+                let v = match (k.as_str(), v.as_array()) {
+                    ("color", Some(c)) if c.len() == 3 => json!({"r": c[0], "g": c[1], "b": c[2], "a": 1.0}),
+                    _ => v.clone(), // copied into the new component
+                };
+                out.insert(k.clone(), v);
+            }
+        } else {
+            return Err(bad(
+                "each layer is an object",
+                "give e.g. {\"color\": [0.3, 0.5, 0.2]}",
+            ));
+        }
+        layers.push(layer);
+    }
     let p = input.position;
     let components = json!({
         "Terrain": {
@@ -196,7 +162,6 @@ fn terrain_create(agent: &mut Agent, input: CreateInput) -> Result<CreateOutput,
             f64::from(input.columns) * f64::from(cell_mm) / 1000.0,
             f64::from(input.rows) * f64::from(cell_mm) / 1000.0,
         ],
-        vertices: (u64::from(input.columns) + 1) * (u64::from(input.rows) + 1),
     })
 }
 
@@ -213,17 +178,12 @@ pub enum Mode {
 #[derive(Deserialize, JsonSchema)]
 pub struct Stroke {
     pub mode: Mode,
-    /// World X and Z of the centre, metres.
     pub x: f64,
     pub z: f64,
-    /// Metres.
     pub radius: f64,
-    /// Steps (raise, lower, flatten), percent (smooth) or weight (paint).
     pub amount: i64,
-    /// Layer to paint, 0 to 3.
     #[serde(default)]
     pub layer: usize,
-    /// Target height in steps (flatten).
     #[serde(default)]
     pub height: i64,
 }
@@ -232,7 +192,6 @@ pub struct Stroke {
 pub struct EditInput {
     #[serde(flatten)]
     pub target: EditTarget,
-    /// The entity with the Terrain.
     pub entity: u64,
     pub strokes: Vec<Stroke>,
 }
@@ -240,9 +199,8 @@ pub struct EditInput {
 #[derive(Serialize, JsonSchema)]
 pub struct EditOutput {
     pub target: String,
-    /// Vertices changed, all strokes together.
+    /// Vertices changed.
     pub changed: usize,
-    /// Edited blocks the terrain now stores.
     pub edited_blocks: usize,
 }
 
@@ -377,7 +335,6 @@ pub struct SampleInput {
     #[serde(flatten)]
     pub target: WorldTarget,
     pub entity: u64,
-    /// World [x, z] points in metres, at most 64.
     #[serde(default)]
     pub points: Vec<[f64; 2]>,
 }
@@ -386,10 +343,8 @@ pub struct SampleInput {
 pub struct Sample {
     pub x: f64,
     pub z: f64,
-    /// Ground height in metres; absent off the terrain.
     pub height: Option<f64>,
     pub normal: Option<[f64; 3]>,
-    /// Layer weights summing to 255.
     pub weights: Option<[u8; 4]>,
 }
 
@@ -399,7 +354,6 @@ pub struct SampleOutput {
     pub rows: usize,
     pub chunks: usize,
     pub edited_blocks: usize,
-    /// Fixed height field bodies (one per chunk with physics).
     pub bodies: usize,
     pub low_m: f64,
     pub high_m: f64,

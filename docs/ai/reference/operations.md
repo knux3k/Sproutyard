@@ -106,7 +106,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `tilemap_set` | yes | Write rows of text into a TileMap layer: `rows[0]` goes to row `y` from column `x`, one ASCII character per cell (characters not in the palette are empty). The rectangle must fit inside the map. A session is edited in place; only touched chunks are rebuilt. |
 | `tilemap_fill` | yes | Fill a rectangle of a TileMap layer with one character (`symbol`; '.' or ' ' clears). The rectangle must fit inside the map. |
 | `tilemap_get` | no | Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became. |
-| `terrain_create` | yes | Add a Terrain entity: `columns` x `rows` cells of `cell_mm` millimetres, heights in steps of `step_mm` from a greyscale PNG (`heights`, 16-bit keeps every step), a noise recipe (`noise`), or flat; up to four `layers` blended by a weight image (`splat`). Its corner sits at `position`. Needs PhysicsSettings for colliders. |
+| `terrain_create` | yes | Add a Terrain entity: `columns` x `rows` cells of `cell_mm` mm (default 1000), heights in steps of `step_mm` mm (default 10) from a greyscale PNG (`heights`), a `noise` recipe, or flat; up to four `layers` blended by an RGBA weight image (`splat`). Its corner sits at `position`. Needs PhysicsSettings for colliders. |
 | `terrain_edit` | yes | Apply strokes to a Terrain in order: `raise`/`lower` by `amount` steps, `smooth` (`amount` 0-100 %), `flatten` toward `height` steps by up to `amount`, `paint` layer `layer` by `amount` (1-255). Each stroke has a centre `x`, `z` and a `radius` in metres and falls off to its edge. Edits are scene state (saved, hashed); a session is edited in place. |
 | `terrain_sample` | no | Read a Terrain: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights. Use it to place things on the ground. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
@@ -2770,7 +2770,7 @@ Output:
 
 ## `terrain_create`
 
-Add a Terrain entity: `columns` x `rows` cells of `cell_mm` millimetres, heights in steps of `step_mm` from a greyscale PNG (`heights`, 16-bit keeps every step), a noise recipe (`noise`), or flat; up to four `layers` blended by a weight image (`splat`). Its corner sits at `position`. Needs PhysicsSettings for colliders.
+Add a Terrain entity: `columns` x `rows` cells of `cell_mm` mm (default 1000), heights in steps of `step_mm` mm (default 10) from a greyscale PNG (`heights`), a `noise` recipe, or flat; up to four `layers` blended by an RGBA weight image (`splat`). Its corner sits at `position`. Needs PhysicsSettings for colliders.
 
 Mutating: yes.
 
@@ -2778,27 +2778,26 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `cell_mm` | integer \| null |  | Cell side in millimetres (default 1000). |
+| `cell_mm` | integer \| null |  | Default 1000. |
 | `columns` | integer | yes |  |
-| `heights` | string |  | Greyscale PNG relative to the scene; empty for flat. |
-| `layers` | array of LayerInput |  |  |
+| `heights` | string |  |  |
+| `layers` | array of any |  | As `Terrain.layers`; missing fields take defaults, `color` may be [r, g, b]. |
 | `name` | string \| null |  |  |
-| `noise` | NoiseInput \| null |  |  |
-| `position` | array of number |  | World position of the corner (cell 0, 0), metres. |
+| `noise` | any |  | As `Terrain.noise`; `kind` 1 and `octaves` 5 by default. |
+| `position` | array of number |  | Corner, metres. |
 | `rows` | integer | yes |  |
 | `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
 | `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
-| `splat` | string |  | RGBA PNG of layer weights; empty puts layer 0 everywhere. |
-| `step_mm` | integer \| null |  | One height step in millimetres (default 10). |
+| `splat` | string |  |  |
+| `step_mm` | integer \| null |  | Default 10. |
 
 Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `entity` | integer | yes |  |
-| `size_m` | array of number | yes | Size in metres along X and Z. |
+| `size_m` | array of number | yes |  |
 | `target` | string | yes |  |
-| `vertices` | integer | yes |  |
 
 ## `terrain_edit`
 
@@ -2810,7 +2809,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entity` | integer | yes | The entity with the Terrain. |
+| `entity` | integer | yes |  |
 | `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
 | `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
 | `strokes` | array of Stroke | yes |  |
@@ -2819,8 +2818,8 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `changed` | integer | yes | Vertices changed, all strokes together. |
-| `edited_blocks` | integer | yes | Edited blocks the terrain now stores. |
+| `changed` | integer | yes | Vertices changed. |
+| `edited_blocks` | integer | yes |  |
 | `target` | string | yes |  |
 
 ## `terrain_sample`
@@ -2835,7 +2834,7 @@ Input:
 | --- | --- | --- | --- |
 | `entity` | integer | yes |  |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
-| `points` | array of array of number |  | World [x, z] points in metres, at most 64. |
+| `points` | array of array of number |  |  |
 | `scene` | string \| null |  |  |
 | `seed` | integer |  |  |
 | `session` | string \| null |  |  |
@@ -2845,7 +2844,7 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `bodies` | integer | yes | Fixed height field bodies (one per chunk with physics). |
+| `bodies` | integer | yes |  |
 | `chunks` | integer | yes |  |
 | `columns` | integer | yes |  |
 | `edited_blocks` | integer | yes |  |

@@ -42,6 +42,12 @@ navigation, NAV-6) read the ground without depending on the terrain crate.
   `smooth`, `flatten`, `paint`, several strokes per call in order) and `terrain_sample`.
   The package listed `terrain_sculpt` and `terrain_paint`; one edit operation keeps the tool
   listing within its budget (the lesson of PHY-5) and is one schema for an agent to learn.
+  The three still add about 6.1 KB to the full tool listing (8.3 KB before their schemas
+  were cut: `terrain_create` takes `noise` and `layers` in the component's own shape), so
+  the full listing's limit goes from 382,500 to 387,000 bytes (386,331 measured on main
+  35ceebc) and the full lean listing's from 194,500 to 199,500 (198,874; their inputs and
+  descriptions are about 4,200 bytes). The core listings are unchanged (terrain is not in
+  core).
 
 ## Consequences
 
