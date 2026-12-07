@@ -223,7 +223,7 @@ and a stability mode.
 
 ## PHY-8 Fluid mixing, dissolved fluids and meetings
 
-- Status (PHY-8): done 2026-12-07, PR PR_NUMBER, level usable
+- Status (PHY-8): done 2026-12-07, PR 276, level usable
 - Proof (PHY-8): decision 0480; `cargo test -p engine-fluid` (`mixing.rs`: 20,000 cm3 of dye
   spilled into a 40 m river stays exact every tick for 10,000 ticks, 10,911 cm3 of it taken
   with the water at the far end, and the highest share passing 6, 10, 14 and 18 m falls

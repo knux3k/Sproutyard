@@ -57,7 +57,11 @@ fn fraction(s: &Sim, x: f32) -> f32 {
     };
     let v = engine_fluid::volume(&s.world, None, slice, None).unwrap();
     let of = |k: &str| v.iter().find(|t| t.0 == k).map_or(0, |t| t.1) as f32;
-    if of("water") > 0.0 { of("dye") / of("water") } else { 0.0 }
+    if of("water") > 0.0 {
+        of("dye") / of("water")
+    } else {
+        0.0
+    }
 }
 
 fn dye(s: &Sim) -> (u64, u64, u64) {
@@ -74,7 +78,10 @@ fn spill(s: &mut Sim) {
         z: 0.5,
         r: 0.5,
     };
-    assert_eq!(engine_fluid::add(&mut s.world, None, "dye", area, SPILL).unwrap(), SPILL);
+    assert_eq!(
+        engine_fluid::add(&mut s.world, None, "dye", area, SPILL).unwrap(),
+        SPILL
+    );
 }
 
 #[test]
@@ -106,7 +113,10 @@ fn a_spill_into_a_river_keeps_its_volume_and_thins_downstream() {
     );
     let (stored, _, removed) = dye(&s);
     println!("after 10,000 ticks: {stored} cm3 in the river, {removed} cm3 taken at the end");
-    assert!(removed > 0, "the river carried dye to its end, where the sink took it with the water");
+    assert!(
+        removed > 0,
+        "the river carried dye to its end, where the sink took it with the water"
+    );
     assert!(summary(&s.world, None).unwrap().conserved);
 }
 

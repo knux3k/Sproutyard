@@ -161,7 +161,10 @@ impl Types {
             }
             for (other, event) in &t.meet {
                 if self.id(other).is_none() || *other == t.name {
-                    return Err(format!("type `{}` meets unknown type `{other}` or itself", t.name));
+                    return Err(format!(
+                        "type `{}` meets unknown type `{other}` or itself",
+                        t.name
+                    ));
                 }
                 if event.is_empty() || event.len() > MAX_EVENT {
                     return Err(format!(
@@ -169,7 +172,11 @@ impl Types {
                         t.name
                     ));
                 }
-                if self.list.iter().any(|o| o.name == *other && o.meet.contains_key(&t.name)) {
+                if self
+                    .list
+                    .iter()
+                    .any(|o| o.name == *other && o.meet.contains_key(&t.name))
+                {
                     return Err(format!(
                         "`{}` and `{other}` both name their meeting; name it on one of them",
                         t.name

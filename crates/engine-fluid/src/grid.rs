@@ -439,7 +439,10 @@ impl Grid {
             let mut cars = me.carry[start..start + n].to_vec();
             // Without a carrier type nothing is ever dissolved: no copies, empty slices.
             let (mut dis, mut drem) = if mixing {
-                (me.dis[start..start + n].to_vec(), me.drem[start..start + n].to_vec())
+                (
+                    me.dis[start..start + n].to_vec(),
+                    me.drem[start..start + n].to_vec(),
+                )
             } else {
                 (Vec::new(), Vec::new())
             };
@@ -946,7 +949,6 @@ fn flow(old: u64, depth: i64, dh: i64, keep_q16: u64, k_q40: i64, still_um: i64)
     kept.saturating_add(pull).max(0) as u64
 }
 
-
 /// Chunks in `set` and their eight neighbours.
 fn dilate(set: &[bool], ncx: usize, ncz: usize) -> Vec<bool> {
     let mut out = vec![false; set.len()];
@@ -1063,7 +1065,9 @@ mod tests {
     fn shares_hand_out_every_dissolved_cm3() {
         let mut r: u64 = 99;
         let mut next = |m: u64| {
-            r = r.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            r = r
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             (r >> 33) % m
         };
         for _ in 0..10_000 {
@@ -1108,7 +1112,11 @@ mod tests {
         g.add(20, 1, 5_000, &c);
         assert_eq!(g.slots[40].kind, 1, "dye on a dry cell is its own layer");
         g.add(0, 0, g.vol_of_um(400_000), &c);
-        let amounts = |g: &Grid| -> (u64, u64) { (0..24).map(|i| (g.amount(i, 0, &c), g.amount(i, 1, &c))).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1)) };
+        let amounts = |g: &Grid| -> (u64, u64) {
+            (0..24)
+                .map(|i| (g.amount(i, 0, &c), g.amount(i, 1, &c)))
+                .fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+        };
         let start = amounts(&g);
         for _ in 0..3000 {
             g.step(&c, &jobs);

@@ -117,7 +117,9 @@ pub fn decode(g: &mut Grid, text: &str, consts: &[Consts]) -> Result<usize, Stri
                 for (p, d) in dis.iter_mut().enumerate() {
                     *d = get(&bytes, &mut at).ok_or_else(|| format!("chunk {c} ends early"))?;
                     if *d > 0 && places[p] == EMPTY {
-                        return Err(format!("chunk {c}: type {kind} has nothing dissolved in place {p}"));
+                        return Err(format!(
+                            "chunk {c}: type {kind} has nothing dissolved in place {p}"
+                        ));
                     }
                 }
             }

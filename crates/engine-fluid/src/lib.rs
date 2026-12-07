@@ -896,7 +896,12 @@ pub fn sample(world: &World, field: Option<u64>, x: f32, z: f32) -> Option<Sampl
             .iter()
             .zip(ds)
             .filter(|(k, v)| **k != EMPTY && *v > 0)
-            .map(|(k, v)| (rt.types.name(*k).to_string(), (v as f64 / s.vol.max(1) as f64) as f32))
+            .map(|(k, v)| {
+                (
+                    rt.types.name(*k).to_string(),
+                    (v as f64 / s.vol.max(1) as f64) as f32,
+                )
+            })
             .collect();
         layers.push(LayerSample {
             kind: rt.types.name(s.kind).to_string(),

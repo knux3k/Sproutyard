@@ -2867,6 +2867,7 @@ Output:
 | `field` | integer | yes |  |
 | `fields` | array of integer | yes | Every field of the world. |
 | `layers` | integer | yes |  |
+| `meets` | array of array of any | yes | Cells where the types of a `meet` rule are together now (first 32): event, cell, x z. |
 | `points` | array of Point \| null | yes | Per point (null outside): ground, surface, depth, layers (type, depth), flow [x, z]. |
 | `stepped` | integer | yes |  |
 | `totals` | array of array of any | yes | Per type m3: stored, ever added, ever removed. |
