@@ -295,7 +295,7 @@ budget lines above.
 
 ## WLD-11 World cells: load and unload a large world by position
 
-- Status (WLD-11): open
+- Status (WLD-11): open; claimed 2026-12-07, building
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: CORE-5 (added scenes); AST-8 for loading off the frame (without it cells load
   inside the tick that waits, and the package says so in its status line).
