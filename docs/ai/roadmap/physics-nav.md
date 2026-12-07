@@ -223,18 +223,28 @@ and a stability mode.
 
 ## PHY-8 Fluid mixing, dissolved fluids and meetings
 
-- Status (PHY-8): open
+- Status (PHY-8): done 2026-12-07, PR PR_NUMBER, level usable
+- Proof (PHY-8): decision 0480; `cargo test -p engine-fluid` (`mixing.rs`: 20,000 cm3 of dye
+  spilled into a 40 m river stays exact every tick for 10,000 ticks, 10,911 cm3 of it taken
+  with the water at the far end, and the highest share passing 6, 10, 14 and 18 m falls
+  0.053, 0.026, 0.023, 0.020; dissolved amounts the same on 1 and 4 threads, asleep or
+  awake, and after save, load and continue; meeting events the same in two runs and after a
+  load; grid tests for shares and taking); example and stability mode `fluid-spill`.
+- Unchecked (PHY-8): drawing tints by dissolved amounts waits for WLD-10 (samples carry
+  them); budgets on a hardware desktop.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: PHY-5.
 - Decisions: 0480.
-- Touches: the `sproutyard-fluid` crate (a new file), the agent crate's new `fluid.rs`.
+- Touches: the `engine-fluid` crate (`types.rs`, `grid.rs`, `codec.rs`, `lib.rs`), the
+  agent crate's `fluid.rs` (`fluid_read` gains dissolved shares and `meets`).
 
 **Build.** Types file keys `dissolves_in` (a list of types) and `meet` (pairs of types and
 an event name). A dissolving type entering a layer of its carrier becomes a dissolved amount
 of that layer (up to two per layer), carried with the flow in proportion, floor; samples
 and volumes report it; drawing tints by it. A `meet` pair reports cells where both are
-present as `fluid.meet` events (at most 32 a tick, by cell order) and through operation
-`fluid_meets`. The module does nothing else with a meeting: a game decides.
+present as `fluid_meet` events (at most 32 a tick, by cell order; as built, once when a
+meeting begins) and through `fluid_read` (as built, instead of an operation `fluid_meets`).
+The module does nothing else with a meeting: a game decides.
 
 **Done when.** A pollutant spill into a river keeps its volume exactly over 10,000 ticks and
 its fraction falls downstream; dissolved amounts survive save and load; meeting events are

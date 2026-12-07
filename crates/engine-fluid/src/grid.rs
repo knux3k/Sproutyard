@@ -365,6 +365,7 @@ impl Grid {
 
     /// One step. `consts` are the field's type constants.
     pub fn step(&mut self, consts: &[Consts], jobs: &Jobs) -> StepReport {
+        let mixing = consts.iter().any(|c| c.carries());
         let ncx = self.chunks_x();
         let ncz = self.nz.div_ceil(CHUNK);
         let awake: Vec<bool> = if self.always_awake {
@@ -436,17 +437,22 @@ impl Grid {
             let mut slots = me.slots[start..start + n].to_vec();
             let mut outs = me.out[start..start + n].to_vec();
             let mut cars = me.carry[start..start + n].to_vec();
-            let mut dis = me.dis[start..start + n].to_vec();
-            let mut drem = me.drem[start..start + n].to_vec();
+            // Without a carrier type nothing is ever dissolved: no copies, empty slices.
+            let (mut dis, mut drem) = if mixing {
+                (me.dis[start..start + n].to_vec(), me.drem[start..start + n].to_vec())
+            } else {
+                (Vec::new(), Vec::new())
+            };
             let mut busy = vec![false; ncx];
             me.each_cell(&range, bz, &set_b, |cell, x, z| {
                 let r = (cell - range.start) * me.layers..(cell - range.start + 1) * me.layers;
+                let d = if mixing { r.clone() } else { 0..0 };
                 let mut c = CellMut {
                     cs: &mut slots[r.clone()],
                     os: &mut outs[r.clone()],
-                    rs: &mut cars[r.clone()],
-                    ds: &mut dis[r.clone()],
-                    qs: &mut drem[r],
+                    rs: &mut cars[r],
+                    ds: &mut dis[d.clone()],
+                    qs: &mut drem[d],
                 };
                 if me.settle(cell, (x, z), consts, &mut c) {
                     busy[x / CHUNK] = true;
@@ -461,8 +467,10 @@ impl Grid {
                 self.slots[start..start + slots.len()].copy_from_slice(&slots);
                 self.out[start..start + outs.len()].copy_from_slice(&outs);
                 self.carry[start..start + cars.len()].copy_from_slice(&cars);
-                self.dis[start..start + dis.len()].copy_from_slice(&dis);
-                self.drem[start..start + drem.len()].copy_from_slice(&drem);
+                if mixing {
+                    self.dis[start..start + dis.len()].copy_from_slice(&dis);
+                    self.drem[start..start + drem.len()].copy_from_slice(&drem);
+                }
                 for (cx, b) in busy.into_iter().enumerate() {
                     if b {
                         next_awake[bz * ncx + cx] = true;
@@ -708,6 +716,8 @@ impl Grid {
         // Copies on the stack (at most four slots): this runs for every awake cell.
         let mut before = [Slot::NONE; MAX_LAYERS];
         before[..c.cs.len()].copy_from_slice(c.cs);
+        // Empty when no type of the field carries another (see `step`).
+        let mixing = !c.ds.is_empty();
         let mut dis_before = [[0u64; MAX_SOLUTES]; MAX_LAYERS];
         dis_before[..c.ds.len()].copy_from_slice(c.ds);
         let mut rem_before = [[0u32; MAX_SOLUTES]; MAX_LAYERS];
@@ -728,7 +738,7 @@ impl Grid {
                 };
             }
             let sent: u64 = m.iter().sum();
-            if c.ds[i].iter().any(|v| *v > 0) && sent > 0 {
+            if mixing && sent > 0 && c.ds[i].iter().any(|v| *v > 0) {
                 let (sh, rem) = shares(s.vol, m, c.ds[i], c.qs[i]);
                 for p in 0..MAX_SOLUTES {
                     c.ds[i][p] -= sh.iter().map(|f| f[p]).sum::<u64>();
@@ -765,7 +775,7 @@ impl Grid {
                     },
                 };
                 c.cs[i].vol += got;
-                let nd = self.dis[k];
+                let nd = if mixing { self.dis[k] } else { [0; MAX_SOLUTES] };
                 if nd.iter().any(|v| *v > 0) {
                     let m: [u64; 4] = std::array::from_fn(|f| moved(o[f], r[f]));
                     let sh = shares(s.vol, m, nd, self.drem[k]).0;
@@ -780,7 +790,9 @@ impl Grid {
                 c.clear(i);
             }
         }
-        c.dissolve(consts);
+        if mixing {
+            c.dissolve(consts);
+        }
         c.sort(consts);
         c.cs != &before[..c.cs.len()]
             || c.ds != &dis_before[..c.ds.len()]
@@ -803,8 +815,10 @@ impl CellMut<'_> {
         self.cs[i] = Slot::NONE;
         self.os[i] = [0; 4];
         self.rs[i] = [0; 4];
-        self.ds[i] = [0; MAX_SOLUTES];
-        self.qs[i] = [0; MAX_SOLUTES];
+        if !self.ds.is_empty() {
+            self.ds[i] = [0; MAX_SOLUTES];
+            self.qs[i] = [0; MAX_SOLUTES];
+        }
     }
 
     /// Keeps the slots densest first, empty slots last (insertion sort of at most four).
@@ -822,8 +836,10 @@ impl CellMut<'_> {
                 self.cs.swap(j - 1, j);
                 self.os.swap(j - 1, j);
                 self.rs.swap(j - 1, j);
-                self.ds.swap(j - 1, j);
-                self.qs.swap(j - 1, j);
+                if !self.ds.is_empty() {
+                    self.ds.swap(j - 1, j);
+                    self.qs.swap(j - 1, j);
+                }
                 j -= 1;
             }
         }
