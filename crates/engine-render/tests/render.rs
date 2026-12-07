@@ -4,7 +4,7 @@
 
 use engine_core::{Sim, default_registry};
 use engine_render::assets::{decode_png, encode_png, load_gltf};
-use engine_render::compare::{REFERENCE_THRESHOLD, diff, within_reference_tolerance};
+use engine_render::compare::{REFERENCE_THRESHOLD, diff, soften, within_reference_tolerance};
 use engine_render::{Gpu, Offscreen, extract};
 use std::path::{Path, PathBuf};
 
@@ -124,7 +124,17 @@ fn matches_reference_images() {
         }
         let reference = decode_png(&std::fs::read(&path).expect("reference image exists")).unwrap();
         assert_eq!((reference.width, reference.height), REF_SIZE);
-        let d = diff(&pixels, &reference.rgba, REFERENCE_THRESHOLD);
+        // Alpha to coverage dithers per GPU (REN-2): compare that scene softened.
+        let d = if name == "edges" {
+            let w = REF_SIZE.0;
+            diff(
+                &soften(&pixels, w),
+                &soften(&reference.rgba, w),
+                REFERENCE_THRESHOLD,
+            )
+        } else {
+            diff(&pixels, &reference.rgba, REFERENCE_THRESHOLD)
+        };
         eprintln!("{name} on {}: {d:?}", gpu.describe());
         assert!(
             within_reference_tolerance(&d),
