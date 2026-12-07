@@ -178,6 +178,15 @@ interface Entity {
   /** The current state of the graph's first layer, or of `layer`; null without a graph or
    *  before its first step. The whole picture is the `AnimGraphState` component. */
   animState(layer?: string): string | null;
+  /** On an entity with `Hand`: take `target` (it must have `Grabbable`; reach does not
+   *  apply) in this tick's hands step, and hold it until `release()` whatever the grip does.
+   *  What the hand points at and holds is in its `HandTarget` and `HandState` components;
+   *  its touch, grab, strain, impact and release arrive next tick as `onMessage` with kind
+   *  `hand_touch` ... `hand_release` (detail: `kind` of what was under the hand, `point`,
+   *  `strength`; `hand_grab` adds `grabbed` and `target`). */
+  grab(target: Entity | number): void;
+  /** On an entity with `Hand`: let go, throwing with the hand's motion. */
+  release(): void;
   /** Same as `engine.destroy(this, seconds)`: takes the entity's children with it. */
   destroy(seconds?: number): void;
   /** True when the entity's `Tags` list has `tag` (Unity `CompareTag`, Unreal `ActorHasTag`). */

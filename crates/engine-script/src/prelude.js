@@ -144,6 +144,16 @@
       const l = layer === undefined ? s.layers[0] : s.layers.find((x) => x.name === String(layer));
       return l ? l.state : null;
     }
+    // Hands (decision 0517): code grabs and releases through HandCommand; the hands step
+    // acts on it in this tick's logic stage.
+    grab(target) {
+      if (!h.has(this.id, "Hand")) throw new Error(`script.no_component: entity ${this.id} has no Hand to grab with`);
+      this.set("HandCommand", { grab: idOf(target), release: false });
+    }
+    release() {
+      if (!h.has(this.id, "Hand")) throw new Error(`script.no_component: entity ${this.id} has no Hand to release`);
+      this.set("HandCommand", { grab: 0, release: true });
+    }
     get name() {
       return h.name(this.id) ?? null;
     }

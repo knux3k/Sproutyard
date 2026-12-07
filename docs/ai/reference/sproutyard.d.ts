@@ -91,6 +91,15 @@ interface Entity {
   /** The current state of the graph's first layer, or of `layer`; null without a graph or
    *  before its first step. The whole picture is the `AnimGraphState` component. */
   animState(layer?: string): string | null;
+  /** On an entity with `Hand`: take `target` (it must have `Grabbable`; reach does not
+   *  apply) in this tick's hands step, and hold it until `release()` whatever the grip does.
+   *  What the hand points at and holds is in its `HandTarget` and `HandState` components;
+   *  its touch, grab, strain, impact and release arrive next tick as `onMessage` with kind
+   *  `hand_touch` ... `hand_release` (detail: `kind` of what was under the hand, `point`,
+   *  `strength`; `hand_grab` adds `grabbed` and `target`). */
+  grab(target: Entity | number): void;
+  /** On an entity with `Hand`: let go, throwing with the hand's motion. */
+  release(): void;
   /** Same as `engine.destroy(this, seconds)`: takes the entity's children with it. */
   destroy(seconds?: number): void;
   /** True when the entity's `Tags` list has `tag` (Unity `CompareTag`, Unreal `ActorHasTag`). */
@@ -1088,7 +1097,7 @@ type GameState = {
   data: string;
 };
 
-/** Can be picked up by an [`XrHand`]. With a dynamic `RigidBody` the object is moved by velocity while held, so it still collides (it cannot pass through walls); without one its `Transform` follows the hand exactly. */
+/** Can be picked up by a hand (a [`Hand`] or the headset module's `XrHand`). With a dynamic `RigidBody` the object is moved by velocity while held, so it still collides (it cannot pass through walls); without one its `Transform` follows the hand exactly. */
 type Grabbable = {
   /** Snap the object's origin and rotation to the grip (tools, guns); otherwise keep the offset it had when grabbed (boxes, loose items). */
   snap: boolean;
@@ -1115,7 +1124,133 @@ type GravityZone = {
   radius: number;
 };
 
-/** On an object while a hand holds it. Written by the XR module. */
+/** A hand that points, grabs, carries and throws (decision 0517). */
+type Hand = {
+  /** Metres: the farthest a grab reaches (from the hand for tracked hands, from the ray's start for the pointer and the pad) and the farthest a held object may trail before it drops. 0 means [`DEFAULT_REACH`]. */
+  reach: number;
+  /** Where a hand's ray and grip come from. Every source reads recorded actions only, so a recording or a lockstep peer drives it the same way. An empty action name reads 0. */
+  source: {
+    Pointer: {
+      camera: number;
+      depth: string;
+      grip: string;
+      trigger: string;
+    };
+  } | {
+    Pad: {
+      aim_x: string;
+      aim_y: string;
+      camera: number;
+      depth: string;
+      grip: string;
+      trigger: string;
+    };
+  } | {
+    Tracked: {
+      /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+      follow: number;
+      grip: string;
+      trigger: string;
+    };
+  };
+  /** Metres per second: the fastest the hand moves what it carries and throws. 0 means [`DEFAULT_STRENGTH`]. */
+  strength: number;
+};
+
+/** Grab or release from code: put it on a [`Hand`]; the module acts on it in its next step and removes it. `grab` names the entity to take (it must be [`Grabbable`]; reach does not apply); `release` lets go (and throws with the hand's motion). */
+type HandCommand = {
+  /** Scene id of what to take, 0 for nothing. */
+  grab: number;
+  release: boolean;
+};
+
+/** A hand's pose, motion and hold. Written by the hands module every tick. */
+type HandState = {
+  /** Rotation speed over the last tick (radians per second, world axes). */
+  angular_velocity: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** The pad's cursor (view fractions; the pointer's for a pointer hand). */
+  cursor_x: number;
+  cursor_y: number;
+  /** This tick's grip and trigger amounts (0..1). */
+  grip: number;
+  /** The hold came from code ([`HandCommand`]): the grip does not end it. */
+  held_by_code: boolean;
+  /** Scene id of the object held, 0 for none. */
+  holding: number;
+  /** Metres above the surface under the cursor where a pointer or pad hand carries (set at the grab from how high the object stood). */
+  lift: number;
+  /** Where the hand is (world). */
+  position: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Recent hand positions, oldest first, at most [`MOTION_TICKS`]. */
+  positions: Array<{
+    x: number;
+    y: number;
+    z: number;
+  }>;
+  /** Metres back from that surface towards the viewer (lowered by the `depth` action). */
+  pull: number;
+  /** Length 1. */
+  ray_direction: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  ray_origin: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). */
+  rotation: {
+    w: number;
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** The held object is further than [`STRAIN_DISTANCE`] from where the hand wants it. */
+  straining: boolean;
+  /** Scene id of the grabbable entity last touched (reported once per touch), 0 for none. */
+  touching: number;
+  trigger: number;
+  /** Average velocity over `positions` (m/s): a thrown object leaves with this. */
+  velocity: {
+    x: number;
+    y: number;
+    z: number;
+  };
+};
+
+/** What the hand's ray hits this tick (the held object is skipped). Written by the module. */
+type HandTarget = {
+  /** Metres from the ray's start. */
+  distance: number;
+  /** Scene id of the entity hit, 0 for none. */
+  entity: number;
+  /** The entity has [`Grabbable`] and is within reach. */
+  grabbable: boolean;
+  /** What a hand points at. Written by the hands module every tick. */
+  kind: "Nothing" | "Body" | "Ground" | "Agent" | "Fluid";
+  normal: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  point: {
+    x: number;
+    y: number;
+    z: number;
+  };
+};
+
+/** On an object while a hand holds it. Written by the hands and headset modules. */
 type Held = {
   /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
   hand: number;
@@ -1127,6 +1262,24 @@ type Held = {
     z: number;
   };
   /** The object's pose relative to the grip. */
+  offset_translation: {
+    x: number;
+    y: number;
+    z: number;
+  };
+};
+
+/** On an object a second [`Hand`] holds as well (two hands on a plank or a big box): it is carried to the middle of where each hand would put it. When the first hand lets go, the second becomes [`Held`]. Written by the hands module. */
+type HeldSecond = {
+  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  hand: number;
+  /** Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). */
+  offset_rotation: {
+    w: number;
+    x: number;
+    y: number;
+    z: number;
+  };
   offset_translation: {
     x: number;
     y: number;
@@ -2699,7 +2852,7 @@ type XrCharacterState = {
   };
 };
 
-/** A hand that grabs: put it on a grip entity (`XrTracked` with `LeftGrip` or `RightGrip`). Pressing `grab_action` picks up the nearest [`Grabbable`] whose centre is within `grab_radius`; releasing throws it with the hand's velocity times `throw_scale`. */
+/** A hand that grabs: put it on a grip entity (`XrTracked` with `LeftGrip` or `RightGrip`). For one interaction that also works with a mouse or a pad, use the hands module's `Hand` with a `Tracked` source instead (decision 0517). Pressing `grab_action` picks up the nearest [`Grabbable`] whose centre is within `grab_radius`; releasing throws it with the hand's velocity times `throw_scale`. */
 type XrHand = {
   grab_action: string;
   /** Metres from the grip to an object's centre. */
@@ -2830,7 +2983,12 @@ interface Components {
   Grabbable: Grabbable;
   GravityWell: GravityWell;
   GravityZone: GravityZone;
+  Hand: Hand;
+  HandCommand: HandCommand;
+  HandState: HandState;
+  HandTarget: HandTarget;
   Held: Held;
+  HeldSecond: HeldSecond;
   Hidden: Hidden;
   Inactive: Inactive;
   JobData: JobData;

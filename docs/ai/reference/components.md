@@ -410,9 +410,9 @@ Rust type: `engine_core::compose::FromScene`.
 
 ### `Grabbable`
 
-Can be picked up by an [`XrHand`]. With a dynamic `RigidBody` the object is moved by velocity while held, so it still collides (it cannot pass through walls); without one its `Transform` follows the hand exactly.
+Can be picked up by a hand (a [`Hand`] or the headset module's `XrHand`). With a dynamic `RigidBody` the object is moved by velocity while held, so it still collides (it cannot pass through walls); without one its `Transform` follows the hand exactly.
 
-Rust type: `engine_xr::Grabbable`.
+Rust type: `engine_hands::Grabbable`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -441,17 +441,93 @@ Rust type: `engine_physics::planet::GravityZone`.
 | `gravity` | object {x, y, z} | yes | Acceleration in m/s² (for example 0, -12, 0). |
 | `radius` | number | yes |  |
 
+### `Hand`
+
+A hand that points, grabs, carries and throws (decision 0517).
+
+Rust type: `engine_hands::Hand`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `reach` | number | yes | Metres: the farthest a grab reaches (from the hand for tracked hands, from the ray's start for the pointer and the pad) and the farthest a held object may trail before it drops. 0 means [`DEFAULT_REACH`]. |
+| `source` | {Pointer: object {camera, depth, grip, trigger}} \| {Pad: object {aim_x, aim_y, camera, depth, grip, trigger}} \| {Tracked: object {follow, grip, trigger}} | yes | Where a hand's ray and grip come from. Every source reads recorded actions only, so a recording or a lockstep peer drives it the same way. An empty action name reads 0. |
+| `strength` | number | yes | Metres per second: the fastest the hand moves what it carries and throws. 0 means [`DEFAULT_STRENGTH`]. |
+
+### `HandCommand`
+
+Grab or release from code: put it on a [`Hand`]; the module acts on it in its next step and removes it. `grab` names the entity to take (it must be [`Grabbable`]; reach does not apply); `release` lets go (and throws with the hand's motion).
+
+Rust type: `engine_hands::HandCommand`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `grab` | integer | yes | Scene id of what to take, 0 for nothing. |
+| `release` | boolean | yes |  |
+
+### `HandState`
+
+A hand's pose, motion and hold. Written by the hands module every tick.
+
+Rust type: `engine_hands::HandState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `angular_velocity` | object {x, y, z} | yes | Rotation speed over the last tick (radians per second, world axes). |
+| `cursor_x` | number | yes | The pad's cursor (view fractions; the pointer's for a pointer hand). |
+| `cursor_y` | number | yes |  |
+| `grip` | number | yes | This tick's grip and trigger amounts (0..1). |
+| `held_by_code` | boolean | yes | The hold came from code ([`HandCommand`]): the grip does not end it. |
+| `holding` | integer | yes | Scene id of the object held, 0 for none. |
+| `lift` | number | yes | Metres above the surface under the cursor where a pointer or pad hand carries (set at the grab from how high the object stood). |
+| `position` | object {x, y, z} | yes | Where the hand is (world). |
+| `positions` | array of object {x, y, z} | yes | Recent hand positions, oldest first, at most [`MOTION_TICKS`]. |
+| `pull` | number | yes | Metres back from that surface towards the viewer (lowered by the `depth` action). |
+| `ray_direction` | object {x, y, z} | yes | Length 1. |
+| `ray_origin` | object {x, y, z} | yes |  |
+| `rotation` | object {w, x, y, z} | yes | Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). |
+| `straining` | boolean | yes | The held object is further than [`STRAIN_DISTANCE`] from where the hand wants it. |
+| `touching` | integer | yes | Scene id of the grabbable entity last touched (reported once per touch), 0 for none. |
+| `trigger` | number | yes |  |
+| `velocity` | object {x, y, z} | yes | Average velocity over `positions` (m/s): a thrown object leaves with this. |
+
+### `HandTarget`
+
+What the hand's ray hits this tick (the held object is skipped). Written by the module.
+
+Rust type: `engine_hands::HandTarget`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `distance` | number | yes | Metres from the ray's start. |
+| `entity` | integer | yes | Scene id of the entity hit, 0 for none. |
+| `grabbable` | boolean | yes | The entity has [`Grabbable`] and is within reach. |
+| `kind` | "Nothing" \| "Body" \| "Ground" \| "Agent" \| "Fluid" | yes | What a hand points at. Written by the hands module every tick. |
+| `normal` | object {x, y, z} | yes |  |
+| `point` | object {x, y, z} | yes |  |
+
 ### `Held`
 
-On an object while a hand holds it. Written by the XR module.
+On an object while a hand holds it. Written by the hands and headset modules.
 
-Rust type: `engine_xr::Held`.
+Rust type: `engine_hands::Held`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `hand` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
 | `offset_rotation` | object {w, x, y, z} | yes | Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). |
 | `offset_translation` | object {x, y, z} | yes | The object's pose relative to the grip. |
+
+### `HeldSecond`
+
+On an object a second [`Hand`] holds as well (two hands on a plank or a big box): it is carried to the middle of where each hand would put it. When the first hand lets go, the second becomes [`Held`]. Written by the hands module.
+
+Rust type: `engine_hands::HeldSecond`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `hand` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `offset_rotation` | object {w, x, y, z} | yes | Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). |
+| `offset_translation` | object {x, y, z} | yes |  |
 
 ### `Hidden`
 
@@ -1527,7 +1603,7 @@ Rust type: `engine_xr::XrCharacterState`.
 
 ### `XrHand`
 
-A hand that grabs: put it on a grip entity (`XrTracked` with `LeftGrip` or `RightGrip`). Pressing `grab_action` picks up the nearest [`Grabbable`] whose centre is within `grab_radius`; releasing throws it with the hand's velocity times `throw_scale`.
+A hand that grabs: put it on a grip entity (`XrTracked` with `LeftGrip` or `RightGrip`). For one interaction that also works with a mouse or a pad, use the hands module's `Hand` with a `Tracked` source instead (decision 0517). Pressing `grab_action` picks up the nearest [`Grabbable`] whose centre is within `grab_radius`; releasing throws it with the hand's velocity times `throw_scale`.
 
 Rust type: `engine_xr::XrHand`.
 

@@ -135,6 +135,45 @@ impl DestroyHooks {
     }
 }
 
+/// What a ray hit is, for code that must say more than "an entity" (a hand's target, decision
+/// 0517). Physics answers body or ground itself; other modules add a [`HitKindFn`] for what
+/// they own (navigation: crowd agents; fluids later). Not simulation state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HitKind {
+    /// Something that moves (a dynamic or kinematic body).
+    Body,
+    /// Fixed level geometry, or a collider without a body.
+    Ground,
+    /// A crowd or navigation agent.
+    Agent,
+    /// A fluid surface or volume.
+    Fluid,
+}
+
+/// Says what kind entity `Entity` is, or `None` when the module does not own it.
+pub type HitKindFn = fn(&World, Entity) -> Option<HitKind>;
+
+/// The [`HitKindFn`]s of the loaded modules, asked in the order they were added.
+#[derive(Resource, Clone, Default)]
+pub struct HitKinds(pub Vec<HitKindFn>);
+
+impl HitKinds {
+    /// Adds `f` to the world's list once (`init` runs again after a reload).
+    pub fn add(world: &mut World, f: HitKindFn) {
+        let mut kinds = world.get_resource_or_insert_with(HitKinds::default);
+        if !kinds.0.iter().any(|k| std::ptr::fn_addr_eq(*k, f)) {
+            kinds.0.push(f);
+        }
+    }
+
+    /// The first answer of the loaded modules for `e`.
+    pub fn of(world: &World, e: Entity) -> Option<HitKind> {
+        world
+            .get_resource::<HitKinds>()
+            .and_then(|k| k.0.iter().find_map(|f| f(world, e)))
+    }
+}
+
 /// A ray query offered by a module (physics) to code that must not depend on it (scripts).
 /// The module inserts this resource in its `init`; it is not simulation state. Arguments:
 /// origin, direction (need not be unit length), maximum distance, filter.

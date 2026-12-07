@@ -48,8 +48,9 @@ and opt-in for games; fine detail follows sim entities; 4 layers, 2 dissolved; 8
 - **Three operations, not seven.** `fluid_create`, `fluid_edit` (`mode` add, remove or
   fill to a level) and `fluid_read` (summary, volumes in an area, points). Seven separate
   operations listed 13,900 bytes and put the full tool listing at 389,000 against its
-  380,000 limit (decision 0657); three list about 7,600, and the full listing's limit went from 380,000 to
-  385,000 (382,725 with them), the lean one from 194,500 to 197,500 (196,729). A session is edited
+  380,000 limit (decision 0657); three list about 7,600. With the hands operations already on
+  main (limit 382,500), the full listing's limit went to 390,000 (387,728 with both), the lean
+  one from 194,500 to 201,000 (199,249). A session is edited
   in place, a scene file through a scratch simulation whose field state and ledger are
   copied back in one validated edit. Scripts: `fluidDepth`, `fluidSurface`, `fluidVolume`,
   `fluidAdd`, `fluidRemove` through the core `FluidAccess` hook.

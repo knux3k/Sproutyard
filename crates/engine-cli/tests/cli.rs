@@ -120,6 +120,7 @@ fn every_example_is_valid_and_canonical() {
         "ui-panels",
         "ui-focus",
         "rebind",
+        "hands",
         "knight",
         "knight-ik",
         "levels/level1",

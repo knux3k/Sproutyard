@@ -22,6 +22,7 @@ default = [
     "fluid",
     "gamepad",
     "generate",
+    "hands",
     "import",
     "jobs-ts",
     "nav",
@@ -42,6 +43,8 @@ default = [
 physics = ["engine-agent/physics"]
 audio = ["engine-agent/audio"]
 anim = ["engine-agent/anim"]
+# Hands with a mouse, a pad or a tracked hand (decision 0517).
+hands = ["engine-agent/hands"]
 script = ["engine-agent/script"]
 import = ["engine-agent/import"]
 pool = ["engine-agent/pool"]
