@@ -1,7 +1,7 @@
 # Roadmap: animation (ANI)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0450 to 0469 (spare: 0469).
+your package only. Decision numbers for this area: 0450 to 0469 (spare: none; 0468 went to PHY-13).
 
 ## Area rules
 
@@ -243,7 +243,7 @@ across a save; cost for 2 hands and 100 characters recorded.
 - Status (ANI-10): open
 - Tier: Opus. Size: M. Wave: 3.
 - Needs: ANI-8. Unlocks: crowds of 100,000 that stay cheap on the GPU.
-- Decisions: 0468.
+- Decisions: 0469.
 - Touches: `crates/engine-render/src/renderer/crowd.rs` and `shaders/crowd.wgsl` (ANI-8's
   files), a new renderer file for the atlas step.
 
