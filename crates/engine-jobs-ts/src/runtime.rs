@@ -350,7 +350,7 @@ impl JobProgram {
     /// Reads and compiles a job file.
     pub fn load(path: &std::path::Path) -> Result<Self, Vec<Diagnostic>> {
         let file = path.to_string_lossy().replace('\\', "/");
-        let source = std::fs::read_to_string(path).map_err(|e| {
+        let source = engine_host::files::read_to_string(path).map_err(|e| {
             vec![
                 Diagnostic::error(codes::READ, format!("cannot read the job file: {e}"))
                     .file(&file)

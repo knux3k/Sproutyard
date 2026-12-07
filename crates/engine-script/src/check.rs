@@ -270,7 +270,7 @@ pub fn check_files(
             } else {
                 project.file(&name)
             };
-            let source = match std::fs::read_to_string(&file) {
+            let source = match engine_host::files::read_to_string(&file) {
                 Ok(s) => s,
                 Err(e) => {
                     let mut d = match &by {

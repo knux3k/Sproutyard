@@ -311,7 +311,7 @@ impl Sim {
         }
         // Taken out (not copied) so a failed change can put them back unchanged.
         let carried = crate::compose::take_carried(&mut self.world);
-        let loaded = std::fs::read_to_string(&file)
+        let loaded = engine_host::files::read_to_string(&file)
             .map_err(|e| e.to_string())
             .and_then(|text| {
                 self.reload_with(Reload::Change, |world, registry| {

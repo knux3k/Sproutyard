@@ -356,7 +356,9 @@ gaps by package as AST-11's does.
 
 ## AST-15 One way to read a game's files
 
-- Status (AST-15): open
+- Status (AST-15): done 2026-12-07, PR 263, level slice
+- Proof (AST-15): `loaders_use_the_file_layer` (engine-host), `file_layer` (engine-agent), `named_files_are_read_through_the_layer` (engine-assets); drift hash, proof_scenes, engine-render references (lavapipe) unchanged; perf_suite sim/ x3 against main: 14 state hashes equal, load total 160.1 vs 158.7 ms (debug, 4-core cloud VM).
+- Unchecked (AST-15): hot reload of a changed file inside a laid folder; Windows path case; no user-facing way to lay folders yet (SHP-7).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: none. Unlocks: SHP-7, AST-12, WLD-11's cell files off the main thread.
 - Decisions: 0563.

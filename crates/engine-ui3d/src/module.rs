@@ -80,7 +80,7 @@ impl Module for Ui3dModule {
                 .get_resource::<SceneDir>()
                 .map(|d| d.0.clone())
                 .unwrap_or_default();
-            let loaded = std::fs::read(dir.join(&config.font))
+            let loaded = engine_host::files::read(&dir.join(&config.font))
                 .map_err(|e| format!("cannot read {}: {e}", config.font))
                 .and_then(|bytes| FontData::from_ttf(&bytes));
             match loaded {
@@ -123,7 +123,7 @@ impl Module for Ui3dModule {
             .get_resource::<SceneDir>()
             .map(|d| d.0.clone())
             .unwrap_or_default();
-        let loaded = std::fs::read(dir.join(&font))
+        let loaded = engine_host::files::read(&dir.join(&font))
             .map_err(|e| format!("cannot read {font}: {e}"))
             .and_then(|bytes| FontData::from_ttf(&bytes));
         match loaded {

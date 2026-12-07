@@ -358,15 +358,14 @@ pub fn load(file: &str, dir: &Path) -> Result<Graph, Vec<Diagnostic>> {
                 .fix("a graph file is JSON with \"format\": \"marionette.animgraph\", \"version\": 1"),
         ]
     };
-    let size = std::fs::metadata(&path)
-        .map_err(|e| file_err(format!("cannot read animation graph `{file}`: {e}")))?
-        .len();
+    let size = engine_host::files::size(&path)
+        .map_err(|e| file_err(format!("cannot read animation graph `{file}`: {e}")))?;
     if size > MAX_BYTES {
         return Err(file_err(format!(
             "animation graph `{file}` is {size} bytes, over the {MAX_BYTES} byte limit"
         )));
     }
-    let text = std::fs::read_to_string(&path)
+    let text = engine_host::files::read_to_string(&path)
         .map_err(|e| file_err(format!("cannot read animation graph `{file}`: {e}")))?;
     parse(&text).map_err(|errs| errs.into_iter().map(|d| d.file(file)).collect())
 }

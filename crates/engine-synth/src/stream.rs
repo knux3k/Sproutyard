@@ -98,6 +98,32 @@ impl Drop for StreamHandle {
     }
 }
 
+/// A streamed game file opened through the file layer (decision 0563), seekable like a
+/// `File`. A local type, so symphonia's source trait can be put on it.
+struct GameFile(engine_host::files::OpenFile);
+
+impl std::io::Read for GameFile {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+impl std::io::Seek for GameFile {
+    fn seek(&mut self, pos: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.0.seek(pos)
+    }
+}
+
+impl symphonia::core::io::MediaSource for GameFile {
+    fn is_seekable(&self) -> bool {
+        true
+    }
+
+    fn byte_len(&self) -> Option<u64> {
+        self.0.len().ok()
+    }
+}
+
 /// Decodes a file into interleaved stereo f32 chunks at the file's own rate.
 struct FileDecoder {
     format: Box<dyn FormatReader>,
@@ -108,8 +134,9 @@ struct FileDecoder {
 
 impl FileDecoder {
     fn open(path: &Path) -> Result<Self, String> {
-        let file = std::fs::File::open(path).map_err(|e| format!("cannot open {}: {e}", path.display()))?;
-        let mss = MediaSourceStream::new(Box::new(file), Default::default());
+        let file =
+            engine_host::files::open(path).map_err(|e| format!("cannot open {}: {e}", path.display()))?;
+        let mss = MediaSourceStream::new(Box::new(GameFile(file)), Default::default());
         let mut hint = Hint::new();
         if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
             hint.with_extension(ext);
