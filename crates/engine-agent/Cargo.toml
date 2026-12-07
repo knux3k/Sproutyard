@@ -17,6 +17,7 @@ engine-cells = { path = "../engine-cells", optional = true }
 engine-synth = { path = "../engine-synth", optional = true }
 engine-import = { path = "../engine-import", optional = true }
 engine-anim = { path = "../engine-anim", optional = true }
+engine-hands = { path = "../engine-hands", optional = true }
 engine-xr = { path = "../engine-xr", optional = true }
 engine-ui3d = { path = "../engine-ui3d", optional = true }
 bevy_ecs.workspace = true
@@ -61,6 +62,7 @@ default = [
     "cells",
     "editor",
     "generate",
+    "hands",
     "import",
     "jobs-ts",
     "nav",
@@ -86,7 +88,10 @@ cells = ["dep:engine-cells"]
 # Skeletal animation: clips, cross-fades, blend spaces (anim_* operations).
 anim = ["dep:engine-anim"]
 # XR gameplay: poses as recorded input, hands, grab and throw (needs physics).
-xr = ["physics", "dep:engine-xr"]
+# Hands: point, grab, carry and throw with a mouse, a pad or a tracked hand (hand_* operations,
+# input_script; decision 0517).
+hands = ["physics", "dep:engine-hands"]
+xr = ["physics", "hands", "dep:engine-xr"]
 # TypeScript game scripts (QuickJS and the oxc TypeScript stripper; scripts can play clips).
 script = ["anim", "dep:engine-script"]
 # Owned-asset library and prefab import (library_*, prefab_* operations).

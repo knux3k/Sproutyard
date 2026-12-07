@@ -31,6 +31,7 @@
 pub mod check;
 pub mod convert;
 mod cost;
+mod hand_mail;
 mod imports;
 pub mod strip;
 mod switch;
@@ -2448,6 +2449,16 @@ impl<'js> rquickjs::IntoJs<'js> for Contacts {
     }
 }
 
+/// The previous game tick: the one before, unless ticks were paused since (decision 0340).
+/// While paused nothing is delivered: no turn would take it.
+fn previous_tick(world: &World, tick: u64) -> Option<u64> {
+    match world.get_resource::<engine_core::time::TickPause>() {
+        Some(p) if p.paused => None,
+        Some(p) => p.last_run.or(tick.checked_sub(1)),
+        None => tick.checked_sub(1),
+    }
+}
+
 fn contacts(
     world: &World,
     ids: &BTreeMap<u64, Entity>,
@@ -2455,14 +2466,7 @@ fn contacts(
     tick: u64,
 ) -> BTreeMap<u64, Contacts> {
     let mut out: BTreeMap<u64, Contacts> = BTreeMap::new();
-    // The previous game tick: the one before, unless ticks were paused since (decision
-    // 0340). While paused nothing is delivered: no turn would take it.
-    let previous = match world.get_resource::<engine_core::time::TickPause>() {
-        Some(p) if p.paused => return out,
-        Some(p) => p.last_run.or(tick.checked_sub(1)),
-        None => tick.checked_sub(1),
-    };
-    let Some(previous) = previous else {
+    let Some(previous) = previous_tick(world, tick) else {
         return out;
     };
     let mut events = Vec::new();
@@ -2699,6 +2703,7 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
     // Physics runs after scripts, so contacts reported last tick are delivered now. A
     // contact involving a sensor collider goes to the trigger hooks instead (Unity's split).
     let mut contacts = contacts(world, &stage.index.ids, registry, tick);
+    hand_mail::deliver(world, previous_tick(world, tick));
     let paused = engine_core::time::paused_now(world);
     ctx.with(|ctx| {
         // Both exist from `build` on; scripts cannot run without them.

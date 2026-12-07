@@ -98,6 +98,8 @@ export function update(self: Entity): void {
   const kids: Entity[] = self.children;
   const active: boolean = self.active;
   self.setActive(active);
+  self.grab(3);
+  self.release();
   self.destroy(2);
   engine.log(id, name, has, parent, kids);
 }

@@ -12,6 +12,7 @@ members = [
     "crates/engine-editor",
     "crates/engine-gamepad",
     "crates/engine-generate",
+    "crates/engine-hands",
     "crates/engine-host",
     "crates/engine-import",
     "crates/engine-input",

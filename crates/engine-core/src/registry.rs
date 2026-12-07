@@ -216,6 +216,11 @@ impl Registry {
     {
         let name = T::short_type_path();
         if let Some(existing) = self.entries.get(name) {
+            // The same type from two modules (the hands module and the headset module both
+            // register `Grabbable` and `Held`, decision 0517): one entry, no problem.
+            if existing.type_id == TypeId::of::<T>() {
+                return;
+            }
             // A programmer mistake at startup: the first registration stays, and building a
             // simulation from this registry fails with this diagnostic.
             self.problems.push(
