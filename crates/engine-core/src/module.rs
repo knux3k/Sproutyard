@@ -197,6 +197,56 @@ pub struct TileAccess {
     pub set: TileSetFn,
 }
 
+/// Functions run on the world just before it is read as a scene ([`crate::scene::extract`]
+/// and [`crate::scene::capture`]: snapshots, state hashes, saves). A module whose working
+/// state is cheaper to keep outside its components writes them here, once per read instead
+/// of every tick (the fluid module's state strings, decision 0477). Named, so a module that
+/// initialises again adds its function once. Not simulation state.
+#[derive(Resource, Default, Clone)]
+pub struct BeforeExtract(pub Vec<(&'static str, BeforeExtractFn)>);
+
+/// One [`BeforeExtract`] function.
+pub type BeforeExtractFn = fn(&mut World);
+
+impl BeforeExtract {
+    /// Adds `f` under `name` unless a function of that name is there already.
+    pub fn add(world: &mut World, name: &'static str, f: BeforeExtractFn) {
+        let mut hooks = world.get_resource_or_insert_with(BeforeExtract::default);
+        if !hooks.0.iter().any(|(n, _)| *n == name) {
+            hooks.0.push((name, f));
+        }
+    }
+
+    /// Runs every function, in the order they were added.
+    pub fn run(world: &mut World) {
+        let Some(hooks) = world.get_resource::<BeforeExtract>() else {
+            return;
+        };
+        // A few function pointers, copied because each call borrows the world mutably.
+        let hooks = hooks.0.clone();
+        for (_, f) in hooks {
+            f(world);
+        }
+    }
+}
+
+/// Fluid reads and edits offered by the fluid module to code that must not depend on it
+/// (scripts' `engine.fluid*` calls, decision 0719). The module inserts it in its `init`; not
+/// simulation state. Points are world `x`, `z`; an area is `[x, z, radius]` (radius 0: the
+/// one cell under the point); volumes are cubic metres; a type name "" means every type. All
+/// act on the field with the lowest scene id.
+#[derive(Resource, Clone, Copy)]
+pub struct FluidAccess {
+    /// Total depth and surface height (world y) at a point; `None` outside every field.
+    pub sample: fn(&World, f32, f32) -> Option<[f32; 2]>,
+    /// Volume of a type in an area.
+    pub volume: fn(&World, &str, [f32; 3]) -> f64,
+    /// Adds fluid of one type over an area; returns what fitted.
+    pub add: fn(&mut World, &str, [f32; 3], f64) -> std::result::Result<f64, String>,
+    /// Takes fluid from an area (a volume of 0 or less: all of it); returns what was taken.
+    pub remove: fn(&mut World, &str, [f32; 3], f64) -> std::result::Result<f64, String>,
+}
+
 /// [`TileAccess::get`]: world, map entity, layer, column, row.
 pub type TileGetFn = fn(&World, Entity, usize, i64, i64) -> Option<char>;
 /// [`TileAccess::set`]: world, map entity, layer, column, row, character.

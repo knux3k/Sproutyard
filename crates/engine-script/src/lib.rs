@@ -48,8 +48,8 @@ use engine_core::cells::{CellAccess, CellState};
 use engine_core::hierarchy::ChildOf;
 use engine_core::jobdata::{JobArgMode, JobCall, JobCallArg, JobData, JobRunner, JobValues};
 use engine_core::module::{
-    DestroyHooks, EventLog, Module, OverlapQuery, Pose, QueryFilter, QueryShape, RayAllQuery, RayCaster,
-    RayFilter, SceneDir, ShapeCastQuery, Stage, TileAccess,
+    DestroyHooks, EventLog, FluidAccess, Module, OverlapQuery, Pose, QueryFilter, QueryShape, RayAllQuery,
+    RayCaster, RayFilter, SceneDir, ShapeCastQuery, Stage, TileAccess,
 };
 use engine_core::noise;
 use engine_core::pointer;
@@ -1704,6 +1704,58 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             },
         )?,
     )?;
+    // `engine.fluid*` (decision 0719): offered by the fluid module through `FluidAccess`, so
+    // scripts do not depend on it. Reads give nothing without a field; edits throw.
+    let b = Arc::clone(bridge);
+    h.set(
+        "fluid_sample",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, x: f64, z: f64| -> rquickjs::Result<Vec<f64>> {
+                in_world(&ctx, &b, |world, _| {
+                    let access = world.get_resource::<FluidAccess>().copied();
+                    access
+                        .and_then(|a| (a.sample)(world, x as f32, z as f32))
+                        .map_or_else(Vec::new, |[d, s]| vec![f64::from(d), f64::from(s)])
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "fluid_volume",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, kind: String, x: f64, z: f64, r: f64| -> rquickjs::Result<f64> {
+                in_world(&ctx, &b, |world, _| {
+                    let access = world.get_resource::<FluidAccess>().copied();
+                    access.map_or(0.0, |a| (a.volume)(world, &kind, [x as f32, z as f32, r as f32]))
+                })
+            },
+        )?,
+    )?;
+    for (name, adding) in [("fluid_add", true), ("fluid_remove", false)] {
+        let b = Arc::clone(bridge);
+        h.set(
+            name,
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'_>, kind: String, x: f64, z: f64, r: f64, m3: f64| -> rquickjs::Result<f64> {
+                    try_world(&ctx, &b, |world, _| {
+                        let Some(access) = world.get_resource::<FluidAccess>().copied() else {
+                            return Err(throw(
+                                &ctx,
+                                "script.no_module: fluids need the fluid module and a FluidField".into(),
+                            ));
+                        };
+                        let edit = if adding { access.add } else { access.remove };
+                        edit(world, &kind, [x as f32, z as f32, r as f32], m3)
+                            .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                    })
+                },
+            )?,
+        )?;
+    }
     // `engine.setResource`: the registry checks the value as the `resource_set` operation
     // does; the new value is what later reads in this tick see.
     let b = Arc::clone(bridge);

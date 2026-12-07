@@ -360,6 +360,12 @@
     // Tile maps (decision 0440): column x, row y (row 0 at the top), layer default 0.
     tile: (map, x, y, layer) => h.tile(idOf(map), x, y, layer ?? 0),
     setTile: (map, x, y, symbol, layer) => h.set_tile(idOf(map), x, y, String(symbol), layer ?? 0),
+    // Fluids (decision 0719): world x, z; an area is a circle (radius 0: one cell); m3.
+    fluidDepth: (x, z) => h.fluid_sample(x, z)[0] ?? 0,
+    fluidSurface: (x, z) => h.fluid_sample(x, z)[1] ?? null,
+    fluidVolume: (kind, x, z, radius) => h.fluid_volume(String(kind ?? ""), x, z, radius ?? 0),
+    fluidAdd: (kind, x, z, radius, volume) => h.fluid_add(String(kind), x, z, radius ?? 0, volume),
+    fluidRemove: (kind, x, z, radius, volume) => h.fluid_remove(String(kind ?? ""), x, z, radius ?? 0, volume ?? 0),
     // `state` is what the new entity's first `start` sees as `self.state`.
     spawn: (components, name, state) =>
       new Entity(h.spawn(json(components), name === undefined ? undefined : String(name), startState(state))),

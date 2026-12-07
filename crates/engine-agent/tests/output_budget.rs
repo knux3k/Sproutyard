@@ -242,11 +242,14 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// 191,963 with `--all-features` when it merged). All went to 382,500 with the hands
 /// operations (decision 0519): 380,133 with them on main 46fddd7. All went to 386,500 and all lean
 /// to 197,500 with the world cell operations (decision 0374): 383,895 and 196,160 with them on
-/// main 1b149f6. All went to 391,500 with the replay and ghost operations and the watcher
-/// fields of net_simulate (decision 0573): 389,145 and all lean 199,517 with them on top of main.
+/// main 1b149f6. All went to 394,000 and all lean to 203,500 with the optional fluid
+/// module's three operations (decision 0477): about 7,600 bytes, 391,490 and 200,930 with
+/// them on main 5787c97 (`--all-features`); seven operations had listed 13,900. All went to
+/// 398,000 and all lean to 207,500 with the replay and ghost operations and the watcher
+/// fields of net_simulate (decision 0573).
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 391_500),
-    ("all lean", 201_000),
+    ("all", 398_000),
+    ("all lean", 207_500),
     ("core", 112_500),
     ("core lean", 64_500),
 ];

@@ -1,0 +1,191 @@
+//! Field state as scene text (decision 0719): one string per chunk that holds fluid or flow,
+//! `"<chunk>:<base64>"`, the base64 of a canonical stream of unsigned LEB128 numbers. Per
+//! cell of the chunk (rows of the chunk, clipped at the field's edge): the number of used
+//! slots, then per slot its type id, volume, four outflows and four carries. The same state always gives
+//! the same bytes, so the state hash needs no special case.
+//!
+//! Ownership: encoding borrows the grid and returns an owned `String`; decoding writes into
+//! the grid it is given.
+
+use crate::grid::{CHUNK, EMPTY, Grid, Slot};
+
+const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/// Cells of chunk `c`, in order.
+fn chunk_cells(g: &Grid, c: usize) -> impl Iterator<Item = usize> + '_ {
+    let ncx = g.chunks_x();
+    let (cx, cz) = (c % ncx, c / ncx);
+    let (x0, z0) = (cx * CHUNK, cz * CHUNK);
+    let (x1, z1) = ((x0 + CHUNK).min(g.nx), (z0 + CHUNK).min(g.nz));
+    (z0..z1).flat_map(move |z| (x0..x1).map(move |x| z * g.nx + x))
+}
+
+/// The chunk's text, or `None` when it is dry and still.
+pub fn encode(g: &Grid, c: usize) -> Option<String> {
+    let mut bytes = Vec::new();
+    let mut any = false;
+    for cell in chunk_cells(g, c) {
+        let base = cell * g.layers;
+        let used = g.cell_slots(cell).iter().filter(|s| s.kind != EMPTY).count();
+        put(&mut bytes, used as u64);
+        for i in 0..g.layers {
+            let s = g.slots[base + i];
+            if s.kind == EMPTY {
+                continue;
+            }
+            any = true;
+            put(&mut bytes, u64::from(s.kind));
+            put(&mut bytes, s.vol);
+            for f in g.out[base + i] {
+                put(&mut bytes, f);
+            }
+            for r in g.carry[base + i] {
+                put(&mut bytes, u64::from(r));
+            }
+        }
+    }
+    any.then(|| format!("{c}:{}", base64(&bytes)))
+}
+
+/// Reads one chunk string into the grid (its cells must be dry before). `kinds` is the
+/// number of types; a slot naming another is refused.
+pub fn decode(g: &mut Grid, text: &str, kinds: usize) -> Result<usize, String> {
+    let (head, body) = text.split_once(':').ok_or("a chunk string has no `:`")?;
+    let c: usize = head
+        .parse()
+        .map_err(|_| format!("chunk number `{head}` is not a number"))?;
+    if c >= g.awake.len() {
+        return Err(format!(
+            "chunk {c} is outside the field ({} chunks)",
+            g.awake.len()
+        ));
+    }
+    let bytes = unbase64(body).ok_or_else(|| format!("chunk {c} is not base64"))?;
+    let mut at = 0usize;
+    let cells: Vec<usize> = chunk_cells(g, c).collect();
+    for cell in cells {
+        let used = get(&bytes, &mut at).ok_or_else(|| format!("chunk {c} ends early"))? as usize;
+        if used > g.layers {
+            return Err(format!(
+                "chunk {c}: a cell has {used} layers, the field allows {}",
+                g.layers
+            ));
+        }
+        for i in 0..used {
+            let kind = get(&bytes, &mut at).ok_or_else(|| format!("chunk {c} ends early"))?;
+            if kind as usize >= kinds {
+                return Err(format!("chunk {c}: type {kind} is not in the types file"));
+            }
+            let vol = get(&bytes, &mut at).ok_or_else(|| format!("chunk {c} ends early"))?;
+            let mut o = [0u64; 4];
+            for f in &mut o {
+                *f = get(&bytes, &mut at).ok_or_else(|| format!("chunk {c} ends early"))?;
+            }
+            let mut r = [0u32; 4];
+            for x in &mut r {
+                let v = get(&bytes, &mut at).ok_or_else(|| format!("chunk {c} ends early"))?;
+                *x = u32::try_from(v).map_err(|_| format!("chunk {c}: a carry is too large"))?;
+            }
+            g.slots[cell * g.layers + i] = Slot {
+                kind: kind as u8,
+                vol,
+            };
+            g.out[cell * g.layers + i] = o;
+            g.carry[cell * g.layers + i] = r;
+        }
+    }
+    if at != bytes.len() {
+        return Err(format!("chunk {c} has bytes left over"));
+    }
+    Ok(c)
+}
+
+fn put(out: &mut Vec<u8>, mut v: u64) {
+    loop {
+        let b = (v & 0x7f) as u8;
+        v >>= 7;
+        if v == 0 {
+            out.push(b);
+            return;
+        }
+        out.push(b | 0x80);
+    }
+}
+
+fn get(bytes: &[u8], at: &mut usize) -> Option<u64> {
+    let mut v: u64 = 0;
+    for shift in (0..64).step_by(7) {
+        let b = *bytes.get(*at)?;
+        *at += 1;
+        v |= u64::from(b & 0x7f).checked_shl(shift)?;
+        if b & 0x80 == 0 {
+            return Some(v);
+        }
+    }
+    None
+}
+
+fn base64(bytes: &[u8]) -> String {
+    let mut s = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let n = (u32::from(c[0]) << 16)
+            | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*c.get(2).unwrap_or(&0));
+        let digits = c.len() + 1;
+        for i in 0..4 {
+            if i < digits {
+                s.push(ALPHABET[(n >> (18 - 6 * i) & 63) as usize] as char);
+            } else {
+                s.push('=');
+            }
+        }
+    }
+    s
+}
+
+fn unbase64(text: &str) -> Option<Vec<u8>> {
+    let t = text.trim_end_matches('=').as_bytes();
+    let mut out = Vec::with_capacity(t.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for &ch in t {
+        let v = ALPHABET.iter().position(|a| *a == ch)? as u32;
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::Types;
+
+    #[test]
+    fn round_trips_and_is_canonical() {
+        let c = Types::builtin().consts(1.0 / 60.0);
+        let mut g = Grid::new(40, 33, 2, 250, 1.0 / 60.0, false);
+        g.add(5, 0, 123_456_789, &c);
+        g.add(39 + 32 * 40, 0, 7, &c);
+        g.out[5 * 2] = [1, 300, 70_000, u64::MAX];
+        g.carry[5 * 2] = [0, 65535, 17, 1];
+        let texts: Vec<String> = (0..g.awake.len()).filter_map(|i| encode(&g, i)).collect();
+        assert_eq!(texts.len(), 2);
+        let mut h = Grid::new(40, 33, 2, 250, 1.0 / 60.0, false);
+        for t in &texts {
+            decode(&mut h, t, 1).unwrap();
+        }
+        assert!(g.slots == h.slots && g.out == h.out && g.carry == h.carry);
+        let again: Vec<String> = (0..h.awake.len()).filter_map(|i| encode(&h, i)).collect();
+        assert_eq!(texts, again);
+        assert!(decode(&mut h, "0:////", 1).is_err());
+        for n in 0..7usize {
+            let b: Vec<u8> = (0..n as u8).collect();
+            assert_eq!(unbase64(&base64(&b)).unwrap(), b);
+        }
+    }
+}
