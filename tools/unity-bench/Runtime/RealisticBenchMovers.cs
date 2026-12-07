@@ -1,9 +1,9 @@
-// Moves the benchmark's movers exactly as Marionette's built-in `Follow` and `integrate`
+// Moves the benchmark's movers exactly as Sproutyard's built-in `Follow` and `integrate`
 // systems do (decision 0284): each fixed step, velocity += (anchor - position) * gain * dt,
 // then position += velocity * dt. One component updates every mover, as a game would.
 using UnityEngine;
 
-namespace MarionetteBench
+namespace SproutyardBench
 {
     public class RealisticBenchMovers : MonoBehaviour
     {

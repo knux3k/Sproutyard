@@ -89,7 +89,7 @@ as places come free, top first.
 | AST-9 generation without hand measuring | Opus | [assets.md](assets.md) | generated models placed by the bounds WLD-8 measures | rigging depends on the provider; spending follows the owner's caps |
 | TWO-2 sprite animation | Sonnet | [two-d.md](two-d.md) | 2D games; UI-8's themed images and TWO-4 wait for it | the sprite pass in the renderer: no other 2D package beside it |
 | AI-9 every agent, not one client | Sonnet | [ai-first.md](ai-first.md) | the engine is for any coding agent; resources, prompts and progress over MCP | `mcp.rs` only |
-| TLS-7 automatic playtests | Opus | [tools.md](tools.md) | proves a template's level can be won without an autopilot written by hand | size L; `marionette-starter` is shared with the templates: its own file |
+| TLS-7 automatic playtests | Opus | [tools.md](tools.md) | proves a template's level can be won without an autopilot written by hand | size L; `engine-starter` is shared with the templates: its own file |
 | KIT-10, then KIT-11 | Sonnet | [kits.md](kits.md) | enemies and weapons: TPL-1 and TPL-5 wait for them | one thread, two pull requests in order |
 | AUD-5 sound effects without assets | Sonnet | [audio.md](audio.md) | a game has sound with no asset search; KIT-15 waits for it | none |
 | PHY-4 more collider shapes | Opus | [physics-nav.md](physics-nav.md) | terrain, glTF scenes and ragdolls wait for it | the physics crate: one thread at a time |
@@ -170,7 +170,7 @@ is satisfied on main; a package named in brackets is what an entry waits for.
 | Words | L10N-1 (UI-5), A11Y-2 (AI-10) | Opus, Sonnet |
 
 Kits and templates: each is its own folder. A kit adds one block to the kit list in
-`crates/marionette-agent/src/kits.rs`, a template one registration line, each in
+`crates/engine-agent/src/kits.rs`, a template one registration line, each in
 alphabetical place, and a stability mode after the most related one. That is why the two
 kit lanes and two templates can run side by side. A kit that needs something the engine
 lacks stops and names the package that owns it (the kits page, "Area rules").

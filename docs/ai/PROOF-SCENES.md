@@ -3,7 +3,7 @@
 Six small original games that prove the engine end to end, built the way an agent builds a
 game: scenes through operations (a recipe in `build.ops.json`), gameplay in TypeScript, tests
 that play the game with scripted input. Decision 0050. Proof test:
-`crates/marionette-cli/tests/proof_scenes.rs`.
+`crates/engine-cli/tests/proof_scenes.rs`.
 
 ## Games
 
@@ -15,16 +15,16 @@ that play the game with scripted input. Decision 0050. Proof test:
 | Crystal Ward | top-down 3D | `games/crystal-ward/` | done: survives five waves with scripted input (crystal at 5 of 10); idle loses in wave 3 |
 | Dust Circuit | racing | `games/dust-circuit/` | done: three laps against an AI rival; the scripted drive (analog steering) wins in about 24.6 s with no wall contact; idle loses to the rival |
 | Signal Yard | first-person shooter | `games/signal-yard/` | done: an agent played it through the MCP server (closed loop, aim speed capped) and its recording clears three drone waves in about 24.6 s, taking 3 hits; idle loses to wave 1 |
-| Gearbug Garden | 3D maze (game starter) | `games/gearbug-garden/` | done: made by `marionette make` from a brief (decision 0150); the autopilot wins; idle does not |
-| Comet Hopper | 2D platformer (game starter) | `games/comet-hopper/` | done: made by `marionette make` from a brief (decision 0150); the autopilot wins; idle does not |
+| Gearbug Garden | 3D maze (game starter) | `games/gearbug-garden/` | done: made by `sproutyard make` from a brief (decision 0150); the autopilot wins; idle does not |
+| Comet Hopper | 2D platformer (game starter) | `games/comet-hopper/` | done: made by `sproutyard make` from a brief (decision 0150); the autopilot wins; idle does not |
 
 ## Recipe for a new proof game
 
-1. `marionette op project_init '{"path": "games/<name>"}'`, keep `marionette.json`, remove the
+1. `sproutyard op project_init '{"path": "games/<name>"}'`, keep `marionette.json`, remove the
    template scene and test.
 2. Write `build.ops.json` (format `marionette.ops`): `scene_create`, `resource_set`
    (`FixedStep`, `InputConfig`, `PhysicsSettings`, `AmbientLight`), `entity_create` per entity,
-   last `scene_validate`. Run it: `marionette --project games/<name> op batch_run '{"file": "build.ops.json"}'`.
+   last `scene_validate`. Run it: `sproutyard --project games/<name> op batch_run '{"file": "build.ops.json"}'`.
    To change the scene later, change the recipe and rebuild (delete the scene file first), or
    run edit operations and add them to the recipe.
 3. Gameplay in `scenes/scripts/*.ts`; keep changing state in `self.state`.
@@ -81,7 +81,7 @@ rows. Some rows describe gaps that have since landed; DOC-6 brings the table up 
 | G2 | A script cannot read another entity's `self.state`: `engine.find(..).state` is empty; the only way is parsing `get("ScriptState").data`. Messages (`engine.send`) now cover writes. | Lantern Keeper, Ember Run and Cloudstep HUDs | Make `Entity.state` of other entities a read-only parsed copy. |
 | G3 | `entity.set` replaces the whole component; changing one sprite color repeats image, size and layer. | Lantern Keeper | `entity.patch(name, partial)` merging fields. |
 | G4 | Fixed: `ChildOf` places a child from its parent before and after physics, so a camera on a body does not trail (decision 0272). | all 3D games | Done. |
-| G5 | `marionette screenshot` and `run` (window) take no `--input`; `observe_screenshot` does. | Lantern Keeper | Add `--input` to the CLI command. |
+| G5 | `sproutyard screenshot` and `run` (window) take no `--input`; `observe_screenshot` does. | Lantern Keeper | Add `--input` to the CLI command. |
 | G6 | Fixed: every game uses its generated images or models. Generated sprites come on a padded square canvas, so each needs a hand-measured `SpriteRegion`, and each model needs a hand-measured `ModelPlacement`. | all | `generate_run` could report each sprite's opaque bounds and each model's size and facing for these components. |
 | G7 | A character standing on a moving kinematic platform is not carried; the platform slides out from under it. | Ember Run (the lift is a stepping stone) | Add the ground body's velocity to the character's movement in the controller. |
 | G8 | Colors are linear; values picked by eye come out pale on screen (0.2 looks like 0.5). | all | Document it in the component description, or accept sRGB colors in `Sprite`/`Material`/`UiText` behind a flag. |

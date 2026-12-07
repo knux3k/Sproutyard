@@ -4,7 +4,7 @@
 # per run plus a summary. Opens windows: the owner's OK is needed before running it on a
 # user's machine (RULES.md rule 3). Muted; every window closes itself (--seconds).
 #
-#   powershell -ExecutionPolicy Bypass -File tools\window-check.ps1 -Exe target\release\marionette.exe -Out <dir>
+#   powershell -ExecutionPolicy Bypass -File tools\window-check.ps1 -Exe target\release\sproutyard.exe -Out <dir>
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,

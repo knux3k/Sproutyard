@@ -13,19 +13,19 @@ numbers for this area: 0380 to 0409 (spare: none; REN-14 took the last).
   of the feature in milliseconds at 1920 by 1080 and where that was measured.
   Software-renderer numbers are not hardware numbers: say so in your `Unchecked` line and
   end your status line with `OWN-1 pending` ([owner.md](owner.md)).
-- The renderer reads `FrameData` (`crates/marionette-render/src/extract.rs`) and nothing else
+- The renderer reads `FrameData` (`crates/engine-render/src/extract.rs`) and nothing else
   from the world. A new look adds a field there in `extract`, then draws it. A new pass is
-  its own file under `crates/marionette-render/src/renderer/` with `prepare` and `draw`, and
+  its own file under `crates/engine-render/src/renderer/` with `prepare` and `draw`, and
   one line in the pass list at the end of `renderer.rs` (decision 0405).
-- Shaders are WGSL in `crates/marionette-render/src/shaders/`. A feature that is off must
-  cost nothing: select a pipeline variant (`crates/marionette-render/src/renderer/variants.rs`)
+- Shaders are WGSL in `crates/engine-render/src/shaders/`. A feature that is off must
+  cost nothing: select a pipeline variant (`crates/engine-render/src/renderer/variants.rs`)
   instead of branching per pixel where it matters.
-- Features must work in mono, in stereo (`crates/marionette-render/src/renderer/multiview.rs`)
+- Features must work in mono, in stereo (`crates/engine-render/src/renderer/multiview.rs`)
   and with `RenderScale`; say so if one is not covered.
 - No upscaler from a GPU vendor's closed library (the owner ruled that out). Use what wgpu
   offers on every backend; a feature that needs an optional GPU capability keeps a fallback.
 - The window loop and editor are being changed by the editor workstream (decisions 0130 to
-  0139): before editing `crates/marionette-render/src/window.rs` or `gpu.rs`, check its open
+  0139): before editing `crates/engine-render/src/window.rs` or `gpu.rs`, check its open
   pull requests.
 - REN-0 went first. Rendering packages now run side by side: they meet only in the pass list
   in `renderer.rs`, one line each.
@@ -41,8 +41,8 @@ numbers for this area: 0380 to 0409 (spare: none; REN-14 took the last).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: rendering packages in parallel, FRM-7.
 - Decisions: 0405.
-- Touches: `crates/marionette-render/src/renderer.rs` and new files beside
-  `crates/marionette-render/src/renderer/variants.rs`. Collides with: every open rendering
+- Touches: `crates/engine-render/src/renderer.rs` and new files beside
+  `crates/engine-render/src/renderer/variants.rs`. Collides with: every open rendering
   pull request (ask them to merge or wait first).
 
 **Why.** One file of 4,267 lines holds set-up, asset caches and every pass. Each package on
@@ -73,8 +73,8 @@ of the list (shown by a small test pass behind a test-only flag).
 - Tier: Opus. Size: L. Wave: 1.
 - Needs: none. Unlocks: REN-7, night and indoor scenes.
 - Decisions: 0380, 0381, 0382.
-- Touches: `crates/marionette-render/src/renderer.rs`, `crates/marionette-render/src/extract.rs`,
-  `crates/marionette-render/src/shaders/pbr.wgsl`, a new file for light lists.
+- Touches: `crates/engine-render/src/renderer.rs`, `crates/engine-render/src/extract.rs`,
+  `crates/engine-render/src/shaders/pbr.wgsl`, a new file for light lists.
 
 **Why.** The renderer uses the first 16 point and spot lights by entity id
 (`MAX_LOCAL_LIGHTS`). A street, a dungeon with torches or a ship interior passes that at
@@ -92,7 +92,7 @@ once, and which lights win is an accident of ids.
 **Done when.** A scene with 256 lights draws with every light visible in a reference image;
 the cost with 16 lights is within 5% of today's on the same machine; cost for 64 and 256
 lights is recorded; stereo and `RenderScale` are covered; the `PointLight` description no
-longer says "first 16"; the skill `marionette-light-scene` is updated.
+longer says "first 16"; the skill `sproutyard-light-scene` is updated.
 
 ## REN-2 Edge quality
 
@@ -109,7 +109,7 @@ longer says "first 16"; the skill `marionette-light-scene` is updated.
 - Needs: none.
 - Decisions: 0383, 0384.
 - Touches: pipeline creation in the renderer and
-  `crates/marionette-render/src/renderer/game_shader.rs`, `crates/marionette-render/src/post.rs`.
+  `crates/engine-render/src/renderer/game_shader.rs`, `crates/engine-render/src/post.rs`.
 
 **Today.** 4x multisampling is on by default. `alpha_to_coverage_enabled` is false
 everywhere, so cut-out edges (leaves, fences, hair) are jagged. No post-process
@@ -126,12 +126,12 @@ steps on a test pattern fall by a stated factor; costs recorded; RENDER-COST.md 
 ## REN-3 Model material completeness
 
 - Status (REN-3): done 2026-12-06, PR 207, level usable
-- Proof (REN-3): `cargo test -p marionette-render --test model_materials` (decision 0385): a lit pixel each for occlusion (full, half, direct light untouched), transform (offset, scale, quarter turn), unlit, `COLOR_0`, `TEXCOORD_1`, and loader notes; every marionette-render test with MARIONETTE_REQUIRE_GPU=1 green, sample models and references unchanged; cloud container, Mesa software Vulkan.
+- Proof (REN-3): `cargo test -p engine-render --test model_materials` (decision 0385): a lit pixel each for occlusion (full, half, direct light untouched), transform (offset, scale, quarter turn), unlit, `COLOR_0`, `TEXCOORD_1`, and loader notes; every engine-render test with SPROUTYARD_REQUIRE_GPU=1 green, sample models and references unchanged; cloud container, Mesa software Vulkan.
 - Unchecked (REN-3): GPUs other than one desktop GPU (OWN-1 timed 1920 by 1080; features off set no bit; on, one uniform branch per draw as 0401); textures on two UV sets in one material (the other set's texture is left out with a note); transforms on normal or occlusion textures alone.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0385.
-- Touches: `crates/marionette-assets/src/lib.rs` (`load_gltf`, `MaterialData`), the lit shader.
+- Touches: `crates/engine-assets/src/lib.rs` (`load_gltf`, `MaterialData`), the lit shader.
 
 **Today.** `MaterialData` carries base colour, metallic-roughness, normal and emissive
 textures, alpha mode and sidedness. The glTF occlusion texture is not read, and the only
@@ -172,7 +172,7 @@ at three quality levels; no halos on a pinned test pattern.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: A11Y-2 (filters), SHP-1 (brightness setting).
 - Decisions: 0388, 0389.
-- Touches: `crates/marionette-render/src/post.rs`, `crates/marionette-render/src/shaders/post.wgsl`,
+- Touches: `crates/engine-render/src/post.rs`, `crates/engine-render/src/shaders/post.wgsl`,
   core resources.
 
 **Today.** `Bloom` and `ToneMapping { exposure }` only.
@@ -185,7 +185,7 @@ game's WGSL pass with scene colour and depth as inputs, following the game shade
 SHADERS.md). UI is never affected.
 
 **Done when.** One reference image per effect and one with all; the neutral setting of each
-gives the same pixels as leaving it out; total cost recorded; `marionette-light-scene`
+gives the same pixels as leaving it out; total cost recorded; `sproutyard-light-scene`
 lists them.
 
 ## REN-6 Depth of field
@@ -232,7 +232,7 @@ marked to refuse them; cost recorded for 64 and 512.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0393, 0394.
-- Touches: `crates/marionette-render/src/environment.rs`, core resources, a small system.
+- Touches: `crates/engine-render/src/environment.rs`, core resources, a small system.
 
 **Today.** The background is the camera's clear colour or an `Environment` image; `SkyLight`
 is two colours. There is no sky that changes, and a game cannot draw its own.
@@ -292,7 +292,7 @@ quads stay unfogged: labels and UI, decision 0397).
 - Tier: Opus. Size: L. Wave: 3.
 - Needs: REN-1.
 - Decisions: 0398, 0399, 0400.
-- Touches: `crates/marionette-render/src/probes.rs`, a new bake operation.
+- Touches: `crates/engine-render/src/probes.rs`, a new bake operation.
 
 **Build.** A grid of light probes (`LightProbes { extent, spacing }`) baked by an operation
 (`light_bake`, deterministic, off the tick) so moving objects are lit by bounced light in a
@@ -315,7 +315,7 @@ reference images; bake output is the same bytes twice; cost per frame recorded.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: WLD-6 blockouts with textures, kits that tint models.
 - Decisions: 0401, 0402.
-- Touches: `crates/marionette-core/src/spatial.rs`, extraction, the lit shader.
+- Touches: `crates/engine-core/src/spatial.rs`, extraction, the lit shader.
 
 **Why.** `Material` replaces a whole model's look with three numbers and has no texture
 (gap G21). A generated model loses its textures when a script tints it, and a built-in
@@ -340,7 +340,7 @@ keeps square bricks in a reference image.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: REN-9 for soft particles.
 - Decisions: 0403, 0404, 0406, 0407.
-- Touches: `crates/marionette-render/src/particles.rs`, `particles.wgsl`, core component.
+- Touches: `crates/engine-render/src/particles.rs`, `particles.wgsl`, core component.
 
 **Today.** `ParticleEmitter` draws camera-facing particles computed from game time alone
 (decision 0282): one shape, a start and end colour and size, no bursts.
@@ -362,7 +362,7 @@ the same image; 100,000 particles cost is recorded.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: REN-8; WLD-14 for weather that varies by place (without it one global setting).
 - Decisions: 0408, 0409.
-- Touches: `crates/marionette-render/src/renderer/sky_dome.rs` (one call), new renderer
+- Touches: `crates/engine-render/src/renderer/sky_dome.rs` (one call), new renderer
   files.
 
 **Build.** New optional resource `Clouds { cover, height, thickness, speed }`: a cloud

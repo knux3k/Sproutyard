@@ -1,0 +1,23 @@
+# The engine's names, in one place (decision 0720). Change them with
+# `tools/rename-brand.sh <slug> <Name>`, never by hand: the script rewrites docs, skills,
+# scripts and code, and crates/marionette-cli/tests/brand_guard.rs fails on a stray old name.
+# Code reads these through marionette_core::brand (built from this file).
+name = "Sproutyard"
+slug = "sproutyard"
+env_prefix = "SPROUTYARD"
+# The name before this one, so per-user folders of it are still found once ("" when none).
+legacy_slug = "marionette"
+# The legal author name in licenses, pool credits and commit identities. It names the
+# contributors of the past, so a rename keeps it.
+authors = "Marionette Contributors"
+# The repository on GitHub; changed by hand after the repository itself is renamed.
+repo = "knux3k/marionette"
+# Dotted ids inside saved files (`<slug>.<tag>`, e.g. "marionette.scene"): the compatibility
+# promise freezes them, so a rename leaves them and the guard allows them.
+format_tags = "scene json recipe generated_asset prefab input-map ops input-events project pool_asset approval providers achievements license_declaration brief task standin stability-suite settings input-bindings animgraph owned_asset kit determinism-source cc0_dedication package crash cc0_pool stability-report interview hashtrace cc0_pool_index owned_library material credits hashset strings realistic-bench generate_key"
+# Whole strings, separated by `|`, that end up inside saved or generated files and are not
+# `<slug>.<tag>`: the save header, the performance report format, the `generator` text of
+# generated model files. Changing them would change those files' bytes and every pinned hash.
+format_exact = "MARIONETTE-SAVE|marionette-perf/1|marionette_generated_root|marionette perf_realistic_scene|marionette make_puppet example|Marionette FBX converter|Marionette mock provider|marionette make_gem example|marionette make_lamp example|marionette render test models"
+# Files that keep their old spelling: history and frozen fixtures (extended regex on the path).
+frozen_paths = "^(docs/decisions/|CHANGELOG\\.md$|docs/ai/MIGRATIONS\\.md$|examples/ui\\.scene\\.json$|examples/ui-fonts\\.scene\\.json$|examples/ui-fonts\\.ops\\.json$|\\.gitleaks\\.toml$|scripts/history-cleanup/|crates/[^/]+/tests/frozen/|crates/[^/]+/tests/fixtures/crash-fuse/|brand\\.toml$|LICENSE-)"

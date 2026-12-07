@@ -1,7 +1,7 @@
 // Places a copy of a prefab (a beacon: a post with a lamp on it) every quarter second at a
 // random spot, and once twelve stand, removes the oldest copy with all of its entities.
 // Shows engine.spawnPrefab with the scene's PrefabSet resource (decision 0346).
-// Hooks and engine API: docs/ai/reference/marionette.d.ts.
+// Hooks and engine API: docs/ai/reference/sproutyard.d.ts.
 
 const KEEP = 12;
 const BEACON = "prefabs/beacon.prefab.json";

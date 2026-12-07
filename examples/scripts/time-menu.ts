@@ -2,7 +2,7 @@
 // so it keeps its turn while the game is paused, and its `engine.tick` and timers count every
 // tick. The "pause" action (any player's, in co-op) pauses and resumes; the change takes hold
 // from the next tick.
-// Hooks and engine API: docs/ai/reference/marionette.d.ts.
+// Hooks and engine API: docs/ai/reference/sproutyard.d.ts.
 
 function pressed(): boolean {
   if (engine.justPressed("pause")) return true;

@@ -1,4 +1,4 @@
-# Working rules for Claude (Marionette)
+# Working rules for Claude (Sproutyard)
 
 This file and `AGENTS.md` hold the same rules.
 
@@ -12,14 +12,14 @@ engine is.
   `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.
 - The drift hash must stay
   `7441258fdf64141911d44e0608c48498897564168684fdd86cd244e149926558`
-  (`cargo run -q -p marionette-cli -- run examples/drift.scene.json --headless --ticks 1000 --seed 1`).
-- Change scenes through operations (`marionette op <name> '<json>'`, `marionette ops`) or the
-  MCP server (`marionette mcp`); both run the same code.
+  (`cargo run -q -p engine-cli -- run examples/drift.scene.json --headless --ticks 1000 --seed 1`).
+- Change scenes through operations (`sproutyard op <name> '<json>'`, `sproutyard ops`) or the
+  MCP server (`sproutyard mcp`); both run the same code.
 - Follow the determinism rules in `docs/ai/ARCHITECTURE.md` and the memory and crash rules in
-  `docs/ai/MEMORY-AND-CRASHES.md` (children via `marionette_host::spawn`, temp files via
-  `marionette_host::temp_dir`, every log or cache bounded).
+  `docs/ai/MEMORY-AND-CRASHES.md` (children via `engine_host::spawn`, temp files via
+  `engine_host::temp_dir`, every log or cache bounded).
 - Record every real choice in `docs/decisions/`; `docs/ai/DECISIONS.md` says where it is indexed.
-- Regenerate `docs/ai/reference/` with `cargo run -q -p marionette-cli -- docs` when operations,
+- Regenerate `docs/ai/reference/` with `cargo run -q -p engine-cli -- docs` when operations,
   components or CLI flags change.
 - No names, identifying details or machine details in any file or commit message
   (`docs/ai/RULES.md`, decision 0016).

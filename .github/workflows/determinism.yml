@@ -86,7 +86,7 @@ jobs:
     timeout-minutes: 45
     env:
       RUSTFLAGS: ${{ matrix.rustflags }}
-      MARIONETTE_JOB_THREADS: ${{ matrix.threads }}
+      SPROUTYARD_JOB_THREADS: ${{ matrix.threads }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -98,7 +98,7 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config
       - name: Build
-        run: cargo build --locked --profile ${{ matrix.profile }} -p marionette-cli
+        run: cargo build --locked --profile ${{ matrix.profile }} -p engine-cli
       - name: Run the hash set
         shell: bash
         run: |
@@ -110,7 +110,7 @@ jobs:
                 {explain: {run: ($explain | split(":")[0]), tick: ($explain | split(":")[1] | tonumber)}} end)')
           echo "$input"
           mkdir -p target/det
-          target/${{ matrix.dir }}/marionette --json op state_hashset "$input" | tee "target/det/answer-${{ matrix.label }}.json"
+          target/${{ matrix.dir }}/sproutyard --json op state_hashset "$input" | tee "target/det/answer-${{ matrix.label }}.json"
       - uses: actions/upload-artifact@v4
         with:
           name: trace-${{ matrix.label }}
@@ -133,7 +133,7 @@ jobs:
       - name: System libraries (ALSA)
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config
       - name: Build (release, plain x86-64 without fused multiply-add)
-        run: cargo build --locked --release -p marionette-cli
+        run: cargo build --locked --release -p engine-cli
       - uses: actions/download-artifact@v4
         with:
           pattern: trace-*
@@ -147,7 +147,7 @@ jobs:
             {label: "linux-x64-release", every: ($every | tonumber), against: $against,
              out: "target/det/trace-linux-x64-release.json", limit: 8}
             + (if $ticks == "" then {} else {ticks: ($ticks | tonumber)} end)')
-          target/release/marionette --json op state_hashset "$input" > target/det/report.json
+          target/release/sproutyard --json op state_hashset "$input" > target/det/report.json
           jq . target/det/report.json
       - name: Verdict
         run: |

@@ -7,7 +7,7 @@ must not crash, hang, lose determinism, miss its time budget or grow its memory.
 
 A change that adds a game mode, an example scene or a proof scene adds a mode to
 `stability/suite.json` in the same change (or an `exempt` entry with a reason). The test
-`every_scene_has_a_stability_mode` in `crates/marionette-cli/tests/stability.rs` fails otherwise:
+`every_scene_has_a_stability_mode` in `crates/engine-cli/tests/stability.rs` fails otherwise:
 it finds every `*.scene.json` outside `crates/`, `spikes/`, `docs/` and `target/`.
 
 ## What one mode run checks
@@ -19,7 +19,7 @@ it finds every `*.scene.json` outside `crates/`, `spikes/`, `docs/` and `target/
 | Deterministic | `nondeterminism` | a second run with the same scene, seed and input gives the same state hash |
 | Snapshots work | `snapshot` | restore the snapshot taken halfway, run to the end, same hash |
 | Time budget | `budget` | p99 tick (`tick_budget_ms`) and p99 frame (`frame_budget_ms`) x budget scale; release builds only (debug timings mean nothing); frame budgets only on a hardware GPU (a software rasterizer such as lavapipe or WARP draws on the CPU, decision 0023), shown as `frame_budget_checked` |
-| Memory steady | `memory` | growth after warm-up (first fifth of the run) at most `memory_growth_mib` (default 32); counted heap when the binary installs `marionette_host::alloc::Counting` (the `marionette` binary does), else resident size (decision 0069) |
+| Memory steady | `memory` | growth after warm-up (first fifth of the run) at most `memory_growth_mib` (default 32); counted heap when the binary installs `engine_host::alloc::Counting` (the `sproutyard` binary does), else resident size (decision 0069) |
 | Scripts healthy | `script_error` | no `script_error` events unless `allow_script_errors` |
 | Loads and operations | `error` | load errors, setup operations and agent operations must succeed |
 
@@ -32,7 +32,7 @@ scripted file. The generator is separate from the simulation RNG.
 | Kind | What runs |
 | --- | --- |
 | `sim` | headless ticks (servers, batch runs, the simulation side of every game) |
-| `render` | one tick plus one offscreen frame per step: the windowed game loop without the window (models first seen mid-run decode in the background, decision 0068); skipped without a GPU unless `MARIONETTE_REQUIRE_GPU=1` |
+| `render` | one tick plus one offscreen frame per step: the windowed game loop without the window (models first seen mid-run decode in the background, decision 0068); skipped without a GPU unless `SPROUTYARD_REQUIRE_GPU=1` |
 | `agent` | a live session driven through the operation table (step with input, query, stats, events, create and delete entities, snapshot, restore), as the CLI and MCP server run it |
 
 `views: 2` renders both eyes of an emulated headset every frame (`Offscreen::render_eyes`, 64 mm
@@ -57,19 +57,19 @@ of agent session.
 
 ```bash
 # Fast suite (what CI runs on every push, release build, budgets checked)
-cargo run --release -q -p marionette-cli -- stability
+cargo run --release -q -p engine-cli -- stability
 # Long soak, 3 seeds from 100
-cargo run --release -q -p marionette-cli -- stability --long --seed 100 --seeds 3
+cargo run --release -q -p engine-cli -- stability --long --seed 100 --seeds 3
 # One mode, as a failure report's `reproduce` line says
-cargo run --release -q -p marionette-cli -- stability --mode physics-3d --seed 7 --ticks 600
+cargo run --release -q -p engine-cli -- stability --mode physics-3d --seed 7 --ticks 600
 # The same through the operation table (CLI or MCP)
-cargo run -q -p marionette-cli -- op stability_run '{"modes":["scripted"],"length":"long"}'
+cargo run -q -p engine-cli -- op stability_run '{"modes":["scripted"],"length":"long"}'
 ```
 
 The CLI writes `target/stability/report.json` and, per failed run,
 `<mode>-seed<N>.crash.json` (the full result: failures with tick, message and backtrace, timing,
 memory, the reproduce command) and `<mode>-seed<N>.inputs.json` (the exact input it was fed).
-`marionette run <scene> --headless --ticks <N> --seed <S> --input <mode>-seed<S>.inputs.json`
+`sproutyard run <scene> --headless --ticks <N> --seed <S> --input <mode>-seed<S>.inputs.json`
 then gives the first run's state hash (test
 `nondeterminism_is_caught_and_the_crash_report_replays`). Exit code 1 if any run failed.
 
@@ -77,8 +77,8 @@ then gives the first run's state hash (test
 
 | Where | Length | Timing |
 | --- | --- | --- |
-| `cargo test` (`crates/marionette-cli/tests/stability.rs`) | fast, every mode | not checked (debug) |
-| CI job `stability` in `.github/workflows/ci.yml`, Linux and Windows | fast | checked, `MARIONETTE_BUDGET_SCALE=2` |
+| `cargo test` (`crates/engine-cli/tests/stability.rs`) | fast, every mode | not checked (debug) |
+| CI job `stability` in `.github/workflows/ci.yml`, Linux and Windows | fast | checked, `SPROUTYARD_BUDGET_SCALE=2` |
 | `.github/workflows/stability-soak.yml`, nightly and on demand | long, 3 seeds, first seed = run number, 1 seed per mode per night (the seed moves with the run number), 6 cost-balanced shards per system, runs expected to end by minute 55 of the soak itself (the job limit of 85 minutes also holds checkout and build) | checked, scale 2 |
 
 Reports are kept as workflow artifacts (`stability-fast-*`, `stability-long-<system>-<shard>`).
@@ -89,9 +89,9 @@ The nightly soak is too long for one job, so it is cut up:
 
 ```bash
 # Shard 2 of 6, no new run after 50 minutes, start the list 17 modes further on
-cargo run --release -q -p marionette-cli -- stability --long --shard 2/6 --time-limit-min 50 --rotate 17
+cargo run --release -q -p engine-cli -- stability --long --shard 2/6 --time-limit-min 50 --rotate 17
 # Join the shard reports found below a folder: summary table, issue text, exit 1 if red
-cargo run --release -q -p marionette-cli -- stability-join --in reports --expect 12 --summary s.md --issue i.md
+cargo run --release -q -p engine-cli -- stability-join --in reports --expect 12 --summary s.md --issue i.md
 ```
 
 - `--shard k/n`: modes dealt out heaviest first, each to the shard with the least estimated cost so
@@ -133,7 +133,7 @@ caught. Never use it in the suite file.
 
 - Frame budgets in CI: shared runners only have software GPUs, so CI checks tick budgets and
   records frame times without judging them. Run the suite on a machine with a real GPU (or the
-  headset machine) to check frame budgets: `cargo run --release -q -p marionette-cli -- stability`.
+  headset machine) to check frame budgets: `cargo run --release -q -p engine-cli -- stability`.
 
 - A real window and a real audio device (the `render` kind runs the same loop offscreen; opening
   windows on a user's screen needs the owner's approval).

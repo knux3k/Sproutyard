@@ -11,7 +11,7 @@ Waiting packages it settles: UI-1, REN-0, REN-1, REN-3, REN-5, REN-8, REN-10, RE
 REN-13, FRM-2 (its hardware measurement), FRM-3 and FRM-7 timings, WLD-1's render mode,
 TWO-1's frame time.
 
-- Stability, fast (`MARIONETTE_REQUIRE_GPU=1 marionette stability`), three runs: 83 of 83
+- Stability, fast (`SPROUTYARD_REQUIRE_GPU=1 sproutyard stability`), three runs: 83 of 83
   modes pass each time, frame budgets checked (`frame_budget_checked` on every render mode),
   0 late pipelines. Worst render-mode p99 frame: 3.7 ms (`render-3d-raytracing`), budget
   11.1 ms.
@@ -21,7 +21,7 @@ TWO-1's frame time.
   modes before any render mode (all 23 passed; `scene-add-cycle` cut by the time limit at
   tick 204,225 of 216,000; most heap growth 6.1 MiB, limit 32), so the render modes were run
   on their own with `--mode`.
-- Reference images (`cargo test --release -p marionette-render`, `MARIONETTE_REQUIRE_GPU=1`):
+- Reference images (`cargo test --release -p engine-render`, `SPROUTYARD_REQUIRE_GPU=1`):
   every test binary green except `matches_reference_images`, which stops at `surfaces`:
   1.6% of pixels over the threshold (limit 1%), mean 0.95/255, max 82. The differences sit
   on the checker edges of the textured surfaces (texture sampling differs from lavapipe);
@@ -40,7 +40,7 @@ TWO-1's frame time.
   1.9 s to 0.08 s. A wgpu pipeline cache on disk could only gain inside the remaining 1.7 s,
   most of which is the four proof games' loading (about 0.2 s each, the same on every run).
 
-Each look, `marionette bench examples/<scene>.scene.json --frames 300 --gpu-passes`
+Each look, `sproutyard bench examples/<scene>.scene.json --frames 300 --gpu-passes`
 (in flight 1, so frame = CPU + GPU), frame p50 ms and the sum of timed GPU passes, at
 1920x1080 and with `--headset` (2 x 2160x2160). Every case within the 11.1 ms budget.
 

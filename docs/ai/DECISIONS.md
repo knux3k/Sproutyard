@@ -46,8 +46,8 @@ Numbers (decision 0330):
 | 0029 | The Unreal importer reads exports (FBX, glTF, images, T3D materials), diagnoses packages | accepted |
 | 0030 | Job TypeScript: a numbers-only TypeScript subset compiled to WebAssembly for job bodies | accepted |
 | 0031 | Stability suite per game mode: seeded soak runs, crash reports, every scene registered | accepted |
-| 0032 | Memory and crash hygiene: no leaks, nothing outlives a crash (`marionette-host`) | accepted |
-| 0040 | Unity prefabs become flat Marionette prefabs in the owned library (`prefab_instantiate`) | accepted |
+| 0032 | Memory and crash hygiene: no leaks, nothing outlives a crash (`engine-host`) | accepted |
+| 0040 | Unity prefabs become flat Sproutyard prefabs in the owned library (`prefab_instantiate`) | accepted |
 | 0041 | The CC0 pool: manifest with provenance and proof, admission rules, online libraries over `curl`, the asset lookup order | accepted |
 | 0045 | Asset generation from recipes, cached by request, gated by a person | accepted |
 | 0046 | Personal provider addresses and models (Qwen plan addresses) | accepted |
@@ -56,7 +56,7 @@ Numbers (decision 0330):
 | 0050 | Proof scenes are small original games built from operation recipes and tested by play | accepted |
 | 0060 | Four standing focuses (modularity, token use, performance, graphics) in FOCUSES.md | accepted |
 | 0061 | Small always-read docs with a size test; selectable and lean MCP tool listings | accepted |
-| 0062 | Games add their own Rust modules and operations (`Engine::builder`, `marionette_cli::main_with`); optional engine parts are cargo features | accepted |
+| 0062 | Games add their own Rust modules and operations (`Engine::builder`, `engine_cli::main_with`); optional engine parts are cargo features | accepted |
 | 0063 | Opt-in looks: shadows, point and spot lights, sky light, emissive, tone mapping, fog | accepted |
 | 0064 | Bloom through an HDR target, opt-in (`Bloom`) | accepted |
 | 0065 | Shadows from point and spot lights, per light (`CastShadows`) | accepted |
@@ -70,8 +70,8 @@ Numbers (decision 0330):
 | 0073 | Saving copies state on the main thread and writes it elsewhere (`Sim::capture`); registered types need `Clone` | accepted |
 | 0074 | Blend spaces (gradient band weights, phase sync) and masked or additive overlays as optional components | accepted |
 | 0075 | 3D sound through one `hear` formula (distance curves, rear muffle, Doppler, head pose), live voices, layered `Music` | accepted |
-| 0076 | Save games: `marionette-save` with slots, crash-safe `.msave` files and backups, versioned saves with data and Rust migrations, background writer, autosave | accepted |
-| 0077 | Crash-safe replace for any file: `marionette_host::write_replacing` (temp beside target, flush, optional backup, rename); `SaveStore::write` uses it | accepted |
+| 0076 | Save games: `engine-save` with slots, crash-safe `.msave` files and backups, versioned saves with data and Rust migrations, background writer, autosave | accepted |
+| 0077 | Crash-safe replace for any file: `engine_host::write_replacing` (temp beside target, flush, optional backup, rename); `SaveStore::write` uses it | accepted |
 | 0180 | Meshes built in game code: `GameMeshes` resource, `mesh:<name>` assets, in-place updates, vertex colors for every mesh | accepted |
 | 0181 | Game shaders: WGSL `surface`/`vertex` hooks spliced into the PBR shader (`ShaderMaterial`, `GameShaders`, `.wgsl` files), blend options, game time, `primitive:grid` | accepted |
 | 0182 | Game shader option `// @no_fog`: fog distance times a composed constant, for sky domes and backdrops | accepted |
@@ -97,12 +97,12 @@ Numbers (decision 0330):
 | 0108 | Instance buffer built by moving indices and gathering each instance once into `write_buffer_with` upload memory | accepted |
 | 0109 | Sun shadow maps leave out casters whose shadow lands outside the views' frustums seen along the light | accepted |
 | 0110 | Bulk draw hooks get the frame's camera (`BulkDrawContext`: alpha, eye, forward) | accepted |
-| 0140 | Game packages per target with one command (`marionette package`); Linux held to the glibc 2.31 Steam runtime floor; Steam Frame = Linux ARM64 | accepted |
-| 0141 | First public release 0.1.0: prebuilt `marionette` for Windows x64 and Linux x64 (glibc 2.31, `dist`, with `net`), licenses and THIRD-PARTY.txt in each archive, draft GitHub release from a `v*` tag, human guides | accepted |
+| 0140 | Game packages per target with one command (`sproutyard package`); Linux held to the glibc 2.31 Steam runtime floor; Steam Frame = Linux ARM64 | accepted |
+| 0141 | First public release 0.1.0: prebuilt `sproutyard` for Windows x64 and Linux x64 (glibc 2.31, `dist`, with `net`), licenses and THIRD-PARTY.txt in each archive, draft GitHub release from a `v*` tag, human guides | accepted |
 | 0142 | Every commit scanned for secrets in CI (pinned gitleaks, `.gitleaks.toml` with Anthropic, DashScope and Tripo key formats), part of the CI gate | accepted |
-| 0130 | Scene editor view: crate `marionette-editor` (feature `editor`), overlay as UI draws, CPU picking, edits as operation calls with undo, offscreen `editor_view` | accepted |
-| 0131 | Marionette Studio: chat-first window (crate `marionette-studio`, CLI feature `studio`) on egui and the engine renderer; AI is a coding agent program over MCP (Claude Code default, `MARIONETTE_STUDIO_AI`); change cards from scene diffs, undo through operations; `--shot` offscreen twin | accepted |
-| 0150 | Game starter: a brief (or a prompt) and genre templates with an autopilot make a playable, tested game (`game_brief`, `game_make`, `marionette make`) | accepted |
+| 0130 | Scene editor view: crate `engine-editor` (feature `editor`), overlay as UI draws, CPU picking, edits as operation calls with undo, offscreen `editor_view` | accepted |
+| 0131 | Sproutyard Studio: chat-first window (crate `engine-studio`, CLI feature `studio`) on egui and the engine renderer; AI is a coding agent program over MCP (Claude Code default, `SPROUTYARD_STUDIO_AI`); change cards from scene diffs, undo through operations; `--shot` offscreen twin | accepted |
+| 0150 | Game starter: a brief (or a prompt) and genre templates with an autopilot make a playable, tested game (`game_brief`, `game_make`, `sproutyard make`) | accepted |
 | 0151 | Game interview before making from a prompt: fixed questions with guesses (`game_interview`), answers folded into the brief and kept in `interview.json`; a bare prompt is refused unless the person declined | accepted |
 | 0152 | Starter counts (`pickup_count`, `enemy_count`), README and STATE.md state the real game, refresh refuses to erase a hand-edited CONFIG block (`overwrite_config`) | accepted |
 | 0160 | Task skills in `.claude/skills` that agents load by themselves; compiled in, installed into games (`skills_install`), readable through operations, checked by a test | accepted |
@@ -110,26 +110,26 @@ Numbers (decision 0330):
 | 0162 | Proofs in one file per area under `docs/ai/proofs/`; `PROOFS.md` is the index | accepted |
 | 0170 | Windowed play picks present mode, frame queue, frame cap; borderless fullscreen toggle; cursor lock | accepted |
 | 0171 | Focus loss releases held input; hidden windows sleep; vsync frame times snap to the refresh | accepted |
-| 0172 | Gamepads through gilrs in `marionette-gamepad`, polled by window hooks | accepted |
+| 0172 | Gamepads through gilrs in `engine-gamepad`, polled by window hooks | accepted |
 | 0173 | Every windowed run measures frame pacing and input latency (`FrameStats`, `--frame-stats`) | accepted |
 | 0174 | Games control the cursor lock and closing the window (`WindowControl`); focus changes are the input `window:Focus` | accepted |
 | 0175 | Screen UI clips to a rectangle (`UiClip`, cut on the CPU, clicks too); the mouse wheel is the input `axis:MouseWheel` | accepted |
 | 0176 | Games change the running scene: `SceneChange { path }`, honoured by `Sim::step` after the tick (headless and windowed alike), tick, RNG and event log kept | accepted |
-| 0190 | Headsets through OpenXR: poses enter as recorded input, gameplay in `marionette-xr`, the runtime in `marionette-openxr` (Vulkan through wgpu-hal, one swapchain per eye) | accepted |
+| 0190 | Headsets through OpenXR: poses enter as recorded input, gameplay in `engine-xr`, the runtime in `engine-openxr` (Vulkan through wgpu-hal, one swapchain per eye) | accepted |
 | 0191 | An XR rig rides a character body (`XrCharacter`): stick and room-scale steps become a `MoveIntent`, turns about the body's up, the rig follows the body after physics (`XrSystems` to order game systems); flat controllers read `MoveIntent` | accepted |
-| 0200 | World-space UI: one entity per panel, distance-field quads through a generic `QuadDrawHooks`, optional crate `marionette-ui3d` (feature `ui3d`), no shipped font | accepted |
+| 0200 | World-space UI: one entity per panel, distance-field quads through a generic `QuadDrawHooks`, optional crate `engine-ui3d` (feature `ui3d`), no shipped font | accepted |
 | 0201 | UI input is a `UiPointers` hook (rays and touch) any source fills; events and item values change in `Stage::Logic` | accepted |
 | 0202 | Screen UI on a world canvas: `UiOnCanvas` (core) moves `UiNode`s onto a `UiCanvas` (ui3d) drawn as world quads and pressed by `UiPointers`; the screen and mouse skip them | accepted |
-| 0210 | Co-op networking is host-stamped lockstep over a pluggable transport (`marionette-net`): reliability layer, loopback with simulated loss, UDP, hash checks, late join by snapshot | accepted |
+| 0210 | Co-op networking is host-stamped lockstep over a pluggable transport (`engine-net`): reliability layer, loopback with simulated loss, UDP, hash checks, late join by snapshot | accepted |
 | 0211 | Networked input is per-player actions `p<slot>.<action>` and a `NetPlayers` resource | accepted |
 | 0212 | Steam is an optional backend that loads the game's own steam_api library at run time (no SDK files) | accepted |
-| 0213 | Achievements, stats and cloud files behind interfaces, offline backend, three-way save-folder sync (`marionette-platform`) | accepted |
+| 0213 | Achievements, stats and cloud files behind interfaces, offline backend, three-way save-folder sync (`engine-platform`) | accepted |
 | 0214 | Hosted sessions (host owns the world, guests connect), LAN discovery, received-message cap, `Transport::forget`, lobby invites | accepted |
-| 0215 | Leaderboards and rich presence behind interfaces, offline backend (`marionette-platform`); Steam backend calls reviewed and approved by the owner | accepted |
+| 0215 | Leaderboards and rich presence behind interfaces, offline backend (`engine-platform`); Steam backend calls reviewed and approved by the owner | accepted |
 | 0220 | Real-time synth crate (lock-free commands, sample-accurate notes, generators, disk streaming), offline render with numeric checks, `audio-check` device run | accepted |
 | 0221 | Game-made sounds (`SoundBank`, `bank:<name>`), synth commands from game systems (`SynthOutbox`), `SoundPitch` and event `pitch`, `Player::frame` | accepted |
 | 0230 | Round worlds: `GravityWell` (summed point gravity), `SphereFluid`, `PlanetCharacter` with up from gravity, `MoveIntent` in core | accepted |
-| 0231 | Navigation on round, changing worlds: cube-sphere cell grid per `NavSurface`, ground probing, `NavObstacle` stamps, crate `marionette-nav` | accepted |
+| 0231 | Navigation on round, changing worlds: cube-sphere cell grid per `NavSurface`, ground probing, `NavObstacle` stamps, crate `engine-nav` | accepted |
 | 0232 | Many agents: capped search queue, shared goal searches, weighted A*, galloping smoothing, parallel steering, `Jobs::map_chunks_heavy` | accepted |
 | 0233 | `GravityZone` (uniform gravity in a sphere, overrides wells) and `PlanetCharacter.climb_speed` (hover pack) | accepted |
 | 0240 | `port_serde`: Rust serde types from C# [Serializable] classes and structs, following JsonUtility's rules | accepted |
@@ -144,7 +144,7 @@ Numbers (decision 0330):
 | 0285 | Single-pass stereo: both eyes in one multiview pass, shader multiview forms made from the normal sources, a pass per eye where not covered | accepted |
 | 0286 | Camera shots during play: `Shots` requests (pose, size), read back without waiting or kept as `shot:<name>` screen images; drawn after the frame's views in one call, no screen UI; bounded at 8 | accepted |
 | 0287 | `ScreenUiCutoff`: screen UI under a layer is neither drawn nor clicked while on (photo modes, cutscenes) | accepted |
-| 0290 | Physics, audio, animation and XR are cargo features of `marionette-agent`; the factory module moves to `examples/factory` with its benchmark, budgets and stability modes | accepted |
+| 0290 | Physics, audio, animation and XR are cargo features of `engine-agent`; the factory module moves to `examples/factory` with its benchmark, budgets and stability modes | accepted |
 | 0300 | Mesh instances prepared on up to 8 scoped threads, chunk results merged in draw order; 0109 receiver test only for casters outside the views | accepted |
 | 0301 | Mesh triangles put in vertex cache order at load (meshoptimizer, `lod` feature): same triangles, 12 percent less main pass GPU time | accepted |
 | 0302 | Shadow maps skip back faces of one-sided materials, as the lit pass does; not byte-identical (thin slivers in contact shadows), chosen by the owner | accepted |
@@ -154,7 +154,7 @@ Numbers (decision 0330):
 | 0311 | Game-owned physics bodies keyed by the game (`add_body`, `body_state`, ...) in the scene's Rapier world; `overlap`, `shape_cast`, `raycast_all` with layer masks, sorted results; `observe_overlap`, `observe_shape_cast` | accepted |
 | 0312 | `CharacterPlaced`: game code places a character body for a while (Unity's controller switched off); each step moves the body to its `Transform`, no walking or gravity | accepted |
 | 0320 | `Hidden` component: the renderer skips the entity's model, sprite, particles and lights until it is taken off; physics and scripts untouched | accepted |
-| 0321 | `--title` flag on windowed runs: game binaries name their own window; default stays `Marionette - <scene>` | accepted |
+| 0321 | `--title` flag on windowed runs: game binaries name their own window; default stays `Sproutyard - <scene>` | accepted |
 | 0322 | `ScreenUiScale`: screen UI laid out for a reference size and scaled with the window (match width/height, expand, shrink); clicks mapped the same way | accepted |
 | 0271 | Scripts pass component values directly instead of JSON text (`convert`: read plans, `patch`, text path as fallback and reference); turns skip unused work; script budgets | accepted |
 | 0272 | Parent and child transforms: `ChildOf` (local placement, `Transform` stays world), placed at load and before and after physics, cycles refused, `entity_attach` | accepted |
@@ -179,3 +179,4 @@ Numbers (decision 0330):
 | 0717 | Made games use the menus kit: `TemplateDef.kits` is read, `game_make` writes a title scene (the entry scene) and a pause menu, two new tests, controls page tailored; starter digest moved | accepted |
 | 0718 | A character starts each move at the controller's gap from fixed ground under it (`lift_to_gap`), so one placed on a floor no longer sinks through it; hashes of scenes that placed a character on a floor moved | accepted |
 | 0719 | Fluids are an optional crate (`fluid` feature, off by default) of integer height-field columns: virtual-pipe flow, volumes in cm³, up to four density-ordered layers, a coarse world grid with fine tiles around simulated foci, ground and bodies through core hooks, state in per-chunk scene strings; packages PHY-5, PHY-7 to PHY-12, WLD-10 | accepted |
+| 0720 | The engine's name lives in `brand.toml` read by `engine_core::brand`; `tools/rename-brand.sh` renames in one pass, crates carry the neutral prefix `engine-*`, a guard test finds stray old names, saved-file format tags stay | accepted |

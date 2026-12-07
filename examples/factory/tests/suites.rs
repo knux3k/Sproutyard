@@ -2,7 +2,7 @@
 //! 0290): its stability modes pass, and `perf_suite` runs the `sim/factory-*` cases that a
 //! plain engine skips.
 
-use marionette_agent::Agent;
+use engine_agent::Agent;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -17,14 +17,14 @@ fn call(agent: &mut Agent, op: &str, input: Value) -> Value {
 }
 
 fn factory_agent() -> Agent {
-    Agent::with_engine(repo_root(), false, marionette_example_factory::engine().unwrap())
+    Agent::with_engine(repo_root(), false, sproutyard_example_factory::engine().unwrap())
 }
 
-/// Runs in its own `factory-bench` process, as `marionette stability` does: the memory check
+/// Runs in its own `factory-bench` process, as `sproutyard stability` does: the memory check
 /// measures the whole process, so another test running beside it would count.
 #[test]
 fn factory_stability_modes_pass() {
-    let out = std::env::temp_dir().join(format!("marionette-factory-stability-{}", std::process::id()));
+    let out = std::env::temp_dir().join(format!("sproutyard-factory-stability-{}", std::process::id()));
     let run = std::process::Command::new(env!("CARGO_BIN_EXE_factory-bench"))
         .current_dir(repo_root())
         .args([
@@ -60,7 +60,7 @@ fn factory_stability_modes_pass() {
 
 #[test]
 fn perf_suite_runs_factory_cases_only_where_the_operation_exists() {
-    let dir = std::env::temp_dir().join(format!("marionette-factory-suite-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("sproutyard-factory-suite-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let input = |label: &str| {
         json!({ "out": dir.join(format!("{label}.json")).to_string_lossy(), "label": label,

@@ -13,7 +13,7 @@ page reached the size limit (decision 0333). Decision numbers: TWO 0440 to 0449 
   read back paged. Prefer one component that describes a thousand things over a thousand
   entities.
 - New drawing goes through a hook beside `BulkDrawHooks` and `QuadDrawHooks` in
-  `crates/marionette-core/src/spatial.rs`, filled by the feature's own module, so the renderer
+  `crates/engine-core/src/spatial.rs`, filled by the feature's own module, so the renderer
   does not learn about game concepts.
 - Generated meshes and collider data are cached with a bound and rebuilt only when their
   input changes (MEMORY-AND-CRASHES.md).
@@ -24,13 +24,13 @@ page reached the size limit (decision 0333). Decision numbers: TWO 0440 to 0449 
 ## TWO-1 Tile maps
 
 - Status (TWO-1): done 2026-12-02, PR 145, level usable
-- Proof (TWO-1): `cargo test -p marionette-tilemap` (merging, 2D and 3D collision, an edit rebuilds one chunk, snapshot after edits); `--test tilemaps` in marionette-cli runs `examples/tile-keeper.test.json` (proof game 1 with one TileMap: same scripted win, 99 fewer sprites, hash and image pinned) and the operations; `engine_budgets` `tilemap_budgets` (256 x 256: load 17 ms, tick 0.24 ms, edit tick 1.1 ms); modes tile-keeper and tile-keeper-render. Cloud Linux, 4 cores, lavapipe. One-way cells collide since PR 170 (PHY-2; tilemap test `one_way_cells_are_passed_from_below_and_landed_on`).
+- Proof (TWO-1): `cargo test -p engine-tilemap` (merging, 2D and 3D collision, an edit rebuilds one chunk, snapshot after edits); `--test tilemaps` in engine-cli runs `examples/tile-keeper.test.json` (proof game 1 with one TileMap: same scripted win, 99 fewer sprites, hash and image pinned) and the operations; `engine_budgets` `tilemap_budgets` (256 x 256: load 17 ms, tick 0.24 ms, edit tick 1.1 ms); modes tile-keeper and tile-keeper-render. Cloud Linux, 4 cores, lavapipe. One-way cells collide since PR 170 (PHY-2; tilemap test `one_way_cells_are_passed_from_below_and_landed_on`).
 - Unchecked (TWO-1): 2D navigation and script shape queries do not see tile boxes (core queries return entities only).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: WLD-7, NAV-1 (2D grid), AI-6 templates.
 - Decisions: 0440, 0441.
-- Touches: a new crate `marionette-tilemap` (module), a sprite batch hook in
-  `crates/marionette-core/src/spatial.rs` and its use in `crates/marionette-render/src/extract.rs`,
+- Touches: a new crate `engine-tilemap` (module), a sprite batch hook in
+  `crates/engine-core/src/spatial.rs` and its use in `crates/engine-render/src/extract.rs`,
   agent operations.
 
 **Why.** A tile game spawns one sprite entity per wall today (about 100 in one proof game,
@@ -54,7 +54,7 @@ gap G1): slow to draw, slow to edit and expensive to read.
 - A 256 by 256 map draws and collides within a stated budget; a budget test covers a cell
   edit.
 - Save and restore keep runtime edits; reference image; stability mode; a new skill or a
-  section in `marionette-build-scene`.
+  section in `sproutyard-build-scene`.
 
 **Not in this package.** Automatic edge tiles, animated tiles, isometric and hex grids,
 importing outside map editors' files (TWO-4).
@@ -62,19 +62,19 @@ importing outside map editors' files (TWO-4).
 ## TWO-2 Sprite animation and sprite basics
 
 - Status (TWO-2): done 2026-12-06, PR 242, level usable, OWN-1 pending
-- Proof (TWO-2): `cargo test -p marionette-render --test sprite_look` (flip, anchor, sort by Y, nine-slice, exact texels and atlas edges under `PixelArt`); `-p marionette-cli --test sprite_anim` (`examples/sprite-walk*.test.json`: clip ends at ticks 63 and 93, images at ticks 40 and 100, hashes; `atlas_pack`, `sprite_sheet_import`); core and agent `sprite` unit tests; `--test render` references unchanged; modes sprite-walk (long 216,000 ticks, p99 0.07 ms) and sprite-walk-render. Cloud Linux, 4 cores, lavapipe.
+- Proof (TWO-2): `cargo test -p engine-render --test sprite_look` (flip, anchor, sort by Y, nine-slice, exact texels and atlas edges under `PixelArt`); `-p engine-cli --test sprite_anim` (`examples/sprite-walk*.test.json`: clip ends at ticks 63 and 93, images at ticks 40 and 100, hashes; `atlas_pack`, `sprite_sheet_import`); core and agent `sprite` unit tests; `--test render` references unchanged; modes sprite-walk (long 216,000 ticks, p99 0.07 ms) and sprite-walk-render. Cloud Linux, 4 cores, lavapipe.
 - Unchecked (TWO-2): hardware GPU frame time; screen UI images get nearest sampling but no pixel move; `SpriteSlice` on `UiImage` is UI-3's.
 - Tier: Sonnet. Size: M. Wave: 1. Escalate the atlas packer if it needs a new dependency.
 - Needs: SCR-1 merged (script files).
 - Decisions: 0442, 0443.
-- Touches: `crates/marionette-core/src/spatial.rs` (new components), sprite extraction and the
+- Touches: `crates/engine-core/src/spatial.rs` (new components), sprite extraction and the
   sprite pass in the renderer, script prelude and typings, an agent operation.
 
 **Why.** A 2D character today is a still image; flipping it, animating it and keeping pixel
 art sharp are done by hand or not at all.
 
 **Today.** `Sprite` and `SpriteRegion` only. The sprite sampler is always linear
-(`sprite_sampler` in `crates/marionette-render/src/renderer.rs`), so pixel art is blurred.
+(`sprite_sampler` in `crates/engine-render/src/renderer.rs`), so pixel art is blurred.
 
 **Build.** All as new optional components; `Sprite` itself does not change.
 1. `SpriteAnim { frames, clips, clip, start_tick, speed, looping }`: frames are regions with a

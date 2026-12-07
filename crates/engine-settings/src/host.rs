@@ -1,0 +1,328 @@
+//! The host side of player settings (decision 0611): what a window, a headless run asked with
+//! `settings`, or an operation does between ticks. [`HostSettings`] owns the player's
+//! [`Settings`] and the file they live in. It writes only unregistered resources
+//! ([`QualityOverrides`], `UiPlayerScale`, [`SettingLabels`]); everything the simulation sees
+//! goes back as queued input events, so recordings replay without it.
+
+use crate::file::Settings;
+use crate::keys::{self, Key};
+use crate::{ANSWER_ACTION, SettingsRequest, VALUE_ACTION, answer};
+use bevy_ecs::world::World;
+use engine_core::Errors;
+use engine_core::quality::QualityOverrides;
+use engine_core::tokens::SettingLabels;
+use engine_core::ui::UiPlayerScale;
+use engine_input::InputEvent;
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+
+/// Most problems kept for the host's report.
+const MAX_PROBLEMS: usize = 20;
+
+/// The last change a game asked for, for a host's report.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Change {
+    pub key: String,
+    /// The value as asked (request text).
+    pub value: String,
+    /// The answer value ([`answer`]).
+    pub answer: f32,
+}
+
+/// How a window opens from the settings (read once, at start).
+#[derive(Debug, Clone, PartialEq)]
+pub struct WindowChoice {
+    pub fullscreen: bool,
+    /// `None` keeps the game's own size.
+    pub size: Option<(u32, u32)>,
+    /// `vsync`, `mailbox` or `immediate`.
+    pub present: String,
+    /// Most frames per second (`None`: no cap).
+    pub fps_cap: Option<f64>,
+    /// Multisampling of the quality preset.
+    pub msaa: u32,
+}
+
+pub struct HostSettings {
+    /// The player's file; `None` keeps changes for this run only.
+    path: Option<PathBuf>,
+    shown: String,
+    pub settings: Settings,
+    /// A request was answered; the next one is taken once the game has emptied it.
+    answered: bool,
+    /// Bumped on every applied change, for hosts that follow values (the sound player).
+    pub generation: u64,
+    pub problems: Vec<String>,
+    pub last: Option<Change>,
+}
+
+/// The keys a game declares in the `marionette.json` in `dir` (none when it has no such file).
+pub fn game_keys_in(dir: &Path) -> Result<Vec<Key>, Errors> {
+    let path = dir.join("marionette.json");
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Ok(Vec::new());
+    };
+    match serde_json::from_str::<Value>(&text) {
+        Ok(v) => keys::game_keys(&v),
+        // A broken project file is reported where it is read for the game itself.
+        Err(_) => Ok(Vec::new()),
+    }
+}
+
+impl HostSettings {
+    /// Settings from the file at `path` (`None`: defaults, changes last for this run) with the
+    /// game's own keys. What the file had wrong is in `problems`.
+    pub fn open(path: Option<PathBuf>, game: Vec<Key>) -> Self {
+        let shown = path
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .map_or_else(|| "settings".to_string(), |n| n.to_string_lossy().into_owned());
+        let (settings, problems) = match &path {
+            Some(p) => Settings::read(game, p, &shown),
+            None => (Settings::new(game), Vec::new()),
+        };
+        Self {
+            path,
+            shown,
+            settings,
+            answered: false,
+            generation: 0,
+            problems,
+            last: None,
+        }
+    }
+
+    /// [`HostSettings::open`] with the keys of the game in `project` (its `marionette.json`).
+    /// A malformed game key is reported and the game's keys are left out.
+    pub fn for_project(path: Option<PathBuf>, project: &Path) -> Self {
+        match game_keys_in(project) {
+            Ok(game) => Self::open(path, game),
+            Err(e) => {
+                let mut host = Self::open(path, Vec::new());
+                host.note(e.to_string());
+                host
+            }
+        }
+    }
+
+    fn note(&mut self, m: String) {
+        if self.problems.len() < MAX_PROBLEMS {
+            self.problems.push(m);
+        }
+    }
+
+    /// The preset with the player's render scale and brightness.
+    pub fn quality(&self) -> QualityOverrides {
+        let s = &self.settings;
+        let mut q = QualityOverrides::preset(s.text("quality")).unwrap_or(QualityOverrides::NONE);
+        q.render_scale *= s.number("render_scale", 1.0) as f32;
+        q.brightness = s.number("brightness", 1.0) as f32;
+        q
+    }
+
+    /// Every bus volume: the four built-in buses and each game bus set so far.
+    pub fn volumes(&self) -> Vec<(String, f32)> {
+        self.settings
+            .values()
+            .iter()
+            .filter_map(|(k, v)| {
+                let bus = k.strip_prefix(keys::VOLUME_PREFIX)?;
+                Some((bus.to_string(), v.as_f64()? as f32))
+            })
+            .collect()
+    }
+
+    /// The window the settings ask for.
+    pub fn window(&self) -> WindowChoice {
+        let s = &self.settings;
+        let cap = s.number("frame_cap", 0.0);
+        WindowChoice {
+            fullscreen: s.text("window.mode") == "fullscreen",
+            size: keys::size(s.text("window.size")),
+            present: s.text("sync").to_string(),
+            fps_cap: (cap > 0.0).then_some(cap),
+            msaa: self.quality().msaa,
+        }
+    }
+
+    /// Puts what the settings change into `world`, all unregistered: the quality overrides and
+    /// the player's UI scale (each only when it changes something) and the labels of
+    /// `{setting:<key>}`.
+    pub fn attach(&self, world: &mut World) {
+        let q = self.quality();
+        if q.is_none() {
+            world.remove_resource::<QualityOverrides>();
+        } else {
+            world.insert_resource(q);
+        }
+        let ui = self.settings.number("ui_scale", 1.0) as f32;
+        if ui == 1.0 {
+            world.remove_resource::<UiPlayerScale>();
+        } else {
+            world.insert_resource(UiPlayerScale { scale: ui });
+        }
+        world.insert_resource(SettingLabels {
+            labels: self.settings.labels(),
+        });
+    }
+
+    /// Before a tick: lays the settings over a newly loaded scene (a scene change drops the
+    /// resources), then answers the game's request if it made one. Returns the events to
+    /// queue: the answer at `tick` and its end at `tick + 1`.
+    pub fn poll(&mut self, world: &mut World, tick: u64) -> Vec<InputEvent> {
+        if !world.contains_resource::<SettingLabels>() {
+            self.attach(world);
+        }
+        // A copy of the (small) request, so the world can be changed while acting on it.
+        let request = world
+            .get_resource::<SettingsRequest>()
+            .filter(|r| !r.key.is_empty())
+            .cloned();
+        let Some(request) = request else {
+            self.answered = false;
+            return Vec::new();
+        };
+        if self.answered {
+            return Vec::new();
+        }
+        self.answered = true;
+        let (code, number) = self.change(&request.key, &request.value);
+        if code == answer::APPLIED || code == answer::NOT_SAVED {
+            self.attach(world);
+        }
+        let mut events = vec![
+            event(tick, ANSWER_ACTION, code),
+            event(tick + 1, ANSWER_ACTION, 0.0),
+        ];
+        if let Some(n) = number {
+            events.push(event(tick, VALUE_ACTION, n));
+        }
+        events
+    }
+
+    /// Applies `key` = `text` and writes the file: the answer value and, when applied, the
+    /// value as a number.
+    pub fn change(&mut self, key: &str, text: &str) -> (f32, Option<f32>) {
+        let result = self.settings.set_text(key, text);
+        let (code, number) = match result {
+            Ok(k) => {
+                self.generation += 1;
+                let v = self.settings.get(&k.name).unwrap_or(Value::Null);
+                let saved = self.save();
+                (
+                    if saved { answer::APPLIED } else { answer::NOT_SAVED },
+                    Some(k.number(&v)),
+                )
+            }
+            Err(e) => {
+                let code = if e.0.first().is_some_and(|d| d.code == crate::codes::UNKNOWN_KEY) {
+                    answer::UNKNOWN_KEY
+                } else {
+                    answer::BAD_VALUE
+                };
+                self.note(e.to_string());
+                (code, None)
+            }
+        };
+        self.last = Some(Change {
+            key: key.to_string(),
+            value: text.to_string(),
+            answer: code,
+        });
+        (code, number)
+    }
+
+    /// Writes the file (nothing without one); false, with a problem noted, when it fails.
+    fn save(&mut self) -> bool {
+        let Some(path) = &self.path else { return true };
+        match self.settings.write(path, &self.shown) {
+            Ok(()) => true,
+            Err(e) => {
+                self.note(e.to_string());
+                false
+            }
+        }
+    }
+
+    /// Sets values for an operation: all are checked first, then the file is written once.
+    pub fn set_values(&mut self, values: &serde_json::Map<String, Value>) -> Result<(), Errors> {
+        let mut next = self.settings.clone();
+        for (k, v) in values {
+            next.set(k, v)?;
+        }
+        self.settings = next;
+        self.generation += 1;
+        match &self.path {
+            Some(p) => self.settings.write(p, &self.shown),
+            None => Ok(()),
+        }
+    }
+}
+
+fn event(tick: u64, action: &str, value: f32) -> InputEvent {
+    InputEvent {
+        tick,
+        input: None,
+        action: Some(action.to_string()),
+        value,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ask(w: &mut World, key: &str, value: &str) {
+        w.insert_resource(SettingsRequest {
+            key: key.into(),
+            value: value.into(),
+        });
+    }
+
+    #[test]
+    fn a_request_is_applied_once_and_answered() {
+        let dir = std::env::temp_dir().join(format!("sproutyard-settings-host-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("settings.json");
+        let mut host = HostSettings::open(Some(path.clone()), Vec::new());
+        let mut w = World::new();
+        assert!(host.poll(&mut w, 0).is_empty());
+        assert!(
+            w.get_resource::<QualityOverrides>().is_none(),
+            "defaults change nothing"
+        );
+        assert_eq!(w.resource::<SettingLabels>().labels["quality"], "high");
+
+        ask(&mut w, "quality", "low");
+        let e = host.poll(&mut w, 5);
+        assert_eq!(e.len(), 3);
+        assert_eq!((e[0].tick, e[0].value), (5, answer::APPLIED));
+        assert_eq!((e[1].tick, e[1].value), (6, 0.0));
+        assert_eq!(e[2].action.as_deref(), Some(VALUE_ACTION));
+        assert_eq!(e[2].value, 0.0, "low is the first preset");
+        assert_eq!(w.resource::<QualityOverrides>().msaa, 1);
+        assert_eq!(w.resource::<SettingLabels>().labels["quality"], "low");
+        assert!(
+            host.poll(&mut w, 6).is_empty(),
+            "answered until the game empties it"
+        );
+
+        w.resource_mut::<SettingsRequest>().key.clear();
+        assert!(host.poll(&mut w, 7).is_empty());
+        ask(&mut w, "volume.music", "2");
+        let e = host.poll(&mut w, 8);
+        assert_eq!(e[0].value, answer::BAD_VALUE);
+        w.resource_mut::<SettingsRequest>().key.clear();
+        host.poll(&mut w, 9);
+        ask(&mut w, "volume.music", "0.5");
+        assert_eq!(host.poll(&mut w, 10)[2].value, 0.5);
+        assert!(host.volumes().contains(&("music".to_string(), 0.5)));
+
+        // The file kept both; a new host (a restart) starts from it.
+        let again = HostSettings::open(Some(path), Vec::new());
+        assert_eq!(again.settings.text("quality"), "low");
+        assert_eq!(again.settings.number("volume.music", 1.0), 0.5);
+        assert_eq!(again.window().msaa, 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

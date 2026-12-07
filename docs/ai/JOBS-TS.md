@@ -1,7 +1,7 @@
 # Job TypeScript
 
 Hot loops written in TypeScript, compiled to WebAssembly, run in parallel and deterministic.
-Decision 0030; crate `crates/marionette-jobs-ts`; built on `crates/marionette-jobs`
+Decision 0030; crate `crates/engine-jobs-ts`; built on `crates/engine-jobs`
 (decision 0024). Use it when a script would loop over thousands of items every tick
 (particles, crowds, factory machines, belt slots, grids). Gameplay logic per entity stays in
 scripts (decision 0022).
@@ -39,7 +39,7 @@ export function energy(vy: Float32Array): number {
 ```
 
 Name job files `*.job.ts`. A job file is valid TypeScript: `tsc --noEmit --strict --lib es2020
-jobs.d.ts my.job.ts` type-checks it (`jobs.d.ts`: `marionette op jobs_types '{}'`, or
+jobs.d.ts my.job.ts` type-checks it (`jobs.d.ts`: `sproutyard op jobs_types '{}'`, or
 `docs/ai/reference/jobs.d.ts`).
 
 ## What a job file may contain
@@ -93,7 +93,7 @@ closures and arrow functions, classes and `this`, `switch`, `for...of`/`for...in
   Reading widens. This matches every JavaScript engine, so a job file run by the script
   interpreter gives bit-identical arrays (tests `compiled_and_interpreted_runs_are_bit_identical`
   and, operator by operator, `every_operator_matches_the_interpreter` in
-  `crates/marionette-jobs-ts/tests/jobs.rs`).
+  `crates/engine-jobs-ts/tests/jobs.rs`).
 
 ## From a scene (no code)
 
@@ -137,13 +137,13 @@ Array names mean the current entity's job arrays (used in place); pass an entity
 argument of `engine.jobs.read/whole/write` for another entity's. Numbers fit `number` or `i32`
 parameters (an `i32` needs a whole number). `run` returns one value per chunk; `sum` adds them
 in chunk order. Errors throw `jobts.<code>: message (line n); fix: ...`. Without the `jobs-ts`
-cargo feature, `run` throws `jobts.unavailable`. Typings: `docs/ai/reference/marionette.d.ts`.
+cargo feature, `run` throws `jobts.unavailable`. Typings: `docs/ai/reference/sproutyard.d.ts`.
 
 ## Running a job from Rust
 
 ```rust
-use marionette_jobs::Jobs;
-use marionette_jobs_ts::{Arg, JobProgram};
+use engine_jobs::Jobs;
+use engine_jobs_ts::{Arg, JobProgram};
 
 let program = JobProgram::load(path)?;          // or JobProgram::compile(source, name)
 program.run(&jobs, "step", py.len(), 16_384, &mut [
@@ -171,10 +171,10 @@ let e = program.run_sum(&jobs, "energy", vy.len(), 16_384, &mut [Arg::F32In(&vy)
 ## From the CLI or MCP (no Rust needed)
 
 ```bash
-marionette op jobs_check '{"path":"examples/jobs/particles.job.ts"}'
-marionette op jobs_run '{"path":"examples/jobs/particles.job.ts","function":"energy",
+sproutyard op jobs_check '{"path":"examples/jobs/particles.job.ts"}'
+sproutyard op jobs_run '{"path":"examples/jobs/particles.job.ts","function":"energy",
   "args":[{"f32_in":[1,2,3]}],"chunk":2,"threads":2}'
-marionette op jobs_types '{}'
+sproutyard op jobs_types '{}'
 ```
 
 `jobs_check` lists functions and signatures, or returns `ok: false` with every error.
@@ -205,7 +205,7 @@ All problems of a file are reported at once (at most one per function).
 
 ## Performance
 
-`cargo run --release -p marionette-jobs-ts --example jobs_ts_bench` (numbers in decision 0030):
+`cargo run --release -p engine-jobs-ts --example jobs_ts_bench` (numbers in decision 0030):
 about 50x faster than the script interpreter; about 4x the time of a Rust job body on one
 thread, about equal to one-thread Rust when using all cores. Prefer chunk sizes of 4,096 to
 65,536; fewer, larger arrays; `Float32Array` for bulk data (half the copying of
@@ -217,4 +217,4 @@ Same inputs give bit-identical outputs for any thread count, chunk scheduling an
 WebAssembly arithmetic is exactly specified, stored and returned NaNs are canonical, math
 functions are `libm`, chunks come from the data, results are combined in chunk order. Proofs:
 `results_do_not_depend_on_thread_count` (1, 2, 3, 8 threads) and `pinned_hash` (a fixed
-SHA-256 checked by CI on Linux and Windows) in `crates/marionette-jobs-ts/tests/jobs.rs`.
+SHA-256 checked by CI on Linux and Windows) in `crates/engine-jobs-ts/tests/jobs.rs`.

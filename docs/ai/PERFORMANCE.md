@@ -20,23 +20,23 @@ GPU. Decisions: 0023 (budgets), 0024 (jobs), 0025 (renderer), 0026 (factory modu
 | Draw calls for a factory frame | fixed per asset and part, independent of scale | `perf_proofs` (every `cargo test`) |
 | Sim result independent of job threads | same state hash with 1 and 3 threads | `perf_proofs` (every `cargo test`) |
 
-CI multiplies timing budgets by `MARIONETTE_BUDGET_SCALE=2` (job `perf` in
+CI multiplies timing budgets by `SPROUTYARD_BUDGET_SCALE=2` (job `perf` in
 `.github/workflows/ci.yml`).
 
 ## How to measure
 
 ```bash
 # Timing budgets (release, one test at a time)
-cargo test --release -p marionette-cli --test engine_budgets -- --ignored --test-threads=1 --nocapture
-cargo test --release -p marionette-example-factory --test perf_budgets -- --ignored --test-threads=1 --nocapture
+cargo test --release -p engine-cli --test engine_budgets -- --ignored --test-threads=1 --nocapture
+cargo test --release -p sproutyard-example-factory --test perf_budgets -- --ignored --test-threads=1 --nocapture
 
 # A factory of a given size, then its tick cost. The factory is an example module, not part
 # of the engine (decision 0290): `factory-bench` is the CLI with it added.
-cargo run --release -q -p marionette-example-factory --bin factory-bench -- op perf_factory_scene '{"out":"target/f4.scene.json","scale":4}'
-cargo run --release -q -p marionette-example-factory --bin factory-bench -- op perf_sim '{"scene":"target/f4.scene.json","ticks":1200}'
+cargo run --release -q -p sproutyard-example-factory --bin factory-bench -- op perf_factory_scene '{"out":"target/f4.scene.json","scale":4}'
+cargo run --release -q -p sproutyard-example-factory --bin factory-bench -- op perf_sim '{"scene":"target/f4.scene.json","ticks":1200}'
 
 # Rendering with an emulated headset (2 eyes, 2160x2160 each, 64 mm IPD, head yaw)
-cargo run --release -q -p marionette-example-factory --bin factory-bench -- bench target/f4.scene.json --headset --frames 120
+cargo run --release -q -p sproutyard-example-factory --bin factory-bench -- bench target/f4.scene.json --headset --frames 120
 ```
 
 `perf_sim` reports average, p50, p99 and max per tick, load time, thread count and the state
@@ -44,7 +44,7 @@ hash. `bench` reports phase medians (sim, extract, record, GPU wait) and `Render
 draw calls, instances, triangles, culled, shadow instances). `--no-cull` turns frustum culling
 off for a before/after comparison. `--in-flight 2` lets the GPU draw one frame while the next
 is recorded (a game loop's frame queue); `--gpu-passes` gives GPU milliseconds per pass
-(decision 0103). Set `MARIONETTE_JOB_THREADS` to compare thread counts.
+(decision 0103). Set `SPROUTYARD_JOB_THREADS` to compare thread counts.
 
 ## Results (Linux container, Mesa lavapipe software GPU, release)
 
@@ -66,14 +66,14 @@ Every session that changes speed runs the same suite before and after, on the sa
 and compares the two reports. Outputs are checked before timings.
 
 ```bash
-cargo build --release -p marionette-cli
-target/release/marionette op perf_suite '{"label":"before"}'     # writes .marionette/perf/before.json
+cargo build --release -p engine-cli
+target/release/sproutyard op perf_suite '{"label":"before"}'     # writes .sproutyard/perf/before.json
 # ... change code, rebuild ...
-target/release/marionette op perf_suite '{"label":"after"}'
-target/release/marionette op perf_compare '{"base":".marionette/perf/before.json","new":".marionette/perf/after.json"}'
+target/release/sproutyard op perf_suite '{"label":"after"}'
+target/release/sproutyard op perf_compare '{"base":".sproutyard/perf/before.json","new":".sproutyard/perf/after.json"}'
 ```
 
-- Cases (suite `core/1`, `crates/marionette-agent/src/perf_suite.rs`): `startup/*` (engine
+- Cases (suite `core/1`, `crates/engine-agent/src/perf_suite.rs`): `startup/*` (engine
   build, a new process to its first tick), `sim/*` (examples, factory 4x and 32x, the six proof
   games; the factory cases run only in `factory-bench` and are skipped by the plain CLI), `render/*` (1920x1080 mono and 2x2160x2160 headset, MSAA 4). Each case: load time,
   tick or frame percentiles (frame split into sim, extract, record, GPU wait), allocations per
@@ -93,10 +93,10 @@ target/release/marionette op perf_compare '{"base":".marionette/perf/before.json
 ## Realistic scene against Unity (decision 0284)
 
 ```bash
-target/dist/marionette op perf_realistic_scene '{"out":"bench/realistic.scene.json"}'
-target/dist/marionette bench bench/realistic.scene.json --frames 1000   # second run: textures cached
-target/dist/marionette bench bench/realistic.scene.json --frames 1000 --in-flight 2   # against Unity
-target/dist/marionette bench bench/realistic.scene.json --frames 300 --gpu-passes     # where GPU time goes
+target/dist/sproutyard op perf_realistic_scene '{"out":"bench/realistic.scene.json"}'
+target/dist/sproutyard bench bench/realistic.scene.json --frames 1000   # second run: textures cached
+target/dist/sproutyard bench bench/realistic.scene.json --frames 1000 --in-flight 2   # against Unity
+target/dist/sproutyard bench bench/realistic.scene.json --frames 300 --gpu-passes     # where GPU time goes
 ```
 
 17.9 million triangles, 257 materials, 99 2K textures (BC7), 3,200 moving models, 4 shadow
@@ -120,4 +120,4 @@ whole text; do not call it every tick.
   already interpolate).
 - Game-authored job bodies: done as job TypeScript (decision 0030, `docs/ai/JOBS-TS.md`):
   about 50x the script interpreter, about 4x the time of a Rust job body on one thread
-  (`cargo run --release -p marionette-jobs-ts --example jobs_ts_bench`).
+  (`cargo run --release -p engine-jobs-ts --example jobs_ts_bench`).

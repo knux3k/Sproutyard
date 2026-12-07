@@ -1,0 +1,114 @@
+name: Sproutyard game checks
+
+# Written by `sproutyard op project_ci` (engine decision 0617). Run it again to move the
+# engine pin or change the targets; it rewrites this file and .github/sproutyard-ci.sh.
+# Own steps go in a workflow file of their own.
+#
+# Every push to main and every pull request: build the engine at the pinned commit, then
+# check the game on Linux and Windows (bash .github/sproutyard-ci.sh: project_validate,
+# the scenario tests, the fast stability modes). A tag starting with `v` also builds the
+# packages and keeps their zips as workflow artifacts. Uploading them to a store is a
+# person's step.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: sproutyard-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  SPROUTYARD_REPO: {{REPO}}
+  SPROUTYARD_REV: {{REV}}
+
+jobs:
+  check:
+    name: check ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Engine at the pinned commit
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SPROUTYARD_REPO }}
+          ref: ${{ env.SPROUTYARD_REV }}
+          path: .sproutyard/engine
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: {{CACHE_WORKSPACE}}
+          key: check-${{ env.SPROUTYARD_REV }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The same software GPU as the engine's own checks: lavapipe on Linux, WARP on Windows.
+      - name: System libraries on Linux (ALSA, udev, software Vulkan)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libudev-dev pkg-config
+      - name: Build
+        shell: bash
+        run: |
+{{BUILD}}
+      - name: Game checks
+        shell: bash
+        run: bash .github/sproutyard-ci.sh
+        env:
+          WGPU_BACKEND: ${{ runner.os == 'Windows' && 'dx12' || 'vulkan' }}
+          WGPU_ADAPTER_NAME: ${{ runner.os == 'Windows' && 'basic render' || '' }}
+      - name: Keep the stability reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stability-${{ matrix.os }}
+          path: target/sproutyard-stability
+          if-no-files-found: ignore
+
+  package:
+    name: package ${{ matrix.target }}
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+{{TARGETS}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Engine at the pinned commit
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SPROUTYARD_REPO }}
+          ref: ${{ env.SPROUTYARD_REV }}
+          path: .sproutyard/engine
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.triple }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: {{CACHE_WORKSPACE}}
+          key: package-${{ env.SPROUTYARD_REV }}
+      # Linux packages keep the glibc 2.31 floor of the Steam Linux Runtime: zigbuild and the
+      # engine's link-time sysroots, as the engine's own package workflow does.
+      - name: System libraries, zig, cargo-zigbuild and sysroots on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config
+          pip install ziglang
+          cargo install cargo-zigbuild --locked
+          .sproutyard/engine/scripts/package-sysroots.sh "$RUNNER_TEMP/sysroots" >> "$GITHUB_ENV"
+      - name: Package
+        shell: bash
+        run: |
+{{PACKAGE}}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.target }}
+          path: ${{ runner.temp }}/dist/*.zip
+          if-no-files-found: error

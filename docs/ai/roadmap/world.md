@@ -12,7 +12,7 @@ areas, decision 0333). The 2D packages (TWO) are in [two-d.md](two-d.md).
   read back paged. Prefer one component that describes a thousand things over a thousand
   entities.
 - New drawing goes through a hook beside `BulkDrawHooks` and `QuadDrawHooks` in
-  `crates/marionette-core/src/spatial.rs`, filled by the feature's own module, so the renderer
+  `crates/engine-core/src/spatial.rs`, filled by the feature's own module, so the renderer
   does not learn about game concepts.
 - Generated meshes and collider data are cached with a bound and rebuilt only when their
   input changes (MEMORY-AND-CRASHES.md).
@@ -23,13 +23,13 @@ areas, decision 0333). The 2D packages (TWO) are in [two-d.md](two-d.md).
 ## WLD-1 Capsule, cylinder and cone meshes; a warning for box characters
 
 - Status (WLD-1): done 2026-12-02, PR 129, level slice
-- Proof (WLD-1): `cargo test -p marionette-assets -p marionette-agent --test lint_ops -p marionette-physics --test primitive_shapes`; reference `examples/reference/primitives.png` made on lavapipe (software Vulkan); suite mode `render-3d-primitives`.
+- Proof (WLD-1): `cargo test -p engine-assets -p engine-agent --test lint_ops -p engine-physics --test primitive_shapes`; reference `examples/reference/primitives.png` made on lavapipe (software Vulkan); suite mode `render-3d-primitives`.
 - Unchecked (WLD-1): stability soak not run in the cloud (desktop GPU render mode: OWN-1).
 - Tier: Sonnet. Size: S. Wave: 0.
 - Needs: none.
 - Decisions: 0425.
-- Touches: `crates/marionette-assets/src/lib.rs` (`primitive`), a new file `lint.rs` in the
-  agent crate called from `validate_one` in `crates/marionette-agent/src/project.rs`.
+- Touches: `crates/engine-assets/src/lib.rs` (`primitive`), a new file `lint.rs` in the
+  agent crate called from `validate_one` in `crates/engine-agent/src/project.rs`.
 
 **Why.** Colliders can be capsules and cylinders but the built-in meshes cannot, so a
 character is a stretched sphere over a capsule (gap G10). A character with a sharp box
@@ -59,7 +59,7 @@ proof games validate without new errors; reference docs regenerated.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: none. Unlocks: PHY-1 examples (platforms on rails), ANI-7, WLD-5 (rivers).
 - Decisions: 0426, 0427.
-- Touches: a new crate `marionette-path` (module), agent operations.
+- Touches: a new crate `sproutyard-path` (module), agent operations.
 
 **Why.** Roads, walls, rails, rivers and patrol routes are curves. Today a curve is many
 straight boxes (48 wall segments in one proof game, gap G15).
@@ -75,7 +75,7 @@ straight boxes (48 wall segments in one proof game, gap G15).
 
 **Done when.** A track variant scene replaces the wall boxes with one swept mesh and passes a
 drive scenario; arc-length sampling is pinned by a table test; a 2 km path with 10,000
-samples meets a budget; reference image; skill text in `marionette-build-scene`.
+samples meets a budget; reference image; skill text in `sproutyard-build-scene`.
 
 ## WLD-3 Terrain
 
@@ -84,7 +84,7 @@ samples meets a budget; reference image; skill text in `marionette-build-scene`.
 - Needs: PHY-4 (height field collider), CORE-8 (noise). Unlocks: WLD-4, WLD-9, NAV-6,
   PHY-10.
 - Decisions: 0428, 0429, 0430.
-- Touches: a new crate `marionette-terrain`, renderer hook, agent operations.
+- Touches: a new crate `sproutyard-terrain`, renderer hook, agent operations.
 
 **Why.** Outdoor games need ground that is not a flat plane or a hand-made model. The porting
 table lists `Terrain` as a gap.
@@ -107,7 +107,7 @@ table lists `Terrain` as a gap.
    whole steps in the order asked, and a script or module may ask for the same edits the
    operations make. The state hash folds in a content hash per edited chunk.
 6. The ground seam: a core hook resource of plain functions (the pattern is `TileAccess`
-   in `crates/marionette-core/src/module.rs`) that other simulation modules read without
+   in `crates/engine-core/src/module.rs`) that other simulation modules read without
    depending on the terrain crate: heights and layer weights of a rectangle at a chosen
    cell size, in millimetres, into the caller's array; a version per chunk and the
    rectangles changed this tick; a per-layer table of numbers the game gives, stored and
@@ -168,8 +168,8 @@ a floating-crate scene passes a scenario test; absent component changes nothing.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: PHY-5; PHY-9 for fine tiles. Unlocks: simulated water for WLD-5.
 - Decisions: 0439.
-- Touches: the `marionette-fluid` crate (a new drawing file), a new hook beside `BulkDrawHooks`
-  in `crates/marionette-core/src/spatial.rs`, a new renderer file.
+- Touches: the `sproutyard-fluid` crate (a new drawing file), a new hook beside `BulkDrawHooks`
+  in `crates/engine-core/src/spatial.rs`, a new renderer file.
 
 **Build.** Drawing for fluid fields (decision 0719): a surface mesh per chunk from the column
 tops, coarser with distance and culled per chunk; fine tiles drawn instead of the coarse
@@ -185,13 +185,13 @@ field draws exactly as before; headset cost unchecked until OWN-1.
 ## WLD-6 Blockout and placement operations
 
 - Status (WLD-6): done 2026-12-02, PR 142, level slice
-- Proof (WLD-6): `cargo test -p marionette-agent --test blockout --lib blockout` (file, live session, ramp surface by raycast, 200 entities in 15 calls, answers under 2 KB); cloud machine.
+- Proof (WLD-6): `cargo test -p engine-agent --test blockout --lib blockout` (file, live session, ramp surface by raycast, 200 entities in 15 calls, answers under 2 KB); cloud machine.
 - Unchecked (WLD-6): glTF models count as points in `scene_measure` and `Ground`; no render check of a blockout level.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: WLD-1.
 - Decisions: 0435.
-- Touches: a new file in the agent crate beside `crates/marionette-agent/src/edit.rs`; one line
-  per operation in `crates/marionette-agent/src/lib.rs`.
+- Touches: a new file in the agent crate beside `crates/engine-agent/src/edit.rs`; one line
+  per operation in `crates/engine-agent/src/lib.rs`.
 
 **Why.** An agent builds a level one `entity_create` at a time and cannot see where things
 are without a screenshot. A few compound operations cut the calls and the tokens (focus 2).
@@ -207,7 +207,7 @@ are without a screenshot. A few compound operations cut the calls and the tokens
 
 **Done when.** Each operation has a test on a file and on a live session; a 200-entity
 blockout level is built by under 20 calls in a test recipe; outputs stay under 2 KB each for
-that recipe; the skill `marionette-build-scene` names them; reference docs regenerated.
+that recipe; the skill `sproutyard-build-scene` names them; reference docs regenerated.
 
 ## WLD-7 Grid maps in 3D
 
@@ -229,12 +229,12 @@ rebuild only the touched chunk.
 ## WLD-8 Measure models by their bounds
 
 - Status (WLD-8): done 2026-12-03, PR 177, level slice
-- Proof (WLD-8): `cargo test -p marionette-agent --test blockout` (`models_are_measured_and_rest_on_a_ramp`: a scaled, node-moved glTF measures to 0.01 m, drops onto a ramp at 0.65 m, answers under 2 KB); drift hash unchanged. Cloud Linux, 4 cores.
+- Proof (WLD-8): `cargo test -p engine-agent --test blockout` (`models_are_measured_and_rest_on_a_ramp`: a scaled, node-moved glTF measures to 0.01 m, drops onto a ramp at 0.65 m, answers under 2 KB); drift hash unchanged. Cloud Linux, 4 cores.
 - Unchecked (WLD-8): a skinned model with a node transform not tested; rotated models get the box around the turned box; whole `cargo test` runs on GitHub.
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: WLD-6.
 - Decisions: 0438.
-- Touches: `crates/marionette-agent/src/blockout.rs`.
+- Touches: `crates/engine-agent/src/blockout.rs`.
 
 **Why.** WLD-6 left it unchecked: `scene_measure` and the drop to the ground in
 `entity_align` treat an entity with a glTF model as a point. An agent that asks how large a
@@ -300,7 +300,7 @@ budget lines above.
 - Needs: CORE-5 (added scenes); AST-8 for loading off the frame (without it cells load
   inside the tick that waits, and the package says so in its status line).
 - Decisions: 0377, 0378.
-- Touches: a new crate for world cells, one call in `crates/marionette-core/src/sim.rs`,
+- Touches: a new crate for world cells, one call in `crates/engine-core/src/sim.rs`,
   agent operations.
 
 **Why.** A scene is all in memory today. Terrain tiles, crowds, fluids and weather each
@@ -340,8 +340,8 @@ renderer; stability mode; a skill page.
 - Needs: WLD-11. Unlocks: worlds past about 8 km, one world seen from hand height and
   from orbit.
 - Decisions: 0379, 0447.
-- Touches: core (a new file beside `crates/marionette-core/src/spatial.rs`), the physics
-  backend's world set-up, `crates/marionette-render/src/extract.rs`, the headset rig.
+- Touches: core (a new file beside `crates/engine-core/src/spatial.rs`), the physics
+  backend's world set-up, `crates/engine-render/src/extract.rs`, the headset rig.
 
 **Today.** `Transform` holds 32-bit floats. At 8 km from the origin a position moves in
 steps of about 1 mm; at 1,000 km, of 6 cm; a planet's surface cannot be stood on.
@@ -378,7 +378,7 @@ cell borders without a visible step (reference images, pinned positions); a view
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: WLD-11; WLD-9 for the ground part. FRM-5 helps and is not needed.
 - Decisions: 0448.
-- Touches: the world cell crate, `crates/marionette-render/src/cull.rs`, a bake operation.
+- Touches: the world cell crate, `crates/engine-render/src/cull.rs`, a bake operation.
 
 **Today.** Detail levels exist per model (decision 0080). A cell that is not loaded draws
 nothing, so the world ends at the load radius.

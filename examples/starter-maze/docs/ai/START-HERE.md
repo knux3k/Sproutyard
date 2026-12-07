@@ -27,7 +27,7 @@ it is read at the start of every session.
 | Who is working on what right now | `docs/ai/claims/` (one file per piece of work) |
 | What each session did | `docs/ai/sessions/` (one note per session, newest last) |
 | Why something was chosen | `docs/decisions/` (`NNNN-title.md`) |
-| How to do a task | the skills (`skills_list`), starting with `marionette-handoff` |
+| How to do a task | the skills (`skills_list`), starting with `sproutyard-handoff` |
 
 ## This game
 
@@ -36,5 +36,5 @@ Knight And The Coins: Collect all the coins, then reach the goal. From the promp
 - `brief.json`: the whole design (template, words, colors, one line per asset slot, seed). Change it, then run game_make with `refresh`.
 - `scenes/scripts/game.ts`: the game. game_make rewrites only its CONFIG block; the rest is yours.
 - `build.ops.json`: the scene recipe, rebuilt by game_make. Own scene operations go in `custom.ops.json`.
-- `assets/generated/*.recipe.json`: art still to generate (`marionette generate run`, then game_make `refresh`).
+- `assets/generated/*.recipe.json`: art still to generate (`sproutyard generate run`, then game_make `refresh`).
 - `tests/autoplay.test.json` (the autopilot wins) and `tests/idle.test.json` (doing nothing does not win); refresh re-pins them.

@@ -6,9 +6,9 @@ change what a package holds.
 ## One command
 
 ```bash
-marionette package games/cloudstep                       # this machine's own target
-marionette package games/cloudstep --target steam-frame  # repeat --target, or --target all
-marionette package --list games/cloudstep                # targets this machine can build, files a package holds
+sproutyard package games/cloudstep                       # this machine's own target
+sproutyard package games/cloudstep --target steam-frame  # repeat --target, or --target all
+sproutyard package --list games/cloudstep                # targets this machine can build, files a package holds
 ```
 
 Same as operations `package_build` and `package_targets` (MCP group `package`). Output:
@@ -62,7 +62,7 @@ Game settings in `marionette.json` (all optional):
 - Linux targets: `pip install ziglang`, `cargo install cargo-zigbuild --locked`,
   `rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu`, then
   `scripts/package-sysroots.sh target/sysroots` and export the two variables it prints
-  (`MARIONETTE_SYSROOT_X86_64`, `MARIONETTE_SYSROOT_AARCH64`). The sysroots hold the ALSA
+  (`SPROUTYARD_SYSROOT_X86_64`, `SPROUTYARD_SYSROOT_AARCH64`). The sysroots hold the ALSA
   and udev (gamepad) libraries of Ubuntu 20.04 (glibc 2.31) so the binary never links the build machine's newer one.
 - A Linux build machine whose own glibc is 2.31 or older builds its own architecture with plain
   cargo and needs neither.
@@ -90,6 +90,6 @@ headless for 60 ticks (`package.smoke`).
   virtual pad; keyboard-and-mouse layouts also work.
 - VR packages never ran on a real headset or in the Frame's runtime.
 - Ray tracing is not tested on ARM64: Mesa's llvmpipe crashes in its JIT with ray queries
-  on, so the ARM64 CI job sets `MARIONETTE_RAY_TRACING=0`. The Frame's own GPU is unchecked.
+  on, so the ARM64 CI job sets `SPROUTYARD_RAY_TRACING=0`. The Frame's own GPU is unchecked.
 - No code signing (Windows SmartScreen warns on first start), no macOS target, no Steam depot
   upload (use SteamPipe with the zip contents).

@@ -6,7 +6,7 @@ How a game draws a model with its own shader code (decision 0181). Read only for
 
 1. Write WGSL with a `surface` function, a `vertex` function, or both (contract below).
 2. Put it in a `.wgsl` file next to the scene, or store it from Rust:
-   `GameShaders::set_in(world, "water", SOURCE)` (`marionette_core::shader`).
+   `GameShaders::set_in(world, "water", SOURCE)` (`engine_core::shader`).
 3. Give the entity `ShaderMaterial { shader, params, textures }` next to its `Model`:
    `shader` is the stored name or the file path (relative to the scene file); `params` up to 16
    numbers; `textures` up to 4 images (PNG paths or `builtin:` images). `Material`, if
@@ -40,7 +40,7 @@ Bindings available to both functions: `game.params[k]` (`vec4`, `k` 0 to 3: mate
 `4k` to `4k+3`), `game_frame.values[i]` (`vec4`, `i` 0 to 15, set once per frame by the game), `tex0` to `tex3` (`texture_2d<f32>`, white when not given, sampled as sRGB
 color; `game:<name>` binds an image made in code, decision 0184), `game_samp` (linear,
 repeating; read pixel art with `textureLoad`). Use `textureSampleLevel` in `vertex`. Everything in
-`crates/marionette-render/src/shaders/pbr.wgsl` is visible too (for example `PI`, `view`;
+`crates/engine-render/src/shaders/pbr.wgsl` is visible too (for example `PI`, `view`;
 `view.viewport` is the image's width, height, 1 / width, 1 / height in pixels, decision 0711, for
 widths held in pixels).
 
@@ -80,7 +80,7 @@ A `vertex` function also runs in shadow passes, so moved vertices cast moved sha
 ## Post shaders (decision 0389)
 
 A full-screen pass over the scene light, before bloom and the other post effects (page
-`.claude/skills/marionette-light-scene/post-effects.md`). Resource
+`.claude/skills/sproutyard-light-scene/post-effects.md`). Resource
 `PostShader { shader, params }`: `shader` is a name stored in `GameShaders` or a `.wgsl` file
 relative to the scene; `params` up to 16 numbers, read as `post_params.values[k]` (`vec4`,
 numbers `4k` to `4k+3`). The source defines one function:
@@ -106,7 +106,7 @@ Example: `examples/shaders/ink-outline.wgsl` (outlines where depth jumps), in
 ## Game skies (decision 0394)
 
 `Sky { kind: "Shader", shader }` draws the background with your own function (page
-`.claude/skills/marionette-light-scene/sky.md` for the resource). `shader` is a name stored
+`.claude/skills/sproutyard-light-scene/sky.md` for the resource). `shader` is a name stored
 in `GameShaders` or a `.wgsl` file relative to the scene. The source defines:
 
 ```wgsl

@@ -33,7 +33,7 @@ so the owner is asked rarely and for a short, exact thing.
   `surfaces` reference (1.6% of pixels over the threshold at texture edges).
 
 ### OWN-2 Listening
-- What: `marionette audio-check`, then a two-minute scene per feature: left and right,
+- What: `sproutyard audio-check`, then a two-minute scene per feature: left and right,
   distance, the mixer ducking music under speech (AUD-2), reverb zones (AUD-4), music
   layers.
 - Owner does: listens on speakers or headphones and answers a yes or no list. About ten
@@ -52,7 +52,7 @@ so the owner is asked rarely and for a short, exact thing.
 - Owner does: about fifteen minutes.
 - Narrows: the MCP and starter lines; feeds AI-9 and AI-6.
 - MCP check list (AI-9), in the same session: the client lists resources and opens
-  `marionette://skills/marionette-build-scene`; it runs the prompt `build_scene` with a task;
+  `sproutyard://skills/sproutyard-build-scene`; it runs the prompt `build_scene` with a task;
   the agent calls `stability_run` with `{"modes": ["core-headless"]}` and the client shows
   progress; the person stops a long `perf_sim` (`"ticks": 3000000`) from the client and the
   next request is answered. Note the client, its version and which of the
@@ -62,9 +62,9 @@ so the owner is asked rarely and for a short, exact thing.
 - What: the benchmark with real models. It spends model credits.
 - Owner does: approves a run after seeing an estimate (tasks, model tiers, a cost cap).
 - Gives: the number the roadmap is steered by. Repeat at each plan refresh.
-- Commands (from the engine repository): `marionette op agent_bench '{"command": ["<agent>",
+- Commands (from the engine repository): `sproutyard op agent_bench '{"command": ["<agent>",
   "<flags>", "{request}"], "report": "bench-report.json"}'`, once per model tier; the agent
-  reads its MCP server from `{mcp_config}` and may report tokens to `MARIONETTE_BENCH_USAGE`
+  reads its MCP server from `{mcp_config}` and may report tokens to `SPROUTYARD_BENCH_USAGE`
   (`bench/README.md`). Record date, engine commit, model and the per-task lines in
   `docs/ai/proofs/agent.md`.
 

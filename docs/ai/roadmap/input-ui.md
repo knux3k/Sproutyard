@@ -6,7 +6,7 @@ your package only. Decision numbers: INP 0510 to 0519 (spare 0519); UI 0520 to 0
 
 ## Area rules
 
-- Recordings hold action changes, not keys (`crates/marionette-input/src/lib.rs`). Anything the
+- Recordings hold action changes, not keys (`crates/engine-input/src/lib.rs`). Anything the
   simulation reads from a device must arrive as a recorded input event, so a replay and a
   lockstep peer see the same thing. That includes pointer position, window shape and typed
   text.
@@ -27,13 +27,13 @@ your package only. Decision numbers: INP 0510 to 0519 (spare 0519); UI 0520 to 0
 ## INP-1 Rebinding and per-player bindings
 
 - Status (INP-1): done 2026-12-02, PR 146, level usable, OWN-4 pending, OWN-8 pending, AST-10 pad glyphs pending
-- Proof (INP-1): `cargo test -p marionette-cli --test rebind` (device-script rebind, next run via `--bindings`, replay hash, conflict/swap/reset ops, packaged smoke keeps bindings, reference images `rebind.png` and `rebind-rebound.png`); unit tests in `marionette-input`; stability mode `input-rebind`. Linux x64 cloud VM, software GPU.
+- Proof (INP-1): `cargo test -p engine-cli --test rebind` (device-script rebind, next run via `--bindings`, replay hash, conflict/swap/reset ops, packaged smoke keeps bindings, reference images `rebind.png` and `rebind-rebound.png`); unit tests in `engine-input`; stability mode `input-rebind`. Linux x64 cloud VM, software GPU.
 - Unchecked (INP-1): key capture in a real window and real pads (OWN-8), a person rebinding in a packaged game across launches (OWN-4); headset runs do not read the bindings file.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: UI-6 controls menu, A11Y-3, SHP-1.
 - Decisions: 0510, 0511.
-- Touches: `crates/marionette-input/src/lib.rs`, `crates/marionette-render/src/window.rs`
-  (device events), `crates/marionette-cli/src/packaged.rs`. Collides with: the editor
+- Touches: `crates/engine-input/src/lib.rs`, `crates/engine-render/src/window.rs`
+  (device events), `crates/engine-cli/src/packaged.rs`. Collides with: the editor
   workstream if it changes window event handling; FRM-1 and CORE-1 in the window loop.
 
 **Why.** Players expect to change controls, and many need to. Store pages and platform
@@ -63,12 +63,12 @@ test keeps bindings across runs.
 ## INP-2 Pointer position and clicks in the world
 
 - Status (INP-2): done 2026-12-06, PR 219, level usable, OWN-8 pending
-- Proof (INP-2): `cargo test -p marionette-cli --test pointer` (a script clicks two cubes through `screenRay` and `raycast` and misses in between; window feed at 1200x600 and 600x300 gives one hash; recordings replay to it; split-screen views take the pointer), unit tests in `marionette-core` (`pointer`) and `marionette-render` (`screen_pointer`). Linux x64 cloud VM.
+- Proof (INP-2): `cargo test -p engine-cli --test pointer` (a script clicks two cubes through `screenRay` and `raycast` and misses in between; window feed at 1200x600 and 600x300 gives one hash; recordings replay to it; split-screen views take the pointer), unit tests in `engine-core` (`pointer`) and `engine-render` (`screen_pointer`). Linux x64 cloud VM.
 - Unchecked (INP-2): a real cursor in a window, hover highlight on screen panels and buttons by eye (OWN-8); camera scale is ignored.
 - Tier: Sonnet. Size: M. Wave: 1. Escalate if a value would have to bypass recorded input.
 - Needs: SCR-1 merged (script files).
 - Decisions: 0512.
-- Touches: `crates/marionette-render/src/window.rs`, `crates/marionette-input/src/lib.rs`,
+- Touches: `crates/engine-render/src/window.rs`, `crates/engine-input/src/lib.rs`,
   script host and typings.
 
 **Why.** Scripts cannot read where the cursor is, so there is no clicking on the world:
@@ -116,7 +116,7 @@ hash; the field wraps and clips per UI-1 and UI-2; an on-screen keyboard is list
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0515.
-- Touches: `crates/marionette-gamepad/src/lib.rs`, the window's pad polling, the action map
+- Touches: `crates/engine-gamepad/src/lib.rs`, the window's pad polling, the action map
   parser.
 
 **Today.** All pads feed the same names (one local player); `poll_by_pad` exists for games
@@ -157,7 +157,7 @@ switching sets mid-press releases the old action.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: INP-2. INP-4 for pad rumble (without it rumble is a part left pending).
 - Decisions: 0517, 0518.
-- Touches: a new crate for hands, `crates/marionette-xr/src/systems.rs` (grab moves out
+- Touches: a new crate for hands, `crates/engine-xr/src/systems.rs` (grab moves out
   behind the same component names), script host, agent operations.
 
 **Today.** Grab, hold, throw and haptics exist for tracked controllers only, inside the
@@ -196,13 +196,13 @@ ground or on a crowd agent reaches the script as a target kind; a skill page.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: every UI package, L10N-1.
 - Decisions: 0520, 0521.
-- Touches: `crates/marionette-core/src/ui.rs`, the UI part of
-  `crates/marionette-render/src/renderer.rs` (move new code to a new file),
-  `crates/marionette-assets/src/sdf.rs` (the shared atlas code, moved there from the world UI
+- Touches: `crates/engine-core/src/ui.rs`, the UI part of
+  `crates/engine-render/src/renderer.rs` (move new code to a new file),
+  `crates/engine-assets/src/sdf.rs` (the shared atlas code, moved there from the world UI
   module).
 
 **Why.** Screen text is a 5 by 7 pixel font with capitals only
-(`crates/marionette-assets/src/font.rs`). No shipped game can use it for more than a debug
+(`crates/engine-assets/src/font.rs`). No shipped game can use it for more than a debug
 readout, and no language beyond basic English fits.
 
 **Today.** `UiText { text, size, color }` draws that font. The optional world UI module
@@ -229,12 +229,12 @@ skill updated.
 ## UI-2 UI that fits any window
 
 - Status (UI-2): done 2026-12-02, PR 155, level usable
-- Proof (UI-2): `examples/ui-scale.scene.json` (hash d46f015b, 60 ticks) matches six references `ui-scale-{320,640,960}[-player].png` (`scaled_ui_matches_its_references`); `cargo test -p marionette-agent --test ui_layout` (same relative layout at three sizes and player 1.25, planted overflow/overlap/cut-off reported, answer under 2.4 KB); `clicks_follow_the_player_scale_and_turned_buttons`; `ui.png`, drift hash unchanged; stability mode `render-ui-scale`. Cloud Linux, lavapipe.
+- Proof (UI-2): `examples/ui-scale.scene.json` (hash d46f015b, 60 ticks) matches six references `ui-scale-{320,640,960}[-player].png` (`scaled_ui_matches_its_references`); `cargo test -p engine-agent --test ui_layout` (same relative layout at three sizes and player 1.25, planted overflow/overlap/cut-off reported, answer under 2.4 KB); `clicks_follow_the_player_scale_and_turned_buttons`; `ui.png`, drift hash unchanged; stability mode `render-ui-scale`. Cloud Linux, lavapipe.
 - Unchecked (UI-2): `--ui-scale` and clicks on turned buttons in a real window (OWN-4); world canvases ignore `UiRotate` and the player scale until UI-3.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none now: decision 0322 (pull request 120, `ScreenUiScale`) and UI-1 are on main.
 - Decisions: 0522, 0523.
-- Touches: `crates/marionette-core/src/ui.rs` (`layout`, `hit`), UI extraction, the window's
+- Touches: `crates/engine-core/src/ui.rs` (`layout`, `hit`), UI extraction, the window's
   click test, a new agent operation.
 
 **Why.** `UiNode` is placed in screen pixels. A layout made at one window size is tiny on a
@@ -260,19 +260,19 @@ rectangles; `ui_layout` reports a planted overflow and overlap; scenes without
 ## UI-3 Panels and widgets on the screen
 
 - Status (UI-3): done 2026-12-03, PR 175, level usable, OWN-4 pending
-- Proof (UI-3): `examples/ui-panels.scene.json` (hash 630646fc, 60 ticks) matches `examples/reference/ui-panels.png`, one panel in the world and on the screen; `cargo test -p marionette-ui3d --test screen` (pinned rectangles, same quads, screen and world drags give the same slider value, saved, hashed, recording replays); stability `render-ui-panels` long run; drift hash and `ui.png` unchanged; lean build in CI. Cloud Linux, lavapipe.
+- Proof (UI-3): `examples/ui-panels.scene.json` (hash 630646fc, 60 ticks) matches `examples/reference/ui-panels.png`, one panel in the world and on the screen; `cargo test -p engine-ui3d --test screen` (pinned rectangles, same quads, screen and world drags give the same slider value, saved, hashed, recording replays); stability `render-ui-panels` long run; drift hash and `ui.png` unchanged; lean build in CI. Cloud Linux, lavapipe.
 - Unchecked (UI-3): mouse drags and wheel on a screen panel in a real window (OWN-4); Windows image (CI); panels on world canvases are not drawn; no hover without a press.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: UI-1, UI-2.
 - Decisions: 0524, 0525.
-- Touches: `crates/marionette-ui3d/src/` (`components.rs`, `layout.rs`, `module.rs`), the
+- Touches: `crates/engine-ui3d/src/` (`components.rs`, `layout.rs`, `module.rs`), the
   agent's default features, core UI.
 
 **Why.** Labels, buttons, toggles, sliders, bars and lists exist, but only as panels in the
 3D world, in a module that is off by default. A screen menu is hand-placed rectangles.
 
 **Today.** `UiPanel` and `UiContent` with `UiWidget::{Label, Button, Toggle, Slider, Progress,
-List, Spacer}` are laid out by `crates/marionette-ui3d/src/layout.rs`. `UiOnCanvas` already
+List, Spacer}` are laid out by `crates/engine-ui3d/src/layout.rs`. `UiOnCanvas` already
 lets screen nodes draw on a world canvas (decision 0202).
 
 **Build.** One widget model for both: a panel placed by a `UiNode` draws on the screen with
@@ -288,7 +288,7 @@ reference docs list the widget types; a lean build without the feature still pas
 ## UI-4 Focus and navigation without a mouse
 
 - Status (UI-4): done 2026-12-06, PR 210, level usable, OWN-8 pending
-- Proof (UI-4): `cargo test -p marionette-ui3d --test focus` (pad-only walk of `examples/ui-focus.scene.json` moves a slider, held repeat, tabs; save and restore mid-repeat same hash; dialog traps and returns focus; hover moves focus) matches `examples/reference/ui-focus.png` (hash 9519f9b9, 60 ticks); stability `render-ui-focus` with random input; drift hash, `ui.png` and `ui-panels` hash 630646fc unchanged. Cloud Linux, lavapipe.
+- Proof (UI-4): `cargo test -p engine-ui3d --test focus` (pad-only walk of `examples/ui-focus.scene.json` moves a slider, held repeat, tabs; save and restore mid-repeat same hash; dialog traps and returns focus; hover moves focus) matches `examples/reference/ui-focus.png` (hash 9519f9b9, 60 ticks); stability `render-ui-focus` with random input; drift hash, `ui.png` and `ui-panels` hash 630646fc unchanged. Cloud Linux, lavapipe.
 - Unchecked (UI-4): a real pad and keyboard in a window (OWN-8); Windows image (CI); directions across panels by geometry; focus on canvas buttons.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: UI-3.
@@ -330,8 +330,8 @@ changes a slider; focus survives save and restore; a dialog returns focus where 
 ## UI-6 Menus kit
 
 - Status (UI-6): done 2026-12-06, PR 222, level usable, OWN-4 pending
-- Proof (UI-6): `cargo test -p marionette-cli --test kits` (kit in a new project, its 3 tests pass: pad-only settings pass, pad-only play, pause, save and quit pass, title image; `MARIONETTE_REQUIRE_GPU=1`, lavapipe); stability mode `kit-menus`; decision 0530. Cloud Linux.
-- Unchecked (UI-6): real pad, keyboard and mouse with a person (OWN-4); host answers (rebind, save rows) are events only in tests; credits lines are typed in the prefab. Templates: both starters use the title and pause menus (decision 0717; `cargo test -p marionette-cli --test starter`, 8 tests, a made game passes its title, pause, autopilot and idle tests); the pause menu is untried on a real pad and the controls page is a rewrite for each template.
+- Proof (UI-6): `cargo test -p engine-cli --test kits` (kit in a new project, its 3 tests pass: pad-only settings pass, pad-only play, pause, save and quit pass, title image; `SPROUTYARD_REQUIRE_GPU=1`, lavapipe); stability mode `kit-menus`; decision 0530. Cloud Linux.
+- Unchecked (UI-6): real pad, keyboard and mouse with a person (OWN-4); host answers (rebind, save rows) are events only in tests; credits lines are typed in the prefab. Templates: both starters use the title and pause menus (decision 0717; `cargo test -p engine-cli --test starter`, 8 tests, a made game passes its title, pause, autopilot and idle tests); the pause menu is untried on a real pad and the controls page is a rewrite for each template.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: UI-3, UI-4, UI-10, CORE-1, CORE-4, SCR-1, SCR-2, AI-5; settings screens need SHP-1 and
   INP-1; the save slot screen needs SCR-7. The settings screen carries the player's UI
@@ -387,7 +387,7 @@ list meets a budget.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: UI-3, UI-4. Unlocks: a pause menu in a headset, UI-6's menus on a world canvas.
 - Decisions: 0534.
-- Touches: `crates/marionette-ui3d/src/` (`canvas.rs`, `module.rs`, `focus.rs`).
+- Touches: `crates/engine-ui3d/src/` (`canvas.rs`, `module.rs`, `focus.rs`).
 
 **Why.** UI-2, UI-3 and UI-4 built scaling, screen panels and focus, and each left the
 world canvas behind (their `Unchecked` lines): a screen panel marked `UiOnCanvas` is not
@@ -410,12 +410,12 @@ without canvases keeps its hashes, images and allocation counts; a stability mod
 ## UI-10 Widget input in the input stage
 
 - Status (UI-10): done 2026-12-06, PR 223, level usable
-- Proof (UI-10): `cargo test -p marionette-ui3d --test input_stage` (a system in `Stage::Script` sees a button's action just pressed in the tick of the pad accept and of the mouse release; a paused game walks focus and presses a button; two paused runs hash the same); all marionette-ui3d tests; `ui-panels` 630646fc and `ui-focus` 9519f9b9 (60 ticks) and the drift hash unchanged. Cloud Linux.
+- Proof (UI-10): `cargo test -p engine-ui3d --test input_stage` (a system in `Stage::Script` sees a button's action just pressed in the tick of the pad accept and of the mouse release; a paused game walks focus and presses a button; two paused runs hash the same); all engine-ui3d tests; `ui-panels` 630646fc and `ui-focus` 9519f9b9 (60 ticks) and the drift hash unchanged. Cloud Linux.
 - Unchecked (UI-10): a real pause menu by pad in a window (OWN-8); paused world panels still do not follow anchors (UI-9).
 - Tier: Opus. Size: S. Wave: 1.
 - Needs: UI-3, UI-4, CORE-1. Unlocks: UI-6.
 - Decisions: 0535.
-- Touches: `crates/marionette-ui3d/src/module.rs`.
+- Touches: `crates/engine-ui3d/src/module.rs`.
 
 **Why.** UI-6 found that widget input ran in `Stage::Logic`: a button's action was pressed
 after scripts ran and let go before they ran again, so a menu script never saw it, and

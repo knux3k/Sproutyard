@@ -19,21 +19,21 @@ Not reclaimed, so the engine must manage them:
 
 | Thing | Rule | Mechanism |
 | --- | --- | --- |
-| Child processes | Start every one with `marionette_host::spawn` (or `marionette_host::output` to run to completion), never `Command::spawn`, `output` or `status`. | Windows: the engine process is in a kill-on-close job object (`marionette_host::init`), inherited by all descendants. Linux: `PR_SET_PDEATHSIG = SIGKILL`, set on a spawner thread that lives as long as the process. |
-| Files outside the project | Write them under `marionette_host::temp_dir(tag)` (or `run_dir()`), never straight into the system temp folder. | Per-process run folder `<temp>/marionette/runs/<pid>-<n>/` held by an OS file lock; `init` sweeps folders whose lock is free; `shutdown` removes this process's folder on a clean exit. `MARIONETTE_RUN_ROOT` moves the root (tests). |
-| Files a crash must not leave half-written (saves, settings) | Replace them with `marionette_host::write_replacing(target, bytes, backup)`, never `fs::write` over the old file. | Temp file beside the target, flushed, old file renamed to the backup, temp renamed onto the target, folder flushed (decision 0077). |
+| Child processes | Start every one with `engine_host::spawn` (or `engine_host::output` to run to completion), never `Command::spawn`, `output` or `status`. | Windows: the engine process is in a kill-on-close job object (`engine_host::init`), inherited by all descendants. Linux: `PR_SET_PDEATHSIG = SIGKILL`, set on a spawner thread that lives as long as the process. |
+| Files outside the project | Write them under `engine_host::temp_dir(tag)` (or `run_dir()`), never straight into the system temp folder. | Per-process run folder `<temp>/sproutyard/runs/<pid>-<n>/` held by an OS file lock; `init` sweeps folders whose lock is free; `shutdown` removes this process's folder on a clean exit. `SPROUTYARD_RUN_ROOT` moves the root (tests). |
+| Files a crash must not leave half-written (saves, settings) | Replace them with `engine_host::write_replacing(target, bytes, backup)`, never `fs::write` over the old file. | Temp file beside the target, flushed, old file renamed to the backup, temp renamed onto the target, folder flushed (decision 0077). |
 | Named OS objects (named shared memory, named pipes, semaphores, lock files outside the run folder, fixed TCP ports) | Do not create them. If one is ever needed, write a decision record first and make the next start clean it up. | None exist today. |
 | Detached processes (meant to outlive the engine, e.g. opening a browser) | Not allowed without a decision record. | - |
 
-Every engine binary calls `marionette_host::init()` first (the CLI does in `main`) and
-`marionette_host::shutdown()` on the way out. A panic or kill skips `shutdown`; the next start
+Every engine binary calls `engine_host::init()` first (the CLI does in `main`) and
+`engine_host::shutdown()` on the way out. A panic or kill skips `shutdown`; the next start
 sweeps.
 
 ## Bounded growth inside a process
 
 Anything that records history must have a bound:
 
-- `EventLog` (`crates/marionette-core/src/module.rs`) keeps the last `EventLog::KEEP` (16,384)
+- `EventLog` (`crates/engine-core/src/module.rs`) keeps the last `EventLog::KEEP` (16,384)
   events as a ring; `dropped` counts the rest. Readers keep absolute positions (`end()`,
   `since(pos)`) or read one tick (`of_tick`). `observe_events` reports `dropped`.
 - Session logs keep the last `session::LOG_KEEP` (1,000) entries; `seq` stays absolute.
@@ -42,7 +42,7 @@ Anything that records history must have a bound:
   out counts). Systems must not rely on `RemovedComponents` across ticks.
 - The renderer's GPU asset cache grows with the assets drawn; call `Renderer::trim(frame)` (or
   `Offscreen::trim`) after switching scenes.
-- The BC7 texture cache (decision 0283, `marionette_assets::compress`) is on disk, bounded at
+- The BC7 texture cache (decision 0283, `engine_assets::compress`) is on disk, bounded at
   `CACHE_LIMIT` (2 GB) by least-recently-used eviction; files are written then renamed.
 - Kept on purpose, freed with their session: input recordings (one entry per action change),
   named snapshots (`session_snapshot`). Stopping the session frees them.
@@ -52,7 +52,7 @@ the leak test.
 
 ## Scripts and game errors fail as data
 
-- Script heap: `marionette_script::MEMORY_LIMIT` (64 MB) per world. Past it, allocation throws
+- Script heap: `engine_script::MEMORY_LIMIT` (64 MB) per world. Past it, allocation throws
   inside the script; the error becomes a `script_error` event and the tick goes on.
 - Work per call: `STEP_BUDGET` interrupt checks (about half a second of looping). An endless
   loop is stopped with `script.budget`; at load time it is a load error.
@@ -67,8 +67,8 @@ the leak test.
 
 A packaged game keeps, under its data folder (`%APPDATA%\<game>` or `~/.local/share/<game>`):
 
-- `logs/marionette.log`: start, problems, error events, end or crash; renamed to
-  `marionette.1.log` at 1 MiB, so 2 MiB at most.
+- `logs/sproutyard.log`: start, problems, error events, end or crash; renamed to
+  `sproutyard.1.log` at 1 MiB, so 2 MiB at most.
 - `crashes/rolling/snapshot.msave`: the state every 600 ticks, written off the tick by the
   save writer. In memory: every input the window queued since it (at most 50,000) and the
   last 200 log lines.
@@ -76,8 +76,8 @@ A packaged game keeps, under its data folder (`%APPDATA%\<game>` or `~/.local/sh
   `crashes/crash-<time>-<n>/` with `crash.json` (kind, error, place, last tick, engine and
   game versions, content hash, platform, GPU, scene), `snapshot.msave`, `inputs.json` and
   `log.txt`. The newest five folders stay. The error box names the folder.
-- Every line and field passes `marionette_host::scrub`: no user or machine name, no absolute
-  path. `marionette replay <folder>` (operation `crash_replay`) finds the tick and the error
+- Every line and field passes `engine_host::scrub`: no user or machine name, no absolute
+  path. `sproutyard replay <folder>` (operation `crash_replay`) finds the tick and the error
   again headless.
 - A lost GPU device is not a crash: the window opens a new device (three times at most per
   run), then stops with `render.device_lost` (decision 0613).
@@ -86,26 +86,26 @@ A packaged game keeps, under its data folder (`%APPDATA%\<game>` or `~/.local/sh
 
 | What | Test |
 | --- | --- |
-| Heap flat over session load/unload, long runs, hot reload, entity churn, screenshots | `crates/marionette-agent/tests/leaks.rs` (counting allocator; one test per binary) |
-| GPU objects come back after repeated setups and scene switches | `gpu_objects_come_back_after_repeated_setups_and_trims` in `crates/marionette-render/tests/render.rs` |
-| Children die when the engine is killed; killed run folders are swept | `crates/marionette-host/tests/crash.rs` |
-| A CLI run killed mid-simulation is cleaned up by the next start | `crates/marionette-cli/tests/crash.rs` |
-| Misbehaving scripts (endless loop, out of memory, deep recursion, engine call at load) | `crates/marionette-script/tests/misbehaving.rs` |
-| Panicking operation | `a_panicking_operation_is_an_error_and_the_agent_keeps_serving` in `crates/marionette-agent/src/lib.rs` |
+| Heap flat over session load/unload, long runs, hot reload, entity churn, screenshots | `crates/engine-agent/tests/leaks.rs` (counting allocator; one test per binary) |
+| GPU objects come back after repeated setups and scene switches | `gpu_objects_come_back_after_repeated_setups_and_trims` in `crates/engine-render/tests/render.rs` |
+| Children die when the engine is killed; killed run folders are swept | `crates/engine-host/tests/crash.rs` |
+| A CLI run killed mid-simulation is cleaned up by the next start | `crates/engine-cli/tests/crash.rs` |
+| Misbehaving scripts (endless loop, out of memory, deep recursion, engine call at load) | `crates/engine-script/tests/misbehaving.rs` |
+| Panicking operation | `a_panicking_operation_is_an_error_and_the_agent_keeps_serving` in `crates/engine-agent/src/lib.rs` |
 | No leaks in the C script runtime (QuickJS) | CI job `leaks (valgrind)` in `.github/workflows/ci.yml` |
 
 Run the valgrind job locally on Linux:
 
 ```bash
 CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="valgrind --leak-check=full --errors-for-leak-kinds=definite --show-leak-kinds=definite --error-exitcode=9 -q" \
-  cargo test -p marionette-core -p marionette-host -p marionette-script -- --test-threads=1
+  cargo test -p engine-core -p engine-host -p engine-script -- --test-threads=1
 ```
 
 ## Measuring memory
 
-- Rust heap: `marionette_host::alloc::stats()` (`live_bytes`, `peak_bytes`, ...) in binaries
-  that install `marionette_host::alloc::Counting` as `#[global_allocator]` (the `marionette`
+- Rust heap: `engine_host::alloc::stats()` (`live_bytes`, `peak_bytes`, ...) in binaries
+  that install `engine_host::alloc::Counting` as `#[global_allocator]` (the `sproutyard`
   binary does). `observe_stats` reports it as `process_heap_bytes`.
-- Script heap: `marionette_script::heap_bytes(world)`, `observe_stats.script_heap_bytes`.
+- Script heap: `engine_script::heap_bytes(world)`, `observe_stats.script_heap_bytes`.
 - GPU: `Gpu::live_objects()` (buffers, textures, views, bind groups, samplers, pipelines).
 - Event log size: `observe_stats.events_held`.

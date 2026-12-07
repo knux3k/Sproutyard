@@ -1,9 +1,9 @@
-# Porting Unity and Unreal code to Marionette
+# Porting Unity and Unreal code to Sproutyard
 
 Recipe for an agent asked to bring a Unity (C#) or Unreal (C++ or Blueprint) game, or part of
-one, into Marionette. The design is decision 0020; the concept tables are
+one, into Sproutyard. The design is decision 0020; the concept tables are
 [reference/porting-map.md](reference/porting-map.md) (generated from
-`crates/marionette-port/data/`). Scripts are TypeScript (decision 0022): an ES module named by a
+`crates/engine-port/data/`). Scripts are TypeScript (decision 0022): an ES module named by a
 `Script { path }` component, exporting hooks that take `self: Entity`.
 
 ## The model in one paragraph
@@ -19,13 +19,13 @@ state hash on every machine).
 
 ## Steps
 
-1. **Scan.** `marionette op port_scan '{"source": "<Assets or Source folder>"}'` (read-only; MCP
+1. **Scan.** `sproutyard op port_scan '{"source": "<Assets or Source folder>"}'` (read-only; MCP
    tool `port_scan`). Read `summary` first: script count, uses by status, `actions`, `hazards`,
    `top_gaps`. Each class lists its role, fields (with TypeScript type, kind, default, whether the
    source editor showed it), methods (the hook each goes into, coroutines, delegate bindings) and
-   the components its entity needs. `api` lists every engine call with its Marionette equivalent,
+   the components its entity needs. `api` lists every engine call with its Sproutyard equivalent,
    count, argument names and locations, hazards and gaps first.
-2. **Scaffold.** `marionette op port_scaffold '{"source": "...", "out": "scripts/ported",
+2. **Scaffold.** `sproutyard op port_scaffold '{"source": "...", "out": "scripts/ported",
    "scene": "scenes/main.scene.json"}'` writes one `.ts` skeleton per gameplay class and
    `PORT-NOTES.md`. Each skeleton compiles as is (`tsc --strict`) and holds the original code as
    comments in the hook it belongs to; every line that uses an engine API is followed by a `->`
@@ -40,7 +40,7 @@ state hash on every machine).
 5. **Write the code.** Replace the comments in each skeleton with TypeScript, following the
    `->` lines and the rules below. Fix every `hazard`. Work around each `gap` as its note says.
 6. **Prove it.** Run the scene headless twice with scripted input and the same seed; the state
-   hashes must match (`scene_run` or `marionette run ... --headless --ticks N --seed S --input
+   hashes must match (`scene_run` or `sproutyard run ... --headless --ticks N --seed S --input
    ...`). Write a scenario test (`test_run`) for the behaviour you ported.
 7. **Record** what could not be ported (gaps left, behaviour changed) at the end of
    `PORT-NOTES.md`. If a gap blocks several classes, it is engine work: add it to
@@ -59,7 +59,7 @@ state hash on every machine).
 
 ## Lifecycle
 
-| Unity | Unreal | Marionette |
+| Unity | Unreal | Sproutyard |
 | --- | --- | --- |
 | `Awake`, `OnEnable`, `Start` | constructor defaults, `BeginPlay` | `export function start(self: Entity)`: field defaults first, then Awake code, then Start code |
 | `FixedUpdate`, `Update`, `LateUpdate` | `Tick(DeltaTime)` | `export function update(self: Entity)`, once per fixed tick; FixedUpdate code first |
@@ -129,7 +129,7 @@ hooks. The other side is an `Entity`, not a Collision or hit result.
 
 ## Coordinates and units
 
-Marionette is right-handed, +Y up, -Z forward, +X right, meters (glTF). Use `port_convert`
+Sproutyard is right-handed, +Y up, -Z forward, +X right, meters (glTF). Use `port_convert`
 (`{"engine", "kind", "value"}`; kinds `position`, `direction`, `velocity`, `quaternion`,
 `euler`, `scale`, `length`).
 
@@ -166,7 +166,7 @@ Rust struct per job and per struct its fields use, the original code as comments
 | `Allocator.*`, `Dispose`, `[BurstCompile]`, `[ReadOnly]` | not needed (`&[T]` for read-only) |
 | `item0..item6` fields with switch accessors | `[i32; 7]` |
 | `Execute` run on the main thread | a `Stage::Logic` system calling it each tick |
-| `Schedule` over chunks | `marionette_jobs::Jobs::for_each_chunk_mut` where each chunk writes only its own slice |
+| `Schedule` over chunks | `engine_jobs::Jobs::for_each_chunk_mut` where each chunk writes only its own slice |
 | a 20 Hz job inside a 90 Hz frame | the scene's fixed step (`FixedStep`) set to the job's rate |
 | `math.min/max/clamp`, integer math | the same; exact everywhere |
 | `math.sin/cos/pow` | hazard: precompute |
@@ -180,7 +180,7 @@ instead (decision 0070); it has no structs and no 64-bit integers.
 
 ## Saved data (`[Serializable]` and JsonUtility)
 
-`marionette op port_serde '{"source": "<Assets>", "out": "crates/<game>/src/serial.rs"}'`
+`sproutyard op port_serde '{"source": "<Assets>", "out": "crates/<game>/src/serial.rs"}'`
 (decision 0240) writes serde types for every `[Serializable]` class and struct: the module
 reads and writes the JSON `JsonUtility` makes. Pass `roots: ["Name"]` for one type and what it
 reaches, `derives: ["Reflect"]` for extra derives, `external: {"Vector3": "crate::Vec3"}` for types
@@ -204,11 +204,11 @@ no equivalent yet (`port_map` with `status: gap` lists all gaps). Assets go thro
 
 ## Extending the tables
 
-The tables are `crates/marionette-port/data/unity.json` and
-`crates/marionette-port/data/unreal.json`: sections `bases`, `hooks`, `components`, `types`,
+The tables are `crates/engine-port/data/unity.json` and
+`crates/engine-port/data/unreal.json`: sections `bases`, `hooks`, `components`, `types`,
 `api`, and `roots` (engine names whose unmapped calls are reported as `unknown`). An `api` name
 is a call chain with segments joined by `.` (C++ `::` and `->` are written as `.`); the longest
 match wins, and a one-segment name matches only a call, a generic, an attribute, the root of a
 longer chain, or a lowercase member. When the script API gains a feature (raycasts, for
 example), flip the matching entries from `gap` or `rewrite` to `script`, then run
-`cargo run -q -p marionette-cli -- docs` and `cargo test -p marionette-port`.
+`cargo run -q -p engine-cli -- docs` and `cargo test -p engine-port`.

@@ -105,7 +105,7 @@ Read your area before building on it.
   documentation (AST-11). The skeletons type-check against the generated script typings
   (decision 0022) only in tests with `tsc` installed.
 - `port_serde` (0240): field order and float text unchecked against real JsonUtility files.
-- Generation sample answers (`crates/marionette-generate/tests/recorded/`) and the Tripo
+- Generation sample answers (`crates/engine-generate/tests/recorded/`) and the Tripo
   upload endpoint are hand-written from documentation; the network transport has only
   talked to a server on the same machine. Built with `--features net` only in Linux CI and
   the container.
@@ -141,7 +141,7 @@ Read your area before building on it.
   (2026-11-13 to 2026-12-02) and leaves no report when cancelled: the long soak has never
   produced a result in CI. (TLS-1)
 - Studio (0131): drawn offscreen on a software GPU only; the window and a real Claude Code turn
-  have not run on a desktop. A person opening `marionette studio` on the PC and asking for one change checks it.
+  have not run on a desktop. A person opening `sproutyard studio` on the PC and asking for one change checks it.
 
 ## Agents (AI)
 
