@@ -15,6 +15,7 @@
 
 pub mod blend;
 pub mod graph;
+pub mod ik;
 pub mod sample;
 
 pub use blend::{AnimOverlay, AnimOverlays, BlendPoint, BlendSpace, BlendSpaces};
