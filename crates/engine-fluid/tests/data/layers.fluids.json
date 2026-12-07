@@ -1,0 +1,4 @@
+{"format": 1, "types": [
+  {"name": "water", "density": 1000, "viscosity": 0.05, "rest_depth": 0.0005, "color": [0.15, 0.35, 0.6, 0.8]},
+  {"name": "oil", "density": 850, "viscosity": 0.3, "rest_depth": 0.0005, "color": [0.1, 0.08, 0.02, 0.95]}
+]}

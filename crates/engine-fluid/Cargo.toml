@@ -1,0 +1,23 @@
+[package]
+name = "engine-fluid"
+description = "Fluids as integer height-field columns: water, lava or oil that flows over the ground in a fixed step, keeps its volume exactly and saves with the scene (decision 0719)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core.workspace = true
+engine-jobs.workspace = true
+engine-assets = { path = "../engine-assets" }
+bevy_ecs.workspace = true
+bevy_reflect.workspace = true
+libm = "0.2"
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+engine-input = { path = "../engine-input" }
+
+[lints]
+workspace = true

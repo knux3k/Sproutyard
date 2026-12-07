@@ -272,6 +272,25 @@ component ExternalForce: fields
 component ExternalImpulse.angular: object {x, y, z}
 component ExternalImpulse.linear: object {x, y, z}
 component ExternalImpulse: fields
+component FluidField.cell_mm: integer
+component FluidField.cells: object {x, z}
+component FluidField.chunks: array of string
+component FluidField.edges: "Closed" | "Open"
+component FluidField.every: integer
+component FluidField.ground: {Flat: {height: number}} | {Image: object {high, image, low}}
+component FluidField.layers: integer
+component FluidField.types: string
+component FluidField: fields
+component FluidSink.field: integer
+component FluidSink.kind: string
+component FluidSink.radius: number
+component FluidSink.rate: number
+component FluidSink: fields
+component FluidSource.field: integer
+component FluidSource.kind: string
+component FluidSource.radius: number
+component FluidSource.rate: number
+component FluidSource: fields
 component Follow.gain: number
 component Follow.target: integer
 component Follow: fields
@@ -759,6 +778,10 @@ error cli.write_failed
 error docs.stale
 error docs.surface_break
 error file.missing
+error fluid.field
+error fluid.ground
+error fluid.state
+error fluid.types
 error generate.approval_needs_person
 error generate.bad_recipe
 error generate.cache
@@ -1303,6 +1326,63 @@ op entity_update out.diff: Diff
 op entity_update out.id: integer
 op entity_update out.target: string
 op entity_update: mutating
+op fluid_create in.cell_mm?: integer | null
+op fluid_create in.cells: array of integer
+op fluid_create in.every?: integer | null
+op fluid_create in.height?: number
+op fluid_create in.high?: number
+op fluid_create in.id?: integer | null
+op fluid_create in.image?: string | null
+op fluid_create in.layers?: integer | null
+op fluid_create in.low?: number
+op fluid_create in.name?: string | null
+op fluid_create in.open?: boolean
+op fluid_create in.position?: array of number
+op fluid_create in.scene?: string | null
+op fluid_create in.session?: string | null
+op fluid_create in.types?: string
+op fluid_create out.id: integer
+op fluid_create out.target: string
+op fluid_create: mutating
+op fluid_edit in.at?: array | null
+op fluid_edit in.field?: integer | null
+op fluid_edit in.kind?: string | null
+op fluid_edit in.level?: number | null
+op fluid_edit in.mode: Mode
+op fluid_edit in.radius?: number
+op fluid_edit in.rect?: array | null
+op fluid_edit in.scene?: string | null
+op fluid_edit in.session?: string | null
+op fluid_edit in.volume?: number | null
+op fluid_edit out.target: string
+op fluid_edit out.types: array of TypeVolume
+op fluid_edit: mutating
+op fluid_read in.at?: array | null
+op fluid_read in.field?: integer | null
+op fluid_read in.input?: string | null
+op fluid_read in.kind?: string | null
+op fluid_read in.points?: array of array of number
+op fluid_read in.radius?: number
+op fluid_read in.rect?: array | null
+op fluid_read in.scene?: string | null
+op fluid_read in.seed?: integer
+op fluid_read in.session?: string | null
+op fluid_read in.ticks?: integer
+op fluid_read out.area: array of TypeVolume
+op fluid_read out.awake: integer
+op fluid_read out.cell_m: number
+op fluid_read out.cells: array of integer
+op fluid_read out.chunks: integer
+op fluid_read out.conserved: boolean
+op fluid_read out.every: integer
+op fluid_read out.field: integer
+op fluid_read out.fields: array of integer
+op fluid_read out.layers: integer
+op fluid_read out.points: array of Point | null
+op fluid_read out.stepped: integer
+op fluid_read out.totals: array of array of any
+op fluid_read out.wet: integer
+op fluid_read: read-only
 op game_brief in.answers?: object
 op game_brief in.brief?: Brief | null
 op game_brief in.prompt?: string | null
@@ -2742,6 +2822,8 @@ resource FilmGrain.size: number
 resource FilmGrain: fields
 resource FixedStep.dt: number
 resource FixedStep: fields
+resource FluidLedger.fields: array of object {field, types}
+resource FluidLedger: fields
 resource Fog.color: object {a, b, g, r}
 resource Fog.density: number
 resource Fog: fields
@@ -2967,6 +3049,11 @@ script engine.entity: entity(id: number): Entity | null
 script engine.every: every(seconds: number, fn: TimerCallback, arg?: unknown, firstSeconds?: number): number
 script engine.fbm2: fbm2(x: number, y: number, seed?: number, kind?: number, octaves?: number, lacunarity?: number, gain?: number): number
 script engine.find: find(name: string): Entity | null
+script engine.fluidAdd: fluidAdd(kind: string, x: number, z: number, radius: number, volume: number): number
+script engine.fluidDepth: fluidDepth(x: number, z: number): number
+script engine.fluidRemove: fluidRemove(kind: string, x: number, z: number, radius?: number, volume?: number): number
+script engine.fluidSurface: fluidSurface(x: number, z: number): number | null
+script engine.fluidVolume: fluidVolume(kind: string, x: number, z: number, radius?: number): number
 script engine.game: readonly game: { get(key: string): any; set(key: string, value: any): void }
 script engine.jobs: readonly jobs: Jobs
 script engine.justPressed: justPressed(name: string): boolean

@@ -1376,6 +1376,7 @@ dependencies = [
  "engine-cells",
  "engine-core",
  "engine-editor",
+ "engine-fluid",
  "engine-generate",
  "engine-hands",
  "engine-host",
@@ -1521,6 +1522,21 @@ dependencies = [
  "glam 0.34.3",
  "serde_json",
  "winit",
+]
+
+[[package]]
+name = "engine-fluid"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-assets",
+ "engine-core",
+ "engine-input",
+ "engine-jobs",
+ "libm",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
