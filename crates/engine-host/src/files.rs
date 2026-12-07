@@ -1,0 +1,451 @@
+//! One way to read a game's files (decision 0563, roadmap package AST-15).
+//!
+//! Every loader that reads a game's own files (scenes, prefabs, images, models, sounds,
+//! scripts, shaders, graphs, fonts) reads them here instead of opening them itself. That gives
+//! one place for four things:
+//!
+//! - **Roots laid over the game folder.** [`lay_over`] puts more folders over a game folder,
+//!   last one on top. A loader still asks for `<game folder>/<name>` exactly as before; when a
+//!   laid folder holds `<name>`, the topmost one is read instead. A name only a laid folder has
+//!   is found too, so a laid folder can replace a file or add one. Pack files and memory roots
+//!   are a later package (AST-12) and will be one more kind of root here.
+//! - **Which root a file came from**: [`which`].
+//! - **Reads off the calling thread**: [`read_later`] hands a read to one of two reader
+//!   threads and returns at once.
+//! - **A bound on open files**: at most [`MAX_OPEN`] files are open through this module at a
+//!   time; one more waits for a free place, and fails after [`OPEN_WAIT`].
+//!
+//! With nothing laid over (the default, and every game today) a read costs one relaxed atomic
+//! load more than `std::fs::read`, so loading is unchanged in what it reads and how fast.
+//!
+//! Paths are matched by their words, not through the disk: a relative path is taken from the
+//! current folder, and `.` and `..` are folded. A path that reaches a game folder through a
+//! symbolic link is not seen as inside it.
+
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, TrySendError, sync_channel};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, RwLock};
+use std::time::{Duration, Instant};
+
+/// Files open through this module at once, at most. Short reads hold one place while they
+/// read; a streamed file ([`open`]) holds one as long as it is open.
+pub const MAX_OPEN: usize = 64;
+
+/// How long a read waits for a free place before it fails.
+pub const OPEN_WAIT: Duration = Duration::from_secs(10);
+
+/// Reads queued for the reader threads at most; a read asked for beyond that is done at once
+/// on the caller's thread, so the queue never grows without bound.
+pub const QUEUED_READS: usize = 256;
+
+/// Reader threads behind [`read_later`].
+const READERS: usize = 2;
+
+/// One game folder and the folders laid over it, all in the form [`normalize`] gives.
+struct Layers {
+    base: PathBuf,
+    /// Bottom first: the last one wins.
+    over: Vec<PathBuf>,
+}
+
+/// True while any game folder has a folder laid over it: the fast path skips the table.
+static LAID: AtomicBool = AtomicBool::new(false);
+
+fn table() -> &'static RwLock<Vec<Layers>> {
+    static TABLE: RwLock<Vec<Layers>> = RwLock::new(Vec::new());
+    &TABLE
+}
+
+/// Lays `over` over the game folder `base`, bottom first, replacing what was laid over it
+/// before; an empty list takes them all off. Each folder must exist. Other game folders keep
+/// their own lists, so tests and tools that run several games in one process do not meet.
+pub fn lay_over(base: &Path, over: &[PathBuf]) -> std::io::Result<()> {
+    for dir in over {
+        if !std::fs::metadata(dir)?.is_dir() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("{} is not a folder", dir.display()),
+            ));
+        }
+    }
+    let base = normalize(base);
+    let over: Vec<PathBuf> = over.iter().map(|d| normalize(d)).collect();
+    // A reader that panicked holding the lock leaves a whole table; carry on with it.
+    let mut all = table().write().unwrap_or_else(|e| e.into_inner());
+    all.retain(|l| l.base != base);
+    if !over.is_empty() {
+        all.push(Layers { base, over });
+    }
+    LAID.store(!all.is_empty(), Ordering::Release);
+    Ok(())
+}
+
+/// The roots of a game folder, bottom first: the folder itself, then what is laid over it.
+pub fn roots(base: &Path) -> Vec<PathBuf> {
+    let base = normalize(base);
+    let mut out = vec![base.clone()];
+    if LAID.load(Ordering::Acquire) {
+        let all = table().read().unwrap_or_else(|e| e.into_inner());
+        if let Some(l) = all.iter().find(|l| l.base == base) {
+            out.extend(l.over.iter().cloned());
+        }
+    }
+    out
+}
+
+/// Where a file is read from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Origin {
+    /// 0 for the game folder (or a path in no game folder with anything laid over it), 1 for
+    /// the first folder laid over it, and so on, as [`roots`] lists them.
+    pub root: usize,
+    /// The file that is read.
+    pub path: PathBuf,
+}
+
+/// Which root serves `path`: the topmost laid folder that holds the same name, else the path
+/// itself. Looks at the disk only when something is laid over the path's game folder.
+pub fn which(path: &Path) -> Origin {
+    if !LAID.load(Ordering::Acquire) {
+        return Origin {
+            root: 0,
+            path: path.to_path_buf(),
+        };
+    }
+    let wanted = normalize(path);
+    let all = table().read().unwrap_or_else(|e| e.into_inner());
+    // The deepest game folder that holds the path decides (a game inside another's folder).
+    let layers = all
+        .iter()
+        .filter(|l| wanted.starts_with(&l.base))
+        .max_by_key(|l| l.base.components().count());
+    if let Some(l) = layers
+        && let Ok(rest) = wanted.strip_prefix(&l.base)
+    {
+        for (i, dir) in l.over.iter().enumerate().rev() {
+            let candidate = dir.join(rest);
+            if candidate.is_file() {
+                return Origin {
+                    root: i + 1,
+                    path: candidate,
+                };
+            }
+        }
+    }
+    Origin {
+        root: 0,
+        path: path.to_path_buf(),
+    }
+}
+
+/// Reads a whole game file.
+pub fn read(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut file = open(path)?;
+    // Sized from the file so the buffer is allocated once; a file that grows while it is read
+    // still reads whole.
+    let len = file.file.metadata().map(|m| m.len()).unwrap_or(0);
+    let mut bytes = Vec::with_capacity(usize::try_from(len).unwrap_or(0));
+    file.read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+/// Reads a whole game file as UTF-8 text.
+pub fn read_to_string(path: &Path) -> std::io::Result<String> {
+    String::from_utf8(read(path)?).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+}
+
+/// A game file's size in bytes.
+pub fn size(path: &Path) -> std::io::Result<u64> {
+    std::fs::metadata(which(path).path).map(|m| m.len())
+}
+
+/// Whether a game file exists in any root.
+pub fn exists(path: &Path) -> bool {
+    which(path).path.is_file()
+}
+
+/// A game file held open, for streamed reads. Holds one of the [`MAX_OPEN`] places until it is
+/// dropped.
+pub struct OpenFile {
+    file: std::fs::File,
+    _place: Place,
+}
+
+impl Read for OpenFile {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.file.read(buf)
+    }
+}
+
+impl Seek for OpenFile {
+    fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+        self.file.seek(pos)
+    }
+}
+
+impl OpenFile {
+    /// The file's size in bytes.
+    pub fn len(&self) -> std::io::Result<u64> {
+        self.file.metadata().map(|m| m.len())
+    }
+
+    /// True for an empty file.
+    pub fn is_empty(&self) -> std::io::Result<bool> {
+        self.len().map(|n| n == 0)
+    }
+}
+
+/// Opens a game file for streamed reading (music, long recordings).
+pub fn open(path: &Path) -> std::io::Result<OpenFile> {
+    let place = Place::take()?;
+    let file = std::fs::File::open(which(path).path)?;
+    Ok(OpenFile { file, _place: place })
+}
+
+/// Files open through this module now.
+pub fn open_count() -> usize {
+    gate().count.lock().map(|c| *c).unwrap_or_else(|e| *e.into_inner())
+}
+
+/// Counts open files; [`Place`] takes and gives back one.
+struct Gate {
+    count: Mutex<usize>,
+    freed: Condvar,
+}
+
+fn gate() -> &'static Gate {
+    static GATE: Gate = Gate {
+        count: Mutex::new(0),
+        freed: Condvar::new(),
+    };
+    &GATE
+}
+
+fn lock_count() -> MutexGuard<'static, usize> {
+    gate().count.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// One of the [`MAX_OPEN`] places, given back on drop.
+struct Place;
+
+impl Place {
+    fn take() -> std::io::Result<Self> {
+        let until = Instant::now() + OPEN_WAIT;
+        let mut count = lock_count();
+        while *count >= MAX_OPEN {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(std::io::Error::other(format!(
+                    "more than {MAX_OPEN} game files open for {} s",
+                    OPEN_WAIT.as_secs()
+                )));
+            }
+            count = gate()
+                .freed
+                .wait_timeout(count, left)
+                .map(|(c, _)| c)
+                .unwrap_or_else(|e| e.into_inner().0);
+        }
+        *count += 1;
+        Ok(Place)
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let mut count = lock_count();
+        *count = count.saturating_sub(1);
+        drop(count);
+        gate().freed.notify_one();
+    }
+}
+
+/// A read asked for with [`read_later`].
+pub struct PendingRead(Pending);
+
+enum Pending {
+    /// Done on the caller's thread (queue full or no reader thread); taken once.
+    Done(Option<std::io::Result<Vec<u8>>>),
+    Waiting(Receiver<std::io::Result<Vec<u8>>>),
+}
+
+impl PendingRead {
+    /// The result once the read has finished, else `None`. Gives the result once.
+    pub fn try_take(&mut self) -> Option<std::io::Result<Vec<u8>>> {
+        match &mut self.0 {
+            Pending::Done(result) => result.take(),
+            Pending::Waiting(rx) => match rx.try_recv() {
+                Ok(result) => Some(result),
+                Err(TryRecvError::Empty) => None,
+                Err(TryRecvError::Disconnected) => Some(Err(lost())),
+            },
+        }
+    }
+
+    /// Waits for the read to finish.
+    pub fn wait(self) -> std::io::Result<Vec<u8>> {
+        match self.0 {
+            Pending::Done(result) => result.unwrap_or_else(|| Err(lost())),
+            Pending::Waiting(rx) => rx.recv().unwrap_or_else(|_| Err(lost())),
+        }
+    }
+}
+
+fn lost() -> std::io::Error {
+    std::io::Error::other("the read was already taken or its reader stopped")
+}
+
+struct Job {
+    path: PathBuf,
+    reply: SyncSender<std::io::Result<Vec<u8>>>,
+}
+
+/// The queue the reader threads take from; `None` when no reader thread could start.
+fn queue() -> Option<&'static SyncSender<Job>> {
+    static QUEUE: OnceLock<Option<SyncSender<Job>>> = OnceLock::new();
+    static STARTED: AtomicUsize = AtomicUsize::new(0);
+    QUEUE
+        .get_or_init(|| {
+            let (tx, rx) = sync_channel::<Job>(QUEUED_READS);
+            // The readers share one receiver; the mutex is held only to take the next job.
+            let rx = std::sync::Arc::new(Mutex::new(rx));
+            for i in 0..READERS {
+                let rx = std::sync::Arc::clone(&rx);
+                let started = std::thread::Builder::new()
+                    .name(format!("game-file-reader-{i}"))
+                    .spawn(move || {
+                        loop {
+                            let job = {
+                                let rx = rx.lock().unwrap_or_else(|e| e.into_inner());
+                                rx.recv()
+                            };
+                            let Ok(job) = job else { return };
+                            // The asker may have dropped its PendingRead: nothing to tell.
+                            let _ = job.reply.send(read(&job.path));
+                        }
+                    });
+                if started.is_ok() {
+                    STARTED.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+            (STARTED.load(Ordering::Relaxed) > 0).then_some(tx)
+        })
+        .as_ref()
+}
+
+/// Reads a whole game file on a reader thread and returns at once. When the queue holds
+/// [`QUEUED_READS`] reads already, or no reader thread could start, the read is done now.
+pub fn read_later(path: PathBuf) -> PendingRead {
+    let Some(tx) = queue() else {
+        return PendingRead(Pending::Done(Some(read(&path))));
+    };
+    let (reply, rx) = sync_channel(1);
+    match tx.try_send(Job { path, reply }) {
+        Ok(()) => PendingRead(Pending::Waiting(rx)),
+        Err(TrySendError::Full(job) | TrySendError::Disconnected(job)) => {
+            PendingRead(Pending::Done(Some(read(&job.path))))
+        }
+    }
+}
+
+/// A path taken from the current folder when relative, with `.` dropped and `..` folded, so
+/// two spellings of one file compare equal without asking the disk.
+pub fn normalize(path: &Path) -> PathBuf {
+    let joined;
+    let path = if path.is_relative() {
+        match std::env::current_dir() {
+            Ok(dir) => {
+                joined = dir.join(path);
+                joined.as_path()
+            }
+            Err(_) => path,
+        }
+    } else {
+        path
+    };
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(out.components().next_back(), Some(Component::Normal(_))) {
+                    out.pop();
+                } else {
+                    out.push(part);
+                }
+            }
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write(path: &Path, text: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn a_laid_folder_replaces_and_adds() {
+        let dir = crate::temp_dir("files-lay-over").unwrap();
+        let game = dir.path().join("game");
+        let modded = dir.path().join("mod");
+        let top = dir.path().join("top");
+        write(&game.join("a.txt"), "game a");
+        write(&game.join("sub/b.txt"), "game b");
+        write(&modded.join("sub/b.txt"), "mod b");
+        write(&modded.join("new.txt"), "mod new");
+        write(&top.join("new.txt"), "top new");
+
+        assert_eq!(read_to_string(&game.join("sub/b.txt")).unwrap(), "game b");
+        lay_over(&game, &[modded.clone(), top.clone()]).unwrap();
+        assert_eq!(roots(&game).len(), 3);
+        assert_eq!(read_to_string(&game.join("a.txt")).unwrap(), "game a");
+        assert_eq!(read_to_string(&game.join("sub/b.txt")).unwrap(), "mod b");
+        assert_eq!(read_to_string(&game.join("sub/../new.txt")).unwrap(), "top new");
+        assert_eq!(which(&game.join("a.txt")).root, 0);
+        assert_eq!(which(&game.join("sub/b.txt")).root, 1);
+        assert_eq!(which(&game.join("new.txt")).root, 2);
+        assert!(exists(&game.join("new.txt")));
+        assert_eq!(size(&game.join("sub/b.txt")).unwrap(), 5);
+
+        lay_over(&game, &[]).unwrap();
+        assert_eq!(read_to_string(&game.join("sub/b.txt")).unwrap(), "game b");
+        assert!(!exists(&game.join("new.txt")));
+        assert!(lay_over(&game, &[dir.path().join("missing")]).is_err());
+    }
+
+    #[test]
+    fn later_reads_arrive_and_places_come_back() {
+        let dir = crate::temp_dir("files-later").unwrap();
+        let file = dir.path().join("x.bin");
+        std::fs::write(&file, [7u8; 1000]).unwrap();
+        let pending: Vec<_> = (0..20).map(|_| read_later(file.clone())).collect();
+        for p in pending {
+            assert_eq!(p.wait().unwrap(), vec![7u8; 1000]);
+        }
+        let mut missing = read_later(dir.path().join("none"));
+        let result = loop {
+            if let Some(r) = missing.try_take() {
+                break r;
+            }
+            std::thread::yield_now();
+        };
+        assert!(result.is_err());
+        let held: Vec<_> = (0..3).map(|_| open(&file).unwrap()).collect();
+        assert!(open_count() >= 3);
+        assert_eq!(held[0].len().unwrap(), 1000);
+    }
+
+    #[test]
+    fn normalize_folds_dots() {
+        assert_eq!(normalize(Path::new("/x/./y/../z")), normalize(Path::new("/x/z")));
+        assert!(normalize(Path::new("rel")).is_absolute());
+    }
+}
