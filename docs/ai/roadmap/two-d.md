@@ -25,7 +25,7 @@ page reached the size limit (decision 0333). Decision numbers: TWO 0440 to 0449 
 
 - Status (TWO-1): done 2026-12-02, PR 145, level usable
 - Proof (TWO-1): `cargo test -p marionette-tilemap` (merging, 2D and 3D collision, an edit rebuilds one chunk, snapshot after edits); `--test tilemaps` in marionette-cli runs `examples/tile-keeper.test.json` (proof game 1 with one TileMap: same scripted win, 99 fewer sprites, hash and image pinned) and the operations; `engine_budgets` `tilemap_budgets` (256 x 256: load 17 ms, tick 0.24 ms, edit tick 1.1 ms); modes tile-keeper and tile-keeper-render. Cloud Linux, 4 cores, lavapipe. One-way cells collide since PR 170 (PHY-2; tilemap test `one_way_cells_are_passed_from_below_and_landed_on`).
-- Unchecked (TWO-1): GPU frame time on hardware; 2D navigation and script shape queries do not see tile boxes (core queries return entities only).
+- Unchecked (TWO-1): 2D navigation and script shape queries do not see tile boxes (core queries return entities only).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: WLD-7, NAV-1 (2D grid), AI-6 templates.
 - Decisions: 0440, 0441.

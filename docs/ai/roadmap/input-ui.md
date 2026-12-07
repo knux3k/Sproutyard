@@ -190,9 +190,9 @@ ground or on a crowd agent reaches the script as a target kind; a skill page.
 
 ## UI-1 Real fonts for screen text
 
-- Status (UI-1): done 2026-12-02, PR 137, level usable, OWN-1 pending
+- Status (UI-1): done 2026-12-02, PR 137, level usable
 - Proof (UI-1): `examples/ui-fonts.scene.json` (hash b8ddefd5, 60 ticks) matches `examples/reference/ui-fonts.png` at 12 to 48 px (`font_text_matches_its_reference`); `ui.png` and every other reference unchanged; `text::tests` pin line breaks, alignment, fallback, kerning, atlas bound; `observe_text_reports_lines_and_overflow`; `font_text_budgets` 0.09 ms for 2,000 glyphs (budget 0.5); `packaged_licences_carry_the_font_licence`. Cloud Linux, lavapipe, 4 cores.
-- Unchecked (UI-1): text on a hardware GPU and a high-density screen (OWN-1); Windows image (CI); world UI still bakes its own fixed atlas (UI-3).
+- Unchecked (UI-1): a high-density screen (desktop GPU: OWN-1); Windows image (CI); world UI still bakes its own fixed atlas (UI-3).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: every UI package, L10N-1.
 - Decisions: 0520, 0521.

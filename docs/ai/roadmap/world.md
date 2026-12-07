@@ -24,7 +24,7 @@ areas, decision 0333). The 2D packages (TWO) are in [two-d.md](two-d.md).
 
 - Status (WLD-1): done 2026-12-02, PR 129, level slice
 - Proof (WLD-1): `cargo test -p marionette-assets -p marionette-agent --test lint_ops -p marionette-physics --test primitive_shapes`; reference `examples/reference/primitives.png` made on lavapipe (software Vulkan); suite mode `render-3d-primitives`.
-- Unchecked (WLD-1): render mode on a hardware GPU; stability soak not run in the cloud.
+- Unchecked (WLD-1): stability soak not run in the cloud (desktop GPU render mode: OWN-1).
 - Tier: Sonnet. Size: S. Wave: 0.
 - Needs: none.
 - Decisions: 0425.
