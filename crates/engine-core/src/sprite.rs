@@ -308,7 +308,7 @@ impl AtlasCache {
 
 /// Reads and parses an atlas regions file.
 pub fn read_atlas(path: &std::path::Path) -> Result<AtlasFile, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let text = engine_host::files::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 

@@ -560,7 +560,11 @@ pub fn load_sound(
         return StaticSoundData::from_cursor(std::io::Cursor::new(wav_bytes(&samples, 44_100)))
             .map_err(|e| format!("cannot decode built-in sound: {e}"));
     }
-    StaticSoundData::from_file(base_dir.join(sound)).map_err(|e| format!("cannot load sound {sound}: {e}"))
+    // Read through the game file layer (decision 0563), then decoded as `from_file` does.
+    let bytes = engine_host::files::read(&base_dir.join(sound))
+        .map_err(|e| format!("cannot load sound {sound}: {e}"))?;
+    StaticSoundData::from_cursor(std::io::Cursor::new(bytes))
+        .map_err(|e| format!("cannot load sound {sound}: {e}"))
 }
 
 #[cfg(test)]

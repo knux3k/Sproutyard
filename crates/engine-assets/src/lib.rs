@@ -9,6 +9,7 @@ pub use glam;
 #[cfg(feature = "compress")]
 pub mod compress;
 pub mod font;
+mod gltf_file;
 pub mod hdr;
 pub mod mips;
 pub mod rig;
@@ -240,14 +241,10 @@ pub fn load_bounds(asset: &str, base_dir: &Path) -> Result<(Vec3, Vec3), String>
         }
     } else {
         let path = base_dir.join(asset);
-        let file =
-            gltf::Gltf::open(&path).map_err(|e| format!("cannot load glTF {}: {e}", path.display()))?;
-        let buffers = gltf::import_buffers(&file.document, path.parent(), file.blob.clone())
-            .map_err(|e| format!("cannot load glTF buffers of {}: {e}", path.display()))?;
-        let scene = file
-            .document
+        let (document, buffers) = gltf_file::open(&path)?;
+        let scene = document
             .default_scene()
-            .or_else(|| file.document.scenes().next())
+            .or_else(|| document.scenes().next())
             .ok_or("glTF file has no scene")?;
         let mut stack: Vec<(gltf::Node, Mat4)> = scene.nodes().map(|n| (n, Mat4::IDENTITY)).collect();
         while let Some((node, parent)) = stack.pop() {
@@ -510,8 +507,7 @@ fn uv_sphere(segments: u32, rings: u32) -> MeshData {
 
 /// Loads every mesh of the default scene of a glTF 2.0 file (`.gltf` or `.glb`).
 pub fn load_gltf(path: &Path) -> Result<ModelData, String> {
-    let (doc, buffers, images) =
-        gltf::import(path).map_err(|e| format!("cannot load glTF {}: {e}", path.display()))?;
+    let (doc, buffers, images) = gltf_file::import(path)?;
 
     // An image can be used as color (sRGB) or as data (linear); record which.
     let mut srgb = vec![false; images.len()];
@@ -860,7 +856,8 @@ pub fn load_image(name: &str, base_dir: &Path) -> Result<Image, String> {
         });
     }
     let path = base_dir.join(name);
-    let bytes = std::fs::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let bytes =
+        engine_host::files::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     decode_png(&bytes).map_err(|e| format!("cannot decode {}: {e}", path.display()))
 }
 
@@ -892,7 +889,8 @@ pub fn load_heights(name: &str, base_dir: &Path) -> Result<HeightGrid, String> {
         });
     }
     let path = base_dir.join(name);
-    let bytes = std::fs::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let bytes =
+        engine_host::files::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     decode_png_heights(&bytes).map_err(|e| format!("cannot decode {}: {e}", path.display()))
 }
 

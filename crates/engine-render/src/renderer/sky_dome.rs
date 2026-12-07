@@ -273,7 +273,8 @@ fn read_file(r: &Renderer, name: &str) -> Result<String, String> {
         ));
     }
     let path = r.base_dir.join(name);
-    std::fs::read_to_string(&path).map_err(|e| format!("cannot read sky shader {}: {e}", path.display()))
+    engine_host::files::read_to_string(&path)
+        .map_err(|e| format!("cannot read sky shader {}: {e}", path.display()))
 }
 
 /// Compiles `source` and makes the final and HDR pipelines; a validation error is returned.

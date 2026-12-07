@@ -189,10 +189,8 @@ pub fn load_rig(asset: &str, base_dir: &Path) -> Result<Rig, String> {
         return Ok(Rig::default());
     }
     let path = base_dir.join(asset);
-    let gltf = gltf::Gltf::open(&path).map_err(|e| format!("cannot load glTF {}: {e}", path.display()))?;
-    let buffers = gltf::import_buffers(&gltf.document, path.parent(), gltf.blob.clone())
-        .map_err(|e| format!("cannot load glTF buffers of {}: {e}", path.display()))?;
-    rig_from(&gltf.document, &buffers)
+    let (document, buffers) = crate::gltf_file::open(&path)?;
+    rig_from(&document, &buffers)
 }
 
 /// Builds the rig of a parsed glTF document.
