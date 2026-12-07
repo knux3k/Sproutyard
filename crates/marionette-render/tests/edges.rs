@@ -10,7 +10,7 @@ use marionette_core::post::AntiAliasing;
 use marionette_core::spatial::{Camera, Transform};
 use marionette_core::{Sim, default_registry};
 use marionette_render::assets::{decode_png, encode_png};
-use marionette_render::compare::{REFERENCE_THRESHOLD, diff, within_reference_tolerance};
+use marionette_render::compare::{REFERENCE_THRESHOLD, diff, soften, within_reference_tolerance};
 use marionette_render::{FrameData, Gpu, Offscreen, extract};
 use std::path::{Path, PathBuf};
 
@@ -61,14 +61,25 @@ fn draw(gpu: &Gpu, frame: &FrameData, samples: u32) -> Vec<u8> {
     draw_sized(gpu, frame, SIZE, samples)
 }
 
+/// Images drawn with alpha to coverage are compared softened (`compare::soften`): the
+/// sample-mask dither is the GPU's own and differs between drivers.
 fn check_reference(gpu: &Gpu, name: &str, pixels: &[u8]) {
+    let soft = name == "edges-cutouts";
     let path = repo().join(format!("examples/reference/{name}.png"));
     if std::env::var("MARIONETTE_UPDATE_REFERENCES").as_deref() == Ok("1") {
         std::fs::write(&path, encode_png(SIZE.0, SIZE.1, pixels)).unwrap();
         return;
     }
     let reference = decode_png(&std::fs::read(&path).expect("reference image exists")).unwrap();
-    let d = diff(pixels, &reference.rgba, REFERENCE_THRESHOLD);
+    let d = if soft {
+        diff(
+            &soften(pixels, SIZE.0),
+            &soften(&reference.rgba, SIZE.0),
+            REFERENCE_THRESHOLD,
+        )
+    } else {
+        diff(pixels, &reference.rgba, REFERENCE_THRESHOLD)
+    };
     eprintln!("{name} on {}: {d:?}", gpu.describe());
     assert!(
         within_reference_tolerance(&d),

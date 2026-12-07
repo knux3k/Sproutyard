@@ -40,6 +40,36 @@ pub fn diff(a: &[u8], b: &[u8], threshold: u8) -> Diff {
     }
 }
 
+/// A 3 by 3 box blur of an RGBA8 image `width` pixels wide (edges clamped), for comparing
+/// images whose edge pixels hold an implementation-defined pattern: alpha to coverage
+/// dithers its sample mask differently on each GPU and driver (REN-2, decision 0384), so
+/// such references are compared softened, where the pattern averages out.
+pub fn soften(rgba: &[u8], width: u32) -> Vec<u8> {
+    let w = width.max(1) as usize;
+    let h = rgba.len() / 4 / w;
+    let mut out = vec![0u8; rgba.len()];
+    for y in 0..h {
+        for x in 0..w {
+            let mut sum = [0u32; 4];
+            let mut n = 0u32;
+            for yy in y.saturating_sub(1)..(y + 2).min(h) {
+                for xx in x.saturating_sub(1)..(x + 2).min(w) {
+                    let i = (yy * w + xx) * 4;
+                    for (c, s) in sum.iter_mut().enumerate() {
+                        *s += u32::from(rgba[i + c]);
+                    }
+                    n += 1;
+                }
+            }
+            let i = (y * w + x) * 4;
+            for (c, s) in sum.iter().enumerate() {
+                out[i + c] = ((s + n / 2) / n) as u8;
+            }
+        }
+    }
+    out
+}
+
 /// Reference-image tolerance (see docs/decisions/0006-reference-images.md): at most 1% of
 /// pixels may differ by more than [`REFERENCE_THRESHOLD`] in any channel, and the mean
 /// difference must be under 2/255.
@@ -50,6 +80,15 @@ pub fn within_reference_tolerance(d: &Diff) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn soften_keeps_flat_images_and_averages_a_dot() {
+        let flat = vec![100u8; 3 * 3 * 4];
+        assert_eq!(soften(&flat, 3), flat);
+        let mut dot = vec![0u8; 3 * 3 * 4];
+        dot[4 * 4] = 90;
+        assert_eq!(soften(&dot, 3)[4 * 4], 10);
+    }
 
     #[test]
     fn identical_images_have_zero_diff() {
