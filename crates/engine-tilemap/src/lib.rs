@@ -284,8 +284,10 @@ impl Module for TileMapModule {
     }
 }
 
-fn tilemap_tick(world: &mut World) {
-    if world.contains_resource::<TileWorld>() || any_map(world) {
+/// `present` is kept by the system between ticks: building a query each tick allocates its
+/// archetype lists in every scene, tile map or not.
+fn tilemap_tick(world: &mut World, present: &mut QueryState<(), With<TileMap>>) {
+    if world.contains_resource::<TileWorld>() || present.iter(world).next().is_some() {
         let errors = refresh(world);
         if errors.is_empty() {
             return;
@@ -305,12 +307,6 @@ fn tilemap_tick(world: &mut World) {
             }
         }
     }
-}
-
-fn any_map(world: &mut World) -> bool {
-    world
-        .try_query::<&TileMap>()
-        .is_some_and(|mut q| q.iter(world).next().is_some())
 }
 
 /// Brings drawing and colliders up to date with every map: chunks whose cells or whose
