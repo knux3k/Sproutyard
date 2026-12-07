@@ -40,6 +40,10 @@ STATE.md.
    reason), any `unsafe` inside it that our code will reach (rule 1 still applies to the
    owner's review), that it is kept up (last release, open advisories), what it adds to the
    build time, and that its features are off by default and only the needed ones are on.
+8. **Read a game's files through `engine_host::files`** (decision 0563): `read`,
+   `read_to_string`, `open`, `size`, `exists`, `read_later`. Folders laid over the game folder
+   and the open-file bound then apply. `loaders_use_the_file_layer` in `crates/engine-host/tests/`
+   fails on a loader that opens a file itself.
 
 ## For reviewers coming from C
 

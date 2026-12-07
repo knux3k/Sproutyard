@@ -29,7 +29,7 @@ body, sound or drawing; timers wait) after the script stage; `e.active` reads it
 
 ## Pages
 
-Helper files and imports: `shared-code.md`. Easing a field, curves: `tweens.md`.
+Imports: `shared-code.md`. Easing, curves: `tweens.md`. Noise: `noise.md`.
 
 ## Rules
 

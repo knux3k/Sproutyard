@@ -9,3 +9,10 @@
 
 /** A 32-bit signed integer. At run time in a JavaScript engine it is a plain number. */
 type i32 = number;
+
+// Noise (decision 0353): the same functions as `engine.noise2`, `noise3` and `fbm2` in scripts and
+// `engine_core::noise` in Rust, bit for bit. Every argument is required here. Results are in
+// [-1, 1]. `kind`: 0 value, 1 gradient, 2 simplex. `octaves` is 1 to 16.
+declare function noise2(x: number, y: number, seed: number, kind: number): number;
+declare function noise3(x: number, y: number, z: number, seed: number, kind: number): number;
+declare function fbm2(x: number, y: number, seed: number, kind: number, octaves: number, lacunarity: number, gain: number): number;

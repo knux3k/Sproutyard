@@ -270,7 +270,7 @@ fn resolve_in(path: &Path, shown: &str, registry: &Registry, chain: &mut Vec<Pat
         .fix("remove the nested copy that leads back to this file")
         .into());
     }
-    let text = std::fs::read_to_string(path).map_err(|e| {
+    let text = engine_host::files::read_to_string(path).map_err(|e| {
         Errors::from(
             Diagnostic::error(
                 codes::PREFAB_MISSING_FILE,

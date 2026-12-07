@@ -237,7 +237,7 @@ fn add_scene(
     } else {
         dir.join(path)
     };
-    let text = std::fs::read_to_string(&file).map_err(|e| format!("cannot read `{path}`: {e}"))?;
+    let text = engine_host::files::read_to_string(&file).map_err(|e| format!("cannot read `{path}`: {e}"))?;
     let parsed = scene::parse(&text).map_err(|e| first_problem(&e.with_file(path)))?;
     // Checked once, then copied from the checked values: typing every value is the costly
     // part of an add (reflection), so it is not done a second time for the copy.

@@ -227,7 +227,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Mathf.Max` | `Math.max` | script |  |
 | `Mathf.Min` | `Math.min` | script |  |
 | `Mathf.MoveTowards` | `inline: step toward target by at most maxDelta` | script |  |
-| `Mathf.PerlinNoise` |  | gap | Noise helpers: CORE-8. Until then copy a small noise function into the script. |
+| `Mathf.PerlinNoise` | `engine.noise2` | script | engine.noise2(x, y, seed) is in -1..1, Perlin returns 0..1: use 0.5 + 0.5 * engine.noise2(x, y). Same function in job code. |
 | `Mathf.Pow` | `x * x ... for small integer powers` | hazard | See Mathf.Sin. |
 | `Mathf.Round` | `Math.round` | script | Unity rounds .5 to even; Math.round rounds up. |
 | `Mathf.RoundToInt` | `Math.round` | script | Unity rounds .5 to the nearest even number; Math.round rounds .5 up. Use a helper where halves occur. |

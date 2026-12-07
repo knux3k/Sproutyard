@@ -79,7 +79,7 @@ impl JobLibrary {
     }
 
     fn read(&self, path: &str) -> Result<String, Vec<Diagnostic>> {
-        std::fs::read_to_string(self.root.join(path)).map_err(|e| {
+        engine_host::files::read_to_string(&self.root.join(path)).map_err(|e| {
             vec![
                 Diagnostic::error(codes::READ, format!("cannot read the job file: {e}"))
                     .file(path)

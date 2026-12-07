@@ -18,6 +18,10 @@
 //! Decision 0221 adds sounds made in game code ([`SoundBank`], played as `bank:<name>`), synth
 //! commands from game systems ([`SynthOutbox`]), [`SoundPitch`] on a source and a `pitch` in a
 //! `sound` event's detail, and [`Player::frame`], the one call a windowed runner makes.
+//!
+//! Decisions 0506 and 0507 (roadmap AUD-8): the player plays only the loudest voices and
+//! keeps time for the rest; [`SoundField`] is one emitter for many sources, its level from
+//! counts per cell in [`SoundCounts`].
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
@@ -42,6 +46,7 @@ pub mod music;
 mod oneshot;
 mod player;
 mod synth_host;
+mod voices;
 
 pub use bank::{BANK_SAMPLES, BankSound, OUTBOX, SoundBank, SynthOutbox};
 pub use engine_synth as synth;
@@ -55,8 +60,9 @@ pub use oneshot::{
     MAX_CUES, MAX_REQUESTS_PER_TICK, SoundCue, SoundCues, SoundRequest, SoundVariants, SoundWhen, play_sound,
     stop_sound,
 };
-pub use player::{MAX_VOICES, Player, SoundSteal, VoiceLimits, VoiceStats};
+pub use player::{MAX_KEPT, MAX_VOICES, Player, SoundSteal, VoiceLimits, VoiceStats};
 pub use synth_host::SynthHost;
+pub use voices::{CountCell, CountLayer, SoundCounts, SoundField, field_count, field_heard};
 
 /// When an `AudioSource` plays.
 #[derive(Reflect, Debug, Clone, PartialEq)]
@@ -282,7 +288,9 @@ impl Module for AudioModule {
         r.register_component::<SoundBus>();
         r.register_component::<SoundVariants>();
         r.register_component::<SoundCues>();
+        r.register_component::<SoundField>();
         r.register_resource::<AudioMix>();
+        r.register_resource::<SoundCounts>();
     }
     fn init(&self, world: &mut World) -> engine_core::error::Result<()> {
         // A destroyed entity's `OnDestroy` cues are read while it still exists.
@@ -552,7 +560,11 @@ pub fn load_sound(
         return StaticSoundData::from_cursor(std::io::Cursor::new(wav_bytes(&samples, 44_100)))
             .map_err(|e| format!("cannot decode built-in sound: {e}"));
     }
-    StaticSoundData::from_file(base_dir.join(sound)).map_err(|e| format!("cannot load sound {sound}: {e}"))
+    // Read through the game file layer (decision 0563), then decoded as `from_file` does.
+    let bytes = engine_host::files::read(&base_dir.join(sound))
+        .map_err(|e| format!("cannot load sound {sound}: {e}"))?;
+    StaticSoundData::from_cursor(std::io::Cursor::new(bytes))
+        .map_err(|e| format!("cannot load sound {sound}: {e}"))
 }
 
 #[cfg(test)]

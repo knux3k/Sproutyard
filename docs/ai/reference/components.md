@@ -1043,6 +1043,20 @@ Rust type: `engine_audio::oneshot::SoundCues`.
 | --- | --- | --- | --- |
 | `cues` | array of object {sound, volume, when} | yes |  |
 
+### `SoundField`
+
+One emitter that stands for many sources (decision 0507): a crowd, rain on a roof, a forest. It loops `sound`; its level follows the sum of the counts of layer `count_from` in the cells whose centre lies within `radius` of the entity (X and Z). Inside the radius the sound is all round the listener; outside, it comes from the nearest edge. Add `SoundSpatial` for its distance curve and `SoundBus` for its bus.
+
+Rust type: `engine_audio::voices::SoundField`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `count_from` | string | yes | The `SoundCounts` layer it sums. |
+| `full` | integer | yes | The count that plays at `volume`. Fewer play quieter by the square root of the share, as many unrelated sources add up in power, not in amplitude. |
+| `radius` | number | yes | Metres round the entity. |
+| `sound` | string | yes | A file, `builtin:` or `bank:` sound, played as a loop. |
+| `volume` | number | yes | Gain at `full` and above. |
+
 ### `SoundPitch`
 
 Playback rate of the `AudioSource` on the same entity (1 = as recorded, 2 = an octave up), multiplied with any Doppler shift. Changed every tick, a looping sound follows it.
@@ -2047,6 +2061,16 @@ Rust type: `engine_core::spatial::SkyLight`.
 | `ground` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
 | `intensity` | number | yes |  |
 | `sky` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+
+### `SoundCounts`
+
+Counts per cell that `SoundField`s read (decision 0507). A crowd module, a weather field or the game writes them; they are scene data like any other (hashed, saved). Absent, every field counts zero and is silent.
+
+Rust type: `engine_audio::voices::SoundCounts`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `layers` | array of object {cell, cells, name} | yes |  |
 
 ### `SpawnIds`
 

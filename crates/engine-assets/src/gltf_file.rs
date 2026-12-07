@@ -1,0 +1,229 @@
+//! glTF files read through the game file layer (decision 0563).
+//!
+//! `gltf::import` and `gltf::import_buffers` open the file and every file it names
+//! themselves, which would go around [`engine_host::files`] (folders laid over the game folder,
+//! the open-file bound). Here the `.gltf`/`.glb` file and every buffer or image file it names
+//! are read through the layer; data URIs and the binary chunk are handed to the `gltf` crate
+//! as before, and images are decoded by the `gltf` crate as before, so the pixels are the same.
+//!
+//! An image in its own file is handed over as one more buffer and buffer view appended to the
+//! document (the image then reads from that view): the `gltf` crate decodes only views and
+//! data URIs without a folder. Nothing that reads meshes, skins or clips looks at buffers past
+//! the file's own, so the appended ones change nothing else.
+
+use std::path::{Path, PathBuf};
+
+use gltf::json;
+
+/// The document and its buffers, without images (bounds, rigs).
+pub(crate) fn open(path: &Path) -> Result<(gltf::Document, Vec<gltf::buffer::Data>), String> {
+    let bytes =
+        engine_host::files::read(path).map_err(|e| format!("cannot load glTF {}: {e}", path.display()))?;
+    let gltf::Gltf { document, mut blob } =
+        gltf::Gltf::from_slice(&bytes).map_err(|e| format!("cannot load glTF {}: {e}", path.display()))?;
+    let dir = path.parent().unwrap_or(Path::new(""));
+    let mut buffers = Vec::with_capacity(document.buffers().len());
+    for buffer in document.buffers() {
+        let source = buffer.source();
+        let data = match source {
+            gltf::buffer::Source::Uri(uri) if external(uri).is_some() => {
+                let mut data = read_named(dir, uri, path)?;
+                // As the gltf crate does: buffers are padded to four bytes.
+                while !data.len().is_multiple_of(4) {
+                    data.push(0);
+                }
+                gltf::buffer::Data(data)
+            }
+            _ => gltf::buffer::Data::from_source_and_blob(source, None, &mut blob)
+                .map_err(|e| format!("cannot load glTF buffers of {}: {e}", path.display()))?,
+        };
+        if data.len() < buffer.length() {
+            return Err(format!(
+                "cannot load glTF buffers of {}: buffer {} has {} bytes, not {}",
+                path.display(),
+                buffer.index(),
+                data.len(),
+                buffer.length()
+            ));
+        }
+        buffers.push(data);
+    }
+    Ok((document, buffers))
+}
+
+/// The document, its buffers and its decoded images (what `gltf::import` returns).
+pub(crate) fn import(
+    path: &Path,
+) -> Result<(gltf::Document, Vec<gltf::buffer::Data>, Vec<gltf::image::Data>), String> {
+    let (document, mut buffers) = open(path)?;
+    let dir = path.parent().unwrap_or(Path::new(""));
+    // Images in their own files: read now, appended as views below.
+    let mut named = Vec::new();
+    for image in document.images() {
+        if let gltf::image::Source::Uri { uri, mime_type } = image.source()
+            && external(uri).is_some()
+        {
+            let mime = match mime_type {
+                Some(m) => m.to_string(),
+                None => mime_by_name(uri).to_string(),
+            };
+            named.push((image.index(), read_named(dir, uri, path)?, mime));
+        }
+    }
+    let document = if named.is_empty() {
+        document
+    } else {
+        let mut root = document.into_json();
+        for (index, mut bytes, mime) in named {
+            let len = bytes.len();
+            while !bytes.len().is_multiple_of(4) {
+                bytes.push(0);
+            }
+            let buffer = root.buffers.len();
+            root.buffers.push(json::Buffer {
+                byte_length: json::validation::USize64::from(len),
+                name: None,
+                uri: None,
+                extensions: None,
+                extras: Default::default(),
+            });
+            buffers.push(gltf::buffer::Data(bytes));
+            let view = root.buffer_views.len();
+            root.buffer_views.push(json::buffer::View {
+                buffer: json::Index::new(buffer as u32),
+                byte_length: json::validation::USize64::from(len),
+                byte_offset: None,
+                byte_stride: None,
+                name: None,
+                target: None,
+                extensions: None,
+                extras: Default::default(),
+            });
+            if let Some(image) = root.images.get_mut(index) {
+                image.uri = None;
+                image.buffer_view = Some(json::Index::new(view as u32));
+                image.mime_type = Some(json::image::MimeType(mime));
+            }
+        }
+        gltf::Document::from_json_without_validation(root)
+    };
+    // No image names a file any more, so the folder given here is never read from.
+    let images = gltf::import_images(&document, Some(dir), &buffers)
+        .map_err(|e| format!("cannot load glTF {}: {e}", path.display()))?;
+    Ok((document, buffers, images))
+}
+
+/// The file a URI names, or `None` for a data URI or a scheme the gltf crate reports itself.
+fn external(uri: &str) -> Option<PathBuf> {
+    if let Some(rest) = uri.strip_prefix("file://").or_else(|| uri.strip_prefix("file:")) {
+        return Some(PathBuf::from(rest));
+    }
+    if uri.contains(':') {
+        return None;
+    }
+    Some(PathBuf::from(percent_decode(uri)))
+}
+
+/// Reads a file a glTF names, relative to the glTF's folder unless it is absolute.
+fn read_named(dir: &Path, uri: &str, gltf_path: &Path) -> Result<Vec<u8>, String> {
+    let Some(name) = external(uri) else {
+        return Err(format!(
+            "cannot load glTF {}: unsupported URI",
+            gltf_path.display()
+        ));
+    };
+    let file = if name.is_absolute() { name } else { dir.join(name) };
+    engine_host::files::read(&file).map_err(|e| {
+        format!(
+            "cannot load glTF {}: {}: {e}",
+            gltf_path.display(),
+            file.display()
+        )
+    })
+}
+
+/// The MIME type the gltf crate picks from a file name when the document gives none.
+fn mime_by_name(uri: &str) -> &'static str {
+    match uri.rsplit('.').next() {
+        Some("png") => "image/png",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        _ => "",
+    }
+}
+
+/// `%20` and the like back to bytes; a broken escape is kept as written.
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = |b: u8| (b as char).to_digit(16);
+        if bytes[i] == b'%'
+            && let (Some(&h), Some(&l)) = (bytes.get(i + 1), bytes.get(i + 2))
+            && let (Some(h), Some(l)) = (hex(h), hex(l))
+        {
+            out.push((h * 16 + l) as u8);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A `.gltf` whose buffer and image are files beside it, read through the layer: a folder
+    /// laid over the game folder replaces the image.
+    #[test]
+    fn named_files_are_read_through_the_layer() {
+        let dir = engine_host::temp_dir("gltf-named-files").unwrap();
+        let game = dir.path().join("game");
+        let laid = dir.path().join("laid");
+        std::fs::create_dir_all(game.join("m")).unwrap();
+        std::fs::create_dir_all(laid.join("m")).unwrap();
+        let tri: Vec<u8> = [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+            .iter()
+            .flat_map(|f| f.to_le_bytes())
+            .collect();
+        std::fs::write(game.join("m/tri data.bin"), &tri).unwrap();
+        std::fs::write(game.join("m/t.png"), crate::encode_png(1, 1, &[200, 10, 10, 255])).unwrap();
+        std::fs::write(laid.join("m/t.png"), crate::encode_png(1, 1, &[10, 10, 200, 255])).unwrap();
+        let doc = r#"{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],
+            "meshes":[{"primitives":[{"attributes":{"POSITION":0},"material":0}]}],
+            "materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],
+            "textures":[{"source":0}],"images":[{"uri":"t.png"}],
+            "buffers":[{"uri":"tri%20data.bin","byteLength":36}],
+            "bufferViews":[{"buffer":0,"byteLength":36}],
+            "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3",
+                "min":[0,0,0],"max":[1,1,0]}]}"#;
+        std::fs::write(game.join("m/tri.gltf"), doc).unwrap();
+        let path = game.join("m/tri.gltf");
+
+        let model = crate::load_gltf(&path).unwrap();
+        assert_eq!(model.parts[0].mesh.positions.len(), 3);
+        assert_eq!(&model.images[0].rgba[..4], &[200, 10, 10, 255]);
+        let (_, buffers) = open(&path).unwrap();
+        assert_eq!(
+            buffers.len(),
+            1,
+            "bounds and rigs read the file's own buffers only"
+        );
+
+        engine_host::files::lay_over(&game, std::slice::from_ref(&laid)).unwrap();
+        let model = crate::load_gltf(&path).unwrap();
+        assert_eq!(&model.images[0].rgba[..4], &[10, 10, 200, 255]);
+        engine_host::files::lay_over(&game, &[]).unwrap();
+    }
+
+    #[test]
+    fn names_decode() {
+        assert_eq!(percent_decode("a%20b.png"), "a b.png");
+        assert_eq!(percent_decode("bad%2"), "bad%2");
+        assert!(external("data:application/octet-stream;base64,AAAA").is_none());
+        assert_eq!(external("tex/a.png"), Some(PathBuf::from("tex/a.png")));
+    }
+}
