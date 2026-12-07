@@ -487,9 +487,7 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                     types,
                 };
                 // Cells written by a scene in a non-canonical form are written again.
-                for d in &mut rt.grid.dirty {
-                    *d = true;
-                }
+                rt.grid.dirty.fill(true);
                 rt.encode_dirty();
                 let known = ledger.fields.iter().any(|f| f.field == id);
                 for k in 0..rt.types.list.len() {
