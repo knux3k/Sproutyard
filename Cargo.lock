@@ -1502,6 +1502,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-fluid"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-assets",
+ "engine-core",
+ "engine-input",
+ "engine-jobs",
+ "libm",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "engine-gamepad"
 version = "0.1.0"
 dependencies = [

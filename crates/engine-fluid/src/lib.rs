@@ -1,0 +1,1046 @@
+//! Fluids (decision 0719, package PHY-5): water, lava, oil or any type a file defines, as
+//! integer height-field columns that flow over the ground in the fixed step.
+//!
+//! - [`FluidField`] on an entity is a grid of square cells in the XZ plane from the entity's
+//!   position (rotation and scale are not used). Each cell holds up to `layers` fluid types,
+//!   densest lowest, as whole cubic centimetres. The step ([`grid`]) moves volume between
+//!   neighbouring cells with integer arithmetic only, so a run gives the same bytes on every
+//!   machine and thread count, and no volume is ever made or lost except by the explicit
+//!   edits below and open edges.
+//! - Types come from a small JSON file the field names ([`types`]); "" is built-in water.
+//! - [`FluidSource`] and [`FluidSink`] add and take fluid each step; the operations and
+//!   [`add`], [`remove`], [`fill_level`] edit it at once. [`FluidLedger`] keeps per field and
+//!   type what was added and removed, so `stored == added - removed` can be checked any time.
+//! - The state is scene data: the field's `chunks` hold it as text ([`codec`]), written again
+//!   only for chunks that changed, so saves, snapshots and the state hash need nothing else.
+//! - Games read it with [`sample`], [`volume`] and [`summary`], scripts through
+//!   `FluidAccess` (engine core), agents through the `fluid_*` operations.
+//!
+//! A scene without a `FluidField` gets no resource and no step: nothing changes for it.
+//!
+//! Ownership: the component owns the saved text; the module's [`FluidWorld`] resource owns
+//! each field's working arrays ([`grid::Grid`]), built from that text at load and written
+//! back to it after every step or edit. Functions take the world by reference and lend the
+//! arrays to the step; nothing is shared between threads but read-only slices.
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![deny(clippy::clone_on_ref_ptr)]
+
+pub mod codec;
+pub mod grid;
+pub mod types;
+
+use bevy_ecs::prelude::*;
+use bevy_reflect::Reflect;
+use engine_core::active::Off;
+use engine_core::builtin::{FixedStep, SimClock};
+use engine_core::module::{FluidAccess, SceneDir, Stage};
+use engine_core::scene::SceneId;
+use engine_core::spatial::Transform;
+use engine_core::{Diagnostic, Errors, Module, Registry, Result};
+use engine_jobs::Jobs;
+use grid::{EMPTY, Grid, OUT_SHIFT};
+use std::collections::BTreeMap;
+use types::{Consts, Types};
+
+/// Stable error codes.
+pub mod codes {
+    /// A field's fields are out of range (size, cell size, layers, steps).
+    pub const FIELD: &str = "fluid.field";
+    /// The types file cannot be read or is malformed.
+    pub const TYPES: &str = "fluid.types";
+    /// The ground image cannot be read.
+    pub const GROUND: &str = "fluid.ground";
+    /// A chunk string of the saved state cannot be read.
+    pub const STATE: &str = "fluid.state";
+}
+
+/// Most cells a field may have (4096 x 4096).
+pub const MAX_CELLS: u64 = 1 << 24;
+
+/// A fluid grid. Cell (0, 0) has its corner at the entity's position; columns run along +X,
+/// rows along +Z, each `cell_mm` millimetres wide.
+#[derive(Component, Reflect, Debug, Clone, PartialEq)]
+pub struct FluidField {
+    /// Types file (relative to the scene), or "" for built-in `water`.
+    pub types: String,
+    /// Cells along X and Z.
+    pub cells: FluidCells,
+    /// Cell width in millimetres (10 to 100000).
+    pub cell_mm: u32,
+    /// Fluid types one cell can hold at once, 1 to 4.
+    pub layers: u32,
+    /// The floor the fluid lies on, relative to the entity's height.
+    pub ground: FluidGround,
+    /// What the field's edges do.
+    pub edges: FluidEdges,
+    /// Ticks per step (1 = every tick). A larger grid can step less often.
+    pub every: u32,
+    /// The state, one string per chunk of 32 x 32 cells that holds fluid. Written by the
+    /// module; leave it empty when making a field and add fluid with operations.
+    pub chunks: Vec<String>,
+}
+
+#[derive(Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct FluidCells {
+    pub x: u32,
+    pub z: u32,
+}
+
+/// The floor under a field.
+#[derive(Reflect, Debug, Clone, PartialEq)]
+pub enum FluidGround {
+    /// Level ground `height` metres above the entity.
+    Flat { height: f32 },
+    /// Heights from an image's red channel stretched over the field (nearest pixel per cell
+    /// centre): 0 is `low` metres, 255 is `high`.
+    Image { image: String, low: f32, high: f32 },
+}
+
+#[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FluidEdges {
+    /// Walls: nothing leaves.
+    Closed,
+    /// Fluid that reaches an edge flows out and is counted as removed.
+    Open,
+}
+
+/// Adds fluid each step, spread evenly over the cells within `radius` of the entity (radius
+/// 0: the one cell under it).
+#[derive(Component, Reflect, Debug, Clone, PartialEq)]
+pub struct FluidSource {
+    /// Scene id of the field.
+    pub field: u64,
+    /// Type name.
+    pub kind: String,
+    /// Cubic metres per second.
+    pub rate: f32,
+    pub radius: f32,
+}
+
+/// Takes fluid each step from the cells within `radius` of the entity.
+#[derive(Component, Reflect, Debug, Clone, PartialEq)]
+pub struct FluidSink {
+    pub field: u64,
+    /// Type name, or "" for every type.
+    pub kind: String,
+    /// Cubic metres per second at most; 0 takes everything that is there.
+    pub rate: f32,
+    pub radius: f32,
+}
+
+/// What entered and left each field, per type, in cubic centimetres. Present only in scenes
+/// with a field. For each type, the volume stored equals `added - removed`.
+#[derive(Resource, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct FluidLedger {
+    pub fields: Vec<FluidLedgerField>,
+}
+
+#[derive(Reflect, Debug, Clone, PartialEq, Default)]
+pub struct FluidLedgerField {
+    pub field: u64,
+    pub types: Vec<FluidLedgerType>,
+}
+
+#[derive(Reflect, Debug, Clone, PartialEq, Default)]
+pub struct FluidLedgerType {
+    pub kind: String,
+    pub added: u64,
+    pub removed: u64,
+}
+
+impl FluidLedger {
+    fn entry(&mut self, field: u64, kind: &str) -> &mut FluidLedgerType {
+        let fi = match self.fields.iter().position(|f| f.field == field) {
+            Some(i) => i,
+            None => {
+                self.fields.push(FluidLedgerField {
+                    field,
+                    types: Vec::new(),
+                });
+                self.fields.sort_by_key(|f| f.field);
+                self.fields.iter().position(|f| f.field == field).unwrap_or(0)
+            }
+        };
+        let f = &mut self.fields[fi];
+        let ti = match f.types.iter().position(|t| t.kind == kind) {
+            Some(i) => i,
+            None => {
+                f.types.push(FluidLedgerType {
+                    kind: kind.to_string(),
+                    ..FluidLedgerType::default()
+                });
+                f.types.len() - 1
+            }
+        };
+        &mut f.types[ti]
+    }
+
+    /// Added and removed for a type of a field.
+    pub fn get(&self, field: u64, kind: &str) -> (u64, u64) {
+        self.fields
+            .iter()
+            .find(|f| f.field == field)
+            .and_then(|f| f.types.iter().find(|t| t.kind == kind))
+            .map_or((0, 0), |t| (t.added, t.removed))
+    }
+}
+
+/// An area of a field, in world metres.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Region {
+    All,
+    /// Cells whose centre is within `r` of (`x`, `z`); `r` 0 is the cell under the point.
+    Circle {
+        x: f32,
+        z: f32,
+        r: f32,
+    },
+    /// Cells whose centre is inside the rectangle.
+    Rect {
+        x0: f32,
+        z0: f32,
+        x1: f32,
+        z1: f32,
+    },
+}
+
+/// Working state of every field. Not simulation state: built from the components.
+#[derive(Resource, Default)]
+pub struct FluidWorld {
+    fields: BTreeMap<u64, FieldRt>,
+}
+
+struct FieldRt {
+    entity: Entity,
+    grid: Grid,
+    types: Types,
+    consts: Vec<Consts>,
+    origin: [f32; 3],
+    every: u32,
+    /// Step length in seconds.
+    dt: f32,
+    /// Chunk strings as last written to the component.
+    encoded: BTreeMap<usize, String>,
+    /// Chunks the last step went through.
+    stepped: usize,
+}
+
+impl FieldRt {
+    fn cell_at(&self, x: f32, z: f32) -> Option<usize> {
+        let l = self.grid.cell_mm as f32 / 1000.0;
+        let fx = ((x - self.origin[0]) / l).floor();
+        let fz = ((z - self.origin[2]) / l).floor();
+        (fx >= 0.0 && fz >= 0.0 && (fx as usize) < self.grid.nx && (fz as usize) < self.grid.nz)
+            .then(|| fz as usize * self.grid.nx + fx as usize)
+    }
+
+    /// Cells of a region, in cell order.
+    fn cells_in(&self, region: Region) -> Vec<usize> {
+        let g = &self.grid;
+        let l = g.cell_mm as f32 / 1000.0;
+        let centre = |i: usize, o: f32| o + (i as f32 + 0.5) * l;
+        match region {
+            Region::All => (0..g.cells()).collect(),
+            Region::Circle { x, z, r } if r <= 0.0 => self.cell_at(x, z).into_iter().collect(),
+            Region::Circle { x, z, r } => {
+                let mut v = Vec::new();
+                for cz in 0..g.nz {
+                    let dz = centre(cz, self.origin[2]) - z;
+                    if dz.abs() > r {
+                        continue;
+                    }
+                    for cx in 0..g.nx {
+                        let dx = centre(cx, self.origin[0]) - x;
+                        if dx * dx + dz * dz <= r * r {
+                            v.push(cz * g.nx + cx);
+                        }
+                    }
+                }
+                v
+            }
+            Region::Rect { x0, z0, x1, z1 } => {
+                let (xa, xb) = (x0.min(x1), x0.max(x1));
+                let (za, zb) = (z0.min(z1), z0.max(z1));
+                let mut v = Vec::new();
+                for cz in 0..g.nz {
+                    let cz_m = centre(cz, self.origin[2]);
+                    if cz_m < za || cz_m > zb {
+                        continue;
+                    }
+                    for cx in 0..g.nx {
+                        let cx_m = centre(cx, self.origin[0]);
+                        if cx_m >= xa && cx_m <= xb {
+                            v.push(cz * g.nx + cx);
+                        }
+                    }
+                }
+                v
+            }
+        }
+    }
+
+    /// Adds `vol` cm3 of `kind` spread evenly over `cells` (the remainder to the first
+    /// cells); returns what fitted.
+    fn spread(&mut self, cells: &[usize], kind: u8, vol: u64) -> u64 {
+        if cells.is_empty() {
+            return 0;
+        }
+        let n = cells.len() as u64;
+        let (each, extra) = (vol / n, vol % n);
+        let mut put = 0;
+        for (i, &c) in cells.iter().enumerate() {
+            let v = each + u64::from((i as u64) < extra);
+            put += self.grid.add(c, kind, v, &self.consts);
+        }
+        put
+    }
+
+    /// Takes up to `vol` cm3 (`None`: everything) of `kind` (`None`: every type) from
+    /// `cells`, in proportion to what each cell holds; returns what was taken per type id.
+    fn drain(&mut self, cells: &[usize], kind: Option<u8>, vol: Option<u64>) -> Vec<(u8, u64)> {
+        let mut have: Vec<(usize, u8, u64)> = Vec::new();
+        for &c in cells {
+            for s in self.grid.cell_slots(c) {
+                if s.kind != EMPTY && kind.is_none_or(|k| k == s.kind) && s.vol > 0 {
+                    have.push((c, s.kind, s.vol));
+                }
+            }
+        }
+        let total: u128 = have.iter().map(|h| u128::from(h.2)).sum();
+        let want = vol.map_or(total, |v| u128::from(v).min(total));
+        let mut taken: Vec<(u8, u64)> = Vec::new();
+        if want == 0 {
+            return taken;
+        }
+        let mut left = want;
+        let mut plan: Vec<u64> = have
+            .iter()
+            .map(|h| (u128::from(h.2) * want / total) as u64)
+            .collect();
+        left -= plan.iter().map(|p| u128::from(*p)).sum::<u128>();
+        // The few cubic centimetres the floors left, one cell at a time in order.
+        for (p, h) in plan.iter_mut().zip(&have) {
+            if left == 0 {
+                break;
+            }
+            let room = u128::from(h.2 - *p).min(left);
+            *p += room as u64;
+            left -= room;
+        }
+        for (p, h) in plan.iter().zip(&have) {
+            let got = self.grid.take(h.0, h.1, *p, &self.consts);
+            match taken.iter_mut().find(|t| t.0 == h.1) {
+                Some(t) => t.1 += got,
+                None => taken.push((h.1, got)),
+            }
+        }
+        taken.sort_unstable();
+        taken
+    }
+
+    /// Writes changed chunks into `encoded`; returns whether any changed.
+    fn encode_dirty(&mut self) -> bool {
+        let mut any = false;
+        for c in 0..self.grid.dirty.len() {
+            if !self.grid.dirty[c] {
+                continue;
+            }
+            self.grid.dirty[c] = false;
+            let text = codec::encode(&self.grid, c);
+            let old = self.encoded.get(&c);
+            if old != text.as_ref() {
+                any = true;
+                match text {
+                    Some(t) => {
+                        self.encoded.insert(c, t);
+                    }
+                    None => {
+                        self.encoded.remove(&c);
+                    }
+                }
+            }
+        }
+        any
+    }
+
+    fn stored(&self, kind: u8) -> u64 {
+        self.grid
+            .slots
+            .iter()
+            .filter(|s| s.kind == kind)
+            .map(|s| s.vol)
+            .sum()
+    }
+}
+
+pub struct FluidModule;
+
+impl Module for FluidModule {
+    fn name(&self) -> &'static str {
+        "fluid"
+    }
+
+    fn register(&self, r: &mut Registry) {
+        r.register_component::<FluidField>();
+        r.register_component::<FluidSource>();
+        r.register_component::<FluidSink>();
+        r.register_resource::<FluidLedger>();
+    }
+
+    fn add_systems(&self, schedule: &mut Schedule) {
+        // After scripts (their edits count this tick) and before physics.
+        schedule.add_systems(fluid_tick.in_set(Stage::Logic));
+    }
+
+    /// The working arrays are built from the field at load.
+    fn reload_on_edit(&self) -> &'static [&'static str] {
+        &["FluidField"]
+    }
+
+    fn init(&self, world: &mut World) -> Result<()> {
+        world.remove_resource::<FluidWorld>();
+        world.insert_resource(FluidAccess {
+            sample: access_sample,
+            volume: access_volume,
+            add: access_add,
+            remove: access_remove,
+        });
+        if !any_field(world) {
+            return Ok(());
+        }
+        let errors = build(world);
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(Errors(errors))
+        }
+    }
+}
+
+fn any_field(world: &mut World) -> bool {
+    world
+        .try_query::<&FluidField>()
+        .is_some_and(|mut q| q.iter(world).next().is_some())
+}
+
+/// Builds the working state of every field from its component, and the ledger lines a scene
+/// did not carry (what a field holds then counts as added). Returns a diagnostic per field
+/// that cannot be built; such a field does not step.
+fn build(world: &mut World) -> Vec<Diagnostic> {
+    if !world.contains_resource::<Jobs>() {
+        world.insert_resource(Jobs::shared());
+    }
+    let dir = world
+        .get_resource::<SceneDir>()
+        .map(|d| d.0.clone())
+        .unwrap_or_default();
+    let tick_dt = world.get_resource::<FixedStep>().map_or(1.0 / 60.0, |f| f.dt);
+    let mut q = world.query::<(Entity, &SceneId, &FluidField, Option<&Transform>)>();
+    let mut found: Vec<(Entity, u64, FluidField, [f32; 3])> = q
+        .iter(world)
+        .map(|(e, id, f, t)| {
+            let p = t.map_or([0.0; 3], |t| [t.translation.x, t.translation.y, t.translation.z]);
+            (e, id.0, f.clone(), p)
+        })
+        .collect();
+    found.sort_by_key(|f| f.1);
+    let mut fw = FluidWorld::default();
+    let mut errors = Vec::new();
+    let mut ledger = world.remove_resource::<FluidLedger>().unwrap_or_default();
+    for (entity, id, field, origin) in found {
+        match make_field(&field, &dir, tick_dt) {
+            Ok((mut grid, types)) => {
+                let consts = types.consts(tick_dt * field.every.max(1) as f32);
+                let mut encoded = BTreeMap::new();
+                let mut bad = None;
+                for text in &field.chunks {
+                    match codec::decode(&mut grid, text, types.list.len()) {
+                        Ok(c) => {
+                            encoded.insert(c, text.clone());
+                        }
+                        Err(m) => {
+                            bad = Some(m);
+                            break;
+                        }
+                    }
+                }
+                if let Some(m) = bad {
+                    errors.push(
+                        Diagnostic::error(codes::STATE, format!("the saved state cannot be read: {m}"))
+                            .entity(id)
+                            .component("FluidField")
+                            .fix("set `chunks` to [] (a dry field) and add fluid with `fluid_add`"),
+                    );
+                    continue;
+                }
+                grid.wake_wet();
+                let mut rt = FieldRt {
+                    entity,
+                    grid,
+                    consts,
+                    origin,
+                    every: field.every.max(1),
+                    dt: tick_dt * field.every.max(1) as f32,
+                    encoded,
+                    stepped: 0,
+                    types,
+                };
+                // Cells written by a scene in a non-canonical form are written again.
+                for d in &mut rt.grid.dirty {
+                    *d = true;
+                }
+                rt.encode_dirty();
+                let known = ledger.fields.iter().any(|f| f.field == id);
+                for k in 0..rt.types.list.len() {
+                    let name = rt.types.name(k as u8).to_string();
+                    let stored = rt.stored(k as u8);
+                    let has = ledger
+                        .fields
+                        .iter()
+                        .any(|f| f.field == id && f.types.iter().any(|t| t.kind == name));
+                    if !known || !has {
+                        ledger.entry(id, &name).added = stored;
+                    }
+                }
+                fw.fields.insert(id, rt);
+            }
+            Err(d) => errors.push(d.entity(id).component("FluidField")),
+        }
+    }
+    world.insert_resource(ledger);
+    write_back(world, &mut fw, true);
+    world.insert_resource(fw);
+    errors
+}
+
+/// Checks a field and makes its dry grid with its ground, and its types.
+// The engine's `Diagnostic` is the error every module returns; it is built once per field
+// load, never in the step, so its size costs nothing that matters.
+#[allow(clippy::result_large_err)]
+fn make_field(
+    f: &FluidField,
+    dir: &std::path::Path,
+    tick_dt: f32,
+) -> std::result::Result<(Grid, Types), Diagnostic> {
+    let bad = |m: String| Diagnostic::error(codes::FIELD, m);
+    let cells = u64::from(f.cells.x) * u64::from(f.cells.z);
+    if f.cells.x == 0 || f.cells.z == 0 || cells > MAX_CELLS {
+        return Err(bad(format!(
+            "{} x {} cells: each side must be at least 1 and the whole at most {MAX_CELLS} cells",
+            f.cells.x, f.cells.z
+        )));
+    }
+    if !(10..=100_000).contains(&f.cell_mm) {
+        return Err(bad(format!("cell_mm {} must be 10 to 100000", f.cell_mm)));
+    }
+    if !(1..=grid::MAX_LAYERS as u32).contains(&f.layers) {
+        return Err(bad(format!(
+            "layers {} must be 1 to {}",
+            f.layers,
+            grid::MAX_LAYERS
+        )));
+    }
+    if !(1..=600).contains(&f.every) {
+        return Err(bad(format!("every {} must be 1 to 600 ticks", f.every)));
+    }
+    let types = if f.types.is_empty() {
+        Types::builtin()
+    } else {
+        let path = dir.join(&f.types);
+        let text = std::fs::read_to_string(&path).map_err(|e| {
+            Diagnostic::error(codes::TYPES, format!("cannot read types file `{}`: {e}", f.types))
+        })?;
+        Types::parse(&text).map_err(|m| {
+            Diagnostic::error(codes::TYPES, format!("types file `{}`: {m}", f.types))
+                .fix("each type has name and density; optional viscosity, rest_depth, color")
+        })?
+    };
+    let dt = tick_dt * f.every as f32;
+    let (nx, nz) = (f.cells.x as usize, f.cells.z as usize);
+    let mut g = Grid::new(
+        nx,
+        nz,
+        f.layers as usize,
+        f.cell_mm,
+        dt,
+        f.edges == FluidEdges::Open,
+    );
+    match &f.ground {
+        FluidGround::Flat { height } => {
+            let h = libm::round(f64::from(*height) * 1e6) as i64;
+            g.ground.iter_mut().for_each(|x| *x = h);
+        }
+        FluidGround::Image { image, low, high } => {
+            let img = engine_assets::load_image(image, dir)
+                .map_err(|e| Diagnostic::error(codes::GROUND, format!("ground image `{image}`: {e}")))?;
+            let (lo, hi) = (
+                libm::round(f64::from(*low) * 1e6) as i64,
+                libm::round(f64::from(*high) * 1e6) as i64,
+            );
+            let (w, h) = (img.width as usize, img.height as usize);
+            for z in 0..nz {
+                for x in 0..nx {
+                    // Nearest pixel to the cell centre, in integers.
+                    let px = ((2 * x + 1) * w / (2 * nx)).min(w.saturating_sub(1));
+                    let pz = ((2 * z + 1) * h / (2 * nz)).min(h.saturating_sub(1));
+                    let v = i64::from(*img.rgba.get((pz * w + px) * 4).unwrap_or(&0));
+                    g.ground[z * nx + x] = lo + (hi - lo) * v / 255;
+                }
+            }
+        }
+    }
+    Ok((g, types))
+}
+
+/// Writes every field's changed chunks into its component (`all`: even unchanged ones).
+fn write_back(world: &mut World, fw: &mut FluidWorld, all: bool) {
+    for rt in fw.fields.values_mut() {
+        let changed = rt.encode_dirty();
+        if !changed && !all {
+            continue;
+        }
+        let chunks: Vec<String> = rt.encoded.values().cloned().collect();
+        if let Some(mut f) = world.get_mut::<FluidField>(rt.entity)
+            && f.chunks != chunks
+        {
+            f.chunks = chunks;
+        }
+    }
+}
+
+struct Flow {
+    entity_id: u64,
+    field: u64,
+    kind: String,
+    rate: f32,
+    radius: f32,
+    at: [f32; 2],
+}
+
+fn flows<T: Component>(world: &mut World, get: impl Fn(&T) -> (u64, String, f32, f32)) -> Vec<Flow> {
+    let Some(mut q) = world.try_query::<(&SceneId, &T, Option<&Transform>, Has<Off>)>() else {
+        return Vec::new();
+    };
+    let mut v: Vec<Flow> = q
+        .iter(world)
+        .filter(|(_, _, _, off)| !off)
+        .map(|(id, c, t, _)| {
+            let (field, kind, rate, radius) = get(c);
+            let p = t.map_or([0.0, 0.0], |t| [t.translation.x, t.translation.z]);
+            Flow {
+                entity_id: id.0,
+                field,
+                kind,
+                rate,
+                radius,
+                at: p,
+            }
+        })
+        .collect();
+    v.sort_by_key(|f| f.entity_id);
+    v
+}
+
+fn fluid_tick(world: &mut World) {
+    if !world.contains_resource::<FluidWorld>() {
+        if !any_field(world) {
+            return;
+        }
+        // A field spawned in play.
+        let errors = build(world);
+        log_errors(world, errors);
+    }
+    let Some(mut fw) = world.remove_resource::<FluidWorld>() else {
+        return;
+    };
+    let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+    let jobs = world.get_resource::<Jobs>().cloned().unwrap_or_default();
+    let sources = flows::<FluidSource>(world, |s| (s.field, s.kind.clone(), s.rate, s.radius));
+    let sinks = flows::<FluidSink>(world, |s| (s.field, s.kind.clone(), s.rate, s.radius));
+    let mut ledger = world.remove_resource::<FluidLedger>().unwrap_or_default();
+    for (&id, rt) in fw.fields.iter_mut() {
+        rt.stepped = 0;
+        if world.get::<Off>(rt.entity).is_some() || !tick.is_multiple_of(u64::from(rt.every)) {
+            continue;
+        }
+        for s in sources.iter().filter(|s| s.field == id) {
+            let Some(kind) = rt.types.id(&s.kind) else {
+                continue;
+            };
+            let vol = libm::round(f64::from(s.rate.max(0.0)) * f64::from(rt.dt) * 1e6) as u64;
+            let cells = rt.cells_in(Region::Circle {
+                x: s.at[0],
+                z: s.at[1],
+                r: s.radius,
+            });
+            let put = rt.spread(&cells, kind, vol);
+            ledger.entry(id, &s.kind).added += put;
+        }
+        for s in sinks.iter().filter(|s| s.field == id) {
+            let kind = if s.kind.is_empty() {
+                None
+            } else {
+                match rt.types.id(&s.kind) {
+                    Some(k) => Some(k),
+                    None => continue,
+                }
+            };
+            let vol = (s.rate > 0.0).then(|| libm::round(f64::from(s.rate) * f64::from(rt.dt) * 1e6) as u64);
+            let cells = rt.cells_in(Region::Circle {
+                x: s.at[0],
+                z: s.at[1],
+                r: s.radius,
+            });
+            for (k, got) in rt.drain(&cells, kind, vol) {
+                let name = rt.types.name(k).to_string();
+                ledger.entry(id, &name).removed += got;
+            }
+        }
+        let report = rt.grid.step(&rt.consts, &jobs);
+        rt.stepped = report.chunks;
+        for (k, got) in report.left {
+            let name = rt.types.name(k).to_string();
+            ledger.entry(id, &name).removed += got;
+        }
+    }
+    world.insert_resource(ledger);
+    write_back(world, &mut fw, false);
+    world.insert_resource(fw);
+}
+
+fn log_errors(world: &mut World, errors: Vec<Diagnostic>) {
+    if errors.is_empty() {
+        return;
+    }
+    let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+    if let Some(mut log) = world.get_resource_mut::<engine_core::EventLog>() {
+        for d in errors {
+            log.push(
+                tick,
+                "fluid_error",
+                d.entity,
+                None,
+                serde_json::json!({ "code": d.code, "message": d.message }),
+            );
+        }
+    }
+}
+
+fn pick(fw: &FluidWorld, field: Option<u64>) -> Option<(u64, &FieldRt)> {
+    match field {
+        Some(id) => fw.fields.get(&id).map(|r| (id, r)),
+        None => fw.fields.iter().next().map(|(id, r)| (*id, r)),
+    }
+}
+
+/// One layer at a point.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayerSample {
+    pub kind: String,
+    /// Metres.
+    pub depth: f32,
+}
+
+/// Fluid at a point.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sample {
+    pub field: u64,
+    /// World heights in metres.
+    pub ground: f32,
+    pub surface: f32,
+    /// Total depth in metres.
+    pub depth: f32,
+    /// Layers, lowest first.
+    pub layers: Vec<LayerSample>,
+    /// Velocity of the top layer in m/s along X and Z.
+    pub flow: [f32; 2],
+}
+
+/// Fluid at world (`x`, `z`) in a field (`None`: the field with the lowest id).
+pub fn sample(world: &World, field: Option<u64>, x: f32, z: f32) -> Option<Sample> {
+    let fw = world.get_resource::<FluidWorld>()?;
+    let (id, rt) = pick(fw, field)?;
+    let cell = rt.cell_at(x, z)?;
+    let g = &rt.grid;
+    let um = |v: i64| v as f32 / 1e6;
+    let mut layers = Vec::new();
+    let mut flow = [0.0f32; 2];
+    let l = g.cell_mm as f32 / 1000.0;
+    for (si, s) in g.cell_slots(cell).iter().enumerate() {
+        if s.kind == EMPTY {
+            continue;
+        }
+        let d = um(g.depth_um(s.vol));
+        layers.push(LayerSample {
+            kind: rt.types.name(s.kind).to_string(),
+            depth: d,
+        });
+        // Net flow through the cell, in m3/s over the layer's cross-section.
+        let o = g.out[cell * g.layers + si];
+        let q =
+            |a: u64, b: u64| (a as f64 - b as f64) / f64::from(1u32 << OUT_SHIFT) * 1e-6 / f64::from(rt.dt);
+        if d > 0.0 {
+            let area = f64::from(d * l);
+            flow = [(q(o[0], o[1]) / area) as f32, (q(o[2], o[3]) / area) as f32];
+        }
+    }
+    Some(Sample {
+        field: id,
+        ground: rt.origin[1] + um(g.ground[cell]),
+        surface: rt.origin[1] + um(g.surface_um(cell)),
+        depth: layers.iter().map(|l| l.depth).sum(),
+        layers,
+        flow,
+    })
+}
+
+/// Cubic centimetres per type in a region of a field (`kind` `None`: every type that is
+/// there), by type name in file order.
+pub fn volume(
+    world: &World,
+    field: Option<u64>,
+    region: Region,
+    kind: Option<&str>,
+) -> Option<Vec<(String, u64)>> {
+    let fw = world.get_resource::<FluidWorld>()?;
+    let (_, rt) = pick(fw, field)?;
+    let want = match kind {
+        Some(k) => Some(rt.types.id(k)?),
+        None => None,
+    };
+    let mut sums = vec![0u64; rt.types.list.len()];
+    for c in rt.cells_in(region) {
+        for s in rt.grid.cell_slots(c) {
+            if s.kind != EMPTY {
+                sums[s.kind as usize] += s.vol;
+            }
+        }
+    }
+    Some(
+        sums.into_iter()
+            .enumerate()
+            .filter(|(i, v)| want.map_or(*v > 0, |w| w as usize == *i))
+            .map(|(i, v)| (rt.types.name(i as u8).to_string(), v))
+            .collect(),
+    )
+}
+
+/// Runs `f` on a field's working state, then writes the state and the ledger back.
+fn edit<T>(
+    world: &mut World,
+    field: Option<u64>,
+    f: impl FnOnce(u64, &mut FieldRt, &mut FluidLedger) -> std::result::Result<T, String>,
+) -> std::result::Result<T, String> {
+    let mut fw = world
+        .remove_resource::<FluidWorld>()
+        .ok_or("the scene has no fluid field")?;
+    let mut ledger = world.remove_resource::<FluidLedger>().unwrap_or_default();
+    let id = match field {
+        Some(id) => Some(id).filter(|i| fw.fields.contains_key(i)),
+        None => fw.fields.keys().next().copied(),
+    };
+    let out = match id.and_then(|i| fw.fields.get_mut(&i).map(|r| (i, r))) {
+        Some((i, rt)) => f(i, rt, &mut ledger),
+        None => Err(match field {
+            Some(i) => format!("entity {i} has no working fluid field"),
+            None => "the scene has no fluid field".to_string(),
+        }),
+    };
+    world.insert_resource(ledger);
+    write_back(world, &mut fw, false);
+    world.insert_resource(fw);
+    out
+}
+
+/// Adds `cm3` of type `kind` spread evenly over a region; returns what fitted.
+pub fn add(
+    world: &mut World,
+    field: Option<u64>,
+    kind: &str,
+    region: Region,
+    cm3: u64,
+) -> std::result::Result<u64, String> {
+    edit(world, field, |id, rt, ledger| {
+        let k = rt.types.id(kind).ok_or_else(|| unknown(kind, &rt.types))?;
+        let cells = rt.cells_in(region);
+        if cells.is_empty() {
+            return Err("the area holds no cell of the field".into());
+        }
+        let put = rt.spread(&cells, k, cm3);
+        ledger.entry(id, kind).added += put;
+        Ok(put)
+    })
+}
+
+/// Takes up to `cm3` (`None`: all) of `kind` (`None`: every type) from a region, in
+/// proportion to what each cell holds; returns what was taken per type.
+pub fn remove(
+    world: &mut World,
+    field: Option<u64>,
+    kind: Option<&str>,
+    region: Region,
+    cm3: Option<u64>,
+) -> std::result::Result<Vec<(String, u64)>, String> {
+    edit(world, field, |id, rt, ledger| {
+        let k = match kind {
+            Some(n) => Some(rt.types.id(n).ok_or_else(|| unknown(n, &rt.types))?),
+            None => None,
+        };
+        let cells = rt.cells_in(region);
+        let mut out = Vec::new();
+        for (t, got) in rt.drain(&cells, k, cm3) {
+            let name = rt.types.name(t).to_string();
+            ledger.entry(id, &name).removed += got;
+            out.push((name, got));
+        }
+        Ok(out)
+    })
+}
+
+/// Raises every cell of a region whose surface is below world height `level` to it with
+/// type `kind`; returns the cubic centimetres added.
+pub fn fill_level(
+    world: &mut World,
+    field: Option<u64>,
+    kind: &str,
+    region: Region,
+    level: f32,
+) -> std::result::Result<u64, String> {
+    edit(world, field, |id, rt, ledger| {
+        let k = rt.types.id(kind).ok_or_else(|| unknown(kind, &rt.types))?;
+        let target = libm::round(f64::from(level - rt.origin[1]) * 1e6) as i64;
+        let mut put = 0;
+        for c in rt.cells_in(region) {
+            let lack = target - rt.grid.surface_um(c);
+            if lack > 0 {
+                let v = rt.grid.vol_of_um(lack);
+                put += rt.grid.add(c, k, v, &rt.consts);
+            }
+        }
+        ledger.entry(id, kind).added += put;
+        Ok(put)
+    })
+}
+
+fn unknown(kind: &str, t: &Types) -> String {
+    let names: Vec<&str> = t.list.iter().map(|x| x.name.as_str()).collect();
+    format!("no fluid type `{kind}` (the field has {})", names.join(", "))
+}
+
+/// Totals of one type of a field.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TypeTotal {
+    pub kind: String,
+    /// Cubic centimetres now in the field, ever added and ever removed.
+    pub stored: u64,
+    pub added: u64,
+    pub removed: u64,
+}
+
+/// A field at a glance.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Summary {
+    pub field: u64,
+    pub cells: [usize; 2],
+    pub cell_m: f32,
+    pub layers: usize,
+    pub every: u32,
+    /// Cells holding fluid.
+    pub wet: usize,
+    /// Chunks of 32 x 32 cells: all, awake for the next step, gone through by the last one.
+    pub chunks: usize,
+    pub awake: usize,
+    pub stepped: usize,
+    pub types: Vec<TypeTotal>,
+    /// For every type, stored equals added minus removed.
+    pub conserved: bool,
+}
+
+/// A field's size, activity and per-type totals (`None`: the field with the lowest id).
+pub fn summary(world: &World, field: Option<u64>) -> Option<Summary> {
+    let fw = world.get_resource::<FluidWorld>()?;
+    let ledger = world.get_resource::<FluidLedger>();
+    let (id, rt) = pick(fw, field)?;
+    let g = &rt.grid;
+    let types: Vec<TypeTotal> = (0..rt.types.list.len())
+        .map(|k| {
+            let name = rt.types.name(k as u8).to_string();
+            let (added, removed) = ledger.map_or((0, 0), |l| l.get(id, &name));
+            TypeTotal {
+                stored: rt.stored(k as u8),
+                kind: name,
+                added,
+                removed,
+            }
+        })
+        .collect();
+    Some(Summary {
+        field: id,
+        cells: [g.nx, g.nz],
+        cell_m: g.cell_mm as f32 / 1000.0,
+        layers: g.layers,
+        every: rt.every,
+        wet: (0..g.cells())
+            .filter(|c| g.cell_slots(*c).iter().any(|s| s.kind != EMPTY))
+            .count(),
+        chunks: g.awake.len(),
+        awake: g.awake.iter().filter(|a| **a).count(),
+        stepped: rt.stepped,
+        conserved: types
+            .iter()
+            .all(|t| u128::from(t.stored) + u128::from(t.removed) == u128::from(t.added)),
+        types,
+    })
+}
+
+/// Scene ids of the fields that are working, lowest first.
+pub fn fields(world: &World) -> Vec<u64> {
+    world
+        .get_resource::<FluidWorld>()
+        .map(|fw| fw.fields.keys().copied().collect())
+        .unwrap_or_default()
+}
+
+/// Tests and budgets: step every chunk of every field, asleep or not.
+pub fn set_always_awake(world: &mut World, on: bool) {
+    if let Some(mut fw) = world.get_resource_mut::<FluidWorld>() {
+        for rt in fw.fields.values_mut() {
+            rt.grid.always_awake = on;
+        }
+    }
+}
+
+fn m3_to_cm3(m3: f64) -> u64 {
+    libm::round(m3.max(0.0) * 1e6) as u64
+}
+
+fn area(a: [f32; 3]) -> Region {
+    Region::Circle {
+        x: a[0],
+        z: a[1],
+        r: a[2],
+    }
+}
+
+fn kind_opt(kind: &str) -> Option<&str> {
+    (!kind.is_empty()).then_some(kind)
+}
+
+fn access_sample(world: &World, x: f32, z: f32) -> Option<[f32; 2]> {
+    sample(world, None, x, z).map(|s| [s.depth, s.surface])
+}
+
+fn access_volume(world: &World, kind: &str, a: [f32; 3]) -> f64 {
+    volume(world, None, area(a), kind_opt(kind))
+        .map_or(0.0, |v| v.iter().map(|x| x.1 as f64).sum::<f64>() / 1e6)
+}
+
+fn access_add(world: &mut World, kind: &str, a: [f32; 3], m3: f64) -> std::result::Result<f64, String> {
+    add(world, None, kind, area(a), m3_to_cm3(m3)).map(|v| v as f64 / 1e6)
+}
+
+fn access_remove(world: &mut World, kind: &str, a: [f32; 3], m3: f64) -> std::result::Result<f64, String> {
+    let want = (m3 > 0.0).then(|| m3_to_cm3(m3));
+    remove(world, None, kind_opt(kind), area(a), want)
+        .map(|v| v.iter().map(|x| x.1 as f64).sum::<f64>() / 1e6)
+}

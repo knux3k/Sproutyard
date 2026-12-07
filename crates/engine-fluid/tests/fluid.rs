@@ -1,0 +1,342 @@
+//! Fluid core (decision 0719, package PHY-5) through the simulation: volume kept exactly
+//! with sources, sinks and edits; level water; the dam-break front; layering by density;
+//! the same bytes on any thread count and after save, load and continue; still water costs
+//! no chunks.
+
+use engine_core::Sim;
+use engine_fluid::{Region, summary};
+use engine_jobs::Jobs;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+fn modules() -> engine_core::Modules {
+    Arc::new(vec![
+        Box::new(engine_input::InputModule) as Box<dyn engine_core::Module>,
+        Box::new(engine_fluid::FluidModule),
+    ])
+}
+
+fn dir() -> PathBuf {
+    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data"))
+}
+
+fn sim(text: &str) -> Sim {
+    Sim::with_modules(text, Some("test.scene.json"), 1, modules(), dir()).unwrap()
+}
+
+/// A scene with one field (entity 1) and `extra` entities (JSON objects, comma separated).
+fn scene(field: &str, extra: &str) -> String {
+    let sep = if extra.is_empty() { "" } else { "," };
+    format!(
+        r#"{{"format":"marionette.scene","version":1,"entities":[{{"id":1,"components":{{"FluidField":{field}}}}}{sep}{extra}]}}"#
+    )
+}
+
+fn field(types: &str, x: u32, z: u32, cell_mm: u32, layers: u32, ground: &str, edges: &str) -> String {
+    format!(
+        r#"{{"types":"{types}","cells":{{"x":{x},"z":{z}}},"cell_mm":{cell_mm},"layers":{layers},"ground":{ground},"edges":"{edges}","every":1,"chunks":[]}}"#
+    )
+}
+
+fn flat() -> &'static str {
+    r#"{"Flat":{"height":0.0}}"#
+}
+
+fn conserved(sim: &Sim) -> bool {
+    summary(&sim.world, None).unwrap().conserved
+}
+
+#[test]
+fn the_ledger_holds_every_tick_through_sources_sinks_and_edits() {
+    let src = r#"{"id":2,"components":{"FluidSource":{"field":1,"kind":"water","rate":0.02,"radius":0.6},
+        "Transform":{"translation":{"x":2.0,"y":0.0,"z":2.0},"rotation":{"x":0.0,"y":0.0,"z":0.0,"w":1.0},"scale":{"x":1.0,"y":1.0,"z":1.0}}}},
+        {"id":3,"components":{"FluidSink":{"field":1,"kind":"","rate":0.005,"radius":0.4},
+        "Transform":{"translation":{"x":6.0,"y":0.0,"z":5.0},"rotation":{"x":0.0,"y":0.0,"z":0.0,"w":1.0},"scale":{"x":1.0,"y":1.0,"z":1.0}}}}"#;
+    let f = field("", 36, 28, 250, 1, flat(), "Open");
+    let mut s = sim(&scene(&f, src));
+    // A fixed pseudo-random sequence of edits (LCG), so the test is the same every run.
+    let mut r: u64 = 12345;
+    let mut next = |m: u64| {
+        r = r
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (r >> 33) % m
+    };
+    for t in 0..10_000 {
+        s.step();
+        if t % 7 == 0 {
+            let (x, z) = (next(900) as f32 / 100.0, next(700) as f32 / 100.0);
+            let area = Region::Circle {
+                x,
+                z,
+                r: 0.3 + next(100) as f32 / 100.0,
+            };
+            if next(2) == 0 {
+                engine_fluid::add(&mut s.world, None, "water", area, next(50_000)).unwrap();
+            } else {
+                engine_fluid::remove(&mut s.world, None, None, area, Some(next(30_000))).unwrap();
+            }
+        }
+        assert!(conserved(&s), "tick {t}: {:?}", summary(&s.world, None));
+    }
+    let sum = summary(&s.world, None).unwrap();
+    let w = &sum.types[0];
+    assert!(w.added > 0 && w.removed > 0 && w.stored > 0, "{w:?}");
+}
+
+#[test]
+fn a_u_tube_settles_to_equal_levels() {
+    // Two basins 1 m deep joined by a channel along the bottom row; water poured in one.
+    let f = field(
+        "",
+        12,
+        5,
+        250,
+        1,
+        r#"{"Image":{"image":"u-tube.png","low":0.0,"high":1.0}}"#,
+        "Closed",
+    );
+    let mut s = sim(&scene(&f, ""));
+    engine_fluid::add(
+        &mut s.world,
+        None,
+        "water",
+        Region::Rect {
+            x0: 0.0,
+            z0: 0.0,
+            x1: 0.75,
+            z1: 1.25,
+        },
+        300_000,
+    )
+    .unwrap();
+    for _ in 0..4000 {
+        s.step();
+    }
+    let a = engine_fluid::sample(&s.world, None, 0.3, 0.5).unwrap();
+    let b = engine_fluid::sample(&s.world, None, 2.7, 0.5).unwrap();
+    assert!(a.depth > 0.05 && b.depth > 0.05, "{a:?} {b:?}");
+    assert!(
+        (a.surface - b.surface).abs() < 0.001,
+        "{} vs {}",
+        a.surface,
+        b.surface
+    );
+    assert!(conserved(&s));
+}
+
+/// Ritter's dam break: water `h0` deep released at x = 0 onto a dry bed. Analytically the
+/// depth is `h0 / 9 * (2 - x / (t c))^2` with `c = sqrt(g h0)` between the back of the
+/// rarefaction at `-t c` and a thin tip at `2 t c`, so the volume past the dam per metre of
+/// width is `8/27 h0 c t`. Ritter has no friction, so the water here has no viscosity.
+/// The pipe model carries no momentum along with the flow, so the thin tip becomes a short
+/// bore that runs at about 60% of the speed of Ritter's tenth-depth point (decision 0477
+/// records the numbers). The test holds the two things a flood needs: the wave that runs back
+/// into the reservoir within 15% and the volume that has come through within 20%, at two,
+/// three and four seconds.
+#[test]
+fn a_dam_break_runs_as_ritter_says() {
+    let (h0, l) = (0.5f32, 0.1f32);
+    let f = field("inviscid.fluids.json", 400, 1, 100, 1, flat(), "Closed");
+    let mut s = sim(&scene(&f, ""));
+    let dam = 20.0; // metres of water behind the dam
+    let cm3 = (h0 as f64 * f64::from(dam) * f64::from(l) * 1e6) as u64;
+    engine_fluid::add(
+        &mut s.world,
+        None,
+        "water",
+        Region::Rect {
+            x0: 0.0,
+            z0: 0.0,
+            x1: dam,
+            z1: l,
+        },
+        cm3,
+    )
+    .unwrap();
+    let c = (9.81 * h0).sqrt();
+    let depth = |s: &Sim, x: f32| engine_fluid::sample(&s.world, None, x, l / 2.0).map_or(0.0, |p| p.depth);
+    let mut checks = Vec::new();
+    for _ in 0..60 {
+        s.step();
+    }
+    for t in 61..=240 {
+        s.step();
+        if t % 60 == 0 {
+            let secs = t as f32 / 60.0;
+            // Back of the rarefaction: the first cell, from the dam back, still 95% full,
+            // which Ritter puts at (3 sqrt(0.95) - 2) t c behind the dam.
+            let mut back = dam - l / 2.0;
+            while depth(&s, back) < 0.95 * h0 {
+                back -= l;
+            }
+            let passed: f32 = (0..200).map(|i| depth(&s, dam + l * (i as f32 + 0.5)) * l).sum();
+            let mut front = dam;
+            while depth(&s, front + l / 2.0) >= 0.1 * h0 {
+                front += l;
+            }
+            checks.push((
+                secs,
+                dam - back,
+                (3.0 * 0.95f32.sqrt() - 2.0) * secs * c,
+                passed,
+                8.0 / 27.0 * h0 * c * secs,
+                front - dam,
+            ));
+        }
+    }
+    println!("(t, back run, Ritter, passed m2, Ritter, 10% front): {checks:?}");
+    for (_, back, want_back, passed, want_passed, _) in &checks {
+        assert!(
+            (back - want_back).abs() <= 0.15 * want_back,
+            "rarefaction: {checks:?}"
+        );
+        assert!(
+            (passed - want_passed).abs() <= 0.2 * want_passed,
+            "volume through: {checks:?}"
+        );
+    }
+}
+
+#[test]
+fn oil_ends_above_water() {
+    let f = field("layers.fluids.json", 20, 20, 250, 2, flat(), "Closed");
+    let mut s = sim(&scene(&f, ""));
+    let all = Region::All;
+    engine_fluid::add(
+        &mut s.world,
+        None,
+        "oil",
+        Region::Circle {
+            x: 2.5,
+            z: 2.5,
+            r: 0.8,
+        },
+        400_000,
+    )
+    .unwrap();
+    engine_fluid::add(&mut s.world, None, "water", all, 20 * 20 * 62_500 / 10).unwrap();
+    for _ in 0..1200 {
+        s.step();
+    }
+    let p = engine_fluid::sample(&s.world, None, 2.5, 2.5).unwrap();
+    let kinds: Vec<&str> = p.layers.iter().map(|l| l.kind.as_str()).collect();
+    assert_eq!(kinds, ["water", "oil"], "{p:?}");
+    // The oil spread out over the water, away from where it was poured.
+    let far = engine_fluid::volume(
+        &s.world,
+        None,
+        Region::Rect {
+            x0: 3.5,
+            z0: 0.0,
+            x1: 5.0,
+            z1: 5.0,
+        },
+        Some("oil"),
+    )
+    .unwrap();
+    assert!(far[0].1 > 0, "{far:?}");
+    assert!(conserved(&s));
+}
+
+fn flood_scene() -> String {
+    let f = field(
+        "layers.fluids.json",
+        70,
+        50,
+        250,
+        2,
+        r#"{"Image":{"image":"u-tube.png","low":0.0,"high":0.6}}"#,
+        "Open",
+    );
+    let src = r#"{"id":2,"components":{"FluidSource":{"field":1,"kind":"oil","rate":0.01,"radius":0.5},
+        "Transform":{"translation":{"x":3.0,"y":0.0,"z":3.0},"rotation":{"x":0.0,"y":0.0,"z":0.0,"w":1.0},"scale":{"x":1.0,"y":1.0,"z":1.0}}}}"#;
+    scene(&f, src)
+}
+
+fn flooded(threads: usize) -> Sim {
+    let mut s = sim(&flood_scene());
+    s.world.insert_resource(Jobs::with_threads(threads));
+    engine_fluid::add(
+        &mut s.world,
+        None,
+        "water",
+        Region::Rect {
+            x0: 0.0,
+            z0: 0.0,
+            x1: 4.0,
+            z1: 12.0,
+        },
+        3_000_000,
+    )
+    .unwrap();
+    s
+}
+
+#[test]
+fn hashes_match_on_any_thread_count_and_after_save_and_load() {
+    let (mut a, mut b) = (flooded(1), flooded(4));
+    for _ in 0..300 {
+        a.step();
+        b.step();
+    }
+    assert_eq!(a.state_hash(), b.state_hash());
+    // Save the scene at tick 300, load it, run on: the same as running straight on.
+    let text = a.snapshot().to_text();
+    let mut c = Sim::with_modules(&text, Some("test.scene.json"), 1, modules(), dir()).unwrap();
+    c.world.insert_resource(Jobs::with_threads(2));
+    for _ in 0..300 {
+        a.step();
+        c.step();
+    }
+    assert_eq!(a.snapshot().to_text(), c.snapshot().to_text());
+}
+
+#[test]
+fn still_water_steps_no_chunks() {
+    let f = field("", 128, 128, 250, 1, flat(), "Closed");
+    let mut s = sim(&scene(&f, ""));
+    engine_fluid::fill_level(&mut s.world, None, "water", Region::All, 0.5).unwrap();
+    s.step();
+    let sum = summary(&s.world, None).unwrap();
+    assert_eq!((sum.wet, sum.stepped, sum.awake), (128 * 128, 16, 0), "{sum:?}");
+    s.step();
+    assert_eq!(summary(&s.world, None).unwrap().stepped, 0);
+    // A splash wakes only the chunks round it.
+    engine_fluid::add(
+        &mut s.world,
+        None,
+        "water",
+        Region::Circle {
+            x: 4.0,
+            z: 4.0,
+            r: 0.3,
+        },
+        50_000,
+    )
+    .unwrap();
+    s.step();
+    let sum = summary(&s.world, None).unwrap();
+    assert!(sum.stepped > 0 && sum.stepped <= 4, "{sum:?}");
+}
+
+#[test]
+fn a_scene_without_a_field_gets_nothing() {
+    let mut s = sim(r#"{"format":"marionette.scene","version":1,"entities":[{"id":1,"components":{}}]}"#);
+    s.step();
+    assert!(s.world.get_resource::<engine_fluid::FluidLedger>().is_none());
+    assert!(engine_fluid::fields(&s.world).is_empty());
+}
+
+#[test]
+fn a_bad_types_file_is_refused_with_its_code() {
+    let f = field("bad.fluids.json", 4, 4, 250, 1, flat(), "Closed");
+    let err = Sim::with_modules(&scene(&f, ""), Some("t.scene.json"), 1, modules(), dir())
+        .err()
+        .unwrap();
+    let text = format!("{err:?}");
+    assert!(
+        text.contains("fluid.types") && text.contains("bad.fluids.json"),
+        "{text}"
+    );
+}
