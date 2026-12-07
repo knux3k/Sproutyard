@@ -783,6 +783,15 @@
       "tick_budget_ms": 4.0
     },
     {
+      "name": "fluid-spill",
+      "description": "Fluid mixing (package PHY-8): silt dissolved in a reservoir rides the flood down the valley, thinning as it goes, into a hollow holding lava, where the two meet and report lava_cools events; headless, both volumes checked by the ledger, saved and restored mid-flood by the suite.",
+      "kind": "sim",
+      "scene": "examples/fluid-spill.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 4.0
+    },
+    {
       "name": "sprite-walk-render",
       "description": "The animated walkers rendered every tick under PixelArt: nearest sampling, whole-pixel placement, flip, feet anchors, sort by Y and a nine-slice sign.",
       "kind": "render",

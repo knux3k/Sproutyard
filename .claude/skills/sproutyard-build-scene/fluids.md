@@ -12,13 +12,19 @@ part `fluid` (on in the `sproutyard` tool; a game adds it to its engine features
 - Types come from a `*.fluids.json` beside the scene: `{"format": 1, "types": [...]}`, each
   `name`, `density` (kg/m3; lighter types float on heavier ones), `viscosity` (0 to 1: flow
   lost per second), `rest_depth` (metres a film stops at), `color`. No file: one `water`.
+- Mixing: `"dissolves_in": ["water"]` makes a type (silt, a pollutant) join that carrier's
+  layer where they meet and flow with it, its volume still exact (two such types per
+  carrier, one level deep). `"meet": {"water": "lava_cools"}` reports cells where both are,
+  as an event of kind fluid_meet (name, cell, x z) in the step the meeting begins, at most
+  32 a step; the game decides what happens there.
 - Change fluid with `fluid_edit`: `mode` `add` (`volume` m3 of `kind`), `remove` (up to
   `volume`, default all, of `kind`, default every type) or `fill` (up to world height
   `level`: a lake). An area is `at` [x, z] with `radius`, or `rect` [x0, z0, x1, z1], or
   nothing for the whole field. A `session` is edited in place.
 - Read with `fluid_read`: wet cells, chunks awake and stepped, per type m3 stored, added,
   removed and `conserved`; m3 per type in an area (`kind` for one); with `points` [x, z]
-  the ground, surface, depth per type and flow in m/s at each.
+  the ground, surface, depth per type, flow in m/s and dissolved shares at each; `meets`
+  lists cells where `meet` types are together now.
 - Springs and drains: `FluidSource` (`field`, `kind`, `rate` m3/s, `radius`) and
   `FluidSink` (`kind` "" for every type, `rate` 0 for all of it) on entities with a
   `Transform`. Every change is counted in the resource `FluidLedger`.
