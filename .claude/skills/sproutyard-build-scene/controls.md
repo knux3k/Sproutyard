@@ -26,3 +26,6 @@ read actions, never keys. Recordings hold action changes, so replays ignore bind
    `input_bindings_reset`, all on a bindings file.
 6. Check: `scene_run` with `bindings` and `record`, then look for the action in the
    recording; prompt pixels with a screenshot.
+
+Picking things up, carrying and throwing with a mouse, a pad or a tracked hand is one
+`Hand` component: the hands page of skill `sproutyard-make-vr`.

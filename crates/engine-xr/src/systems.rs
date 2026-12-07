@@ -7,12 +7,13 @@ use crate::pose::{self, XrSource};
 use crate::*;
 use engine_core::actions::{ActionState, PRESSED};
 use engine_core::active::Off;
-use engine_core::builtin::{DEFAULT_DT, FixedStep, MoveIntent, Velocity};
+use engine_core::builtin::{DEFAULT_DT, FixedStep, MoveIntent};
 use engine_core::module::{RayCaster, RayFilter};
 use engine_core::scene::SceneId;
 use engine_core::spatial::Transform;
+use engine_hands::carry;
 use engine_physics::PlanetState;
-use engine_physics::components::{AngularVelocity, BodyKind, Collider, ColliderShape, RigidBody};
+use engine_physics::components::{Collider, ColliderShape};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Cosine of the steepest slope a teleport may land on (about 45 degrees).
@@ -285,12 +286,6 @@ fn hand_motion(world: &mut World, teleported: &BTreeSet<u64>, dt: f32) {
     }
 }
 
-fn is_dynamic(world: &World, e: Entity) -> bool {
-    world
-        .get::<RigidBody>(e)
-        .is_some_and(|b| b.kind == BodyKind::Dynamic)
-}
-
 fn grab(world: &mut World, a: &ActionState, dt: f32) {
     let hands = ids_of::<XrHand>(world);
     if hands.is_empty() {
@@ -315,42 +310,11 @@ fn grab(world: &mut World, a: &ActionState, dt: f32) {
         let pressed = a.pressed(&hand.grab_action);
         match held {
             None if a.just_pressed(&hand.grab_action) => {
-                let mut best: Option<(f32, Entity)> = None;
-                for &(_, ge) in &grabbables {
-                    if world.get::<Held>(ge).is_some() {
-                        continue;
-                    }
-                    let Some(gt) = world.get::<Transform>(ge) else {
-                        continue;
-                    };
-                    let d = length(sub(gt.translation, ht.translation));
-                    if d <= hand.grab_radius && best.is_none_or(|(bd, _)| d < bd) {
-                        best = Some((d, ge));
-                    }
-                }
-                if let Some((_, ge)) = best
-                    && let (Some(&g), Some(&gt)) = (world.get::<Grabbable>(ge), world.get::<Transform>(ge))
+                // Shared with the hands module (decision 0517).
+                if let Some(ge) = carry::nearest(world, &grabbables, ht.translation, hand.grab_radius)
+                    && let Some(offset) = carry::grip_offset(world, ge, &ht)
                 {
-                    let (ot, or) = if g.snap {
-                        (Vec3::default(), Quat::default())
-                    } else {
-                        relative(ht.translation, ht.rotation, gt.translation, gt.rotation)
-                    };
-                    let mut ent = world.entity_mut(ge);
-                    ent.insert(Held {
-                        hand: SceneRef(hand_id),
-                        offset_translation: ot,
-                        offset_rotation: or,
-                    });
-                    if is_dynamic(world, ge) {
-                        let mut ent = world.entity_mut(ge);
-                        if !ent.contains::<Velocity>() {
-                            ent.insert(Velocity::default());
-                        }
-                        if !ent.contains::<AngularVelocity>() {
-                            ent.insert(AngularVelocity::default());
-                        }
-                    }
+                    carry::attach(world, ge, hand_id, offset);
                     if let Some(mut h) = world.get_resource_mut::<XrHaptics>() {
                         h.push(HapticPulse {
                             hand: side,
@@ -362,36 +326,15 @@ fn grab(world: &mut World, a: &ActionState, dt: f32) {
             }
             None => {}
             Some((_, ge)) if !pressed => {
-                world.entity_mut(ge).remove::<Held>();
                 let m = world.get::<XrHandMotion>(he).cloned().unwrap_or_default();
-                if let Some(mut v) = world.get_mut::<Velocity>(ge) {
-                    let l = scale(m.velocity, hand.throw_scale);
-                    (v.x, v.y, v.z) = (l.x, l.y, l.z);
-                }
-                if let Some(mut w) = world.get_mut::<AngularVelocity>(ge) {
-                    let r = m.angular_velocity;
-                    (w.x, w.y, w.z) = (r.x, r.y, r.z);
-                }
+                carry::throw(world, ge, scale(m.velocity, hand.throw_scale), m.angular_velocity);
             }
             Some((_, ge)) => {
                 let Some(&h) = world.get::<Held>(ge) else {
                     continue;
                 };
-                let (pos, rot) = compose(&ht, h.offset_translation, h.offset_rotation);
-                if is_dynamic(world, ge) {
-                    let cur = world.get::<Transform>(ge).copied().unwrap_or_default();
-                    let lin = scale(sub(pos, cur.translation), 1.0 / dt);
-                    let ang = angular_velocity(cur.rotation, rot, dt);
-                    if let Some(mut v) = world.get_mut::<Velocity>(ge) {
-                        (v.x, v.y, v.z) = (lin.x, lin.y, lin.z);
-                    }
-                    if let Some(mut w) = world.get_mut::<AngularVelocity>(ge) {
-                        (w.x, w.y, w.z) = (ang.x, ang.y, ang.z);
-                    }
-                } else if let Some(mut t) = world.get_mut::<Transform>(ge) {
-                    t.translation = pos;
-                    t.rotation = rot;
-                }
+                let (pos, rot) = carry::target_pose(&ht, &h);
+                carry::move_to(world, ge, pos, rot, dt, None);
             }
         }
     }
@@ -693,7 +636,7 @@ fn carry_held(world: &mut World) {
         let Some(&h) = world.get::<Held>(ge) else {
             continue;
         };
-        if is_dynamic(world, ge) {
+        if carry::is_dynamic(world, ge) {
             continue;
         }
         let Some(ht) = hands
@@ -703,10 +646,60 @@ fn carry_held(world: &mut World) {
         else {
             continue;
         };
-        let (pos, rot) = compose(&ht, h.offset_translation, h.offset_rotation);
+        let (pos, rot) = carry::target_pose(&ht, &h);
         if let Some(mut t) = world.get_mut::<Transform>(ge) {
             t.translation = pos;
             t.rotation = rot;
+        }
+    }
+}
+
+/// Feedback of `Hand`s with a tracked source becomes haptic pulses on the side of the grip
+/// they follow (decision 0517). Presentation only: `XrHaptics` is not simulation state.
+pub(crate) fn hand_haptics(world: &mut World) {
+    let events: Vec<engine_hands::Feedback> = match world.get_resource::<engine_hands::HandFeedback>() {
+        Some(f) if !f.events.is_empty() => f.events.clone(),
+        _ => return,
+    };
+    let mut ids = world.query::<(&SceneId, &engine_hands::Hand)>();
+    let mut tracked = world.query::<(&SceneId, &XrTracked)>();
+    let mut pulses = Vec::new();
+    for f in events {
+        let follow = ids
+            .iter(world)
+            .find(|(s, _)| s.0 == f.hand)
+            .and_then(|(_, h)| match h.source {
+                engine_hands::HandSource::Tracked { follow, .. } => Some(follow.0),
+                _ => None,
+            });
+        let Some(follow) = follow else {
+            continue;
+        };
+        let side = match tracked
+            .iter(world)
+            .find(|(s, _)| s.0 == follow)
+            .map(|(_, t)| t.source)
+        {
+            Some(XrSource::LeftGrip | XrSource::LeftAim) => Hand::Left,
+            Some(_) => Hand::Right,
+            None => continue,
+        };
+        let (amplitude, seconds) = match f.kind {
+            engine_hands::FeedbackKind::Touch => (0.15, 0.02),
+            engine_hands::FeedbackKind::Grab => (0.4, 0.03),
+            engine_hands::FeedbackKind::Release => (0.1, 0.02),
+            engine_hands::FeedbackKind::Strain => (0.3 + 0.5 * f.strength, 0.08),
+            engine_hands::FeedbackKind::Impact => (0.3 + 0.7 * f.strength, 0.05),
+        };
+        pulses.push(HapticPulse {
+            hand: side,
+            amplitude,
+            seconds,
+        });
+    }
+    if let Some(mut h) = world.get_resource_mut::<XrHaptics>() {
+        for p in pulses {
+            h.push(p);
         }
     }
 }

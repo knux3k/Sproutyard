@@ -28,6 +28,10 @@ headset run records and replays like any other run, and tests need no headset.
    `thumbstick_x`, `thumbstick_y`, `thumbstick_click`, `primary`, `secondary`, `menu`,
    `pinch` for hand tracking). Keep keyboard bindings too, for desktop runs.
 
+For one interaction that also works with a mouse or a pad (point, grab, carry, throw,
+two-hand holds, what a hand points at, scripted hand steps), use `Hand` with a "Tracked"
+source instead of `XrHand`: page `hands.md`.
+
 Use `project_schema` for exact fields of `XrRig`, `XrTracked`, `XrHand`, `Grabbable`,
 `XrLocomotion` and `XrCharacter`.
 

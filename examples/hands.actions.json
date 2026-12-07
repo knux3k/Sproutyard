@@ -1,0 +1,27 @@
+{
+  "format": "marionette.input-map",
+  "version": 1,
+  "actions": {
+    "grip": {
+      "bindings": [
+        {
+          "input": "mouse:Left"
+        }
+      ]
+    },
+    "use": {
+      "bindings": [
+        {
+          "input": "mouse:Right"
+        }
+      ]
+    },
+    "depth": {
+      "bindings": [
+        {
+          "input": "axis:MouseWheel"
+        }
+      ]
+    }
+  }
+}
