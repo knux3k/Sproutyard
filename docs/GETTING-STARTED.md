@@ -11,7 +11,7 @@ Vulkan, DirectX 12 or OpenGL. Headless commands (tests, `--headless` runs) need 
 
 **Prebuilt (fastest).** Download `sproutyard-<version>-windows-x64.zip` or
 `sproutyard-<version>-linux-x64.tar.gz` from the
-[releases page](https://github.com/knux3k/marionette/releases), unpack it and add the folder to
+[releases page](https://github.com/knux3k/sproutyard/releases), unpack it and add the folder to
 your `PATH`. Check it:
 
 ```bash
@@ -24,7 +24,7 @@ udev headers, for example `sudo apt install libasound2-dev libudev-dev pkg-confi
 Ubuntu. Then:
 
 ```bash
-git clone https://github.com/knux3k/marionette
+git clone https://github.com/knux3k/sproutyard
 cd sproutyard
 cargo install --locked --path crates/engine-cli
 ```
