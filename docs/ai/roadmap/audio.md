@@ -208,11 +208,13 @@ sections.
 
 ## AUD-8 Many sources: only what is heard is played
 
-- Status (AUD-8): open
+- Status (AUD-8): done 2026-12-07, PR 264, level usable, OWN-2 pending
+- Proof (AUD-8): `cargo test -p engine-audio --test many_sources`: 5,000 looping sources render within -120 dB of their loudest 48 (measured -213 dB), a woken loop and one silenced and woken match one that played all along (-184 dB), replays the same bytes, a field's level from counts; `--test mixdown` (audio_mix and audio_render counts); release budget `many_sound_sources_budget`: a frame of 5,000 moving sources 0.34-0.38 ms (0.5 ms). Linux cloud container.
+- Unchecked (AUD-8): nobody has listened (OWN-2); a voice silenced during a pause fade drifts by up to 0.1 s; Windows (CI after merge).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: AUD-3. Unlocks: sound for crowds, towns and weather.
 - Decisions: 0506, 0507.
-- Touches: `crates/engine-audio/src/player.rs` (a new file beside it), the hear step.
+- Touches: `crates/engine-audio/src/player.rs` and `voices.rs` beside it, `audio_mix`.
 
 **Today.** Each `AudioSource` is a voice until the voice limit steals it (AUD-3). A town
 of 5,000 small sounds would be ranked by age, not by what the listener can hear.

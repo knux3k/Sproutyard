@@ -1877,6 +1877,21 @@ type SoundBus = {
   bus: string;
 };
 
+/** Counts per cell that `SoundField`s read (decision 0507). A crowd module, a weather field or the game writes them; they are scene data like any other (hashed, saved). Absent, every field counts zero and is silent. */
+type SoundCounts = {
+  layers: Array<{
+    /** Side of a square cell in metres. Cell (x, z) covers `x * cell .. (x + 1) * cell`. */
+    cell: number;
+    /** Cells with a count; cells not listed count zero. */
+    cells: Array<{
+      count: number;
+      x: number;
+      z: number;
+    }>;
+    name: string;
+  }>;
+};
+
 /** Sounds an entity makes when something happens, so most sounds need no script. Uses the entity's `SoundSpatial`, `SoundPitch`, `SoundBus` and `SoundVariants` when it has them. */
 type SoundCues = {
   cues: Array<{
@@ -1892,6 +1907,20 @@ type SoundCues = {
       };
     };
   }>;
+};
+
+/** One emitter that stands for many sources (decision 0507): a crowd, rain on a roof, a forest. It loops `sound`; its level follows the sum of the counts of layer `count_from` in the cells whose centre lies within `radius` of the entity (X and Z). Inside the radius the sound is all round the listener; outside, it comes from the nearest edge. Add `SoundSpatial` for its distance curve and `SoundBus` for its bus. */
+type SoundField = {
+  /** The `SoundCounts` layer it sums. */
+  count_from: string;
+  /** The count that plays at `volume`. Fewer play quieter by the square root of the share, as many unrelated sources add up in power, not in amplitude. */
+  full: number;
+  /** Metres round the entity. */
+  radius: number;
+  /** A file, `builtin:` or `bank:` sound, played as a loop. */
+  sound: string;
+  /** Gain at `full` and above. */
+  volume: number;
 };
 
 /** Playback rate of the `AudioSource` on the same entity (1 = as recorded, 2 = an octave up), multiplied with any Doppler shift. Changed every tick, a looping sound follows it. */
@@ -2763,6 +2792,7 @@ interface Components {
   ShaderMaterial: ShaderMaterial;
   SoundBus: SoundBus;
   SoundCues: SoundCues;
+  SoundField: SoundField;
   SoundPitch: SoundPitch;
   SoundSpatial: SoundSpatial;
   SoundVariants: SoundVariants;
@@ -2851,6 +2881,7 @@ interface Resources {
   Sharpen: Sharpen;
   Sky: Sky;
   SkyLight: SkyLight;
+  SoundCounts: SoundCounts;
   SpawnIds: SpawnIds;
   TextureCompression: TextureCompression;
   TimeControl: TimeControl;

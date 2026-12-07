@@ -181,6 +181,8 @@ pub(crate) struct Mixer {
     applied: Option<AudioMix>,
     buses: Vec<BusTrack>,
     user: BTreeMap<String, f32>,
+    /// Per bus: held by the game's pause at the last update (it or a parent).
+    held: Vec<bool>,
 }
 
 impl Mixer {
@@ -202,6 +204,22 @@ impl Mixer {
     pub(crate) fn index(&self, bus: Option<&str>) -> usize {
         bus.and_then(|n| self.buses.iter().position(|b| b.name == n))
             .unwrap_or(0)
+    }
+
+    /// Whether bus `i` was held by the game's pause at the last update (decision 0506: a held
+    /// voice's clock stands still).
+    pub(crate) fn held(&self, i: usize) -> bool {
+        self.held.get(i).copied().unwrap_or(false)
+    }
+
+    /// Each bus's gain for ranking voices (decision 0506), by bus index: volume and mute
+    /// through the parents, as the game set them. Empty without buses (every voice then
+    /// counts at 1).
+    pub(crate) fn rank_gains(&self) -> Vec<f32> {
+        let Some(mix) = self.applied.as_ref() else {
+            return Vec::new();
+        };
+        self.buses.iter().map(|t| mix.chain_gain(&t.name)).collect()
     }
 
     /// A sub-track for one voice on bus `i`.
@@ -306,6 +324,7 @@ impl Mixer {
                 held[i] = held[i] || held[p];
             }
         }
+        self.held.clone_from(&held);
         // Sounding voices per bus (none on a held bus: they are silent), then summed up the
         // tree (children come after parents).
         let mut sounding = vec![0usize; self.buses.len()];

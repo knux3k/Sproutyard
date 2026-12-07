@@ -478,6 +478,12 @@ component SoundBus.bus: string
 component SoundBus: fields
 component SoundCues.cues: array of object {sound, volume, when}
 component SoundCues: fields
+component SoundField.count_from: string
+component SoundField.full: integer
+component SoundField.radius: number
+component SoundField.sound: string
+component SoundField.volume: number
+component SoundField: fields
 component SoundPitch.rate: number
 component SoundPitch: fields
 component SoundSpatial.doppler: number
@@ -1080,6 +1086,7 @@ op audio_mix out.more: integer
 op audio_mix out.music: array of HeardLayer
 op audio_mix out.sources: array of HeardSource
 op audio_mix out.tick: integer
+op audio_mix out.voices: MixVoices
 op audio_mix: read-only
 op audio_music in.fade?: number | null
 op audio_music in.id: integer
@@ -2725,6 +2732,8 @@ resource SkyLight.ground: object {a, b, g, r}
 resource SkyLight.intensity: number
 resource SkyLight.sky: object {a, b, g, r}
 resource SkyLight: fields
+resource SoundCounts.layers: array of object {cell, cells, name}
+resource SoundCounts: fields
 resource SpawnIds.next: integer
 resource SpawnIds: fields
 resource TextureCompression.normal_maps: boolean

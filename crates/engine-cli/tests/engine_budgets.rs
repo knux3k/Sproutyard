@@ -563,6 +563,59 @@ const TILEMAP_TICK_MS: f64 = 1.0;
 const TILEMAP_EDIT_TICK_MS: f64 = 2.5;
 const TILEMAP_EXTRACT_MS: f64 = 0.2;
 
+/// One frame of the sound player with 5,000 moving looping sources (decision 0506, roadmap
+/// AUD-8): hearing them again, keeping their clocks and ranking out all but the loudest 48.
+/// Median of a frame, without the frame that takes them all on.
+const AUDIO_RANK_5K_MS: f64 = 0.5;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn many_sound_sources_budget() {
+    const SOUNDS: [&str; 3] = ["builtin:beep", "builtin:jump", "builtin:thud"];
+    let mut entities = vec![json!({ "id": 1, "components": { "AudioListener": { "volume": 1.0 } } })];
+    for i in 0..5_000u32 {
+        let (r, a) = (2.0 + i as f32 * 0.02, i as f32 * 2.4);
+        let s = if i % 2 == 0 { -10.0 } else { 10.0 };
+        entities.push(json!({ "id": i + 2, "components": {
+            "Position": { "x": r * a.cos(), "y": 0, "z": r * a.sin() },
+            // Half come closer and half go away, so voices keep ranking in and out.
+            "Velocity": { "x": s * a.cos(), "y": 0, "z": s * a.sin() },
+            "AudioSource": { "sound": SOUNDS[i as usize % 3], "volume": 0.05, "looping": true,
+                "trigger": "OnStart" } } }));
+    }
+    let scene = json!({ "format": "marionette.scene", "version": 1, "resources": {}, "entities": entities });
+    let modules = std::sync::Arc::new(vec![
+        Box::new(engine_audio::AudioModule) as Box<dyn engine_core::Module>
+    ]);
+    let mut sim = engine_core::Sim::with_modules(&scene.to_string(), None, 1, modules, Default::default())
+        .unwrap_or_else(|e| panic!("{e}"));
+    let mut player = engine_audio::Player::offline(PathBuf::from("."), 48_000).unwrap();
+    let mut out = Vec::new();
+    let mut times = Vec::new();
+    for _ in 0..121 {
+        sim.step();
+        let t = Instant::now();
+        let problems = player.frame(&mut sim.world, 1.0 / 60.0);
+        times.push(t.elapsed().as_secs_f64() * 1000.0);
+        assert!(problems.is_empty(), "{problems:?}");
+        out.clear();
+        player.render_frames(800, &mut out).unwrap();
+    }
+    let v = player.voice_stats();
+    assert_eq!((v.playing, v.silent), (48, 4_952), "{v:?}");
+    println!(
+        "sound player, 5,000 moving sources: woken {}, silenced {}",
+        v.woken, v.silenced
+    );
+    let mut rest = times.split_off(1);
+    rest.sort_by(f64::total_cmp);
+    check(
+        "a sound player frame with 5,000 moving sources",
+        rest[rest.len() / 2],
+        AUDIO_RANK_5K_MS,
+    );
+}
+
 fn tilemap_scene(edit: bool) -> String {
     const N: usize = 256;
     let mut seed: u32 = 12345;
