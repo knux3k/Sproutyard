@@ -1,0 +1,158 @@
+//! The ground seam (decisions 0333, 0430): how simulation modules read the ground without
+//! depending on the module that makes it.
+//!
+//! A ground module (terrain, WLD-3) inserts [`GroundAccess`] in its `init`; readers (fluids,
+//! decision 0719; navigation, NAV-6) look it up and call its plain functions. Neither crate
+//! links the other, and each runs without the other: no resource, no ground.
+//!
+//! Units are whole millimetres in world X and Z, so a read gives the same integers on every
+//! machine. A read asks for a rectangle of samples at the reader's own cell size and writes
+//! them into the reader's own slice (no allocation per read). The resource is a table of
+//! function pointers, not simulation state: it is not in the scene, the schema or the hash.
+
+use bevy_ecs::prelude::*;
+
+/// A sample that lies on no ground.
+pub const NO_GROUND: i64 = i64::MIN;
+
+/// A rectangle of samples: sample `(i, j)` is the centre of the cell whose corner is at
+/// world `(x_mm + i * cell_mm, z_mm + j * cell_mm)`. Samples go row after row: `j` along +Z,
+/// `i` along +X, so sample `(i, j)` is at index `j * columns + i`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GroundRead {
+    pub x_mm: i64,
+    pub z_mm: i64,
+    /// Cell side, at least 1.
+    pub cell_mm: i64,
+    pub columns: usize,
+    pub rows: usize,
+}
+
+impl GroundRead {
+    /// Samples the read writes.
+    pub fn len(&self) -> usize {
+        self.columns.saturating_mul(self.rows)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+/// A world rectangle in millimetres: X from `x_mm` to `x_mm + width_mm`, Z likewise.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct GroundRect {
+    pub x_mm: i64,
+    pub z_mm: i64,
+    pub width_mm: i64,
+    pub depth_mm: i64,
+}
+
+/// What an edit asks of the ground (the same edits the `terrain_edit` operation makes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroundEditMode {
+    /// Up by `amount` steps at the centre, less toward the edge.
+    Raise,
+    /// Down by `amount` steps at the centre.
+    Lower,
+    /// Toward the mean of the eight neighbours; `amount` 0 to 100 is how far, in percent.
+    Smooth,
+    /// Toward `height` (steps) by up to `amount` steps.
+    Flatten,
+    /// Adds `amount` (1 to 255) to the weight of `layer`.
+    Paint,
+}
+
+/// One stroke. Positions and the radius are metres in world space; they are turned into
+/// whole millimetres before anything else, so the result is the same on every machine.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GroundEdit {
+    pub mode: GroundEditMode,
+    pub x: f64,
+    pub z: f64,
+    pub radius: f64,
+    pub amount: i64,
+    pub layer: usize,
+    pub height: i64,
+}
+
+/// Heights in mm into `out` (`read.len()` long); [`NO_GROUND`] off the ground. Returns how
+/// many samples lie on ground.
+pub type GroundHeightsFn = fn(&World, &GroundRead, &mut [i64]) -> usize;
+/// Layer weights (four, summing to 255 on ground, zero off it) into `out`.
+pub type GroundWeightsFn = fn(&World, &GroundRead, &mut [[u8; 4]]) -> usize;
+/// The version of the ground chunk that holds a point: a content hash of its heights and
+/// weights, so equal versions mean equal ground across saves and restores. 0 off the ground.
+pub type GroundVersionFn = fn(&World, i64, i64) -> u64;
+/// Appends the rectangles whose ground changed since the end of the last tick.
+pub type GroundChangedFn = fn(&World, &mut Vec<GroundRect>);
+/// Appends the numbers the game gave layer `layer` of the ground at a point (stored, never
+/// interpreted: soaking rates, friction, what a material is worth).
+pub type GroundNumbersFn = fn(&World, i64, i64, usize, &mut Vec<i64>);
+/// Height (metres) and unit normal at a world point, for game code placing things.
+pub type GroundHeightAtFn = fn(&World, f64, f64) -> Option<(f64, [f64; 3])>;
+/// Applies one stroke to the ground under its centre; returns the vertices changed. For
+/// game code and scripts: other simulation modules read the ground and never write it.
+pub type GroundEditFn = fn(&mut World, &GroundEdit) -> Result<usize, String>;
+
+/// The ground seam's functions, filled by the ground module.
+#[derive(Resource, Clone, Copy)]
+pub struct GroundAccess {
+    pub heights: GroundHeightsFn,
+    pub weights: GroundWeightsFn,
+    pub version: GroundVersionFn,
+    pub changed: GroundChangedFn,
+    pub numbers: GroundNumbersFn,
+    pub height_at: GroundHeightAtFn,
+    pub edit: GroundEditFn,
+}
+
+impl GroundAccess {
+    /// Heights of a rectangle in mm, or `None` when the world has no ground module.
+    pub fn read_heights(world: &World, read: &GroundRead, out: &mut [i64]) -> Option<usize> {
+        let a = world.get_resource::<GroundAccess>()?;
+        Some((a.heights)(world, read, out))
+    }
+}
+
+/// World millimetres from metres: rounded to the nearest whole millimetre.
+pub fn to_mm(metres: f64) -> i64 {
+    (metres * 1000.0).round() as i64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_count_samples_and_mm_round() {
+        let r = GroundRead {
+            x_mm: 0,
+            z_mm: 0,
+            cell_mm: 500,
+            columns: 4,
+            rows: 3,
+        };
+        assert_eq!(r.len(), 12);
+        assert_eq!(to_mm(1.2345), 1235);
+        assert_eq!(to_mm(-0.0004), 0);
+        let mut w = World::new();
+        assert_eq!(GroundAccess::read_heights(&w, &r, &mut [0; 12]), None);
+        fn h(_: &World, r: &GroundRead, out: &mut [i64]) -> usize {
+            out.fill(7);
+            r.len()
+        }
+        w.insert_resource(GroundAccess {
+            heights: h,
+            weights: |_, _, _| 0,
+            version: |_, _, _| 0,
+            changed: |_, _| {},
+            numbers: |_, _, _, _, _| {},
+            height_at: |_, _, _| None,
+            edit: |_, _| Ok(0),
+        });
+        let mut out = [0; 12];
+        assert_eq!(GroundAccess::read_heights(&w, &r, &mut out), Some(12));
+        assert_eq!(out[11], 7);
+    }
+}

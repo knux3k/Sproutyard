@@ -1837,6 +1837,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-terrain"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-assets",
+ "engine-core",
+ "engine-input",
+ "engine-jobs",
+ "engine-physics",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "engine-tilemap"
 version = "0.1.0"
 dependencies = [
