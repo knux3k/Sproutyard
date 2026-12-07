@@ -399,7 +399,7 @@ listed.
 
 ## NAV-4 Crowds that pass each other
 
-- Status (NAV-4): open
+- Status (NAV-4): in progress (claimed 2026-12-07, draft pull request)
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: NAV-1.
 - Decisions: 0490, 0491.
