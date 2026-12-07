@@ -29,7 +29,7 @@ const ATTRIBUTES: &str = ".gitattributes";
 /// Keeps the script's line ends as LF when a Windows runner checks the repository out, since
 /// bash refuses a CR at the end of a line.
 const ATTRIBUTES_LINE: &str = ".github/sproutyard-ci.sh text eol=lf";
-const DEFAULT_REPO: &str = "knux3k/marionette";
+const DEFAULT_REPO: &str = "knux3k/sproutyard";
 const DEFAULT_TARGETS: &[&str] = &["linux-x64", "windows-x64"];
 
 /// Package target: name, runner, Rust target triple.
@@ -51,7 +51,7 @@ pub struct CiInput {
     /// the engine commit in the game's `Cargo.lock`, when it has one.
     #[serde(default)]
     pub engine_rev: Option<String>,
-    /// Engine repository on GitHub as `owner/name` (default `knux3k/marionette`).
+    /// Engine repository on GitHub as `owner/name` (default `knux3k/sproutyard`).
     #[serde(default)]
     pub engine_repo: Option<String>,
     /// Package targets built on a `v*` tag: windows-x64, linux-x64, steamdeck, steam-frame
@@ -240,13 +240,13 @@ pub(crate) fn project_ci(agent: &mut Agent, input: CiInput) -> Result<CiOutput, 
         Some(r) => {
             return Err(bad(
                 format!("`engine_rev` `{r}` is not a full commit id (40 lowercase hex digits)"),
-                "copy the commit from `git ls-remote https://github.com/knux3k/marionette main`",
+                "copy the commit from `git ls-remote https://github.com/knux3k/sproutyard main`",
             ));
         }
         None => {
             return Err(bad(
                 "give `engine_rev`: the engine commit the game builds against".into(),
-                "copy the commit from `git ls-remote https://github.com/knux3k/marionette main`",
+                "copy the commit from `git ls-remote https://github.com/knux3k/sproutyard main`",
             ));
         }
     };
@@ -254,7 +254,7 @@ pub(crate) fn project_ci(agent: &mut Agent, input: CiInput) -> Result<CiOutput, 
     if !is_repo(&repo) {
         return Err(bad(
             format!("`engine_repo` `{repo}` is not `owner/name`"),
-            "for example knux3k/marionette",
+            "for example knux3k/sproutyard",
         ));
     }
     let wanted: Vec<&str> = if input.targets.is_empty() {
@@ -324,7 +324,7 @@ mod tests {
     #[test]
     fn lock_rev_is_read_from_a_git_source() {
         let lock = "[[package]]\nname = \"engine-cli\"\nversion = \"0.1.0\"\n\
-                    source = \"git+https://github.com/knux3k/marionette?rev=abc#0123456789abcdef0123456789abcdef01234567\"\n";
+                    source = \"git+https://github.com/knux3k/sproutyard?rev=abc#0123456789abcdef0123456789abcdef01234567\"\n";
         assert_eq!(
             rev_from_lock(lock).as_deref(),
             Some("0123456789abcdef0123456789abcdef01234567")
@@ -334,7 +334,7 @@ mod tests {
 
     #[test]
     fn names_are_checked() {
-        assert!(is_repo("knux3k/marionette"));
+        assert!(is_repo("knux3k/sproutyard"));
         assert!(!is_repo("knux3k"));
         assert!(!is_repo("a/b/c"));
         assert!(!is_repo("a b/c"));

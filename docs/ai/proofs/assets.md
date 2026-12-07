@@ -64,7 +64,7 @@ Line 8, owned library and Unity import (W2, decision 0018):
   `cargo run -p engine-pool --example make_seed -- <folder>`. Operations `asset_search`,
   `pool_info`, `pool_list`, `pool_get`, `pool_add`, `pool_ingest`, `pool_fetch`, `pool_index`,
   `pool_verify` (the e2e test also breaks a pool on purpose). The public pool is the repository
-  `knux3k/marionette-assets`, whose CI runs `pool_verify`.
+  `knux3k/sproutyard-assets`, whose CI runs `pool_verify`.
 
 Line 8, Unreal importer (W6, decision 0029):
 - `crates/engine-import/tests/unreal.rs`: `unreal_project_imports_exports_and_refuses_engine_content`

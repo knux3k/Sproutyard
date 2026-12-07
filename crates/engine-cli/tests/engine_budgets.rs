@@ -461,6 +461,97 @@ fn animation_graph_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package ANI-4 (decisions 0456, 0457): 100 walking knights on a ground collider, each with
+/// two `Foot` chains (one ray each) and sinking hips, a hand reaching a point and a head
+/// looking at it, against the same 100 knights without `AnimIk`. Measured on 4 cloud cores:
+/// 1.2 ms a tick, the chains 0.65 ms of that (6.5 microseconds a knight for 4 chains).
+const IK_100_MS: f64 = 4.0;
+const IK_100_EXTRA_MS: f64 = 2.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn animation_ik_budgets() {
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let d = dir().join("ik");
+    std::fs::create_dir_all(d.join("scenes/assets")).unwrap();
+    std::fs::copy(
+        repo.join("examples/assets/knight.glb"),
+        d.join("scenes/assets/knight.glb"),
+    )
+    .unwrap();
+    let mut agent = Agent::new(&d, false);
+    let v = |x: f32, y: f32, z: f32| json!({ "x": x, "y": y, "z": z });
+    let chain = |name: &str, kind: &str, bones: [&str; 3], point: Value, max_angle: f32| {
+        json!({ "name": name, "kind": kind, "bones": bones, "target": null, "point": point, "pole": null,
+            "axis": v(0.0, 0.0, 1.0), "max_angle": max_angle, "weight": 1.0, "iterations": 10, "probe": 0.4 })
+    };
+    let mut tick_ms = Vec::new();
+    for ik in [false, true] {
+        let scene = if ik {
+            "scenes/ik.scene.json"
+        } else {
+            "scenes/plain.scene.json"
+        };
+        let mut ops = vec![
+            json!({ "op": "scene_create", "input": { "scene": scene } }),
+            json!({ "op": "resource_set", "input": { "scene": scene, "resource": "PhysicsSettings",
+                "value": { "gravity": v(0.0, -9.81, 0.0), "mode": "Dim3" } } }),
+            json!({ "op": "entity_create", "input": { "scene": scene, "components": {
+                "Transform": { "translation": v(15.0, -0.1, 15.0), "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": v(40.0, 0.2, 40.0) },
+                "RigidBody": { "kind": "Fixed", "linear_damping": 0.0, "angular_damping": 0.0, "gravity_scale": 1.0, "lock_rotations": false },
+                "Collider": { "shape": { "Cuboid": { "half_extents": v(0.5, 0.5, 0.5) } }, "friction": 0.8, "restitution": 0.0, "density": 1.0, "sensor": false } } } }),
+        ];
+        for i in 0..100u32 {
+            let (x, z) = ((i % 10) as f32 * 3.0, (i / 10) as f32 * 3.0);
+            let mut c = json!({
+                "Transform": { "translation": v(x, 0.0, z), "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": v(1.0, 1.0, 1.0) },
+                "Model": { "asset": "assets/knight.glb" },
+                "Animator": { "layers": [ { "clip": "Walking_A", "time": (i as f32) * 0.01, "speed": 1, "looping": true, "weight": 1, "target_weight": 1, "fade": 0 } ] } });
+            if ik {
+                let ball = v(x + 0.35, 0.95, z + 0.3);
+                c["AnimIk"] = json!({ "hips": "hips", "chains": [
+                    chain("left foot", "Foot", ["upperleg.l", "lowerleg.l", "foot.l"], v(0.0, 0.0, 0.0), 180.0),
+                    chain("right foot", "Foot", ["upperleg.r", "lowerleg.r", "foot.r"], v(0.0, 0.0, 0.0), 180.0),
+                    json!({ "name": "look", "kind": "Look", "bones": ["chest", "head"], "target": null, "point": ball.clone(), "pole": null,
+                        "axis": v(0.0, 0.0, 1.0), "max_angle": 60.0, "weight": 1.0, "iterations": 10, "probe": 0.4 }),
+                    chain("hand", "Reach", ["upperarm.l", "lowerarm.l", "hand.l"], ball, 180.0),
+                ] });
+            }
+            ops.push(json!({ "op": "entity_create", "input": { "scene": scene, "components": c } }));
+        }
+        call(&mut agent, "batch_run", json!({ "ops": ops }));
+        let r = call(
+            &mut agent,
+            "perf_sim",
+            json!({ "scene": scene, "ticks": 300, "warmup": 60 }),
+        );
+        tick_ms.push(r["avg_ms"].as_f64().unwrap());
+    }
+    // The chains really act: a hand sits on its point.
+    let pose = call(
+        &mut agent,
+        "anim_pose",
+        json!({ "scene": "scenes/ik.scene.json", "seed": 1, "ticks": 30, "id": 2, "nodes": ["hand.l"] }),
+    );
+    let p = &pose["nodes"][0]["position"];
+    let miss = ((p[0].as_f64().unwrap() - 0.35).powi(2)
+        + (p[1].as_f64().unwrap() - 0.95).powi(2)
+        + (p[2].as_f64().unwrap() - 0.3).powi(2))
+    .sqrt();
+    assert!(miss < 0.01, "{pose}");
+    check(
+        "100 knights with feet, hand and look chains",
+        tick_ms[1],
+        IK_100_MS,
+    );
+    check(
+        "the chains over plain animation, 100 knights",
+        (tick_ms[1] - tick_ms[0]).max(0.0),
+        IK_100_EXTRA_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Package TWO-1 (decision 0440): one 256 by 256 cell tile map (a border, pillars and
 /// seeded walls; 64 chunks) with 300 balls bouncing in 2D physics against its merged boxes.
 /// Budgets: loading and building the map's batches and boxes, a tick, a tick that also sets
