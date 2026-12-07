@@ -376,6 +376,23 @@ fn navigation_budgets() {
         r["max_ms"].as_f64().unwrap(),
         NAV_FLAT_BAKE_MS,
     );
+    // Package NAV-4 (decisions 0490 and 0491): the same crowd with `NavPassing`, from 30 to
+    // 60 s, when the streams meet in the gaps (jams found, detours planned), inside the same
+    // budget. Measured: see decision 0490.
+    let scene = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/nav-passing-crowd.scene.json"
+    ));
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": scene.to_string_lossy(), "ticks": 1800, "warmup": 1800 }),
+    );
+    check(
+        "1,000 passing agents meeting in gaps",
+        r["avg_ms"].as_f64().unwrap(),
+        NAV_FLAT_CROWD_MS,
+    );
     let _ = std::fs::remove_dir_all(&d);
 }
 

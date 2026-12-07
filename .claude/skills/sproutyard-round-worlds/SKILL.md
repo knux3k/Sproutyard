@@ -44,6 +44,8 @@ All opt-in components; set the scene's `PhysicsSettings` gravity to zero when we
    writes `MoveIntent` for a character. New `goal` re-plans; `active` false stops it.
 4. `NavAgentState.status`: Waiting, Moving, Partial, Arrived, Unreachable.
 5. `NavSettings` (searches per tick, neighbour distance): tune only when measured.
+6. Crowds that meet head-on in gaps or round pillars: add `NavPassing` (`corner_sight` 4,
+   `jam_cost` 4) beside each `NavAgent`; they take corners by sight and plan round jams.
 
 Surfaces with physics bake after the first physics step: agents report Waiting for one tick.
 A round wall must be taller than `probe` to block (a lower one is ground); its cells get a

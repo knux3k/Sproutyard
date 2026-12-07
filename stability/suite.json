@@ -107,6 +107,15 @@
       "tick_budget_ms": 4.0
     },
     {
+      "name": "nav-passing-crowd",
+      "description": "Passing crowd: the flat crowd with NavPassing on every agent (corners by sight, detours round jams).",
+      "kind": "sim",
+      "scene": "examples/nav-passing-crowd.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 4.0
+    },
+    {
       "name": "physics-2d",
       "description": "2D game: 2D physics, character controller, random player input.",
       "kind": "sim",

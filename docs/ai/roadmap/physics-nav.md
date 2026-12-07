@@ -399,7 +399,9 @@ listed.
 
 ## NAV-4 Crowds that pass each other
 
-- Status (NAV-4): in progress (claimed 2026-12-07, draft pull request)
+- Status (NAV-4): done 2026-12-07, PR 271, level usable
+- Proof (NAV-4): `cargo test -p engine-nav --test passing`: in the crossing `examples/nav-passing-crowd.scene.json` all 1,000 arrive by 80 s (test limit 100 s; without `NavPassing` 948 in 200 s), same hash on 1 and 4 threads and after a snapshot; `navigation_budgets` passing line 1.35 ms (budget 3.0); mode nav-passing-crowd passes short and long; planet, planet-crowd, planet-wall, nav-room, nav-topdown2d, nav-flat-crowd hash as on main at 3,000 ticks. Cloud Linux, 4 cores.
+- Unchecked (NAV-4): Windows hashes (CI); desktop timing; `Intent` agents with `NavPassing` (headway read from the wanted velocity); jams on round worlds.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: NAV-1.
 - Decisions: 0490, 0491.
@@ -413,7 +415,8 @@ worlds and avoids only the nearest neighbours.
 cheap per agent (keeping to one side, reciprocal avoidance over a capped neighbour list,
 yielding by id) by measuring: record the share that arrives and the tick cost of each
 candidate in the decision. Opt-in through a new optional component beside the agent's
-settings, so existing scenes hash as before.
+settings, so existing scenes hash as before. Built: the measurement found no steering rule
+better than today's; `NavPassing` changes route following instead (decisions 0490, 0491).
 
 **Done when.** In the crossing test every agent arrives within a stated time; tick cost
 stays inside the navigation budget on four cores; the same hash on 1 and 4 threads; the

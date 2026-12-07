@@ -133,33 +133,29 @@ pub struct NavAgent {
     pub drive: NavDrive,
 }
 
-/// How an agent with [`NavPassing`] steers round others (decision 0490).
-#[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NavPassRule {
-    /// Sidestep predicted close approaches as without `NavPassing`, but pass oncoming agents
-    /// on the kept side and drift to it while they come.
-    KeepSide,
-    /// Reciprocal avoidance: each of a pair takes half the turn.
-    Reciprocal,
-    /// Reciprocal avoidance where the lower id of a pair takes a quarter of the turn.
-    YieldById,
-}
-
-/// Which side an agent keeps to when it meets others head-on.
-#[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NavSide {
-    Right,
-    Left,
-    /// No preference.
-    Either,
-}
-
-/// Opt-in steering that lets opposing streams pass (decision 0490), beside a [`NavAgent`].
-/// Without it the agent steers by the shared rule (decision 0232), so scenes hash as before.
+/// Opt-in passing for a crowd (decisions 0490 and 0491), beside a [`NavAgent`]: the agent
+/// takes route corners by sight, plans round jams and plans again when pushed off its route,
+/// so that opposing streams pass instead of jamming in gaps and at corners. Steering itself
+/// is the shared rule (decision 0232). Without this component the agent behaves, and scenes
+/// hash, exactly as before.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct NavPassing {
-    pub rule: NavPassRule,
-    pub side: NavSide,
+    /// Metres from a route corner within which the agent takes it as passed once the corner
+    /// after it is in sight for its whole body (0: only within its radius, as without
+    /// passing).
+    pub corner_sight: f32,
+    /// Metres added to a route for each cell of a jam it crosses, when the agent has made no
+    /// headway for a while and plans again (0: plans through jams as without passing).
+    pub jam_cost: f32,
+}
+
+impl Default for NavPassing {
+    fn default() -> Self {
+        Self {
+            corner_sight: 4.0,
+            jam_cost: 4.0,
+        }
+    }
 }
 
 #[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -1019,13 +1015,11 @@ struct Job {
     goal: u32,
     starts: Vec<u32>,
     agents: Vec<usize>,
-    /// A jammed agent's own search: cells round the jam, sorted (decision 0491).
+    /// A jammed agent's own search: cells round the jam, sorted, and the extra cost of
+    /// stepping into one, in millimetres at weight 1 (decision 0491).
     avoid: Vec<u32>,
+    penalty: u64,
 }
-
-/// Extra cost of stepping into a jammed cell, in the searches' millimetres at weight 1: a
-/// way round a jam a few metres across wins when it is up to a few tens of metres longer.
-const JAM_PENALTY: u64 = 4_000;
 
 /// The cells a jammed agent `i` should route round (decision 0491), sorted: those under and
 /// next to neighbours (within the buckets round it) that are not walking its way toward
@@ -1223,7 +1217,12 @@ fn nav_tick(world: &mut World) {
                     }
                 }
             }
-            if replan && !fresh && a.pass.is_some() && rt.stuck >= STUCK_TICKS && !rt.route.is_empty() {
+            if replan
+                && !fresh
+                && a.pass.is_some_and(|p| p.jam_cost > 0.0)
+                && rt.stuck >= STUCK_TICKS
+                && !rt.route.is_empty()
+            {
                 let corner = s.on_ground(
                     s.grid.centre[rt.route[(rt.next as usize).min(rt.route.len() - 1)] as usize],
                     0.0,
@@ -1275,6 +1274,8 @@ fn nav_tick(world: &mut World) {
         };
         rt.exact = goal == goal_cell;
         let avoid = jams.remove(&i).unwrap_or_default();
+        // Millimetres at weight 1, the searches' unit.
+        let penalty = a.pass.map_or(0, |p| (p.jam_cost.max(0.0) * 1000.0) as u64);
         let solo = if avoid.is_empty() { usize::MAX } else { i };
         let job = groups.entry((rt.surface, goal, solo)).or_insert_with(|| Job {
             surface: rt.surface,
@@ -1282,6 +1283,7 @@ fn nav_tick(world: &mut World) {
             starts: Vec::new(),
             agents: Vec::new(),
             avoid,
+            penalty,
         });
         job.starts.push(start);
         job.agents.push(i);
@@ -1302,7 +1304,7 @@ fn nav_tick(world: &mut World) {
                             job.goal,
                             budget,
                             &job.avoid,
-                            JAM_PENALTY,
+                            job.penalty,
                         );
                         let cells = search::smooth(g, &r.cells);
                         return vec![(
@@ -1378,18 +1380,6 @@ fn nav_tick(world: &mut World) {
             last: aim.last,
             speed: a.agent.speed,
             accel: a.agent.acceleration,
-            pass: a.pass.map(|p| steer::Pass {
-                rule: match p.rule {
-                    NavPassRule::KeepSide => steer::Rule::KeepSide,
-                    NavPassRule::Reciprocal => steer::Rule::Reciprocal,
-                    NavPassRule::YieldById => steer::Rule::YieldById,
-                },
-                side: match p.side {
-                    NavSide::Right => 1.0,
-                    NavSide::Left => -1.0,
-                    NavSide::Either => 0.0,
-                },
-            }),
         })
         .collect();
     let params = steer::Params {
@@ -1590,7 +1580,7 @@ fn aim(a: &AgentIn, rt: &AgentRt, s: Option<&Surface>) -> Aim {
                     NavStatus::Arrived
                 };
             } else {
-                out.target = Some(lane(s, a, pos, up, point, d));
+                out.target = Some(point);
                 out.last = true;
             }
             return out;
@@ -1610,50 +1600,16 @@ fn aim(a: &AgentIn, rt: &AgentRt, s: Option<&Surface>) -> Aim {
         // Passing agents (decision 0491) take a corner as passed from further off, as soon
         // as the corner after it is in sight: a crowd cannot all touch one corner, and two
         // streams that must touch the same corner from both sides jam on it.
-        if a.pass.is_some() && d <= CORNER_SIGHT && wide_open(s, pos, up, rt.route[n + 1], a.agent.radius) {
+        if a.pass.is_some_and(|p| d <= p.corner_sight)
+            && wide_open(s, pos, up, rt.route[n + 1], a.agent.radius)
+        {
             out.next += 1;
             continue;
         }
-        out.target = Some(lane(s, a, pos, up, point, d));
+        out.target = Some(point);
         return out;
     }
 }
-
-/// The point a passing agent with a kept side heads for instead of `point` (decision 0491):
-/// shifted to that side by up to [`LANE`] metres, so that two streams through one gap each
-/// take a half of it. The shift is halved, then dropped, when the shifted point is not in
-/// open sight; it shrinks to nothing over the last metres to the point.
-fn lane(s: &Surface, a: &AgentIn, pos: [f32; 3], up: [f32; 3], point: [f32; 3], d: f32) -> [f32; 3] {
-    let side = match a.pass.map(|p| p.side) {
-        Some(NavSide::Right) => 1.0,
-        Some(NavSide::Left) => -1.0,
-        _ => return point,
-    };
-    let to = sub(point, pos);
-    let Some(right) = norm(cross(sub(to, scale(up, dot(to, up))), up)) else {
-        return point;
-    };
-    let mut shift = LANE.min(d * 0.25) * side;
-    let dirs = |p: [f32; 3]| {
-        if s.grid.is_flat() {
-            p
-        } else {
-            norm(p).unwrap_or(up)
-        }
-    };
-    for _ in 0..2 {
-        let q = add(point, scale(right, shift));
-        let c = s.grid.cell_of(dirs(q));
-        if s.grid.weight(c) > 0 && s.grid.line_open_dirs(dirs(pos), dirs(q)) {
-            return q;
-        }
-        shift *= 0.5;
-    }
-    point
-}
-
-/// The largest sideways shift of a kept side (metres).
-const LANE: f32 = 1.0;
 
 /// Whether the way from local point `pos` to cell `to` is open for a body of `radius`: the
 /// centre line and the two lines a radius to either side. A line test samples every half
@@ -1677,10 +1633,6 @@ fn wide_open(s: &Surface, pos: [f32; 3], up: [f32; 3], to: u32, radius: f32) -> 
         s.grid.line_open_dirs(dirs(add(pos, o)), dirs(add(end, o)))
     })
 }
-
-/// Metres from a corner within which a passing agent checks whether it can already see the
-/// corner after it (decision 0491).
-const CORNER_SIGHT: f32 = 4.0;
 
 /// Moves one agent by velocity `v` (surface-local) for `dt`: `Direct` agents slide along
 /// blocked cells and stay on the ground; `Intent` agents only report the velocity.

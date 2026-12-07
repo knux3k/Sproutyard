@@ -103,6 +103,12 @@
       "covers": "crowd navigation"
     },
     {
+      "name": "nav-passing-crowd",
+      "scene": "examples/nav-passing-crowd.scene.json",
+      "seed": 1,
+      "covers": "crowds that pass each other"
+    },
+    {
       "name": "nav-topdown2d",
       "scene": "examples/nav-topdown2d.scene.json",
       "seed": 1,
