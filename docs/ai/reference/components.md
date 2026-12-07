@@ -155,6 +155,16 @@ Rust type: `engine_core::spatial::CastShadows`.
 | `resolution` | integer | yes | Size of each shadow map in texels (128 to 1024; 512 is a good default). All maps share the largest size asked for (24 maps of 1024 take 100 MB of GPU memory). |
 | `softness` | number | yes | Edge blur in texels (0 = hard edges, 1 to 2 = soft). |
 
+### `CellArriving`
+
+Marks an entity of a cell that is still arriving. It is off until the cell goes live.
+
+Rust type: `engine_cells::CellArriving`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `switched_off` | boolean | yes | True when the module put `Inactive` on it (and takes it off at go-live); false when the entity was authored inactive and stays so. |
+
 ### `CharacterController`
 
 Walks a kinematic body with input actions: slides along walls, climbs small slopes, stands on ground, jumps, and pushes dynamic bodies. 3D moves in X/Z relative to the entity's facing (`Transform.rotation`; a script turns the character by setting it), 2D in X.
@@ -494,6 +504,17 @@ Rust type: `engine_core::spatial::Hidden`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+
+### `InCell`
+
+The cell an entity belongs to. Added to every entity a cell brings; a game may put it on an entity it spawns to make it part of the world. Members leave with their cell.
+
+Rust type: `engine_cells::InCell`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `x` | integer | yes |  |
+| `z` | integer | yes |  |
 
 ### `Inactive`
 
@@ -1250,6 +1271,17 @@ Rust type: `engine_core::sprite::SpriteSort`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `by_y` | boolean | yes |  |
+
+### `StreamAnchor`
+
+Keeps the cells around an entity loaded. Put it on a simulation entity with a `Position` or a `Transform` (a player, a town, a camera rig); never on the presentation camera, so every machine loads the same cells. Cells within `radius` metres (nearest point of the cell, on the XZ plane) are loaded; a loaded cell stays until it is farther than `radius + keep`.
+
+Rust type: `engine_cells::StreamAnchor`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `keep` | number | yes | Extra distance before a loaded cell is let go, so an anchor walking on a border does not load and unload the same cell every tick. |
+| `radius` | number | yes |  |
 
 ### `Tags`
 
@@ -2223,4 +2255,30 @@ Rust type: `engine_core::ui::WindowControl`.
 | --- | --- | --- | --- |
 | `close` | boolean | yes | Close the window after this frame (a menu's Quit). |
 | `lock_cursor` | boolean | yes | Hide and lock the cursor while the window has focus (mouse look). False frees it, for example while a pause menu is open. |
+
+### `WorldCellState`
+
+What is loaded, arriving and kept. Simulation state: saved and hashed. Lists are sorted by (x, z). Absent until the first tick of a world with `WorldCells`.
+
+Rust type: `engine_cells::WorldCellState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `arriving` | array of object {due, first, from_file, next, total, x, z} | yes |  |
+| `live` | array of object {sig, x, z} | yes |  |
+| `stored` | array of object {entities, with_file, x, z} | yes |  |
+
+### `WorldCells`
+
+A world cut into square cells on the XZ plane, loaded around [`StreamAnchor`]s.
+
+Rust type: `engine_cells::WorldCells`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bands` | array of number | yes | Detail bands: ascending distances in metres from the nearest anchor. A point within `bands[0]` is band 0 (full detail), within `bands[1]` band 1, and so on; beyond the last it is band `bands.len()`. Other modules ask through `CellAccess::band`. |
+| `cell_m` | number | yes | Side of a cell in metres. |
+| `folder` | string | yes | Folder of the cell files, relative to the scene's folder (or absolute). Cell (x, z) covers `x * cell_m <= X < (x + 1) * cell_m`, the same along Z, and is the file `<x>_<z>.cell.json`, an added scene. `world_cells_bake` writes them. |
+| `lead` | integer | yes | Ticks from asking for a cell to its going live (0: in the tick it is asked for). |
+| `per_tick` | integer | yes | Most entities that arrive in one tick across all cells (default in examples: 500). A cell larger than `lead * per_tick` puts the rest in its go-live tick. |
 

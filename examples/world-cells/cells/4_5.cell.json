@@ -1,0 +1,155 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.1,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 20.0,
+                "y": 0.5,
+                "z": 20.0
+              }
+            }
+          }
+        },
+        "InCell": {
+          "x": 4,
+          "z": 5
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.12,
+            "g": 0.3,
+            "r": 0.16
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 40.0,
+            "y": 1.0,
+            "z": 40.0
+          },
+          "translation": {
+            "x": 180.0,
+            "y": -0.5,
+            "z": 220.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "ground"
+    },
+    {
+      "components": {
+        "AngularVelocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.1,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 1.5,
+                "y": 1.5,
+                "z": 1.5
+              }
+            }
+          }
+        },
+        "InCell": {
+          "x": 4,
+          "z": 5
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.15,
+            "g": 0.45,
+            "r": 0.85
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0.1,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 3.0,
+            "z": 3.0
+          },
+          "translation": {
+            "x": 186.0,
+            "y": 4.0,
+            "z": 215.0
+          }
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 2,
+      "name": "crate"
+    },
+    {
+      "components": {
+        "Follow": {
+          "gain": 0.0,
+          "target": 2
+        },
+        "InCell": {
+          "x": 4,
+          "z": 5
+        },
+        "Position": {
+          "x": 180.0,
+          "y": 1.0,
+          "z": 220.0
+        }
+      },
+      "id": 3,
+      "name": "marker"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {},
+  "version": 1
+}
