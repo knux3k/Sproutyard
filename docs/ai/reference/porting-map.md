@@ -71,6 +71,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Canvas` |  | ready | Not needed: UiNode entities are always screen space. |
 | `CapsuleCollider` | `Collider { shape: Capsule }` | ready | half_height = height / 2 - radius (Unity height includes the caps). |
 | `CapsuleCollider2D` | `Collider { shape: Capsule }` | ready |  |
+| `ChainIKConstraint` | `AnimIk (a FABRIK chain)` | rewrite | FABRIK over `bones`, root first; `iterations` passes per tick. |
 | `CharacterController` | `CharacterController + CharacterState` | ready | Driven by input actions (move_x, move_forward, jump) instead of Move(). A script drives it with `CharacterInput`, and `CharacterPlaced` hands the body to the script for a while. |
 | `CircleCollider2D` | `Collider { shape: Ball }` | ready |  |
 | `HingeJoint` | `Joint` | ready | `kind: { Hinge: { axis, min, max, motor_speed, motor_force } }`. |
@@ -81,6 +82,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `MeshCollider` | `Collider { shape: TriMesh } (or ConvexHull when convex)` | ready |  |
 | `MeshFilter` | `Model` | ready |  |
 | `MeshRenderer` | `Model + Material` | ready | Model.asset is a glTF file (import FBX models through library_import first). |
+| `MultiAimConstraint` | `AnimIk (a look chain)` | rewrite | The aim axis becomes `axis`, limits become `max_angle`; several bones share the turn, the last taking the rest. |
 | `NavMeshAgent` | `NavAgent` | ready | surface = the entity with a NavArea (flat level or 2D map; the baked NavMesh becomes ground probed from colliders) or NavSurface (planet); destination -> goal, stoppingDistance -> arrive_distance, isStopped -> active false; read NavAgentState. |
 | `ParticleSystem` | `ParticleEmitter` | rewrite | GPU particles drawn from game time alone: no collision, no per-particle script access. Rate, lifetime, size, color and gravity are fields of the component. |
 | `PlayerInput` | `an action map file (*.actions.json)` | ready |  |
@@ -96,6 +98,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `TextMeshProUGUI` | `UiNode + UiText` | ready | Built-in bitmap font only, upper case. |
 | `TrailRenderer` |  | gap | Lines and trails: FRM-4. |
 | `Transform` | `Transform` | ready | translation / rotation (quaternion x,y,z,w) / scale. A child holds a `ChildOf` component (parent id plus local placement); `entity_attach` keeps the world placement. |
+| `TwoBoneIKConstraint` | `AnimIk (a two-bone chain; a foot chain for legs on the ground)` | rewrite | Root, mid and tip become `bones`; the hint becomes `pole`; the target is `target` (an entity) or `point`. |
 
 ### Field and value types
 
@@ -151,6 +154,8 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Animator.Play` | `self.playClip` | rewrite | `entity.playClip(clip, { fade, speed, looping })`. |
 | `Animator.SetBool` | `self.setParam` | script | `entity.setParam(name, true)` on an entity with an `AnimGraph`. |
 | `Animator.SetFloat` | `self.setParam` | script | `entity.setParam(name, value)` on an entity with an `AnimGraph`; without a graph, steer a blend space with `entity.setBlend(space, x, y)`. |
+| `Animator.SetIKPosition` | `AnimIk (a two-bone chain)` | rewrite | An `AnimIk` component on the model: a `Reach` chain (upper, lower, end bone) with a `target` entity or `point`; weight and pole are fields. No OnAnimatorIK hook: the chain applies every tick after overlays. |
+| `Animator.SetLookAtPosition` | `AnimIk (a look chain)` | rewrite | A `Look` chain (spine, neck, head, root first) with `axis` the face's forward in the head's own axes and `max_angle` in degrees (Unity's clampWeight). |
 | `Animator.SetTrigger` | `self.trigger` | script | `entity.trigger(name)` on an entity with an `AnimGraph`; a trigger lasts one tick (Unity keeps it until a transition uses it). |
 | `Application.Quit` | `engine.setResource` | script | `engine.setResource("WindowControl", { close: true, lock_cursor: false })`. |
 | `AudioSource.Play` | `AudioSource with trigger OnAction / OnCollision / OnJump` | rewrite | Sounds are triggered by data; playing any sound from script is a gap. |

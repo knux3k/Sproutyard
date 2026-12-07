@@ -103,7 +103,9 @@ stable across save and restore.
 
 ## ANI-4 Reaching and looking: inverse kinematics
 
-- Status (ANI-4): open
+- Status (ANI-4): done 2026-12-07, PR 260, level usable
+- Proof (ANI-4): `cargo test -p engine-anim --lib ik` (8: reach 1 mm, straight limb, pole side, 45 degree cone, FABRIK, weight, feet and hips on a fake floor, refusals); `--test animation knight_ik` (hand within 1 cm at 4 ticks, straight arm, head stops at 60 degrees, feet on slope and step within 5 mm, hash, `anim.ik_chain`, `knight-ik.png`); stability `knight-ik` long; `engine_budgets animation_ik` (100 knights 1.2 ms, chains 0.65 ms); 0456, 0457; cloud Linux, lavapipe.
+- Unchecked (ANI-4): hardware GPU; a model other than the knight and puppet; feet on the load pose before physics steps (they keep the clip); joint limits on Reach and Chain (none yet); Windows (CI only).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: ANI-1.
 - Decisions: 0456, 0457.
