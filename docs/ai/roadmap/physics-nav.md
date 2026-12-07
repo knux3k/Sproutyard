@@ -144,9 +144,9 @@ and `observe_shape_cast` inputs; old scenes keep their hashes.
   sleep equals stepping everything); stability mode `fluid-valley`; budget `fluid_budgets`
   (moving 256 x 256 3.3 ms, still 0.004 ms on 4 cores).
 - Unchecked (PHY-5): the dam-break front runs at about 60% of Ritter's (decision 0477);
-  budgets on a hardware desktop; not drawn yet (WLD-10).
+  budgets on a hardware desktop; not drawn yet (WLD-10); front fix is PHY-13.
 - Tier: Opus. Size: L. Wave: 2.
-- Needs: none. Unlocks: PHY-8, PHY-9, PHY-10, PHY-11, PHY-12, WLD-10.
+- Needs: none. Unlocks: PHY-8, PHY-9, PHY-10, PHY-11, PHY-12, PHY-13, WLD-10.
 - Decisions: 0477.
 - Touches: a new crate `engine-fluid`, the agent crate's new `fluid.rs`,
   one feature line in `crates/engine-agent/Cargo.toml` and one in `engine.rs`, hooks in
@@ -319,6 +319,32 @@ same sources, sinks, ledger, samples and volumes. Not an atmosphere: no pressure
 **Done when.** The ledger holds exactly with sources and sinks; a plume moves downwind at the
 wind speed within 10%; a heavy gas gathers in a valley; one hash on 1 and 4 threads and
 after save and load; a stability mode.
+
+## PHY-13 Fluid fronts that carry their momentum
+
+- Status (PHY-13): open
+- Tier: Opus. Size: M. Wave: 2. Escalate if no scheme stays stable in 2D.
+- Needs: PHY-5. Best after PHY-8.
+- Decisions: 0468.
+- Touches: `crates/engine-fluid/src/grid.rs`, `crates/engine-fluid/tests/fluid.rs`.
+
+**Why.** The pipe model of PHY-5 carries no momentum along the flow, so a flood onto dry
+ground runs as a short bore at about 60% of Ritter's speed (decision 0477). A flood is a
+big moment in a game with a simulated world; its front must run at the right speed.
+
+**Today.** A Stelling and Duinmeijer advection term and a single net flow per face were
+tried in PHY-5: the 1D dam break improved, a 2D column collapse blew up (water piling up
+metres high). Read decision 0477 first.
+
+**Build.** A momentum term that stays stable in 2D on the integer grid: candidates are a
+limited upwind advection with a CFL cap per face, a flux limiter, or a wet/dry front
+treatment that hands a newly wet cell the inflow's velocity. Keep exact volume, sleep,
+thread-count independence and the carry per face.
+
+**Done when.** The dam-break tenth-depth front is within 10% of Ritter at three times and
+the reservoir wave and volume through stay within 10%; a 2D column collapse and the
+fluid-valley example stay bounded (no cell deeper than the start) over 20,000 ticks;
+a pool still sleeps; every PHY-5 test passes; the moving 256 x 256 budget holds.
 
 ## NAV-1 Navigation on flat worlds and in 2D
 

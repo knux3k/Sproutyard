@@ -36,7 +36,7 @@ and opt-in for games; fine detail follows sim entities; 4 layers, 2 dissolved; 8
   volume past the dam was 0.76, 1.12 and 1.39 m2 against 0.66, 0.98 and 1.31 (within 20%);
   the tenth-depth front ran 2.9, 4.3 and 5.6 m against Ritter's 4.66, 6.98 and 9.31, about
   60%. PHY-5's "Done when" said the front within 10%; it now says the two checks above with
-  the front measured. A front scheme that carries momentum stably is later work.
+  the front measured. A front scheme that carries momentum stably is package PHY-13.
 - **Still water sleeps.** Head differences up to `still_um` (two depth quanta of one cm3,
   at least 4 um) only fade; a flow below one cm3 a step that does not grow halves. A
   16 x 16 pool sleeps after about 6,400 steps level to within `2 * 16 * still_um`.
