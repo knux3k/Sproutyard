@@ -299,6 +299,14 @@ declare const engine: {
    *  colliders follow before this tick's physics step; only the cell's chunk is rebuilt.
    *  Throws `script.bad_value` outside the map. */
   setTile(map: Entity | number, x: number, y: number, symbol: string, layer?: number): void;
+  /** Ground height in metres at world `x`, `z` (a `Terrain`), or NaN off the ground or
+   *  without one. */
+  groundHeight(x: number, z: number): number;
+  /** One stroke on the ground under its centre, the same edit `terrain_edit` makes:
+   *  `mode` raise | lower (amount in steps), smooth (0-100 %), flatten (toward `height`
+   *  steps), paint (`layer` 0-3, 1-255); `x`, `z`, `radius` in metres. Returns the vertices
+   *  changed; drawing and colliders follow before this tick's physics step. */
+  groundEdit(edit: { mode: "raise" | "lower" | "smooth" | "flatten" | "paint"; x: number; z: number; radius: number; amount: number; layer?: number; height?: number }): number;
   /** Fluid depth in metres at world `x`, `z` (all layers; 0 outside a `FluidField`). */
   fluidDepth(x: number, z: number): number;
   /** World height of the fluid surface (the ground where dry), or null outside a field. */
@@ -1112,6 +1120,18 @@ type GameState = {
   data: string;
 };
 
+/** Records the entity's placement each tick (`mode: "record"`) or sets it from a track file (`mode: "play"`). */
+type GhostTrack = {
+  /** The track file (`*.ghost`), relative to the scene's folder. `play` reads it; `ghost_save` writes it for a recording entity unless it is given another path. */
+  file: string;
+  /** Ticks recorded or played so far: 0 in a scene file. */
+  frame: number;
+  /** `record` or `play`. */
+  mode: string;
+  /** Most ticks a recording keeps (1 to 216000); a recording past it stops. Not used by `play`. */
+  ticks: number;
+};
+
 /** Can be picked up by a hand (a [`Hand`] or the headset module's `XrHand`). With a dynamic `RigidBody` the object is moved by velocity while held, so it still collides (it cannot pass through walls); without one its `Transform` follows the hand exactly. */
 type Grabbable = {
   /** Snap the object's origin and rotation to the grip (tools, guns); otherwise keep the offset it had when grabbed (boxes, loose items). */
@@ -1610,6 +1630,14 @@ type NavObstacle = {
   radius: number;
   /** The entity with the `NavSurface` or `NavArea`. */
   surface: number;
+};
+
+/** Opt-in passing for a crowd (decisions 0490 and 0491), beside a [`NavAgent`]: the agent takes route corners by sight, plans round jams and plans again when pushed off its route, so that opposing streams pass instead of jamming in gaps and at corners. Steering itself is the shared rule (decision 0232). Without this component the agent behaves, and scenes hash, exactly as before. */
+type NavPassing = {
+  /** Metres from a route corner within which the agent takes it as passed once the corner after it is in sight for its whole body (0: only within its radius, as without passing). */
+  corner_sight: number;
+  /** Metres added to a route for each cell of a jam it crosses, when the agent has made no headway for a while and plans again (0: plans through jams as without passing). */
+  jam_cost: number;
 };
 
 /** Navigation tunables (optional resource; these defaults apply without it). */
@@ -2342,6 +2370,52 @@ type Tags = {
   tags: Array<string>;
 };
 
+/** Ground on one entity. Its corner (cell 0, 0) is at the entity's position; columns run along +X and rows along +Z. Only the position of the `Transform` is used: a terrain is never turned or scaled, so its millimetres are world millimetres. */
+type Terrain = {
+  /** Cell side in millimetres (10 to 100000). */
+  cell_mm: number;
+  /** Cells along X and Z (vertices are one more each way). */
+  columns: number;
+  /** Edits made since the scene was made, one string per edited block. Written by the module; leave it empty and edit with `terrain_edit`. */
+  edits: Array<string>;
+  /** Greyscale PNG relative to the scene (16 bits keep every step; black 0, white 65535 steps), resampled to the vertex grid by nearest pixel. Empty: flat at 0. */
+  heights: string;
+  /** Up to four layers, blended by the weights. */
+  layers: Array<{
+    /** Linear colour the texture is multiplied by. */
+    color: {
+      a: number;
+      b: number;
+      g: number;
+      r: number;
+    };
+    /** Numbers the game gives this layer (soaking, friction, worth): stored and handed back through the ground seam, never read by the engine. */
+    numbers: Array<number>;
+    roughness: number;
+    /** PNG relative to the scene, or a `builtin:` image; empty is white. */
+    texture: string;
+    /** Metres one repeat of the texture covers. */
+    tiling_m: number;
+  }>;
+  /** Noise added on top of the image. */
+  noise: {
+    /** Height from the lowest to the highest point the noise adds, in metres. */
+    amplitude_m: number;
+    /** 0 value, 1 gradient, 2 simplex. */
+    kind: number;
+    /** Octaves, 1 to 16 (0 counts as 1). */
+    octaves: number;
+    seed: number;
+    /** Size of the largest hills in metres. */
+    wavelength_m: number;
+  };
+  rows: number;
+  /** RGBA PNG of layer weights (red layer 0 ... alpha layer 3), resampled like `heights`. Empty: layer 0 everywhere. */
+  splat: string;
+  /** One height step in millimetres (1 to 1000): 65535 steps is the tallest ground. */
+  step_mm: number;
+};
+
 /** Stores model textures block-compressed on the GPU (BC7, decision 0283): a quarter of the memory and bandwidth of plain RGBA8, at a small loss of detail (mean error about one level in 255 on photos and normal maps). Each texture is encoded once on first load and kept in a bounded per-user disk cache. GPUs without BC formats, and textures whose size is not a multiple of 4, stay uncompressed. Sprites, UI and fonts are never compressed. */
 type TextureCompression = {
   /** Also compress normal maps (false keeps them exact, for smooth mirror-like surfaces). */
@@ -3053,6 +3127,7 @@ interface Components {
   FluidSource: FluidSource;
   Follow: Follow;
   FromScene: FromScene;
+  GhostTrack: GhostTrack;
   Grabbable: Grabbable;
   GravityWell: GravityWell;
   GravityZone: GravityZone;
@@ -3081,6 +3156,7 @@ interface Components {
   NavAgentState: NavAgentState;
   NavArea: NavArea;
   NavObstacle: NavObstacle;
+  NavPassing: NavPassing;
   NavSurface: NavSurface;
   OneWay: OneWay;
   OneWayDrop: OneWayDrop;
@@ -3129,6 +3205,7 @@ interface Components {
   SpriteSort: SpriteSort;
   StreamAnchor: StreamAnchor;
   Tags: Tags;
+  Terrain: Terrain;
   TileMap: TileMap;
   Tint: Tint;
   Transform: Transform;

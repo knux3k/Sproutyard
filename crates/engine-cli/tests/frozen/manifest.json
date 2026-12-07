@@ -204,6 +204,12 @@
       "format": "marionette.animgraph",
       "version": 1,
       "sha256": "147fe386dd09e032745efb59c52572c957ab4dfac82653ed066c8dcd86251b5c"
+    },
+    {
+      "file": "replay.v1.json",
+      "format": "sproutyard.replay",
+      "version": 1,
+      "sha256": "5856aec14e586029529671b7e6238c168ed2a405762ac32ae180a382feb01cf5"
     }
   ],
   "runs": [

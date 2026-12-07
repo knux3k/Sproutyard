@@ -26,7 +26,7 @@ Run operations as `sproutyard op <name> '<json>' --json`, or as MCP tools.
    - `resource_set` for scene-wide settings (`FixedStep`, `PhysicsSettings`, `AmbientLight`).
    - Repeated things are prefabs: `prefab_create`, then `prefab_instantiate` with `file`
      (page `prefabs.md`).
-   - Levels: blockouts (`levels.md`), a `TileMap` (`tilemaps.md`), cells (`world-cells.md`).
+   - Levels: pages `levels.md`, `tilemaps.md`, `terrain.md`, `world-cells.md`.
 4. Run: `scene_run` gives a state hash for scene, seed and ticks. To look again and again,
    `session_start`, then `session_step`; edits with `session` change only the live world,
    in place, and `session_save` writes it back.

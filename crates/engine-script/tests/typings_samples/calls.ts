@@ -56,6 +56,9 @@ export function update(self: Entity): void {
   if (map) {
     const cell: string = engine.tile(map, 1, 2, 0);
     engine.setTile(map, 1, 2, cell, 0);
+    const ground: number = engine.groundHeight(3, 4);
+    const changed: number = engine.groundEdit({ mode: "raise", x: 3, z: 4, radius: 2, amount: ground > 0 ? 10 : 5, layer: 0 });
+    engine.log(changed);
   }
   const wet: number = engine.fluidDepth(1, 2) + engine.fluidVolume("water", 1, 2, 0.5);
   const top: number | null = engine.fluidSurface(1, 2);

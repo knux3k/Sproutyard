@@ -126,11 +126,14 @@ clients, and exits cleanly; its size and idle memory are recorded.
 
 ## NET-6 Replays, ghosts and spectators
 
-- Status (NET-6): open
+- Status (NET-6): done 2026-12-07, PR 272, level slice, OWN-4 pending
+- Proof (NET-6): cloud Linux, headless. `cargo test -p engine-agent --test replay_ghost` (6): replay hash round trip and mismatch notes, ghost within 1 mm over 600 ticks, committed track. `-p engine-cli --test replay_packaged`: the binary's `--replay --headless` reaches the recorded hash, exit 1 when edited. `-p engine-net --test session`: a watcher joins late and stays in step 36,000 ticks (10 min) on a 2% loss link. Stability mode `ghost-lap` (216,000 ticks, p99 0.034 ms release).
+- Unchecked (NET-6): a replay in a real window (OWN-4); a watcher over real UDP (NET-1's proof); the replay is not a crash folder (SHP-2's stays separate).
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: SHP-2 (the replay bundle format) if it has landed; otherwise define it here.
 - Decisions: 0573.
-- Touches: `crates/engine-agent/src/session.rs` (recordings), a new component file.
+- Touches: `crates/engine-agent/src/replay.rs` (new), `crates/engine-core/src/ghost.rs` (new),
+  `crates/engine-net/src/lockstep.rs`, `crates/engine-cli/src/packaged.rs`.
 
 **Why.** Input recordings already reproduce a run exactly. Players want to watch a run
 again, race their best lap and watch friends; a maker wants bug reports that replay.

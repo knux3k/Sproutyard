@@ -18,7 +18,8 @@ pub(crate) fn ops() -> Vec<Op> {
             "Run a co-op lockstep session in one process: a host and `players`-1 clients, each with \
              its own copy of `scene`, over a simulated network (`link`: latency_ms, jitter_ms, \
              loss, duplicate), seeded random input on the scene's actions, optional `late_join_at` \
-             and `drop_slot`/`drop_at`. Reports `all_equal` (every peer ended in the host's \
+             `drop_slot`/`drop_at` and `watchers` (peers that only watch: no slot, no input, joined with \
+             a snapshot at `watch_join_at`). Reports `all_equal` (every peer ended in the host's \
              state), desyncs the session caught by hash checks, stalls, lag in ticks and bytes.",
             false,
             simulate,
@@ -58,6 +59,11 @@ pub struct SimulateInput {
     /// A client slot whose game vanishes at `drop_at`.
     pub drop_slot: Option<u8>,
     pub drop_at: Option<u64>,
+    /// Watching peers (1 to 32): no slot, no input; each gets a snapshot when it joins and must
+    /// end in the host's state. They appear in `peers` with slot 255.
+    pub watchers: Option<u8>,
+    /// Host tick at which the watchers join. Default 0.
+    pub watch_join_at: Option<u64>,
 }
 
 fn simulate(agent: &mut Agent, input: SimulateInput) -> Result<SimulateReport, Errors> {
@@ -74,6 +80,8 @@ fn simulate(agent: &mut Agent, input: SimulateInput) -> Result<SimulateReport, E
         late_join_at: input.late_join_at,
         drop_slot: input.drop_slot,
         drop_at: input.drop_at,
+        watchers: input.watchers.unwrap_or(d.watchers),
+        watch_join_at: input.watch_join_at,
     };
     let engine = agent.engine().clone();
     let shown = input.scene.clone();

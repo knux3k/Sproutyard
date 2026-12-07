@@ -296,6 +296,11 @@ component Follow.target: integer
 component Follow: fields
 component FromScene.tag: string
 component FromScene: fields
+component GhostTrack.file: string
+component GhostTrack.frame: integer
+component GhostTrack.mode: string
+component GhostTrack.ticks: integer
+component GhostTrack: fields
 component Grabbable.snap: boolean
 component Grabbable: fields
 component GravityWell.radius: number
@@ -422,6 +427,9 @@ component NavArea: fields
 component NavObstacle.radius: number
 component NavObstacle.surface: integer
 component NavObstacle: fields
+component NavPassing.corner_sight: number
+component NavPassing.jam_cost: number
+component NavPassing: fields
 component NavSurface.clearance: number
 component NavSurface.max_grade: number
 component NavSurface.probe: number
@@ -606,6 +614,16 @@ component StreamAnchor.radius: number
 component StreamAnchor: fields
 component Tags.tags: array of string
 component Tags: fields
+component Terrain.cell_mm: integer
+component Terrain.columns: integer
+component Terrain.edits: array of string
+component Terrain.heights: string
+component Terrain.layers: array of object {color, numbers, roughness, texture, tiling_m}
+component Terrain.noise: object {amplitude_m, kind, octaves, seed, wavelength_m}
+component Terrain.rows: integer
+component Terrain.splat: string
+component Terrain.step_mm: integer
+component Terrain: fields
 component TileMap.cell_size: object {x, y}
 component TileMap.color: object {a, b, g, r}
 component TileMap.depth: number
@@ -792,6 +810,9 @@ error generate.place
 error generate.postprocess
 error generate.rig_unsupported
 error generate.waits_for_image
+error ghost.file
+error ghost.recorders
+error ghost.value
 error import.bad_archive
 error import.bad_declaration
 error import.bad_path
@@ -979,6 +1000,9 @@ error steam.call
 error steam.init
 error steam.library
 error synth.bad_score
+error terrain.edits
+error terrain.image
+error terrain.terrain
 error tilemap.map
 error tilemap.snapshot
 error tilemap.tileset
@@ -1470,6 +1494,19 @@ op generate_run out.dir: string
 op generate_run out.placed: array of Placed
 op generate_run out.spent_usd: number
 op generate_run: mutating
+op ghost_check in.file: string
+op ghost_check out.first: array | null
+op ghost_check out.frames: integer
+op ghost_check out.last: array | null
+op ghost_check out.seconds: number
+op ghost_check: read-only
+op ghost_save in.entity: integer
+op ghost_save in.file?: string | null
+op ghost_save in.session: string
+op ghost_save out.bytes: integer
+op ghost_save out.file: string
+op ghost_save out.frames: integer
+op ghost_save: mutating
 op hand_grab in.entity: integer
 op hand_grab in.hand: integer
 op hand_grab in.session: string
@@ -1696,6 +1733,8 @@ op net_simulate in.players?: integer | null
 op net_simulate in.scene: string
 op net_simulate in.seed?: integer | null
 op net_simulate in.ticks?: integer | null
+op net_simulate in.watch_join_at?: integer | null
+op net_simulate in.watchers?: integer | null
 op net_simulate out.actions: array of string
 op net_simulate out.all_equal: boolean
 op net_simulate out.desyncs: array of array of any
@@ -2312,6 +2351,24 @@ op provider_use out.previous: Choice
 op provider_use out.provider: string
 op provider_use out.readiness: Readiness
 op provider_use: mutating
+op replay_play in.path: string
+op replay_play out.expected_hash: string
+op replay_play out.inputs: integer
+op replay_play out.notes: array of string
+op replay_play out.state_hash: string
+op replay_play out.tick: integer
+op replay_play out.verified: boolean
+op replay_play: read-only
+op replay_record in.input?: string | null
+op replay_record in.path: string
+op replay_record in.scene: string
+op replay_record in.seed?: integer
+op replay_record in.ticks: integer
+op replay_record out.events: integer
+op replay_record out.path: string
+op replay_record out.state_hash: string
+op replay_record out.ticks: integer
+op replay_record: mutating
 op resource_remove in.resource: string
 op resource_remove in.scene?: string | null
 op resource_remove in.session?: string | null
@@ -2663,6 +2720,46 @@ op synth_render out.report: any
 op synth_render out.stats: any
 op synth_render out.wav: string | null
 op synth_render: read-only
+op terrain_create in.cell_mm?: integer | null
+op terrain_create in.columns: integer
+op terrain_create in.heights?: string
+op terrain_create in.layers?: array of any
+op terrain_create in.name?: string | null
+op terrain_create in.noise?: any
+op terrain_create in.position?: array of number
+op terrain_create in.rows: integer
+op terrain_create in.scene?: string | null
+op terrain_create in.session?: string | null
+op terrain_create in.splat?: string
+op terrain_create in.step_mm?: integer | null
+op terrain_create out.entity: integer
+op terrain_create out.size_m: array of number
+op terrain_create out.target: string
+op terrain_create: mutating
+op terrain_edit in.entity: integer
+op terrain_edit in.scene?: string | null
+op terrain_edit in.session?: string | null
+op terrain_edit in.strokes: array of Stroke
+op terrain_edit out.changed: integer
+op terrain_edit out.edited_blocks: integer
+op terrain_edit out.target: string
+op terrain_edit: mutating
+op terrain_sample in.entity: integer
+op terrain_sample in.input?: string | null
+op terrain_sample in.points?: array of array of number
+op terrain_sample in.scene?: string | null
+op terrain_sample in.seed?: integer
+op terrain_sample in.session?: string | null
+op terrain_sample in.ticks?: integer
+op terrain_sample out.bodies: integer
+op terrain_sample out.chunks: integer
+op terrain_sample out.columns: integer
+op terrain_sample out.edited_blocks: integer
+op terrain_sample out.high_m: number
+op terrain_sample out.low_m: number
+op terrain_sample out.rows: integer
+op terrain_sample out.samples: array of Sample
+op terrain_sample: read-only
 op test_run in.path?: string | null
 op test_run in.scenario?: Scenario | null
 op test_run out.failed: integer
@@ -3056,6 +3153,8 @@ script engine.fluidRemove: fluidRemove(kind: string, x: number, z: number, radiu
 script engine.fluidSurface: fluidSurface(x: number, z: number): number | null
 script engine.fluidVolume: fluidVolume(kind: string, x: number, z: number, radius?: number): number
 script engine.game: readonly game: { get(key: string): any; set(key: string, value: any): void }
+script engine.groundEdit: groundEdit(edit: { mode: "raise" | "lower" | "smooth" | "flatten" | "paint"; x: number; z: number; radius: number; amount: number; layer?: number; height?: number }): number
+script engine.groundHeight: groundHeight(x: number, z: number): number
 script engine.jobs: readonly jobs: Jobs
 script engine.justPressed: justPressed(name: string): boolean
 script engine.load: load(slot?: string): void

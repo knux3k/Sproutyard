@@ -28,6 +28,7 @@ engine-jobs.workspace = true
 engine-jobs-ts = { path = "../engine-jobs-ts", optional = true }
 engine-save = { workspace = true, optional = true }
 engine-nav = { path = "../engine-nav", optional = true }
+engine-terrain = { path = "../engine-terrain", optional = true }
 engine-tilemap = { path = "../engine-tilemap", optional = true }
 engine-fluid = { path = "../engine-fluid", optional = true }
 engine-providers = { path = "../engine-providers", optional = true }
@@ -126,6 +127,10 @@ nav = ["physics", "dep:engine-nav"]
 # Tile maps: a grid level as one entity, drawn per chunk, solid cells as merged boxes
 # (TileMap; tilemap_* operations; decision 0440).
 tilemap = ["physics", "dep:engine-tilemap"]
+# Terrain: ground from a height image or noise in whole-millimetre steps, four layers,
+# edits at run time as scene state (Terrain; terrain_* operations; decision 0428). Not in
+# the default list: a game opts in.
+terrain = ["physics", "dep:engine-terrain"]
 # Fluids as integer columns: water, lava, oil that flow, fill holes and keep their volume
 # (FluidField; fluid_* operations; decision 0719). Not in the default list: a game opts in.
 fluid = ["dep:engine-fluid"]

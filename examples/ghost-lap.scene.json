@@ -1,0 +1,53 @@
+{
+  "entities": [
+    {
+      "components": {
+        "GhostTrack": {
+          "file": "ghost-lap.ghost",
+          "frame": 0,
+          "mode": "record",
+          "ticks": 600
+        },
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "RandomImpulse": {
+          "strength": 0.5
+        },
+        "Velocity": {
+          "x": 1.0,
+          "y": 0.0,
+          "z": 0.5
+        }
+      },
+      "id": 1,
+      "name": "racer"
+    },
+    {
+      "components": {
+        "GhostTrack": {
+          "file": "ghost-lap.ghost",
+          "frame": 0,
+          "mode": "play",
+          "ticks": 600
+        },
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 2,
+      "name": "ghost"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "FixedStep": {
+      "dt": 0.016666668
+    }
+  },
+  "version": 1
+}

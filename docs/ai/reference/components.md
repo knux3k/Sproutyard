@@ -418,6 +418,19 @@ Rust type: `engine_core::compose::FromScene`.
 | --- | --- | --- | --- |
 | `tag` | string | yes |  |
 
+### `GhostTrack`
+
+Records the entity's placement each tick (`mode: "record"`) or sets it from a track file (`mode: "play"`).
+
+Rust type: `engine_core::ghost::GhostTrack`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file` | string | yes | The track file (`*.ghost`), relative to the scene's folder. `play` reads it; `ghost_save` writes it for a recording entity unless it is given another path. |
+| `frame` | integer | yes | Ticks recorded or played so far: 0 in a scene file. |
+| `mode` | string | yes | `record` or `play`. |
+| `ticks` | integer | yes | Most ticks a recording keeps (1 to 216000); a recording past it stops. Not used by `play`. |
+
 ### `Grabbable`
 
 Can be picked up by a hand (a [`Hand`] or the headset module's `XrHand`). With a dynamic `RigidBody` the object is moved by velocity while held, so it still collides (it cannot pass through walls); without one its `Transform` follows the hand exactly.
@@ -767,6 +780,17 @@ Rust type: `engine_nav::NavObstacle`.
 | --- | --- | --- | --- |
 | `radius` | number | yes |  |
 | `surface` | integer | yes | The entity with the `NavSurface` or `NavArea`. |
+
+### `NavPassing`
+
+Opt-in passing for a crowd (decisions 0490 and 0491), beside a [`NavAgent`]: the agent takes route corners by sight, plans round jams and plans again when pushed off its route, so that opposing streams pass instead of jamming in gaps and at corners. Steering itself is the shared rule (decision 0232). Without this component the agent behaves, and scenes hash, exactly as before.
+
+Rust type: `engine_nav::NavPassing`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `corner_sight` | number | yes | Metres from a route corner within which the agent takes it as passed once the corner after it is in sight for its whole body (0: only within its radius, as without passing). |
+| `jam_cost` | number | yes | Metres added to a route for each cell of a jam it crosses, when the agent has made no headway for a while and plans again (0: plans through jams as without passing). |
 
 ### `NavSurface`
 
@@ -1335,6 +1359,24 @@ Rust type: `engine_core::tags::Tags`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `tags` | array of string | yes |  |
+
+### `Terrain`
+
+Ground on one entity. Its corner (cell 0, 0) is at the entity's position; columns run along +X and rows along +Z. Only the position of the `Transform` is used: a terrain is never turned or scaled, so its millimetres are world millimetres.
+
+Rust type: `engine_terrain::Terrain`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell_mm` | integer | yes | Cell side in millimetres (10 to 100000). |
+| `columns` | integer | yes | Cells along X and Z (vertices are one more each way). |
+| `edits` | array of string | yes | Edits made since the scene was made, one string per edited block. Written by the module; leave it empty and edit with `terrain_edit`. |
+| `heights` | string | yes | Greyscale PNG relative to the scene (16 bits keep every step; black 0, white 65535 steps), resampled to the vertex grid by nearest pixel. Empty: flat at 0. |
+| `layers` | array of object {color, numbers, roughness, texture, tiling_m} | yes | Up to four layers, blended by the weights. |
+| `noise` | object {amplitude_m, kind, octaves, seed, wavelength_m} | yes | Noise added on top of the image. |
+| `rows` | integer | yes |  |
+| `splat` | string | yes | RGBA PNG of layer weights (red layer 0 ... alpha layer 3), resampled like `heights`. Empty: layer 0 everywhere. |
+| `step_mm` | integer | yes | One height step in millimetres (1 to 1000): 65535 steps is the tallest ground. |
 
 ### `TileMap`
 
