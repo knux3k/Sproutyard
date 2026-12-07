@@ -19,10 +19,12 @@ use crate::builtin::SceneRef;
 use crate::error::{Diagnostic, Errors, Result, codes};
 use crate::json_span::{self, Spans, pointer};
 use crate::registry::{Kind, Registry, TypeEntry};
+use bevy_ecs::archetype::ArchetypeId;
 use bevy_ecs::prelude::*;
 use bevy_reflect::{PartialReflect, Reflect, ReflectRef, TypeInfo};
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::any::TypeId;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub const FORMAT: &str = "marionette.scene";
 pub const VERSION: u64 = 1;
@@ -612,11 +614,29 @@ pub fn capture(world: &mut World, registry: &Registry) -> Capture {
         .map(|(e, id, name)| (id.0, e, name.map(|n| n.0.clone())))
         .collect();
     found.sort_by_key(|(id, _, _)| *id);
-    let components: Vec<&TypeEntry> = registry.of_kind(Kind::Component).collect();
+    // The cost of probing every registered component type on every entity grows with each
+    // type the engine adds (a 4x factory took 1.5 ms of this at 400 types and over 4 ms
+    // later). An entity can only hold what its archetype holds, so the types to copy are
+    // worked out once per archetype and each entity probes only those.
+    let by_type: HashMap<TypeId, &TypeEntry> = registry
+        .of_kind(Kind::Component)
+        .map(|e| (e.type_id, e))
+        .collect();
+    let mut per_archetype: HashMap<ArchetypeId, Vec<&TypeEntry>> = HashMap::new();
     let mut entities = Vec::with_capacity(found.len());
     for (id, entity, name) in found {
-        let mut list = Vec::new();
-        for entry in &components {
+        let holder = world.entity(entity);
+        let archetype = holder.archetype();
+        let key = archetype.id();
+        let types = per_archetype.entry(key).or_insert_with(|| {
+            archetype
+                .iter_components()
+                .filter_map(|c| world.components().get_info(c)?.type_id())
+                .filter_map(|t| by_type.get(&t).copied())
+                .collect()
+        });
+        let mut list = Vec::with_capacity(types.len());
+        for entry in types.iter() {
             if let Some(value) = entry.copy(world, Some(entity)) {
                 list.push((entry.name, value));
             }
