@@ -206,7 +206,11 @@ pub fn open(path: &Path) -> std::io::Result<OpenFile> {
 
 /// Files open through this module now.
 pub fn open_count() -> usize {
-    gate().count.lock().map(|c| *c).unwrap_or_else(|e| *e.into_inner())
+    gate()
+        .count
+        .lock()
+        .map(|c| *c)
+        .unwrap_or_else(|e| *e.into_inner())
 }
 
 /// Counts open files; [`Place`] takes and gives back one.

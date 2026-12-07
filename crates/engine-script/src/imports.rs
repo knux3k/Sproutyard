@@ -268,7 +268,7 @@ pub(crate) fn load(
                 .map(|(n, l, _)| format!(" (imported by `{n}` line {l})"))
                 .unwrap_or_default()
         };
-        let text = std::fs::read_to_string(&file).map_err(|e| -> Errors {
+        let text = engine_host::files::read_to_string(&file).map_err(|e| -> Errors {
             match &by {
                 Some((importer, line, column)) => Diagnostic::error(
                     codes::IMPORT_MISSING,
