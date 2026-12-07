@@ -25,4 +25,3 @@ Hills, valleys and ground a game digs or paints are one entity with a `Terrain` 
 - Other modules read the ground through `engine_core::ground::GroundAccess` (whole mm).
 - Errors: `terrain.terrain` (a field out of range), `terrain.image` (unreadable heights or
   splat), `terrain.edits` (a bad edit string). At run time an event of kind terrain_error.
-- Example: `examples/terrain-valley.scene.json` with `scripts/terrain-sculptor.ts`.
