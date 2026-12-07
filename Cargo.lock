@@ -1398,6 +1398,7 @@ dependencies = [
  "engine-settings",
  "engine-starter",
  "engine-synth",
+ "engine-terrain",
  "engine-tilemap",
  "engine-ui3d",
  "engine-xr",
@@ -1881,6 +1882,21 @@ dependencies = [
  "serde",
  "serde_json",
  "symphonia",
+]
+
+[[package]]
+name = "engine-terrain"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-assets",
+ "engine-core",
+ "engine-input",
+ "engine-jobs",
+ "engine-physics",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

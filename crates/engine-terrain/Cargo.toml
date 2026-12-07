@@ -1,0 +1,23 @@
+[package]
+name = "engine-terrain"
+description = "Sproutyard terrain: ground from a height image or noise in whole-millimetre steps, four painted layers, chunked meshes with detail levels, height field colliders, and edits at run time that are simulation state."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core.workspace = true
+engine-jobs.workspace = true
+bevy_ecs.workspace = true
+bevy_reflect.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+engine-assets = { path = "../engine-assets" }
+engine-physics = { path = "../engine-physics" }
+
+[dev-dependencies]
+engine-input = { path = "../engine-input" }
+
+[lints]
+workspace = true

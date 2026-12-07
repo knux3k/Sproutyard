@@ -4,7 +4,7 @@
 //! whether every copy ended in the same state, plus stalls, lag and traffic. This is the
 //! `net_simulate` operation and the CI proof that a scene is safe to network.
 
-use crate::lockstep::{Client, Host, LockstepConfig, SessionEvent};
+use crate::lockstep::{Client, Host, LockstepConfig, SessionEvent, WATCHER_SLOT};
 use crate::loopback::{LinkConditions, LoopbackNet, LoopbackSocket, Mix};
 use crate::reliable::Endpoint;
 use crate::sim::{apply_frame, encode_snapshot, restore_snapshot};
@@ -36,6 +36,11 @@ pub struct SimulateOptions {
     /// A client slot whose game vanishes at `drop_at` (host frees the slot after a time-out).
     pub drop_slot: Option<u8>,
     pub drop_at: Option<u64>,
+    /// Watching peers (decision 0573): no slot, no input, a snapshot at the join. They count
+    /// in `all_equal` and are listed in `peers` with slot 255.
+    pub watchers: u8,
+    /// Host tick at which the watchers join (default 0).
+    pub watch_join_at: Option<u64>,
 }
 
 impl Default for SimulateOptions {
@@ -56,6 +61,8 @@ impl Default for SimulateOptions {
             late_join_at: None,
             drop_slot: None,
             drop_at: None,
+            watchers: 0,
+            watch_join_at: None,
         }
     }
 }
@@ -125,6 +132,9 @@ pub fn simulate(
     if !(1..=8).contains(&opts.players) {
         return Err("players must be 1 to 8".into());
     }
+    if usize::from(opts.watchers) > crate::lockstep::MAX_WATCHERS {
+        return Err(format!("watchers must be 0 to {}", crate::lockstep::MAX_WATCHERS));
+    }
     let mut host_sim = make_sim(opts.seed)?;
     let actions = if opts.actions.is_empty() {
         host_sim
@@ -147,11 +157,15 @@ pub fn simulate(
     let mut host_t = Endpoint::new(net.endpoint());
     let host_id = host_t.local();
     let mut peers: Vec<Peer> = Vec::new();
-    let new_peer = |net: &LoopbackNet, slot_hint: u8| {
+    let new_peer = |net: &LoopbackNet, slot_hint: u8, watch: bool| {
         let t = Endpoint::new(net.endpoint());
         Peer {
             t,
-            client: Client::new(cfg.clone(), host_id),
+            client: if watch {
+                Client::watching(cfg.clone(), host_id)
+            } else {
+                Client::new(cfg.clone(), host_id)
+            },
             sim: None,
             slot: slot_hint,
             rng: Mix(opts.seed ^ (0x1000 + slot_hint as u64)),
@@ -162,7 +176,7 @@ pub fn simulate(
         }
     };
     for i in 1..opts.players {
-        peers.push(new_peer(&net, i));
+        peers.push(new_peer(&net, i, false));
     }
     let ids: Vec<_> = peers.iter().map(|p| p.t.local()).collect();
     let start = host_sim.tick();
@@ -188,7 +202,15 @@ pub fn simulate(
         if host.next_tick() < end {
             let tick = host.next_tick();
             if opts.late_join_at == Some(tick - start) {
-                peers.push(new_peer(&net, 100 + peers.len() as u8));
+                peers.push(new_peer(&net, 100 + peers.len() as u8, false));
+            }
+            if tick - start == opts.watch_join_at.unwrap_or(0) {
+                for i in 0..opts.watchers {
+                    peers.push(new_peer(&net, WATCHER_SLOT, true));
+                    if let Some(p) = peers.last_mut() {
+                        p.rng = Mix(opts.seed ^ (0x2000 + i as u64));
+                    }
+                }
             }
             if opts.drop_at == Some(tick - start)
                 && let Some(p) = peers.iter_mut().find(|p| Some(p.slot) == opts.drop_slot)
@@ -244,8 +266,10 @@ pub fn simulate(
                 }
             }
             if let Some(sim) = p.sim.as_mut() {
-                random_values(&mut p.rng, &actions, opts.input_change, &mut p.values);
-                p.client.set_local(&p.values);
+                if !p.client.is_watching() {
+                    random_values(&mut p.rng, &actions, opts.input_change, &mut p.values);
+                    p.client.set_local(&p.values);
+                }
                 let due = p.client.frames_due();
                 if due == 0 && p.client.next_tick() < host_tick {
                     p.stalls += 1;

@@ -75,6 +75,8 @@ impl EngineBuilder {
                 Part::Module(Box::new(engine_nav::NavModule)),
                 #[cfg(feature = "tilemap")]
                 Part::Module(Box::new(engine_tilemap::TileMapModule)),
+                #[cfg(feature = "terrain")]
+                Part::Module(Box::new(engine_terrain::TerrainModule)),
                 #[cfg(feature = "fluid")]
                 Part::Module(Box::new(engine_fluid::FluidModule)),
                 #[cfg(feature = "cells")]

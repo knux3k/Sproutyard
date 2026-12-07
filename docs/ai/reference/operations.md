@@ -37,6 +37,10 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `session_restore` | yes | Return a live session to a snapshot taken with session_snapshot. |
 | `session_record_save` | yes | Write every input action change of a live session so far as a replayable *.inputs.json file. |
 | `session_save` | yes | Write a live session's current world to a scene file (default: the file it was loaded from). |
+| `replay_record` | yes | Run a scene for `ticks` ticks (optionally with an input file to feed) and write a replay file: the scene, seed, engine version, content id, every input event and the final state hash. The file replays to the same hash on any machine. |
+| `replay_play` | no | Play a replay file headless into a fresh world and report whether the state hash after the last tick equals the recorded one (`verified`), with notes when the engine version or content differs. |
+| `ghost_save` | yes | Write the track a recording `GhostTrack` entity kept in a live session to a *.ghost file (default: the component's `file`), so another entity's `GhostTrack` with mode `play` can race it. |
+| `ghost_check` | no | Read a *.ghost track file and report its frames, length in seconds, first and last placement, or why it is refused. |
 | `observe_tree` | no | List entities (id, name, component names), paged. A prefab copy is one line (its root, with `prefab` and `copy_entities`) unless `expand` is set. `nest` lists each child (`ChildOf`) right after its parent, with `parent` set. |
 | `observe_query` | no | Find entities that have all `with` components, the `tag` (in `Tags`) if given, and match every `where` predicate (path like `Position.x`, op eq\|ne\|lt\|le\|gt\|ge\|exists). `select` picks component values to return. |
 | `observe_entity` | no | All components of one entity. |
@@ -107,6 +111,9 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `tilemap_set` | yes | Write rows of text into a TileMap layer: `rows[0]` goes to row `y` from column `x`, one ASCII character per cell (characters not in the palette are empty). The rectangle must fit inside the map. A session is edited in place; only touched chunks are rebuilt. |
 | `tilemap_fill` | yes | Fill a rectangle of a TileMap layer with one character (`symbol`; '.' or ' ' clears). The rectangle must fit inside the map. |
 | `tilemap_get` | no | Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became. |
+| `terrain_create` | yes | Add a Terrain entity: `columns` x `rows` cells of `cell_mm` mm (default 1000), heights in steps of `step_mm` mm (default 10) from a greyscale PNG (`heights`), a `noise` recipe, or flat; up to four `layers` blended by an RGBA weight image (`splat`). Its corner sits at `position`. Needs PhysicsSettings for colliders. |
+| `terrain_edit` | yes | Apply strokes to a Terrain in order: `raise`/`lower` by `amount` steps, `smooth` (`amount` 0-100 %), `flatten` toward `height` steps by up to `amount`, `paint` layer `layer` by `amount` (1-255). Each stroke has a centre `x`, `z` and a `radius` in metres and falls off to its edge. Edits are scene state (saved, hashed); a session is edited in place. |
+| `terrain_sample` | no | Read a Terrain: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights. Use it to place things on the ground. |
 | `fluid_create` | yes | Add a fluid field: `cells` [x, z] of `cell_mm` from `position` in the XZ plane, flat ground or a height image; types from a `*.fluids.json` (none: water). |
 | `fluid_edit` | yes | Change fluid in an area (`at` + `radius`, `rect`, or the whole field): `add` `volume` m3 of `kind`, `remove` up to `volume` (all) of `kind` (every type), or `fill` to world height `level`. |
 | `fluid_read` | no | A field's size, chunks awake, per type m3 stored/added/removed and `conserved`; m3 per type in an area; at `points` [x, z] ground, surface, depth per type, flow m/s. |
@@ -162,7 +169,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `game_interview` | no | Step one of making a game from an idea: returns the questions to ask the person (genre, view, setting, player, pickups, enemy, goal, art style, difficulty, length, title, anything else), each with choices or examples and the guess used if unanswered. Ask the person the open ones, call again with `answers` to see the guesses follow, then pass the same `answers` to game_brief or game_make. Writes nothing. |
 | `game_brief` | no | Turns a one-line game idea (plus game_interview `answers`) into a game brief (marionette.brief/1: template, title, style, colors, one description per asset slot) without writing anything, or checks a brief you wrote. Read it, improve it (you write better briefs than the keyword reader), then pass it to game_make. |
 | `game_make` | yes | Makes a playable game project from a brief or from a prompt plus the person's game_interview `answers` (a bare prompt is refused unless `skip_interview` says the person declined the questions): level from the brief's seed, the template's TypeScript game script, scene recipe, input map, generation recipes for art not found by the asset lookup order (project files, CC0 pool), and tests. The template's autopilot must win the level (other seeds are tried if not), and doing nothing must not. `refresh` re-reads the project's brief.json, swaps in art built since, keeps edits outside the script's CONFIG block and re-pins the tests. `generate` runs generate_run for missing art first. |
-| `net_simulate` | no | Run a co-op lockstep session in one process: a host and `players`-1 clients, each with its own copy of `scene`, over a simulated network (`link`: latency_ms, jitter_ms, loss, duplicate), seeded random input on the scene's actions, optional `late_join_at` and `drop_slot`/`drop_at`. Reports `all_equal` (every peer ended in the host's state), desyncs the session caught by hash checks, stalls, lag in ticks and bytes. |
+| `net_simulate` | no | Run a co-op lockstep session in one process: a host and `players`-1 clients, each with its own copy of `scene`, over a simulated network (`link`: latency_ms, jitter_ms, loss, duplicate), seeded random input on the scene's actions, optional `late_join_at` `drop_slot`/`drop_at` and `watchers` (peers that only watch: no slot, no input, joined with a snapshot at `watch_join_at`). Reports `all_equal` (every peer ended in the host's state), desyncs the session caught by hash checks, stalls, lag in ticks and bytes. |
 | `achievements_check` | no | Validate an achievements and stats definitions file (format marionette.achievements): ids are store-safe and unique, stat-driven achievements name a defined stat. Returns the counts and ids. |
 | `batch_run` | yes | Run a list of operations in order, from a `*.ops.json` file (`file`) or inline (`ops`). Stops at the first error and reports which step failed; earlier steps stay applied. |
 | `skills_list` | no | List the task skills: name and when to use each, a page at a time (`next_offset`); `query` filters by word. Read the matching one with skills_get before a task. |
@@ -892,6 +899,97 @@ Output:
 | `scene` | string | yes |  |
 | `session` | string | yes |  |
 | `tick` | integer | yes |  |
+
+## `replay_record`
+
+Run a scene for `ticks` ticks (optionally with an input file to feed) and write a replay file: the scene, seed, engine version, content id, every input event and the final state hash. The file replays to the same hash on any machine.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `input` | string \| null |  | Scripted input or a recording to feed (`*.inputs.json`), relative to the project root. |
+| `path` | string | yes | The replay file to write, e.g. `replays/lap1.replay.json`. |
+| `scene` | string | yes | Scene file, relative to the project root. |
+| `seed` | integer |  |  |
+| `ticks` | integer | yes | Ticks to run (1 to 10,000,000). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `events` | integer | yes |  |
+| `path` | string | yes |  |
+| `state_hash` | string | yes |  |
+| `ticks` | integer | yes |  |
+
+## `replay_play`
+
+Play a replay file headless into a fresh world and report whether the state hash after the last tick equals the recorded one (`verified`), with notes when the engine version or content differs.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `path` | string | yes | The replay file, relative to the project root. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `expected_hash` | string | yes |  |
+| `inputs` | integer | yes |  |
+| `notes` | array of string | yes | Why a mismatch may be expected (another engine version, other content). |
+| `state_hash` | string | yes |  |
+| `tick` | integer | yes |  |
+| `verified` | boolean | yes | The state hash after the last tick equals the one in the file. |
+
+## `ghost_save`
+
+Write the track a recording `GhostTrack` entity kept in a live session to a *.ghost file (default: the component's `file`), so another entity's `GhostTrack` with mode `play` can race it.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer | yes | Scene id of the recording entity (the one with a `GhostTrack` in mode `record`). |
+| `file` | string \| null |  | Track file to write, relative to the project root (default: the component's `file` next to the session's scene). |
+| `session` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bytes` | integer | yes |  |
+| `file` | string | yes |  |
+| `frames` | integer | yes |  |
+
+## `ghost_check`
+
+Read a *.ghost track file and report its frames, length in seconds, first and last placement, or why it is refused.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file` | string | yes | Track file, relative to the project root. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `first` | array \| null |  | First and last translation in metres. |
+| `frames` | integer | yes |  |
+| `last` | array \| null |  |  |
+| `seconds` | number | yes | Length at 60 ticks per second. |
 
 ## `observe_tree`
 
@@ -2801,6 +2899,91 @@ Output:
 | `tileset` | string | yes |  |
 | `width` | integer | yes |  |
 
+## `terrain_create`
+
+Add a Terrain entity: `columns` x `rows` cells of `cell_mm` mm (default 1000), heights in steps of `step_mm` mm (default 10) from a greyscale PNG (`heights`), a `noise` recipe, or flat; up to four `layers` blended by an RGBA weight image (`splat`). Its corner sits at `position`. Needs PhysicsSettings for colliders.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell_mm` | integer \| null |  | Default 1000. |
+| `columns` | integer | yes |  |
+| `heights` | string |  |  |
+| `layers` | array of any |  | As `Terrain.layers`; missing fields take defaults, `color` may be [r, g, b]. |
+| `name` | string \| null |  |  |
+| `noise` | any |  | As `Terrain.noise`; `kind` 1 and `octaves` 5 by default. |
+| `position` | array of number |  | Corner, metres. |
+| `rows` | integer | yes |  |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+| `splat` | string |  |  |
+| `step_mm` | integer \| null |  | Default 10. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer | yes |  |
+| `size_m` | array of number | yes |  |
+| `target` | string | yes |  |
+
+## `terrain_edit`
+
+Apply strokes to a Terrain in order: `raise`/`lower` by `amount` steps, `smooth` (`amount` 0-100 %), `flatten` toward `height` steps by up to `amount`, `paint` layer `layer` by `amount` (1-255). Each stroke has a centre `x`, `z` and a `radius` in metres and falls off to its edge. Edits are scene state (saved, hashed); a session is edited in place.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer | yes |  |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+| `strokes` | array of Stroke | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `changed` | integer | yes | Vertices changed. |
+| `edited_blocks` | integer | yes |  |
+| `target` | string | yes |  |
+
+## `terrain_sample`
+
+Read a Terrain: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights. Use it to place things on the ground.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer | yes |  |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `points` | array of array of number |  |  |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bodies` | integer | yes |  |
+| `chunks` | integer | yes |  |
+| `columns` | integer | yes |  |
+| `edited_blocks` | integer | yes |  |
+| `high_m` | number | yes |  |
+| `low_m` | number | yes |  |
+| `rows` | integer | yes |  |
+| `samples` | array of Sample | yes |  |
+
 ## `fluid_create`
 
 Add a fluid field: `cells` [x, z] of `cell_mm` from `position` in the XZ plane, flat ground or a height image; types from a `*.fluids.json` (none: water).
@@ -4235,7 +4418,7 @@ Output:
 
 ## `net_simulate`
 
-Run a co-op lockstep session in one process: a host and `players`-1 clients, each with its own copy of `scene`, over a simulated network (`link`: latency_ms, jitter_ms, loss, duplicate), seeded random input on the scene's actions, optional `late_join_at` and `drop_slot`/`drop_at`. Reports `all_equal` (every peer ended in the host's state), desyncs the session caught by hash checks, stalls, lag in ticks and bytes.
+Run a co-op lockstep session in one process: a host and `players`-1 clients, each with its own copy of `scene`, over a simulated network (`link`: latency_ms, jitter_ms, loss, duplicate), seeded random input on the scene's actions, optional `late_join_at` `drop_slot`/`drop_at` and `watchers` (peers that only watch: no slot, no input, joined with a snapshot at `watch_join_at`). Reports `all_equal` (every peer ended in the host's state), desyncs the session caught by hash checks, stalls, lag in ticks and bytes.
 
 Mutating: no.
 
@@ -4254,6 +4437,8 @@ Input:
 | `scene` | string | yes | Scene file, relative to the project root. |
 | `seed` | integer \| null |  | Seed of the sims, the inputs and the network. Default 1. |
 | `ticks` | integer \| null |  | Ticks the host runs. Default 600. |
+| `watch_join_at` | integer \| null |  | Host tick at which the watchers join. Default 0. |
+| `watchers` | integer \| null |  | Watching peers (1 to 32): no slot, no input; each gets a snapshot when it joins and must end in the host's state. They appear in `peers` with slot 255. |
 
 Output:
 

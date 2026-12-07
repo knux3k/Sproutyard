@@ -127,6 +127,100 @@ pub(crate) fn play(engine: &Engine, game: &Packaged) -> ExitCode {
     code
 }
 
+/// Plays a replay file (decision 0573) with the packaged game's own binary: in a window by
+/// default, or with `headless` only checks it, printing one JSON line and exiting 1 when the
+/// final state hash is not the recorded one. A replay names its scene relative to the game
+/// folder; its content id is that scene file's hash or the manifest's.
+pub(crate) fn replay(engine: &Engine, game: &Packaged, file: &str, headless: bool) -> ExitCode {
+    engine_host::init();
+    let _ = engine_host::run_dir();
+    let code = replay_run(engine, game, file, headless);
+    engine_host::shutdown();
+    code
+}
+
+fn replay_run(engine: &Engine, game: &Packaged, file: &str, headless: bool) -> ExitCode {
+    use engine_agent::replay::{ReplayFile, verify_file};
+    let path = PathBuf::from(file);
+    // Scene paths are relative to the package folder.
+    let _ = std::env::set_current_dir(&game.dir);
+    let fail = |message: String| {
+        println!("{}", serde_json::json!({ "ok": false, "error": message }));
+        ExitCode::FAILURE
+    };
+    let replay = match ReplayFile::read(&path, file) {
+        Ok(r) => r,
+        Err(e) => return fail(e.to_string()),
+    };
+    let scene = game.dir.join(&replay.scene);
+    let scene_text = std::fs::read(&scene).unwrap_or_default();
+    // The recorded content id says which bytes it hashed.
+    let (kind, bytes) = match replay.content.split_once(':') {
+        Some(("package", _)) => ("package", game.manifest.as_bytes()),
+        _ => ("scene", scene_text.as_slice()),
+    };
+    if headless {
+        return match verify_file(engine, &path, &scene, kind, bytes) {
+            Ok((_, v)) => {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "ok": v.verified,
+                        "verified": v.verified,
+                        "tick": v.tick,
+                        "state_hash": v.state_hash,
+                        "expected_hash": v.expected_hash,
+                        "inputs": v.inputs,
+                        "notes": v.notes,
+                    })
+                );
+                if v.verified {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::FAILURE
+                }
+            }
+            Err(e) => fail(e.to_string()),
+        };
+    }
+    // In a window the inputs go in as an input file, for exactly the recorded ticks.
+    let Ok(tmp) = engine_host::temp_dir("replay") else {
+        return fail("cannot make a temporary folder for the replay".into());
+    };
+    let inputs = tmp.path().join("replay.inputs.json");
+    let text = engine_input::EventsFile::new(replay.inputs.clone()).to_text();
+    if std::fs::write(&inputs, text).is_err() {
+        return fail("cannot write the replay's input file".into());
+    }
+    let inputs_path = inputs.display().to_string();
+    let scene_path = scene.display().to_string();
+    let result = crate::render::windowed(crate::render::WindowedRun {
+        engine,
+        path: &scene_path,
+        ticks: Some(replay.ticks),
+        seed: replay.seed,
+        camera: None,
+        size: &game.window,
+        input: Some(&inputs_path),
+        record: None,
+        mute: false,
+        title: Some(&game.title),
+        saves: None,
+        bindings: None,
+        settings: None,
+        crash: None,
+        window: crate::render::WindowFlags {
+            present: "vsync".into(),
+            frame_latency: 2,
+            ..Default::default()
+        },
+    });
+    match result {
+        Ok(_) => ExitCode::SUCCESS,
+        Err(e) => fail(e.to_string()),
+    }
+}
+
 /// The message for the player, naming the crash folder when one was written.
 fn with_folder(message: &str, folder: Option<&Path>) -> String {
     match folder {

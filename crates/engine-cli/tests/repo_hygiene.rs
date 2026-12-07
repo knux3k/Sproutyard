@@ -449,8 +449,10 @@ fn generated_reference_docs_are_current() {
         .unwrap();
     assert!(
         out.status.success(),
-        "run `sproutyard docs` and commit: {}",
-        String::from_utf8_lossy(&out.stdout)
+        "run `sproutyard docs` and commit: {} [{}] stderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
     );
 }
 
