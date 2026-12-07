@@ -1,0 +1,21 @@
+[package]
+name = "engine-cells"
+description = "Sproutyard world cells: a large world cut into square cells of added scenes, loaded and unloaded by the positions of simulation anchors, with detail bands other modules ask for."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core.workspace = true
+bevy_ecs.workspace = true
+bevy_reflect.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+engine-host.workspace = true
+
+[lints]
+workspace = true

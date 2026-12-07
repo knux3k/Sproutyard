@@ -252,6 +252,15 @@ declare const engine: {
    *  or `undefined`; `set` writes a JSON value, and `null` or `undefined` deletes the key.
    *  Saved and hashed; the old scene's value replaces the new file's at a `SceneChange`. */
   readonly game: { get(key: string): any; set(key: string, value: any): void };
+  /** World cells (`WorldCells`, `StreamAnchor`): `state(x, z)` is "unloaded", "arriving"
+   *  or "live" for cell column `x`, row `z`; `at(point)` is the cell holding a point (null
+   *  without `WorldCells`); `band(point)` is its detail band from the nearest anchor (0 is
+   *  full detail; null without anchors). Answers are as of the end of the last tick. */
+  readonly cells: {
+    state(x: number, z: number): "unloaded" | "arriving" | "live";
+    at(point: Vec3): { x: number; z: number } | null;
+    band(point: Vec3): number | null;
+  };
   /** Adds the entities of another scene file after this tick (Unity
    *  `LoadScene(name, Additive)`): new ids, references moved, each marked `FromScene` with
    *  `tag` (default: the path). The file's resources are ignored. Relative paths start at the
@@ -677,6 +686,12 @@ type CastShadows = {
   resolution: number;
   /** Edge blur in texels (0 = hard edges, 1 to 2 = soft). */
   softness: number;
+};
+
+/** Marks an entity of a cell that is still arriving. It is off until the cell goes live. */
+type CellArriving = {
+  /** True when the module put `Inactive` on it (and takes it off at go-live); false when the entity was authored inactive and stays so. */
+  switched_off: boolean;
 };
 
 /** Walks a kinematic body with input actions: slides along walls, climbs small slopes, stands on ground, jumps, and pushes dynamic bodies. 3D moves in X/Z relative to the entity's facing (`Transform.rotation`; a script turns the character by setting it), 2D in X. */
@@ -1211,6 +1226,12 @@ type HeldSecond = {
 
 /** Put on an entity to stop drawing it without removing it: its model, sprite, particles and lights are skipped until the component is taken off again (decision 0320). Physics, scripts and children are untouched; a child is hidden only if it has its own `Hidden`. To switch an entity and its children off entirely, use `Inactive` (decision 0342). */
 type Hidden = Record<string, never>;
+
+/** The cell an entity belongs to. Added to every entity a cell brings; a game may put it on an entity it spawns to make it part of the world. Members leave with their cell. */
+type InCell = {
+  x: number;
+  z: number;
+};
 
 /** Put on an entity to switch it and every entity under it (through `ChildOf`) off without removing them: no drawing, no physics body or collider, no script turn, no sound, no navigation, no UI (decision 0342). Its components keep their values; taking `Inactive` off brings the entity back. A child that has its own `Inactive` stays off when its parent comes back on. Scripts use `entity.setActive(false)` and `entity.active`. */
 type Inactive = Record<string, never>;
@@ -2231,6 +2252,13 @@ type SpriteSort = {
   by_y: boolean;
 };
 
+/** Keeps the cells around an entity loaded. Put it on a simulation entity with a `Position` or a `Transform` (a player, a town, a camera rig); never on the presentation camera, so every machine loads the same cells. Cells within `radius` metres (nearest point of the cell, on the XZ plane) are loaded; a loaded cell stays until it is farther than `radius + keep`. */
+type StreamAnchor = {
+  /** Extra distance before a loaded cell is let go, so an anchor walking on a border does not load and unload the same cell every tick. */
+  keep: number;
+  radius: number;
+};
+
 /** Labels on an entity, e.g. `["enemy", "flying"]`. Kept sorted and without repeats (the engine sorts a list it is given); an empty string is refused. Scripts find tagged entities with `engine.tagged(tag)` and test one with `entity.hasTag(tag)`; operations filter with `observe_query`'s `tag`. Use a component instead when the label carries data. */
 type Tags = {
   tags: Array<string>;
@@ -2732,6 +2760,50 @@ type WindowControl = {
   lock_cursor: boolean;
 };
 
+/** What is loaded, arriving and kept. Simulation state: saved and hashed. Lists are sorted by (x, z). Absent until the first tick of a world with `WorldCells`. */
+type WorldCellState = {
+  arriving: Array<{
+    /** The tick (`SimClock.tick`) at which it goes live. */
+    due: number;
+    /** The first id set aside for the cell file's entities (they get `first`, `first + 1`, ... in file order); stored entities keep their own ids. */
+    first: number;
+    /** Entities from the cell file (the first `from_file` of `total`); the rest come from the store. */
+    from_file: number;
+    /** Entities spawned so far. */
+    next: number;
+    /** Entities in all. */
+    total: number;
+    x: number;
+    z: number;
+  }>;
+  live: Array<{
+    sig: string;
+    x: number;
+    z: number;
+  }>;
+  stored: Array<{
+    entities: string;
+    /** True: load the cell file, then these entities. False: these entities replace it. */
+    with_file: boolean;
+    x: number;
+    z: number;
+  }>;
+};
+
+/** A world cut into square cells on the XZ plane, loaded around [`StreamAnchor`]s. */
+type WorldCells = {
+  /** Detail bands: ascending distances in metres from the nearest anchor. A point within `bands[0]` is band 0 (full detail), within `bands[1]` band 1, and so on; beyond the last it is band `bands.len()`. Other modules ask through `CellAccess::band`. */
+  bands: Array<number>;
+  /** Side of a cell in metres. */
+  cell_m: number;
+  /** Folder of the cell files, relative to the scene's folder (or absolute). Cell (x, z) covers `x * cell_m <= X < (x + 1) * cell_m`, the same along Z, and is the file `<x>_<z>.cell.json`, an added scene. `world_cells_bake` writes them. */
+  folder: string;
+  /** Ticks from asking for a cell to its going live (0: in the tick it is asked for). */
+  lead: number;
+  /** Most entities that arrive in one tick across all cells (default in examples: 500). A cell larger than `lead * per_tick` puts the rest in its go-live tick. */
+  per_tick: number;
+};
+
 /** Textures repeat by world size instead of the mesh's texture coordinates: one repeat every `metres` along the surface, projected along the world axis the surface faces most (decision 0401). A stretched blockout box keeps square bricks. Works with the model's own textures and with `MaterialTextures` (whose `tiling` and `offset` apply on top). */
 type WorldTiling = {
   /** Size of one texture repeat in metres (greater than 0). */
@@ -2881,6 +2953,7 @@ interface Components {
   CameraTarget: CameraTarget;
   CameraView: CameraView;
   CastShadows: CastShadows;
+  CellArriving: CellArriving;
   CharacterController: CharacterController;
   CharacterGround: CharacterGround;
   CharacterInput: CharacterInput;
@@ -2909,6 +2982,7 @@ interface Components {
   Held: Held;
   HeldSecond: HeldSecond;
   Hidden: Hidden;
+  InCell: InCell;
   Inactive: Inactive;
   JobData: JobData;
   JobDraw: JobDraw;
@@ -2972,6 +3046,7 @@ interface Components {
   SpriteRegion: SpriteRegion;
   SpriteSlice: SpriteSlice;
   SpriteSort: SpriteSort;
+  StreamAnchor: StreamAnchor;
   Tags: Tags;
   TileMap: TileMap;
   Tint: Tint;
@@ -3060,4 +3135,6 @@ interface Resources {
   UiNavigation: UiNavigation;
   Vignette: Vignette;
   WindowControl: WindowControl;
+  WorldCellState: WorldCellState;
+  WorldCells: WorldCells;
 }
