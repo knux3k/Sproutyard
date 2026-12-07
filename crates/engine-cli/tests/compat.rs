@@ -26,9 +26,16 @@ fn docs(dir: &Path) -> (bool, String) {
         .arg(dir.join("reference"))
         .output()
         .unwrap();
+    // A process that dies before it prints (a crash, an argument error) leaves stdout empty,
+    // so the exit status and stderr go into the message too.
     (
         out.status.success(),
-        String::from_utf8_lossy(&out.stdout).into_owned(),
+        format!(
+            "{} [{}] stderr: {}",
+            String::from_utf8_lossy(&out.stdout),
+            out.status,
+            String::from_utf8_lossy(&out.stderr)
+        ),
     )
 }
 
