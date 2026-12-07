@@ -642,6 +642,17 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "hands-throw",
+      "description": "Hands (decision 0517): a scripted mouse hand takes a box, carries it round a wall and throws it at a target, random mouse input on top, headless.",
+      "kind": "sim",
+      "scene": "examples/hands.scene.json",
+      "input": "examples/hands-throw.inputs.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "job-swarm",
       "description": "Job TypeScript from scene data and scripts: 4,096 particles stepped by a JobSchedule every tick, seeded and summed through engine.jobs, headless.",
       "kind": "sim",

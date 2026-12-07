@@ -29,6 +29,8 @@ pub mod explain;
 #[cfg(feature = "generate")]
 pub mod generate;
 pub mod handoff;
+#[cfg(feature = "hands")]
+pub mod hands;
 pub mod input_bind;
 #[cfg(feature = "jobs-ts")]
 pub mod jobs_ts;
@@ -276,6 +278,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         audio::ops(),
         #[cfg(feature = "nav")]
         nav::ops(),
+        #[cfg(feature = "hands")]
+        hands::ops(),
         sprite::ops(),
         #[cfg(feature = "tilemap")]
         tilemap::ops(),

@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 engine-core.workspace = true
+engine-hands = { path = "../engine-hands" }
 engine-input = { path = "../engine-input" }
 engine-physics = { path = "../engine-physics" }
 bevy_ecs.workspace = true
