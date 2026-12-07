@@ -153,7 +153,7 @@ switching sets mid-press releases the old action.
 
 ## INP-6 Hands: point, grab, carry and throw with any device
 
-- Status (INP-6): open
+- Status (INP-6): open; claimed 2026-12-07, building
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: INP-2. INP-4 for pad rumble (without it rumble is a part left pending).
 - Decisions: 0517, 0518.
