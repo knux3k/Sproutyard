@@ -1,0 +1,363 @@
+//! Sproutyard hands (decision 0517): one way to point at, grab, carry and throw things with a
+//! mouse, a pad or a tracked hand, so a game writes its interaction once.
+//!
+//! A [`Hand`] reads only recorded input: the pointer (`pointer.x`, `pointer.y`), a pad's
+//! sticks and buttons, or a tracked pose that the headset module has already put on an entity.
+//! Each source gives the same three things every tick: a ray (and a pose), a grip amount and a
+//! trigger amount. From them the module writes:
+//! - [`HandState`]: where the hand is, how it moves, what it holds (simulation state, hashed);
+//! - [`HandTarget`]: what the hand points at, with a [`TargetKind`] (a body, the ground, a
+//!   crowd agent, a fluid) so the game decides what a grab there means;
+//! - [`Held`] (and [`HeldSecond`] for a second hand) on what it carries;
+//! - [`HandFeedback`] (touch, grab, strain, impact, release) for the devices to play, and the
+//!   same as engine events (`hand_grab`, ...) for scripts and tests.
+//!
+//! Carrying is by velocity, as the headset module always did: a held dynamic body still
+//! collides, so it goes round a wall rather than through it. Releasing throws it with the
+//! hand's recent motion. Code grabs and releases with [`HandCommand`].
+//!
+//! [`Grabbable`] and [`Held`] live here and keep their names and fields; the headset module
+//! (`engine-xr`) uses them from here and calls [`carry`] for its own `XrHand`, so scene files
+//! and headset hashes do not change.
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![deny(clippy::clone_on_ref_ptr)]
+
+use bevy_ecs::prelude::*;
+use bevy_reflect::Reflect;
+use engine_core::Registry;
+use engine_core::builtin::SceneRef;
+use engine_core::module::{Module, Stage};
+use engine_core::spatial::{Quat, Vec3};
+
+pub mod carry;
+pub mod math;
+pub mod steps;
+mod systems;
+
+/// Can be picked up by a hand (a [`Hand`] or the headset module's `XrHand`). With a dynamic
+/// `RigidBody` the object is moved by velocity while held, so it still collides (it cannot
+/// pass through walls); without one its `Transform` follows the hand exactly.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct Grabbable {
+    /// Snap the object's origin and rotation to the grip (tools, guns); otherwise keep the
+    /// offset it had when grabbed (boxes, loose items).
+    pub snap: bool,
+}
+
+/// On an object while a hand holds it. Written by the hands and headset modules.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct Held {
+    pub hand: SceneRef,
+    /// The object's pose relative to the grip.
+    pub offset_translation: Vec3,
+    pub offset_rotation: Quat,
+}
+
+/// On an object a second [`Hand`] holds as well (two hands on a plank or a big box): it is
+/// carried to the middle of where each hand would put it. When the first hand lets go, the
+/// second becomes [`Held`]. Written by the hands module.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct HeldSecond {
+    pub hand: SceneRef,
+    pub offset_translation: Vec3,
+    pub offset_rotation: Quat,
+}
+
+/// Where a hand's ray and grip come from. Every source reads recorded actions only, so a
+/// recording or a lockstep peer drives it the same way. An empty action name reads 0.
+#[derive(Reflect, Debug, Clone, PartialEq)]
+pub enum HandSource {
+    /// The mouse: a ray from the pointer through `camera` (0: the camera under the pointer).
+    /// The hand sits on the surface under the cursor; what it carries glides that high above
+    /// the surface as it stood when taken, keeping its rotation. `depth` (the wheel,
+    /// `axis:MouseWheel`) moves it along the ray: down (negative) towards the viewer, up back
+    /// out to the surface, [`POINTER_DEPTH_STEP`] metres per notch.
+    Pointer {
+        camera: SceneRef,
+        grip: String,
+        trigger: String,
+        depth: String,
+    },
+    /// A pad: `aim_x` and `aim_y` move a cursor across the view at [`PAD_CURSOR_SPEED`] views
+    /// per second (up on the stick is up on the screen); otherwise like `Pointer`, with
+    /// `depth` in metres per second at full tilt ([`PAD_DEPTH_SPEED`]; negative is nearer).
+    Pad {
+        camera: SceneRef,
+        aim_x: String,
+        aim_y: String,
+        grip: String,
+        trigger: String,
+        depth: String,
+    },
+    /// A tracked controller or hand: the hand is entity `follow` (the headset module's
+    /// `XrTracked` grip) and points along its -Z. It grabs the nearest [`Grabbable`] within
+    /// reach, else what its ray hits within reach.
+    Tracked {
+        follow: SceneRef,
+        grip: String,
+        trigger: String,
+    },
+}
+
+impl Default for HandSource {
+    fn default() -> Self {
+        HandSource::Pointer {
+            camera: SceneRef(0),
+            grip: String::new(),
+            trigger: String::new(),
+            depth: String::new(),
+        }
+    }
+}
+
+/// A hand that points, grabs, carries and throws (decision 0517).
+#[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct Hand {
+    pub source: HandSource,
+    /// Metres: the farthest a grab reaches (from the hand for tracked hands, from the ray's
+    /// start for the pointer and the pad) and the farthest a held object may trail before it
+    /// drops. 0 means [`DEFAULT_REACH`].
+    pub reach: f32,
+    /// Metres per second: the fastest the hand moves what it carries and throws. 0 means
+    /// [`DEFAULT_STRENGTH`].
+    pub strength: f32,
+}
+
+impl Hand {
+    pub fn reach(&self) -> f32 {
+        if self.reach > 0.0 {
+            self.reach
+        } else {
+            DEFAULT_REACH
+        }
+    }
+
+    pub fn strength(&self) -> f32 {
+        if self.strength > 0.0 {
+            self.strength
+        } else {
+            DEFAULT_STRENGTH
+        }
+    }
+}
+
+/// Reach when [`Hand::reach`] is 0.
+pub const DEFAULT_REACH: f32 = 3.0;
+/// Strength when [`Hand::strength`] is 0.
+pub const DEFAULT_STRENGTH: f32 = 20.0;
+/// Views per second a full pad stick moves the cursor.
+pub const PAD_CURSOR_SPEED: f32 = 0.75;
+/// Metres one unit of a pointer hand's `depth` action (one wheel step) moves a held object.
+pub const POINTER_DEPTH_STEP: f32 = 0.25;
+/// Metres per second a full `depth` axis moves a pad hand's held object.
+pub const PAD_DEPTH_SPEED: f32 = 2.0;
+/// Added to the height a pointer or pad hand lifts what it takes, so it clears the surface.
+pub const LIFT_MARGIN: f32 = 0.02;
+/// Longest pointing ray (metres): what the hand points at may lie beyond its reach.
+pub const RAY_RANGE: f32 = 500.0;
+/// A held object further than this from where the hand wants it is straining.
+pub const STRAIN_DISTANCE: f32 = 0.25;
+/// Ticks of hand history averaged into the throw velocity (as the headset module).
+pub const MOTION_TICKS: usize = 5;
+
+/// What a hand points at. Written by the hands module every tick.
+#[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TargetKind {
+    /// The ray hits nothing.
+    #[default]
+    Nothing,
+    /// Something that moves (a dynamic or kinematic body).
+    Body,
+    /// Fixed level geometry or a collider without a body.
+    Ground,
+    /// A crowd or navigation agent.
+    Agent,
+    /// A fluid.
+    Fluid,
+}
+
+impl TargetKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            TargetKind::Nothing => "nothing",
+            TargetKind::Body => "body",
+            TargetKind::Ground => "ground",
+            TargetKind::Agent => "agent",
+            TargetKind::Fluid => "fluid",
+        }
+    }
+}
+
+/// What the hand's ray hits this tick (the held object is skipped). Written by the module.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct HandTarget {
+    /// The entity hit, 0 for none.
+    pub entity: SceneRef,
+    pub point: Vec3,
+    pub normal: Vec3,
+    /// Metres from the ray's start.
+    pub distance: f32,
+    pub kind: TargetKind,
+    /// The entity has [`Grabbable`] and is within reach.
+    pub grabbable: bool,
+}
+
+/// A hand's pose, motion and hold. Written by the hands module every tick.
+#[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct HandState {
+    /// Where the hand is (world).
+    pub position: Vec3,
+    pub rotation: Quat,
+    pub ray_origin: Vec3,
+    /// Length 1.
+    pub ray_direction: Vec3,
+    /// The pad's cursor (view fractions; the pointer's for a pointer hand).
+    pub cursor_x: f32,
+    pub cursor_y: f32,
+    /// This tick's grip and trigger amounts (0..1).
+    pub grip: f32,
+    pub trigger: f32,
+    /// The object held, 0 for none.
+    pub holding: SceneRef,
+    /// The hold came from code ([`HandCommand`]): the grip does not end it.
+    pub held_by_code: bool,
+    /// Metres above the surface under the cursor where a pointer or pad hand carries (set at
+    /// the grab from how high the object stood).
+    pub lift: f32,
+    /// Metres back from that surface towards the viewer (lowered by the `depth` action).
+    pub pull: f32,
+    /// The held object is further than [`STRAIN_DISTANCE`] from where the hand wants it.
+    pub straining: bool,
+    /// The grabbable entity last touched (reported once per touch), 0 for none.
+    pub touching: SceneRef,
+    /// Recent hand positions, oldest first, at most [`MOTION_TICKS`].
+    pub positions: Vec<Vec3>,
+    /// Average velocity over `positions` (m/s): a thrown object leaves with this.
+    pub velocity: Vec3,
+    /// Rotation speed over the last tick (radians per second, world axes).
+    pub angular_velocity: Vec3,
+}
+
+/// Grab or release from code: put it on a [`Hand`]; the module acts on it in its next step
+/// and removes it. `grab` names the entity to take (it must be [`Grabbable`]; reach does not
+/// apply); `release` lets go (and throws with the hand's motion).
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct HandCommand {
+    pub grab: SceneRef,
+    pub release: bool,
+}
+
+/// A kind of feedback for the device to play.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FeedbackKind {
+    /// The hand came onto something it can grab.
+    Touch,
+    Grab,
+    Release,
+    /// What the hand carries is held back (a wall, a heavy load).
+    Strain,
+    /// What the hand carries hit something.
+    Impact,
+}
+
+impl FeedbackKind {
+    /// The engine event kind (`hand_grab`, ...).
+    pub fn event(self) -> &'static str {
+        match self {
+            FeedbackKind::Touch => "hand_touch",
+            FeedbackKind::Grab => "hand_grab",
+            FeedbackKind::Release => "hand_release",
+            FeedbackKind::Strain => "hand_strain",
+            FeedbackKind::Impact => "hand_impact",
+        }
+    }
+}
+
+/// One piece of feedback.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Feedback {
+    /// The hand's scene id.
+    pub hand: u64,
+    pub kind: FeedbackKind,
+    /// 0..1.
+    pub strength: f32,
+}
+
+/// Feedback from the latest hands step, for each device to play its own way: the headset
+/// module turns a tracked hand's into haptic pulses, a pad's become rumble (with INP-4), a
+/// mouse shows it as a cursor. Not simulation state; replaced every step.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct HandFeedback {
+    pub events: Vec<Feedback>,
+}
+
+impl HandFeedback {
+    /// Most feedback kept per step (bounded, decision 0032).
+    pub const MAX: usize = 32;
+
+    pub fn push(&mut self, f: Feedback) {
+        if self.events.len() < Self::MAX {
+            self.events.push(f);
+        }
+    }
+}
+
+/// The hands module's systems, for modules that must run before or after them (the headset
+/// module places its grips before them).
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HandSystems {
+    /// Rays, targets, grab, carry and throw (`Stage::Logic`, before physics).
+    Tick,
+}
+
+/// The hands module. Add it to the engine (`Engine::builder().module(HandsModule)`).
+pub struct HandsModule;
+
+impl Module for HandsModule {
+    fn name(&self) -> &'static str {
+        "hands"
+    }
+
+    fn register(&self, r: &mut Registry) {
+        r.register_component::<Hand>();
+        r.register_component::<HandState>();
+        r.register_component::<HandTarget>();
+        r.register_component::<HandCommand>();
+        r.register_component::<Grabbable>();
+        r.register_component::<Held>();
+        r.register_component::<HeldSecond>();
+    }
+
+    fn add_systems(&self, schedule: &mut Schedule) {
+        // Before physics, so a carry's or a throw's velocity is used by this tick's step.
+        schedule.add_systems(systems::hands_tick.in_set(Stage::Logic).in_set(HandSystems::Tick));
+    }
+
+    fn init(&self, world: &mut World) -> engine_core::Result<()> {
+        world.insert_resource(HandFeedback::default());
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_headset_and_hands_modules_may_both_register_the_shared_types() {
+        let mut r = Registry::new();
+        r.register_component::<Grabbable>();
+        r.register_component::<Held>();
+        HandsModule.register(&mut r);
+        assert!(r.get("Grabbable").is_some() && r.get("HeldSecond").is_some());
+        assert!(r.problems().is_empty(), "{:?}", r.problems());
+    }
+
+    #[test]
+    fn zero_reach_and_strength_mean_the_defaults() {
+        let h = Hand::default();
+        assert_eq!((h.reach(), h.strength()), (DEFAULT_REACH, DEFAULT_STRENGTH));
+        let feedback = FeedbackKind::Strain.event();
+        assert_eq!(feedback, "hand_strain");
+    }
+}

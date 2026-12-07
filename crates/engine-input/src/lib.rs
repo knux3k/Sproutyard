@@ -583,7 +583,10 @@ fn apply_input(world: &mut World) {
     let old = std::mem::take(&mut state.values);
     let mut changes = Vec::new();
     for (a, v) in &values {
-        if old.get(a).copied().unwrap_or(0.0) != *v {
+        // A directly set action first set to 0 is recorded too: the action then exists in
+        // the hashed `ActionState`, and a replay must make it exist as well (decision 0518).
+        let first_direct = !old.contains_key(a) && dev.direct.contains_key(a);
+        if first_direct || old.get(a).copied().unwrap_or(0.0) != *v {
             changes.push(InputEvent {
                 tick,
                 input: None,

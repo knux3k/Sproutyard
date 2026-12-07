@@ -153,7 +153,9 @@ switching sets mid-press releases the old action.
 
 ## INP-6 Hands: point, grab, carry and throw with any device
 
-- Status (INP-6): open; claimed 2026-12-07, building
+- Status (INP-6): done 2026-12-07, PR 261, level usable, OWN-3 pending, OWN-8 pending, pad rumble pending
+- Proof (INP-6): `cargo test -p engine-cli --test hands` (scripted mouse, pad and tracked poses each carry a box round a wall into a target; recordings replay to their hashes; ground and agent kinds reach the script; code grab), `--test xr` (headset hashes equal to main's at 100/300/600 ticks), unit tests in `engine-hands`; stability mode `hands-throw`. Linux x64 cloud VM.
+- Unchecked (INP-6): haptics on a worn headset (OWN-3), a real mouse and pad (OWN-8); a cursor change in the window is not built; `ViewScale` scaling waits for WLD-12.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: INP-2. INP-4 for pad rumble (without it rumble is a part left pending).
 - Decisions: 0517, 0518.

@@ -98,6 +98,10 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, voice limit counts (started, stolen, dropped) and a hash; optionally a WAV. |
 | `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners, length, and whether it reaches `to`. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
+| `hand_state` | no | Every Hand (or one): source, position, grip, what it holds and what it points at (entity, kind, distance, grabbable). |
+| `hand_grab` | yes | In a session, hand `hand` takes `entity` (Grabbable; reach does not apply) at the next step and holds it until hand_release. |
+| `hand_release` | yes | In a session, hand `hand` lets go at the next step, throwing with its motion. |
+| `input_script` | yes | Write an input events file from steps: hand steps (aim at a world point, grip, trigger, depth) become pointer, pad or tracked-pose input; plain action or input steps pass through. |
 | `atlas_pack` | yes | Pack PNG files into an atlas PNG and `<name>.atlas.json` (regions named by file stem) for `SpriteFrame`. |
 | `sprite_sheet_import` | yes | Read a sprite-sheet JSON export (frames, ms durations, `meta.frameTags`) into a `SpriteAnim` on `id`, or return it. |
 | `tilemap_set` | yes | Write rows of text into a TileMap layer: `rows[0]` goes to row `y` from column `x`, one ASCII character per cell (characters not in the palette are empty). The rectangle must fit inside the map. A session is edited in place; only touched chunks are rebuilt. |
@@ -2551,6 +2555,97 @@ Output:
 | `counts` | object | yes | Status name -> agent count. |
 | `more` | integer | yes |  |
 | `tick` | integer | yes |  |
+
+## `hand_state`
+
+Every Hand (or one): source, position, grip, what it holds and what it points at (entity, kind, distance, grabbable).
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `hand` | integer \| null |  | One hand's id; all hands when left out. |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `limit` | integer \| null |  | Most hands to list. Default 8. |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `hands` | array of HandRow | yes |  |
+| `more` | integer | yes |  |
+| `tick` | integer | yes |  |
+
+## `hand_grab`
+
+In a session, hand `hand` takes `entity` (Grabbable; reach does not apply) at the next step and holds it until hand_release.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer | yes |  |
+| `hand` | integer | yes |  |
+| `session` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `at_tick` | integer | yes | The step that acts on it. |
+
+## `hand_release`
+
+In a session, hand `hand` lets go at the next step, throwing with its motion.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `hand` | integer | yes |  |
+| `session` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `at_tick` | integer | yes | The step that acts on it. |
+
+## `input_script`
+
+Write an input events file from steps: hand steps (aim at a world point, grip, trigger, depth) become pointer, pad or tracked-pose input; plain action or input steps pass through.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `path` | string | yes | Where to write the events file (relative to the project root), e.g. `tests/grab.inputs.json`. |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `steps` | array of ScriptStep | yes |  |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `events` | integer | yes |  |
+| `last_tick` | integer | yes | The last tick with an event. |
+| `path` | string | yes |  |
 
 ## `atlas_pack`
 
