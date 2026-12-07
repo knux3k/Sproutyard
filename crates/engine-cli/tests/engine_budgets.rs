@@ -742,8 +742,10 @@ fn tilemap_budgets() {
 /// 64 chunks) half a metre deep with eight raised stripes a metre deep, so every chunk flows;
 /// and the same field as a still lake, whose chunks sleep. Measured on 4 cloud cores: moving
 /// tick 3.3 ms, still tick 0.004 ms.
+#[cfg(feature = "fluid")]
 const FLUID_MOVING_MS: f64 = 6.0;
 /// A still lake costs under 5% of a moving field (PHY-5's "Done when").
+#[cfg(feature = "fluid")]
 const FLUID_STILL_SHARE: f64 = 0.05;
 
 #[cfg(feature = "fluid")]
