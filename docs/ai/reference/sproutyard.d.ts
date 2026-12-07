@@ -414,6 +414,48 @@ type AnimGraphState = {
   }>;
 };
 
+/** Inverse kinematics on an animated model, applied after its overlays: limbs reach, heads look, feet stand on the ground. Chains run in order, each on the pose the one before left. A model without it animates as before. */
+type AnimIk = {
+  chains: Array<{
+    /** `Look`: the direction in the last bone's own axes that should point at the target (for example the face's forward). */
+    axis: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** Bone (node) names, root first: 3 for `Reach` and `Foot` (upper, lower, end), 1 or more for `Look`, 2 or more for `Chain`. */
+    bones: Array<string>;
+    /** `Chain`: FABRIK passes per tick (at most 32). */
+    iterations: number;
+    /** What an [`IkChain`] does with its bones. */
+    kind: "Reach" | "Look" | "Chain" | "Foot";
+    /** `Look`: the most degrees the last bone may turn away from the clip's direction (180 or more: no limit). */
+    max_angle: number;
+    /** A name for the chain (shown in errors). */
+    name: string;
+    /** World point to reach or look at (with `target`: offset from that entity). Unused by `Foot`. */
+    point: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** World point the elbow or knee bends toward (`Reach`, `Foot`); none keeps the clip's bend (`null` in a scene file). */
+    pole: {
+      x: number;
+      y: number;
+      z: number;
+    } | null;
+    /** `Foot`: metres above and below the clip's ground the ray looks for ground. */
+    probe: number;
+    /** Entity to reach or look at (`null`: none); `point` is then an offset from it in world axes. */
+    target: number | null;
+    /** 0 to 1: how far the bones move from the clip's pose to the solved pose. */
+    weight: number;
+  }>;
+  /** Bone moved down so that `Foot` chains standing on lower ground reach it (usually the hips); empty: none. */
+  hips: string;
+};
+
 /** Overlays applied in order on top of the entity's `Animator` pose. */
 type AnimOverlays = {
   overlays: Array<{
@@ -2716,6 +2758,7 @@ interface Components {
   AngularVelocity: AngularVelocity;
   AnimGraph: AnimGraph;
   AnimGraphState: AnimGraphState;
+  AnimIk: AnimIk;
   AnimOverlays: AnimOverlays;
   AnimParams: AnimParams;
   Animator: Animator;

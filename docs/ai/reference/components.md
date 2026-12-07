@@ -36,6 +36,17 @@ Rust type: `engine_anim::graph::AnimGraphState`.
 | --- | --- | --- | --- |
 | `layers` | array of object {fade, from, name, state, time} | yes |  |
 
+### `AnimIk`
+
+Inverse kinematics on an animated model, applied after its overlays: limbs reach, heads look, feet stand on the ground. Chains run in order, each on the pose the one before left. A model without it animates as before.
+
+Rust type: `engine_anim::ik::AnimIk`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `chains` | array of object {axis, bones, iterations, kind, max_angle, name, point, pole, probe, target, weight} | yes |  |
+| `hips` | string | yes | Bone moved down so that `Foot` chains standing on lower ground reach it (usually the hips); empty: none. |
+
 ### `AnimOverlays`
 
 Overlays applied in order on top of the entity's `Animator` pose.
