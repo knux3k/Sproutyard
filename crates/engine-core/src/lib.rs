@@ -22,6 +22,7 @@ pub mod json_span;
 pub mod live_edit;
 pub mod mesh;
 pub mod module;
+pub mod noise;
 pub mod particles;
 pub mod person_only;
 pub mod pointer;
