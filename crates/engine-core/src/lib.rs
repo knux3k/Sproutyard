@@ -11,6 +11,7 @@ pub mod actions;
 pub mod active;
 pub mod brand;
 pub mod builtin;
+pub mod cells;
 pub mod compat;
 pub mod compose;
 pub mod copy;

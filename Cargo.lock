@@ -1449,6 +1449,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-cells"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-core",
+ "engine-host",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+]
+
+[[package]]
 name = "engine-cli"
 version = "0.1.0"
 dependencies = [

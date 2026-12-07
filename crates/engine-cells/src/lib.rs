@@ -1,0 +1,495 @@
+//! World cells (package WLD-11, decisions 0377 and 0378): load and unload a large world by the
+//! positions of simulation anchors.
+//!
+//! A scene opts in with the resource [`WorldCells`]: the world is cut into square cells of
+//! `cell_m` metres on the XZ plane, each an added scene file `<folder>/<x>_<z>.cell.json`
+//! (a missing file is an empty cell). Entities with a [`StreamAnchor`] (a player, a town, a
+//! camera rig; never the presentation camera) keep the cells within their `radius` loaded,
+//! and let go of them beyond `radius + keep`. The loaded set is a pure function of anchor
+//! positions and the tick, so every machine loads the same cells in the same tick.
+//!
+//! A cell asked for at tick T goes live at tick T + `lead` exactly. Its entities arrive
+//! switched off ([`Inactive`] plus the marker [`CellArriving`]), at most `per_tick` a tick
+//! across all cells, and are switched on together when it goes live. If the cell file is not
+//! ready when it is needed, the tick waits (decision 0377): the result never depends on disk
+//! speed. A cell's members carry [`InCell`]; a member root whose position crosses into another
+//! cell changes cell (in id order), or is written to that cell's store if it is not loaded.
+//! Unloading compares the cell with what it was when it went live and keeps the cell in
+//! [`WorldCellState`]'s store only when it changed (decision 0378), so memory grows with what
+//! the game changed, not with the world's size.
+//!
+//! Everything is in the fixed step and in the state hash: [`WorldCells`], [`WorldCellState`],
+//! [`InCell`] and [`CellArriving`] are scene types. A scene without `WorldCells` gets no hook
+//! and runs exactly as before.
+//!
+//! Ownership in C terms: the module's state is one resource struct owned by the ECS world
+//! (like a global struct behind a pointer the world hands out); the between-tick hook borrows
+//! the world mutably and the registry immutably for the length of one call. Parsed cell files
+//! waiting to arrive are heap buffers in [`CellCache`], dropped once the cell is live.
+
+use bevy_ecs::prelude::*;
+use bevy_reflect::Reflect;
+use engine_core::builtin::Position;
+use engine_core::cells::{CellAccess, CellState, CellStreamer};
+use engine_core::error::{Diagnostic, Errors, Result};
+use engine_core::module::Module;
+use engine_core::registry::Registry;
+use engine_core::scene::SceneId;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+mod stream;
+
+pub use stream::{ReadResult, read_file};
+
+/// Stable error codes.
+pub mod codes {
+    /// `WorldCells` has a value it cannot run with (cell size, bands, budget).
+    pub const SETTINGS: &str = "cells.settings";
+    /// A `StreamAnchor` has a value it cannot run with (radius, keep, too many cells).
+    pub const ANCHOR: &str = "cells.anchor";
+    /// A cell file cannot be read or holds entities that cannot be loaded.
+    pub const CELL_FILE: &str = "cells.cell_file";
+}
+
+/// Most cells one anchor may keep loaded (a square of 64 by 64). Memory is bounded by anchors,
+/// not by world size; this bounds one anchor.
+pub const MAX_CELLS_PER_ANCHOR: u64 = 4096;
+/// Most anchors a world may have; a game with more puts them on groups.
+pub const MAX_ANCHORS: usize = 256;
+
+/// Keeps the cells around an entity loaded. Put it on a simulation entity with a `Position`
+/// (a player, a town, a camera rig); never on the presentation camera, so every machine
+/// loads the same cells. Cells within `radius` metres (nearest point of the cell, on the XZ
+/// plane) are loaded; a loaded cell stays until it is farther than `radius + keep`.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct StreamAnchor {
+    pub radius: f32,
+    /// Extra distance before a loaded cell is let go, so an anchor walking on a border does
+    /// not load and unload the same cell every tick.
+    pub keep: f32,
+}
+
+/// A world cut into square cells on the XZ plane, loaded around [`StreamAnchor`]s.
+#[derive(Resource, Reflect, Debug, Clone, PartialEq)]
+pub struct WorldCells {
+    /// Folder of the cell files, relative to the scene's folder (or absolute). Cell (x, z)
+    /// covers `x * cell_m <= X < (x + 1) * cell_m`, the same along Z, and is the file
+    /// `<x>_<z>.cell.json`, an added scene. `world_cells_bake` writes them.
+    pub folder: String,
+    /// Side of a cell in metres.
+    pub cell_m: f32,
+    /// Detail bands: ascending distances in metres from the nearest anchor. A point within
+    /// `bands[0]` is band 0 (full detail), within `bands[1]` band 1, and so on; beyond the
+    /// last it is band `bands.len()`. Other modules ask through `CellAccess::band`.
+    pub bands: Vec<f32>,
+    /// Ticks from asking for a cell to its going live (0: in the tick it is asked for).
+    pub lead: u32,
+    /// Most entities that arrive in one tick across all cells (default in examples: 500).
+    /// A cell larger than `lead * per_tick` puts the rest in its go-live tick.
+    pub per_tick: u32,
+}
+
+/// The cell an entity belongs to. Added to every entity a cell brings; a game may put it on
+/// an entity it spawns to make it part of the world. Members leave with their cell.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct InCell {
+    pub x: i32,
+    pub z: i32,
+}
+
+/// Marks an entity of a cell that is still arriving. It is off until the cell goes live.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CellArriving {
+    /// True when the module put `Inactive` on it (and takes it off at go-live); false when
+    /// the entity was authored inactive and stays so.
+    pub switched_off: bool,
+}
+
+/// A loaded cell and its signature when it went live (16 hex characters of a SHA-256 over
+/// its members), compared at unload to tell whether it changed.
+#[derive(Reflect, Debug, Clone, PartialEq, Eq, Default)]
+pub struct LiveCell {
+    pub x: i32,
+    pub z: i32,
+    pub sig: String,
+}
+
+/// A cell whose entities are arriving.
+#[derive(Reflect, Debug, Clone, PartialEq, Eq, Default)]
+pub struct ArrivingCell {
+    pub x: i32,
+    pub z: i32,
+    /// The tick (`SimClock.tick`) at which it goes live.
+    pub due: u64,
+    /// Entities spawned so far.
+    pub next: u32,
+    /// Entities in all.
+    pub total: u32,
+    /// The first id set aside for the cell file's entities (they get `first`, `first + 1`,
+    /// ... in file order); stored entities keep their own ids.
+    pub first: u64,
+    /// Entities from the cell file (the first `from_file` of `total`); the rest come from
+    /// the store.
+    pub from_file: u32,
+}
+
+/// A cell kept in memory because it changed, or because entities walked into it while it was
+/// unloaded. `entities` is compact JSON: an array of `{"id", "name", "components"}`.
+#[derive(Reflect, Debug, Clone, PartialEq, Eq, Default)]
+pub struct StoredCell {
+    pub x: i32,
+    pub z: i32,
+    /// True: load the cell file, then these entities. False: these entities replace it.
+    pub with_file: bool,
+    pub entities: String,
+}
+
+/// What is loaded, arriving and kept. Simulation state: saved and hashed. Lists are sorted
+/// by (x, z). Absent until the first tick of a world with `WorldCells`.
+#[derive(Resource, Reflect, Debug, Clone, PartialEq, Eq, Default)]
+pub struct WorldCellState {
+    pub live: Vec<LiveCell>,
+    pub arriving: Vec<ArrivingCell>,
+    pub stored: Vec<StoredCell>,
+}
+
+/// The cell holding point (x, z), for cells of `cell_m` metres.
+pub fn cell_of(x: f32, z: f32, cell_m: f32) -> (i32, i32) {
+    let c = f64::from(cell_m);
+    (
+        clamp_i32((f64::from(x) / c).floor()),
+        clamp_i32((f64::from(z) / c).floor()),
+    )
+}
+
+fn clamp_i32(v: f64) -> i32 {
+    // `as` saturates; NaN becomes 0.
+    v as i32
+}
+
+/// Squared distance on the XZ plane from (x, z) to the nearest point of cell `c`.
+pub fn cell_dist2(x: f64, z: f64, c: (i32, i32), cell_m: f64) -> f64 {
+    let axis = |p: f64, i: i32| {
+        let lo = f64::from(i) * cell_m;
+        let hi = lo + cell_m;
+        if p < lo {
+            lo - p
+        } else if p > hi {
+            p - hi
+        } else {
+            0.0
+        }
+    };
+    let dx = axis(x, c.0);
+    let dz = axis(z, c.1);
+    dx * dx + dz * dz
+}
+
+/// Derived from the state and the anchors at the end of the last tick, for [`CellAccess`]
+/// answers. Not simulation state: rebuilt by `init` and by every hook run.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct CellView {
+    pub cell_m: f32,
+    pub bands: Vec<f32>,
+    /// Anchor positions on the XZ plane, in id order.
+    pub anchors: Vec<[f32; 2]>,
+    pub live: BTreeSet<(i32, i32)>,
+    pub arriving: BTreeSet<(i32, i32)>,
+}
+
+impl CellView {
+    pub fn state(&self, x: i32, z: i32) -> CellState {
+        if self.live.contains(&(x, z)) {
+            CellState::Live
+        } else if self.arriving.contains(&(x, z)) {
+            CellState::Arriving
+        } else {
+            CellState::Unloaded
+        }
+    }
+
+    /// The band of a point: the index of the first band distance it is within, from the
+    /// nearest anchor; `bands.len()` beyond them all. `None` without anchors.
+    pub fn band(&self, p: [f32; 3]) -> Option<u32> {
+        let (x, z) = (f64::from(p[0]), f64::from(p[2]));
+        let d2 = self
+            .anchors
+            .iter()
+            .map(|a| {
+                let dx = x - f64::from(a[0]);
+                let dz = z - f64::from(a[1]);
+                dx * dx + dz * dz
+            })
+            .reduce(f64::min)?;
+        let band = self
+            .bands
+            .iter()
+            .position(|b| {
+                let b = f64::from(*b);
+                d2 <= b * b
+            })
+            .unwrap_or(self.bands.len());
+        Some(band as u32)
+    }
+}
+
+fn access_state(world: &World, x: i32, z: i32) -> CellState {
+    world
+        .get_resource::<CellView>()
+        .map_or(CellState::Unloaded, |v| v.state(x, z))
+}
+
+fn access_cell_of(world: &World, p: [f32; 3]) -> Option<(i32, i32)> {
+    let v = world.get_resource::<CellView>()?;
+    Some(cell_of(p[0], p[2], v.cell_m))
+}
+
+fn access_band(world: &World, p: [f32; 3]) -> Option<u32> {
+    world.get_resource::<CellView>()?.band(p)
+}
+
+/// Parsed cells waiting to arrive, and counters for `world_cells_info`. Not simulation state:
+/// a restored world reads its arriving cells' files again.
+#[derive(Resource, Default)]
+pub struct CellCache {
+    pub(crate) pending: BTreeMap<(i32, i32), stream::Pending>,
+    pub stats: CellStats,
+}
+
+/// Counters since the world was built, for `world_cells_info` and budgets. Not simulation
+/// state.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
+pub struct CellStats {
+    /// Cells that went live, and that left.
+    pub went_live: u64,
+    pub left: u64,
+    /// Entities spawned by cells, and the most in one tick.
+    pub spawned: u64,
+    pub most_in_a_tick: u32,
+    /// Ticks in which a cell's go-live put more than `per_tick` entities in.
+    pub over_budget_ticks: u64,
+    /// Times a tick waited for a cell file that was not ready.
+    pub waits: u64,
+    /// Member entities moved into another cell's store because that cell was not loaded.
+    pub moved_to_store: u64,
+}
+
+/// How cell files are read. Not simulation state. The default reads the disk; a test (or a
+/// background loader, package AST-8) puts its own here. [`ReadResult::NotYet`] makes the tick
+/// wait and ask again.
+#[derive(Resource, Clone, Copy)]
+pub struct CellReader(pub fn(&Path) -> ReadResult);
+
+impl Default for CellReader {
+    fn default() -> Self {
+        Self(read_file)
+    }
+}
+
+/// The module: registers the scene types and, for a scene with [`WorldCells`], puts the
+/// between-tick hook and the [`CellAccess`] questions into the world.
+pub struct CellsModule;
+
+impl Module for CellsModule {
+    fn name(&self) -> &'static str {
+        "cells"
+    }
+
+    fn register(&self, r: &mut Registry) {
+        r.register_component::<StreamAnchor>();
+        r.register_component::<InCell>();
+        r.register_component::<CellArriving>();
+        r.register_resource::<WorldCells>();
+        r.register_resource::<WorldCellState>();
+    }
+
+    /// The hook and its checks are set up only by `init`.
+    fn reload_on_edit(&self) -> &'static [&'static str] {
+        &["WorldCells", "WorldCellState"]
+    }
+
+    fn init(&self, world: &mut World) -> Result<()> {
+        world.remove_resource::<CellView>();
+        world.remove_resource::<CellStreamer>();
+        world.remove_resource::<CellAccess>();
+        let Some(cells) = world.get_resource::<WorldCells>().cloned() else {
+            return Ok(());
+        };
+        check_settings(&cells)?;
+        check_anchors(world, &cells)?;
+        world.insert_resource(CellStreamer(stream::run));
+        world.insert_resource(CellAccess {
+            state: access_state,
+            cell_of: access_cell_of,
+            band: access_band,
+        });
+        if !world.contains_resource::<CellCache>() {
+            world.insert_resource(CellCache::default());
+        }
+        if !world.contains_resource::<CellReader>() {
+            world.insert_resource(CellReader::default());
+        }
+        stream::refresh_view(world, &cells);
+        Ok(())
+    }
+
+    /// Anchors added by a live edit are checked like a loaded scene's.
+    fn edited(&self, world: &mut World, _ids: &[u64]) -> Result<()> {
+        match world.get_resource::<WorldCells>().cloned() {
+            Some(cells) => check_anchors(world, &cells),
+            None => Ok(()),
+        }
+    }
+}
+
+fn settings_error(message: String) -> Errors {
+    Diagnostic::error(codes::SETTINGS, message)
+        .component("WorldCells")
+        .fix("cell_m above 0, bands ascending and above 0, per_tick at least 1")
+        .into()
+}
+
+/// The checks `init` makes on [`WorldCells`].
+pub fn check_settings(c: &WorldCells) -> Result<()> {
+    if !(c.cell_m.is_finite() && c.cell_m > 0.0) {
+        return Err(settings_error(format!(
+            "cell_m is {}; it must be above 0",
+            c.cell_m
+        )));
+    }
+    if c.per_tick == 0 {
+        return Err(settings_error(
+            "per_tick is 0; at least one entity must arrive a tick".into(),
+        ));
+    }
+    if c.bands.len() > 32 {
+        return Err(settings_error(format!("{} bands; at most 32", c.bands.len())));
+    }
+    let mut last = 0.0f32;
+    for b in &c.bands {
+        if !(b.is_finite() && *b > last) {
+            return Err(settings_error(format!(
+                "bands {:?} must be finite, above 0 and ascending",
+                c.bands
+            )));
+        }
+        last = *b;
+    }
+    Ok(())
+}
+
+/// Cells along one side of the square an anchor of reach `r` may touch.
+fn side_cells(r: f32, cell_m: f32) -> u64 {
+    (f64::from(2.0 * r) / f64::from(cell_m)).ceil() as u64 + 1
+}
+
+/// The checks on every [`StreamAnchor`]: finite, not negative, and at most
+/// [`MAX_CELLS_PER_ANCHOR`] cells within `radius + keep`; at most [`MAX_ANCHORS`].
+pub fn check_anchors(world: &mut World, c: &WorldCells) -> Result<()> {
+    let mut q = world.query::<(&SceneId, &StreamAnchor)>();
+    let mut problems = Vec::new();
+    let mut count = 0usize;
+    for (id, a) in q.iter(world) {
+        count += 1;
+        let reach = a.radius + a.keep;
+        let bad = !(a.radius.is_finite() && a.keep.is_finite() && a.radius >= 0.0 && a.keep >= 0.0);
+        if bad {
+            problems.push(
+                Diagnostic::error(
+                    codes::ANCHOR,
+                    format!(
+                        "radius {} and keep {} must be finite and not negative",
+                        a.radius, a.keep
+                    ),
+                )
+                .entity(id.0)
+                .component("StreamAnchor"),
+            );
+            continue;
+        }
+        let side = side_cells(reach, c.cell_m);
+        if side * side > MAX_CELLS_PER_ANCHOR {
+            problems.push(
+                Diagnostic::error(
+                    codes::ANCHOR,
+                    format!(
+                        "radius + keep = {reach} m spans {} cells of {} m; at most {MAX_CELLS_PER_ANCHOR}",
+                        side * side,
+                        c.cell_m
+                    ),
+                )
+                .entity(id.0)
+                .component("StreamAnchor")
+                .fix("make cells larger (WorldCells.cell_m) or the anchor's reach smaller"),
+            );
+        }
+    }
+    if count > MAX_ANCHORS {
+        problems.push(Diagnostic::error(
+            codes::ANCHOR,
+            format!("{count} anchors; at most {MAX_ANCHORS}"),
+        ));
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(Errors(problems))
+    }
+}
+
+/// Anchor positions on the XZ plane with their reach, in id order; off entities do not count.
+pub(crate) fn anchors(world: &mut World) -> Vec<(u64, [f32; 2], StreamAnchor)> {
+    let mut q =
+        world.query_filtered::<(&SceneId, &Position, &StreamAnchor), Without<engine_core::active::Off>>();
+    let mut out: Vec<(u64, [f32; 2], StreamAnchor)> =
+        q.iter(world).map(|(id, p, a)| (id.0, [p.x, p.z], *a)).collect();
+    out.sort_by_key(|a| a.0);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cells_and_distances() {
+        assert_eq!(cell_of(0.0, 0.0, 10.0), (0, 0));
+        assert_eq!(cell_of(-0.1, 9.99, 10.0), (-1, 0));
+        assert_eq!(cell_of(25.0, -25.0, 10.0), (2, -3));
+        assert_eq!(cell_dist2(5.0, 5.0, (0, 0), 10.0), 0.0);
+        assert_eq!(cell_dist2(-3.0, 5.0, (0, 0), 10.0), 9.0);
+        assert_eq!(cell_dist2(13.0, 14.0, (0, 0), 10.0), 25.0);
+    }
+
+    #[test]
+    fn bands_count_from_the_nearest_anchor() {
+        let v = CellView {
+            cell_m: 10.0,
+            bands: vec![10.0, 50.0],
+            anchors: vec![[0.0, 0.0], [100.0, 0.0]],
+            ..CellView::default()
+        };
+        assert_eq!(v.band([5.0, 9.0, 0.0]), Some(0));
+        assert_eq!(v.band([70.0, 0.0, 0.0]), Some(1));
+        assert_eq!(v.band([50.0, 0.0, 60.0]), Some(2));
+        assert_eq!(CellView::default().band([0.0; 3]), None);
+    }
+
+    #[test]
+    fn settings_are_checked() {
+        let mut c = WorldCells {
+            folder: "cells".into(),
+            cell_m: 100.0,
+            bands: vec![100.0, 400.0],
+            lead: 2,
+            per_tick: 500,
+        };
+        assert!(check_settings(&c).is_ok());
+        c.bands = vec![400.0, 100.0];
+        assert!(check_settings(&c).is_err());
+        c.bands.clear();
+        c.cell_m = 0.0;
+        assert!(check_settings(&c).is_err());
+    }
+}

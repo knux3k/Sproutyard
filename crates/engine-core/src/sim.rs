@@ -270,6 +270,7 @@ impl Sim {
         self.schedule.run(&mut self.world);
         self.change_scene();
         self.compose();
+        crate::cells::stream(&mut self.world, &self.registry, &self.modules, &self.scene_dir);
         // bevy_ecs records every removed component (resources are entities, so taking a
         // resource out counts) until trackers are cleared; a bevy App does this once per
         // frame. Without it that record grows every tick forever (decision 0032). Nothing in
