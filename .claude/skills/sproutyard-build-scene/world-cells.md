@@ -25,7 +25,7 @@ no cell unless it adds `InCell`.
 Scripts: `engine.cells.state(x, z)` ("unloaded", "arriving", "live"), `engine.cells.at(p)`
 (`{x, z}`), `engine.cells.band(p)` (null without anchors). Events: `cell_live`,
 `cell_left` (`stored` says whether it was kept), `cell_load_failed`. Rust modules ask the same
-through core's `CellAccess`.
+through core's cell hooks (`engine_core::cells`).
 
 Check it: `world_cells_info` (`scene` or `session`, `ticks`, optional `x`, `z`): live and
 arriving cells, live cells per band, members, kept cells and bytes, `most_in_a_tick`,
