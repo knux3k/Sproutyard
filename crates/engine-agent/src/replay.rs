@@ -152,7 +152,11 @@ impl ReplayFile {
 /// state hash. The simulation is only given the same events a player would have caused.
 pub fn run(sim: &mut Sim, inputs: &[InputEvent], ticks: u64) -> Result<String, Errors> {
     let start = sim.tick();
-    engine_input::feed(&mut sim.world, inputs)?;
+    // Feeding even an empty list adds the input queue to the world and so changes its hash:
+    // a run that had no input must be played the same way.
+    if !inputs.is_empty() {
+        engine_input::feed(&mut sim.world, inputs)?;
+    }
     let end = start.saturating_add(ticks);
     while sim.tick() < end {
         sim.step();

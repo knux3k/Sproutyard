@@ -274,3 +274,24 @@ fn the_committed_track_is_what_seed_one_records() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A run with no input at all (the drift scene) replays to its pinned hash.
+#[test]
+fn a_run_without_input_replays_to_the_pinned_drift_hash() {
+    let dir = scratch("noinput");
+    let file = dir.join("drift.replay.json");
+    let mut agent = Agent::new(examples(), false);
+    let rec = call(
+        &mut agent,
+        "replay_record",
+        json!({ "scene": "drift.scene.json", "seed": 1, "ticks": 1000, "path": s(&file) }),
+    );
+    assert_eq!(rec["events"], 0);
+    assert_eq!(
+        rec["state_hash"],
+        "7441258fdf64141911d44e0608c48498897564168684fdd86cd244e149926558"
+    );
+    let v = call(&mut agent, "replay_play", json!({ "path": s(&file) }));
+    assert_eq!(v["verified"], true, "{v}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
