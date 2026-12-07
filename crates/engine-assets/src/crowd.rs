@@ -260,7 +260,7 @@ impl CrowdBake {
 /// Reads the bake file `file` (relative to `base_dir`).
 pub fn load_crowd_bake(file: &str, base_dir: &Path) -> Result<CrowdBake, String> {
     let path = base_dir.join(file);
-    let bytes = std::fs::read(&path).map_err(|e| format!("cannot read `{file}`: {e}"))?;
+    let bytes = engine_host::files::read(&path).map_err(|e| format!("cannot read `{file}`: {e}"))?;
     CrowdBake::from_bytes(&bytes).map_err(|e| format!("`{file}`: {e}"))
 }
 
