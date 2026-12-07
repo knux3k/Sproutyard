@@ -126,7 +126,7 @@ clients, and exits cleanly; its size and idle memory are recorded.
 
 ## NET-6 Replays, ghosts and spectators
 
-- Status (NET-6): open
+- Status (NET-6): open; being built in a draft pull request
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: SHP-2 (the replay bundle format) if it has landed; otherwise define it here.
 - Decisions: 0573.
