@@ -4,5 +4,5 @@ Assets made for the Sproutyard project and dedicated to the public domain under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Each folder in `assets/` holds
 the files and `asset.json` (source and proof). Rebuild byte for byte with
 `cargo run -p engine-pool --example make_seed -- pool`. Layout and rules: decision 0041.
-This folder is the seed of the public pool, the repository `knux3k/marionette-assets`;
+This folder is the seed of the public pool, the repository `knux3k/sproutyard-assets`;
 `pool_verify` checks either.

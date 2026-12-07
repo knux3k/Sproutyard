@@ -1,0 +1,724 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.68,
+            "r": 0.55
+          },
+          "projection": {
+            "Perspective": {
+              "far": 100.0,
+              "fov_y_degrees": 30.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.8,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.5,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.96,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.5,
+            "y": -1.0,
+            "z": -0.6
+          },
+          "illuminance": 1.1
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.5,
+            "r": 0.4
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Fixed",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 30.0,
+            "y": 0.2,
+            "z": 30.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": -0.1,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "ground"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.5,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Fixed",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.99254614,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.12186934
+          },
+          "scale": {
+            "x": 2.0,
+            "y": 0.2,
+            "z": 1.2
+          },
+          "translation": {
+            "x": -2.7,
+            "y": 0.14693864,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "slope"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.5,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Fixed",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.68,
+            "y": 0.18,
+            "z": 1.2
+          },
+          "translation": {
+            "x": -1.26,
+            "y": 0.09,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 5,
+      "name": "step"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.3,
+            "r": 0.9
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.1,
+            "y": 0.1,
+            "z": 0.1
+          },
+          "translation": {
+            "x": 1.3,
+            "y": 0.95,
+            "z": 0.45
+          }
+        }
+      },
+      "id": 6,
+      "name": "ball (in reach)"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.4,
+            "r": 0.2
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.1,
+            "y": 0.1,
+            "z": 0.1
+          },
+          "translation": {
+            "x": 2.2,
+            "y": 2.1,
+            "z": 0.2
+          }
+        }
+      },
+      "id": 7,
+      "name": "ball (out of reach)"
+    },
+    {
+      "components": {
+        "AnimIk": {
+          "chains": [
+            {
+              "axis": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 1.0
+              },
+              "bones": [
+                "upperleg.l",
+                "lowerleg.l",
+                "foot.l"
+              ],
+              "iterations": 10,
+              "kind": "Foot",
+              "max_angle": 180.0,
+              "name": "left foot",
+              "point": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "pole": null,
+              "probe": 0.4,
+              "target": null,
+              "weight": 1.0
+            },
+            {
+              "axis": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 1.0
+              },
+              "bones": [
+                "upperleg.r",
+                "lowerleg.r",
+                "foot.r"
+              ],
+              "iterations": 10,
+              "kind": "Foot",
+              "max_angle": 180.0,
+              "name": "right foot",
+              "point": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "pole": null,
+              "probe": 0.4,
+              "target": null,
+              "weight": 1.0
+            }
+          ],
+          "hips": "hips"
+        },
+        "Animator": {
+          "layers": [
+            {
+              "clip": "Idle",
+              "fade": 0.0,
+              "looping": true,
+              "speed": 1.0,
+              "target_weight": 1.0,
+              "time": 0.0,
+              "weight": 1.0
+            }
+          ]
+        },
+        "Model": {
+          "asset": "assets/knight.glb"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -2.7,
+            "y": 0.25,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 8,
+      "name": "on the slope"
+    },
+    {
+      "components": {
+        "AnimIk": {
+          "chains": [
+            {
+              "axis": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 1.0
+              },
+              "bones": [
+                "upperleg.l",
+                "lowerleg.l",
+                "foot.l"
+              ],
+              "iterations": 10,
+              "kind": "Foot",
+              "max_angle": 180.0,
+              "name": "left foot",
+              "point": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "pole": null,
+              "probe": 0.4,
+              "target": null,
+              "weight": 1.0
+            },
+            {
+              "axis": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 1.0
+              },
+              "bones": [
+                "upperleg.r",
+                "lowerleg.r",
+                "foot.r"
+              ],
+              "iterations": 10,
+              "kind": "Foot",
+              "max_angle": 180.0,
+              "name": "right foot",
+              "point": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "pole": null,
+              "probe": 0.4,
+              "target": null,
+              "weight": 1.0
+            }
+          ],
+          "hips": "hips"
+        },
+        "Animator": {
+          "layers": [
+            {
+              "clip": "Idle",
+              "fade": 0.0,
+              "looping": true,
+              "speed": 1.0,
+              "target_weight": 1.0,
+              "time": 0.0,
+              "weight": 1.0
+            }
+          ]
+        },
+        "Model": {
+          "asset": "assets/knight.glb"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -0.9,
+            "y": 0.18,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 9,
+      "name": "on the step"
+    },
+    {
+      "components": {
+        "AnimIk": {
+          "chains": [
+            {
+              "axis": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 1.0
+              },
+              "bones": [
+                "chest",
+                "head"
+              ],
+              "iterations": 10,
+              "kind": "Look",
+              "max_angle": 45.0,
+              "name": "look",
+              "point": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "pole": null,
+              "probe": 0.4,
+              "target": 6,
+              "weight": 1.0
+            },
+            {
+              "axis": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 1.0
+              },
+              "bones": [
+                "upperarm.l",
+                "lowerarm.l",
+                "hand.l"
+              ],
+              "iterations": 10,
+              "kind": "Reach",
+              "max_angle": 180.0,
+              "name": "left hand",
+              "point": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "pole": null,
+              "probe": 0.4,
+              "target": 6,
+              "weight": 1.0
+            }
+          ],
+          "hips": ""
+        },
+        "Animator": {
+          "layers": [
+            {
+              "clip": "Idle",
+              "fade": 0.0,
+              "looping": true,
+              "speed": 1.0,
+              "target_weight": 1.0,
+              "time": 0.0,
+              "weight": 1.0
+            }
+          ]
+        },
+        "Model": {
+          "asset": "assets/knight.glb"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.9,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "reaching and looking"
+    },
+    {
+      "components": {
+        "AnimIk": {
+          "chains": [
+            {
+              "axis": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 1.0
+              },
+              "bones": [
+                "upperarm.r",
+                "lowerarm.r",
+                "hand.r"
+              ],
+              "iterations": 10,
+              "kind": "Reach",
+              "max_angle": 180.0,
+              "name": "right hand",
+              "point": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "pole": null,
+              "probe": 0.4,
+              "target": 7,
+              "weight": 1.0
+            },
+            {
+              "axis": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 1.0
+              },
+              "bones": [
+                "head"
+              ],
+              "iterations": 10,
+              "kind": "Look",
+              "max_angle": 60.0,
+              "name": "look back",
+              "point": {
+                "x": 2.7,
+                "y": 1.2,
+                "z": -4.0
+              },
+              "pole": null,
+              "probe": 0.4,
+              "target": null,
+              "weight": 1.0
+            }
+          ],
+          "hips": ""
+        },
+        "Animator": {
+          "layers": [
+            {
+              "clip": "Idle",
+              "fade": 0.0,
+              "looping": true,
+              "speed": 1.0,
+              "target_weight": 1.0,
+              "time": 0.0,
+              "weight": 1.0
+            }
+          ]
+        },
+        "Model": {
+          "asset": "assets/knight.glb"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 2.7,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 11,
+      "name": "out of reach"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 1.0,
+        "g": 0.7,
+        "r": 0.6
+      },
+      "intensity": 0.35
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    }
+  },
+  "version": 1
+}

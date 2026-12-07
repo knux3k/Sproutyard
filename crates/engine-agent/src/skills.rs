@@ -60,7 +60,7 @@ pub const ALL: &[Skill] = &[
     skill!("engine-finish-change"),
     skill!("engine-rename-brand"),
     skill!("sproutyard-add-rust-code", None, ["meshes-shaders.md"]),
-    skill!("sproutyard-animate-model"),
+    skill!("sproutyard-animate-model", None, ["ik.md"]),
     skill!(
         "sproutyard-build-scene",
         None,

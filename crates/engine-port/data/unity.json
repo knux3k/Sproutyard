@@ -410,6 +410,24 @@
       "note": "Clips, blending, blend spaces and masked overlays are there: `entity.playClip`, `blendClip`, `setBlend`, `playOverlay`. An Animator Controller (states, transitions, parameters) becomes an `*.animgraph.json` named by `AnimGraph`; scripts call `setParam` and `trigger`."
     },
     {
+      "name": "TwoBoneIKConstraint",
+      "sproutyard": "AnimIk (a two-bone chain; a foot chain for legs on the ground)",
+      "status": "rewrite",
+      "note": "Root, mid and tip become `bones`; the hint becomes `pole`; the target is `target` (an entity) or `point`."
+    },
+    {
+      "name": "MultiAimConstraint",
+      "sproutyard": "AnimIk (a look chain)",
+      "status": "rewrite",
+      "note": "The aim axis becomes `axis`, limits become `max_angle`; several bones share the turn, the last taking the rest."
+    },
+    {
+      "name": "ChainIKConstraint",
+      "sproutyard": "AnimIk (a FABRIK chain)",
+      "status": "rewrite",
+      "note": "FABRIK over `bones`, root first; `iterations` passes per tick."
+    },
+    {
       "name": "Animation",
       "sproutyard": "Animator",
       "status": "rewrite",
@@ -1484,6 +1502,18 @@
       "sproutyard": "self.setParam",
       "status": "script",
       "note": "`entity.setParam(name, true)` on an entity with an `AnimGraph`."
+    },
+    {
+      "pattern": "Animator.SetIKPosition",
+      "sproutyard": "AnimIk (a two-bone chain)",
+      "status": "rewrite",
+      "note": "An `AnimIk` component on the model: a `Reach` chain (upper, lower, end bone) with a `target` entity or `point`; weight and pole are fields. No OnAnimatorIK hook: the chain applies every tick after overlays."
+    },
+    {
+      "pattern": "Animator.SetLookAtPosition",
+      "sproutyard": "AnimIk (a look chain)",
+      "status": "rewrite",
+      "note": "A `Look` chain (spine, neck, head, root first) with `axis` the face's forward in the head's own axes and `max_angle` in degrees (Unity's clampWeight)."
     },
     {
       "pattern": "Animator.Play",

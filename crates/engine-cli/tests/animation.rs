@@ -875,3 +875,228 @@ fn parameters_set_by_component_edits_drive_a_live_session() {
     assert_eq!(err.0[0].code, "anim.unknown_param", "{err}");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+// ---- Reaching and looking: inverse kinematics (ANI-4) ----
+//
+// `examples/knight-ik.scene.json` (built by `examples/knight-ik.ops.json`): four idling
+// knights with `AnimIk`. Entity 8 stands on a 14 degree slope and entity 9 with one foot on
+// a 0.18 step, both with `Foot` chains and sinking hips; entity 10 reaches for the red ball
+// (entity 6) with its left hand and looks at it; entity 11 reaches for the blue ball
+// (entity 7), out of reach, and looks at a point behind it, limited to 60 degrees.
+
+const IK_SCENE: &str = "examples/knight-ik.scene.json";
+
+/// State hash after 120 ticks, seed 1. A change here changes simulation results.
+const IK_HASH_120: &str = "5f8cb2a154321bf42a27861d748fb552ef9cc5ba7b4657596fc90fab77f3c844";
+
+fn ik_nodes(a: &mut Agent, scene: &str, ticks: u64, id: u64, nodes: &[&str]) -> Vec<[f64; 3]> {
+    let r = call(
+        a,
+        "anim_pose",
+        json!({ "scene": scene, "seed": 1, "ticks": ticks, "id": id, "nodes": nodes }),
+    );
+    r["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| {
+            let p = &n["position"];
+            [0, 1, 2].map(|k| p[k].as_f64().unwrap())
+        })
+        .collect()
+}
+
+fn ik_rotation(a: &mut Agent, scene: &str, ticks: u64, id: u64, node: &str) -> [f64; 4] {
+    let r = call(
+        a,
+        "anim_pose",
+        json!({ "scene": scene, "seed": 1, "ticks": ticks, "id": id, "nodes": [node] }),
+    );
+    let q = &r["nodes"][0]["rotation"];
+    [0, 1, 2, 3].map(|k| q[k].as_f64().unwrap())
+}
+
+fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn len3(a: [f64; 3]) -> f64 {
+    (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
+}
+
+fn unit3(a: [f64; 3]) -> [f64; 3] {
+    let l = len3(a);
+    [a[0] / l, a[1] / l, a[2] / l]
+}
+
+fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// The direction a node's own +Z axis points in the world.
+fn forward(q: [f64; 4]) -> [f64; 3] {
+    let [x, y, z, w] = q;
+    [
+        2.0 * (x * z + w * y),
+        2.0 * (y * z - w * x),
+        1.0 - 2.0 * (x * x + y * y),
+    ]
+}
+
+/// The scene in a temporary project with `edit` applied to its JSON.
+fn ik_variant(tag: &str, edit: impl Fn(&mut Value)) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("sproutyard-ik-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("assets")).unwrap();
+    std::fs::copy(
+        repo().join("examples/assets/knight.glb"),
+        dir.join("assets/knight.glb"),
+    )
+    .unwrap();
+    let mut scene: Value =
+        serde_json::from_str(&std::fs::read_to_string(repo().join(IK_SCENE)).unwrap()).unwrap();
+    edit(&mut scene);
+    std::fs::write(dir.join("scene.json"), scene.to_string()).unwrap();
+    dir
+}
+
+fn ik_entity(scene: &mut Value, id: u64) -> &mut Value {
+    scene["entities"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|e| e["id"] == id)
+        .unwrap()
+}
+
+#[test]
+fn knight_ik_scene_gives_the_same_hash_twice_and_matches_the_recorded_hash() {
+    let mut a = agent();
+    let mut run = || {
+        hash(&call(
+            &mut a,
+            "scene_run",
+            json!({ "scene": IK_SCENE, "seed": 1, "ticks": 120 }),
+        ))
+    };
+    let first = run();
+    assert_eq!(first, run(), "two runs differ");
+    assert_eq!(first, IK_HASH_120, "hash changed");
+}
+
+#[test]
+fn knight_ik_hand_reaches_a_ball_in_reach_and_points_at_one_out_of_reach() {
+    let mut a = agent();
+    let arm_l = ["upperarm.l", "lowerarm.l", "hand.l"];
+    let arm_r = ["upperarm.r", "lowerarm.r", "hand.r"];
+    for ticks in [0, 30, 77, 150] {
+        // In reach: the hand on the red ball, within 1 cm, while the clip breathes.
+        let hand = ik_nodes(&mut a, IK_SCENE, ticks, 10, &arm_l)[2];
+        let miss = len3(sub3(hand, [1.3, 0.95, 0.45]));
+        assert!(miss < 0.01, "tick {ticks}: the hand is {miss} m from the ball");
+        // Out of reach: shoulder, elbow and hand on one straight line toward the blue ball.
+        let p = ik_nodes(&mut a, IK_SCENE, ticks, 11, &arm_r);
+        let want = unit3(sub3([2.2, 2.1, 0.2], p[0]));
+        let upper = unit3(sub3(p[1], p[0]));
+        let lower = unit3(sub3(p[2], p[1]));
+        assert!(
+            dot3(upper, want) > 0.9999,
+            "tick {ticks}: upper arm {upper:?} vs {want:?}"
+        );
+        assert!(
+            dot3(lower, want) > 0.9999,
+            "tick {ticks}: forearm {lower:?} vs {want:?}"
+        );
+    }
+}
+
+#[test]
+fn knight_ik_look_stays_inside_its_limit() {
+    let mut a = agent();
+    // The same knight with its look chain at weight 0 shows where the clip points the head.
+    let free = ik_variant("look", |s| {
+        ik_entity(s, 11)["components"]["AnimIk"]["chains"][1]["weight"] = json!(0.0);
+    });
+    let mut b = Agent::new(&free, false);
+    for ticks in [0, 45, 120] {
+        let clip = forward(ik_rotation(&mut b, "scene.json", ticks, 11, "head"));
+        let head = forward(ik_rotation(&mut a, IK_SCENE, ticks, 11, "head"));
+        let angle = dot3(clip, head).clamp(-1.0, 1.0).acos().to_degrees();
+        // The target is behind the knight, outside the cone: the head stops on its edge.
+        assert!((angle - 60.0).abs() < 0.1, "tick {ticks}: turned {angle} degrees");
+        assert!(
+            head[2] < clip[2],
+            "tick {ticks}: the head turned away from the target"
+        );
+    }
+    let _ = std::fs::remove_dir_all(free);
+}
+
+#[test]
+fn knight_ik_feet_rest_on_the_slope_and_on_the_step() {
+    let mut a = agent();
+    // Without AnimIk the clip puts each foot a height above the ground it was made on.
+    let plain = ik_variant("feet", |s| {
+        for id in [8, 9] {
+            ik_entity(s, id)["components"]
+                .as_object_mut()
+                .unwrap()
+                .remove("AnimIk");
+        }
+    });
+    let mut b = Agent::new(&plain, false);
+    let slope = |x: f64| 0.25 + (x + 2.7) * 14f64.to_radians().tan();
+    let step = |x: f64| if x < -0.92 { 0.18 } else { 0.0 };
+    for ticks in [1, 60, 150] {
+        for (id, root_y, ground) in [(8u64, 0.25, &slope as &dyn Fn(f64) -> f64), (9, 0.18, &step)] {
+            let feet = ik_nodes(&mut a, IK_SCENE, ticks, id, &["foot.l", "foot.r"]);
+            let clip = ik_nodes(&mut b, "scene.json", ticks, id, &["foot.l", "foot.r"]);
+            for k in 0..2 {
+                let height = clip[k][1] - root_y;
+                let want = ground(feet[k][0]) + height;
+                assert!(
+                    (feet[k][1] - want).abs() < 0.005,
+                    "tick {ticks} entity {id} foot {k}: {} vs {want}",
+                    feet[k][1]
+                );
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(plain);
+}
+
+#[test]
+fn knight_ik_chain_naming_a_missing_bone_is_refused() {
+    let dir = ik_variant("refuse", |s| {
+        ik_entity(s, 10)["components"]["AnimIk"]["chains"][1]["bones"][1] = json!("elbow.l");
+    });
+    let mut a = Agent::new(&dir, false);
+    let err = a
+        .call(
+            "scene_run",
+            json!({ "scene": "scene.json", "seed": 1, "ticks": 1 }),
+        )
+        .unwrap_err();
+    let d = &err.0[0];
+    assert_eq!(d.code, "anim.ik_chain", "{err}");
+    assert_eq!(d.entity, Some(10));
+    assert_eq!(d.field.as_deref(), Some("chains/1/bones"));
+    assert!(d.message.contains("elbow.l"), "{err}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn knight_ik_renders_feet_on_the_slope_and_step_and_matches_the_reference() {
+    let Some(gpu) = gpu() else { return };
+    let scene = repo().join(IK_SCENE);
+    let size = (320, 180);
+    let (posed, _) = render(&gpu, &scene, 30, size);
+    let (again, _) = render(&gpu, &scene, 30, size);
+    assert!(posed == again, "two renders differ");
+    let reference = repo().join("examples/reference/knight-ik.png");
+    if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(size.0, size.1, &posed)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    let d = diff(&posed, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "knight-ik.png: {d:?}");
+}

@@ -1416,6 +1416,7 @@ dependencies = [
  "bevy_reflect",
  "engine-assets",
  "engine-core",
+ "libm",
  "serde",
  "serde_json",
 ]

@@ -11,7 +11,7 @@ legacy_slug = "marionette"
 # contributors of the past, so a rename keeps it.
 authors = "Marionette Contributors"
 # The repository on GitHub; changed by hand after the repository itself is renamed.
-repo = "knux3k/marionette"
+repo = "knux3k/sproutyard"
 # Dotted ids inside saved files (`<slug>.<tag>`, e.g. "marionette.scene"): the compatibility
 # promise freezes them, so a rename leaves them and the guard allows them.
 format_tags = "scene json recipe generated_asset prefab input-map ops input-events project pool_asset approval providers achievements license_declaration brief task standin stability-suite settings input-bindings animgraph owned_asset kit determinism-source cc0_dedication package crash cc0_pool stability-report interview hashtrace cc0_pool_index owned_library material credits hashset strings realistic-bench generate_key"

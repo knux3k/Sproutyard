@@ -121,6 +121,7 @@ fn every_example_is_valid_and_canonical() {
         "rebind",
         "hands",
         "knight",
+        "knight-ik",
         "levels/level1",
         "levels/level2",
         "levels/hud",

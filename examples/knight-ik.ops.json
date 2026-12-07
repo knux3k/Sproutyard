@@ -1,0 +1,775 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/knight-ik.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/knight-ik.scene.json",
+    "resource": "AmbientLight",
+    "value": {
+     "color": {
+      "r": 0.6,
+      "g": 0.7,
+      "b": 1.0,
+      "a": 1.0
+     },
+     "intensity": 0.35
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/knight-ik.scene.json",
+    "resource": "PhysicsSettings",
+    "value": {
+     "gravity": {
+      "x": 0.0,
+      "y": -9.81,
+      "z": 0.0
+     },
+     "mode": "Dim3"
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight-ik.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.55,
+       "g": 0.68,
+       "b": 0.85,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 100.0,
+        "fov_y_degrees": 30.0,
+        "near": 0.1
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0.0,
+       "y": 0.8,
+       "z": 0.0
+      },
+      "up": {
+       "x": 0.0,
+       "y": 1.0,
+       "z": 0.0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 1.5,
+       "z": 10.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight-ik.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 1.0,
+       "g": 0.96,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "direction": {
+       "x": -0.5,
+       "y": -1.0,
+       "z": -0.6
+      },
+      "illuminance": 1.1
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight-ik.scene.json",
+    "name": "ground",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.4,
+       "g": 0.5,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": -0.1,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 30.0,
+       "y": 0.2,
+       "z": 30.0
+      }
+     },
+     "RigidBody": {
+      "kind": "Fixed",
+      "linear_damping": 0.0,
+      "angular_damping": 0.0,
+      "gravity_scale": 1.0,
+      "lock_rotations": false
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.5,
+         "y": 0.5,
+         "z": 0.5
+        }
+       }
+      },
+      "friction": 0.8,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight-ik.scene.json",
+    "name": "slope",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.55,
+       "g": 0.5,
+       "b": 0.42,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": -2.7,
+       "y": 0.1469386370650102,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.12186934340514748,
+       "w": 0.992546151641322
+      },
+      "scale": {
+       "x": 2.0,
+       "y": 0.2,
+       "z": 1.2
+      }
+     },
+     "RigidBody": {
+      "kind": "Fixed",
+      "linear_damping": 0.0,
+      "angular_damping": 0.0,
+      "gravity_scale": 1.0,
+      "lock_rotations": false
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.5,
+         "y": 0.5,
+         "z": 0.5
+        }
+       }
+      },
+      "friction": 0.8,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight-ik.scene.json",
+    "name": "step",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.55,
+       "g": 0.5,
+       "b": 0.42,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": -1.26,
+       "y": 0.09,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 0.68,
+       "y": 0.18,
+       "z": 1.2
+      }
+     },
+     "RigidBody": {
+      "kind": "Fixed",
+      "linear_damping": 0.0,
+      "angular_damping": 0.0,
+      "gravity_scale": 1.0,
+      "lock_rotations": false
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.5,
+         "y": 0.5,
+         "z": 0.5
+        }
+       }
+      },
+      "friction": 0.8,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight-ik.scene.json",
+    "name": "ball (in reach)",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.9,
+       "g": 0.3,
+       "b": 0.2,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": 1.3,
+       "y": 0.95,
+       "z": 0.45
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 0.1,
+       "y": 0.1,
+       "z": 0.1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight-ik.scene.json",
+    "name": "ball (out of reach)",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.2,
+       "g": 0.4,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": 2.2,
+       "y": 2.1,
+       "z": 0.2
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 0.1,
+       "y": 0.1,
+       "z": 0.1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight-ik.scene.json",
+    "name": "on the slope",
+    "components": {
+     "Model": {
+      "asset": "assets/knight.glb"
+     },
+     "Animator": {
+      "layers": [
+       {
+        "clip": "Idle",
+        "time": 0.0,
+        "speed": 1.0,
+        "looping": true,
+        "weight": 1.0,
+        "target_weight": 1.0,
+        "fade": 0.0
+       }
+      ]
+     },
+     "AnimIk": {
+      "chains": [
+       {
+        "name": "left foot",
+        "kind": "Foot",
+        "bones": [
+         "upperleg.l",
+         "lowerleg.l",
+         "foot.l"
+        ],
+        "target": null,
+        "point": {
+         "x": 0,
+         "y": 0,
+         "z": 0
+        },
+        "pole": null,
+        "axis": {
+         "x": 0,
+         "y": 0,
+         "z": 1
+        },
+        "max_angle": 180.0,
+        "weight": 1.0,
+        "iterations": 10,
+        "probe": 0.4
+       },
+       {
+        "name": "right foot",
+        "kind": "Foot",
+        "bones": [
+         "upperleg.r",
+         "lowerleg.r",
+         "foot.r"
+        ],
+        "target": null,
+        "point": {
+         "x": 0,
+         "y": 0,
+         "z": 0
+        },
+        "pole": null,
+        "axis": {
+         "x": 0,
+         "y": 0,
+         "z": 1
+        },
+        "max_angle": 180.0,
+        "weight": 1.0,
+        "iterations": 10,
+        "probe": 0.4
+       }
+      ],
+      "hips": "hips"
+     },
+     "Transform": {
+      "translation": {
+       "x": -2.7,
+       "y": 0.25,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight-ik.scene.json",
+    "name": "on the step",
+    "components": {
+     "Model": {
+      "asset": "assets/knight.glb"
+     },
+     "Animator": {
+      "layers": [
+       {
+        "clip": "Idle",
+        "time": 0.0,
+        "speed": 1.0,
+        "looping": true,
+        "weight": 1.0,
+        "target_weight": 1.0,
+        "fade": 0.0
+       }
+      ]
+     },
+     "AnimIk": {
+      "chains": [
+       {
+        "name": "left foot",
+        "kind": "Foot",
+        "bones": [
+         "upperleg.l",
+         "lowerleg.l",
+         "foot.l"
+        ],
+        "target": null,
+        "point": {
+         "x": 0,
+         "y": 0,
+         "z": 0
+        },
+        "pole": null,
+        "axis": {
+         "x": 0,
+         "y": 0,
+         "z": 1
+        },
+        "max_angle": 180.0,
+        "weight": 1.0,
+        "iterations": 10,
+        "probe": 0.4
+       },
+       {
+        "name": "right foot",
+        "kind": "Foot",
+        "bones": [
+         "upperleg.r",
+         "lowerleg.r",
+         "foot.r"
+        ],
+        "target": null,
+        "point": {
+         "x": 0,
+         "y": 0,
+         "z": 0
+        },
+        "pole": null,
+        "axis": {
+         "x": 0,
+         "y": 0,
+         "z": 1
+        },
+        "max_angle": 180.0,
+        "weight": 1.0,
+        "iterations": 10,
+        "probe": 0.4
+       }
+      ],
+      "hips": "hips"
+     },
+     "Transform": {
+      "translation": {
+       "x": -0.9,
+       "y": 0.18,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight-ik.scene.json",
+    "name": "reaching and looking",
+    "components": {
+     "Model": {
+      "asset": "assets/knight.glb"
+     },
+     "Animator": {
+      "layers": [
+       {
+        "clip": "Idle",
+        "time": 0.0,
+        "speed": 1.0,
+        "looping": true,
+        "weight": 1.0,
+        "target_weight": 1.0,
+        "fade": 0.0
+       }
+      ]
+     },
+     "AnimIk": {
+      "chains": [
+       {
+        "name": "look",
+        "kind": "Look",
+        "bones": [
+         "chest",
+         "head"
+        ],
+        "target": 6,
+        "point": {
+         "x": 0,
+         "y": 0,
+         "z": 0
+        },
+        "pole": null,
+        "axis": {
+         "x": 0,
+         "y": 0,
+         "z": 1
+        },
+        "max_angle": 45.0,
+        "weight": 1.0,
+        "iterations": 10,
+        "probe": 0.4
+       },
+       {
+        "name": "left hand",
+        "kind": "Reach",
+        "bones": [
+         "upperarm.l",
+         "lowerarm.l",
+         "hand.l"
+        ],
+        "target": 6,
+        "point": {
+         "x": 0,
+         "y": 0,
+         "z": 0
+        },
+        "pole": null,
+        "axis": {
+         "x": 0,
+         "y": 0,
+         "z": 1
+        },
+        "max_angle": 180.0,
+        "weight": 1.0,
+        "iterations": 10,
+        "probe": 0.4
+       }
+      ],
+      "hips": ""
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.9,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight-ik.scene.json",
+    "name": "out of reach",
+    "components": {
+     "Model": {
+      "asset": "assets/knight.glb"
+     },
+     "Animator": {
+      "layers": [
+       {
+        "clip": "Idle",
+        "time": 0.0,
+        "speed": 1.0,
+        "looping": true,
+        "weight": 1.0,
+        "target_weight": 1.0,
+        "fade": 0.0
+       }
+      ]
+     },
+     "AnimIk": {
+      "chains": [
+       {
+        "name": "right hand",
+        "kind": "Reach",
+        "bones": [
+         "upperarm.r",
+         "lowerarm.r",
+         "hand.r"
+        ],
+        "target": 7,
+        "point": {
+         "x": 0,
+         "y": 0,
+         "z": 0
+        },
+        "pole": null,
+        "axis": {
+         "x": 0,
+         "y": 0,
+         "z": 1
+        },
+        "max_angle": 180.0,
+        "weight": 1.0,
+        "iterations": 10,
+        "probe": 0.4
+       },
+       {
+        "name": "look back",
+        "kind": "Look",
+        "bones": [
+         "head"
+        ],
+        "target": null,
+        "point": {
+         "x": 2.7,
+         "y": 1.2,
+         "z": -4.0
+        },
+        "pole": null,
+        "axis": {
+         "x": 0,
+         "y": 0,
+         "z": 1
+        },
+        "max_angle": 60.0,
+        "weight": 1.0,
+        "iterations": 10,
+        "probe": 0.4
+       }
+      ],
+      "hips": ""
+     },
+     "Transform": {
+      "translation": {
+       "x": 2.7,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  }
+ ]
+}
