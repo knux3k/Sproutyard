@@ -422,6 +422,9 @@ component NavArea: fields
 component NavObstacle.radius: number
 component NavObstacle.surface: integer
 component NavObstacle: fields
+component NavPassing.corner_sight: number
+component NavPassing.jam_cost: number
+component NavPassing: fields
 component NavSurface.clearance: number
 component NavSurface.max_grade: number
 component NavSurface.probe: number

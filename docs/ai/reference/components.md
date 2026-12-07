@@ -768,6 +768,17 @@ Rust type: `engine_nav::NavObstacle`.
 | `radius` | number | yes |  |
 | `surface` | integer | yes | The entity with the `NavSurface` or `NavArea`. |
 
+### `NavPassing`
+
+Opt-in passing for a crowd (decisions 0490 and 0491), beside a [`NavAgent`]: the agent takes route corners by sight, plans round jams and plans again when pushed off its route, so that opposing streams pass instead of jamming in gaps and at corners. Steering itself is the shared rule (decision 0232). Without this component the agent behaves, and scenes hash, exactly as before.
+
+Rust type: `engine_nav::NavPassing`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `corner_sight` | number | yes | Metres from a route corner within which the agent takes it as passed once the corner after it is in sight for its whole body (0: only within its radius, as without passing). |
+| `jam_cost` | number | yes | Metres added to a route for each cell of a jam it crosses, when the agent has made no headway for a while and plans again (0: plans through jams as without passing). |
+
 ### `NavSurface`
 
 A walkable round world. Put it on the world's entity; its `Transform` translation is the centre and its rotation turns the grid with the world.

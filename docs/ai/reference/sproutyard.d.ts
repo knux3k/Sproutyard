@@ -1612,6 +1612,14 @@ type NavObstacle = {
   surface: number;
 };
 
+/** Opt-in passing for a crowd (decisions 0490 and 0491), beside a [`NavAgent`]: the agent takes route corners by sight, plans round jams and plans again when pushed off its route, so that opposing streams pass instead of jamming in gaps and at corners. Steering itself is the shared rule (decision 0232). Without this component the agent behaves, and scenes hash, exactly as before. */
+type NavPassing = {
+  /** Metres from a route corner within which the agent takes it as passed once the corner after it is in sight for its whole body (0: only within its radius, as without passing). */
+  corner_sight: number;
+  /** Metres added to a route for each cell of a jam it crosses, when the agent has made no headway for a while and plans again (0: plans through jams as without passing). */
+  jam_cost: number;
+};
+
 /** Navigation tunables (optional resource; these defaults apply without it). */
 type NavSettings = {
   /** Seconds ahead that avoidance looks. */
@@ -3081,6 +3089,7 @@ interface Components {
   NavAgentState: NavAgentState;
   NavArea: NavArea;
   NavObstacle: NavObstacle;
+  NavPassing: NavPassing;
   NavSurface: NavSurface;
   OneWay: OneWay;
   OneWayDrop: OneWayDrop;
