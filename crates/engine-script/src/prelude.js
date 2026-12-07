@@ -363,6 +363,12 @@
     // Ground (decision 0430): height in metres (NaN off the ground); edits as terrain_edit.
     groundHeight: (x, z) => h.ground_height(x, z),
     groundEdit: (e) => h.ground_edit(String(e.mode), [e.x, e.z, e.radius, e.amount, e.layer ?? 0, e.height ?? 0].map(Number)),
+    // Fluids (decision 0719): world x, z; an area is a circle (radius 0: one cell); m3.
+    fluidDepth: (x, z) => h.fluid_sample(x, z)[0] ?? 0,
+    fluidSurface: (x, z) => h.fluid_sample(x, z)[1] ?? null,
+    fluidVolume: (kind, x, z, radius) => h.fluid_volume(String(kind ?? ""), x, z, radius ?? 0),
+    fluidAdd: (kind, x, z, radius, volume) => h.fluid_add(String(kind), x, z, radius ?? 0, volume),
+    fluidRemove: (kind, x, z, radius, volume) => h.fluid_remove(String(kind ?? ""), x, z, radius ?? 0, volume ?? 0),
     // `state` is what the new entity's first `start` sees as `self.state`.
     spawn: (components, name, state) =>
       new Entity(h.spawn(json(components), name === undefined ? undefined : String(name), startState(state))),

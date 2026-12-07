@@ -394,6 +394,18 @@ declare const engine: {
    *  steps), paint (`layer` 0-3, 1-255); `x`, `z`, `radius` in metres. Returns the vertices
    *  changed; drawing and colliders follow before this tick's physics step. */
   groundEdit(edit: { mode: "raise" | "lower" | "smooth" | "flatten" | "paint"; x: number; z: number; radius: number; amount: number; layer?: number; height?: number }): number;
+  /** Fluid depth in metres at world `x`, `z` (all layers; 0 outside a `FluidField`). */
+  fluidDepth(x: number, z: number): number;
+  /** World height of the fluid surface (the ground where dry), or null outside a field. */
+  fluidSurface(x: number, z: number): number | null;
+  /** Cubic metres of a type ("": every type) within `radius` of `x`, `z` (0: one cell). */
+  fluidVolume(kind: string, x: number, z: number, radius?: number): number;
+  /** Adds cubic metres of a type over a circle; returns what fitted. The ledger counts it.
+   *  Throws `script.no_module` without a field, `script.bad_value` for an unknown type. */
+  fluidAdd(kind: string, x: number, z: number, radius: number, volume: number): number;
+  /** Takes up to `volume` cubic metres (omit: all) of a type ("": every type) from a
+   *  circle; returns what was taken. */
+  fluidRemove(kind: string, x: number, z: number, radius?: number, volume?: number): number;
   /** Adds an entity now, with a new id that is never reused (Unity `Instantiate`, Unreal
    *  `SpawnActor`). Throws `script.bad_value` and spawns nothing if a component does not
    *  fit. Its script's `start` and `update` first run on the next tick; physics gives it a

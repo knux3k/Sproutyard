@@ -28,6 +28,8 @@ pub mod edit;
 pub mod editor;
 pub mod engine;
 pub mod explain;
+#[cfg(feature = "fluid")]
+pub mod fluid;
 #[cfg(feature = "generate")]
 pub mod generate;
 pub mod handoff;
@@ -239,6 +241,8 @@ pub const FEATURES: &[&str] = &[
     "tilemap",
     #[cfg(feature = "terrain")]
     "terrain",
+    #[cfg(feature = "fluid")]
+    "fluid",
     #[cfg(feature = "cells")]
     "cells",
     #[cfg(feature = "net")]
@@ -291,6 +295,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         tilemap::ops(),
         #[cfg(feature = "terrain")]
         terrain::ops(),
+        #[cfg(feature = "fluid")]
+        fluid::ops(),
         #[cfg(feature = "cells")]
         cells::ops(),
         #[cfg(feature = "audio")]

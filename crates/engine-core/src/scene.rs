@@ -557,6 +557,7 @@ pub fn load(text: &str, file: Option<&str>, registry: &Registry, world: &mut Wor
 /// Reads the scene entities (those with a [`SceneId`]) and registered resources back
 /// out of `world`.
 pub fn extract(world: &mut World, registry: &Registry) -> Scene {
+    crate::module::BeforeExtract::run(world);
     let mut scene = Scene::default();
     for entry in registry.of_kind(Kind::Resource) {
         if let Some(value) = entry.get(world, None) {
@@ -600,6 +601,7 @@ type Copied = (&'static str, Box<dyn Reflect>);
 
 /// Copies every saved resource and component of `world` (see [`Capture`]).
 pub fn capture(world: &mut World, registry: &Registry) -> Capture {
+    crate::module::BeforeExtract::run(world);
     let mut resources = Vec::new();
     for entry in registry.of_kind(Kind::Resource) {
         if let Some(value) = entry.copy(world, None) {

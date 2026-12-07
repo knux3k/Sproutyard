@@ -106,6 +106,7 @@ fn every_example_is_valid_and_canonical() {
         "tile-keeper",
         "terrain-valley",
         "sprite-walk",
+        "fluid-valley",
         "primitives",
         "particles",
         "surfaces",

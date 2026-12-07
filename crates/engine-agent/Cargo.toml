@@ -30,6 +30,7 @@ engine-save = { workspace = true, optional = true }
 engine-nav = { path = "../engine-nav", optional = true }
 engine-terrain = { path = "../engine-terrain", optional = true }
 engine-tilemap = { path = "../engine-tilemap", optional = true }
+engine-fluid = { path = "../engine-fluid", optional = true }
 engine-providers = { path = "../engine-providers", optional = true }
 engine-generate = { path = "../engine-generate", optional = true }
 engine-script = { path = "../engine-script", optional = true }
@@ -130,6 +131,9 @@ tilemap = ["physics", "dep:engine-tilemap"]
 # edits at run time as scene state (Terrain; terrain_* operations; decision 0428). Not in
 # the default list: a game opts in.
 terrain = ["physics", "dep:engine-terrain"]
+# Fluids as integer columns: water, lava, oil that flow, fill holes and keep their volume
+# (FluidField; fluid_* operations; decision 0719). Not in the default list: a game opts in.
+fluid = ["dep:engine-fluid"]
 # Network transport for paid providers (off by default; decision 0045).
 net = ["generate", "engine-providers/net"]
 

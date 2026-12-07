@@ -354,6 +354,49 @@ Rust type: `engine_physics::components::ExternalImpulse`.
 | `angular` | object {x, y, z} | yes |  |
 | `linear` | object {x, y, z} | yes |  |
 
+### `FluidField`
+
+A fluid grid. Cell (0, 0) has its corner at the entity's position; columns run along +X, rows along +Z, each `cell_mm` millimetres wide.
+
+Rust type: `engine_fluid::FluidField`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell_mm` | integer | yes | Cell width in millimetres (10 to 100000). |
+| `cells` | object {x, z} | yes | Cells along X and Z. |
+| `chunks` | array of string | yes | The state, one string per chunk of 32 x 32 cells that holds fluid. Written by the module; leave it empty when making a field and add fluid with operations. |
+| `edges` | "Closed" \| "Open" | yes | What the field's edges do. |
+| `every` | integer | yes | Ticks per step (1 = every tick). A larger grid can step less often. |
+| `ground` | {Flat: {height: number}} \| {Image: object {high, image, low}} | yes | The floor the fluid lies on, relative to the entity's height. |
+| `layers` | integer | yes | Fluid types one cell can hold at once, 1 to 4. |
+| `types` | string | yes | Types file (relative to the scene), or "" for built-in `water`. |
+
+### `FluidSink`
+
+Takes fluid each step from the cells within `radius` of the entity.
+
+Rust type: `engine_fluid::FluidSink`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `field` | integer | yes |  |
+| `kind` | string | yes | Type name, or "" for every type. |
+| `radius` | number | yes |  |
+| `rate` | number | yes | Cubic metres per second at most; 0 takes everything that is there. |
+
+### `FluidSource`
+
+Adds fluid each step, spread evenly over the cells within `radius` of the entity (radius 0: the one cell under it).
+
+Rust type: `engine_fluid::FluidSource`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `field` | integer | yes | Scene id of the field. |
+| `kind` | string | yes | Type name. |
+| `radius` | number | yes |  |
+| `rate` | number | yes | Cubic metres per second. |
+
 ### `Follow`
 
 Accelerates toward `target` with acceleration `gain * offset`.
@@ -1815,6 +1858,16 @@ Rust type: `engine_core::builtin::FixedStep`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `dt` | number | yes |  |
+
+### `FluidLedger`
+
+What entered and left each field, per type, in cubic centimetres. Present only in scenes with a field. For each type, the volume stored equals `added - removed`.
+
+Rust type: `engine_fluid::FluidLedger`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `fields` | array of object {field, types} | yes |  |
 
 ### `Fog`
 

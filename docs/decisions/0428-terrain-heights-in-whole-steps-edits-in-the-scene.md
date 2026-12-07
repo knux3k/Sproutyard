@@ -46,7 +46,7 @@ navigation, NAV-6) read the ground without depending on the terrain crate.
   were cut: `terrain_create` takes `noise` and `layers` in the component's own shape), so
   the full listing's limit goes up by 4,500 bytes and the full lean listing's by 4,500
   (386,331 and 198,874 measured with them on main 35ceebc; after the world cell operations
-  landed, 391,000 and 202,000). The core listings are unchanged (terrain is not in core).
+  landed, 391,000 and 202,000; after the fluid operations landed, 398,500 and 208,000). The core listings are unchanged (terrain is not in core).
 
 ## Consequences
 

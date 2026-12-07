@@ -10,6 +10,7 @@ members = [
     "crates/engine-cli",
     "crates/engine-core",
     "crates/engine-editor",
+    "crates/engine-fluid",
     "crates/engine-gamepad",
     "crates/engine-generate",
     "crates/engine-hands",

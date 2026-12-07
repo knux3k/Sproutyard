@@ -60,6 +60,9 @@ export function update(self: Entity): void {
     const changed: number = engine.groundEdit({ mode: "raise", x: 3, z: 4, radius: 2, amount: ground > 0 ? 10 : 5, layer: 0 });
     engine.log(changed);
   }
+  const wet: number = engine.fluidDepth(1, 2) + engine.fluidVolume("water", 1, 2, 0.5);
+  const top: number | null = engine.fluidSurface(1, 2);
+  if (top !== null && wet > 0) engine.fluidRemove("", 1, 2, 0.5, engine.fluidAdd("water", 1, 2, 0, 0.1));
   const spawned: Entity = engine.spawn({ Transform: self.get("Transform") as Transform }, "copy", { n: 1 });
   const cloned: Entity = engine.clone(self, {}, "twin", { n: 2 });
   const prefab: Entity = engine.spawnPrefab("prefabs/crate.prefab.json", { at: self.get("Transform") as Transform, state: { n: 3 } }, "crate");
