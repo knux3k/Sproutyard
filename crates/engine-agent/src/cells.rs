@@ -16,18 +16,15 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "world_cells_info",
-            "WorldCells of a scene or session after `ticks`: cell size, lead, budget, anchors, \
-             live and arriving cells, live cells per detail band, member entities, kept (changed) \
-             cells and their bytes, counters (spawned, most in a tick, waits). With `x`, `z`: \
-             that cell's state. Lists at most `limit` arriving cells.",
+            "Cells around the anchors after `ticks`: settings, live and arriving counts, live per \
+             band, members, kept cells, counters; `x`,`z` adds one cell's state.",
             false,
             info,
         ),
         op(
             "world_cells_bake",
-            "Cut a large scene into cell files by position: entities that refer to each other \
-             stay together, groups with a StreamAnchor or without a Position stay in the main \
-             scene. Writes `<folder>/<x>_<z>.cell.json` next to `out` and `out` with WorldCells.",
+            "Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay \
+             together, anchors and unplaced groups stay in `out`.",
             true,
             bake,
         ),
@@ -38,10 +35,8 @@ pub(crate) fn ops() -> Vec<Op> {
 pub struct InfoInput {
     #[serde(flatten)]
     pub target: WorldTarget,
-    /// A cell column to ask about (with `z`).
     pub x: Option<i32>,
     pub z: Option<i32>,
-    /// Most arriving cells listed (default 8, at most 64).
     pub limit: Option<usize>,
 }
 
@@ -63,15 +58,12 @@ pub struct InfoOutput {
     pub anchors: usize,
     pub live: usize,
     pub arriving: usize,
-    /// Live cells per detail band of their middle (index = band; the last is beyond every band).
     pub live_per_band: Vec<usize>,
-    /// Entities that belong to a cell (`InCell`).
     pub members: usize,
     pub kept_cells: usize,
     pub kept_bytes: usize,
     #[schemars(with = "serde_json::Value")]
     pub stats: CellStats,
-    /// `unloaded`, `arriving` or `live`, when `x` and `z` were given.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cell: Option<&'static str>,
     pub arriving_cells: Vec<Arriving>,
@@ -154,13 +146,11 @@ fn info(agent: &mut Agent, input: InfoInput) -> Result<InfoOutput, Errors> {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct BakeInput {
-    /// The large scene to cut.
     pub scene: String,
-    /// The scene to write (default: `scene` itself).
+    /// Default: `scene`.
     pub out: Option<String>,
-    /// Side of a cell in metres.
     pub cell_m: f32,
-    /// Folder of the cell files, relative to `out`'s folder (default `cells`).
+    /// Relative to `out` (default `cells`).
     pub folder: Option<String>,
 }
 
@@ -173,7 +163,7 @@ pub struct BakeOutput {
     pub kept_in_main: usize,
     pub groups: usize,
     pub largest_cell: usize,
-    /// `.cell.json` files already in the folder that this bake did not write (an older bake).
+    /// Older `.cell.json` files left in the folder.
     pub stale_files: usize,
 }
 
