@@ -1,0 +1,13 @@
+name: diag-compat
+on:
+  push:
+    branches: [claude/project-thread-reqozr-5]
+jobs:
+  compat:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fetch --locked
+      - run: cargo test --locked -p engine-cli --test compat -- --test-threads=1 --nocapture
