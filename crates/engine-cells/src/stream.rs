@@ -18,6 +18,7 @@ use engine_core::hierarchy::ChildOf;
 use engine_core::module::{EventLog, Modules};
 use engine_core::registry::{Kind, Registry};
 use engine_core::scene::{SceneId, SceneName};
+use engine_core::spatial::Transform;
 use engine_core::{cells::settle, copy, scene};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -70,7 +71,7 @@ pub fn cell_path(dir: &Path, cells: &WorldCells, c: (i32, i32)) -> PathBuf {
     } else {
         dir.join(folder)
     };
-    base.join(format!("{}_{}.cell.json", c.0, c.1))
+    base.join(crate::bake::file_name(c))
 }
 
 fn log(world: &mut World, kind: &str, detail: Value) {
@@ -239,13 +240,15 @@ impl Step<'_> {
     /// that is not loaded they go to its store, with everything under them.
     fn crossings(&mut self) {
         let cell_m = self.cells.cell_m;
-        let mut q = self
-            .world
-            .query_filtered::<(&SceneId, &InCell, &Position), (Without<ChildOf>, Without<CellArriving>)>();
+        let mut q = self.world.query_filtered::<
+            (&SceneId, &InCell, Option<&Position>, Option<&Transform>),
+            (Without<ChildOf>, Without<CellArriving>),
+        >();
         let mut moving: Vec<(u64, (i32, i32))> = q
             .iter(self.world)
-            .filter_map(|(id, ic, p)| {
-                let target = cell_of(p.x, p.z, cell_m);
+            .filter_map(|(id, ic, p, t)| {
+                let at = crate::place(p, t)?;
+                let target = cell_of(at[0], at[2], cell_m);
                 let here = (ic.x, ic.z);
                 (target != here || !self.is_loaded(here)).then_some((id.0, target))
             })

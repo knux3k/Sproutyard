@@ -359,3 +359,55 @@ fn bad_settings_and_anchors_are_refused_with_codes() {
     };
     assert_eq!(err.0[0].code, engine_cells::codes::SETTINGS);
 }
+
+#[test]
+fn a_baked_scene_loads_the_same_entities_around_its_anchor() {
+    let dir = engine_host::temp_dir("cells-bake").unwrap();
+    // A walker, a parent rock with a child far apart (they stay together), loose rocks.
+    let mut ents = vec![
+        r#"{"id":1,"name":"walker","components":{"Position":{"x":50.0,"y":0.0,"z":50.0},"StreamAnchor":{"radius":150.0,"keep":50.0}}}"#.to_string(),
+    ];
+    for i in 0..40u64 {
+        let x = (i % 8) as f32 * 100.0 + 10.0;
+        let z = (i / 8) as f32 * 100.0 + 10.0;
+        ents.push(format!(
+            r#"{{"id":{},"components":{{"Position":{{"x":{x},"y":0.0,"z":{z}}}}}}}"#,
+            10 + i
+        ));
+    }
+    ents.push(r#"{"id":100,"name":"base","components":{"Position":{"x":150.0,"y":0.0,"z":50.0}}}"#.into());
+    ents.push(r#"{"id":101,"name":"flag","components":{"Follow":{"target":100,"gain":1.0},"Position":{"x":750.0,"y":0.0,"z":350.0}}}"#.into());
+    let text = format!(
+        r#"{{"format":"marionette.scene","version":1,"entities":[{}]}}"#,
+        ents.join(",")
+    );
+    let registry = engine_core::module::registry_with(&modules());
+    let parsed = engine_core::scene::parse(&text).unwrap();
+    let baked = engine_cells::bake::bake(&parsed, &registry, CELL, "cells").unwrap();
+    assert_eq!(baked.moved, 42);
+    assert_eq!(baked.main.entities.len(), 1, "only the walker stays");
+    std::fs::create_dir_all(dir.path().join("cells")).unwrap();
+    for (c, s) in &baked.cells {
+        std::fs::write(
+            dir.path().join("cells").join(engine_cells::bake::file_name(*c)),
+            s.to_text(),
+        )
+        .unwrap();
+    }
+    // The flag went with the base it follows, to the base's cell (1, 0).
+    let (c, _) = baked
+        .cells
+        .iter()
+        .find(|(_, s)| s.entities.iter().any(|e| e.id == 101))
+        .unwrap();
+    assert_eq!(*c, (1, 0));
+    let mut s = sim(dir.path(), &baked.main.to_text());
+    s.run(2);
+    let m = members(&mut s);
+    // Within 150 m of the walker: six loose rocks and the base. The flag stands in cell
+    // (7, 3), so it crosses into that cell's store on the first tick, keeping its id and its
+    // reference to the base.
+    assert_eq!(m.len(), 7, "{m:?}");
+    let st = state(&s);
+    assert!(st.stored.iter().any(|c| (c.x, c.z) == (7, 3) && c.with_file));
+}

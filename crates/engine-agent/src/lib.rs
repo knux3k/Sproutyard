@@ -17,6 +17,8 @@ pub mod batch;
 pub mod bench;
 pub mod blockout;
 pub mod budget;
+#[cfg(feature = "cells")]
+pub mod cells;
 #[cfg(feature = "save")]
 pub mod crash;
 mod determinism;
@@ -231,6 +233,8 @@ pub const FEATURES: &[&str] = &[
     "nav",
     #[cfg(feature = "tilemap")]
     "tilemap",
+    #[cfg(feature = "cells")]
+    "cells",
     #[cfg(feature = "net")]
     "net",
     #[cfg(feature = "editor")]
@@ -277,6 +281,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         sprite::ops(),
         #[cfg(feature = "tilemap")]
         tilemap::ops(),
+        #[cfg(feature = "cells")]
+        cells::ops(),
         #[cfg(feature = "audio")]
         synth::ops(),
         #[cfg(any(feature = "audio", feature = "starter"))]

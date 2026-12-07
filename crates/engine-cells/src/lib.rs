@@ -35,12 +35,14 @@ use engine_core::error::{Diagnostic, Errors, Result};
 use engine_core::module::Module;
 use engine_core::registry::Registry;
 use engine_core::scene::SceneId;
+use engine_core::spatial::Transform;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+pub mod bake;
 mod stream;
 
-pub use stream::{ReadResult, read_file};
+pub use stream::{ReadResult, cell_path, read_file};
 
 /// Stable error codes.
 pub mod codes {
@@ -438,12 +440,26 @@ pub fn check_anchors(world: &mut World, c: &WorldCells) -> Result<()> {
     }
 }
 
+/// Where an entity is: its `Position`, else its `Transform`'s translation (physics bodies
+/// and models are placed by `Transform`).
+pub fn place(p: Option<&Position>, t: Option<&Transform>) -> Option<[f32; 3]> {
+    match (p, t) {
+        (Some(p), _) => Some([p.x, p.y, p.z]),
+        (None, Some(t)) => Some([t.translation.x, t.translation.y, t.translation.z]),
+        (None, None) => None,
+    }
+}
+
 /// Anchor positions on the XZ plane with their reach, in id order; off entities do not count.
 pub(crate) fn anchors(world: &mut World) -> Vec<(u64, [f32; 2], StreamAnchor)> {
-    let mut q =
-        world.query_filtered::<(&SceneId, &Position, &StreamAnchor), Without<engine_core::active::Off>>();
-    let mut out: Vec<(u64, [f32; 2], StreamAnchor)> =
-        q.iter(world).map(|(id, p, a)| (id.0, [p.x, p.z], *a)).collect();
+    let mut q = world.query_filtered::<
+        (&SceneId, Option<&Position>, Option<&Transform>, &StreamAnchor),
+        Without<engine_core::active::Off>,
+    >();
+    let mut out: Vec<(u64, [f32; 2], StreamAnchor)> = q
+        .iter(world)
+        .filter_map(|(id, p, t, a)| place(p, t).map(|at| (id.0, [at[0], at[2]], *a)))
+        .collect();
     out.sort_by_key(|a| a.0);
     out
 }

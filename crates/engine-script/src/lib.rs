@@ -43,6 +43,7 @@ use bevy_reflect::{FromReflect, Reflect};
 use engine_core::actions::ActionState;
 use engine_core::active::Inactive;
 use engine_core::builtin::{DEFAULT_DT, FixedStep, SimClock};
+use engine_core::cells::{CellAccess, CellState};
 use engine_core::hierarchy::ChildOf;
 use engine_core::jobdata::{JobArgMode, JobCall, JobCallArg, JobData, JobRunner, JobValues};
 use engine_core::module::{
@@ -1586,6 +1587,62 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                     };
                     (access.set)(world, e, layer as usize, x.floor() as i64, y.floor() as i64, ch)
                         .map_err(|m| throw(&ctx, format!("script.bad_value: setTile: {m}")))
+                })
+            },
+        )?,
+    )?;
+    // `engine.cells` (decision 0377): offered by the world cells module through `CellAccess`,
+    // so scripts do not depend on it. Without the module every cell is "unloaded", a point
+    // is in no cell (null) and in no band (-1, null in the prelude).
+    let b = Arc::clone(bridge);
+    h.set(
+        "cell_state",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, x: f64, z: f64| -> rquickjs::Result<&'static str> {
+                in_world(&ctx, &b, |world, _| {
+                    world
+                        .get_resource::<CellAccess>()
+                        .copied()
+                        .map_or(CellState::Unloaded, |a| {
+                            (a.state)(world, x.floor() as i32, z.floor() as i32)
+                        })
+                        .as_str()
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "cell_at",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, x: f64, y: f64, z: f64| -> rquickjs::Result<String> {
+                in_world(&ctx, &b, |world, _| {
+                    let at = world
+                        .get_resource::<CellAccess>()
+                        .copied()
+                        .and_then(|a| (a.cell_of)(world, [x as f32, y as f32, z as f32]));
+                    match at {
+                        Some((cx, cz)) => format!("{{\"x\":{cx},\"z\":{cz}}}"),
+                        None => "null".to_string(),
+                    }
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "cell_band",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, x: f64, y: f64, z: f64| -> rquickjs::Result<f64> {
+                in_world(&ctx, &b, |world, _| {
+                    world
+                        .get_resource::<CellAccess>()
+                        .copied()
+                        .and_then(|a| (a.band)(world, [x as f32, y as f32, z as f32]))
+                        .map_or(-1.0, f64::from)
                 })
             },
         )?,

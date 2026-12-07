@@ -1,0 +1,49 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Position": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 120.0
+        },
+        "Script": {
+          "path": "scripts/walker.ts"
+        },
+        "StreamAnchor": {
+          "keep": 20.0,
+          "radius": 50.0
+        },
+        "Velocity": {
+          "x": 15.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 1,
+      "name": "walker"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    },
+    "WorldCells": {
+      "bands": [
+        40.0,
+        100.0
+      ],
+      "cell_m": 40.0,
+      "folder": "cells",
+      "lead": 8,
+      "per_tick": 2
+    }
+  },
+  "version": 1
+}

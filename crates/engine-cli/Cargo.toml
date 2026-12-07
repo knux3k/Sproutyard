@@ -18,6 +18,7 @@ path = "src/lib.rs"
 default = [
     "anim",
     "audio",
+    "cells",
     "editor",
     "gamepad",
     "generate",
@@ -66,6 +67,8 @@ studio = ["editor", "dep:engine-studio"]
 nav = ["engine-agent/nav"]
 # Tile maps (decision 0440).
 tilemap = ["engine-agent/tilemap"]
+# World cells: a large world loaded by anchor positions (decision 0377).
+cells = ["engine-agent/cells"]
 # Network transport for paid providers (off by default; decision 0045).
 net = ["generate", "engine-agent/net"]
 
@@ -94,8 +97,10 @@ windows-sys = { version = "0.61", features = ["Win32_System_Console", "Win32_UI_
 
 [dev-dependencies]
 bevy_ecs.workspace = true
+engine-cells = { path = "../engine-cells" }
 engine-xr = { path = "../engine-xr" }
 engine-net = { path = "../engine-net" }
+engine-physics = { path = "../engine-physics" }
 engine-providers = { path = "../engine-providers" }
 
 # Calls C libraries or the OS, so `unsafe_code` is not forbidden here; only the files listed in

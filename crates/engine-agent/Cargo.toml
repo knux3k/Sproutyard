@@ -13,6 +13,7 @@ engine-render = { path = "../engine-render" }
 engine-input = { path = "../engine-input" }
 engine-physics = { path = "../engine-physics", optional = true }
 engine-audio = { path = "../engine-audio", optional = true }
+engine-cells = { path = "../engine-cells", optional = true }
 engine-synth = { path = "../engine-synth", optional = true }
 engine-import = { path = "../engine-import", optional = true }
 engine-anim = { path = "../engine-anim", optional = true }
@@ -57,6 +58,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"
 default = [
     "anim",
     "audio",
+    "cells",
     "editor",
     "generate",
     "import",
@@ -78,6 +80,9 @@ default = [
 physics = ["dep:engine-physics"]
 # Sound playback, spatial audio and the synth (kira; audio_*, synth_* operations).
 audio = ["dep:engine-audio", "dep:engine-synth"]
+# World cells: a large world loaded and unloaded by the positions of anchors, with detail
+# bands (WorldCells, StreamAnchor; world_cells_* operations; decision 0377).
+cells = ["dep:engine-cells"]
 # Skeletal animation: clips, cross-fades, blend spaces (anim_* operations).
 anim = ["dep:engine-anim"]
 # XR gameplay: poses as recorded input, hands, grab and throw (needs physics).

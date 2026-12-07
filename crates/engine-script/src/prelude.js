@@ -385,6 +385,15 @@
         h.set_resource("GameState", JSON.stringify({ data: JSON.stringify(o) }));
       },
     }),
+    // World cells (decision 0377): a cell's state, the cell holding a point, a point's band.
+    cells: Object.freeze({
+      state: (x, z) => h.cell_state(x, z),
+      at: (p) => parse(h.cell_at(p.x, p.y ?? 0, p.z ?? 0)),
+      band: (p) => {
+        const b = h.cell_band(p.x, p.y ?? 0, p.z ?? 0);
+        return b < 0 ? null : b;
+      },
+    }),
     // Requests honoured after the tick, appended so several in one tick all run.
     addScene: (path, tag) => {
       const a = parse(h.resource("SceneAdd")) ?? { list: [] };
