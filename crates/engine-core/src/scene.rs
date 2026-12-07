@@ -24,7 +24,7 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::{PartialReflect, Reflect, ReflectRef, TypeInfo};
 use serde_json::{Map, Value, json};
 use std::any::TypeId;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const FORMAT: &str = "marionette.scene";
 pub const VERSION: u64 = 1;
@@ -618,11 +618,11 @@ pub fn capture(world: &mut World, registry: &Registry) -> Capture {
     // type the engine adds (a 4x factory took 1.5 ms of this at 400 types and over 4 ms
     // later). An entity can only hold what its archetype holds, so the types to copy are
     // worked out once per archetype and each entity probes only those.
-    let by_type: HashMap<TypeId, &TypeEntry> = registry
+    let by_type: BTreeMap<TypeId, &TypeEntry> = registry
         .of_kind(Kind::Component)
         .map(|e| (e.type_id, e))
         .collect();
-    let mut per_archetype: HashMap<ArchetypeId, Vec<&TypeEntry>> = HashMap::new();
+    let mut per_archetype: BTreeMap<ArchetypeId, Vec<&TypeEntry>> = BTreeMap::new();
     let mut entities = Vec::with_capacity(found.len());
     for (id, entity, name) in found {
         let holder = world.entity(entity);
