@@ -191,7 +191,7 @@ middle; skipping lands on the same end state as playing through (pinned hash);
 
 ## ANI-8 Many characters from baked poses
 
-- Status (ANI-8): open
+- Status (ANI-8): in progress (claimed 2026-12-07)
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: ANI-1. Unlocks: drawing for NAV-5.
 - Decisions: 0465, 0466.
