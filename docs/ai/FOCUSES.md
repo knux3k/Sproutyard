@@ -67,7 +67,7 @@ Each line is one session of work; mark it done on landing.
 | Modularity | Job TypeScript cannot be called from scenes or scripts yet (WJ next) | done: `JobData`, `JobSchedule`, `engine.jobs`, `JobDraw` (decision 0070) |
 | Tokens | Procedures reached an agent only as docs it had to find and read; games in their own repositories got none | done: 16 task skills, loaded by description, installed into games, checked by a test (decision 0160) |
 | Modularity | A game project had no handoff files and no way for parallel agents to claim work | done: handoff files, claims, session notes, `handoff_*` operations (decision 0161) |
-| Performance | No hardware-GPU run of frame budgets yet (needs the owner's PC) | open |
+| Performance | No hardware-GPU run of frame budgets yet (needs the owner's PC) | done: OWN-1 on one desktop GPU, 2026-12-06 (proofs/hardware-gpu.md); repeat per wave |
 | Performance | Saving a large scene held the tick for 50 to 70 ms at 4x (a real port's budget is 2 ms) | done: `Sim::capture`, text written off the tick (decision 0073) |
 | Modularity | Porting tools could not see Unity Burst jobs and crashed on real code | done: job role, `jobs.rs` skeletons, partial classes (decision 0072) |
 | Performance | Every instance drawn in every view; far parts drawn at full detail | done: frustum culling always on, `LevelOfDetail` (decision 0080); render scale, upscaling and foveation open |

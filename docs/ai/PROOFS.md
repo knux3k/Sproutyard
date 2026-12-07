@@ -22,6 +22,7 @@ Commands and tests that prove each done part of the engine, one file per area in
 | Round worlds and navigation | [proofs/navigation.md](proofs/navigation.md) |
 | Windowed play on real screens, present modes, gamepads (decisions 0170 to 0173) | [proofs/window.md](proofs/window.md) |
 | Game meshes, images and shaders (decisions 0180, 0181, 0184) | [proofs/game-meshes.md](proofs/game-meshes.md) |
+| Owner session OWN-1, hardware GPU pass | [proofs/hardware-gpu.md](proofs/hardware-gpu.md) |
 
 ## Adding a proof
 

@@ -28,16 +28,18 @@ Read your area before building on it.
 
 - Nothing has run on AMD, Intel or Apple GPUs. Reference-image tolerance on those GPUs and
   on Mesa lavapipe is unchecked. (OWN-1)
-- Game meshes, shaders and images (0180 to 0182, 0184) and the renderer work of 0280 to
-  0285: software GPU only. (OWN-1)
+- Game meshes, shaders and images (0180 to 0182, 0184), the renderer work of 0280 to 0285
+  and the roadmap's REN, FRM and UI looks: software GPU and one desktop GPU, offscreen
+  (OWN-1 of 2026-12-06, proofs/hardware-gpu.md). `surfaces.png` is over tolerance on the
+  desktop GPU.
 - Opt-in looks (0063), bloom, local light shadows, environment, glTF emissive (0064 to
   0067): software GPU and one desktop GPU, offscreen (numbers in the decisions and
   PROOFS.md).
 - Render cost controls (0080 to 0082): one desktop GPU offscreen only; not in a headset.
   Scale together with foveation has not been re-timed.
 - Ray tracing (0093): software GPU and one desktop GPU; skinned models are not traced.
-- Performance: the realistic scene and the fast stability budgets were timed on one
-  desktop GPU (proofs/performance.md). Other timings come from a container with the
+- Performance: the realistic scene, the fast stability budgets, `perf_suite` and each look
+  were timed on one desktop GPU (proofs/performance.md, proofs/hardware-gpu.md). Other timings come from a container with the
   software GPU. `bench --headset` emulates two eyes offscreen; nothing was timed in a
   headset. (OWN-1, OWN-3)
 

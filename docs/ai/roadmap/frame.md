@@ -64,9 +64,9 @@ accumulator is not used for drawing.
 
 ## FRM-2 No hitches: warm-up and caches
 
-- Status (FRM-2): done 2026-12-03, PR 184, level usable, disk cache pending, OWN-1 pending, OWN-10 pending
+- Status (FRM-2): done 2026-12-03, PR 184, level usable, disk cache pending, OWN-10 pending
 - Proof (FRM-2): `cargo test -p engine-render --test warm_up` (showcase: zero pipelines after frame 1 over 240 ticks, equal `state_hash`; fade to see-through, late emitter counted then avoided by `warm_up`, one upload per frame at budget 0, all pipelines through the maker); 17 stability render modes 0 late over 150 ticks; second start with the driver's shader cache 6.3 s to 1.9 s (5 scenes); Linux cloud container, lavapipe.
-- Unchecked (FRM-2): disk cache needs wgpu's `unsafe` call (OWN-10) and a hardware gain (OWN-1); emitters, game shaders or bloom first used in play, prefab-only models and sprite images are not foreseen (counted).
+- Unchecked (FRM-2): disk cache needs wgpu's `unsafe` call (OWN-10); on a desktop GPU the driver's cache already takes first frames from 8.7 s to 1.7 s (OWN-1); emitters, game shaders or bloom first used in play, prefab-only models and sprite images are not foreseen (counted).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0412.
@@ -90,7 +90,7 @@ a second start is faster where a cache exists, with numbers recorded.
 
 - Status (FRM-3): done 2026-12-06, PR 208, level usable, OWN-4 pending
 - Proof (FRM-3): references `cameras-split.png` (fb5af3c3, scene hash 6f4c148b) and `cameras-monitor.png` (92bfc94b, 2727465a), 60 ticks; tests `camera_views` (views, HUD, image on a model from frame 1, weapon over a door post, one camera unchanged), `camera_stats`, `leaks`; stability modes `render-3d-cameras-*`; every other reference image pixel-identical to main; `perf_suite` render cases vs main: same images and allocations, CPU within noise; drift hash unchanged. Cloud Linux, lavapipe.
-- Unchecked (FRM-3): a real window and split-screen input (OWN-4); Windows images (CI); editor and headset loops still draw one camera; hardware GPU timings (OWN-1).
+- Unchecked (FRM-3): a real window and split-screen input (OWN-4); Windows images (CI); editor and headset loops still draw one camera.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: local split-screen (with INP-4), mirrors, monitors, minimaps.
 - Decisions: 0413, 0414.
@@ -172,9 +172,9 @@ time saved, with numbers.
 
 ## FRM-7 Seeing what the renderer does
 
-- Status (FRM-7): done 2026-12-06, PR 215, level usable, OWN-1 pending
+- Status (FRM-7): done 2026-12-06, PR 215, level usable
 - Proof (FRM-7): references `debug-<view>.png` of the showcase for all nine views; tests `debug_views` (references, counts equal to the lit frame, lit again after, level of detail colours), `observe_frame` (hand-counted scene: 1 draw, 4 drawn, 2 culled, 48 triangles; paging; every view via the agent); every other reference image unchanged; drift hash unchanged. Cloud Linux, lavapipe.
-- Unchecked (FRM-7): `perf_suite` not run (one uniform branch per fragment; main's budget jobs measure); hardware GPUs (OWN-1); Windows images (CI); overdraw and wireframe leave out skinned models.
+- Unchecked (FRM-7): `perf_suite` not run (one uniform branch per fragment; main's budget jobs measure); debug views on a desktop GPU by tests only (OWN-1); Windows images (CI); overdraw and wireframe leave out skinned models.
 - Tier: Sonnet. Size: M. Wave: 1. Escalate shader changes that touch more than debug output.
 - Needs: none. Unlocks: TLS-2, AI-10.
 - Decisions: 0420.
