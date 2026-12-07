@@ -42,7 +42,8 @@ traces keep moving when only whole cubic centimetres move, and how often a meeti
   step a cell's meeting begins, at most 32 a step by cell order. The set of meetings after a
   step is rebuilt from the state when a scene loads, so a loaded run tells what a straight
   run does. `fluid_read` lists the meetings there are now (first 32) instead of a separate
-  `fluid_meets` operation (the listing limits of 0477).
+  `fluid_meets` operation (the listing limits of 0477). The two new answer fields still
+  took the full listing to 403,530 bytes; its limit went from 403,000 to 404,000 (0657).
 - **Cost.** A field with no carrier type skips every dissolved array (no copies in the
   step). A field with `meet` rules scans its cells after each step that moved something;
   256 x 256 cells with half of them meeting cost 0.5 ms a scan; a still field skips it.

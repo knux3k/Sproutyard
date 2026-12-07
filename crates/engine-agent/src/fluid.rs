@@ -386,7 +386,7 @@ pub struct ReadOutput {
     pub area: Vec<TypeVolume>,
     /// Per point (null outside): ground, surface, depth, layers (type, depth), flow [x, z].
     pub points: Vec<Option<Point>>,
-    /// Cells where the types of a `meet` rule are together now (first 32): event, cell, x z.
+    /// `meet` cells now (first 32): event, cell, x z.
     pub meets: Vec<(String, [usize; 2], [f32; 2])>,
 }
 
@@ -397,7 +397,7 @@ pub struct Point {
     pub depth: f32,
     pub layers: Vec<(String, f32)>,
     pub flow: [f32; 2],
-    /// Dissolved: (layer type, type, share of the layer's volume).
+    /// (layer, dissolved type, share).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub dissolved: Vec<(String, String, f32)>,
 }
