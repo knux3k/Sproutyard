@@ -365,6 +365,19 @@ Rust type: `engine_core::compose::FromScene`.
 | --- | --- | --- | --- |
 | `tag` | string | yes |  |
 
+### `GhostTrack`
+
+Records the entity's placement each tick (`mode: "record"`) or sets it from a track file (`mode: "play"`).
+
+Rust type: `engine_core::ghost::GhostTrack`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file` | string | yes | The track file (`*.ghost`), relative to the scene's folder. `play` reads it; `ghost_save` writes it for a recording entity unless it is given another path. |
+| `frame` | integer | yes | Ticks recorded or played so far: 0 in a scene file. |
+| `mode` | string | yes | `record` or `play`. |
+| `ticks` | integer | yes | Most ticks a recording keeps (1 to 216000); a recording past it stops. Not used by `play`. |
+
 ### `Grabbable`
 
 Can be picked up by an [`XrHand`]. With a dynamic `RigidBody` the object is moved by velocity while held, so it still collides (it cannot pass through walls); without one its `Transform` follows the hand exactly.

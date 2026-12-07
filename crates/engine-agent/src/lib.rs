@@ -61,6 +61,7 @@ pub mod project;
 pub mod project_ci;
 #[cfg(feature = "generate")]
 pub mod providers;
+pub mod replay;
 #[cfg(feature = "save")]
 pub mod save;
 mod save_host;
@@ -247,6 +248,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         blockout::ops(),
         budget::ops(),
         session::ops(),
+        replay::ops(),
         observe::ops(),
         ui_layout::ops(),
         assets_reload::ops(),

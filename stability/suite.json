@@ -227,6 +227,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "ghost-lap",
+      "description": "A racer records its placement each tick while a ghost plays a committed lap onto another entity: the track is read once, a full recording stops (decision 0573).",
+      "kind": "sim",
+      "scene": "examples/ghost-lap.scene.json",
+      "fast_ticks": 700,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "time-control",
       "description": "Pause, menu scripts that run while paused and resume, from seeded random presses of the pause key: a falling body, game and menu timers (decision 0340).",
       "kind": "sim",
