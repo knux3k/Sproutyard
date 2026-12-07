@@ -137,9 +137,9 @@ and `observe_shape_cast` inputs; old scenes keep their hashes.
 
 ## PHY-5 Fluid grid: an optional module of integer columns
 
-- Status (PHY-5): done 2026-12-07: crate `engine-fluid`, feature `fluid` (on in the CLI),
-  seven `fluid_*` operations, five script calls, example `fluid-valley`, decision 0477.
-- Proof (PHY-5): `cargo test -p engine-fluid` (ledger over 10,000 ticks, U-tube within 1 mm,
+- Status (PHY-5): done 2026-12-07, PR 267, level usable
+- Proof (PHY-5): crate `engine-fluid`, feature `fluid` (on in the CLI), seven `fluid_*`
+  operations, five script calls, example `fluid-valley`, decision 0477; `cargo test -p engine-fluid` (ledger over 10,000 ticks, U-tube within 1 mm,
   dam break, oil above water, 1 and 4 threads and save-load-continue, still lake 0 chunks,
   sleep equals stepping everything); stability mode `fluid-valley`; budget `fluid_budgets`
   (moving 256 x 256 3.3 ms, still 0.004 ms on 4 cores).
