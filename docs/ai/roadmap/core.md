@@ -296,7 +296,7 @@ and restore mid-way; 10,000 tweens meet a budget test; typings regenerated; skil
 
 ## CORE-8 Noise helpers
 
-- Status (CORE-8): done 2026-12-07, PR 262, level usable
+- Status (CORE-8): done 2026-12-07, PR 268, level usable
 - Proof (CORE-8): `cargo test -p engine-jobs-ts --test noise` (64 inputs bit-equal in Rust, script and job for all three kinds; 1,024 x 1,024 five-octave height job 0.27 s debug, same on any thread count); `noise::tests` (range, pinned bits, smoothness); typings sample; drift hash unchanged; Linux cloud container, no GPU.
 - Unchecked (CORE-8): release-build timing; fbm3 is Rust only (no script or job call yet).
 - Tier: Sonnet. Size: S. Wave: 2.
