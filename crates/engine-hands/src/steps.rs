@@ -141,7 +141,7 @@ pub fn pad_events(
     let (mut cx, mut cy) = start;
     let mut out = Vec::new();
     for (i, &(tick, p)) in aims.iter().enumerate() {
-        let (tx, ty) = on_screen(world, camera.0, p)?;
+        let (tx, ty) = on_screen(world, *camera, p)?;
         let until = aims.get(i + 1).map_or(u64::MAX, |n| n.0);
         let mut t = tick;
         while t < until {
@@ -169,7 +169,6 @@ pub fn pad_events(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine_core::builtin::SceneRef;
 
     #[test]
     fn aims_glide_over_their_ticks() {
@@ -197,7 +196,7 @@ mod tests {
     fn a_depth_step_is_one_push() {
         let hand = Hand {
             source: HandSource::Pointer {
-                camera: SceneRef(0),
+                camera: 0,
                 grip: "grip".into(),
                 trigger: String::new(),
                 depth: "wheel".into(),

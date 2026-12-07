@@ -1003,7 +1003,6 @@ type Hand = {
   /** Where a hand's ray and grip come from. Every source reads recorded actions only, so a recording or a lockstep peer drives it the same way. An empty action name reads 0. */
   source: {
     Pointer: {
-      /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
       camera: number;
       depth: string;
       grip: string;
@@ -1013,7 +1012,6 @@ type Hand = {
     Pad: {
       aim_x: string;
       aim_y: string;
-      /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
       camera: number;
       depth: string;
       grip: string;
@@ -1033,7 +1031,7 @@ type Hand = {
 
 /** Grab or release from code: put it on a [`Hand`]; the module acts on it in its next step and removes it. `grab` names the entity to take (it must be [`Grabbable`]; reach does not apply); `release` lets go (and throws with the hand's motion). */
 type HandCommand = {
-  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  /** Scene id of what to take, 0 for nothing. */
   grab: number;
   release: boolean;
 };
@@ -1053,7 +1051,7 @@ type HandState = {
   grip: number;
   /** The hold came from code ([`HandCommand`]): the grip does not end it. */
   held_by_code: boolean;
-  /** The object held, 0 for none. */
+  /** Scene id of the object held, 0 for none. */
   holding: number;
   /** Metres above the surface under the cursor where a pointer or pad hand carries (set at the grab from how high the object stood). */
   lift: number;
@@ -1091,7 +1089,7 @@ type HandState = {
   };
   /** The held object is further than [`STRAIN_DISTANCE`] from where the hand wants it. */
   straining: boolean;
-  /** The grabbable entity last touched (reported once per touch), 0 for none. */
+  /** Scene id of the grabbable entity last touched (reported once per touch), 0 for none. */
   touching: number;
   trigger: number;
   /** Average velocity over `positions` (m/s): a thrown object leaves with this. */
@@ -1106,7 +1104,7 @@ type HandState = {
 type HandTarget = {
   /** Metres from the ray's start. */
   distance: number;
-  /** The entity hit, 0 for none. */
+  /** Scene id of the entity hit, 0 for none. */
   entity: number;
   /** The entity has [`Grabbable`] and is within reach. */
   grabbable: boolean;

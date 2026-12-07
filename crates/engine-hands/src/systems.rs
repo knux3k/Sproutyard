@@ -187,12 +187,12 @@ fn step_hand(
     if command.is_some() {
         world.entity_mut(he).remove::<HandCommand>();
     }
-    let holding = entity_of(world, st.holding.0).filter(|&e| {
+    let holding = entity_of(world, st.holding).filter(|&e| {
         world.get::<Held>(e).is_some_and(|h| h.hand.0 == id)
             || world.get::<HeldSecond>(e).is_some_and(|h| h.hand.0 == id)
     });
     if holding.is_none() {
-        st.holding = SceneRef(0);
+        st.holding = 0;
         st.held_by_code = false;
     }
 
@@ -206,7 +206,7 @@ fn step_hand(
                 st.cursor_x = input.x;
                 st.cursor_y = input.y;
             }
-            let cam = (camera.0 != 0).then_some(camera.0);
+            let cam = (*camera != 0).then_some(*camera);
             match camera_frame(world, cam, st.cursor_x, st.cursor_y, input.aspect) {
                 Some(frame) => {
                     let r = screen_ray(&frame, st.cursor_x, st.cursor_y);
@@ -248,7 +248,7 @@ fn step_hand(
     if let Some(h) = hit {
         target_entity = entity_of(world, h.entity);
         target = HandTarget {
-            entity: SceneRef(h.entity),
+            entity: h.entity,
             point: v3(h.point),
             normal: v3(h.normal),
             distance: h.distance,
@@ -323,7 +323,7 @@ fn step_hand(
         let let_go = command.is_some_and(|c| c.release) || (!st.held_by_code && !gripping);
         if let_go {
             release(world, id, obj, &st, hand.strength(), tick, false);
-            st.holding = SceneRef(0);
+            st.holding = 0;
             st.held_by_code = false;
             st.straining = false;
             holding = None;
@@ -333,7 +333,7 @@ fn step_hand(
     // Grab: the grip closed, or code names an object.
     if holding.is_none() {
         let by_code = command
-            .and_then(|c| entity_of(world, c.grab.0))
+            .and_then(|c| entity_of(world, c.grab))
             .filter(|&e| world.get::<Grabbable>(e).is_some());
         let candidate = if by_code.is_some() {
             by_code
@@ -350,25 +350,25 @@ fn step_hand(
             let tracked = matches!(hand.source, HandSource::Tracked { .. });
             let grabbed = candidate.and_then(|obj| take(world, id, obj, &hand_t, tracked).then_some(obj));
             if let Some(obj) = grabbed {
-                st.holding = SceneRef(world.get::<SceneId>(obj).map_or(0, |s| s.0));
+                st.holding = world.get::<SceneId>(obj).map_or(0, |s| s.0);
                 st.held_by_code = by_code.is_some();
                 if !matches!(hand.source, HandSource::Tracked { .. }) {
                     st.lift = lift_of(world, obj, caster, reach);
                     st.pull = 0.0;
                 }
                 st.straining = false;
-                st.touching = SceneRef(0);
+                st.touching = 0;
             }
             // A grab reaches the game with what was under the hand, taken or not.
             let mut detail = kind_detail(&target);
             if let Some(o) = detail.as_object_mut() {
                 o.insert("grabbed".into(), json!(grabbed.is_some()));
-                o.insert("target".into(), json!(target.entity.0));
+                o.insert("target".into(), json!(target.entity));
             }
-            let object = if st.holding.0 != 0 {
-                st.holding.0
+            let object = if st.holding != 0 {
+                st.holding
             } else {
-                target.entity.0
+                target.entity
             };
             feedback(
                 world,
@@ -383,9 +383,9 @@ fn step_hand(
     }
 
     // Touch: the hand comes onto something it could grab.
-    if st.holding.0 == 0 {
-        let touching = if target.grabbable { target.entity.0 } else { 0 };
-        if touching != 0 && touching != st.touching.0 {
+    if st.holding == 0 {
+        let touching = if target.grabbable { target.entity } else { 0 };
+        if touching != 0 && touching != st.touching {
             feedback(
                 world,
                 tick,
@@ -396,12 +396,12 @@ fn step_hand(
                 kind_detail(&target),
             );
         }
-        st.touching = SceneRef(touching);
+        st.touching = touching;
     }
 
     // Impact: what the hand carries hit something in the last step.
-    if st.holding.0 != 0 {
-        let held = st.holding.0;
+    if st.holding != 0 {
+        let held = st.holding;
         if let Some(&(a, b)) = contacts.iter().find(|(a, b)| *a == held || *b == held) {
             let other = if a == held { b } else { a };
             let speed = holding
@@ -533,7 +533,7 @@ fn carry_all(world: &mut World, hands: &[(u64, Entity)], dt: f32, tick: u64) {
         let Some(st) = world.get::<HandState>(he).cloned() else {
             continue;
         };
-        if st.holding != SceneRef(world.get::<SceneId>(obj).map_or(0, |s| s.0)) {
+        if st.holding != world.get::<SceneId>(obj).map_or(0, |s| s.0) {
             continue;
         }
         let Some(hand) = world.get::<Hand>(he).cloned() else {
@@ -566,7 +566,7 @@ fn carry_all(world: &mut World, hands: &[(u64, Entity)], dt: f32, tick: u64) {
         if off > hand.reach() {
             let mut st = st;
             release(world, held.hand.0, obj, &st, hand.strength(), tick, true);
-            st.holding = SceneRef(0);
+            st.holding = 0;
             st.held_by_code = false;
             st.straining = false;
             world.entity_mut(he).insert(st);

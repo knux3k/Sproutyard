@@ -73,7 +73,9 @@ pub enum HandSource {
     /// `axis:MouseWheel`) moves it along the ray: down (negative) towards the viewer, up back
     /// out to the surface, [`POINTER_DEPTH_STEP`] metres per notch.
     Pointer {
-        camera: SceneRef,
+        /// Scene id of the camera, 0 for the camera under the pointer (a plain number, so 0
+        /// is not a dangling reference).
+        camera: u64,
         grip: String,
         trigger: String,
         depth: String,
@@ -82,7 +84,7 @@ pub enum HandSource {
     /// per second (up on the stick is up on the screen); otherwise like `Pointer`, with
     /// `depth` in metres per second at full tilt ([`PAD_DEPTH_SPEED`]; negative is nearer).
     Pad {
-        camera: SceneRef,
+        camera: u64,
         aim_x: String,
         aim_y: String,
         grip: String,
@@ -102,7 +104,7 @@ pub enum HandSource {
 impl Default for HandSource {
     fn default() -> Self {
         HandSource::Pointer {
-            camera: SceneRef(0),
+            camera: 0,
             grip: String::new(),
             trigger: String::new(),
             depth: String::new(),
@@ -191,8 +193,8 @@ impl TargetKind {
 /// What the hand's ray hits this tick (the held object is skipped). Written by the module.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
 pub struct HandTarget {
-    /// The entity hit, 0 for none.
-    pub entity: SceneRef,
+    /// Scene id of the entity hit, 0 for none.
+    pub entity: u64,
     pub point: Vec3,
     pub normal: Vec3,
     /// Metres from the ray's start.
@@ -217,8 +219,8 @@ pub struct HandState {
     /// This tick's grip and trigger amounts (0..1).
     pub grip: f32,
     pub trigger: f32,
-    /// The object held, 0 for none.
-    pub holding: SceneRef,
+    /// Scene id of the object held, 0 for none.
+    pub holding: u64,
     /// The hold came from code ([`HandCommand`]): the grip does not end it.
     pub held_by_code: bool,
     /// Metres above the surface under the cursor where a pointer or pad hand carries (set at
@@ -228,8 +230,8 @@ pub struct HandState {
     pub pull: f32,
     /// The held object is further than [`STRAIN_DISTANCE`] from where the hand wants it.
     pub straining: bool,
-    /// The grabbable entity last touched (reported once per touch), 0 for none.
-    pub touching: SceneRef,
+    /// Scene id of the grabbable entity last touched (reported once per touch), 0 for none.
+    pub touching: u64,
     /// Recent hand positions, oldest first, at most [`MOTION_TICKS`].
     pub positions: Vec<Vec3>,
     /// Average velocity over `positions` (m/s): a thrown object leaves with this.
@@ -243,7 +245,8 @@ pub struct HandState {
 /// apply); `release` lets go (and throws with the hand's motion).
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
 pub struct HandCommand {
-    pub grab: SceneRef,
+    /// Scene id of what to take, 0 for nothing.
+    pub grab: u64,
     pub release: bool,
 }
 

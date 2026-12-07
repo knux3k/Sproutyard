@@ -5,7 +5,6 @@
 use crate::observe::{WorldTarget, with_world};
 use crate::session::get_mut;
 use crate::{Agent, Op, codes, op, write_atomic};
-use engine_core::builtin::SceneRef;
 use engine_core::scene::SceneId;
 use engine_core::{Diagnostic, Errors};
 use engine_hands::steps::{self, Step};
@@ -120,11 +119,11 @@ fn state(agent: &mut Agent, input: StateInput) -> Result<StateOutput, Errors> {
                     position: [p.x, p.y, p.z],
                     grip: st.grip,
                     trigger: st.trigger,
-                    holding: st.holding.0,
-                    two_handed: st.holding.0 != 0 && held_twice.contains(&st.holding.0),
+                    holding: st.holding,
+                    two_handed: st.holding != 0 && held_twice.contains(&st.holding),
                     straining: st.straining,
-                    target: t.filter(|t| t.entity.0 != 0).map(|t| TargetRow {
-                        entity: t.entity.0,
+                    target: t.filter(|t| t.entity != 0).map(|t| TargetRow {
+                        entity: t.entity,
                         kind: t.kind.name().into(),
                         distance: t.distance,
                         point: [t.point.x, t.point.y, t.point.z],
@@ -197,7 +196,7 @@ fn grab(agent: &mut Agent, input: GrabInput) -> Result<CommandOutput, Errors> {
         &input.session,
         input.hand,
         HandCommand {
-            grab: SceneRef(input.entity),
+            grab: input.entity,
             release: false,
         },
     )
@@ -209,7 +208,7 @@ fn release(agent: &mut Agent, input: ReleaseInput) -> Result<CommandOutput, Erro
         &input.session,
         input.hand,
         HandCommand {
-            grab: SceneRef(0),
+            grab: 0,
             release: true,
         },
     )
@@ -304,7 +303,7 @@ fn input_script(agent: &mut Agent, input: ScriptInput) -> Result<ScriptOutput, E
             };
             let aims = steps::aims(steps);
             let moved = match &hand.source {
-                HandSource::Pointer { camera, .. } => steps::pointer_events(world, camera.0, &aims),
+                HandSource::Pointer { camera, .. } => steps::pointer_events(world, *camera, &aims),
                 HandSource::Pad { .. } => steps::pad_events(world, &hand, cursor, &aims),
                 #[cfg(feature = "xr")]
                 HandSource::Tracked { follow, .. } => {

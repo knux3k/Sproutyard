@@ -407,7 +407,7 @@ Rust type: `engine_hands::HandCommand`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `grab` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `grab` | integer | yes | Scene id of what to take, 0 for nothing. |
 | `release` | boolean | yes |  |
 
 ### `HandState`
@@ -423,7 +423,7 @@ Rust type: `engine_hands::HandState`.
 | `cursor_y` | number | yes |  |
 | `grip` | number | yes | This tick's grip and trigger amounts (0..1). |
 | `held_by_code` | boolean | yes | The hold came from code ([`HandCommand`]): the grip does not end it. |
-| `holding` | integer | yes | The object held, 0 for none. |
+| `holding` | integer | yes | Scene id of the object held, 0 for none. |
 | `lift` | number | yes | Metres above the surface under the cursor where a pointer or pad hand carries (set at the grab from how high the object stood). |
 | `position` | object {x, y, z} | yes | Where the hand is (world). |
 | `positions` | array of object {x, y, z} | yes | Recent hand positions, oldest first, at most [`MOTION_TICKS`]. |
@@ -432,7 +432,7 @@ Rust type: `engine_hands::HandState`.
 | `ray_origin` | object {x, y, z} | yes |  |
 | `rotation` | object {w, x, y, z} | yes | Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). |
 | `straining` | boolean | yes | The held object is further than [`STRAIN_DISTANCE`] from where the hand wants it. |
-| `touching` | integer | yes | The grabbable entity last touched (reported once per touch), 0 for none. |
+| `touching` | integer | yes | Scene id of the grabbable entity last touched (reported once per touch), 0 for none. |
 | `trigger` | number | yes |  |
 | `velocity` | object {x, y, z} | yes | Average velocity over `positions` (m/s): a thrown object leaves with this. |
 
@@ -445,7 +445,7 @@ Rust type: `engine_hands::HandTarget`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `distance` | number | yes | Metres from the ray's start. |
-| `entity` | integer | yes | The entity hit, 0 for none. |
+| `entity` | integer | yes | Scene id of the entity hit, 0 for none. |
 | `grabbable` | boolean | yes | The entity has [`Grabbable`] and is within reach. |
 | `kind` | "Nothing" \| "Body" \| "Ground" \| "Agent" \| "Fluid" | yes | What a hand points at. Written by the hands module every tick. |
 | `normal` | object {x, y, z} | yes |  |
