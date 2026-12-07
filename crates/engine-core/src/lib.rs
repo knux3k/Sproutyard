@@ -16,6 +16,7 @@ pub mod compat;
 pub mod compose;
 pub mod copy;
 pub mod error;
+pub mod ghost;
 pub mod ground;
 pub mod hierarchy;
 pub mod image;

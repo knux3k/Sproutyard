@@ -533,6 +533,16 @@ pub fn main_with(engine: Engine) -> ExitCode {
     {
         return packaged::play(&engine, &game);
     }
+    // The same binary plays a replay: `<game> --replay <file> [--headless]` (decision 0573).
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let [flag, file, rest @ ..] = args.as_slice()
+        && flag == "--replay"
+        && matches!(rest, [] | [_])
+        && rest.iter().all(|a| a == "--headless")
+        && let Some(game) = packaged::find()
+    {
+        return packaged::replay(&engine, &game, file, !rest.is_empty());
+    }
     main_with_args(engine, std::env::args_os().collect())
 }
 

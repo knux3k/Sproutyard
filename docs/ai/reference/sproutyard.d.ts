@@ -1120,6 +1120,18 @@ type GameState = {
   data: string;
 };
 
+/** Records the entity's placement each tick (`mode: "record"`) or sets it from a track file (`mode: "play"`). */
+type GhostTrack = {
+  /** The track file (`*.ghost`), relative to the scene's folder. `play` reads it; `ghost_save` writes it for a recording entity unless it is given another path. */
+  file: string;
+  /** Ticks recorded or played so far: 0 in a scene file. */
+  frame: number;
+  /** `record` or `play`. */
+  mode: string;
+  /** Most ticks a recording keeps (1 to 216000); a recording past it stops. Not used by `play`. */
+  ticks: number;
+};
+
 /** Can be picked up by a hand (a [`Hand`] or the headset module's `XrHand`). With a dynamic `RigidBody` the object is moved by velocity while held, so it still collides (it cannot pass through walls); without one its `Transform` follows the hand exactly. */
 type Grabbable = {
   /** Snap the object's origin and rotation to the grip (tools, guns); otherwise keep the offset it had when grabbed (boxes, loose items). */
@@ -3115,6 +3127,7 @@ interface Components {
   FluidSource: FluidSource;
   Follow: Follow;
   FromScene: FromScene;
+  GhostTrack: GhostTrack;
   Grabbable: Grabbable;
   GravityWell: GravityWell;
   GravityZone: GravityZone;

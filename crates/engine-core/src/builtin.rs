@@ -124,6 +124,9 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<crate::sprite::SpriteSlice>();
     registry.set_check("SpriteSlice", crate::sprite::check_slice);
     registry.register_resource::<crate::sprite::PixelArt>();
+    // Ghost tracks (decision 0573): record or replay one entity's placement.
+    registry.register_component::<crate::ghost::GhostTrack>();
+    registry.set_check("GhostTrack", crate::ghost::check_track);
     registry.register_component::<spatial::DirectionalLight>();
     registry.register_resource::<spatial::AmbientLight>();
     // Opt-in graphics features (decision 0063): absent means the plain look.
@@ -231,6 +234,8 @@ pub fn add_builtin_systems(schedule: &mut Schedule) {
     schedule.add_systems(crate::tween::run.in_set(Stage::Logic).after(integrate));
     // Sprite frames follow game time, after tweens (decision 0442).
     crate::sprite::add_systems(schedule);
+    // Race ghosts (decision 0573).
+    crate::ghost::add_systems(schedule);
     // Children follow their parents (decision 0272): before physics, so colliders on children
     // are where they belong, and after it, so the finished tick is consistent.
     use crate::hierarchy::place;

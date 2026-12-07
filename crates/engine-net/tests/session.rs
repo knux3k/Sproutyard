@@ -84,3 +84,48 @@ fn a_desync_is_reported() {
     assert!(!r.desyncs.is_empty());
     assert_eq!(r.desyncs[0], (1, 20), "first check catches it, with the slot");
 }
+
+#[test]
+fn a_watcher_joins_late_and_stays_in_step() {
+    let opts = SimulateOptions {
+        players: 2,
+        ticks: 400,
+        seed: 3,
+        watchers: 2,
+        watch_join_at: Some(120),
+        ..SimulateOptions::default()
+    };
+    let r = simulate(&opts, &make).unwrap();
+    assert!(r.all_equal, "{r:#?}");
+    let watchers: Vec<_> = r
+        .peers
+        .iter()
+        .filter(|p| p.slot == engine_net::lockstep::WATCHER_SLOT)
+        .collect();
+    assert_eq!(watchers.len(), 2);
+    for w in watchers {
+        assert_eq!(w.final_hash.as_deref(), Some(r.host_hash.as_str()));
+    }
+    // A watcher takes no player slot: the same session without it hashes the same.
+    let without = simulate(&SimulateOptions { watchers: 0, ..opts }, &make).unwrap();
+    assert_eq!(without.host_hash, r.host_hash);
+}
+
+/// Ten minutes of play (36,000 ticks at 60 Hz) over a lossy link with a player and a watcher:
+/// the watcher's hash is compared every 60 ticks and never differs.
+#[test]
+fn a_watcher_stays_in_step_for_ten_minutes() {
+    let opts = SimulateOptions {
+        players: 2,
+        ticks: 36_000,
+        seed: 11,
+        watchers: 1,
+        watch_join_at: Some(600),
+        ..SimulateOptions::default()
+    };
+    let r = simulate(&opts, &make).unwrap();
+    assert!(r.all_equal, "{r:#?}");
+    assert!(r.desyncs.is_empty(), "{:?}", r.desyncs);
+    // The watcher's hashes were checked all the way (one per hash interval).
+    assert!(r.hash_checks >= 35_000 / 60, "hash checks: {}", r.hash_checks);
+}

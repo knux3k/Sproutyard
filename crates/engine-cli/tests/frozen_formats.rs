@@ -315,6 +315,17 @@ fn input_settings_save_and_asset_files_load() {
         serde_json::from_str(&text(&file_of("marionette.generated_asset/1")));
     assert!(prov.is_ok(), "{prov:?}");
 
+    // A replay (decision 0573) still plays: the file reads and its final hash comes back.
+    // (Through the tool, like the pinned runs: a test binary's own engine may list other modules.)
+    let out = Command::new(env!("CARGO_BIN_EXE_sproutyard"))
+        .current_dir(frozen())
+        .args(["--json", "op", "replay_play", r#"{"path":"replay.v1.json"}"#])
+        .output()
+        .unwrap();
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["result"]["verified"], json!(true), "{v}");
+    assert_eq!(v["result"]["tick"], json!(1000), "{v}");
+
     let package: Value = serde_json::from_str(&text(&file_of("marionette.package"))).unwrap();
     assert_eq!(package["format"], engine_package::FORMAT);
     assert!(package["entry"].is_string());

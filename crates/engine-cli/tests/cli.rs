@@ -114,6 +114,7 @@ fn every_example_is_valid_and_canonical() {
         "cameras-split",
         "cameras-monitor",
         "tweens",
+        "ghost-lap",
         "placed-assets",
         "particles-weather",
         "particles-effects",

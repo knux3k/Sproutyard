@@ -41,6 +41,15 @@ lockstep (0214). Protocol text changes with the wire format; poll transport then
 frame; game messages off channel 255; `engine_net::Endpoint::set_max_message` caps size.
 LAN: `engine_net::LanBeacon` (host), `engine_net::LanBrowser` (join page).
 
+## Watching and replays (decision 0573)
+
+- A watcher is `Client::watching(cfg, host)`: no slot, no input, welcomed with a snapshot, its
+  hashes checked (a mismatch reports slot 255). `net_simulate` with `"watchers": 1, "watch_join_at": 600`.
+- A run is kept as a replay file: `replay_record` writes it, `replay_play` or
+  `<game> --replay <file> [--headless]` plays it and says whether the hash came back.
+- A race ghost is the component `GhostTrack` (`mode` record or play, `file`, `ticks`, `frame` 0):
+  `ghost_save` writes the track a recording entity kept, `ghost_check` reads one.
+
 ## Pages
 
 - `platform.md`: achievements, stats, leaderboards, cloud saves and Steam setup.

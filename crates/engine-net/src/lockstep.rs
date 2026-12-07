@@ -14,9 +14,14 @@
 //! unreliably and redundantly (everything not yet acknowledged, in every packet), so one
 //! lost packet costs nothing; welcomes, snapshots and hashes travel reliably.
 //!
+//! A watcher (decision 0573) is a client that takes no slot and sends no inputs: its `HELLO`
+//! carries a second byte, the host welcomes it with a snapshot, sends it every frame and
+//! compares its hashes like a player's. It never appears in a roster, so the simulation
+//! cannot tell it is there.
+//!
 //! Wire messages (first byte is the kind):
 //! - channel 0, unreliable: `FRAMES` host to client, `INPUTS` client to host;
-//! - channel 1, reliable: `HELLO`, `WELCOME`, `HASH`, `BYE`.
+//! - channel 1, reliable: `HELLO` (a second byte of 1: a watcher), `WELCOME`, `HASH`, `BYE`.
 
 use crate::transport::{Delivery, MAX_UNRELIABLE, Micros, PeerId, Transport};
 use crate::wire::{Reader, Writer};
@@ -35,6 +40,10 @@ const CH_CONTROL: u8 = 1;
 /// Frames kept for clients that have not acknowledged them; a client further behind is
 /// dropped (about 18 minutes at 60 ticks per second).
 const MAX_HISTORY: u64 = 65_536;
+/// The slot a watcher reports in `Welcomed` and in `Desync`: it holds no real slot.
+pub const WATCHER_SLOT: u8 = u8::MAX;
+/// Watchers one host serves at a time; more are ignored (each costs a snapshot and a stream).
+pub const MAX_WATCHERS: usize = 32;
 
 /// Session settings. Host and clients must use the same `actions` list (same order).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -174,6 +183,8 @@ fn stamp(batches: &mut VecDeque<Vec<(u16, f32)>>, slot: u8, out: &mut Vec<(u8, u
 
 struct Remote {
     slot: u8,
+    /// A watcher: no slot in `slots`, no inputs, no roster entry.
+    watching: bool,
     /// Lowest tick the client has not confirmed.
     needed: u64,
     /// Next input batch number expected.
@@ -194,10 +205,13 @@ pub struct Host {
     slots: BTreeMap<u8, PeerId>,
     frames: BTreeMap<u64, Vec<u8>>,
     joins: Vec<PeerId>,
+    /// Watchers that said hello since the last frame.
+    watch_joins: Vec<PeerId>,
     leaves: Vec<u8>,
     awaiting_snapshot: Vec<PeerId>,
     own_hashes: BTreeMap<u64, Vec<u8>>,
-    their_hashes: BTreeMap<(u64, u8), Vec<u8>>,
+    /// (tick, peer) to (slot, hash): a watcher's slot is [`WATCHER_SLOT`].
+    their_hashes: BTreeMap<(u64, PeerId), (u8, Vec<u8>)>,
     events: VecDeque<SessionEvent>,
     outbox: Vec<(PeerId, Vec<u8>)>,
     now: Micros,
@@ -218,6 +232,7 @@ impl Host {
             slots: BTreeMap::from([(0, local)]),
             frames: BTreeMap::new(),
             joins: Vec::new(),
+            watch_joins: Vec::new(),
             leaves: Vec::new(),
             awaiting_snapshot: Vec::new(),
             own_hashes: BTreeMap::new(),
@@ -253,6 +268,7 @@ impl Host {
             peer,
             Remote {
                 slot,
+                watching: false,
                 needed,
                 next_seq: 0,
                 early: BTreeMap::new(),
@@ -322,9 +338,12 @@ impl Host {
 
     fn drop_peer(&mut self, peer: PeerId) {
         if let Some(r) = self.remotes.remove(&peer) {
+            self.awaiting_snapshot.retain(|p| *p != peer);
+            if r.watching {
+                return; // nothing in the roster to undo
+            }
             self.slots.remove(&r.slot);
             self.leaves.push(r.slot);
-            self.awaiting_snapshot.retain(|p| *p != peer);
             self.events
                 .push_back(SessionEvent::PeerLost { slot: r.slot, peer });
         }
@@ -346,6 +365,9 @@ impl Host {
                     return;
                 };
                 rem.needed = rem.needed.max(needed);
+                if rem.watching {
+                    return; // a watcher only confirms frames; its input batches are not read
+                }
                 for i in 0..count as u32 {
                     let Some(n) = r.u16() else { return };
                     let mut batch = Vec::with_capacity(n as usize);
@@ -365,6 +387,16 @@ impl Host {
                     rem.next_seq = rem.next_seq.wrapping_add(1);
                 }
             }
+            (CH_CONTROL, Some(HELLO)) if r.u8() == Some(1) => {
+                let watchers = self.remotes.values().filter(|r| r.watching).count() + self.watch_joins.len();
+                if !self.remotes.contains_key(&from)
+                    && from != self.local
+                    && watchers < MAX_WATCHERS
+                    && !self.watch_joins.contains(&from)
+                {
+                    self.watch_joins.push(from);
+                }
+            }
             (CH_CONTROL, Some(HELLO)) => {
                 if !self.remotes.contains_key(&from)
                     && from != self.local
@@ -381,7 +413,7 @@ impl Host {
                 let (Some(tick), Some(h)) = (r.u64(), r.bytes()) else {
                     return;
                 };
-                self.their_hashes.insert((tick, slot), h.to_vec());
+                self.their_hashes.insert((tick, from), (slot, h.to_vec()));
                 self.compare_hashes();
             }
             (CH_CONTROL, Some(BYE)) => self.drop_peer(from),
@@ -390,17 +422,17 @@ impl Host {
     }
 
     fn compare_hashes(&mut self) {
-        let keys: Vec<(u64, u8)> = self.their_hashes.keys().copied().collect();
-        for (tick, slot) in keys {
+        let keys: Vec<(u64, PeerId)> = self.their_hashes.keys().copied().collect();
+        for (tick, peer) in keys {
             if let Some(own) = self.own_hashes.get(&tick) {
-                let Some(theirs) = self.their_hashes.remove(&(tick, slot)) else {
+                let Some((slot, theirs)) = self.their_hashes.remove(&(tick, peer)) else {
                     continue;
                 };
                 if &theirs != own {
                     self.events.push_back(SessionEvent::Desync { slot, tick });
                 }
             } else if self.own_hashes.keys().next().is_some_and(|&first| tick < first) {
-                self.their_hashes.remove(&(tick, slot)); // too old to check
+                self.their_hashes.remove(&(tick, peer)); // too old to check
             }
         }
     }
@@ -444,8 +476,23 @@ impl Host {
                 self.awaiting_snapshot.push(peer);
             }
         }
+        for peer in std::mem::take(&mut self.watch_joins) {
+            self.remotes.insert(
+                peer,
+                Remote {
+                    slot: WATCHER_SLOT,
+                    watching: true,
+                    needed: tick + 1,
+                    next_seq: 0,
+                    early: BTreeMap::new(),
+                    ready: VecDeque::new(),
+                    last_heard: Some(self.now),
+                },
+            );
+            self.awaiting_snapshot.push(peer);
+        }
         stamp(&mut self.local_batches, 0, &mut f.inputs);
-        for r in self.remotes.values_mut() {
+        for r in self.remotes.values_mut().filter(|r| !r.watching) {
             stamp(&mut r.ready, r.slot, &mut f.inputs);
         }
         let mut w = Writer::new();
@@ -543,6 +590,8 @@ pub struct Client {
     outbox: Vec<Vec<u8>>,
     last_heard: Option<Micros>,
     host_lost: bool,
+    /// A watcher: runs the frames, sends no inputs (decision 0573).
+    watching: bool,
 }
 
 impl Client {
@@ -563,7 +612,22 @@ impl Client {
             outbox: vec![vec![HELLO]],
             last_heard: None,
             host_lost: false,
+            watching: false,
         }
+    }
+
+    /// A client that only watches `host`'s session: no slot, no inputs. The host welcomes it
+    /// with a snapshot, so [`SessionEvent::Welcomed`] always carries one.
+    pub fn watching(cfg: LockstepConfig, host: PeerId) -> Self {
+        let mut c = Self::new(cfg, host);
+        c.watching = true;
+        c.outbox = vec![vec![HELLO, 1]];
+        c
+    }
+
+    /// Whether this client was made with [`Client::watching`].
+    pub fn is_watching(&self) -> bool {
+        self.watching
     }
 
     pub fn slot(&self) -> Option<u8> {
@@ -599,7 +663,7 @@ impl Client {
 
     /// This player's current action values. Ignored until the host has welcomed us.
     pub fn set_local(&mut self, values: &BTreeMap<String, f32>) {
-        if self.slot.is_none() {
+        if self.slot.is_none() || self.watching {
             return;
         }
         let d = diff(&self.cfg, &mut self.last, values);
