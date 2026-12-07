@@ -255,6 +255,13 @@ component CollisionLayers.member: integer
 component CollisionLayers: fields
 component ContinuousCollision.enabled: boolean
 component ContinuousCollision: fields
+component CrowdDraw.bake: string
+component CrowdDraw.copies: array of object {blend, blend_clip, clip, phase, position, scale, speed, tint, yaw_degrees}
+component CrowdDraw.far: number
+component CrowdDraw.mid: number
+component CrowdDraw.near: number
+component CrowdDraw.shadows: boolean
+component CrowdDraw: fields
 component DestroyAt.tick: integer
 component DestroyAt: fields
 component DirectionalLight.color: object {a, b, g, r}
@@ -943,6 +950,21 @@ op agent_bench out.report: string | null
 op agent_bench out.tasks: array of TaskLine
 op agent_bench out.total: integer
 op agent_bench: mutating
+op anim_bake_crowd in.asset: string
+op anim_bake_crowd in.clips?: array of string
+op anim_bake_crowd in.far?: number | null
+op anim_bake_crowd in.fps?: number | null
+op anim_bake_crowd in.mid?: number | null
+op anim_bake_crowd in.out?: string | null
+op anim_bake_crowd out.bytes: integer
+op anim_bake_crowd out.clips: array of BakedClipInfo
+op anim_bake_crowd out.file: string
+op anim_bake_crowd out.fps: number
+op anim_bake_crowd out.frames: integer
+op anim_bake_crowd out.joints: integer
+op anim_bake_crowd out.model: string
+op anim_bake_crowd out.more: integer
+op anim_bake_crowd: mutating
 op anim_blend in.clip: string
 op anim_blend in.fade?: number | null
 op anim_blend in.id: integer

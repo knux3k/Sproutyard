@@ -552,6 +552,101 @@ fn animation_ik_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package ANI-8 (decision 0466): 10,000 knights drawn from the crowd bake, both eyes of a
+/// headset. The CPU writes one 52-byte instance per copy and records one draw per part and
+/// level; the vertex stage reads the poses. Budget: the render CPU a frame spends over the
+/// same frame without the crowd (extract with the game's hook, prepare, instances, recording
+/// and submit), median of 20 frames. Measured on 4 cloud cores with lavapipe: 0.78 ms.
+const CROWD_10K_RENDER_MS: f64 = 1.0;
+
+/// 10,000 copies spread from 6 to 200 metres in front of the camera, every clip, each with
+/// its own phase: most are far, as in a real crowd.
+fn ten_thousand_knights(
+    _: &bevy_ecs::world::World,
+    _: &engine_core::spatial::BulkDrawContext,
+    out: &mut Vec<engine_core::spatial::CrowdCopies>,
+) {
+    let mut copies = Vec::with_capacity(10_000);
+    for i in 0..10_000u32 {
+        let (row, col) = (i / 100, i % 100);
+        copies.push(engine_core::spatial::CrowdCopy {
+            position: engine_core::spatial::Vec3::new(col as f32 * 2.0 - 99.0, 0.0, -6.0 - row as f32 * 2.0),
+            yaw_degrees: (i % 36) as f32 * 10.0,
+            clip: i % 8,
+            phase: (i % 97) as f32 / 97.0,
+            blend_clip: (i + 1) % 8,
+            blend: if i % 3 == 0 { 0.3 } else { 0.0 },
+            ..Default::default()
+        });
+    }
+    out.push(engine_core::spatial::CrowdCopies { entity: 2, copies });
+}
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn crowd_draw_budgets() {
+    let gpu = match engine_render::Gpu::headless() {
+        Ok(g) => g,
+        Err(e) if std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1") => {
+            eprintln!("skipping GPU budget: {e}");
+            return;
+        }
+        Err(e) => panic!("GPU required but unavailable: {e}"),
+    };
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let d = dir().join("crowd");
+    std::fs::create_dir_all(d.join("assets")).unwrap();
+    for f in ["knight.glb", "knight.crowd"] {
+        std::fs::copy(repo.join("examples/assets").join(f), d.join("assets").join(f)).unwrap();
+    }
+    let scene = json!({ "format": "marionette.scene", "version": 1, "resources": {}, "entities": [
+        { "id": 1, "name": "camera", "components": {
+            "Camera": { "clear_color": { "r": 0.5, "g": 0.6, "b": 0.8, "a": 1.0 },
+                "projection": { "Perspective": { "far": 300.0, "fov_y_degrees": 60.0, "near": 0.1 } } },
+            "Transform": { "translation": { "x": 0, "y": 1.7, "z": 0 }, "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+                "scale": { "x": 1, "y": 1, "z": 1 } } } },
+        { "id": 2, "name": "crowd", "components": { "CrowdDraw": { "bake": "assets/knight.crowd",
+            "near": 12.0, "mid": 40.0, "far": 0.0, "shadows": false, "copies": [] } } }
+    ] });
+    let path = d.join("crowd.scene.json");
+    std::fs::write(&path, scene.to_string()).unwrap();
+    let mut sim = engine_agent::engine::load_file(&path, "crowd", 1).unwrap();
+    let mut off = engine_render::Offscreen::new(&gpu, 64, 64, 1, d.clone());
+    let median = |mut v: Vec<f64>| {
+        // The first two frames upload the bake and grow buffers.
+        let mut v = v.split_off(2);
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    let frame_ms = |sim: &mut engine_core::Sim, off: &mut engine_render::Offscreen| {
+        let (mut extract, mut record) = (Vec::new(), Vec::new());
+        let mut instances = 0;
+        for _ in 0..22 {
+            sim.step();
+            let t = Instant::now();
+            let frame = engine_render::extract(&sim.world);
+            extract.push(t.elapsed().as_secs_f64() * 1000.0);
+            let stats = off.render_eyes(&gpu, &frame, None, 2, 0.064).unwrap();
+            instances = stats.instances;
+            record.push(off.last_timing.record_ms);
+        }
+        let (e, r) = (median(extract), median(record));
+        println!("extract (with the game's hook) {e:.3} ms, prepare and record {r:.3} ms");
+        (e + r, instances)
+    };
+    let (empty, none) = frame_ms(&mut sim, &mut off);
+    engine_core::spatial::CrowdDrawHooks::add(&mut sim.world, ten_thousand_knights);
+    let (full, instances) = frame_ms(&mut sim, &mut off);
+    assert_eq!(instances - none, 10_000 * 15, "every copy drawn, all 15 parts");
+    println!("frame render CPU without the crowd {empty:.3} ms, with 10,000 knights {full:.3} ms");
+    check(
+        "10,000 crowd copies, render CPU over an empty frame, both eyes",
+        (full - empty).max(0.0),
+        CROWD_10K_RENDER_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Package TWO-1 (decision 0440): one 256 by 256 cell tile map (a border, pillars and
 /// seeded walls; 64 chunks) with 300 balls bouncing in 2D physics against its merged boxes.
 /// Budgets: loading and building the map's batches and boxes, a tick, a tick that also sets

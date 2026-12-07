@@ -42,6 +42,8 @@ pub struct FrameData {
     pub fonts_ready: Vec<String>,
     /// Copies drawn from modules' arrays (see `BulkDrawHooks`), in hook order.
     pub bulk: Vec<engine_core::spatial::BulkDraw>,
+    /// Crowds drawn from baked poses (`CrowdDraw`, decision 0466), by entity.
+    pub crowds: Vec<crate::renderer::crowd::CrowdFrame>,
     /// World-space quads from modules (see `QuadDrawHooks`), in hook order.
     pub quads: Vec<engine_core::spatial::WorldQuads>,
     /// Sprite batches from modules (see `SpriteDrawHooks`, decision 0441), sorted by layer
@@ -1083,6 +1085,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
             hook(world, &context, &mut frame.bulk);
         }
     }
+    crate::renderer::crowd::extract(world, &frame.cameras, alpha.clamp(0.0, 1.0), &mut frame.crowds);
     if let Some(hooks) = world.get_resource::<engine_core::spatial::QuadDrawHooks>() {
         let eye = frame
             .cameras

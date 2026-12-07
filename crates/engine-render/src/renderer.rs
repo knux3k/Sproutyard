@@ -22,6 +22,7 @@ use glam::Vec3;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+pub(crate) mod crowd;
 pub(crate) mod game_shader;
 pub(crate) mod multiview;
 pub(crate) mod variants;
@@ -202,6 +203,8 @@ pub struct Renderer {
     /// Particle emitters (decision 0282).
     particles: crate::particles::Particles,
     skinning: crate::skinning::Skinning,
+    /// Crowds from baked poses (decision 0466); empty until a frame has one.
+    crowds: crowd::Crowds,
     /// Frustum culling on (the default; decision 0080). Off only for comparisons.
     culling: bool,
     /// The last prepared frame asked for `LevelOfDetail`: uploads build reduced levels.
@@ -463,6 +466,7 @@ impl Renderer {
             world_quads,
             particles,
             skinning,
+            crowds: crowd::Crowds::default(),
             culling: true,
             lod_wanted: false,
             compress_wanted: None,
@@ -533,11 +537,14 @@ impl Renderer {
     /// were freed. The cache only grows while the same assets are drawn, so call this after
     /// switching scenes (decision 0032). Freed assets load again if a later frame needs them.
     pub fn trim(&mut self, frame: &FrameData) -> usize {
+        let crowd_models: Vec<String> = self.crowd_models(frame).map(str::to_string).collect();
+        self.trim_crowds(frame);
         let models: std::collections::BTreeSet<&str> = frame
             .meshes
             .iter()
             .map(|d| &*d.asset)
             .chain(frame.bulk.iter().map(|b| b.asset.as_str()))
+            .chain(crowd_models.iter().map(String::as_str))
             .collect();
         let images: std::collections::BTreeSet<&str> = frame
             .sprites
@@ -602,6 +609,7 @@ impl Renderer {
             }
         }
         errors.extend(self.sync_surfaces(frame));
+        errors.extend(self.ensure_crowds(frame, stream));
         for bulk in &frame.bulk {
             self.ensure_model(&bulk.asset, stream);
             if let Some(Err(msg)) = self.models.get(&bulk.asset) {
@@ -852,6 +860,7 @@ impl Renderer {
         let skinned = meshes::prepare_skinned(&mut self.skinning, &self.shared, frame, models, &mut stats);
         let skinned_game =
             meshes::skinned_game(&self.skinning, self.game.as_ref(), &self.shared, &skinned.calls);
+        crowd::prepare(&mut self.crowds, &self.shared, &self.models, frame, &mut stats);
         let sprites = sprites::prepare(
             &mut self.sprites,
             &self.shared,
@@ -963,6 +972,7 @@ fn draw_world(r: &Renderer, plan: &FramePlan, pass: &mut wgpu::RenderPass, at: &
     post_chain::draw_mask(r, plan, pass, at, stats);
     prepass::draw(r, plan, pass, at, stats);
     opaque::draw(r, plan, pass, at, stats);
+    crowd::draw(r, plan, pass, at, stats);
     sky::draw(r, plan, pass, at, stats);
     sky_dome::draw(r, plan, pass, at, stats);
     see_through::draw(r, plan, pass, at, stats);

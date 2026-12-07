@@ -8,6 +8,7 @@ pub use glam;
 
 #[cfg(feature = "compress")]
 pub mod compress;
+pub mod crowd;
 pub mod font;
 mod gltf_file;
 pub mod hdr;
