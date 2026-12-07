@@ -470,7 +470,7 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                         Diagnostic::error(codes::STATE, format!("the saved state cannot be read: {m}"))
                             .entity(id)
                             .component("FluidField")
-                            .fix("set `chunks` to [] (a dry field) and add fluid with `fluid_add`"),
+                            .fix("set `chunks` to [] (a dry field) and add fluid with `fluid_edit`"),
                     );
                     continue;
                 }

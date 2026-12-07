@@ -138,7 +138,7 @@ and `observe_shape_cast` inputs; old scenes keep their hashes.
 ## PHY-5 Fluid grid: an optional module of integer columns
 
 - Status (PHY-5): done 2026-12-07, PR 267, level usable
-- Proof (PHY-5): crate `engine-fluid`, feature `fluid` (on in the CLI), seven `fluid_*`
+- Proof (PHY-5): crate `engine-fluid`, feature `fluid` (on in the CLI), three `fluid_*`
   operations, five script calls, example `fluid-valley`, decision 0477; `cargo test -p engine-fluid` (ledger over 10,000 ticks, U-tube within 1 mm,
   dam break, oil above water, 1 and 4 threads and save-load-continue, still lake 0 chunks,
   sleep equals stepping everything); stability mode `fluid-valley`; budget `fluid_budgets`
@@ -169,8 +169,8 @@ is decision 0719: read it first; this package builds its core at one scale.
 4. The step in `Stage::Logic`: integer virtual pipes per layer, up to four layers by
    density, outflow cut to what a cell holds, chunks of 32 x 32 on `Jobs`, sleeping chunks.
 5. `FluidSource`, `FluidSink`, open edges, and resource `FluidLedger` (only with a field).
-6. Operations `fluid_create`, `fluid_add`, `fluid_remove`, `fluid_fill_level`,
-   `fluid_sample`, `fluid_volume`, `fluid_summary`; a core hook for scripts (depth, sample,
+6. Operations `fluid_create`, `fluid_edit` (add, remove, fill to a level), `fluid_read`
+   (summary, volumes, points; three, not seven, for the listing's size); a core hook for scripts (depth, sample,
    volume, add, remove) and the same as Rust functions.
 7. A variant scene (a dam breaks into a valley with a pond of oil on it), a stability mode,
    lines in `engine_budgets`, a page for the build-scene skill, an ARCHITECTURE.md row.
@@ -253,7 +253,7 @@ field entity, and `FluidFocus { field, radius }` on any simulated entity (a play
 character, a dig site), never the render camera. Fine tiles open around foci with
 hysteresis and close after `keep_ticks`; the coarse grid steps every `every` ticks, tiles
 every tick; seam exchange, opening by level fill and closing by sum as decision 0719 says.
-`fluid_summary` lists tiles; `fluid_sample` answers from the finest grid at a point.
+`fluid_read` lists tiles and answers from the finest grid at a point.
 
 **Done when.** A focus walking through a moving flood for 20,000 ticks keeps the ledger
 exact; a wave crossing the seam arrives within 10% of an all-fine run of the same scene;

@@ -714,18 +714,15 @@ fn fluid_budgets() {
         );
         for mut input in fills {
             input["scene"] = json!(scene);
-            call(&mut agent, "fluid_fill_level", input);
+            input["mode"] = json!("fill");
+            call(&mut agent, "fluid_edit", input);
         }
         let r = call(
             &mut agent,
             "perf_sim",
             json!({ "scene": scene, "ticks": 300, "warmup": 60 }),
         );
-        let s = call(
-            &mut agent,
-            "fluid_summary",
-            json!({ "scene": scene, "ticks": 360 }),
-        );
+        let s = call(&mut agent, "fluid_read", json!({ "scene": scene, "ticks": 360 }));
         assert_eq!(s["conserved"], json!(true), "{s}");
         (r["avg_ms"].as_f64().unwrap(), s["stepped"].as_u64().unwrap())
     };

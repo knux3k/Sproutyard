@@ -1,5 +1,6 @@
-//! Fluid operations (decision 0719, package PHY-5): make a field, add, remove or fill fluid,
-//! and read depth, volumes and a summary.
+//! Fluid operations (decision 0719, package PHY-5): `fluid_create`, `fluid_edit` (add,
+//! remove, fill to a level) and `fluid_read` (a summary, volumes in an area, points). Three
+//! operations rather than seven keep the tool listing small (decision 0477).
 //!
 //! A live session is edited in place through the module's functions (no scene reload). A
 //! scene file is edited by loading it into a scratch simulation, making the change there, and
@@ -23,49 +24,25 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "fluid_create",
-            "Add a fluid field: a grid of columns in the XZ plane from `position`, `cells` [x, z] of \
-             `cell_mm`, on flat ground or a height image. Fluid types come from `types` (a \
-             `*.fluids.json`; empty: water).",
+            "Add a fluid field: `cells` [x, z] of `cell_mm` from `position` in the XZ plane, flat \
+             ground or a height image; types from a `*.fluids.json` (none: water).",
             true,
             fluid_create,
         ),
         op(
-            "fluid_add",
-            "Add `volume` m3 of a fluid type spread over an area of a field (`at` + `radius`, or \
-             `rect`; neither: the whole field).",
+            "fluid_edit",
+            "Change fluid in an area (`at` + `radius`, `rect`, or the whole field): `add` `volume` \
+             m3 of `kind`, `remove` up to `volume` (all) of `kind` (every type), or `fill` to world \
+             height `level`.",
             true,
-            fluid_add,
+            fluid_edit,
         ),
         op(
-            "fluid_remove",
-            "Remove up to `volume` m3 (omit: all) of one type (omit: every type) from an area.",
-            true,
-            fluid_remove,
-        ),
-        op(
-            "fluid_fill_level",
-            "Fill an area with a fluid type up to world height `level` (a lake or a flood).",
-            true,
-            fluid_fill_level,
-        ),
-        op(
-            "fluid_sample",
-            "Fluid at world points: ground and surface height, depth per type, flow (m/s).",
+            "fluid_read",
+            "A field's size, chunks awake, per type m3 stored/added/removed and `conserved`; m3 per \
+             type in an area; at `points` [x, z] ground, surface, depth per type, flow m/s.",
             false,
-            fluid_sample,
-        ),
-        op(
-            "fluid_volume",
-            "Cubic metres of each fluid type in an area of a field.",
-            false,
-            fluid_volume,
-        ),
-        op(
-            "fluid_summary",
-            "A field at a glance: size, wet cells, chunks awake and stepped, and per type the volume \
-             stored, added and removed, with whether they balance.",
-            false,
-            fluid_summary,
+            fluid_read,
         ),
     ]
 }
@@ -87,14 +64,13 @@ fn to_cm3(m3: f64, what: &str) -> Result<u64, Errors> {
     Ok((m3 * CM3).round() as u64)
 }
 
-/// Part of a field, in world metres.
+/// Part of a field, world metres: a circle (`at` [x, z], `radius`; 0 is one cell), a
+/// rectangle (`rect` [x0, z0, x1, z1]), or neither for the whole field.
 #[derive(Deserialize, JsonSchema, Default, Clone, Copy)]
 pub struct Area {
-    /// Centre [x, z] of a circle; with `radius` 0 the one cell under it.
     pub at: Option<[f32; 2]>,
     #[serde(default)]
     pub radius: f32,
-    /// Rectangle [x0, z0, x1, z1].
     pub rect: Option<[f32; 4]>,
 }
 
@@ -122,28 +98,26 @@ pub struct CreateInput {
     pub target: EditTarget,
     pub id: Option<u64>,
     pub name: Option<String>,
-    /// Corner of cell (0, 0) in world metres (default the origin).
+    /// Corner of cell (0, 0), metres.
     #[serde(default)]
     pub position: [f32; 3],
-    /// Types file relative to the scene (default "": built-in water).
+    /// Types file beside the scene ("": water).
     #[serde(default)]
     pub types: String,
-    /// Cells along X and Z.
     pub cells: [u32; 2],
-    /// Cell width in millimetres (default 500).
+    /// Default 500.
     pub cell_mm: Option<u32>,
-    /// Types one cell holds at once, 1 to 4 (default 1).
+    /// Types per cell, 1 to 4 (default 1).
     pub layers: Option<u32>,
-    /// Flat ground height in metres above `position` (default 0) ...
+    /// Flat ground height, or a height `image` (red 0 = `low`, 255 = `high` metres).
     #[serde(default)]
     pub height: f32,
-    /// ... or a height image (red channel; 0 is `low`, 255 is `high` metres).
     pub image: Option<String>,
     #[serde(default)]
     pub low: f32,
     #[serde(default)]
     pub high: f32,
-    /// Fluid leaves through the edges (counted as removed); default walls.
+    /// Fluid leaves at the edges.
     #[serde(default)]
     pub open: bool,
     /// Ticks per step (default 1).
@@ -218,41 +192,26 @@ fn fluid_create(agent: &mut Agent, input: CreateInput) -> Result<CreateOutput, E
     Ok(CreateOutput { target, id: new_id })
 }
 
-#[derive(Deserialize, JsonSchema)]
-pub struct AddInput {
-    #[serde(flatten)]
-    pub target: EditTarget,
-    /// The field's entity (default: the field with the lowest id).
-    pub field: Option<u64>,
-    /// Fluid type name, e.g. "water".
-    pub kind: String,
-    /// Cubic metres.
-    pub volume: f64,
-    #[serde(flatten)]
-    pub area: Area,
+#[derive(Deserialize, JsonSchema, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    Add,
+    Remove,
+    Fill,
 }
 
 #[derive(Deserialize, JsonSchema)]
-pub struct RemoveInput {
+pub struct EditInput {
     #[serde(flatten)]
     pub target: EditTarget,
+    /// Field entity (default: lowest id).
     pub field: Option<u64>,
-    /// One type (default: every type).
+    pub mode: Mode,
     pub kind: Option<String>,
-    /// Cubic metres at most (default: all of it).
+    /// m3.
     pub volume: Option<f64>,
-    #[serde(flatten)]
-    pub area: Area,
-}
-
-#[derive(Deserialize, JsonSchema)]
-pub struct FillInput {
-    #[serde(flatten)]
-    pub target: EditTarget,
-    pub field: Option<u64>,
-    pub kind: String,
-    /// World height of the surface, metres.
-    pub level: f32,
+    /// World height, for `fill`.
+    pub level: Option<f32>,
     #[serde(flatten)]
     pub area: Area,
 }
@@ -260,14 +219,13 @@ pub struct FillInput {
 #[derive(Serialize, JsonSchema)]
 pub struct EditOutput {
     pub target: String,
-    /// Cubic metres moved, per type.
+    /// m3 moved per type.
     pub types: Vec<TypeVolume>,
 }
 
 #[derive(Serialize, JsonSchema)]
 pub struct TypeVolume {
     pub kind: String,
-    /// Cubic metres.
     pub volume: f64,
 }
 
@@ -280,33 +238,37 @@ fn volumes(list: Vec<(String, u64)>) -> Vec<TypeVolume> {
         .collect()
 }
 
-fn fluid_add(agent: &mut Agent, input: AddInput) -> Result<EditOutput, Errors> {
-    let (region, cm3) = (input.area.region()?, to_cm3(input.volume, "volume")?);
-    let kind = input.kind.as_str();
-    change(agent, &input.target, input.field, |sim, field| {
-        engine_fluid::add(&mut sim.world, field, kind, region, cm3).map(|put| vec![(kind.to_string(), put)])
-    })
-}
-
-fn fluid_remove(agent: &mut Agent, input: RemoveInput) -> Result<EditOutput, Errors> {
+fn fluid_edit(agent: &mut Agent, input: EditInput) -> Result<EditOutput, Errors> {
     let region = input.area.region()?;
     let cm3 = input.volume.map(|v| to_cm3(v, "volume")).transpose()?;
     let kind = input.kind.as_deref();
-    change(agent, &input.target, input.field, |sim, field| {
-        engine_fluid::remove(&mut sim.world, field, kind, region, cm3)
-    })
-}
-
-fn fluid_fill_level(agent: &mut Agent, input: FillInput) -> Result<EditOutput, Errors> {
-    let region = input.area.region()?;
-    if !input.level.is_finite() {
-        return Err(bad("`level` must be a number", "a world height in metres"));
+    let need_kind = || kind.ok_or_else(|| bad("`kind` is needed", "name a type, e.g. \"water\""));
+    match input.mode {
+        Mode::Add => {
+            let (kind, cm3) = (
+                need_kind()?,
+                cm3.ok_or_else(|| bad("`volume` is needed", "m3 to add"))?,
+            );
+            change(agent, &input.target, input.field, |sim, field| {
+                engine_fluid::add(&mut sim.world, field, kind, region, cm3)
+                    .map(|put| vec![(kind.to_string(), put)])
+            })
+        }
+        Mode::Remove => change(agent, &input.target, input.field, |sim, field| {
+            engine_fluid::remove(&mut sim.world, field, kind, region, cm3)
+        }),
+        Mode::Fill => {
+            let kind = need_kind()?;
+            let level = input
+                .level
+                .filter(|l| l.is_finite())
+                .ok_or_else(|| bad("`fill` needs `level`", "a world height in metres"))?;
+            change(agent, &input.target, input.field, |sim, field| {
+                engine_fluid::fill_level(&mut sim.world, field, kind, region, level)
+                    .map(|put| vec![(kind.to_string(), put)])
+            })
+        }
     }
-    let (kind, level) = (input.kind.as_str(), input.level);
-    change(agent, &input.target, input.field, |sim, field| {
-        engine_fluid::fill_level(&mut sim.world, field, kind, region, level)
-            .map(|put| vec![(kind.to_string(), put)])
-    })
 }
 
 /// Runs one fluid edit on a session in place, or on a scene file through a scratch
@@ -317,7 +279,7 @@ fn change(
     field: Option<u64>,
     edit: impl FnOnce(&mut Sim, Option<u64>) -> Result<Vec<(String, u64)>, String>,
 ) -> Result<EditOutput, Errors> {
-    let failed = |m: String| bad(m, "`fluid_summary` shows the field and its types");
+    let failed = |m: String| bad(m, "`fluid_read` shows the field and its types");
     match (&target.scene, &target.session) {
         (None, Some(sid)) => {
             load_pending(agent, sid)?;
@@ -391,106 +353,24 @@ fn no_field(field: Option<u64>, shown: &str) -> Errors {
 }
 
 #[derive(Deserialize, JsonSchema)]
-pub struct SampleInput {
+pub struct ReadInput {
     #[serde(flatten)]
     pub target: WorldTarget,
     pub field: Option<u64>,
-    /// World points [x, z], at most 64.
+    /// At most 64.
+    #[serde(default)]
     pub points: Vec<[f32; 2]>,
-}
-
-#[derive(Serialize, JsonSchema)]
-pub struct SampleOutput {
-    pub field: u64,
-    /// One per point; `null` outside the field.
-    pub points: Vec<Option<Point>>,
-}
-
-#[derive(Serialize, JsonSchema)]
-pub struct Point {
-    pub ground: f32,
-    pub surface: f32,
-    pub depth: f32,
-    /// Depth per type, densest first.
-    pub layers: Vec<(String, f32)>,
-    /// Mean velocity [x, z] in m/s of the top layer.
-    pub flow: [f32; 2],
-}
-
-fn fluid_sample(agent: &mut Agent, input: SampleInput) -> Result<SampleOutput, Errors> {
-    if input.points.len() > 64 {
-        return Err(bad("more than 64 points", "split them into several calls"));
-    }
-    with_world(agent, &input.target, |_, sim, shown| {
-        let world = &sim.world;
-        let field = engine_fluid::summary(world, input.field)
-            .ok_or_else(|| no_field(input.field, shown))?
-            .field;
-        let points = input
-            .points
-            .iter()
-            .map(|&[x, z]| {
-                engine_fluid::sample(world, Some(field), x, z).map(|s| Point {
-                    ground: s.ground,
-                    surface: s.surface,
-                    depth: s.depth,
-                    layers: s.layers.into_iter().map(|l| (l.kind, l.depth)).collect(),
-                    flow: s.flow,
-                })
-            })
-            .collect();
-        Ok(SampleOutput { field, points })
-    })
-}
-
-#[derive(Deserialize, JsonSchema)]
-pub struct VolumeInput {
-    #[serde(flatten)]
-    pub target: WorldTarget,
-    pub field: Option<u64>,
-    /// One type (default: every type present).
+    /// Volumes of one type only.
     pub kind: Option<String>,
     #[serde(flatten)]
     pub area: Area,
 }
 
 #[derive(Serialize, JsonSchema)]
-pub struct VolumeOutput {
+pub struct ReadOutput {
     pub field: u64,
-    pub types: Vec<TypeVolume>,
-}
-
-fn fluid_volume(agent: &mut Agent, input: VolumeInput) -> Result<VolumeOutput, Errors> {
-    let region = input.area.region()?;
-    with_world(agent, &input.target, |_, sim, shown| {
-        let world = &sim.world;
-        let field = engine_fluid::summary(world, input.field)
-            .ok_or_else(|| no_field(input.field, shown))?
-            .field;
-        let list =
-            engine_fluid::volume(world, Some(field), region, input.kind.as_deref()).ok_or_else(|| {
-                bad(
-                    format!("the field has no type `{}`", input.kind.as_deref().unwrap_or("")),
-                    "`fluid_summary` lists its types",
-                )
-            })?;
-        Ok(VolumeOutput {
-            field,
-            types: volumes(list),
-        })
-    })
-}
-
-#[derive(Deserialize, JsonSchema)]
-pub struct SummaryInput {
-    #[serde(flatten)]
-    pub target: WorldTarget,
-    pub field: Option<u64>,
-}
-
-#[derive(Serialize, JsonSchema)]
-pub struct SummaryOutput {
-    pub field: u64,
+    /// Every field of the world.
+    pub fields: Vec<u64>,
     pub cells: [usize; 2],
     pub cell_m: f32,
     pub layers: usize,
@@ -499,29 +379,57 @@ pub struct SummaryOutput {
     pub chunks: usize,
     pub awake: usize,
     pub stepped: usize,
-    /// Per type: cubic metres stored, ever added and ever removed.
-    pub types: Vec<TypeTotal>,
-    /// Stored equals added minus removed for every type, to the cubic centimetre.
+    /// Per type m3: stored, ever added, ever removed.
+    pub totals: Vec<(String, f64, f64, f64)>,
     pub conserved: bool,
-    /// Every field of the world.
-    pub fields: Vec<u64>,
+    /// m3 per type in the area.
+    pub area: Vec<TypeVolume>,
+    /// Per point (null outside): ground, surface, depth, layers (type, depth), flow [x, z].
+    pub points: Vec<Option<Point>>,
 }
 
 #[derive(Serialize, JsonSchema)]
-pub struct TypeTotal {
-    pub kind: String,
-    pub stored: f64,
-    pub added: f64,
-    pub removed: f64,
+pub struct Point {
+    pub ground: f32,
+    pub surface: f32,
+    pub depth: f32,
+    pub layers: Vec<(String, f32)>,
+    pub flow: [f32; 2],
 }
 
-fn fluid_summary(agent: &mut Agent, input: SummaryInput) -> Result<SummaryOutput, Errors> {
+fn fluid_read(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Errors> {
+    if input.points.len() > 64 {
+        return Err(bad("more than 64 points", "split them into several calls"));
+    }
+    let region = input.area.region()?;
     with_world(agent, &input.target, |_, sim, shown| {
         let world = &sim.world;
         let s = engine_fluid::summary(world, input.field).ok_or_else(|| no_field(input.field, shown))?;
+        let field = s.field;
+        let list =
+            engine_fluid::volume(world, Some(field), region, input.kind.as_deref()).ok_or_else(|| {
+                bad(
+                    format!("the field has no type `{}`", input.kind.as_deref().unwrap_or("")),
+                    "`totals` lists its types",
+                )
+            })?;
+        let points = input
+            .points
+            .iter()
+            .map(|&[x, z]| {
+                engine_fluid::sample(world, Some(field), x, z).map(|p| Point {
+                    ground: p.ground,
+                    surface: p.surface,
+                    depth: p.depth,
+                    layers: p.layers.into_iter().map(|l| (l.kind, l.depth)).collect(),
+                    flow: p.flow,
+                })
+            })
+            .collect();
         let m3 = |v: u64| v as f64 / CM3;
-        Ok(SummaryOutput {
-            field: s.field,
+        Ok(ReadOutput {
+            field,
+            fields: engine_fluid::fields(world),
             cells: s.cells,
             cell_m: s.cell_m,
             layers: s.layers,
@@ -530,18 +438,14 @@ fn fluid_summary(agent: &mut Agent, input: SummaryInput) -> Result<SummaryOutput
             chunks: s.chunks,
             awake: s.awake,
             stepped: s.stepped,
-            types: s
+            totals: s
                 .types
                 .into_iter()
-                .map(|t| TypeTotal {
-                    kind: t.kind,
-                    stored: m3(t.stored),
-                    added: m3(t.added),
-                    removed: m3(t.removed),
-                })
+                .map(|t| (t.kind, m3(t.stored), m3(t.added), m3(t.removed)))
                 .collect(),
             conserved: s.conserved,
-            fields: engine_fluid::fields(world),
+            area: volumes(list),
+            points,
         })
     })
 }

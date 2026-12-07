@@ -1272,17 +1272,6 @@ op entity_update out.diff: Diff
 op entity_update out.id: integer
 op entity_update out.target: string
 op entity_update: mutating
-op fluid_add in.at?: array | null
-op fluid_add in.field?: integer | null
-op fluid_add in.kind: string
-op fluid_add in.radius?: number
-op fluid_add in.rect?: array | null
-op fluid_add in.scene?: string | null
-op fluid_add in.session?: string | null
-op fluid_add in.volume: number
-op fluid_add out.target: string
-op fluid_add out.types: array of TypeVolume
-op fluid_add: mutating
 op fluid_create in.cell_mm?: integer | null
 op fluid_create in.cells: array of integer
 op fluid_create in.every?: integer | null
@@ -1301,70 +1290,45 @@ op fluid_create in.types?: string
 op fluid_create out.id: integer
 op fluid_create out.target: string
 op fluid_create: mutating
-op fluid_fill_level in.at?: array | null
-op fluid_fill_level in.field?: integer | null
-op fluid_fill_level in.kind: string
-op fluid_fill_level in.level: number
-op fluid_fill_level in.radius?: number
-op fluid_fill_level in.rect?: array | null
-op fluid_fill_level in.scene?: string | null
-op fluid_fill_level in.session?: string | null
-op fluid_fill_level out.target: string
-op fluid_fill_level out.types: array of TypeVolume
-op fluid_fill_level: mutating
-op fluid_remove in.at?: array | null
-op fluid_remove in.field?: integer | null
-op fluid_remove in.kind?: string | null
-op fluid_remove in.radius?: number
-op fluid_remove in.rect?: array | null
-op fluid_remove in.scene?: string | null
-op fluid_remove in.session?: string | null
-op fluid_remove in.volume?: number | null
-op fluid_remove out.target: string
-op fluid_remove out.types: array of TypeVolume
-op fluid_remove: mutating
-op fluid_sample in.field?: integer | null
-op fluid_sample in.input?: string | null
-op fluid_sample in.points: array of array of number
-op fluid_sample in.scene?: string | null
-op fluid_sample in.seed?: integer
-op fluid_sample in.session?: string | null
-op fluid_sample in.ticks?: integer
-op fluid_sample out.field: integer
-op fluid_sample out.points: array of Point | null
-op fluid_sample: read-only
-op fluid_summary in.field?: integer | null
-op fluid_summary in.input?: string | null
-op fluid_summary in.scene?: string | null
-op fluid_summary in.seed?: integer
-op fluid_summary in.session?: string | null
-op fluid_summary in.ticks?: integer
-op fluid_summary out.awake: integer
-op fluid_summary out.cell_m: number
-op fluid_summary out.cells: array of integer
-op fluid_summary out.chunks: integer
-op fluid_summary out.conserved: boolean
-op fluid_summary out.every: integer
-op fluid_summary out.field: integer
-op fluid_summary out.fields: array of integer
-op fluid_summary out.layers: integer
-op fluid_summary out.stepped: integer
-op fluid_summary out.types: array of TypeTotal
-op fluid_summary out.wet: integer
-op fluid_summary: read-only
-op fluid_volume in.at?: array | null
-op fluid_volume in.field?: integer | null
-op fluid_volume in.input?: string | null
-op fluid_volume in.kind?: string | null
-op fluid_volume in.radius?: number
-op fluid_volume in.rect?: array | null
-op fluid_volume in.scene?: string | null
-op fluid_volume in.seed?: integer
-op fluid_volume in.session?: string | null
-op fluid_volume in.ticks?: integer
-op fluid_volume out.field: integer
-op fluid_volume out.types: array of TypeVolume
-op fluid_volume: read-only
+op fluid_edit in.at?: array | null
+op fluid_edit in.field?: integer | null
+op fluid_edit in.kind?: string | null
+op fluid_edit in.level?: number | null
+op fluid_edit in.mode: Mode
+op fluid_edit in.radius?: number
+op fluid_edit in.rect?: array | null
+op fluid_edit in.scene?: string | null
+op fluid_edit in.session?: string | null
+op fluid_edit in.volume?: number | null
+op fluid_edit out.target: string
+op fluid_edit out.types: array of TypeVolume
+op fluid_edit: mutating
+op fluid_read in.at?: array | null
+op fluid_read in.field?: integer | null
+op fluid_read in.input?: string | null
+op fluid_read in.kind?: string | null
+op fluid_read in.points?: array of array of number
+op fluid_read in.radius?: number
+op fluid_read in.rect?: array | null
+op fluid_read in.scene?: string | null
+op fluid_read in.seed?: integer
+op fluid_read in.session?: string | null
+op fluid_read in.ticks?: integer
+op fluid_read out.area: array of TypeVolume
+op fluid_read out.awake: integer
+op fluid_read out.cell_m: number
+op fluid_read out.cells: array of integer
+op fluid_read out.chunks: integer
+op fluid_read out.conserved: boolean
+op fluid_read out.every: integer
+op fluid_read out.field: integer
+op fluid_read out.fields: array of integer
+op fluid_read out.layers: integer
+op fluid_read out.points: array of Point | null
+op fluid_read out.stepped: integer
+op fluid_read out.totals: array of array of any
+op fluid_read out.wet: integer
+op fluid_read: read-only
 op game_brief in.answers?: object
 op game_brief in.brief?: Brief | null
 op game_brief in.prompt?: string | null

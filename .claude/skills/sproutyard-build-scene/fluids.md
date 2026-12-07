@@ -12,12 +12,13 @@ part `fluid` (on in the `sproutyard` tool; a game adds it to its engine features
 - Types come from a `*.fluids.json` beside the scene: `{"format": 1, "types": [...]}`, each
   `name`, `density` (kg/m3; lighter types float on heavier ones), `viscosity` (0 to 1: flow
   lost per second), `rest_depth` (metres a film stops at), `color`. No file: one `water`.
-- Fill with `fluid_add` (`volume` in m3 over an area), `fluid_fill_level` (up to a world
-  height: a lake), take with `fluid_remove`. An area is `at` [x, z] with `radius`, or `rect`
-  [x0, z0, x1, z1], or nothing for the whole field. A `session` is edited in place.
-- Read with `fluid_sample` (ground, surface, depth per type, flow in m/s at points),
-  `fluid_volume` (m3 per type in an area) and `fluid_summary` (wet cells, chunks awake and
-  stepped, per type stored, added, removed, and `conserved`).
+- Change fluid with `fluid_edit`: `mode` `add` (`volume` m3 of `kind`), `remove` (up to
+  `volume`, default all, of `kind`, default every type) or `fill` (up to world height
+  `level`: a lake). An area is `at` [x, z] with `radius`, or `rect` [x0, z0, x1, z1], or
+  nothing for the whole field. A `session` is edited in place.
+- Read with `fluid_read`: wet cells, chunks awake and stepped, per type m3 stored, added,
+  removed and `conserved`; m3 per type in an area (`kind` for one); with `points` [x, z]
+  the ground, surface, depth per type and flow in m/s at each.
 - Springs and drains: `FluidSource` (`field`, `kind`, `rate` m3/s, `radius`) and
   `FluidSink` (`kind` "" for every type, `rate` 0 for all of it) on entities with a
   `Transform`. Every change is counted in the resource `FluidLedger`.
