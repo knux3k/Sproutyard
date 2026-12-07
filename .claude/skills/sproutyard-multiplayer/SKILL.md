@@ -44,7 +44,7 @@ LAN: `engine_net::LanBeacon` (host), `engine_net::LanBrowser` (join page).
 ## Watching and replays (decision 0573)
 
 - A watcher is `Client::watching(cfg, host)`: no slot, no input, welcomed with a snapshot, its
-  hashes checked (`Desync` slot 255). `net_simulate` with `"watchers": 1, "watch_join_at": 600`.
+  hashes checked (a mismatch reports slot 255). `net_simulate` with `"watchers": 1, "watch_join_at": 600`.
 - A run is kept as a replay file: `replay_record` writes it, `replay_play` or
   `<game> --replay <file> [--headless]` plays it and says whether the hash came back.
 - A race ghost is the component `GhostTrack` (`mode` record or play, `file`, `ticks`, `frame` 0):
