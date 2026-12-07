@@ -6,6 +6,7 @@ members = [
     "crates/engine-anim",
     "crates/engine-assets",
     "crates/engine-audio",
+    "crates/engine-cells",
     "crates/engine-cli",
     "crates/engine-core",
     "crates/engine-editor",

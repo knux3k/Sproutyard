@@ -208,6 +208,25 @@ fn outside(name: &str, owner: u64, id: u64) -> Errors {
     .into()
 }
 
+/// Every entity id that a component value refers to, in field order (through its type, so
+/// only [`SceneRef`] fields count). Used to keep entities that refer to each other together.
+pub fn refs_of(registry: &Registry, name: &str, value: &Value, owner: u64) -> Result<Vec<u64>> {
+    let entry = component(registry, name, owner)?;
+    let boxed = registry.from_json(entry, value).map_err(|e| {
+        Errors::from(
+            Diagnostic::error(
+                codes::SCENE_FIELD_TYPE,
+                format!("`{name}` has a wrong value: {e}"),
+            )
+            .entity(owner)
+            .component(name),
+        )
+    })?;
+    let mut out = Vec::new();
+    crate::scene::collect_refs(boxed.as_partial_reflect(), &mut out);
+    Ok(out)
+}
+
 /// The ids `first_id`, `first_id + 1`, ... given to `entities` in order.
 pub fn id_map(entities: &[SceneEntity], first_id: u64) -> BTreeMap<u64, u64> {
     entities
