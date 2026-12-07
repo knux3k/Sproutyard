@@ -24,6 +24,10 @@
 //! A shipped game's log and crash folders stay bounded and hold no names or absolute paths:
 //! [`RollingLog`], [`keep_newest`], [`scrub`] (decision 0612).
 //!
+//! Loaders read a game's own files through [`files`]: folders laid over the game folder, which
+//! root a file came from, reads off the calling thread and a bound on open files (decision
+//! 0563).
+//!
 //! [`alloc::Counting`] is an opt-in global allocator that counts live bytes, used by the
 //! leak tests and by anything that wants a cheap heap probe.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -32,6 +36,7 @@
 pub mod alloc;
 mod child;
 mod file;
+pub mod files;
 mod later;
 pub mod machine;
 mod report;

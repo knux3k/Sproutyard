@@ -24,21 +24,29 @@ pub fn load_hdr_image(name: &str, base_dir: &Path) -> Result<HdrImage, String> {
     if name.to_ascii_lowercase().ends_with(".exr") {
         return load_exr(&path);
     }
-    let bytes = std::fs::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let bytes =
+        engine_host::files::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     decode_radiance(&bytes).map_err(|e| format!("cannot decode {}: {e}", path.display()))
 }
 
 #[cfg(feature = "exr")]
 fn load_exr(path: &Path) -> Result<HdrImage, String> {
     use exr::prelude::*;
-    let image = read_first_rgba_layer_from_file(
-        path,
-        |res, _| (res.width(), vec![[0.0f32; 3]; res.width() * res.height()]),
-        |(w, px), pos, (r, g, b, _a): (f32, f32, f32, f32)| {
-            px[pos.y() * *w + pos.x()] = [r, g, b];
-        },
-    )
-    .map_err(|e| format!("cannot decode {}: {e}", path.display()))?;
+    // Read through the game file layer, then decoded as `read_first_rgba_layer_from_file` does.
+    let bytes = engine_host::files::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let image = read()
+        .no_deep_data()
+        .largest_resolution_level()
+        .rgba_channels(
+            |res, _| (res.width(), vec![[0.0f32; 3]; res.width() * res.height()]),
+            |(w, px): &mut (usize, Vec<[f32; 3]>), pos, (r, g, b, _a): (f32, f32, f32, f32)| {
+                px[pos.y() * *w + pos.x()] = [r, g, b];
+            },
+        )
+        .first_valid_layer()
+        .all_attributes()
+        .from_buffered(std::io::Cursor::new(bytes))
+        .map_err(|e| format!("cannot decode {}: {e}", path.display()))?;
     let size = image.layer_data.size;
     Ok(HdrImage {
         width: size.width() as u32,

@@ -232,7 +232,7 @@ impl Engine {
 
     /// Loads a scene file. Relative asset paths resolve against its directory.
     pub fn load_file(&self, path: &Path, shown: &str, seed: u64) -> Result<Sim, Errors> {
-        let text = crate::read_text(path, shown)?;
+        let text = crate::read_game_text(path, shown)?;
         self.load_text(&text, Some(shown), seed, path.parent().unwrap_or(Path::new("")))
     }
 }

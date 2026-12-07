@@ -216,7 +216,18 @@ fn math_index(name: &str) -> Option<u32> {
         .position(|n| *n == name)
         .map(|i| F_MATH_BASE + i as u32)
 }
-const N_IMPORTS: u32 = F_MATH_BASE + (MATH1.len() + MATH2.len()) as u32;
+/// Noise functions the host provides (`engine_core::noise`, the same ones scripts use), with
+/// their argument counts. Called by plain name, like a function of the file; a file's own
+/// function of that name wins. All arguments and the result are `number`.
+pub(crate) const NOISE: &[(&str, usize)] = &[("noise2", 4), ("noise3", 5), ("fbm2", 7)];
+const F_NOISE_BASE: u32 = F_MATH_BASE + (MATH1.len() + MATH2.len()) as u32;
+fn noise_index(name: &str) -> Option<(u32, usize)> {
+    NOISE
+        .iter()
+        .position(|(n, _)| *n == name)
+        .map(|i| (F_NOISE_BASE + i as u32, NOISE[i].1))
+}
+const N_IMPORTS: u32 = F_NOISE_BASE + NOISE.len() as u32;
 const F_TO_INT32: u32 = N_IMPORTS;
 const F_USER_BASE: u32 = N_IMPORTS + 1;
 
@@ -2145,6 +2156,7 @@ impl<'m, 'w> FnCtx<'m, 'w> {
         match &c.callee {
             Expression::Identifier(id) => match self.m.by_name.get(id.name.as_str()) {
                 Some(&i) => Ok(self.m.infos[i].returns.ty()),
+                None if noise_index(id.name.as_str()).is_some() => Ok(Ty::F64),
                 None => self.unknown(id),
             },
             other => err(
@@ -2180,6 +2192,20 @@ impl<'m, 'w> FnCtx<'m, 'w> {
             return self.call_type(c).map(|_| Ty::Void);
         };
         let Some(&i) = self.m.by_name.get(id.name.as_str()) else {
+            if let Some((index, arity)) = noise_index(id.name.as_str()) {
+                if args.len() != arity {
+                    return type_err(
+                        c.span,
+                        format!("`{}` takes {arity} arguments, got {}", id.name, args.len()),
+                        "all of them are required in job code: x, y, (z,) seed, kind (0 value, 1 gradient, 2 simplex)",
+                    );
+                }
+                for a in &args {
+                    self.expr_as(a, Ty::F64)?;
+                }
+                self.push(I::Call(index));
+                return Ok(Ty::F64);
+            }
             return self.unknown(id);
         };
         let info = &self.m.infos[i];
@@ -2383,6 +2409,10 @@ fn assemble(infos: &[FunctionInfo], bodies: Vec<Body>) -> Vec<u8> {
     let t_f2i = ty(vec![ValType::F64], vec![ValType::I32]);
     let t_m1 = ty(vec![ValType::F64], vec![ValType::F64]);
     let t_m2 = ty(vec![ValType::F64; 2], vec![ValType::F64]);
+    let t_noise: Vec<u32> = NOISE
+        .iter()
+        .map(|(_, arity)| ty(vec![ValType::F64; *arity], vec![ValType::F64]))
+        .collect();
     let user_types: Vec<u32> = infos
         .iter()
         .map(|f| {
@@ -2414,6 +2444,9 @@ fn assemble(infos: &[FunctionInfo], bodies: Vec<Body>) -> Vec<u8> {
     }
     for n in MATH2 {
         imports.import("math", n, EntityType::Function(t_m2));
+    }
+    for ((n, _), t) in NOISE.iter().zip(&t_noise) {
+        imports.import("noise", n, EntityType::Function(*t));
     }
 
     let mut functions = FunctionSection::new();

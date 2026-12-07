@@ -7,6 +7,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+engine-host.workspace = true
 engine-core.workspace = true
 engine-assets = { path = "../engine-assets" }
 bevy_ecs.workspace = true

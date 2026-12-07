@@ -439,7 +439,7 @@ impl Module for InputModule {
             .map(|d| d.0.clone())
             .unwrap_or_default();
         let path = dir.join(&cfg.action_map);
-        let text = std::fs::read_to_string(&path).map_err(|e| {
+        let text = engine_host::files::read_to_string(&path).map_err(|e| {
             bad(
                 codes::MAP,
                 &cfg.action_map,
@@ -469,7 +469,7 @@ impl Module for InputModule {
             .get_resource::<SceneDir>()
             .map(|d| d.0.clone())
             .unwrap_or_default();
-        let text = std::fs::read_to_string(dir.join(&shown)).map_err(|e| {
+        let text = engine_host::files::read_to_string(&dir.join(&shown)).map_err(|e| {
             bad(
                 codes::MAP,
                 &shown,
@@ -644,7 +644,7 @@ fn binding_value(b: &Binding, dev: &DeviceState, tick: u64) -> f32 {
 
 /// Reads an events file from disk.
 pub fn load_events(path: &Path, shown: &str) -> Result<Vec<InputEvent>> {
-    let text = std::fs::read_to_string(path).map_err(|e| {
+    let text = engine_host::files::read_to_string(path).map_err(|e| {
         bad(
             codes::EVENTS,
             shown,

@@ -73,6 +73,12 @@ functions of the same file, `Infinity`, `NaN`, and these `Math` members:
   sinh cosh tanh asinh acosh atanh exp expm1 log log1p log2 log10 cbrt pow`;
 - constants: `PI E LN2 LN10 LOG2E LOG10E SQRT2 SQRT1_2`.
 
+Also called by plain name (a function of your file with the same name wins), all arguments
+required, `number` results in -1 to 1 (decision 0353): `noise2(x, y, seed, kind)`,
+`noise3(x, y, z, seed, kind)` and `fbm2(x, y, seed, kind, octaves, lacunarity, gain)`. `kind`
+is 0 value, 1 gradient, 2 simplex. They are the functions of `engine_core::noise` and of
+`engine.noise2`, `noise3`, `fbm2` in scripts, bit for bit.
+
 Not available, each with its own error and fix: strings, objects, arrays literals, `new`,
 closures and arrow functions, classes and `this`, `switch`, `for...of`/`for...in`, `try`,
 `throw`, `null`/`undefined`, `??`/`?.`, `as`, `Math.random` (pass random numbers in), the
