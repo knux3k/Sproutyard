@@ -30,8 +30,14 @@ use engine_core::builtin::SceneRef;
 use engine_core::module::{Module, Stage};
 use engine_core::spatial::{Quat, Vec3};
 
-pub mod math;
 pub mod pose;
+pub mod steps;
+
+/// The maths moved to the hands module with grab and throw (decision 0517); kept here by path.
+pub use engine_hands::math;
+/// `Grabbable` and `Held` live in the hands module (decision 0517); scene files name them as
+/// before.
+pub use engine_hands::{Grabbable, Held};
 mod systems;
 
 pub use pose::{Pose, XrSource};
@@ -56,6 +62,8 @@ pub struct XrTracked {
 }
 
 /// A hand that grabs: put it on a grip entity (`XrTracked` with `LeftGrip` or `RightGrip`).
+/// For one interaction that also works with a mouse or a pad, use the hands module's `Hand`
+/// with a `Tracked` source instead (decision 0517).
 /// Pressing `grab_action` picks up the nearest [`Grabbable`] whose centre is within
 /// `grab_radius`; releasing throws it with the hand's velocity times `throw_scale`.
 #[derive(Component, Reflect, Debug, Clone, PartialEq)]
@@ -83,25 +91,6 @@ pub struct XrHandMotion {
 /// Ticks of hand history averaged into the throw velocity (5 ticks = 83 ms at 60 Hz;
 /// one tick alone makes throws jittery, many make them sluggish).
 pub const MOTION_TICKS: usize = 5;
-
-/// Can be picked up by an [`XrHand`]. With a dynamic `RigidBody` the object is moved by
-/// velocity while held, so it still collides (it cannot pass through walls); without one its
-/// `Transform` follows the hand exactly.
-#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
-pub struct Grabbable {
-    /// Snap the object's origin and rotation to the grip (tools, guns); otherwise keep the
-    /// offset it had when grabbed (boxes, loose items).
-    pub snap: bool,
-}
-
-/// On an object while a hand holds it. Written by the XR module.
-#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
-pub struct Held {
-    pub hand: SceneRef,
-    /// The object's pose relative to the grip.
-    pub offset_translation: Vec3,
-    pub offset_rotation: Quat,
-}
 
 /// How turning works.
 #[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -262,7 +251,19 @@ impl Module for XrModule {
 
     fn add_systems(&self, schedule: &mut Schedule) {
         // Logic runs before physics, so a throw's velocity is used by this tick's step.
-        schedule.add_systems(systems::xr_tick.in_set(Stage::Logic).in_set(XrSystems::Tick));
+        // The grips are placed before the hands module reads them (decision 0517).
+        schedule.add_systems(
+            systems::xr_tick
+                .in_set(Stage::Logic)
+                .in_set(XrSystems::Tick)
+                .before(engine_hands::HandSystems::Tick),
+        );
+        // A tracked `Hand`'s feedback becomes a haptic pulse on its side.
+        schedule.add_systems(
+            systems::hand_haptics
+                .in_set(Stage::Logic)
+                .after(engine_hands::HandSystems::Tick),
+        );
         // A rig riding a body follows it once physics has moved it, before anything reads the
         // head and hands for the frame.
         schedule.add_systems(

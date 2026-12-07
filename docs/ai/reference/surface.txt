@@ -284,10 +284,46 @@ component GravityWell: fields
 component GravityZone.gravity: object {x, y, z}
 component GravityZone.radius: number
 component GravityZone: fields
+component Hand.reach: number
+component Hand.source: {Pointer: object {camera, depth, grip, trigger}} | {Pad: object {aim_x, aim_y, camera, depth, grip, trigger}} | {Tracked: object {follow, grip, trigger}}
+component Hand.strength: number
+component Hand: fields
+component HandCommand.grab: integer
+component HandCommand.release: boolean
+component HandCommand: fields
+component HandState.angular_velocity: object {x, y, z}
+component HandState.cursor_x: number
+component HandState.cursor_y: number
+component HandState.grip: number
+component HandState.held_by_code: boolean
+component HandState.holding: integer
+component HandState.lift: number
+component HandState.position: object {x, y, z}
+component HandState.positions: array of object {x, y, z}
+component HandState.pull: number
+component HandState.ray_direction: object {x, y, z}
+component HandState.ray_origin: object {x, y, z}
+component HandState.rotation: object {w, x, y, z}
+component HandState.straining: boolean
+component HandState.touching: integer
+component HandState.trigger: number
+component HandState.velocity: object {x, y, z}
+component HandState: fields
+component HandTarget.distance: number
+component HandTarget.entity: integer
+component HandTarget.grabbable: boolean
+component HandTarget.kind: "Nothing" | "Body" | "Ground" | "Agent" | "Fluid"
+component HandTarget.normal: object {x, y, z}
+component HandTarget.point: object {x, y, z}
+component HandTarget: fields
 component Held.hand: integer
 component Held.offset_rotation: object {w, x, y, z}
 component Held.offset_translation: object {x, y, z}
 component Held: fields
+component HeldSecond.hand: integer
+component HeldSecond.offset_rotation: object {w, x, y, z}
+component HeldSecond.offset_translation: object {x, y, z}
+component HeldSecond: fields
 component Hidden: fields
 component Inactive: fields
 component JobData.arrays: array of object {name, values}
@@ -1355,6 +1391,21 @@ op generate_run out.dir: string
 op generate_run out.placed: array of Placed
 op generate_run out.spent_usd: number
 op generate_run: mutating
+op hand_grab in.entity: integer
+op hand_grab in.hand: integer
+op hand_grab in.session: string
+op hand_grab out.at_tick: integer
+op hand_grab: mutating
+op hand_state in.hand?: integer | null
+op hand_state in.input?: string | null
+op hand_state in.scene?: string | null
+op hand_state in.seed?: integer
+op hand_state in.session?: string | null
+op hand_state in.ticks?: integer
+op hand_state out.hands: array of HandRow
+op hand_state out.more: integer
+op hand_state out.tick: integer
+op hand_state: read-only
 op handoff_claim in.areas: array of string
 op handoff_claim in.branch?: string | null
 op handoff_claim in.date: string
@@ -1422,6 +1473,13 @@ op input_rebind out.answer: number
 op input_rebind out.input: string
 op input_rebind out.other: string | null
 op input_rebind: mutating
+op input_script in.path: string
+op input_script in.scene: string
+op input_script in.steps: array of ScriptStep
+op input_script out.events: integer
+op input_script out.last_tick: integer
+op input_script out.path: string
+op input_script: mutating
 op jobs_check in.path: string
 op jobs_check in.unchecked?: boolean | null
 op jobs_check out.compile_ms: number
@@ -2829,6 +2887,7 @@ script Entity.blendClip: blendClip(clip: string, weight: number, options?: { fad
 script Entity.children: readonly children: Entity[]
 script Entity.destroy: destroy(seconds?: number): void
 script Entity.get: get<K extends keyof Components>(name: K): Components[K] | undefined
+script Entity.grab: grab(target: Entity | number): void
 script Entity.has: has(name: keyof Components): boolean
 script Entity.hasTag: hasTag(tag: string): boolean
 script Entity.id: readonly id: number
@@ -2838,6 +2897,7 @@ script Entity.patch: patch<K extends keyof Components>(name: K, partial: DeepPar
 script Entity.playClip: playClip(clip: string, options?: { fade?: number; speed?: number; looping?: boolean }): void
 script Entity.playOverlay: playOverlay(name: string, clip: string, options?: { weight?: number; mask?: string[]; additive?: boolean; fade?: number; speed?: number; looping?: boolean }): void
 script Entity.playSprite: playSprite(clip: string, options?: { speed?: number; looping?: boolean; restart?: boolean }): void
+script Entity.release: release(): void
 script Entity.set: set<K extends keyof Components>(name: K, value: Components[K]): void
 script Entity.setActive: setActive(on: boolean): void
 script Entity.setBlend: setBlend(space: string, x: number, y?: number, options?: { rate?: number }): void
