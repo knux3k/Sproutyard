@@ -127,6 +127,7 @@ fn every_example_is_valid_and_canonical() {
         "hands",
         "knight",
         "knight-ik",
+        "knight-crowd",
         "levels/level1",
         "levels/level2",
         "levels/hud",

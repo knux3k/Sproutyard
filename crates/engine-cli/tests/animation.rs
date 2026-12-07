@@ -554,6 +554,176 @@ fn knight_renders_posed_and_matches_the_reference() {
     assert!(within_reference_tolerance(&d), "knight.png: {d:?}");
 }
 
+// ---- Crowds from baked poses (ANI-8) ----
+//
+// `examples/knight-crowd.scene.json`: 51 knights from `examples/assets/knight.crowd`, five near
+// (blending walk into run), ten mid and 36 far (cards). Decisions 0465 and 0466. The hand-over
+// to a full character is measured in `crates/engine-anim/tests/crowd.rs`.
+
+const CROWD: &str = "examples/knight-crowd.scene.json";
+
+/// A project with the knight and its bake in `assets/`.
+fn crowd_project(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("sproutyard-crowd-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("assets")).unwrap();
+    for f in ["knight.glb", "knight.crowd"] {
+        std::fs::copy(repo().join("examples/assets").join(f), dir.join("assets").join(f)).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn bake_crowd_writes_the_committed_knight_bake_and_lists_its_clips() {
+    let dir = crowd_project("bake");
+    std::fs::remove_file(dir.join("assets/knight.crowd")).unwrap();
+    let mut a = Agent::new(dir.clone(), false);
+    let r = call(&mut a, "anim_bake_crowd", json!({ "asset": "assets/knight.glb" }));
+    assert_eq!(r["file"], "assets/knight.crowd");
+    assert_eq!(r["model"], "knight.glb");
+    assert_eq!(r["joints"], 41);
+    assert_eq!(r["fps"], 30.0);
+    assert_eq!(r["clips"][7]["name"], "Walking_A");
+    assert_eq!(r["clips"][7]["index"], 7);
+    let written = std::fs::read(dir.join("assets/knight.crowd")).unwrap();
+    let committed = std::fs::read(repo().join("examples/assets/knight.crowd")).unwrap();
+    assert!(
+        written == committed,
+        "the bake is deterministic and the committed file is current"
+    );
+    assert_eq!(r["bytes"], committed.len());
+    // A clip the model lacks is refused with the clip list.
+    let e = a
+        .call(
+            "anim_bake_crowd",
+            json!({ "asset": "assets/knight.glb", "clips": ["Fly"], "out": "x.crowd" }),
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(
+        e.contains("anim.bake") && e.contains("Fly") && e.contains("Walking_A"),
+        "{e}"
+    );
+    assert!(!dir.join("x.crowd").exists());
+}
+
+#[test]
+fn knight_crowd_renders_the_same_twice_and_matches_the_reference() {
+    let Some(gpu) = gpu() else { return };
+    let scene = repo().join(CROWD);
+    let size = (320, 180);
+    let (img, stats) = render(&gpu, &scene, 15, size);
+    let (again, _) = render(&gpu, &scene, 15, size);
+    assert!(img == again, "two renders differ");
+    let (later, _) = render(&gpu, &scene, 25, size);
+    let moved = diff(&img, &later, REFERENCE_THRESHOLD);
+    assert!(moved.over_threshold > 0.002, "the crowd moves: {moved:?}");
+    // 51 copies of 15 parts, in at most one draw per part and level, whatever the count.
+    assert_eq!(stats.instances, 1 + 51 * 15, "{stats:?}");
+    assert!(stats.draw_calls <= 2 + 15 * 3, "{stats:?}");
+    let reference = repo().join("examples/reference/knight-crowd.png");
+    if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(size.0, size.1, &img)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    let d = diff(&img, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "knight-crowd.png: {d:?}");
+}
+
+/// One knight running at `distance` metres, the camera's view narrowed to keep it the same
+/// size, with the crowd's level edges at `near` and `mid`.
+fn crowd_shot(
+    gpu: &Gpu,
+    dir: &Path,
+    distance: f64,
+    (near, mid): (f64, f64),
+) -> (Vec<u8>, engine_render::RenderStats) {
+    let fov = 2.0 * (1.4f64 / distance).atan().to_degrees();
+    let at = |x: f64, y: f64, z: f64| json!({ "x": x, "y": y, "z": z });
+    let place = |t: Value| {
+        json!({ "translation": t, "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+        "scale": { "x": 1, "y": 1, "z": 1 } })
+    };
+    let scene = json!({ "format": "marionette.scene", "version": 1,
+        "resources": { "AmbientLight": { "color": { "r": 0.6, "g": 0.7, "b": 1.0, "a": 1.0 }, "intensity": 0.35 } },
+        "entities": [
+            { "id": 1, "name": "camera", "components": {
+                "Camera": { "clear_color": { "r": 0.55, "g": 0.68, "b": 0.85, "a": 1.0 },
+                    "projection": { "Perspective": { "far": 200.0, "fov_y_degrees": fov, "near": 0.1 } } },
+                "LookAt": { "target": at(0.0, 0.95, 0.0), "up": at(0.0, 1.0, 0.0) },
+                "Transform": place(at(0.0, 0.95 + distance * 0.05, distance)) } },
+            { "id": 2, "name": "sun", "components": { "DirectionalLight": {
+                "color": { "r": 1.0, "g": 0.96, "b": 0.9, "a": 1.0 },
+                "direction": at(-0.5, -1.0, -0.6), "illuminance": 1.1 } } },
+            { "id": 3, "name": "crowd", "components": { "CrowdDraw": {
+                "bake": "assets/knight.crowd", "near": near, "mid": mid, "far": 0.0, "shadows": false,
+                "copies": [{ "position": at(0.0, 0.0, 0.0), "yaw_degrees": 25.0, "scale": 1.0, "clip": 6,
+                    "phase": 0.3, "speed": 1.0, "tint": { "r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0 },
+                    "blend_clip": 0, "blend": 0.0 }] } } }
+        ] });
+    let path = dir.join(format!("shot-{distance}-{near}.scene.json"));
+    std::fs::write(&path, serde_json::to_string_pretty(&scene).unwrap()).unwrap();
+    render(gpu, &path, 10, (160, 160))
+}
+
+#[test]
+fn a_crowd_copy_draws_at_three_levels_and_each_matches_its_reference() {
+    let Some(gpu) = gpu() else { return };
+    let dir = crowd_project("levels");
+    let mut triangles = Vec::new();
+    for (name, distance) in [("near", 4.0), ("mid", 16.0), ("far", 60.0)] {
+        let (img, stats) = crowd_shot(&gpu, &dir, distance, (8.0, 25.0));
+        triangles.push(stats.triangles);
+        let reference = repo().join(format!("examples/reference/knight-crowd-{name}.png"));
+        if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+            std::fs::write(&reference, encode_png(160, 160, &img)).unwrap();
+        }
+        let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+        let d = diff(&img, &expected.rgba, REFERENCE_THRESHOLD);
+        assert!(within_reference_tolerance(&d), "knight-crowd-{name}.png: {d:?}");
+        // Seen far larger than they will be, the reduced meshes still keep the full mesh's
+        // outline and colours: under 6 % (mid) and 15 % (far) of the pixels differ.
+        if name != "near" {
+            let (full, _) = crowd_shot(&gpu, &dir, distance, (1000.0, 2000.0));
+            let d = diff(&img, &full, REFERENCE_THRESHOLD);
+            println!("{name} level against the full mesh at {distance} m: {d:?}");
+            let limit = if name == "mid" { 0.06 } else { 0.15 };
+            assert!(d.over_threshold < limit && d.mean < 8.0, "{name}: {d:?}");
+        }
+    }
+    assert!(
+        triangles[0] > triangles[1] && triangles[1] > triangles[2],
+        "each level draws fewer triangles: {triangles:?}"
+    );
+}
+
+#[test]
+fn a_crowd_without_copies_leaves_the_knight_image_as_it_was() {
+    let Some(gpu) = gpu() else { return };
+    let dir = crowd_project("empty");
+    let text = std::fs::read_to_string(repo().join(KNIGHT)).unwrap();
+    let mut scene: Value = serde_json::from_str(&text).unwrap();
+    std::fs::write(
+        dir.join("plain.scene.json"),
+        serde_json::to_string_pretty(&scene).unwrap(),
+    )
+    .unwrap();
+    scene["entities"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "id": 50, "name": "crowd",
+        "components": { "CrowdDraw": { "bake": "assets/knight.crowd", "near": 8.0, "mid": 25.0,
+            "far": 0.0, "shadows": true, "copies": [] } } }));
+    std::fs::write(
+        dir.join("empty.scene.json"),
+        serde_json::to_string_pretty(&scene).unwrap(),
+    )
+    .unwrap();
+    let (plain, a) = render(&gpu, &dir.join("plain.scene.json"), 15, (320, 180));
+    let (empty, b) = render(&gpu, &dir.join("empty.scene.json"), 15, (320, 180));
+    assert!(plain == empty, "an empty crowd draws nothing");
+    assert_eq!((a.draw_calls, a.instances), (b.draw_calls, b.instances));
+}
+
 // ---- Animation graphs (ANI-2) ----
 //
 // `examples/knight-graph.scene.json`: the knight driven by `examples/knight.animgraph.json`.

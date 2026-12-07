@@ -323,6 +323,7 @@ pub(super) fn draw(
             sun_map,
             stats,
         );
+        super::crowd::draw_shadow(r, &mut pass, &r.shared.view_group, offset, stats);
     };
     for (k, layer) in shadows
         .sun

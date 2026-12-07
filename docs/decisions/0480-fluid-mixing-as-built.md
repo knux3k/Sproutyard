@@ -43,7 +43,7 @@ traces keep moving when only whole cubic centimetres move, and how often a meeti
   step is rebuilt from the state when a scene loads, so a loaded run tells what a straight
   run does. `fluid_read` lists the meetings there are now (first 32) instead of a separate
   `fluid_meets` operation (the listing limits of 0477). The two new answer fields still
-  took the full listing to 403,530 bytes; its limit went from 403,000 to 404,000 (0657).
+  took the full listing to 403,530 bytes (405,973 with ANI-8's `anim_bake_crowd`); its limit went to 407,000 (0657).
 - **Cost.** A field with no carrier type skips every dissolved array (no copies in the
   step). A field with `meet` rules scans its cells after each step that moved something;
   256 x 256 cells with half of them meeting cost 0.5 ms a scan; a still field skips it.

@@ -249,8 +249,11 @@ fn any_terrain(world: &mut World) -> bool {
         .is_some_and(|mut q| q.iter(world).next().is_some())
 }
 
-fn terrain_tick(world: &mut World) {
-    if !world.contains_resource::<TerrainWorld>() && !any_terrain(world) {
+/// `present` is kept by the system between ticks: building a query each tick (as
+/// `any_terrain` does) allocates its archetype lists, about a dozen allocations a tick in a
+/// scene that has no terrain at all.
+fn terrain_tick(world: &mut World, present: &mut QueryState<(), With<Terrain>>) {
+    if !world.contains_resource::<TerrainWorld>() && present.iter(world).next().is_none() {
         return;
     }
     let errors = refresh(world);

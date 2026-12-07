@@ -687,9 +687,11 @@ fn flows<T: Component>(world: &mut World, get: impl Fn(&T) -> (u64, String, f32,
     v
 }
 
-fn fluid_tick(world: &mut World) {
+/// `present` is kept by the system between ticks: building a query each tick (as
+/// `any_field` does) allocates its archetype lists in every scene, fluid or not.
+fn fluid_tick(world: &mut World, present: &mut QueryState<(), With<FluidField>>) {
     if !world.contains_resource::<FluidWorld>() {
-        if !any_field(world) {
+        if present.iter(world).next().is_none() {
             return;
         }
         // A field spawned in play.

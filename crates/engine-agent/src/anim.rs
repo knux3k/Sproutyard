@@ -63,6 +63,15 @@ pub(crate) fn ops() -> Vec<Op> {
             overlay,
         ),
         op(
+            "anim_bake_crowd",
+            "Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF \
+             from the project root), `out` (default: the asset with `.crowd`), `clips` (order = \
+             copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` \
+             (0.12). Lists clips by number, joints, frames and bytes.",
+            true,
+            bake_crowd,
+        ),
+        op(
             "anim_graph_check",
             "Check an animation graph (`*.animgraph.json`): `file` (from the project root; \
              `asset`: a model whose clips it must name) or the AnimGraph of entity `id` in \
@@ -93,6 +102,8 @@ pub mod anim_codes {
     pub const UNKNOWN_CLIP: &str = "anim.unknown_clip";
     pub const ASSET: &str = "anim.asset";
     pub const UNKNOWN_NODE: &str = "anim.unknown_node";
+    /// A crowd bake cannot be made: no skin, no clips, a missing clip or a setting out of range.
+    pub const BAKE: &str = "anim.bake";
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -660,6 +671,129 @@ fn pose(agent: &mut Agent, input: PoseInput) -> Result<PoseOutput, Errors> {
     })
 }
 
+// ---- Crowd bakes (decision 0465) ----
+
+#[derive(Deserialize, JsonSchema)]
+pub struct BakeCrowdInput {
+    /// glTF file relative to the project root.
+    pub asset: String,
+    /// Bake file to write, relative to the project root (default: `asset` with `.crowd`).
+    pub out: Option<String>,
+    /// Clip names in the order copies number them (default: every clip in file order).
+    #[serde(default)]
+    pub clips: Vec<String>,
+    /// Samples per second of each clip (1 to 120, default 30).
+    pub fps: Option<f32>,
+    /// Share of triangles in the mid mesh (default 0.3).
+    pub mid: Option<f32>,
+    /// Share of triangles in the far mesh (default 0.12).
+    pub far: Option<f32>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct BakedClipInfo {
+    /// The number a `CrowdCopy` names it by.
+    pub index: usize,
+    pub name: String,
+    pub seconds: f32,
+    pub frames: u32,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct BakeCrowdOutput {
+    /// The bake file written (set it as `CrowdDraw.bake`, relative to the scene file).
+    pub file: String,
+    /// The model as the bake names it, relative to the bake file.
+    pub model: String,
+    pub joints: u32,
+    pub frames: u32,
+    pub fps: f32,
+    pub bytes: usize,
+    /// At most 32 clips; `more` counts the rest.
+    pub clips: Vec<BakedClipInfo>,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub more: usize,
+}
+
+/// Most clips listed by `anim_bake_crowd` (output stays bounded).
+const MAX_BAKED_CLIPS: usize = 32;
+
+fn bake_crowd(agent: &mut Agent, input: BakeCrowdInput) -> Result<BakeCrowdOutput, Errors> {
+    let root = agent.resolve(".")?;
+    let out = input.out.clone().unwrap_or_else(|| {
+        let p = Path::new(&input.asset).with_extension("crowd");
+        p.to_string_lossy().replace('\\', "/")
+    });
+    let out_path = agent.resolve(&out)?;
+    agent.resolve(&input.asset)?;
+    // The whole model, not only its rig: the bake also follows nodes that carry rigid meshes.
+    let data = engine_assets::load_model(&input.asset, &root).map_err(|m| rig_error(&input.asset, m))?;
+    let mut rigid_nodes: Vec<u32> = data
+        .parts
+        .iter()
+        .filter(|p| p.skin.is_none())
+        .filter_map(|p| p.node.map(|n| n as u32))
+        .collect();
+    rigid_nodes.sort_unstable();
+    rigid_nodes.dedup();
+    let rig = data.rig;
+    let model = relative_to(parent_of(&out), &input.asset);
+    let settings = engine_anim::crowd::BakeSettings {
+        clips: input.clips,
+        rigid_nodes,
+        fps: input.fps.unwrap_or(engine_anim::crowd::DEFAULT_FPS),
+        mid_share: input.mid.unwrap_or(engine_anim::crowd::DEFAULT_MID_SHARE),
+        far_share: input.far.unwrap_or(engine_anim::crowd::DEFAULT_FAR_SHARE),
+    };
+    let bake = engine_anim::crowd::bake(&rig, &model, &settings).map_err(|m| {
+        Errors::from(
+            Diagnostic::error(anim_codes::BAKE, m)
+                .file(&input.asset)
+                .fix("anim_clips lists the model's skins and clips"),
+        )
+    })?;
+    let bytes = bake.to_bytes();
+    crate::write_atomic(&out_path, &out, &bytes)?;
+    let more = bake.clips.len().saturating_sub(MAX_BAKED_CLIPS);
+    Ok(BakeCrowdOutput {
+        clips: bake
+            .clips
+            .iter()
+            .enumerate()
+            .take(MAX_BAKED_CLIPS)
+            .map(|(index, c)| BakedClipInfo {
+                index,
+                name: c.name.clone(),
+                seconds: c.seconds,
+                frames: c.frames,
+            })
+            .collect(),
+        more,
+        file: out,
+        joints: bake.joints,
+        frames: bake.frames(),
+        fps: bake.fps,
+        bytes: bytes.len(),
+        model: bake.model,
+    })
+}
+
+/// The folder part of a project path written with `/` (empty for a file at the top).
+fn parent_of(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+/// `target` (a project path) as seen from folder `from` (a project path), with `..` steps
+/// where it lies outside it: what the renderer joins back onto the bake file's folder.
+fn relative_to(from: &str, target: &str) -> String {
+    let from: Vec<&str> = from.split('/').filter(|s| !s.is_empty() && *s != ".").collect();
+    let to: Vec<&str> = target.split('/').filter(|s| !s.is_empty() && *s != ".").collect();
+    let same = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
+    let mut parts: Vec<&str> = vec![".."; from.len() - same];
+    parts.extend_from_slice(&to[same..]);
+    parts.join("/")
+}
+
 // ---- Animation graphs (decisions 0451, 0452) ----
 
 #[derive(Deserialize, JsonSchema)]
@@ -867,4 +1001,19 @@ fn graph_state(agent: &mut Agent, input: GraphStateInput) -> Result<GraphStateOu
             params,
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_bake_names_its_model_from_its_own_folder() {
+        assert_eq!(super::relative_to("assets", "assets/knight.glb"), "knight.glb");
+        assert_eq!(super::relative_to("", "assets/knight.glb"), "assets/knight.glb");
+        assert_eq!(
+            super::relative_to("bakes/crowd", "assets/knight.glb"),
+            "../../assets/knight.glb"
+        );
+        assert_eq!(super::parent_of("assets/knight.crowd"), "assets");
+        assert_eq!(super::parent_of("knight.crowd"), "");
+    }
 }

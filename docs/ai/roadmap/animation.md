@@ -1,7 +1,7 @@
 # Roadmap: animation (ANI)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0450 to 0469 (spare: 0468, 0469).
+your package only. Decision numbers for this area: 0450 to 0469 (spare: none; 0468 went to PHY-13).
 
 ## Area rules
 
@@ -191,7 +191,9 @@ middle; skipping lands on the same end state as playing through (pinned hash);
 
 ## ANI-8 Many characters from baked poses
 
-- Status (ANI-8): open
+- Status (ANI-8): done 2026-12-07, PR 270, level usable
+- Proof (ANI-8): `--test crowd -p engine-anim` (bake matches `knight.crowd`; swap jump 1.8 cm, 2 cm limit; 17 cm for two blended clips, 20 cm); `--test animation crowd` (5: op, `knight-crowd.png`, near/mid/far references, no copies = same image); stability `knight-crowd`; `engine_budgets crowd_draw` (10,000 copies, both eyes, 0.78 ms, budget 1 ms); 0465, 0466; cloud Linux, lavapipe.
+- Unchecked (ANI-8): hardware GPU and headset; models other than the knight; far image cards (moved to ANI-10, far copies use the far mesh); Windows (CI only).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: ANI-1. Unlocks: drawing for NAV-5.
 - Decisions: 0465, 0466.
@@ -235,5 +237,29 @@ character without a jump of more than a stated distance; absent component change
 **Done when.** `anim_pose` shows fingers closed round a ball and round a handle without
 passing through either; a flinch decays in the set time on pinned ticks; hashes hold
 across a save; cost for 2 hands and 100 characters recorded.
+
+## ANI-10 Image cards for far crowds
+
+- Status (ANI-10): open
+- Tier: Opus. Size: M. Wave: 3.
+- Needs: ANI-8. Unlocks: crowds of 100,000 that stay cheap on the GPU.
+- Decisions: 0469.
+- Touches: `crates/engine-render/src/renderer/crowd.rs` and `shaders/crowd.wgsl` (ANI-8's
+  files), a new renderer file for the atlas step.
+
+**Today.** ANI-8 draws far copies with a reduced mesh (12 % of the triangles by default, 840
+for the knight). Its package text asked for a flat card; a mesh squeezed flat saves nothing
+(decision 0466), so the card moved here.
+
+**Build.** When a crowd bake is first drawn, the renderer draws its model into an atlas: a
+few directions round the copy times a few frames per clip, small cells, with depth and normal
+so cards light like the mesh. Far copies become two triangles that pick the cell nearest
+their direction to the camera and their clip time, cross-faded at the mid edge.
+
+**Cost.** 100,000 far copies: under 2 ms of GPU on a mid-range card; atlas under 16 MB.
+
+**Done when.** A reference image of a far crowd as cards against the same crowd as far
+meshes differs little; the edge between mid and far does not pop on pinned frames; the
+atlas size is stated per bake.
 
 **Later, not planned now.** Clip compression, mouth shapes from speech, skeletal animation for 2D sprites.
