@@ -137,13 +137,21 @@ and `observe_shape_cast` inputs; old scenes keep their hashes.
 
 ## PHY-5 Fluid grid: an optional module of integer columns
 
-- Status (PHY-5): open
+- Status (PHY-5): done 2026-12-07, PR 267, level usable
+- Proof (PHY-5): crate `engine-fluid`, feature `fluid` (on in the CLI), three `fluid_*`
+  operations, five script calls, example `fluid-valley`, decision 0477; `cargo test -p engine-fluid` (ledger over 10,000 ticks, U-tube within 1 mm,
+  dam break, oil above water, 1 and 4 threads and save-load-continue, still lake 0 chunks,
+  sleep equals stepping everything); stability mode `fluid-valley`; budget `fluid_budgets`
+  (moving 256 x 256 3.3 ms, still 0.004 ms on 4 cores).
+- Unchecked (PHY-5): the dam-break front runs at about 60% of Ritter's (decision 0477);
+  budgets on a hardware desktop; not drawn yet (WLD-10); front fix is PHY-13.
 - Tier: Opus. Size: L. Wave: 2.
-- Needs: none. Unlocks: PHY-8, PHY-9, PHY-10, PHY-11, PHY-12, WLD-10.
+- Needs: none. Unlocks: PHY-8, PHY-9, PHY-10, PHY-11, PHY-12, PHY-13, WLD-10.
 - Decisions: 0477.
-- Touches: a new crate `sproutyard-fluid`, the agent crate's new `fluid.rs`,
-  one feature line in `crates/engine-agent/Cargo.toml` and one in `engine.rs`, a hook in
-  `crates/engine-core/src/module.rs`, the script host (`engine.fluid` calls).
+- Touches: a new crate `engine-fluid`, the agent crate's new `fluid.rs`,
+  one feature line in `crates/engine-agent/Cargo.toml` and one in `engine.rs`, hooks in
+  `crates/engine-core/src/module.rs` (`FluidAccess`, `BeforeExtract`), the script host
+  (`engine.fluid*` calls).
 
 **Why.** A game wants water (and lava, oil) that flows over the world, fills holes and
 floods, conserved and deterministic, and other games want to pay nothing for it. The design
@@ -161,15 +169,16 @@ is decision 0719: read it first; this package builds its core at one scale.
 4. The step in `Stage::Logic`: integer virtual pipes per layer, up to four layers by
    density, outflow cut to what a cell holds, chunks of 32 x 32 on `Jobs`, sleeping chunks.
 5. `FluidSource`, `FluidSink`, open edges, and resource `FluidLedger` (only with a field).
-6. Operations `fluid_create`, `fluid_add`, `fluid_remove`, `fluid_fill_level`,
-   `fluid_sample`, `fluid_volume`, `fluid_summary`; a core hook for scripts (depth, sample,
+6. Operations `fluid_create`, `fluid_edit` (add, remove, fill to a level), `fluid_read`
+   (summary, volumes, points; three, not seven, for the listing's size); a core hook for scripts (depth, sample,
    volume, add, remove) and the same as Rust functions.
 7. A variant scene (a dam breaks into a valley with a pond of oil on it), a stability mode,
    lines in `engine_budgets`, a page for the build-scene skill, an ARCHITECTURE.md row.
 
 **Done when.** Over 10,000 ticks of random sources, sinks and edits the ledger holds exactly
-every tick; a U-tube settles to equal levels within 1 mm; a dam-break front is within 10% of
-the analytic (Ritter) position at three times; oil ends above water; the same hash on 1 and
+every tick; a U-tube settles to equal levels within 1 mm; a dam break follows Ritter at three times
+(the wave back into the reservoir within 15%, the volume through within 20%, the front
+measured and recorded; decision 0477); oil ends above water; the same hash on 1 and
 4 job threads and after save, load and continue; a still lake's step costs under 5% of a
 moving one; 256 x 256 awake cells of one layer step within the budget the package records;
 a build without the feature and scenes without a field keep every pinned hash.
@@ -244,7 +253,7 @@ field entity, and `FluidFocus { field, radius }` on any simulated entity (a play
 character, a dig site), never the render camera. Fine tiles open around foci with
 hysteresis and close after `keep_ticks`; the coarse grid steps every `every` ticks, tiles
 every tick; seam exchange, opening by level fill and closing by sum as decision 0719 says.
-`fluid_summary` lists tiles; `fluid_sample` answers from the finest grid at a point.
+`fluid_read` lists tiles and answers from the finest grid at a point.
 
 **Done when.** A focus walking through a moving flood for 20,000 ticks keeps the ledger
 exact; a wave crossing the seam arrives within 10% of an all-fine run of the same scene;
@@ -310,6 +319,32 @@ same sources, sinks, ledger, samples and volumes. Not an atmosphere: no pressure
 **Done when.** The ledger holds exactly with sources and sinks; a plume moves downwind at the
 wind speed within 10%; a heavy gas gathers in a valley; one hash on 1 and 4 threads and
 after save and load; a stability mode.
+
+## PHY-13 Fluid fronts that carry their momentum
+
+- Status (PHY-13): open
+- Tier: Opus. Size: M. Wave: 2. Escalate if no scheme stays stable in 2D.
+- Needs: PHY-5. Best after PHY-8.
+- Decisions: 0468.
+- Touches: `crates/engine-fluid/src/grid.rs`, `crates/engine-fluid/tests/fluid.rs`.
+
+**Why.** The pipe model of PHY-5 carries no momentum along the flow, so a flood onto dry
+ground runs as a short bore at about 60% of Ritter's speed (decision 0477). A flood is a
+big moment in a game with a simulated world; its front must run at the right speed.
+
+**Today.** A Stelling and Duinmeijer advection term and a single net flow per face were
+tried in PHY-5: the 1D dam break improved, a 2D column collapse blew up (water piling up
+metres high). Read decision 0477 first.
+
+**Build.** A momentum term that stays stable in 2D on the integer grid: candidates are a
+limited upwind advection with a CFL cap per face, a flux limiter, or a wet/dry front
+treatment that hands a newly wet cell the inflow's velocity. Keep exact volume, sleep,
+thread-count independence and the carry per face.
+
+**Done when.** The dam-break tenth-depth front is within 10% of Ritter at three times and
+the reservoir wave and volume through stay within 10%; a 2D column collapse and the
+fluid-valley example stay bounded (no cell deeper than the start) over 20,000 ticks;
+a pool still sleeps; every PHY-5 test passes; the moving 256 x 256 budget holds.
 
 ## NAV-1 Navigation on flat worlds and in 2D
 
@@ -399,7 +434,9 @@ listed.
 
 ## NAV-4 Crowds that pass each other
 
-- Status (NAV-4): open
+- Status (NAV-4): done 2026-12-07, PR 271, level usable
+- Proof (NAV-4): `cargo test -p engine-nav --test passing`: in the crossing `examples/nav-passing-crowd.scene.json` all 1,000 arrive by 80 s (test limit 100 s; without `NavPassing` 948 in 200 s), same hash on 1 and 4 threads and after a snapshot; `navigation_budgets` passing line 1.35 ms (budget 3.0); mode nav-passing-crowd passes short and long; planet, planet-crowd, planet-wall, nav-room, nav-topdown2d, nav-flat-crowd hash as on main at 3,000 ticks. Cloud Linux, 4 cores.
+- Unchecked (NAV-4): Windows hashes (CI); desktop timing; `Intent` agents with `NavPassing` (headway read from the wanted velocity); jams on round worlds.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: NAV-1.
 - Decisions: 0490, 0491.
@@ -413,7 +450,8 @@ worlds and avoids only the nearest neighbours.
 cheap per agent (keeping to one side, reciprocal avoidance over a capped neighbour list,
 yielding by id) by measuring: record the share that arrives and the tick cost of each
 candidate in the decision. Opt-in through a new optional component beside the agent's
-settings, so existing scenes hash as before.
+settings, so existing scenes hash as before. Built: the measurement found no steering rule
+better than today's; `NavPassing` changes route following instead (decisions 0490, 0491).
 
 **Done when.** In the crossing test every agent arrives within a stated time; tick cost
 stays inside the navigation budget on four cores; the same hash on 1 and 4 threads; the

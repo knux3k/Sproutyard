@@ -124,7 +124,7 @@ order to start them:
 Then, as their needs land: WLD-3 (CORE-8), CORE-11 (after CORE-10), WLD-12 and SHP-10
 (WLD-11), WLD-14 (CORE-10, PHY-7), SHP-7 (AST-15), ANI-9 (ANI-4, INP-6), NAV-5 (NAV-4,
 CORE-10), NET-10 (NET-6), AUD-9; then WLD-9, NAV-6, REN-14, SHP-11; last WLD-13. The fluid
-packages (PHY-5, PHY-7 to PHY-12, WLD-10) are queued by their own thread's plan.
+packages (PHY-5, PHY-7 to PHY-13, WLD-10) are queued by their own thread's plan.
 
 ## Lanes
 
@@ -163,7 +163,7 @@ is satisfied on main; a package named in brackets is what an entry waits for.
 | Sound | AUD-5, AUD-8, AUD-4, AUD-9, AUD-7 (CORE-5), AUD-6, A11Y-1 | AUD-8, AUD-4, AUD-9 and AUD-7 Opus; rest Sonnet |
 | Assets | AST-9 beside one Sonnet chain: AST-10, AST-7, AST-6. Then AST-15, AST-5 (PHY-4), AST-3 (ANI-2), AST-12 | AST-9, AST-15, AST-5, AST-3, AST-12 Opus |
 | Network | NET-1, NET-6, NET-10, NET-8; then NET-9, NET-4 | Sonnet; NET-9 and NET-4 Opus |
-| Physics | PHY-3; PHY-7. Fluids (decision 0719), one thread: PHY-5, then PHY-8, PHY-11, PHY-9, WLD-10, PHY-12 (after PHY-7), PHY-10 (after WLD-3) | Opus; PHY-7 Sonnet |
+| Physics | PHY-3; PHY-7. Fluids (decision 0719), one thread: PHY-5, then PHY-8, PHY-13, PHY-11, PHY-9, WLD-10, PHY-12 (after PHY-7), PHY-10 (after WLD-3) | Opus; PHY-7 Sonnet |
 | Navigation | NAV-4, NAV-2, NAV-5 (CORE-10), NAV-6 (WLD-3) | Opus |
 | Docs | DOC-4, DOC-5 | Sonnet |
 | Devices | PLT-4 | Sonnet |

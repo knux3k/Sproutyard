@@ -123,6 +123,13 @@ pub const HEURISTIC_PERCENT: u64 = 110;
 /// A* from `start` to `goal`, expanding at most `budget` cells. The start cell may be
 /// blocked (an agent standing where an obstacle just appeared walks out of it).
 pub fn astar(g: &Grid, start: u32, goal: u32, budget: u32) -> Route {
+    astar_avoiding(g, start, goal, budget, &[], 0)
+}
+
+/// [`astar`] where stepping into a cell of `avoid` (sorted) costs `penalty` more: a jammed
+/// agent looks for a way round the jam, but still walks through it when no other way is
+/// shorter than the penalty (decision 0491).
+pub fn astar_avoiding(g: &Grid, start: u32, goal: u32, budget: u32, avoid: &[u32], penalty: u64) -> Route {
     if start == goal {
         return Route {
             cells: vec![start],
@@ -160,7 +167,10 @@ pub fn astar(g: &Grid, start: u32, goal: u32, budget: u32) -> Route {
                     continue;
                 }
                 let o = g.nbr[c as usize][k];
-                let nc = base + g.step_cost(c, k);
+                let mut nc = base + g.step_cost(c, k);
+                if !avoid.is_empty() && avoid.binary_search(&o).is_ok() {
+                    nc += penalty;
+                }
                 if nc < s.cost(o) {
                     s.set(o, nc, c);
                     s.heap.push(Reverse((nc + h(o), o)));

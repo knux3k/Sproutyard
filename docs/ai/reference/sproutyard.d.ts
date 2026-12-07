@@ -299,6 +299,18 @@ declare const engine: {
    *  colliders follow before this tick's physics step; only the cell's chunk is rebuilt.
    *  Throws `script.bad_value` outside the map. */
   setTile(map: Entity | number, x: number, y: number, symbol: string, layer?: number): void;
+  /** Fluid depth in metres at world `x`, `z` (all layers; 0 outside a `FluidField`). */
+  fluidDepth(x: number, z: number): number;
+  /** World height of the fluid surface (the ground where dry), or null outside a field. */
+  fluidSurface(x: number, z: number): number | null;
+  /** Cubic metres of a type ("": every type) within `radius` of `x`, `z` (0: one cell). */
+  fluidVolume(kind: string, x: number, z: number, radius?: number): number;
+  /** Adds cubic metres of a type over a circle; returns what fitted. The ledger counts it.
+   *  Throws `script.no_module` without a field, `script.bad_value` for an unknown type. */
+  fluidAdd(kind: string, x: number, z: number, radius: number, volume: number): number;
+  /** Takes up to `volume` cubic metres (omit: all) of a type ("": every type) from a
+   *  circle; returns what was taken. */
+  fluidRemove(kind: string, x: number, z: number, radius?: number, volume?: number): number;
   /** Adds an entity now, with a new id that is never reused (Unity `Instantiate`, Unreal
    *  `SpawnActor`). Throws `script.bad_value` and spawns nothing if a component does not
    *  fit. Its script's `start` and `update` first run on the next tick; physics gives it a
@@ -1021,6 +1033,72 @@ type FixedStep = {
   dt: number;
 };
 
+/** A fluid grid. Cell (0, 0) has its corner at the entity's position; columns run along +X, rows along +Z, each `cell_mm` millimetres wide. */
+type FluidField = {
+  /** Cell width in millimetres (10 to 100000). */
+  cell_mm: number;
+  /** Cells along X and Z. */
+  cells: {
+    x: number;
+    z: number;
+  };
+  /** The state, one string per chunk of 32 x 32 cells that holds fluid. Written by the module; leave it empty when making a field and add fluid with operations. */
+  chunks: Array<string>;
+  /** What the field's edges do. */
+  edges: "Closed" | "Open";
+  /** Ticks per step (1 = every tick). A larger grid can step less often. */
+  every: number;
+  /** The floor the fluid lies on, relative to the entity's height. */
+  ground: {
+    Flat: {
+      height: number;
+    };
+  } | {
+    Image: {
+      high: number;
+      image: string;
+      low: number;
+    };
+  };
+  /** Fluid types one cell can hold at once, 1 to 4. */
+  layers: number;
+  /** Types file (relative to the scene), or "" for built-in `water`. */
+  types: string;
+};
+
+/** What entered and left each field, per type, in cubic centimetres. Present only in scenes with a field. For each type, the volume stored equals `added - removed`. */
+type FluidLedger = {
+  fields: Array<{
+    field: number;
+    types: Array<{
+      added: number;
+      kind: string;
+      removed: number;
+    }>;
+  }>;
+};
+
+/** Takes fluid each step from the cells within `radius` of the entity. */
+type FluidSink = {
+  field: number;
+  /** Type name, or "" for every type. */
+  kind: string;
+  radius: number;
+  /** Cubic metres per second at most; 0 takes everything that is there. */
+  rate: number;
+};
+
+/** Adds fluid each step, spread evenly over the cells within `radius` of the entity (radius 0: the one cell under it). */
+type FluidSource = {
+  /** Scene id of the field. */
+  field: number;
+  /** Type name. */
+  kind: string;
+  radius: number;
+  /** Cubic metres per second. */
+  rate: number;
+};
+
 /** Turns on distance fog for models: surfaces fade toward `color` with distance from the camera (exponential squared). Set the camera's `clear_color` to the same color so the horizon matches. */
 type Fog = {
   /** Linear RGBA color, each channel 0..1. */
@@ -1575,6 +1653,14 @@ type NavObstacle = {
   radius: number;
   /** The entity with the `NavSurface` or `NavArea`. */
   surface: number;
+};
+
+/** Opt-in passing for a crowd (decisions 0490 and 0491), beside a [`NavAgent`]: the agent takes route corners by sight, plans round jams and plans again when pushed off its route, so that opposing streams pass instead of jamming in gaps and at corners. Steering itself is the shared rule (decision 0232). Without this component the agent behaves, and scenes hash, exactly as before. */
+type NavPassing = {
+  /** Metres from a route corner within which the agent takes it as passed once the corner after it is in sight for its whole body (0: only within its radius, as without passing). */
+  corner_sight: number;
+  /** Metres added to a route for each cell of a jam it crosses, when the agent has made no headway for a while and plans again (0: plans through jams as without passing). */
+  jam_cost: number;
 };
 
 /** Navigation tunables (optional resource; these defaults apply without it). */
@@ -3014,6 +3100,9 @@ interface Components {
   Emissive: Emissive;
   ExternalForce: ExternalForce;
   ExternalImpulse: ExternalImpulse;
+  FluidField: FluidField;
+  FluidSink: FluidSink;
+  FluidSource: FluidSource;
   Follow: Follow;
   FromScene: FromScene;
   Grabbable: Grabbable;
@@ -3044,6 +3133,7 @@ interface Components {
   NavAgentState: NavAgentState;
   NavArea: NavArea;
   NavObstacle: NavObstacle;
+  NavPassing: NavPassing;
   NavSurface: NavSurface;
   OneWay: OneWay;
   OneWayDrop: OneWayDrop;
@@ -3138,6 +3228,7 @@ interface Resources {
   Environment: Environment;
   FilmGrain: FilmGrain;
   FixedStep: FixedStep;
+  FluidLedger: FluidLedger;
   Fog: Fog;
   FogHeight: FogHeight;
   Foveation: Foveation;

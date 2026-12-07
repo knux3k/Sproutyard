@@ -376,6 +376,23 @@ fn navigation_budgets() {
         r["max_ms"].as_f64().unwrap(),
         NAV_FLAT_BAKE_MS,
     );
+    // Package NAV-4 (decisions 0490 and 0491): the same crowd with `NavPassing`, from 30 to
+    // 60 s, when the streams meet in the gaps (jams found, detours planned), inside the same
+    // budget. Measured: see decision 0490.
+    let scene = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/nav-passing-crowd.scene.json"
+    ));
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": scene.to_string_lossy(), "ticks": 1800, "warmup": 1800 }),
+    );
+    check(
+        "1,000 passing agents meeting in gaps",
+        r["avg_ms"].as_f64().unwrap(),
+        NAV_FLAT_CROWD_MS,
+    );
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -829,6 +846,75 @@ fn tilemap_budgets() {
         "extracting a frame of a 256 by 256 tile map",
         started.elapsed().as_secs_f64() * 1000.0 / 100.0,
         TILEMAP_EXTRACT_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Package PHY-5 (decision 0477): a 256 by 256 cell fluid field (one layer, 0.5 m cells,
+/// 64 chunks) half a metre deep with eight raised stripes a metre deep, so every chunk flows;
+/// and the same field as a still lake, whose chunks sleep. Measured on 4 cloud cores: moving
+/// tick 3.3 ms, still tick 0.004 ms.
+#[cfg(feature = "fluid")]
+const FLUID_MOVING_MS: f64 = 6.0;
+/// A still lake costs under 5% of a moving field (PHY-5's "Done when").
+#[cfg(feature = "fluid")]
+const FLUID_STILL_SHARE: f64 = 0.05;
+
+#[cfg(feature = "fluid")]
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn fluid_budgets() {
+    let d = dir().join("fluid");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let mut tick = |name: &str, fills: Vec<Value>| {
+        let scene = format!("{name}.scene.json");
+        std::fs::write(
+            d.join(&scene),
+            r#"{"format":"marionette.scene","version":1,"entities":[]}"#,
+        )
+        .unwrap();
+        call(
+            &mut agent,
+            "fluid_create",
+            json!({ "scene": scene, "cells": [256, 256], "cell_mm": 500 }),
+        );
+        for mut input in fills {
+            input["scene"] = json!(scene);
+            input["mode"] = json!("fill");
+            call(&mut agent, "fluid_edit", input);
+        }
+        let r = call(
+            &mut agent,
+            "perf_sim",
+            json!({ "scene": scene, "ticks": 300, "warmup": 60 }),
+        );
+        let s = call(&mut agent, "fluid_read", json!({ "scene": scene, "ticks": 360 }));
+        assert_eq!(s["conserved"], json!(true), "{s}");
+        (r["avg_ms"].as_f64().unwrap(), s["stepped"].as_u64().unwrap())
+    };
+    let lake = json!({ "kind": "water", "level": 0.5 });
+    let mut fills = vec![lake.clone()];
+    for i in 0..8 {
+        let x0 = 16 * i;
+        fills.push(json!({ "kind": "water", "level": 1.0, "rect": [x0, 0, x0 + 8, 128] }));
+    }
+    let (moving, stepped) = tick("moving", fills);
+    assert_eq!(stepped, 64, "every chunk still flows after 6 seconds");
+    let (still, stepped) = tick("still", vec![lake]);
+    assert_eq!(stepped, 0, "a still lake sleeps");
+    check(
+        "a tick of a 256 by 256 fluid field, every chunk flowing",
+        moving,
+        FLUID_MOVING_MS,
+    );
+    println!(
+        "still lake {still:.4} ms, {:.1}% of moving",
+        still / moving * 100.0
+    );
+    assert!(
+        still <= FLUID_STILL_SHARE * moving,
+        "still {still} ms vs moving {moving} ms"
     );
     let _ = std::fs::remove_dir_all(&d);
 }

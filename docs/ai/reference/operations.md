@@ -107,6 +107,9 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `tilemap_set` | yes | Write rows of text into a TileMap layer: `rows[0]` goes to row `y` from column `x`, one ASCII character per cell (characters not in the palette are empty). The rectangle must fit inside the map. A session is edited in place; only touched chunks are rebuilt. |
 | `tilemap_fill` | yes | Fill a rectangle of a TileMap layer with one character (`symbol`; '.' or ' ' clears). The rectangle must fit inside the map. |
 | `tilemap_get` | no | Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became. |
+| `fluid_create` | yes | Add a fluid field: `cells` [x, z] of `cell_mm` from `position` in the XZ plane, flat ground or a height image; types from a `*.fluids.json` (none: water). |
+| `fluid_edit` | yes | Change fluid in an area (`at` + `radius`, `rect`, or the whole field): `add` `volume` m3 of `kind`, `remove` up to `volume` (all) of `kind` (every type), or `fill` to world height `level`. |
+| `fluid_read` | no | A field's size, chunks awake, per type m3 stored/added/removed and `conserved`; m3 per type in an area; at `points` [x, z] ground, surface, depth per type, flow m/s. |
 | `world_cells_info` | no | Cells around the anchors after `ticks`: settings, live and arriving counts, live per band, members, kept cells, counters; `x`,`z` adds one cell's state. |
 | `world_cells_bake` | yes | Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
@@ -2797,6 +2800,108 @@ Output:
 | `symbols` | string | yes | Palette symbols in order, and those that are solid. |
 | `tileset` | string | yes |  |
 | `width` | integer | yes |  |
+
+## `fluid_create`
+
+Add a fluid field: `cells` [x, z] of `cell_mm` from `position` in the XZ plane, flat ground or a height image; types from a `*.fluids.json` (none: water).
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell_mm` | integer \| null |  | Default 500. |
+| `cells` | array of integer | yes |  |
+| `every` | integer \| null |  | Ticks per step (default 1). |
+| `height` | number |  | Flat ground height, or a height `image` (red 0 = `low`, 255 = `high` metres). |
+| `high` | number |  |  |
+| `id` | integer \| null |  |  |
+| `image` | string \| null |  |  |
+| `layers` | integer \| null |  | Types per cell, 1 to 4 (default 1). |
+| `low` | number |  |  |
+| `name` | string \| null |  |  |
+| `open` | boolean |  | Fluid leaves at the edges. |
+| `position` | array of number |  | Corner of cell (0, 0), metres. |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+| `types` | string |  | Types file beside the scene ("": water). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | integer | yes |  |
+| `target` | string | yes |  |
+
+## `fluid_edit`
+
+Change fluid in an area (`at` + `radius`, `rect`, or the whole field): `add` `volume` m3 of `kind`, `remove` up to `volume` (all) of `kind` (every type), or `fill` to world height `level`.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `at` | array \| null |  |  |
+| `field` | integer \| null |  | Field entity (default: lowest id). |
+| `kind` | string \| null |  |  |
+| `level` | number \| null |  | World height, for `fill`. |
+| `mode` | Mode | yes |  |
+| `radius` | number |  |  |
+| `rect` | array \| null |  |  |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+| `volume` | number \| null |  | m3. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `target` | string | yes |  |
+| `types` | array of TypeVolume | yes | m3 moved per type. |
+
+## `fluid_read`
+
+A field's size, chunks awake, per type m3 stored/added/removed and `conserved`; m3 per type in an area; at `points` [x, z] ground, surface, depth per type, flow m/s.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `at` | array \| null |  |  |
+| `field` | integer \| null |  |  |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `kind` | string \| null |  | Volumes of one type only. |
+| `points` | array of array of number |  | At most 64. |
+| `radius` | number |  |  |
+| `rect` | array \| null |  |  |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `area` | array of TypeVolume | yes | m3 per type in the area. |
+| `awake` | integer | yes |  |
+| `cell_m` | number | yes |  |
+| `cells` | array of integer | yes |  |
+| `chunks` | integer | yes |  |
+| `conserved` | boolean | yes |  |
+| `every` | integer | yes |  |
+| `field` | integer | yes |  |
+| `fields` | array of integer | yes | Every field of the world. |
+| `layers` | integer | yes |  |
+| `points` | array of Point \| null | yes | Per point (null outside): ground, surface, depth, layers (type, depth), flow [x, z]. |
+| `stepped` | integer | yes |  |
+| `totals` | array of array of any | yes | Per type m3: stored, ever added, ever removed. |
+| `wet` | integer | yes |  |
 
 ## `world_cells_info`
 

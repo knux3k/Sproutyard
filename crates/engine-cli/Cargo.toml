@@ -20,6 +20,7 @@ default = [
     "audio",
     "cells",
     "editor",
+    "fluid",
     "gamepad",
     "generate",
     "hands",
@@ -70,6 +71,8 @@ studio = ["editor", "dep:engine-studio"]
 nav = ["engine-agent/nav"]
 # Tile maps (decision 0440).
 tilemap = ["engine-agent/tilemap"]
+# Fluid fields (decision 0719): on in the CLI and Studio; a game opts in.
+fluid = ["engine-agent/fluid"]
 # World cells: a large world loaded by anchor positions (decision 0377).
 cells = ["engine-agent/cells"]
 # Network transport for paid providers (off by default; decision 0045).
