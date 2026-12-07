@@ -164,7 +164,8 @@ impl Track {
             ));
         }
         let mut frames = Vec::with_capacity(count as usize);
-        for chunk in rest.chunks_exact(FRAME_BYTES) {
+        // The length was checked above, so no bytes are left over after the whole frames.
+        for chunk in rest.as_chunks::<FRAME_BYTES>().0 {
             let word = |i: usize| {
                 let mut b = [0u8; 4];
                 b.copy_from_slice(&chunk[i * 4..i * 4 + 4]);
