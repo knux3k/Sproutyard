@@ -12,7 +12,9 @@
 | `crates/engine-settings` | Player settings file, game keys, quality presets, settings requests and their host (decisions 0610, 0611) | core, host, input | render, winit, audio |
 | `crates/engine-gamepad` | Controllers (gilrs) to `pad:`/`axis:` device inputs, polled by window hooks (decision 0172) | gilrs | core, render, winit |
 | `crates/engine-physics` | Rapier 3D/2D bodies from components, character controller, events, raycast, snapshots; round worlds (`GravityWell`, `PlanetCharacter`, decision 0230) | core, assets, rapier3d, rapier2d, postcard | render, input, audio |
+| `crates/engine-hands` | Hands with any device (decisions 0517, 0518): `Hand` with a pointer, pad or tracked source, `HandTarget` with a kind from the core `HitKinds` hook, grab, carry by velocity, throw, two-hand holds, `HandFeedback`; owns `Grabbable` and `Held` and the carry code the headset module shares; scripted hand steps | core, input, physics, libm | render, xr, script |
 | `crates/engine-tilemap` | Tile maps: a grid level as one `TileMap` of text rows, drawn as sprite batches per 32 x 32 chunk, solid cells merged into fixed game bodies, edits that rebuild only their chunk (decisions 0440, 0441) | core, assets, physics, postcard | render, input, audio |
+| `crates/engine-cells` | World cells: a large world cut into square cells of added scene files, loaded and unloaded between ticks by the positions of `StreamAnchor`s (lead ticks, an entity budget per tick, arrivals switched off), member border crossings, changed cells kept in state, detail bands offered through core's `CellAccess` (decisions 0377, 0378) | core, sha2 | render, input, physics, audio |
 | `crates/engine-audio` | Sound triggers, `hear` (3D gain, pan, rear low-pass, Doppler), headless sound log, layered `Music`, kira player with live voices (decision 0075) | core, host, kira | render, input, physics |
 | `crates/engine-import` | Owned library, license declarations and records, Unity project and `.unitypackage` import, pool admission gate | core, assets, flate2, image | render, input, physics, audio |
 | `crates/engine-nav` | Navigation on round, flat and 2D changing worlds: cube-sphere grids (`NavSurface`) and flat grids (`NavArea`, ground from the core shape queries physics offers), obstacles, shared route searches and crowd steering on `Jobs` (decisions 0231, 0232, 0485) | core, jobs, postcard | render, input, physics, audio |
@@ -20,7 +22,7 @@
 | `crates/engine-providers` | AI provider interface (language, image, model3d), offline mock, Claude, Qwen and Tripo plug-ins as HTTP-as-data, `providers.json`, spend caps and ledger, keys files, network transport behind feature `net` | core, assets, sha2, schemars, ureq (optional) | render, input, physics, audio (decisions 0019, 0045) |
 | `crates/engine-generate` | Asset generation: recipes, request-keyed cache, provenance, image approval, PNG and GLB post-processing (decision 0045) | core, assets, providers, glam, gltf | render, input, physics, audio, script |
 | `crates/engine-anim` | Skeletal animation: `Animator` layers advanced and cross-faded on the tick, deterministic clip sampling and blending into a `Pose` (decision 0028); blend spaces and masked or additive overlays (decision 0074) | core, host, assets | render, input, physics, audio, script |
-| `crates/engine-xr` | XR gameplay on the tick: rig, tracked head and hands (poses are input actions), grab and throw, snap or smooth turn, stick movement, teleport, comfort vignette value (decision 0190) | core, input, physics, libm | render, wgpu, openxr |
+| `crates/engine-xr` | XR gameplay on the tick: rig, tracked head and hands (poses are input actions), grab and throw, snap or smooth turn, stick movement, teleport, comfort vignette value (decision 0190) | core, input, physics, hands, libm | render, wgpu, openxr |
 | `crates/engine-openxr` | Headsets through OpenXR: Vulkan device via wgpu-hal, a swapchain per eye rendered by `Renderer::render_views`, controller actions and hand tracking fed as input, haptics, vignette pass, `probe` (decision 0190) | core, render, input, xr, openxr, wgpu, ash | agent, physics |
 | `crates/engine-ui3d` | Widget panels in the world and on the screen (default build, feature `ui3d`): `UiPanel` and `UiContent`, distance-field font atlas, layout, pointer and touch hook (`UiPointers`, recorded `ui.screen.*` actions), draws through `QuadDrawHooks` and `ScreenDrawHooks` (decisions 0200, 0201, 0524, 0525) | core, host, assets, fontdue | render, input, agent |
 | `crates/engine-script` | TypeScript game scripts: oxc type stripping, QuickJS-ng host, deterministic sandbox, `Stage::Script` system, hot reload, `sproutyard.d.ts` generator | core, host, anim (for `playClip`), rquickjs, oxc, libm | render, input, physics, audio, agent |
@@ -73,6 +75,11 @@ Planned crates (not created yet): sproutyard-ai-runtime (line 10).
    0485, 0489). The three systems
    touch disjoint data, so their order inside the stage does not matter.
 6. `Stage::End`: `advance_clock` increments `SimClock.tick`.
+
+After the stages, between ticks: a `SceneChange`, then `SceneRemove` and `SceneAdd` requests
+(decisions 0176, 0349), then the world's `CellStreamer` if it has one
+(`crates/engine-core/src/cells.rs`; the world cells module loads, switches on and unloads
+cells there, decision 0377).
 
 `dt` comes from the `FixedStep` resource (default 1/60). Nothing reads the wall clock.
 

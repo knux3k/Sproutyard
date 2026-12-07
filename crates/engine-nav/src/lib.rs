@@ -365,6 +365,10 @@ impl Module for NavModule {
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
+        // A hand pointing at an agent says so (decision 0517).
+        engine_core::module::HitKinds::add(world, |w, e| {
+            w.get::<NavAgent>(e).map(|_| engine_core::module::HitKind::Agent)
+        });
         world.remove_resource::<NavWorld>();
         let any = world
             .try_query::<&NavSurface>()

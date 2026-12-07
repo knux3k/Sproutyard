@@ -178,6 +178,15 @@ interface Entity {
   /** The current state of the graph's first layer, or of `layer`; null without a graph or
    *  before its first step. The whole picture is the `AnimGraphState` component. */
   animState(layer?: string): string | null;
+  /** On an entity with `Hand`: take `target` (it must have `Grabbable`; reach does not
+   *  apply) in this tick's hands step, and hold it until `release()` whatever the grip does.
+   *  What the hand points at and holds is in its `HandTarget` and `HandState` components;
+   *  its touch, grab, strain, impact and release arrive next tick as `onMessage` with kind
+   *  `hand_touch` ... `hand_release` (detail: `kind` of what was under the hand, `point`,
+   *  `strength`; `hand_grab` adds `grabbed` and `target`). */
+  grab(target: Entity | number): void;
+  /** On an entity with `Hand`: let go, throwing with the hand's motion. */
+  release(): void;
   /** Same as `engine.destroy(this, seconds)`: takes the entity's children with it. */
   destroy(seconds?: number): void;
   /** True when the entity's `Tags` list has `tag` (Unity `CompareTag`, Unreal `ActorHasTag`). */
@@ -330,6 +339,15 @@ declare const engine: {
    *  or `undefined`; `set` writes a JSON value, and `null` or `undefined` deletes the key.
    *  Saved and hashed; the old scene's value replaces the new file's at a `SceneChange`. */
   readonly game: { get(key: string): any; set(key: string, value: any): void };
+  /** World cells (`WorldCells`, `StreamAnchor`): `state(x, z)` is "unloaded", "arriving"
+   *  or "live" for cell column `x`, row `z`; `at(point)` is the cell holding a point (null
+   *  without `WorldCells`); `band(point)` is its detail band from the nearest anchor (0 is
+   *  full detail; null without anchors). Answers are as of the end of the last tick. */
+  readonly cells: {
+    state(x: number, z: number): "unloaded" | "arriving" | "live";
+    at(point: Vec3): { x: number; z: number } | null;
+    band(point: Vec3): number | null;
+  };
   /** Adds the entities of another scene file after this tick (Unity
    *  `LoadScene(name, Additive)`): new ids, references moved, each marked `FromScene` with
    *  `tag` (default: the path). The file's resources are ignored. Relative paths start at the

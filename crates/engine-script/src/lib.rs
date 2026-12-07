@@ -31,6 +31,7 @@
 pub mod check;
 pub mod convert;
 mod cost;
+mod hand_mail;
 mod imports;
 pub mod strip;
 mod switch;
@@ -43,6 +44,7 @@ use bevy_reflect::{FromReflect, Reflect};
 use engine_core::actions::ActionState;
 use engine_core::active::Inactive;
 use engine_core::builtin::{DEFAULT_DT, FixedStep, SimClock};
+use engine_core::cells::{CellAccess, CellState};
 use engine_core::hierarchy::ChildOf;
 use engine_core::jobdata::{JobArgMode, JobCall, JobCallArg, JobData, JobRunner, JobValues};
 use engine_core::module::{
@@ -1646,6 +1648,62 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             },
         )?,
     )?;
+    // `engine.cells` (decision 0377): offered by the world cells module through `CellAccess`,
+    // so scripts do not depend on it. Without the module every cell is "unloaded", a point
+    // is in no cell (null) and in no band (-1, null in the prelude).
+    let b = Arc::clone(bridge);
+    h.set(
+        "cell_state",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, x: f64, z: f64| -> rquickjs::Result<&'static str> {
+                in_world(&ctx, &b, |world, _| {
+                    world
+                        .get_resource::<CellAccess>()
+                        .copied()
+                        .map_or(CellState::Unloaded, |a| {
+                            (a.state)(world, x.floor() as i32, z.floor() as i32)
+                        })
+                        .as_str()
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "cell_at",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, x: f64, y: f64, z: f64| -> rquickjs::Result<String> {
+                in_world(&ctx, &b, |world, _| {
+                    let at = world
+                        .get_resource::<CellAccess>()
+                        .copied()
+                        .and_then(|a| (a.cell_of)(world, [x as f32, y as f32, z as f32]));
+                    match at {
+                        Some((cx, cz)) => format!("{{\"x\":{cx},\"z\":{cz}}}"),
+                        None => "null".to_string(),
+                    }
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "cell_band",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, x: f64, y: f64, z: f64| -> rquickjs::Result<f64> {
+                in_world(&ctx, &b, |world, _| {
+                    world
+                        .get_resource::<CellAccess>()
+                        .copied()
+                        .and_then(|a| (a.band)(world, [x as f32, y as f32, z as f32]))
+                        .map_or(-1.0, f64::from)
+                })
+            },
+        )?,
+    )?;
     // `engine.setResource`: the registry checks the value as the `resource_set` operation
     // does; the new value is what later reads in this tick see.
     let b = Arc::clone(bridge);
@@ -2391,6 +2449,16 @@ impl<'js> rquickjs::IntoJs<'js> for Contacts {
     }
 }
 
+/// The previous game tick: the one before, unless ticks were paused since (decision 0340).
+/// While paused nothing is delivered: no turn would take it.
+fn previous_tick(world: &World, tick: u64) -> Option<u64> {
+    match world.get_resource::<engine_core::time::TickPause>() {
+        Some(p) if p.paused => None,
+        Some(p) => p.last_run.or(tick.checked_sub(1)),
+        None => tick.checked_sub(1),
+    }
+}
+
 fn contacts(
     world: &World,
     ids: &BTreeMap<u64, Entity>,
@@ -2398,14 +2466,7 @@ fn contacts(
     tick: u64,
 ) -> BTreeMap<u64, Contacts> {
     let mut out: BTreeMap<u64, Contacts> = BTreeMap::new();
-    // The previous game tick: the one before, unless ticks were paused since (decision
-    // 0340). While paused nothing is delivered: no turn would take it.
-    let previous = match world.get_resource::<engine_core::time::TickPause>() {
-        Some(p) if p.paused => return out,
-        Some(p) => p.last_run.or(tick.checked_sub(1)),
-        None => tick.checked_sub(1),
-    };
-    let Some(previous) = previous else {
+    let Some(previous) = previous_tick(world, tick) else {
         return out;
     };
     let mut events = Vec::new();
@@ -2642,6 +2703,7 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
     // Physics runs after scripts, so contacts reported last tick are delivered now. A
     // contact involving a sensor collider goes to the trigger hooks instead (Unity's split).
     let mut contacts = contacts(world, &stage.index.ids, registry, tick);
+    hand_mail::deliver(world, previous_tick(world, tick));
     let paused = engine_core::time::paused_now(world);
     ctx.with(|ctx| {
         // Both exist from `build` on; scripts cannot run without them.

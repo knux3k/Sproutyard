@@ -155,6 +155,16 @@ Rust type: `engine_core::spatial::CastShadows`.
 | `resolution` | integer | yes | Size of each shadow map in texels (128 to 1024; 512 is a good default). All maps share the largest size asked for (24 maps of 1024 take 100 MB of GPU memory). |
 | `softness` | number | yes | Edge blur in texels (0 = hard edges, 1 to 2 = soft). |
 
+### `CellArriving`
+
+Marks an entity of a cell that is still arriving. It is off until the cell goes live.
+
+Rust type: `engine_cells::CellArriving`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `switched_off` | boolean | yes | True when the module put `Inactive` on it (and takes it off at go-live); false when the entity was authored inactive and stays so. |
+
 ### `CharacterController`
 
 Walks a kinematic body with input actions: slides along walls, climbs small slopes, stands on ground, jumps, and pushes dynamic bodies. 3D moves in X/Z relative to the entity's facing (`Transform.rotation`; a script turns the character by setting it), 2D in X.
@@ -367,9 +377,9 @@ Rust type: `engine_core::compose::FromScene`.
 
 ### `Grabbable`
 
-Can be picked up by an [`XrHand`]. With a dynamic `RigidBody` the object is moved by velocity while held, so it still collides (it cannot pass through walls); without one its `Transform` follows the hand exactly.
+Can be picked up by a hand (a [`Hand`] or the headset module's `XrHand`). With a dynamic `RigidBody` the object is moved by velocity while held, so it still collides (it cannot pass through walls); without one its `Transform` follows the hand exactly.
 
-Rust type: `engine_xr::Grabbable`.
+Rust type: `engine_hands::Grabbable`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -398,17 +408,93 @@ Rust type: `engine_physics::planet::GravityZone`.
 | `gravity` | object {x, y, z} | yes | Acceleration in m/s² (for example 0, -12, 0). |
 | `radius` | number | yes |  |
 
+### `Hand`
+
+A hand that points, grabs, carries and throws (decision 0517).
+
+Rust type: `engine_hands::Hand`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `reach` | number | yes | Metres: the farthest a grab reaches (from the hand for tracked hands, from the ray's start for the pointer and the pad) and the farthest a held object may trail before it drops. 0 means [`DEFAULT_REACH`]. |
+| `source` | {Pointer: object {camera, depth, grip, trigger}} \| {Pad: object {aim_x, aim_y, camera, depth, grip, trigger}} \| {Tracked: object {follow, grip, trigger}} | yes | Where a hand's ray and grip come from. Every source reads recorded actions only, so a recording or a lockstep peer drives it the same way. An empty action name reads 0. |
+| `strength` | number | yes | Metres per second: the fastest the hand moves what it carries and throws. 0 means [`DEFAULT_STRENGTH`]. |
+
+### `HandCommand`
+
+Grab or release from code: put it on a [`Hand`]; the module acts on it in its next step and removes it. `grab` names the entity to take (it must be [`Grabbable`]; reach does not apply); `release` lets go (and throws with the hand's motion).
+
+Rust type: `engine_hands::HandCommand`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `grab` | integer | yes | Scene id of what to take, 0 for nothing. |
+| `release` | boolean | yes |  |
+
+### `HandState`
+
+A hand's pose, motion and hold. Written by the hands module every tick.
+
+Rust type: `engine_hands::HandState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `angular_velocity` | object {x, y, z} | yes | Rotation speed over the last tick (radians per second, world axes). |
+| `cursor_x` | number | yes | The pad's cursor (view fractions; the pointer's for a pointer hand). |
+| `cursor_y` | number | yes |  |
+| `grip` | number | yes | This tick's grip and trigger amounts (0..1). |
+| `held_by_code` | boolean | yes | The hold came from code ([`HandCommand`]): the grip does not end it. |
+| `holding` | integer | yes | Scene id of the object held, 0 for none. |
+| `lift` | number | yes | Metres above the surface under the cursor where a pointer or pad hand carries (set at the grab from how high the object stood). |
+| `position` | object {x, y, z} | yes | Where the hand is (world). |
+| `positions` | array of object {x, y, z} | yes | Recent hand positions, oldest first, at most [`MOTION_TICKS`]. |
+| `pull` | number | yes | Metres back from that surface towards the viewer (lowered by the `depth` action). |
+| `ray_direction` | object {x, y, z} | yes | Length 1. |
+| `ray_origin` | object {x, y, z} | yes |  |
+| `rotation` | object {w, x, y, z} | yes | Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). |
+| `straining` | boolean | yes | The held object is further than [`STRAIN_DISTANCE`] from where the hand wants it. |
+| `touching` | integer | yes | Scene id of the grabbable entity last touched (reported once per touch), 0 for none. |
+| `trigger` | number | yes |  |
+| `velocity` | object {x, y, z} | yes | Average velocity over `positions` (m/s): a thrown object leaves with this. |
+
+### `HandTarget`
+
+What the hand's ray hits this tick (the held object is skipped). Written by the module.
+
+Rust type: `engine_hands::HandTarget`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `distance` | number | yes | Metres from the ray's start. |
+| `entity` | integer | yes | Scene id of the entity hit, 0 for none. |
+| `grabbable` | boolean | yes | The entity has [`Grabbable`] and is within reach. |
+| `kind` | "Nothing" \| "Body" \| "Ground" \| "Agent" \| "Fluid" | yes | What a hand points at. Written by the hands module every tick. |
+| `normal` | object {x, y, z} | yes |  |
+| `point` | object {x, y, z} | yes |  |
+
 ### `Held`
 
-On an object while a hand holds it. Written by the XR module.
+On an object while a hand holds it. Written by the hands and headset modules.
 
-Rust type: `engine_xr::Held`.
+Rust type: `engine_hands::Held`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `hand` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
 | `offset_rotation` | object {w, x, y, z} | yes | Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). |
 | `offset_translation` | object {x, y, z} | yes | The object's pose relative to the grip. |
+
+### `HeldSecond`
+
+On an object a second [`Hand`] holds as well (two hands on a plank or a big box): it is carried to the middle of where each hand would put it. When the first hand lets go, the second becomes [`Held`]. Written by the hands module.
+
+Rust type: `engine_hands::HeldSecond`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `hand` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `offset_rotation` | object {w, x, y, z} | yes | Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). |
+| `offset_translation` | object {x, y, z} | yes |  |
 
 ### `Hidden`
 
@@ -418,6 +504,17 @@ Rust type: `engine_core::spatial::Hidden`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+
+### `InCell`
+
+The cell an entity belongs to. Added to every entity a cell brings; a game may put it on an entity it spawns to make it part of the world. Members leave with their cell.
+
+Rust type: `engine_cells::InCell`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `x` | integer | yes |  |
+| `z` | integer | yes |  |
 
 ### `Inactive`
 
@@ -1186,6 +1283,17 @@ Rust type: `engine_core::sprite::SpriteSort`.
 | --- | --- | --- | --- |
 | `by_y` | boolean | yes |  |
 
+### `StreamAnchor`
+
+Keeps the cells around an entity loaded. Put it on a simulation entity with a `Position` or a `Transform` (a player, a town, a camera rig); never on the presentation camera, so every machine loads the same cells. Cells within `radius` metres (nearest point of the cell, on the XZ plane) are loaded; a loaded cell stays until it is farther than `radius + keep`.
+
+Rust type: `engine_cells::StreamAnchor`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `keep` | number | yes | Extra distance before a loaded cell is let go, so an anchor walking on a border does not load and unload the same cell every tick. |
+| `radius` | number | yes |  |
+
 ### `Tags`
 
 Labels on an entity, e.g. `["enemy", "flying"]`. Kept sorted and without repeats (the engine sorts a list it is given); an empty string is refused. Scripts find tagged entities with `engine.tagged(tag)` and test one with `entity.hasTag(tag)`; operations filter with `observe_query`'s `tag`. Use a component instead when the label carries data.
@@ -1495,7 +1603,7 @@ Rust type: `engine_xr::XrCharacterState`.
 
 ### `XrHand`
 
-A hand that grabs: put it on a grip entity (`XrTracked` with `LeftGrip` or `RightGrip`). Pressing `grab_action` picks up the nearest [`Grabbable`] whose centre is within `grab_radius`; releasing throws it with the hand's velocity times `throw_scale`.
+A hand that grabs: put it on a grip entity (`XrTracked` with `LeftGrip` or `RightGrip`). For one interaction that also works with a mouse or a pad, use the hands module's `Hand` with a `Tracked` source instead (decision 0517). Pressing `grab_action` picks up the nearest [`Grabbable`] whose centre is within `grab_radius`; releasing throws it with the hand's velocity times `throw_scale`.
 
 Rust type: `engine_xr::XrHand`.
 
@@ -2158,4 +2266,30 @@ Rust type: `engine_core::ui::WindowControl`.
 | --- | --- | --- | --- |
 | `close` | boolean | yes | Close the window after this frame (a menu's Quit). |
 | `lock_cursor` | boolean | yes | Hide and lock the cursor while the window has focus (mouse look). False frees it, for example while a pause menu is open. |
+
+### `WorldCellState`
+
+What is loaded, arriving and kept. Simulation state: saved and hashed. Lists are sorted by (x, z). Absent until the first tick of a world with `WorldCells`.
+
+Rust type: `engine_cells::WorldCellState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `arriving` | array of object {due, first, from_file, next, total, x, z} | yes |  |
+| `live` | array of object {sig, x, z} | yes |  |
+| `stored` | array of object {entities, with_file, x, z} | yes |  |
+
+### `WorldCells`
+
+A world cut into square cells on the XZ plane, loaded around [`StreamAnchor`]s.
+
+Rust type: `engine_cells::WorldCells`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bands` | array of number | yes | Detail bands: ascending distances in metres from the nearest anchor. A point within `bands[0]` is band 0 (full detail), within `bands[1]` band 1, and so on; beyond the last it is band `bands.len()`. Other modules ask through `CellAccess::band`. |
+| `cell_m` | number | yes | Side of a cell in metres. |
+| `folder` | string | yes | Folder of the cell files, relative to the scene's folder (or absolute). Cell (x, z) covers `x * cell_m <= X < (x + 1) * cell_m`, the same along Z, and is the file `<x>_<z>.cell.json`, an added scene. `world_cells_bake` writes them. |
+| `lead` | integer | yes | Ticks from asking for a cell to its going live (0: in the tick it is asked for). |
+| `per_tick` | integer | yes | Most entities that arrive in one tick across all cells (default in examples: 500). A cell larger than `lead * per_tick` puts the rest in its go-live tick. |
 

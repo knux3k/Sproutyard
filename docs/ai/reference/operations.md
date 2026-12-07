@@ -98,11 +98,16 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, voice limit counts (started, stolen, dropped) and a hash; optionally a WAV. |
 | `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners, length, and whether it reaches `to`. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
+| `hand_state` | no | Each Hand: source, grip, what it holds and points at. |
+| `hand_grab` | yes | Session: hand takes Grabbable `entity` next step and holds it; `entity` 0 lets go (throws). |
+| `input_script` | yes | Hand steps (aim at a point, grip, trigger, depth) to an input events file. |
 | `atlas_pack` | yes | Pack PNG files into an atlas PNG and `<name>.atlas.json` (regions named by file stem) for `SpriteFrame`. |
 | `sprite_sheet_import` | yes | Read a sprite-sheet JSON export (frames, ms durations, `meta.frameTags`) into a `SpriteAnim` on `id`, or return it. |
 | `tilemap_set` | yes | Write rows of text into a TileMap layer: `rows[0]` goes to row `y` from column `x`, one ASCII character per cell (characters not in the palette are empty). The rectangle must fit inside the map. A session is edited in place; only touched chunks are rebuilt. |
 | `tilemap_fill` | yes | Fill a rectangle of a TileMap layer with one character (`symbol`; '.' or ' ' clears). The rectangle must fit inside the map. |
 | `tilemap_get` | no | Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became. |
+| `world_cells_info` | no | Cells around the anchors after `ticks`: settings, live and arriving counts, live per band, members, kept cells, counters; `x`,`z` adds one cell's state. |
+| `world_cells_bake` | yes | Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
 | `synth_patches` | no | Synth preset names and every Patch field with its default; `preset` or `all` adds presets in full. |
 | `sfx_make` | yes | Make game sound effects from recipes (coin, jump, land, hit, hurt, explosion, laser, click, hover, power-up, door, footstep, error, win, lose) as WAV files with a licence record; reports length, peak and rms. |
@@ -2553,6 +2558,73 @@ Output:
 | `more` | integer | yes |  |
 | `tick` | integer | yes |  |
 
+## `hand_state`
+
+Each Hand: source, grip, what it holds and points at.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `hand` | integer \| null |  |  |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `hands` | array of HandRow | yes |  |
+| `more` | integer | yes |  |
+| `tick` | integer | yes |  |
+
+## `hand_grab`
+
+Session: hand takes Grabbable `entity` next step and holds it; `entity` 0 lets go (throws).
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer | yes |  |
+| `hand` | integer | yes |  |
+| `session` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `at_tick` | integer | yes |  |
+
+## `input_script`
+
+Hand steps (aim at a point, grip, trigger, depth) to an input events file.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `path` | string | yes | Events file to write. |
+| `scene` | string | yes |  |
+| `steps` | array of ScriptStep | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `events` | integer | yes |  |
+| `last_tick` | integer | yes |  |
+| `path` | string | yes |  |
+
 ## `atlas_pack`
 
 Pack PNG files into an atlas PNG and `<name>.atlas.json` (regions named by file stem) for `SpriteFrame`.
@@ -2694,6 +2766,72 @@ Output:
 | `symbols` | string | yes | Palette symbols in order, and those that are solid. |
 | `tileset` | string | yes |  |
 | `width` | integer | yes |  |
+
+## `world_cells_info`
+
+Cells around the anchors after `ticks`: settings, live and arriving counts, live per band, members, kept cells, counters; `x`,`z` adds one cell's state.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `limit` | integer \| null |  |  |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+| `x` | integer \| null |  |  |
+| `z` | integer \| null |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `anchors` | integer | yes |  |
+| `arriving` | integer | yes |  |
+| `arriving_cells` | array of Arriving | yes |  |
+| `cell` | string \| null |  |  |
+| `cell_m` | number | yes |  |
+| `kept_bytes` | integer | yes |  |
+| `kept_cells` | integer | yes |  |
+| `lead` | integer | yes |  |
+| `live` | integer | yes |  |
+| `live_per_band` | array of integer | yes |  |
+| `members` | integer | yes |  |
+| `per_tick` | integer | yes |  |
+| `stats` | any | yes |  |
+| `tick` | integer | yes |  |
+
+## `world_cells_bake`
+
+Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell_m` | number | yes |  |
+| `folder` | string \| null |  | Relative to `out` (default `cells`). |
+| `out` | string \| null |  | Default: `scene`. |
+| `scene` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cells` | integer | yes |  |
+| `folder` | string | yes |  |
+| `groups` | integer | yes |  |
+| `kept_in_main` | integer | yes |  |
+| `largest_cell` | integer | yes |  |
+| `moved` | integer | yes |  |
+| `out` | string | yes |  |
+| `stale_files` | integer | yes | Older `.cell.json` files left in the folder. |
 
 ## `synth_render`
 
