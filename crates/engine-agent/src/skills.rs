@@ -77,8 +77,7 @@ pub const ALL: &[Skill] = &[
             "weather.md",
             "world-cells.md",
             "cameras.md",
-            "physics-shapes.md",
-            "wind.md"
+            "physics-shapes.md"
         ]
     ),
     skill!("sproutyard-find-assets", Some("pool")),
