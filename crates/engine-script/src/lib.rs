@@ -322,6 +322,9 @@ struct Bridge {
     /// Scene names to ids; the lowest id wins when a name repeats.
     names: BTreeMap<String, u64>,
     current: u64,
+    /// When the slice of a script slow system being called started (decision 0355): wall
+    /// time for `observe_stats`, never read by the simulation.
+    slow_started: Option<std::time::Instant>,
 }
 
 type Shared = Arc<Mutex<Option<Lent>>>;
@@ -1756,6 +1759,52 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             )?,
         )?;
     }
+    // `engine.everySliced` and `engine.cancelSliced` (decision 0355): the cursor lives in core
+    // (`SlowCursors`), keyed by the entity whose turn it is and the function's name.
+    let b = Arc::clone(bridge);
+    h.set(
+        "slow_set",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, call: String, ticks: f64, count: f64| -> rquickjs::Result<()> {
+                try_world(&ctx, &b, |world, br| {
+                    // Both are whole numbers >= 0 (checked in the prelude); the casts saturate.
+                    engine_core::slow::set_script(world, br.current, &call, ticks as u64, count as u64)
+                        .map_err(|e| throw(&ctx, e))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "slow_cancel",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>, call: String| {
+            in_world(&ctx, &b, |world, br| {
+                engine_core::slow::cancel_script(world, br.current, &call)
+            })
+        })?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "slow_begin",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>| {
+            in_world(&ctx, &b, |_, br| {
+                br.slow_started = Some(std::time::Instant::now())
+            })
+        })?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "slow_end",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>, call: String| {
+            in_world(&ctx, &b, |world, br| {
+                if let Some(started) = br.slow_started.take() {
+                    let name = engine_core::slow::script_name(br.current, &call);
+                    engine_core::slow::SlowStats::cost(world, &name, started);
+                }
+            })
+        })?,
+    )?;
     // `engine.groundHeight` and `engine.groundEdit` (decision 0430): offered by the ground
     // module (terrain) through `GroundAccess`, so scripts do not depend on it. Height is NaN
     // off the ground or without a ground module.
@@ -2746,6 +2795,7 @@ impl Lender<'_> {
                 ids: std::mem::take(&mut index.ids),
                 names: std::mem::take(&mut index.names),
                 current: 0,
+                slow_started: None,
             },
         });
     }
@@ -2782,6 +2832,8 @@ struct Turn<'h, 'js> {
     state: Option<rquickjs::String<'js>>,
     timers: Option<rquickjs::String<'js>>,
     init: Option<rquickjs::String<'js>>,
+    /// This tick's slices of its slow systems, `[function, from, to]` each (decision 0355).
+    slow: Option<rquickjs::Array<'js>>,
     out: Option<Outcome>,
 }
 
@@ -2792,6 +2844,46 @@ fn js_text<'js>(ctx: &Ctx<'js>, text: Option<&str>) -> Option<rquickjs::String<'
 /// Wall time since `started` in whole nanoseconds.
 fn nanos_since(started: std::time::Instant) -> u64 {
     u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX)
+}
+
+/// Gives each turn this tick's slices of its entity's slow systems (decision 0355), planned by
+/// core before the script stage. Nothing is built when no script slow system is due.
+fn slow_slices<'js>(ctx: &Ctx<'js>, world: &World, work: &mut [Turn<'_, 'js>]) {
+    use engine_core::slow::{SlowCursors, SlowPlan};
+    let (Some(plan), Some(cursors)) = (
+        world.get_resource::<SlowPlan>(),
+        world.get_resource::<SlowCursors>(),
+    ) else {
+        return;
+    };
+    let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+    if plan.tick != tick || !plan.slices.iter().any(|s| s.entity != 0) {
+        return;
+    }
+    for t in work.iter_mut() {
+        let mut list: Option<rquickjs::Array<'js>> = None;
+        for s in plan.for_entity(t.id) {
+            let Some(c) = cursors.list.get(s.cursor) else {
+                continue;
+            };
+            let Ok(item) = rquickjs::Array::new(ctx.clone()) else {
+                continue;
+            };
+            let filled = item.set(0, c.call.as_str()).is_ok()
+                && item.set(1, s.from as f64).is_ok()
+                && item.set(2, s.to as f64).is_ok();
+            if !filled {
+                continue;
+            }
+            if list.is_none() {
+                list = rquickjs::Array::new(ctx.clone()).ok();
+            }
+            if let Some(l) = &list {
+                let _ = l.set(l.len(), item);
+            }
+        }
+        t.slow = list;
+    }
 }
 
 fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
@@ -2846,12 +2938,14 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
                 state: js_text(&ctx, state.map(|s| s.data.as_str())),
                 timers: js_text(&ctx, timers.map(|t| t.data.as_str())),
                 init: js_text(&ctx, init.map(|i| i.data.as_str())),
+                slow: None,
                 out: None,
             });
         }
         // By id; the query position keeps the old (stable) order of repeated ids without the
         // buffer a stable sort allocates.
         work.sort_unstable_by_key(|t| (t.id, t.pos));
+        slow_slices(&ctx, world, &mut work);
         lender.lend(world, &mut stage.index);
         for t in &mut work {
             let Ok(module) = modules.get::<_, Object>(t.path) else {
@@ -2872,7 +2966,15 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
             fuel.store(0, Ordering::Relaxed);
             let started = std::time::Instant::now();
             let out = outcome(guarded(&ctx, fuel, || {
-                let a = run.call((module, t.id as f64, state_in, is_new, c, t.timers.clone()))?;
+                let a = run.call((
+                    module,
+                    t.id as f64,
+                    state_in,
+                    is_new,
+                    c,
+                    t.timers.clone(),
+                    t.slow.clone(),
+                ))?;
                 while ctx.execute_pending_job() {}
                 Ok(a)
             }));

@@ -1,8 +1,13 @@
 //! Plain UDP datagrams (LAN play, dedicated hosts, CI tests on 127.0.0.1). Wrap in
 //! [`crate::Endpoint`] for reliable messages. Peer ids are the address packed into 64 bits
 //! (IPv4: address << 16 | port), so both sides agree without a handshake.
+//!
+//! [`Conditioned`] puts a bad network in front of any datagram source (delay, jitter, loss,
+//! duplicates on the sending side), so separate processes on one machine can play over real
+//! sockets as if far apart (decision 0565).
 
-use crate::transport::{Datagram, NetError, PeerId, codes};
+use crate::loopback::{LinkConditions, Mix};
+use crate::transport::{Datagram, Micros, NetError, PeerId, codes};
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 
@@ -103,9 +108,169 @@ impl Datagram for UdpDatagram {
     }
 }
 
+/// Datagrams held back by [`Conditioned`] at most; more are lost (a full router queue), so
+/// a stalled caller cannot grow memory without limit.
+pub const MAX_HELD: usize = 4096;
+
+/// A datagram source whose sends go through [`LinkConditions`]: each datagram is lost,
+/// sent once or sent twice, and leaves after the latency plus a random part of the jitter.
+/// The caller passes the time with [`Conditioned::set_now`] before each poll (nothing in this
+/// crate reads the clock); held datagrams leave on the first send or receive at or after
+/// their time. Receiving is untouched: each side shapes what it sends, so a link between two
+/// conditioned sockets gets the delay once per direction.
+pub struct Conditioned<D: Datagram> {
+    inner: D,
+    link: LinkConditions,
+    rng: Mix,
+    now: Micros,
+    /// Ordered by leave time, then send order. The bytes are owned here until they leave.
+    held: BTreeMap<(Micros, u64), (PeerId, Vec<u8>)>,
+    order: u64,
+    lost: u64,
+}
+
+impl<D: Datagram> Conditioned<D> {
+    /// Wraps `inner`; `seed` makes the losses and delays repeatable for the same calls.
+    pub fn new(inner: D, link: LinkConditions, seed: u64) -> Self {
+        Self {
+            inner,
+            link,
+            rng: Mix(seed),
+            now: 0,
+            held: BTreeMap::new(),
+            order: 0,
+            lost: 0,
+        }
+    }
+
+    /// The current time in microseconds; sends that are due leave now.
+    pub fn set_now(&mut self, now: Micros) {
+        self.now = self.now.max(now);
+        self.release();
+    }
+
+    pub fn inner(&self) -> &D {
+        &self.inner
+    }
+
+    /// Datagrams dropped on purpose (the loss chance, or a full hold queue).
+    pub fn lost(&self) -> u64 {
+        self.lost
+    }
+
+    /// Datagrams waiting for their time.
+    pub fn held(&self) -> usize {
+        self.held.len()
+    }
+
+    fn release(&mut self) {
+        while let Some(entry) = self.held.first_entry() {
+            if entry.key().0 > self.now {
+                break;
+            }
+            let (to, bytes) = entry.remove();
+            // A send that fails at its later time is a lost datagram, like on a real link.
+            if self.inner.send_to(to, &bytes).is_err() {
+                self.lost += 1;
+            }
+        }
+    }
+}
+
+impl<D: Datagram> Datagram for Conditioned<D> {
+    fn local(&self) -> PeerId {
+        self.inner.local()
+    }
+
+    fn send_to(&mut self, to: PeerId, bytes: &[u8]) -> Result<(), NetError> {
+        let c = self.link;
+        let copies = if self.rng.unit() < c.loss {
+            0
+        } else if self.rng.unit() < c.duplicate {
+            2
+        } else {
+            1
+        };
+        if copies == 0 {
+            self.lost += 1;
+        }
+        for _ in 0..copies {
+            if self.held.len() >= MAX_HELD {
+                self.lost += 1;
+                continue;
+            }
+            let jitter = c.jitter_ms * self.rng.unit();
+            let delay = ((c.latency_ms + jitter) * 1000.0).max(0.0) as Micros;
+            self.held
+                .insert((self.now + delay, self.order), (to, bytes.to_vec()));
+            self.order += 1;
+        }
+        self.release();
+        Ok(())
+    }
+
+    fn recv_from(&mut self) -> Option<(PeerId, Vec<u8>)> {
+        self.release();
+        self.inner.recv_from()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{LoopbackNet, Micros};
+
+    #[test]
+    fn conditioned_delays_loses_and_duplicates() {
+        // A clean loopback below, so every effect comes from the wrapper.
+        let net = LoopbackNet::new(1, LinkConditions::default());
+        let link = LinkConditions {
+            latency_ms: 150.0,
+            jitter_ms: 20.0,
+            loss: 0.05,
+            duplicate: 0.05,
+        };
+        let mut a = Conditioned::new(net.endpoint(), link, 9);
+        let mut b = net.endpoint();
+        for i in 0..1000u16 {
+            a.send_to(b.local(), &i.to_le_bytes()).unwrap();
+        }
+        let mut t: Micros = 0;
+        let mut got = Vec::new();
+        while t <= 200_000 {
+            a.set_now(t);
+            net.advance(1000);
+            while let Some((_, d)) = b.recv_from() {
+                got.push((t, u16::from_le_bytes([d[0], d[1]])));
+            }
+            t += 1000;
+        }
+        assert!(
+            got.iter().all(|(at, _)| *at >= 149_000),
+            "nothing before the delay"
+        );
+        assert_eq!(a.held(), 0, "all left within delay + jitter");
+        let n = got.len();
+        assert!((900..=1100).contains(&n), "about 5% lost and 5% twice: {n}");
+        assert!(a.lost() > 20 && a.lost() < 90, "{}", a.lost());
+        assert!(got.windows(2).any(|w| w[0].1 > w[1].1), "jitter reorders");
+    }
+
+    #[test]
+    fn conditioned_hold_queue_is_bounded() {
+        let net = LoopbackNet::new(1, LinkConditions::default());
+        let link = LinkConditions {
+            latency_ms: 1000.0,
+            ..LinkConditions::default()
+        };
+        let mut a = Conditioned::new(net.endpoint(), link, 1);
+        let b = net.endpoint();
+        for _ in 0..MAX_HELD + 10 {
+            a.send_to(b.local(), &[0]).unwrap();
+        }
+        assert_eq!(a.held(), MAX_HELD);
+        assert_eq!(a.lost(), 10);
+    }
 
     #[test]
     fn ids_round_trip() {

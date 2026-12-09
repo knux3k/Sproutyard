@@ -1474,6 +1474,7 @@ name = "engine-cli"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
+ "bevy_reflect",
  "clap",
  "engine-agent",
  "engine-audio",

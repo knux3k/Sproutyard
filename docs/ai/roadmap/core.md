@@ -343,7 +343,9 @@ regenerated.
 
 ## CORE-10 Slow systems: work in slices, on a budget
 
-- Status (CORE-10): open
+- Status (CORE-10): done 2026-12-09, PR 280, level usable, OWN-4 pending
+- Proof (CORE-10): `cargo test -p engine-cli --test slow_systems` (100,000 cells once per pass at speeds 0.5, 1, 8 across pauses; save and restore; a module system on the job pool same hash on 1 and 4 threads; drift hash); `slow::tests` (even slices, pinned turns under budget, 14 us a tick for 64 systems in release); stability mode `slow-systems`; Linux cloud container, no GPU.
+- Unchecked (CORE-10): a window or headset at speed 8 (OWN-4); scheduler cost on other machines.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-1. Unlocks: WLD-14, NAV-5's far bands, any game's growth or economy step.
 - Decisions: 0355, 0356.

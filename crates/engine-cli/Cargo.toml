@@ -60,7 +60,7 @@ save = ["engine-agent/save", "dep:engine-save"]
 xr = ["engine-agent/xr", "dep:engine-openxr"]
 # Controllers in windowed play (decision 0172; Linux builds need libudev).
 gamepad = ["dep:engine-gamepad"]
-netplay = ["engine-agent/netplay"]
+netplay = ["engine-agent/netplay", "dep:engine-net"]
 starter = ["engine-agent/starter"]
 # Widget panels on the screen and in the world (default since decision 0524).
 ui3d = ["engine-agent/ui3d"]
@@ -97,6 +97,7 @@ engine-studio = { path = "../engine-studio", optional = true }
 engine-save = { workspace = true, optional = true }
 engine-openxr = { path = "../engine-openxr", optional = true }
 engine-gamepad = { path = "../engine-gamepad", optional = true }
+engine-net = { path = "../engine-net", optional = true }
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -106,6 +107,7 @@ windows-sys = { version = "0.61", features = ["Win32_System_Console", "Win32_UI_
 
 [dev-dependencies]
 bevy_ecs.workspace = true
+bevy_reflect.workspace = true
 engine-audio = { path = "../engine-audio" }
 engine-cells = { path = "../engine-cells" }
 engine-xr = { path = "../engine-xr" }
