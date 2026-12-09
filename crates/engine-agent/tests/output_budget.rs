@@ -256,13 +256,16 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// All went to 413,000 and all lean to 214,000 with `playtest_run` (decision 0641): 412,263
 /// and 213,491 with it on main 1fc0b20, about 6.3 KB of schemas after cutting their field
 /// notes (the goal file is explained in a skill page); it stays out of the core preset.
-/// All went to 417,500 and all lean to 215,000 (214,606) with desync reports (decision 0575): `desync_compare` and two
-/// `net_simulate` fields, 416,575 with them on main cd0af81 after cutting the report schema's
-/// notes (the skill page `desync.md` explains the fields) and listing `net_simulate`'s reports
-/// without a schema.
+/// All went to 418,000 and all lean to 217,000 with the optional weather module's two
+/// operations (decision 0424): about 4,000 bytes after folding samples into `weather_read`,
+/// 417,073 and 216,321 with them (`--all-features`).
+/// Then with desync reports (decision 0575): `desync_compare` and two `net_simulate` fields,
+/// after cutting the report schema's notes (the skill page `desync.md` explains the fields)
+/// and listing `net_simulate`'s reports without a schema: all to 421,500 and all lean to
+/// 218,000, 420,767 and 217,436 with both on main 832de1e (`--all-features`).
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 417_500),
-    ("all lean", 215_000),
+    ("all", 421_500),
+    ("all lean", 218_000),
     ("core", 113_000),
     ("core lean", 64_500),
 ];
