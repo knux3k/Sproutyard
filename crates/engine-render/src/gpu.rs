@@ -421,6 +421,11 @@ impl Offscreen {
         self.renderer.late_pipelines()
     }
 
+    /// See [`Renderer::late_pipeline_names`].
+    pub fn late_pipeline_names(&self) -> Vec<String> {
+        self.renderer.late_pipeline_names()
+    }
+
     /// See [`Renderer::late_fonts`].
     pub fn late_fonts(&self) -> u32 {
         self.renderer.late_fonts()
