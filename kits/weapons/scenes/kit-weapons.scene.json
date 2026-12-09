@@ -1,0 +1,650 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.08,
+            "g": 0.06,
+            "r": 0.05
+          },
+          "projection": {
+            "Perspective": {
+              "far": 200.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 15.0,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.97,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.4,
+            "y": -1.0,
+            "z": -0.5
+          },
+          "illuminance": 1.4
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/weapons/trigger.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"trigger\":[{\"tick\":10,\"to\":\"gun-wall\",\"kind\":\"fire\"},{\"tick\":30,\"to\":\"gun-wall\",\"kind\":\"fire\"},{\"tick\":50,\"to\":\"gun-wall\",\"kind\":\"fire\"},{\"tick\":10,\"to\":\"gun-ammo\",\"kind\":\"fire\"},{\"tick\":25,\"to\":\"gun-ammo\",\"kind\":\"fire\"},{\"tick\":40,\"to\":\"gun-ammo\",\"kind\":\"fire\"},{\"tick\":55,\"to\":\"gun-ammo\",\"kind\":\"fire\"},{\"tick\":100,\"to\":\"gun-ammo\",\"kind\":\"fire\"},{\"tick\":115,\"to\":\"gun-ammo\",\"kind\":\"fire\"},{\"tick\":130,\"to\":\"gun-ammo\",\"kind\":\"fire\"},{\"tick\":145,\"to\":\"gun-ammo\",\"kind\":\"fire\"},{\"tick\":160,\"to\":\"gun-ammo\",\"kind\":\"ammo\",\"amount\":2},{\"tick\":165,\"to\":\"gun-ammo\",\"kind\":\"reload\"},{\"tick\":200,\"to\":\"gun-ammo\",\"kind\":\"fire\"},{\"tick\":30,\"to\":\"sword\",\"kind\":\"fire\"},{\"tick\":90,\"to\":\"sword\",\"kind\":\"fire\"}]}"
+        }
+      },
+      "id": 5,
+      "name": "trigger"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.36,
+            "g": 0.34,
+            "r": 0.32
+          },
+          "metallic": 0.0,
+          "roughness": 0.85
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 22.0,
+            "y": 0.2,
+            "z": 16.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": -0.1,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 20,
+      "name": "floor"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.6,
+            "r": 0.9
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Script": {
+          "path": "kits/weapons/weapon_body.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"weapon\":{\"kind\":\"projectile\",\"aim\":{\"x\":1,\"y\":0,\"z\":0},\"muzzle\":{\"x\":0.6,\"y\":0,\"z\":0},\"speed\":150,\"mag\":0,\"look\":{\"size\":0.25}}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          },
+          "translation": {
+            "x": -8.0,
+            "y": 0.5,
+            "z": -6.0
+          }
+        }
+      },
+      "id": 100,
+      "name": "gun-wall"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.8,
+            "r": 0.8
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.04,
+            "y": 2.0,
+            "z": 3.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": -6.0
+          }
+        }
+      },
+      "id": 101,
+      "name": "thin-wall"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.95,
+            "g": 0.5,
+            "r": 0.2
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 0.0,
+          "kind": "Kinematic",
+          "linear_damping": 0.0,
+          "lock_rotations": true
+        },
+        "Script": {
+          "path": "kits/weapons/dummy.ts"
+        },
+        "ScriptInit": {
+          "data": "{}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.9,
+            "y": 0.9,
+            "z": 0.9
+          },
+          "translation": {
+            "x": 4.0,
+            "y": 0.45,
+            "z": -6.0
+          }
+        }
+      },
+      "id": 102,
+      "name": "behind-wall"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.6,
+            "r": 0.9
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Script": {
+          "path": "kits/weapons/weapon_body.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"weapon\":{\"kind\":\"projectile\",\"aim\":{\"x\":1,\"y\":0,\"z\":0},\"muzzle\":{\"x\":0.6,\"y\":0,\"z\":0},\"speed\":40,\"mag\":3,\"reserve\":3,\"reload_seconds\":0.5,\"look\":{\"size\":0.25}}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          },
+          "translation": {
+            "x": -8.0,
+            "y": 0.5,
+            "z": -2.0
+          }
+        }
+      },
+      "id": 110,
+      "name": "gun-ammo"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.95,
+            "g": 0.5,
+            "r": 0.2
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 0.0,
+          "kind": "Kinematic",
+          "linear_damping": 0.0,
+          "lock_rotations": true
+        },
+        "Script": {
+          "path": "kits/weapons/dummy.ts"
+        },
+        "ScriptInit": {
+          "data": "{}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.9,
+            "y": 0.9,
+            "z": 0.9
+          },
+          "translation": {
+            "x": 4.0,
+            "y": 0.45,
+            "z": -2.0
+          }
+        }
+      },
+      "id": 112,
+      "name": "ammo-target"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.3,
+            "g": 0.3,
+            "r": 0.9
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Script": {
+          "path": "kits/weapons/weapon_body.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"weapon\":{\"kind\":\"ray\",\"aim\":{\"x\":1,\"y\":0,\"z\":0},\"muzzle\":{\"x\":0.6,\"y\":0,\"z\":0},\"action\":\"fire\",\"mag\":0,\"range\":20}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          },
+          "translation": {
+            "x": -8.0,
+            "y": 0.5,
+            "z": 2.0
+          }
+        }
+      },
+      "id": 120,
+      "name": "ray-gun"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.95,
+            "g": 0.5,
+            "r": 0.2
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 0.0,
+          "kind": "Kinematic",
+          "linear_damping": 0.0,
+          "lock_rotations": true
+        },
+        "Script": {
+          "path": "kits/weapons/dummy.ts"
+        },
+        "ScriptInit": {
+          "data": "{}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.9,
+            "y": 0.9,
+            "z": 0.9
+          },
+          "translation": {
+            "x": 4.0,
+            "y": 0.45,
+            "z": 2.0
+          }
+        }
+      },
+      "id": 122,
+      "name": "ray-target"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.7,
+            "r": 0.7
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Script": {
+          "path": "kits/weapons/weapon_body.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"weapon\":{\"kind\":\"melee\",\"aim\":{\"x\":1,\"y\":0,\"z\":0},\"muzzle\":{\"x\":0,\"y\":0.1,\"z\":0},\"reach\":1.2,\"radius\":0.45,\"knock\":3}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          },
+          "translation": {
+            "x": -1.0,
+            "y": 0.5,
+            "z": 6.0
+          }
+        }
+      },
+      "id": 130,
+      "name": "sword"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.95,
+            "g": 0.5,
+            "r": 0.2
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0.5,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.5,
+          "lock_rotations": true
+        },
+        "Script": {
+          "path": "kits/weapons/dummy.ts"
+        },
+        "ScriptInit": {
+          "data": "{}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.9,
+            "y": 0.9,
+            "z": 0.9
+          },
+          "translation": {
+            "x": 0.6,
+            "y": 0.45,
+            "z": 6.0
+          }
+        }
+      },
+      "id": 132,
+      "name": "knock-target"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 0.85,
+        "g": 0.75,
+        "r": 0.7
+      },
+      "intensity": 0.35
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "InputConfig": {
+      "action_map": "kits/weapons/weapons.actions.json"
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    }
+  },
+  "version": 1
+}
