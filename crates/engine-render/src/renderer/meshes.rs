@@ -252,7 +252,9 @@ impl MeshCalls<'_> {
                         None => continue,
                     },
                     (true, Some((g, _)), _) => {
-                        match g.coverage(hdr).filter(|_| self.coverage && call.look.masked) {
+                        // Asked only for a cut-out part: asking makes the pipeline.
+                        let cut = self.coverage && call.look.masked;
+                        match cut.then(|| g.coverage(hdr)).flatten() {
                             Some(p) => p,
                             None => &g.lit[hdr as usize],
                         }

@@ -1,10 +1,12 @@
 //! Pipeline warm-up (FRM-2, decision 0412): a scene makes its pipelines during its first
-//! frame and none after; a pipeline made in play is counted; models decoded in the background
+//! frame and none after (stored game shaders too, decision 0722); a pipeline made in play is
+//! counted; models decoded in the background
 //! upload under a time budget. GPU tests: they skip (pass with a note) when no GPU adapter
 //! exists, unless SPROUTYARD_REQUIRE_GPU=1.
 
 use bevy_ecs::entity::Entity;
 use engine_core::scene::SceneId;
+use engine_core::shader::{GameShaders, ShaderMaterial};
 use engine_core::spatial::{Material, ParticleEmitter};
 use engine_core::{Sim, default_registry};
 use engine_render::{Gpu, Offscreen, extract};
@@ -135,6 +137,45 @@ fn a_pipeline_made_in_play_is_counted_and_warm_up_avoids_it() {
     assert!(off.warm_up(&frame).is_empty());
     off.render(&gpu, &frame, None).unwrap();
     assert_eq!(off.late_pipelines(), 0);
+}
+
+const TINT: &str = "fn surface(s: ptr<function, Surface>, i: SurfaceIn) { (*s).base_color = vec4<f32>(game.params[0].xyz, 1.0); }";
+
+#[test]
+fn a_stored_game_shader_first_drawn_in_play_needs_no_new_pipeline() {
+    let Some(gpu) = gpu() else { return };
+    // Two stored shaders; the first frame draws with neither (decision 0722).
+    let mut sim = scene(&[CUBE]);
+    let mut shaders = GameShaders::default();
+    shaders.set("tint", TINT);
+    shaders.set("glow", &TINT.replace("1.0)", "0.5)"));
+    sim.world.insert_resource(shaders);
+    let mut off = offscreen(&gpu);
+    off.render(&gpu, &extract(&sim.world), None).unwrap();
+    // The cube takes one of them in play.
+    let cube = entity(&mut sim, 2);
+    sim.world.entity_mut(cube).insert(ShaderMaterial {
+        shader: "glow".into(),
+        params: vec![1.0, 0.0, 0.0],
+        textures: Vec::new(),
+    });
+    sim.step();
+    off.render(&gpu, &extract(&sim.world), None).unwrap();
+    assert_eq!(
+        off.late_pipelines(),
+        0,
+        "the shader was compiled when first drawn"
+    );
+    // A shader stored in play is built once, when the store changes, not when drawn later.
+    sim.world.resource_mut::<GameShaders>().set("late", TINT);
+    sim.step();
+    off.render(&gpu, &extract(&sim.world), None).unwrap();
+    let after_store = off.late_pipelines();
+    assert!(after_store > 0, "the new shader was built when stored");
+    sim.world.get_mut::<ShaderMaterial>(cube).unwrap().shader = "late".into();
+    sim.step();
+    off.render(&gpu, &extract(&sim.world), None).unwrap();
+    assert_eq!(off.late_pipelines(), after_store, "nothing more when first drawn");
 }
 
 #[test]
