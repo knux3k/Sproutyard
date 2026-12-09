@@ -143,8 +143,8 @@ and `observe_shape_cast` inputs; old scenes keep their hashes.
   dam break, oil above water, 1 and 4 threads and save-load-continue, still lake 0 chunks,
   sleep equals stepping everything); stability mode `fluid-valley`; budget `fluid_budgets`
   (moving 256 x 256 3.3 ms, still 0.004 ms on 4 cores).
-- Unchecked (PHY-5): the dam-break front runs at about 60% of Ritter's (decision 0477);
-  budgets on a hardware desktop; not drawn yet (WLD-10); front fix is PHY-13.
+- Unchecked (PHY-5): budgets on a hardware desktop; not drawn yet (WLD-10). The dam-break
+  front ran at about 60% of Ritter's (decision 0477) until PHY-13 (decision 0468).
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: none. Unlocks: PHY-8, PHY-9, PHY-10, PHY-11, PHY-12, PHY-13, WLD-10.
 - Decisions: 0477.
@@ -226,7 +226,7 @@ and a stability mode.
 - Status (PHY-8): done 2026-12-07, PR 276, level usable
 - Proof (PHY-8): decision 0480; `cargo test -p engine-fluid` (`mixing.rs`: 20,000 cm3 of dye
   spilled into a 40 m river stays exact every tick for 10,000 ticks, 10,911 cm3 of it taken
-  with the water at the far end, and the highest share passing 6, 10, 14 and 18 m falls
+  with the water at the far end (since PHY-13, 15,000 ticks and 5,210 cm3, decision 0468), and the highest share passing 6, 10, 14 and 18 m falls
   0.053, 0.026, 0.023, 0.020; dissolved amounts the same on 1 and 4 threads, asleep or
   awake, and after save, load and continue; meeting events the same in two runs and after a
   load; grid tests for shares and taking); example and stability mode `fluid-spill`.
@@ -332,7 +332,13 @@ after save and load; a stability mode.
 
 ## PHY-13 Fluid fronts that carry their momentum
 
-- Status (PHY-13): open
+- Status (PHY-13): done 2026-12-09, PR PR_NUMBER, level usable
+- Proof (PHY-13): decision 0468; `cargo test -p engine-fluid` (dam-break tenth-depth front
+  5.0, 7.4, 9.7 m at 2, 3, 4 s against Ritter's 4.66, 6.99, 9.31; back wave, volume through
+  and front held within 10%; inviscid column collapse never deeper than its start over
+  20,000 steps; fluid-valley never above its 3.4 m reservoir); `fluid_budgets` moving
+  5.0 ms (main 4.4, budget 6).
+- Unchecked (PHY-13): first order (the thin tip runs a few percent ahead); desktop budgets.
 - Tier: Opus. Size: M. Wave: 2. Escalate if no scheme stays stable in 2D.
 - Needs: PHY-5. Best after PHY-8.
 - Decisions: 0468.
