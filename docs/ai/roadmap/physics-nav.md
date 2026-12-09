@@ -332,7 +332,7 @@ after save and load; a stability mode.
 
 ## PHY-13 Fluid fronts that carry their momentum
 
-- Status (PHY-13): done 2026-12-09, PR PR_NUMBER, level usable
+- Status (PHY-13): done 2026-12-09, PR 283, level usable
 - Proof (PHY-13): decision 0468; `cargo test -p engine-fluid` (dam-break tenth-depth front
   5.0, 7.4, 9.7 m at 2, 3, 4 s against Ritter's 4.66, 6.99, 9.31; back wave, volume through
   and front held within 10%; inviscid column collapse never deeper than its start over
