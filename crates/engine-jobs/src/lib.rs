@@ -224,6 +224,25 @@ impl Jobs {
     }
 }
 
+impl Jobs {
+    /// Calls `f(index, item)` for every item, on the pool whenever there is more than one:
+    /// for few items that each take a long time (a fluid tile of a thousand cells), where
+    /// [`PARALLEL_MIN_LEN`] items would never be reached. Each call sees only its own item,
+    /// so the thread count never changes the result.
+    pub fn for_each_mut_heavy<T, F>(&self, data: &mut [T], f: F)
+    where
+        T: Send,
+        F: Fn(usize, &mut T) + Sync + Send,
+    {
+        match &self.pool {
+            Some(pool) if data.len() > 1 => {
+                pool.install(|| data.par_iter_mut().enumerate().for_each(|(i, x)| f(i, x)))
+            }
+            _ => data.iter_mut().enumerate().for_each(|(i, x)| f(i, x)),
+        }
+    }
+}
+
 /// Splits `data` into consecutive segments ending at `ends`.
 fn split_segments<'a, T>(mut data: &'a mut [T], ends: &[usize]) -> Vec<&'a mut [T]> {
     let total = data.len();

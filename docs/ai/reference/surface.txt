@@ -292,6 +292,13 @@ component CollisionLayers.member: integer
 component CollisionLayers: fields
 component ContinuousCollision.enabled: boolean
 component ContinuousCollision: fields
+component Crowd.area: integer
+component Crowd.arrive_distance: number
+component Crowd.capacity: integer
+component Crowd.goals: array of object {x, y, z}
+component Crowd.kinds: array of object {draw, idle_clip, name, radius, speed, walk_clip}
+component Crowd.state: array of string
+component Crowd: fields
 component CrowdDraw.bake: string
 component CrowdDraw.copies: array of object {blend, blend_clip, clip, phase, position, scale, speed, tint, yaw_degrees}
 component CrowdDraw.far: number
@@ -299,6 +306,18 @@ component CrowdDraw.mid: number
 component CrowdDraw.near: number
 component CrowdDraw.shadows: boolean
 component CrowdDraw: fields
+component CrowdMember.crowd: integer
+component CrowdMember.row: integer
+component CrowdMember: fields
+component CrowdSpawn.at: object {x, y, z}
+component CrowdSpawn.count: integer
+component CrowdSpawn.crowd: integer
+component CrowdSpawn.goal: integer
+component CrowdSpawn.kind: integer
+component CrowdSpawn.per_tick: integer
+component CrowdSpawn.spread: number
+component CrowdSpawn.tag: integer
+component CrowdSpawn: fields
 component DestroyAt.tick: integer
 component DestroyAt: fields
 component DirectionalLight.color: object {a, b, g, r}
@@ -323,6 +342,15 @@ component FluidField.ground: {Flat: {height: number}} | {Image: object {high, im
 component FluidField.layers: integer
 component FluidField.types: string
 component FluidField: fields
+component FluidFine.keep_ticks: integer
+component FluidFine.radius: number
+component FluidFine.ratio: integer
+component FluidFine.tile_cells: integer
+component FluidFine.tiles: array of string
+component FluidFine: fields
+component FluidFocus.field: integer
+component FluidFocus.radius: number
+component FluidFocus: fields
 component FluidIgnore: fields
 component FluidSink.field: integer
 component FluidSink.kind: string
@@ -916,6 +944,7 @@ error light.none
 error migrate.deprecated
 error migrate.old_version
 error model.no_meshes
+error nav.crowd
 error nav.no_surface
 error nav.snapshot
 error net.io
@@ -1342,6 +1371,59 @@ op crash_replay out.snapshot_tick: integer
 op crash_replay out.state_hash: string | null
 op crash_replay out.tick: integer
 op crash_replay: read-only
+op crowd_add in.at: array of number
+op crowd_add in.count?: integer | null
+op crowd_add in.crowd: integer
+op crowd_add in.goal: integer
+op crowd_add in.kind?: integer | null
+op crowd_add in.session: string
+op crowd_add in.spread?: number | null
+op crowd_add in.tag?: integer | null
+op crowd_add out.added: integer
+op crowd_add out.rows: array of integer
+op crowd_add: mutating
+op crowd_goal in.crowd: integer
+op crowd_goal in.from_goal?: integer | null
+op crowd_goal in.goal: integer
+op crowd_goal in.kind?: integer | null
+op crowd_goal in.near?: array | null
+op crowd_goal in.rows?: array of integer
+op crowd_goal in.session: string
+op crowd_goal in.tag?: integer | null
+op crowd_goal out.rows: integer
+op crowd_goal: mutating
+op crowd_info in.cells?: integer | null
+op crowd_info in.crowd: integer
+op crowd_info in.goal?: integer | null
+op crowd_info in.input?: string | null
+op crowd_info in.kind?: integer | null
+op crowd_info in.near?: array | null
+op crowd_info in.row?: integer | null
+op crowd_info in.scene?: string | null
+op crowd_info in.seed?: integer
+op crowd_info in.session?: string | null
+op crowd_info in.tag?: integer | null
+op crowd_info in.ticks?: integer
+op crowd_info out.crowd: any
+op crowd_info out.row: any
+op crowd_info out.tick: integer
+op crowd_info: read-only
+op crowd_remove in.crowd: integer
+op crowd_remove in.goal?: integer | null
+op crowd_remove in.kind?: integer | null
+op crowd_remove in.near?: array | null
+op crowd_remove in.rows?: array of integer
+op crowd_remove in.session: string
+op crowd_remove in.tag?: integer | null
+op crowd_remove out.rows: integer
+op crowd_remove: mutating
+op crowd_take in.crowd?: integer | null
+op crowd_take in.put?: integer | null
+op crowd_take in.row?: integer | null
+op crowd_take in.session: string
+op crowd_take out.entity: integer
+op crowd_take out.row: integer
+op crowd_take: mutating
 op editor_view in.eye?: array | null
 op editor_view in.frame?: boolean
 op editor_view in.grid?: boolean | null
@@ -1490,6 +1572,7 @@ op fluid_read out.layers: integer
 op fluid_read out.meets: array of array of any
 op fluid_read out.points: array of Point | null
 op fluid_read out.stepped: integer
+op fluid_read out.tiles: array of array of integer
 op fluid_read out.totals: array of array of any
 op fluid_read out.wet: integer
 op fluid_read: read-only
@@ -3051,6 +3134,9 @@ resource ColorGrading.saturation: number
 resource ColorGrading.temperature: number
 resource ColorGrading.tint: number
 resource ColorGrading: fields
+resource CrowdSettings.events_per_tick: integer
+resource CrowdSettings.field_cells_per_tick: integer
+resource CrowdSettings: fields
 resource Environment.background: boolean
 resource Environment.image: string
 resource Environment.intensity: number
@@ -3222,6 +3308,15 @@ resource WorldCells.folder: string
 resource WorldCells.lead: integer
 resource WorldCells.per_tick: integer
 resource WorldCells: fields
+script CrowdFilter: interface CrowdFilter { goal?: number; kind?: number; tag?: number; near?: [number, number, number, number] }
+script CrowdRow.band: band: number
+script CrowdRow.data: data: [number, number]
+script CrowdRow.goal: goal: number
+script CrowdRow.kind: kind: number
+script CrowdRow.position: position: Vec3
+script CrowdRow.status: status: "waiting" | "moving" | "arrived" | "blocked" | "out"
+script CrowdRow.tag: tag: number
+script CrowdRow.velocity: velocity: Vec3
 script DeepPartial: type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T
 script Easing: type Easing =
 script Entity.active: readonly active: boolean
@@ -3300,6 +3395,13 @@ script engine.cancel: cancel(which?: number | TimerCallback): number
 script engine.cancelSliced: cancelSliced(fn: SliceCallback): number
 script engine.cells: readonly cells: {
 script engine.clone: clone(source: Entity | number, overrides?: Partial<Components>, name?: string, state?: Record<string, any>): Entity
+script engine.crowdAdd: crowdAdd(crowd: Entity | number, at: Vec3, goal: number, kind?: number, tag?: number): number
+script engine.crowdCount: crowdCount(crowd: Entity | number, filter?: CrowdFilter): number
+script engine.crowdGoal: crowdGoal(crowd: Entity | number, goal: number, filter?: CrowdFilter): number
+script engine.crowdPut: crowdPut(entity: Entity | number): number
+script engine.crowdRemove: crowdRemove(crowd: Entity | number, row: number): number
+script engine.crowdRow: crowdRow(crowd: Entity | number, row: number): CrowdRow | null
+script engine.crowdTake: crowdTake(crowd: Entity | number, row: number): Entity
 script engine.curve: curve(keys: { t: number; v: number; mode?: "step" | "linear" | "cubic" }[]): { at(t: number): number }
 script engine.destroy: destroy(entity: Entity | number, seconds?: number): void
 script engine.dt: readonly dt: number

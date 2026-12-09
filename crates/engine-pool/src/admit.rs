@@ -422,7 +422,8 @@ pub fn add(
     let engine_ready = match &main {
         Some(m) => match check_main(c.kind, &stage.path().join(m), m) {
             Ok(()) => true,
-            Err(why) if c.kind == PoolKind::Texture || c.kind == PoolKind::Model => {
+            // Kinds the engine loads must load; the rest keep the reason as a note.
+            Err(why) if !matches!(c.kind, PoolKind::Sound | PoolKind::Material | PoolKind::Other) => {
                 return Err(err(
                     codes::BAD_FILE,
                     format!("`{m}` does not load: {why}"),
@@ -509,7 +510,8 @@ pub fn add(
 
 fn default_main(kind: PoolKind, files: &[(String, Vec<u8>)]) -> Option<String> {
     let exts: &[&str] = match kind {
-        PoolKind::Texture => &["png"],
+        PoolKind::Texture | PoolKind::Icon | PoolKind::Prompt => &["png"],
+        PoolKind::Font => &["ttf", "otf"],
         PoolKind::Model => &["glb", "gltf"],
         PoolKind::Sound => &["wav", "ogg"],
         PoolKind::Material => &["json"],
@@ -531,9 +533,13 @@ fn default_main(kind: PoolKind, files: &[(String, Vec<u8>)]) -> Option<String> {
 
 fn check_main(kind: PoolKind, path: &Path, shown: &str) -> Result<(), String> {
     match kind {
-        PoolKind::Texture => {
+        PoolKind::Texture | PoolKind::Icon | PoolKind::Prompt => {
             let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
             engine_assets::decode_png(&bytes).map(|_| ())
+        }
+        PoolKind::Font => {
+            let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+            engine_assets::text::check_font(&bytes)
         }
         PoolKind::Model => engine_assets::load_gltf(path).map(|_| ()),
         PoolKind::Sound => {
