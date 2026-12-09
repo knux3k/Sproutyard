@@ -1,0 +1,97 @@
+{
+  "scene": "scenes/kit-enemies.scene.json",
+  "seed": 1,
+  "ticks": 420,
+  "assertions": [
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "enemy.patrol_point",
+        "at_least": 4,
+        "at_most": 4
+      }
+    },
+    {
+      "event": {
+        "kind": "enemy.touch",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "enemy.shot",
+        "at_least": 14,
+        "at_most": 14
+      }
+    },
+    {
+      "event": {
+        "kind": "enemy.hurt",
+        "at_least": 2,
+        "at_most": 2
+      }
+    },
+    {
+      "field": {
+        "entity": 100,
+        "path": "ScriptState.data.enemy.state",
+        "op": "eq",
+        "value": "patrol"
+      }
+    },
+    {
+      "field": {
+        "entity": 110,
+        "path": "ScriptState.data.enemy.state",
+        "op": "eq",
+        "value": "patrol"
+      }
+    },
+    {
+      "field": {
+        "entity": 111,
+        "path": "ScriptState.data.hits",
+        "op": "eq",
+        "value": 1
+      }
+    },
+    {
+      "field": {
+        "entity": 121,
+        "path": "ScriptState.data.hits",
+        "op": "eq",
+        "value": 14
+      }
+    },
+    {
+      "field": {
+        "entity": 130,
+        "path": "ScriptState.data.enemy.hp",
+        "op": "eq",
+        "value": 1
+      }
+    },
+    {
+      "field": {
+        "entity": 130,
+        "path": "ScriptState.data.enemy.state",
+        "op": "eq",
+        "value": "return"
+      }
+    },
+    {
+      "state_hash": "117d3c5f3dc877f62f185158fb3c9fa05c6ed4e4f51938993c995c6feeda07c6"
+    }
+  ],
+  "image": {
+    "reference": "tests/kit-enemies.png",
+    "camera": 1,
+    "size": "320x180"
+  }
+}

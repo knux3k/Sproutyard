@@ -1,0 +1,628 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.08,
+            "g": 0.06,
+            "r": 0.05
+          },
+          "projection": {
+            "Perspective": {
+              "far": 200.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0,
+            "y": 30,
+            "z": 22
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.97,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.4,
+            "y": -1.0,
+            "z": -0.5
+          },
+          "illuminance": 1.4
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "NavArea": {
+          "cell": 0.25,
+          "clearance": 0.3,
+          "max_grade": 1.0,
+          "size": {
+            "x": 40,
+            "y": 4,
+            "z": 40
+          },
+          "step_height": 0.3
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "nav-area"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.36,
+            "g": 0.34,
+            "r": 0.32
+          },
+          "metallic": 0.0,
+          "roughness": 0.85
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 40,
+            "y": 0.2,
+            "z": 40
+          },
+          "translation": {
+            "x": 0.0,
+            "y": -0.1,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 20,
+      "name": "floor"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1,
+            "b": 0.2,
+            "g": 0.6,
+            "r": 0.9
+          },
+          "metallic": 0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "NavAgent": {
+          "acceleration": 6,
+          "active": true,
+          "arrive_distance": 0.3,
+          "drive": "Direct",
+          "goal": {
+            "x": -6,
+            "y": 0,
+            "z": -12
+          },
+          "height": 0.25,
+          "radius": 0.3,
+          "speed": 2.5,
+          "surface": 10
+        },
+        "Script": {
+          "path": "kits/enemies/enemy_body.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"enemy\":{\"target\":\"bait-a\",\"points\":[{\"x\":-6,\"z\":-12},{\"x\":0,\"z\":-12}],\"wait_seconds\":0.5,\"face\":{\"x\":1,\"z\":0}}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          },
+          "translation": {
+            "x": -6,
+            "y": 0.25,
+            "z": -12
+          }
+        }
+      },
+      "id": 100,
+      "name": "patroller"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1,
+            "b": 0.2,
+            "g": 0.2,
+            "r": 0.9
+          },
+          "metallic": 0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "NavAgent": {
+          "acceleration": 6,
+          "active": true,
+          "arrive_distance": 0.3,
+          "drive": "Direct",
+          "goal": {
+            "x": -6,
+            "y": 0,
+            "z": -4
+          },
+          "height": 0.25,
+          "radius": 0.3,
+          "speed": 2.5,
+          "surface": 10
+        },
+        "Script": {
+          "path": "kits/enemies/enemy_body.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"enemy\":{\"target\":\"bait-b\",\"behaviour\":\"chase\",\"lose_seconds\":1,\"face\":{\"x\":1,\"z\":0},\"points\":[{\"x\":-6,\"z\":-4}]}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          },
+          "translation": {
+            "x": -6,
+            "y": 0.25,
+            "z": -4
+          }
+        }
+      },
+      "id": 110,
+      "name": "chaser"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1,
+          "friction": 0.7,
+          "restitution": 0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1,
+            "b": 0.95,
+            "g": 0.5,
+            "r": 0.2
+          },
+          "metallic": 0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0,
+          "gravity_scale": 0,
+          "kind": "Kinematic",
+          "linear_damping": 0,
+          "lock_rotations": true
+        },
+        "Script": {
+          "path": "kits/enemies/bait.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"bait\":{\"moves\":[{\"tick\":150,\"x\":16,\"z\":-4}]}}"
+        },
+        "Tags": {
+          "tags": [
+            "bait-b"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 0.9,
+            "y": 0.9,
+            "z": 0.9
+          },
+          "translation": {
+            "x": -1,
+            "y": 0.5,
+            "z": -4
+          }
+        }
+      },
+      "id": 111,
+      "name": "bait-b"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1,
+            "b": 0.8,
+            "g": 0.2,
+            "r": 0.8
+          },
+          "metallic": 0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "NavAgent": {
+          "acceleration": 6,
+          "active": true,
+          "arrive_distance": 0.3,
+          "drive": "Direct",
+          "goal": {
+            "x": -6,
+            "y": 0,
+            "z": 4
+          },
+          "height": 0.25,
+          "radius": 0.3,
+          "speed": 2.5,
+          "surface": 10
+        },
+        "Script": {
+          "path": "kits/enemies/enemy_body.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"enemy\":{\"target\":\"bait-c\",\"behaviour\":\"shoot\",\"face\":{\"x\":1,\"z\":0},\"shoot\":{\"range\":7,\"damage\":1,\"every\":0.5}}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          },
+          "translation": {
+            "x": -6,
+            "y": 0.25,
+            "z": 4
+          }
+        }
+      },
+      "id": 120,
+      "name": "shooter"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1,
+          "friction": 0.7,
+          "restitution": 0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1,
+            "b": 0.95,
+            "g": 0.5,
+            "r": 0.2
+          },
+          "metallic": 0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0,
+          "gravity_scale": 0,
+          "kind": "Kinematic",
+          "linear_damping": 0,
+          "lock_rotations": true
+        },
+        "Script": {
+          "path": "kits/enemies/bait.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"bait\":{}}"
+        },
+        "Tags": {
+          "tags": [
+            "bait-c"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 0.9,
+            "y": 0.9,
+            "z": 0.9
+          },
+          "translation": {
+            "x": 0,
+            "y": 0.5,
+            "z": 4
+          }
+        }
+      },
+      "id": 121,
+      "name": "bait-c"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1,
+            "b": 0.4,
+            "g": 0.8,
+            "r": 0.2
+          },
+          "metallic": 0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "NavAgent": {
+          "acceleration": 6,
+          "active": true,
+          "arrive_distance": 0.3,
+          "drive": "Direct",
+          "goal": {
+            "x": -6,
+            "y": 0,
+            "z": 12
+          },
+          "height": 0.25,
+          "radius": 0.3,
+          "speed": 2.5,
+          "surface": 10
+        },
+        "Script": {
+          "path": "kits/enemies/enemy_body.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"enemy\":{\"target\":\"bait-d\",\"behaviour\":\"chase\",\"hp\":3,\"flee_below\":0.5,\"flee_seconds\":2,\"lose_seconds\":1,\"face\":{\"x\":1,\"z\":0}}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          },
+          "translation": {
+            "x": -6,
+            "y": 0.25,
+            "z": 12
+          }
+        }
+      },
+      "id": 130,
+      "name": "runner"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1,
+          "friction": 0.7,
+          "restitution": 0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1,
+            "b": 0.95,
+            "g": 0.5,
+            "r": 0.2
+          },
+          "metallic": 0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0,
+          "gravity_scale": 0,
+          "kind": "Kinematic",
+          "linear_damping": 0,
+          "lock_rotations": true
+        },
+        "Script": {
+          "path": "kits/enemies/bait.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"bait\":{\"hits\":[{\"tick\":20,\"to\":\"runner\"},{\"tick\":30,\"to\":\"runner\"}]}}"
+        },
+        "Tags": {
+          "tags": [
+            "bait-d"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 0.9,
+            "y": 0.9,
+            "z": 0.9
+          },
+          "translation": {
+            "x": -1,
+            "y": 0.5,
+            "z": 12
+          }
+        }
+      },
+      "id": 131,
+      "name": "bait-d"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 0.85,
+        "g": 0.75,
+        "r": 0.7
+      },
+      "intensity": 0.35
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    }
+  },
+  "version": 1
+}

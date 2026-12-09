@@ -66,6 +66,19 @@ pub const ALL: &[Kit] = &[
         ]
     ),
     kit!(
+        "enemies",
+        [
+            "scenes/kit-enemies-crowd.scene.json",
+            "scenes/kit-enemies.scene.json",
+            "scenes/kits/enemies/bait.ts",
+            "scenes/kits/enemies/enemy.ts",
+            "scenes/kits/enemies/enemy_body.ts",
+            "tests/kit-enemies-crowd.test.json",
+            "tests/kit-enemies.png",
+            "tests/kit-enemies.test.json",
+        ]
+    ),
+    kit!(
         "health",
         [
             "scenes/kit-health.scene.json",
