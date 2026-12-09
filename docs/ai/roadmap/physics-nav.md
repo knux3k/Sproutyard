@@ -293,7 +293,7 @@ cell holds its fine level within 2 cm; a stability mode that sculpts while water
 
 ## PHY-11 Bodies in fluid
 
-- Status (PHY-11): done 2026-12-09, PR TBD, level usable
+- Status (PHY-11): done 2026-12-09, PR 285, level usable
 - Proof (PHY-11): decision 0483; `cargo test -p engine-fluid --test bodies` (density 600 in
   a `FluidVolume` sinks 0.587 m of 0.6; 500 in a field 0.5001 of 0.5, level up 13.88 of
   13.89 mm; drop wave 0.128 m; river drift; `FluidIgnore` sinks; save, load, continue
