@@ -4,12 +4,17 @@
 //! says whether every peer stayed in the host's state: the check that a scene is safe to
 //! network, with no second machine, no Steam and no real network.
 //! `achievements_check` validates a game's achievements and stats definitions file.
+//! `desync_compare` reads two desync bundles of one desync (decision 0575, package NET-8) and
+//! names the first tick, the types, entity, component and field that differ.
 
 use crate::{Agent, Op, codes, op};
 use engine_core::{Diagnostic, Errors};
+use engine_net::desync::{self, DesyncBundle, DesyncReport, MAX_BUNDLE};
 use engine_net::{LinkConditions, SimulateOptions, SimulateReport};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 pub(crate) fn ops() -> Vec<Op> {
     vec![
@@ -20,9 +25,19 @@ pub(crate) fn ops() -> Vec<Op> {
              loss, duplicate), seeded random input on the scene's actions, optional `late_join_at` \
              `drop_slot`/`drop_at` and `watchers` (peers that only watch: no slot, no input, joined with \
              a snapshot at `watch_join_at`). Reports `all_equal` (every peer ended in the host's \
-             state), desyncs the session caught by hash checks, stalls, lag in ticks and bytes.",
+             state), desyncs the session caught by hash checks, stalls, lag in ticks and bytes. \
+             `desync_reports` (`desync_dir` also writes bundles) names the first tick, component \
+             and field of each peer's first desync.",
             false,
             simulate,
+        ),
+        op(
+            "desync_compare",
+            "Compare two peers' bundles of one desync (from `desync_dir` or `netplay --desync-dir`): \
+             the first tick and types that differ, their module, and the entity, component and \
+             field differences at the failed tick.",
+            false,
+            compare,
         ),
         op(
             "achievements_check",
@@ -64,7 +79,14 @@ pub struct SimulateInput {
     pub watchers: Option<u8>,
     /// Host tick at which the watchers join. Default 0.
     pub watch_join_at: Option<u64>,
+    /// Report each peer's first desync (decision 0575).
+    pub desync_reports: Option<bool>,
+    /// Also write the bundles here (newest 8 desyncs kept).
+    pub desync_dir: Option<String>,
 }
+
+/// Desync folders kept in a `desync_dir`.
+pub const KEEP_DESYNCS: usize = 8;
 
 fn simulate(agent: &mut Agent, input: SimulateInput) -> Result<SimulateReport, Errors> {
     let path = agent.resolve(&input.scene)?;
@@ -82,12 +104,118 @@ fn simulate(agent: &mut Agent, input: SimulateInput) -> Result<SimulateReport, E
         drop_at: input.drop_at,
         watchers: input.watchers.unwrap_or(d.watchers),
         watch_join_at: input.watch_join_at,
+        desync_reports: input.desync_reports.unwrap_or(false) || input.desync_dir.is_some(),
     };
+    if agent.read_only && input.desync_dir.is_some() {
+        // The operation is read-only except for this folder: refuse the write, not the run.
+        return Err(
+            Diagnostic::error(codes::READ_ONLY, "cannot write `desync_dir`: read-only")
+                .fix("use `desync_reports` for the comparison without files, or restart without --read-only")
+                .into(),
+        );
+    }
+    let dir = input
+        .desync_dir
+        .as_deref()
+        .map(|d| agent.resolve(d))
+        .transpose()?;
     let engine = agent.engine().clone();
-    let shown = input.scene.clone();
-    let make = |seed: u64| engine.load_file(&path, &shown, seed).map_err(|e| e.to_string());
-    engine_net::simulate(&options, &make)
-        .map_err(|m| Errors::from(Diagnostic::error(codes::BAD_INPUT, m).file(&input.scene)))
+    let shown = input.scene.as_str();
+    let make = |seed: u64, _peer: usize| engine.load_file(&path, shown, seed).map_err(|e| e.to_string());
+    let (mut report, bundles) = engine_net::simulate_each(&options, &make)
+        .map_err(|m| Errors::from(Diagnostic::error(codes::BAD_INPUT, m).file(&input.scene)))?;
+    if let (Some(dir), Some(shown_dir)) = (dir, input.desync_dir.as_deref()) {
+        let written = write_bundles(&dir, &bundles, KEEP_DESYNCS).map_err(|e| {
+            Errors::from(
+                Diagnostic::error(
+                    engine_core::error::codes::IO_WRITE,
+                    format!("cannot write desync bundles: {e}"),
+                )
+                .file(shown_dir),
+            )
+        })?;
+        report.bundles = written
+            .iter()
+            .filter_map(|p| p.strip_prefix(&dir).ok())
+            .map(|p| format!("{shown_dir}/{}", p.display()).replace('\\', "/"))
+            .collect();
+    }
+    Ok(report)
+}
+
+/// The file name of a bundle inside its desync folder.
+pub fn bundle_name(b: &DesyncBundle) -> String {
+    format!("slot-{}.desync", b.slot)
+}
+
+/// Writes `bundles` into `dir`, one folder per desync tick named `desync-<n>-t<tick>` (`n`
+/// counts up from the highest folder already there, so names sort by age), and keeps the
+/// newest `keep` folders. Returns the files written.
+pub fn write_bundles(dir: &Path, bundles: &[DesyncBundle], keep: usize) -> std::io::Result<Vec<PathBuf>> {
+    if bundles.is_empty() {
+        return Ok(Vec::new());
+    }
+    std::fs::create_dir_all(dir)?;
+    let mut next = std::fs::read_dir(dir)?
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter_map(|n| n.strip_prefix("desync-")?.split('-').next()?.parse::<u64>().ok())
+        .max()
+        .map_or(0, |n| n + 1);
+    let mut by_tick: BTreeMap<u64, Vec<&DesyncBundle>> = BTreeMap::new();
+    for b in bundles {
+        by_tick.entry(b.tick).or_default().push(b);
+    }
+    let mut written = Vec::new();
+    for (tick, group) in by_tick {
+        let folder = dir.join(format!("desync-{next:06}-t{tick}"));
+        next += 1;
+        std::fs::create_dir_all(&folder)?;
+        for b in group {
+            let file = folder.join(bundle_name(b));
+            engine_host::write_replacing(&file, &b.encode(), None)?;
+            written.push(file);
+        }
+    }
+    engine_host::keep_newest(dir, "desync-", keep);
+    written.retain(|f| f.exists());
+    Ok(written)
+}
+
+/// Reads one bundle file through the file layer, refusing one over the size limit before
+/// reading it.
+pub fn read_bundle(path: &Path, shown: &str) -> Result<DesyncBundle, Errors> {
+    let bad = |m: String| Errors::from(Diagnostic::error(codes::BAD_INPUT, m).file(shown));
+    let size = engine_host::files::size(path).map_err(|e| bad(format!("cannot read {shown}: {e}")))?;
+    if size > MAX_BUNDLE as u64 {
+        return Err(bad(format!(
+            "{shown} is {size} bytes, over the {MAX_BUNDLE} byte limit of a bundle"
+        )));
+    }
+    let bytes = engine_host::files::read(path).map_err(|e| bad(format!("cannot read {shown}: {e}")))?;
+    DesyncBundle::decode(&bytes).map_err(|e| bad(format!("{shown}: {e}")))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CompareInput {
+    /// A bundle file (for example the host's `slot-0.desync`).
+    pub a: String,
+    /// Another peer's bundle of the same desync.
+    pub b: String,
+    /// Differences to list (default 8).
+    pub limit: Option<usize>,
+}
+
+fn compare(agent: &mut Agent, input: CompareInput) -> Result<DesyncReport, Errors> {
+    let a = read_bundle(&agent.resolve(&input.a)?, &input.a)?;
+    let b = read_bundle(&agent.resolve(&input.b)?, &input.b)?;
+    desync::compare(&a, &b, &agent.engine().modules(), input.limit.unwrap_or(8)).map_err(|m| {
+        Errors::from(
+            Diagnostic::error(codes::BAD_INPUT, m)
+                .fix("give two bundles from one desync folder, one per peer"),
+        )
+    })
 }
 
 #[derive(Deserialize, JsonSchema)]
