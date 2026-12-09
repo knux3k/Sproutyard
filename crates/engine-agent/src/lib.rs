@@ -96,6 +96,7 @@ pub mod tilemap;
 #[cfg(feature = "ui3d")]
 mod ui3d;
 pub mod ui_layout;
+pub mod upgrade;
 #[cfg(feature = "weather")]
 pub mod weather;
 
@@ -265,6 +266,7 @@ pub const FEATURES: &[&str] = &[
 pub(crate) fn builtin_ops() -> Vec<Op> {
     let groups: Vec<Vec<Op>> = vec![
         project::ops(),
+        upgrade::ops(),
         edit::ops(),
         blockout::ops(),
         budget::ops(),
