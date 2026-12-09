@@ -119,6 +119,19 @@ struct Glyph {
     quad: Option<GlyphQuad>,
 }
 
+/// Whether `bytes` is a font this module can draw: the same two parsers and the line metrics
+/// that loading a face needs, read from the borrowed bytes without keeping them. The asset
+/// pool calls it before it admits a font (decision 0556).
+pub fn check_font(bytes: &[u8]) -> Result<(), String> {
+    let raster = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default())
+        .map_err(|e| format!("cannot read font: {e}"))?;
+    raster
+        .horizontal_line_metrics(1.0)
+        .ok_or("font has no horizontal line metrics")?;
+    ttf_parser::Face::parse(bytes, 0).map_err(|e| format!("cannot read font: {e}"))?;
+    Ok(())
+}
+
 struct Face {
     /// The font file. Borrowed for the embedded fonts, owned for files.
     bytes: Cow<'static, [u8]>,
