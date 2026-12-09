@@ -158,6 +158,7 @@ interface ScriptHooks {
 /** A timer callback: an exported function of the same script. `arg` is the JSON value given
  *  when the timer was set (null if none). */
 type TimerCallback = ((self: Entity, arg: any) => void) | string;
+type SliceCallback = ((self: Entity, from: number, to: number) => void) | string;
 
 /** The easing names: `In` starts slow, `Out` ends slow, `InOut` both. */
 type Easing =
@@ -359,6 +360,15 @@ declare const engine: {
   /** How many of this entity's timers are pending (all, one handle, or those calling `fn`);
    *  Unity `IsInvoking`. */
   pending(which?: number | TimerCallback): number;
+  /** A slow system (decision 0355): each tick of game time calls `fn(self, from, to)` with
+   *  the next slice of `count` units, so one pass over all of them takes `seconds`; a pass of
+   *  10,000 units over 2 s at 60 ticks a second does about 83 a tick. Slices are fixed by the
+   *  tick, never by measured time, and `SlowSystems.budget_units` may make one wait a tick.
+   *  Call again to change `count` or `seconds` (the pass keeps its place). Waits while the
+   *  entity is off or the game paused; saved and hashed (`SlowCursors`). */
+  everySliced(seconds: number, count: number, fn: SliceCallback): void;
+  /** Ends this entity's slow system calling `fn`. Returns 1 when there was one, else 0. */
+  cancelSliced(fn: SliceCallback): number;
   /** Sends a message to another scripted entity (or this one). It is kept in the target's
    *  `ScriptInbox` component and delivered to its `onMessage` at the start of the target's
    *  next turn: this tick if the target's id is higher than the sender's, otherwise next
@@ -2203,6 +2213,35 @@ type SkyLight = {
   };
 };
 
+/** The cursor of every slow system, by name (a script may append one during its turn; the next plan puts it in place). Written by the engine; present once a world has had a slow system. */
+type SlowCursors = {
+  list: Array<{
+    /** A script system's exported function; empty for a module's. */
+    call: string;
+    /** Units at the last plan (a script's: as it last gave them). */
+    count: number;
+    /** Units done in the current pass. */
+    done: number;
+    /** Ticks of the current pass so far. */
+    elapsed: number;
+    /** Scene id of a script system's entity; 0 for a module's. */
+    entity: number;
+    /** A module system's name, or `script:<entity id>:<function>`. */
+    name: string;
+    /** Ticks one pass takes. 0 marks a script system cancelled this tick (removed at the next plan). */
+    period: number;
+    /** Ticks waited in all. */
+    waited: number;
+    /** Ticks waited in a row for the budget (orders the next tick). */
+    waiting: number;
+  }>;
+};
+
+/** Opt-in budget for slow systems (decision 0356): the most units all slices of one tick may do together. The first due system of a tick runs even when its slice alone is larger, so none starves; later ones wait a tick. Without this resource every due slice runs. */
+type SlowSystems = {
+  budget_units: number;
+};
+
 /** Puts the `AudioSource` or `Music` on this entity on a bus of the [`AudioMix`]. */
 type SoundBus = {
   bus: string;
@@ -3325,6 +3364,8 @@ interface Resources {
   Sharpen: Sharpen;
   Sky: Sky;
   SkyLight: SkyLight;
+  SlowCursors: SlowCursors;
+  SlowSystems: SlowSystems;
   SoundCounts: SoundCounts;
   SpawnIds: SpawnIds;
   TextureCompression: TextureCompression;

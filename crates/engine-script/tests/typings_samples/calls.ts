@@ -73,12 +73,14 @@ export function update(self: Entity): void {
   const every: number = engine.every(1, "done", null, 0.5);
   const cancelled: number = engine.cancel(timer) + engine.cancel("done") + engine.cancel();
   const waiting: number = engine.pending(every) + engine.pending("done") + engine.pending();
+  engine.everySliced(2, 10000, "grow");
+  const slow: number = engine.cancelSliced("grow");
   engine.send(self, "ping", { n: 1 });
   const jobs: number[] = engine.jobs.run("jobs/swarm.job.ts", "step", [1, "x", true, engine.jobs.read("pos")], { chunk: 64 });
   const total: number = engine.jobs.sum("jobs/swarm.job.ts", "energy", [engine.jobs.whole("pos"), engine.jobs.write("vel", self), engine.jobs.chunkStart]);
   const arr = engine.jobs.get("pos", self);
   if (arr) engine.jobs.set("pos", arr, self);
-  engine.log(byId, byName, withTransform, tagged, hits, cast, all, prefab, cancelled, waiting, jobs, total);
+  engine.log(byId, byName, withTransform, tagged, hits, cast, all, prefab, cancelled, waiting, slow, jobs, total);
 
   const id: number = self.id;
   const name: string | null = self.name;

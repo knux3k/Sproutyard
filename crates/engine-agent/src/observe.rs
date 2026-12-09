@@ -997,6 +997,21 @@ pub struct StatsOutput {
     /// Per script file, with `scripts: true`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scripts: Option<ScriptStatsPage>,
+    /// Slow systems, at most 16 (0355).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slow_systems: Option<Vec<SlowSystemOut>>,
+}
+
+// One slow system: its pass and last slice; `cost_us` is wall time, never used to plan.
+#[derive(Serialize, JsonSchema)]
+pub struct SlowSystemOut {
+    pub name: String,
+    pub period: u64,
+    pub count: u64,
+    pub done: u64,
+    pub waited: u64,
+    pub units_last: u64,
+    pub cost_us: f64,
 }
 
 /// One view of a frame of several cameras (decision 0413).
@@ -1130,6 +1145,26 @@ fn stats(agent: &mut Agent, input: StatsInput) -> Result<StatsOutput, Errors> {
         scripts: input
             .scripts
             .then(|| script_stats(&s.sim.world, input.offset, input.limit)),
+        slow_systems: slow_systems(&s.sim.world),
+    })
+}
+
+/// The first 16 slow systems by name (decision 0355), or `None` without any.
+fn slow_systems(world: &bevy_ecs::world::World) -> Option<Vec<SlowSystemOut>> {
+    let rows = engine_core::slow::report(world);
+    (!rows.is_empty()).then(|| {
+        rows.into_iter()
+            .take(16)
+            .map(|r| SlowSystemOut {
+                name: r.name,
+                period: r.period,
+                count: r.count,
+                done: r.done,
+                waited: r.waited,
+                units_last: r.units_last,
+                cost_us: (r.cost_us_last * 10.0).round() / 10.0,
+            })
+            .collect()
     })
 }
 

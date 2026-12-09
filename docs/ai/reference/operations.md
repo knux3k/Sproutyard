@@ -1265,6 +1265,7 @@ Output:
 | `script_heap_bytes` | integer \| null |  | Bytes the session's script heap uses (QuickJS's count); absent without scripts. |
 | `scripts` | ScriptStatsPage \| null |  | Per script file, with `scripts: true`. |
 | `session` | string | yes |  |
+| `slow_systems` | array \| null |  | Slow systems, at most 16 (0355). |
 | `step_ms_avg` | number | yes |  |
 | `step_ms_last` | number | yes |  |
 | `step_ms_max` | number | yes |  |

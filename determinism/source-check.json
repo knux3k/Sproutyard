@@ -66,6 +66,11 @@
       "reason": "script cost per file for observe_stats, never read by a script or written to the world"
     },
     {
+      "file": "crates/engine-core/src/slow.rs",
+      "token": "Instant::now(",
+      "reason": "wall time of a slow system's slice for observe_stats (decision 0355); slices are planned from the tick only"
+    },
+    {
       "file": "crates/engine-jobs/src/lib.rs",
       "token": "rayon::",
       "reason": "the job pool itself: chunks come from the data and results are joined in chunk order (decision 0024)"
