@@ -176,7 +176,7 @@ a floating-crate scene passes a scenario test; absent component changes nothing.
 
 ## WLD-10 Fluid surfaces
 
-- Status (WLD-10): open
+- Status (WLD-10): done 2026-12-09, PR 301, level usable
 - Proof (WLD-10): decision 0439; component `FluidSurface`; example `fluid-surfaces` with
   reference images `fluid-surfaces-wide` and `fluid-surfaces-oil` (`cargo test -p engine-cli
   --test fluid_surfaces`); `cargo test -p engine-fluid --test draw` (no surface builds
