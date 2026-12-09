@@ -84,11 +84,33 @@ impl Scene {
 
 /// Reads scene text into a [`Scene`], checking only the file's shape (not component types).
 pub fn parse(text: &str) -> Result<Scene> {
-    let doc: Value = serde_json::from_str(text).map_err(|e| {
+    parse_value(parse_json(text)?, text)
+}
+
+/// [`parse`] after the registry's migration steps (decision 0696): old names and older
+/// versions are read as today's. Returns what the steps changed, for one warning per file.
+pub fn parse_migrated(text: &str, registry: &Registry) -> Result<(Scene, crate::migrate::Applied)> {
+    let mut doc = parse_json(text)?;
+    let applied = crate::migrate::apply(
+        crate::migrate::FileKind::Scene,
+        &mut doc,
+        &registry.migrations(),
+        false,
+    );
+    Ok((parse_value(doc, text)?, applied))
+}
+
+fn parse_json(text: &str) -> Result<Value> {
+    serde_json::from_str(text).map_err(|e| {
         Diagnostic::error(codes::SCENE_PARSE, format!("invalid JSON: {e}"))
             .at(Some(e.line()), Some(e.column()))
             .fix("fix the JSON syntax at this position")
-    })?;
+            .into()
+    })
+}
+
+/// Reads a parsed document; `text` is where it came from (for line numbers).
+fn parse_value(doc: Value, text: &str) -> Result<Scene> {
     let spans = json_span::spans(text);
     let mut errs = Vec::new();
     let Value::Object(root) = doc else {
@@ -543,16 +565,29 @@ impl<'r> ValidScene<'r> {
 
 /// Parses, validates and spawns scene text into `world`. `file` is used in errors.
 pub fn load(text: &str, file: Option<&str>, registry: &Registry, world: &mut World) -> Result<()> {
-    let result = parse(text).and_then(|scene| validate(&scene, registry, Some(text)));
+    load_warning(text, file, registry, world).map(drop)
+}
+
+/// [`load`], returning the migration warnings (decision 0696): at most one per kind for
+/// the file, never one per entity or per tick.
+pub fn load_warning(
+    text: &str,
+    file: Option<&str>,
+    registry: &Registry,
+    world: &mut World,
+) -> Result<Vec<Diagnostic>> {
+    let result = parse_migrated(text, registry)
+        .and_then(|(scene, applied)| Ok((validate(&scene, registry, Some(text))?, applied)));
+    let with_file = |e: Errors| match file {
+        Some(f) => e.with_file(f),
+        None => e,
+    };
     match result {
-        Ok(valid) => instantiate(valid, world).map_err(|e| match file {
-            Some(f) => e.with_file(f),
-            None => e,
-        }),
-        Err(e) => Err(match file {
-            Some(f) => e.with_file(f),
-            None => e,
-        }),
+        Ok((valid, applied)) => {
+            instantiate(valid, world).map_err(with_file)?;
+            Ok(applied.warnings(file))
+        }
+        Err(e) => Err(with_file(e)),
     }
 }
 

@@ -146,6 +146,11 @@ fn sproutyard_fields_name_things_the_reference_lists() {
                         engine.contains(second)
                     } else if first == "self" && !second.is_empty() {
                         entity.contains(second) || second == "state"
+                    } else if first.starts_with("engine_")
+                        && repo(&format!("crates/{}", first.replace('_', "-"))).is_dir()
+                    {
+                        // A crate name (`engine_jobs`), not an operation of the `engine_` group.
+                        true
                     } else if first.contains('_')
                         && first.split('_').next().is_some_and(|p| op_prefixes.contains(p))
                     {

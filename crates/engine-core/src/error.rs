@@ -35,6 +35,10 @@ pub mod codes {
     pub const PREFAB_OUTSIDE_REF: &str = "prefab.outside_ref";
     pub const PREFAB_NOT_IN_SET: &str = "prefab.not_in_set";
     pub const PREFAB_STALE: &str = "prefab.stale";
+    /// A file used old names, read as their replacements (decision 0696).
+    pub const MIGRATE_DEPRECATED: &str = "migrate.deprecated";
+    /// A file had an older format version, upgraded in memory (decision 0696).
+    pub const MIGRATE_OLD_VERSION: &str = "migrate.old_version";
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
