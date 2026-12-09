@@ -45,7 +45,7 @@ example's `examples/factory/stability.json` runs as
 ## Current suite (`stability/suite.json`)
 
 core-headless, physics-3d, physics-2d, scripted, scripted-spawning, prefab-spawning, kit-checkpoints, kit-enemies, kit-enemies-crowd, kit-health, kit-menus, kit-pickups, kit-scoreboard, kit-spawners,
-inactive-toggle, time-control, render-3d, render-3d-play,
+inactive-toggle, time-control, slow-systems, render-3d, render-3d-play,
 render-3d-looks (stereo), render-2d, render-2d-play, render-ui, animation (skinning), vr-headset (stereo), hands-throw (decision 0517), job-swarm and job-swarm-render (job TypeScript from scene
 data and scripts, decision 0070), a headless and a rendered mode per proof game
 (lantern-keeper, cloudstep, ember-run), agent-session. Fast length: 120 to 1,000 ticks

@@ -297,6 +297,12 @@ impl Host {
         self.next_tick
     }
 
+    /// Players who said hello and get a slot (with a snapshot) at the next frame. A host that
+    /// gathers players before its first tick polls until this is the number it waits for.
+    pub fn pending_joins(&self) -> usize {
+        self.joins.len()
+    }
+
     /// Occupied slots and their peers (slot 0 is the host).
     pub fn slots(&self) -> &BTreeMap<u8, PeerId> {
         &self.slots

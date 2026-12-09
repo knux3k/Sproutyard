@@ -42,4 +42,4 @@ pub use simulate::{PeerReport, SimulateOptions, SimulateReport, simulate};
 pub use transport::{
     Datagram, Delivery, MAX_UNRELIABLE, Micros, NetError, Packet, PeerId, Transport, TransportStats, codes,
 };
-pub use udp::UdpDatagram;
+pub use udp::{Conditioned, UdpDatagram};

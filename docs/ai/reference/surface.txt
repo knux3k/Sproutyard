@@ -57,6 +57,41 @@ cli make: command
 cli mcp --lean?: switch
 cli mcp --tools?: value
 cli mcp: command
+cli netplay host --actions?: value
+cli netplay host --addr-file?: value
+cli netplay host --bind?: value
+cli netplay host --duplicate?: value
+cli netplay host --hash-interval?: value
+cli netplay host --input-change?: value
+cli netplay host --jitter-ms?: value
+cli netplay host --latency-ms?: value
+cli netplay host --loss?: value
+cli netplay host --seed?: value
+cli netplay host --tick-us?: value
+cli netplay host --ticks?: value
+cli netplay host --timeout-s?: value
+cli netplay host --wait-for?: value
+cli netplay host --wait-s?: value
+cli netplay host <scene>: value
+cli netplay host: command
+cli netplay join --actions?: value
+cli netplay join --bind?: value
+cli netplay join --duplicate?: value
+cli netplay join --hash-interval?: value
+cli netplay join --host: value
+cli netplay join --input-change?: value
+cli netplay join --jitter-ms?: value
+cli netplay join --latency-ms?: value
+cli netplay join --loss?: value
+cli netplay join --seed?: value
+cli netplay join --tick-us?: value
+cli netplay join --ticks?: value
+cli netplay join --timeout-s?: value
+cli netplay join --vanish-at?: value
+cli netplay join --wait-s?: value
+cli netplay join <scene>: value
+cli netplay join: command
+cli netplay: command
 cli op <input>?: value
 cli op <name>: value
 cli op: command
@@ -1945,6 +1980,7 @@ op observe_stats out.render_ms_last: number | null
 op observe_stats out.script_heap_bytes: integer | null
 op observe_stats out.scripts: ScriptStatsPage | null
 op observe_stats out.session: string
+op observe_stats out.slow_systems: array | null
 op observe_stats out.step_ms_avg: number
 op observe_stats out.step_ms_last: number
 op observe_stats out.step_ms_max: number
@@ -3039,6 +3075,10 @@ resource SkyLight.ground: object {a, b, g, r}
 resource SkyLight.intensity: number
 resource SkyLight.sky: object {a, b, g, r}
 resource SkyLight: fields
+resource SlowCursors.list: array of object {call, count, done, elapsed, entity, name, period, waited, waiting}
+resource SlowCursors: fields
+resource SlowSystems.budget_units: integer
+resource SlowSystems: fields
 resource SoundCounts.layers: array of object {cell, cells, name}
 resource SoundCounts: fields
 resource SpawnIds.next: integer
@@ -3150,6 +3190,7 @@ script ScriptHooks.onTriggerEnter: onTriggerEnter?(self: Entity, other: Entity):
 script ScriptHooks.onTriggerExit: onTriggerExit?(self: Entity, other: Entity): void
 script ScriptHooks.start: start?(self: Entity): void
 script ScriptHooks.update: update(self: Entity): void
+script SliceCallback: type SliceCallback = ((self: Entity, from: number, to: number) => void) | string
 script TimerCallback: type TimerCallback = ((self: Entity, arg: any) => void) | string
 script Vec3: type Vec3 = { x: number; y: number; z: number }
 script console: declare const console: { log(...parts: unknown[]): void; warn(...parts: unknown[]): void; error(...parts: unknown[]): void }
@@ -3158,6 +3199,7 @@ script engine.addScene: addScene(path: string, tag?: string): void
 script engine.after: after(seconds: number, fn: TimerCallback, arg?: unknown): number
 script engine.afterTicks: afterTicks(ticks: number, fn: TimerCallback, arg?: unknown): number
 script engine.cancel: cancel(which?: number | TimerCallback): number
+script engine.cancelSliced: cancelSliced(fn: SliceCallback): number
 script engine.cells: readonly cells: {
 script engine.clone: clone(source: Entity | number, overrides?: Partial<Components>, name?: string, state?: Record<string, any>): Entity
 script engine.curve: curve(keys: { t: number; v: number; mode?: "step" | "linear" | "cubic" }[]): { at(t: number): number }
@@ -3167,6 +3209,7 @@ script engine.ease: ease(name: Easing, t: number): number
 script engine.emit: emit(kind: string, detail?: unknown): void
 script engine.entity: entity(id: number): Entity | null
 script engine.every: every(seconds: number, fn: TimerCallback, arg?: unknown, firstSeconds?: number): number
+script engine.everySliced: everySliced(seconds: number, count: number, fn: SliceCallback): void
 script engine.fbm2: fbm2(x: number, y: number, seed?: number, kind?: number, octaves?: number, lacunarity?: number, gain?: number): number
 script engine.find: find(name: string): Entity | null
 script engine.fluidAdd: fluidAdd(kind: string, x: number, z: number, radius: number, volume: number): number

@@ -251,11 +251,12 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// descriptions about 4,200 bytes). All went to 406,000 with `anim_bake_crowd` (decision
 /// 0466): 2,443 bytes, 405,381 with it on main 3036e57. Then to 407,000 with fluid mixing's
 /// answers in `fluid_read` (decision 0480): meetings and dissolved shares, about 600 bytes,
-/// 405,973 with both (`--all-features`).
+/// 405,973 with both (`--all-features`). Core went to 113,000 with the `slow_systems` rows of
+/// `observe_stats` (decision 0355): seven fields, 112,824 with them (`--all-features`).
 const LISTING_LIMITS: &[(&str, usize)] = &[
     ("all", 407_000),
     ("all lean", 212_500),
-    ("core", 112_500),
+    ("core", 113_000),
     ("core lean", 64_500),
 ];
 /// Longest tool description, and biggest single tool (description and both schemas).

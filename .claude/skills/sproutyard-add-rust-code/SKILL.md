@@ -41,6 +41,10 @@ the data needs structs, 64-bit integers, or the last factor of speed.
   (use ordered maps).
 - Random numbers come from the simulation's seeded generator.
 - Parallel work goes through the engine's job system, each chunk writing only its own slice.
+- Work that need not run every tick (weather, growth, an economy): in `init`,
+  `SlowRegistry::add(world, SlowSystem { .. })` with a name, a period in ticks, a unit count
+  and a function for a range of units; the engine hands it a slice each tick, saves its place
+  and keeps all of them within `SlowSystems.budget_units` (decision 0355).
 - `sin`, `cos`, `pow` from the standard library differ between machines: precompute, or use
   the `libm` crate.
 - Check: `sproutyard op state_source_check '{"config": "determinism.json"}'` with

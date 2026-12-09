@@ -2227,6 +2227,26 @@ Rust type: `engine_core::spatial::SkyLight`.
 | `intensity` | number | yes |  |
 | `sky` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
 
+### `SlowCursors`
+
+The cursor of every slow system, by name (a script may append one during its turn; the next plan puts it in place). Written by the engine; present once a world has had a slow system.
+
+Rust type: `engine_core::slow::SlowCursors`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `list` | array of object {call, count, done, elapsed, entity, name, period, waited, waiting} | yes |  |
+
+### `SlowSystems`
+
+Opt-in budget for slow systems (decision 0356): the most units all slices of one tick may do together. The first due system of a tick runs even when its slice alone is larger, so none starves; later ones wait a tick. Without this resource every due slice runs.
+
+Rust type: `engine_core::slow::SlowSystems`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `budget_units` | integer | yes |  |
+
 ### `SoundCounts`
 
 Counts per cell that `SoundField`s read (decision 0507). A crowd module, a weather field or the game writes them; they are scene data like any other (hashed, saved). Absent, every field counts zero and is silent.

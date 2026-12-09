@@ -29,7 +29,7 @@ body, sound or drawing; timers wait) after the script stage; `e.active` reads it
 
 ## Pages
 
-Imports: `shared-code.md`. Easing, curves: `tweens.md`. Noise: `noise.md`.
+Imports: `shared-code.md`. Curves: `tweens.md`. Noise: `noise.md`. Slices: `slow-systems.md`.
 
 ## Rules
 
@@ -60,7 +60,7 @@ Imports: `shared-code.md`. Easing, curves: `tweens.md`. Noise: `noise.md`.
 - Sound: `engine.playSound(sound, {at, follow, volume, pitch, bus})`, `engine.stopSound(e, fade)`
   (skill `sproutyard-synth-audio`). Saves: `engine.save(slot)`, `engine.load(slot)`,
   `engine.saveSlot(slot)` (skill `sproutyard-save-games`).
-- `sin`, `cos`, `pow` are the same on every machine; plain-object iteration order must never decide state.
+- `sin`, `cos`, `pow` are the same everywhere; plain-object key order must never decide state.
 - A loop over thousands of items every tick belongs in a job (skill `sproutyard-write-job`).
 
 ## Loop

@@ -22,6 +22,8 @@ mod audio_check;
 #[cfg(feature = "editor")]
 mod edit;
 mod interview;
+#[cfg(feature = "netplay")]
+mod netplay;
 mod packaged;
 mod render;
 mod stability;
@@ -45,6 +47,48 @@ struct Cli {
     read_only: bool,
     #[command(subcommand)]
     command: Command,
+}
+
+#[cfg(feature = "netplay")]
+#[derive(Subcommand)]
+enum NetRole {
+    /// Host a session: gather --wait-for players, run --ticks ticks, wait for everyone to
+    /// leave, print the report.
+    Host {
+        scene: String,
+        /// Address to listen on (port 0 picks a free port).
+        #[arg(long, default_value = "127.0.0.1:0")]
+        bind: String,
+        /// Players besides the host to gather before the first tick (later ones join by
+        /// snapshot while it runs).
+        #[arg(long, default_value_t = 0)]
+        wait_for: u8,
+        /// Seconds to wait for them.
+        #[arg(long, default_value_t = 60.0)]
+        wait_s: f64,
+        /// Write the address the host listens on to this file (for scripts and tests).
+        #[arg(long)]
+        addr_file: Option<String>,
+        #[command(flatten)]
+        session: netplay::SessionFlags,
+    },
+    /// Join a session and follow it to its last tick.
+    Join {
+        scene: String,
+        /// The host's address, e.g. 127.0.0.1:27015.
+        #[arg(long)]
+        host: String,
+        #[arg(long, default_value = "0.0.0.0:0")]
+        bind: String,
+        /// Stop talking at this tick without a goodbye, as a crashed game would.
+        #[arg(long)]
+        vanish_at: Option<u64>,
+        /// Seconds to wait for the host's welcome.
+        #[arg(long, default_value_t = 60.0)]
+        wait_s: f64,
+        #[command(flatten)]
+        session: netplay::SessionFlags,
+    },
 }
 
 #[derive(Subcommand)]
@@ -228,6 +272,16 @@ enum Command {
         /// List every frame (interval, render CPU time, display periods) in the JSON report.
         #[arg(long)]
         frame_list: bool,
+    },
+    /// One peer of a co-op lockstep session over real UDP, one process per peer (decision
+    /// 0565): `netplay host` gathers players and runs the session; `netplay join` follows it.
+    /// Every peer plays seeded random input; each prints its state hash at the last tick, so
+    /// equal hashes mean the copies stayed in step. The link flags put a bad network (delay,
+    /// jitter, loss, duplicates) in front of the peer's own socket.
+    #[cfg(feature = "netplay")]
+    Netplay {
+        #[command(subcommand)]
+        role: NetRole,
     },
     /// Stability suite (operation `stability_run`): run every game mode with seeded random
     /// input and check no panic, no hang, replay and snapshot determinism, time budgets and
@@ -614,6 +668,46 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             return audio_check::run(seconds, voices, stream.as_deref(), cli.json);
         }
         Command::Docs { out, check } => docs(&agent, &out, check),
+        #[cfg(feature = "netplay")]
+        Command::Netplay { role } => match role {
+            NetRole::Host {
+                scene,
+                bind,
+                wait_for,
+                wait_s,
+                addr_file,
+                session,
+            } => netplay::host(
+                &agent,
+                netplay::HostRun {
+                    scene: &scene,
+                    bind: &bind,
+                    wait_for,
+                    wait_s,
+                    addr_file: addr_file.as_deref(),
+                    flags: &session,
+                },
+            ),
+            NetRole::Join {
+                scene,
+                host,
+                bind,
+                vanish_at,
+                wait_s,
+                session,
+            } => netplay::join(
+                &agent,
+                netplay::JoinRun {
+                    scene: &scene,
+                    host: &host,
+                    bind: &bind,
+                    vanish_at,
+                    wait_s,
+                    flags: &session,
+                },
+            ),
+        }
+        .map(|v| merge("netplay", v)),
         #[cfg(feature = "save")]
         Command::Replay { folder, scene, ticks } => agent
             .call(
@@ -1468,6 +1562,7 @@ fn human(value: &Value) -> String {
     match value.get("command").and_then(Value::as_str) {
         Some("validate") => format!("ok: {} ({} entities)", s("scene"), s("entities")),
         Some("run") => s("state_hash"),
+        Some("netplay") => format!("{} tick {} {}", s("role"), s("final_tick"), s("final_hash")),
         Some("screenshot") => format!(
             "wrote {} ({}x{}, state {})",
             s("path"),

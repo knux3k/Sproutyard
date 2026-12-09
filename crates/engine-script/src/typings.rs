@@ -245,6 +245,7 @@ interface ScriptHooks {
 /** A timer callback: an exported function of the same script. `arg` is the JSON value given
  *  when the timer was set (null if none). */
 type TimerCallback = ((self: Entity, arg: any) => void) | string;
+type SliceCallback = ((self: Entity, from: number, to: number) => void) | string;
 
 /** The easing names: `In` starts slow, `Out` ends slow, `InOut` both. */
 type Easing =
@@ -446,6 +447,15 @@ declare const engine: {
   /** How many of this entity's timers are pending (all, one handle, or those calling `fn`);
    *  Unity `IsInvoking`. */
   pending(which?: number | TimerCallback): number;
+  /** A slow system (decision 0355): each tick of game time calls `fn(self, from, to)` with
+   *  the next slice of `count` units, so one pass over all of them takes `seconds`; a pass of
+   *  10,000 units over 2 s at 60 ticks a second does about 83 a tick. Slices are fixed by the
+   *  tick, never by measured time, and `SlowSystems.budget_units` may make one wait a tick.
+   *  Call again to change `count` or `seconds` (the pass keeps its place). Waits while the
+   *  entity is off or the game paused; saved and hashed (`SlowCursors`). */
+  everySliced(seconds: number, count: number, fn: SliceCallback): void;
+  /** Ends this entity's slow system calling `fn`. Returns 1 when there was one, else 0. */
+  cancelSliced(fn: SliceCallback): number;
   /** Sends a message to another scripted entity (or this one). It is kept in the target's
    *  `ScriptInbox` component and delivered to its `onMessage` at the start of the target's
    *  next turn: this tick if the target's id is higher than the sender's, otherwise next
