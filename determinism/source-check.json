@@ -124,6 +124,11 @@
       "file": "crates/engine-audio/src/synth_host.rs",
       "token": "Instant::now(",
       "reason": "time spent rendering sound on the audio thread, for stats"
+    },
+    {
+      "file": "crates/engine-nav/src/crowd.rs",
+      "token": ".atan2(",
+      "reason": "crowd draw hook only: the facing of drawn copies is read from row velocity for the renderer and never written to the world (decision 0492)"
     }
   ]
 }
