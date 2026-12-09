@@ -94,6 +94,8 @@ pub mod tilemap;
 #[cfg(feature = "ui3d")]
 mod ui3d;
 pub mod ui_layout;
+#[cfg(feature = "weather")]
+pub mod weather;
 
 use engine_core::{Diagnostic, Errors, Registry};
 use engine_render::Gpu;
@@ -247,6 +249,8 @@ pub const FEATURES: &[&str] = &[
     "fluid",
     #[cfg(feature = "cells")]
     "cells",
+    #[cfg(feature = "weather")]
+    "weather",
     #[cfg(feature = "net")]
     "net",
     #[cfg(feature = "editor")]
@@ -303,6 +307,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         fluid::ops(),
         #[cfg(feature = "cells")]
         cells::ops(),
+        #[cfg(feature = "weather")]
+        weather::ops(),
         #[cfg(feature = "audio")]
         synth::ops(),
         #[cfg(any(feature = "audio", feature = "starter"))]

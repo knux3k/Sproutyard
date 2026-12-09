@@ -1705,6 +1705,17 @@ Rust type: `engine_core::builtin::Velocity`.
 | `y` | number | yes |  |
 | `z` | number | yes |  |
 
+### `WeatherWatch`
+
+Raises `weather_above` when the cell under the entity rises to `above` or past it at the end of a pass, and `weather_below` when it falls under it again. `quantity` is one of `wind_x`, `wind_z`, `cloud`, `rain`, `temperature`, `humidity`, in grid units.
+
+Rust type: `engine_weather::WeatherWatch`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `above` | integer | yes |  |
+| `quantity` | string | yes |  |
+
 ### `WhilePaused`
 
 Put on an entity whose script keeps running while the game is paused (a pause menu). Its `engine.tick` and timers count every tick (the tick counter), not game time. Animation and particles on it stay frozen with the rest of the game.
@@ -2433,6 +2444,38 @@ Rust type: `engine_core::post::Vignette`.
 | --- | --- | --- | --- |
 | `intensity` | number | yes | How dark the corners get, 0 (none) to 1 (black). |
 | `smoothness` | number | yes | How far in the darkening starts, 0 (only at the corners, hard) to 1 (from the centre, soft). |
+
+### `Weather`
+
+A weather field over the world. Cell (0, 0) has its corner at `origin`; columns run along +X, rows along +Z.
+
+Rust type: `engine_weather::Weather`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell_m` | integer | yes | Side of a cell in whole metres (1 to 1,000,000; 1000 is usual). |
+| `origin` | object {x, z} | yes | Corner of cell (0, 0), whole metres. |
+| `period` | integer | yes | Ticks one pass over every row takes (at least 1). 16 on a 256-row grid: 16 rows a tick. |
+| `recipe` | string | yes | Recipe file (`*.weather.json`, relative to the scene), or "" for the built-in one. |
+| `seed` | integer | yes |  |
+| `size` | object {x, z} | yes | Cells along X and Z (1 to 1024 each). |
+
+### `WeatherState`
+
+The field's state: scene data, saved and hashed. Written by the module.
+
+Rust type: `engine_weather::WeatherState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `centres` | array of object {age_ms, hpa_c, radius_m, x_mm, z_mm} | yes |  |
+| `day_c` | integer | yes | Day warmth this pass adds, hundredths of a degree C (set at the start of the pass). |
+| `pass` | integer | yes | Passes finished. |
+| `pending` | array of object {area, mask, shape, values} | yes |  |
+| `row` | integer | yes | Rows of the pass under way already done (they are done again after a load). |
+| `rows` | array of string | yes | The finished grid, one string per 16 rows ([`codec`]); empty while `pass` is 0. |
+| `spawned` | integer | yes | Centres made so far (draws the next one from the seed). |
+| `start` | array of object {area, mask, shape, values} | yes | Paints made before the first pass ended, in order. While `pass` is 0 the grid is not saved: a load builds it from the seed and these, so an authored scene stays small. |
 
 ### `WindowControl`
 
