@@ -323,6 +323,15 @@ component FluidField.ground: {Flat: {height: number}} | {Image: object {high, im
 component FluidField.layers: integer
 component FluidField.types: string
 component FluidField: fields
+component FluidFine.keep_ticks: integer
+component FluidFine.radius: number
+component FluidFine.ratio: integer
+component FluidFine.tile_cells: integer
+component FluidFine.tiles: array of string
+component FluidFine: fields
+component FluidFocus.field: integer
+component FluidFocus.radius: number
+component FluidFocus: fields
 component FluidIgnore: fields
 component FluidSink.field: integer
 component FluidSink.kind: string
@@ -1472,6 +1481,7 @@ op fluid_read out.layers: integer
 op fluid_read out.meets: array of array of any
 op fluid_read out.points: array of Point | null
 op fluid_read out.stepped: integer
+op fluid_read out.tiles: array of array of integer
 op fluid_read out.totals: array of array of any
 op fluid_read out.wet: integer
 op fluid_read: read-only

@@ -1045,6 +1045,60 @@ fn fluid_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package PHY-9 (decision 0481), decision 0719's reference size for fine tiles: 16 tiles of
+/// 32 x 32 cells of 0.5 m around a focus, every tick, all moving (a dam break across them),
+/// over a 64 x 64 coarse field of 8 m cells stepped every 4 ticks. The whole tick: measured
+/// 2.0 ms on 4 cloud cores (tiles in parallel, a tile per job). Decision 0719 guessed 0.1 to
+/// 0.3 ms; a moving cell costs about 0.25 us a core, as PHY-5 measured, so 18,500 cells
+/// cannot be that cheap. Still tiles sleep and cost nothing.
+#[cfg(feature = "fluid")]
+const FLUID_FINE_16_MS: f64 = 3.0;
+
+#[cfg(feature = "fluid")]
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn fluid_fine_budgets() {
+    let d = dir().join("fluid-fine");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let scene = "fine.scene.json";
+    let ops = vec![
+        json!({ "op": "scene_create", "input": { "scene": scene } }),
+        json!({ "op": "fluid_create", "input": { "scene": scene, "id": 1, "cells": [64, 64], "cell_mm": 8000, "every": 4 } }),
+        json!({ "op": "component_set", "input": { "scene": scene, "id": 1, "component": "FluidFine",
+            "value": { "ratio": 16, "tile_cells": 32, "radius": 23.0, "keep_ticks": 600, "tiles": [] } } }),
+        json!({ "op": "fluid_edit", "input": { "scene": scene, "mode": "fill", "kind": "water", "level": 1.0 } }),
+        // Focus at the corner of four tiles: 16 tiles lie within 23 m of it.
+        json!({ "op": "entity_create", "input": { "scene": scene, "components": {
+            "Transform": { "translation": { "x": 256.0, "y": 0, "z": 256.0 },
+                "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } },
+            "FluidFocus": { "field": 1, "radius": 0.0 } } } }),
+    ];
+    call(&mut agent, "batch_run", json!({ "ops": ops }));
+    // The western half of the tiles' square 2 m higher: when the tiles open on the first tick
+    // a dam break runs through all 16 of them for the whole timed run.
+    call(
+        &mut agent,
+        "fluid_edit",
+        json!({ "scene": scene, "mode": "fill", "kind": "water", "level": 3.0,
+        "rect": [224.0, 224.0, 256.0, 288.0] }),
+    );
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": scene, "ticks": 300, "warmup": 1 }),
+    );
+    let s = call(&mut agent, "fluid_read", json!({ "scene": scene, "ticks": 301 }));
+    assert_eq!(s["tiles"].as_array().map(Vec::len), Some(16), "{s}");
+    assert_eq!(s["conserved"], json!(true), "{s}");
+    check(
+        "a tick with 16 fine tiles moving over a 64 x 64 coarse field",
+        r["avg_ms"].as_f64().unwrap(),
+        FLUID_FINE_16_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Package PHY-11 (decision 0483): a whole tick (physics, the fluid and the body pass) with 200
 /// dynamic crates afloat in a 64 by 64 field of 0.25 m cells, waves still running from their
 /// drop (measured 1.4 to 2.1 ms on 4 cores). The same crates marked `FluidIgnore` are printed
