@@ -407,6 +407,21 @@ declare const engine: {
   /** Takes up to `volume` cubic metres (omit: all) of a type ("": every type) from a
    *  circle; returns what was taken. */
   fluidRemove(kind: string, x: number, z: number, radius?: number, volume?: number): number;
+  /** The weather cell under world `x`, `z` (a `Weather`), or null outside it: wind m/s
+   *  along X and Z, cloud and humidity 0-1, rain (or snow) mm/h of water, warmth C. The
+   *  last finished pass: every reader in a tick sees the same. */
+  weatherSample(x: number, z: number): { wind: [number, number]; cloud: number; rain: number; temperature: number; humidity: number; snow: boolean } | null;
+  /** A rectangle of `nx` by `nz` read cells of `cellM` whole metres from corner `x`, `z`,
+   *  rows along +X, in grid units: wind_x/wind_z mm/s, cloud/humidity thousandths,
+   *  temperature hundredths of a C (means), rain mm3/s per read cell (a sum, so any cell size
+   *  gives the same total). Fills `out` when given. [] without a `Weather`. */
+  weatherRead(quantity: "wind_x" | "wind_z" | "cloud" | "rain" | "temperature" | "humidity", x: number, z: number, cellM: number, nx: number, nz: number, out?: number[]): number[];
+  /** Paints values (units as `weatherSample`; omitted ones stay) into a circle
+   *  `{x, z, radius}`, a rectangle `{rect: [x0, z0, x1, z1]}`, a front `{line: [x0, z0, x1,
+   *  z1], width}`, or every cell (no area): at once between passes, else at the end of the
+   *  pass under way.
+   *  Returns the cells covered. Wind and rain are worked out again each pass. */
+  weatherSet(area: { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, values: { wind?: [number, number]; cloud?: number; rain?: number; temperature?: number; humidity?: number }): number;
   /** Adds an entity now, with a new id that is never reused (Unity `Instantiate`, Unreal
    *  `SpawnActor`). Throws `script.bad_value` and spawns nothing if a component does not
    *  fit. Its script's `start` and `update` first run on the next tick; physics gives it a

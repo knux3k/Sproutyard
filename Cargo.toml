@@ -39,6 +39,7 @@ members = [
     "crates/engine-terrain",
     "crates/engine-tilemap",
     "crates/engine-ui3d",
+    "crates/engine-weather",
     "crates/engine-xr",
     "examples/factory",
     "examples/rust-module",

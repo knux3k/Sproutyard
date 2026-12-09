@@ -415,7 +415,9 @@ a test.
 
 ## WLD-14 Weather: wind, cloud, rain and warmth as one field
 
-- Status (WLD-14): open
+- Status (WLD-14): done 2026-12-09, PR 288, level usable, global Wind pending
+- Proof (WLD-14): decisions 0423, 0424; `cargo test -p engine-weather` (a front crosses 256 km in 1,200 ticks, the same on 1 and 4 threads; the same scene after a save mid-pass; rain reads at 500 m to 8 km sum equal; watch events); stability mode `weather-front`; `engine_budgets weather_budgets` 0.24 ms (4-core Linux cloud container, release).
+- Unchecked (WLD-14): writing the global `Wind` (PHY-7 not on main; `WeatherAccess::wind` answers per point); drawing (REN-14); the budget on a desktop.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-10 (slow systems), PHY-7 (`Wind` in core), CORE-8 (noise). REN-14 draws it.
 - Decisions: 0423, 0424.
@@ -430,7 +432,8 @@ which way the wind blows.
    temperature, humidity. The module moves them (wind carries cloud and wet air, set by a
    recipe of pressure centres from seeded noise) as a slow system, a strip of cells per
    tick.
-2. Games steer and read it: operations and script calls `weather_sample` (a point),
+2. Games steer and read it: operations and script calls `weather_sample` (a point; as
+   built, `points` of the operation `weather_read`, decision 0424),
    `weather_read` (a rectangle at a chosen cell size, integers, into the caller's array:
    the read the fluid packages use), `weather_set` (paint a value or a front), events when
    a watched cell crosses a threshold the game gave. What rain does (fill a river, wet a

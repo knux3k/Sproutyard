@@ -1,0 +1,192 @@
+//! Weather reads and paints for code that must not depend on the weather module (package
+//! WLD-14, decisions 0423 and 0424).
+//!
+//! The weather module (`engine-weather`) keeps a coarse grid of whole numbers per cell: wind,
+//! cloud, rain, warmth and humidity. Core does not know it; it offers [`WeatherAccess`], the
+//! pattern of [`FluidAccess`](crate::module::FluidAccess): function pointers the module
+//! inserts in its `init`, which scripts' `engine.weather*` calls and other modules (airborne
+//! fluids, grass, sound) use. Not simulation state. A world without the module has none.
+//!
+//! Units are those of the grid: wind in mm/s, cloud and humidity in thousandths, rain or snow
+//! as liquid water in nm/s, warmth in hundredths of a degree C. Answers read the last finished
+//! pass, so every reader in a tick sees the same numbers.
+
+use bevy_ecs::prelude::*;
+
+/// What one weather cell holds, in the grid's whole-number units.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct WeatherSample {
+    /// Wind along X and Z, mm/s.
+    pub wind: [i32; 2],
+    /// Cloud cover, thousandths (0 to 1000).
+    pub cloud: i32,
+    /// Rain or snow as liquid water, nm/s (1 mm an hour is about 278).
+    pub rain: i32,
+    /// Warmth, hundredths of a degree C.
+    pub temperature: i32,
+    /// Humidity, thousandths (0 to 1000).
+    pub humidity: i32,
+    /// True when what falls is snow (warmth at or below 0).
+    pub snow: bool,
+}
+
+/// One quantity of the grid, for [`WeatherAccess::read`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WeatherQuantity {
+    WindX,
+    WindZ,
+    Cloud,
+    Rain,
+    Temperature,
+    Humidity,
+}
+
+impl WeatherQuantity {
+    /// Every quantity, in grid order.
+    pub const ALL: [WeatherQuantity; 6] = [
+        WeatherQuantity::WindX,
+        WeatherQuantity::WindZ,
+        WeatherQuantity::Cloud,
+        WeatherQuantity::Rain,
+        WeatherQuantity::Temperature,
+        WeatherQuantity::Humidity,
+    ];
+
+    /// The word scripts and operations use.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            WeatherQuantity::WindX => "wind_x",
+            WeatherQuantity::WindZ => "wind_z",
+            WeatherQuantity::Cloud => "cloud",
+            WeatherQuantity::Rain => "rain",
+            WeatherQuantity::Temperature => "temperature",
+            WeatherQuantity::Humidity => "humidity",
+        }
+    }
+
+    /// The quantity a word names.
+    pub fn parse(name: &str) -> Option<WeatherQuantity> {
+        Self::ALL.into_iter().find(|q| q.as_str() == name)
+    }
+
+    /// Place in the grid's six numbers per cell.
+    pub fn index(self) -> usize {
+        self as usize
+    }
+}
+
+/// A rectangle of read cells: corner (`x`, `z`) in whole metres, read cells of `cell_m` whole
+/// metres, `nx` by `nz` of them, rows along +X.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WeatherRect {
+    pub x: i64,
+    pub z: i64,
+    pub cell_m: u32,
+    pub nx: u32,
+    pub nz: u32,
+}
+
+/// Most read cells one [`WeatherAccess::read`] returns.
+pub const MAX_READ: u64 = 1 << 20;
+
+/// Where a paint applies, in world metres on the XZ plane.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum WeatherArea {
+    /// Cells whose centre is within `radius` of (`x`, `z`); radius 0: the one cell under it.
+    Circle { x: f64, z: f64, radius: f64 },
+    /// Cells whose centre is inside the rectangle.
+    Rect { x0: f64, z0: f64, x1: f64, z1: f64 },
+    /// A front: cells whose centre is within `width / 2` of the segment.
+    Line {
+        x0: f64,
+        z0: f64,
+        x1: f64,
+        z1: f64,
+        width: f64,
+    },
+    /// Every cell.
+    All,
+}
+
+/// Values a paint writes, in grid units, by [`WeatherQuantity::index`]; `None` leaves it.
+pub type WeatherValues = [Option<i32>; 6];
+
+/// [`WeatherAccess::sample`]: world, x, z. `None` outside the grid or without weather.
+pub type WeatherSampleFn = fn(&World, f64, f64) -> Option<WeatherSample>;
+/// [`WeatherAccess::read`]: world, rectangle, quantity, out (cleared, then `nx * nz` values,
+/// rows along +X).
+pub type WeatherReadFn = fn(&World, WeatherRect, WeatherQuantity, &mut Vec<i64>) -> Result<(), String>;
+/// [`WeatherAccess::paint`]: world, area, values. Returns the cells painted.
+pub type WeatherPaintFn = fn(&mut World, WeatherArea, &WeatherValues) -> Result<u64, String>;
+/// [`WeatherAccess::wind`]: world, x, z. Wind in m/s; `None` outside the grid.
+pub type WeatherWindFn = fn(&World, f64, f64) -> Option<[f32; 2]>;
+
+/// Weather reads and paints offered by the weather module (see the module text).
+#[derive(Resource, Clone, Copy)]
+pub struct WeatherAccess {
+    /// The cell under a point.
+    pub sample: WeatherSampleFn,
+    /// A rectangle at the caller's cell size. Rain is the sum over each read cell of rate
+    /// times area, in mm3/s (nm/s times m2), so reads at any cell size sum to the same rain;
+    /// the other quantities are the mean over the part of the read cell inside the grid
+    /// (rounded down; 0 where none of it is).
+    pub read: WeatherReadFn,
+    /// Writes values into the cells of an area: at once between passes, else when the pass
+    /// that is under way ends.
+    pub paint: WeatherPaintFn,
+    /// Wind at a point, for modules that move with it (airborne fluids, grass, sound).
+    pub wind: WeatherWindFn,
+}
+
+/// Nanometres a second in one millimetre an hour.
+pub const NM_S_PER_MM_H: f64 = 1_000_000.0 / 3600.0;
+
+/// A sample in the units scripts and operations show: wind m/s (X, Z), cloud 0 to 1, rain or
+/// snow mm/h of liquid water, warmth degrees C, humidity 0 to 1, snow 1 or 0.
+pub fn in_units(s: &WeatherSample) -> [f64; 7] {
+    [
+        f64::from(s.wind[0]) / 1000.0,
+        f64::from(s.wind[1]) / 1000.0,
+        f64::from(s.cloud) / 1000.0,
+        f64::from(s.rain) / NM_S_PER_MM_H,
+        f64::from(s.temperature) / 100.0,
+        f64::from(s.humidity) / 1000.0,
+        if s.snow { 1.0 } else { 0.0 },
+    ]
+}
+
+/// Paint values from those units, in grid order (wind X, wind Z m/s, cloud 0 to 1, rain mm/h,
+/// warmth degrees C, humidity 0 to 1); `None` leaves a quantity. Refuses numbers that are not
+/// finite or are out of range.
+pub fn values_from_units(v: [Option<f64>; 6]) -> Result<WeatherValues, String> {
+    const SCALE: [f64; 6] = [1000.0, 1000.0, 1000.0, NM_S_PER_MM_H, 100.0, 1000.0];
+    let mut out = [None; 6];
+    for (i, value) in v.iter().enumerate() {
+        let Some(value) = value else {
+            continue;
+        };
+        let q = WeatherQuantity::ALL[i];
+        let ok = value.is_finite()
+            && match q {
+                WeatherQuantity::Cloud | WeatherQuantity::Humidity => (0.0..=1.0).contains(value),
+                WeatherQuantity::Rain => (0.0..=1000.0).contains(value),
+                WeatherQuantity::Temperature => (-100.0..=100.0).contains(value),
+                WeatherQuantity::WindX | WeatherQuantity::WindZ => value.abs() <= 200.0,
+            };
+        if !ok {
+            return Err(format!(
+                "`{}` is out of range (cloud and humidity 0 to 1, rain 0 to 1000 mm/h, warmth -100 to 100 C, wind within 200 m/s)",
+                q.as_str()
+            ));
+        }
+        // The products are within i32 by the ranges above; `as` rounds toward zero after the
+        // half added away from zero.
+        let g = value * SCALE[i];
+        out[i] = Some(if g < 0.0 {
+            (g - 0.5) as i32
+        } else {
+            (g + 0.5) as i32
+        });
+    }
+    Ok(out)
+}

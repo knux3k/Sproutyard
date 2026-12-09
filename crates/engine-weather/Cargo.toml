@@ -1,0 +1,19 @@
+[package]
+name = "engine-weather"
+description = "Weather as one coarse field of whole numbers per cell (wind, cloud, rain, warmth, humidity), moved a strip of rows per tick and saved with the scene (decision 0423)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core.workspace = true
+engine-host.workspace = true
+engine-jobs.workspace = true
+bevy_ecs.workspace = true
+bevy_reflect.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
