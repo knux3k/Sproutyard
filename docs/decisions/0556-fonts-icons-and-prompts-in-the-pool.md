@@ -24,12 +24,18 @@ domain only (decision 0041), so open-font-licence fonts, which the engine embeds
   kept as a note.
 - In a project's own files, `.ttf` and `.otf` are `font`. A PNG in a project stays `texture`:
   the pool record is what says that an image is an icon or a prompt.
-- What is in the pool: Kenney's CC0 packs (library already known to the pool): its font pack,
-  one asset per face; its input prompts, one asset per device family; its game icons. A pack is
-  cut with `include` so the repository holds one resolution of each image.
-- No serif or monospaced CC0 face comes from a library the pool trusts today. Games that need
-  them use the embedded `builtin:mono` or a font file of their own; adding another library is
-  its own change (it must be known to publish under CC0).
+- What is in the pool, all from Kenney (a library the pool already knows): the twelve faces
+  of Kenney Fonts, one asset each, tagged `sans`, `display`, `pixel` or `mono` (Kenney Future
+  is the sans face, Kenney Mini Square Mono the monospaced one); Kenney Input Prompts as one
+  asset per device family (17: keyboard and mouse, Xbox, PlayStation, Switch, Switch 2,
+  Steam Deck, Steam Controller, Steam Frame, Valve Index, Quest, generic, touch, flairs,
+  Playdate, GameCube, Wii, Wii U), tagged `input-prompt` and the device; Kenney Game Icons in
+  white and black. A pack is cut with `include` to one resolution (the packs' `Default` 64 px
+  prompts, `1x` icons): about 3 MB for 31 assets. The packs' font versions of the prompts,
+  vector files and sprite sheets stay out.
+- No serif CC0 face comes from a library the pool trusts today. Games that need one use a
+  font file of their own; adding another library is its own change (it must be known to
+  publish under CC0).
 
 ## Consequences
 
