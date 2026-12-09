@@ -6,7 +6,8 @@ export function start(self: Entity): void {
 }
 
 export function blast(self: Entity): void {
-  engine.blast(self.get("Transform").translation, 6, 150, { falloff: "linear", lift: 0.5 });
+  const t = self.get("Transform");
+  if (t) engine.blast(t.translation, 6, 150, { falloff: "linear", lift: 0.5 });
 }
 
 export function update(self: Entity): void {}
