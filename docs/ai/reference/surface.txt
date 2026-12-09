@@ -3109,6 +3109,9 @@ resource RebindRequest.reset: boolean
 resource RebindRequest.slot: integer
 resource RebindRequest.swap: boolean
 resource RebindRequest: fields
+resource RenderReady.images: array of string
+resource RenderReady.skinned: boolean
+resource RenderReady: fields
 resource RenderScale.scale: number
 resource RenderScale.sharpness: number
 resource RenderScale: fields

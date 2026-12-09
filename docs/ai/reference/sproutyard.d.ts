@@ -2061,6 +2061,14 @@ type RenderLayers = {
   mask: number;
 };
 
+/** Things drawn after the first frame (a menu opened later, an animal that arrives later) to load or build while the first frame is prepared, or as soon as they are listed. */
+type RenderReady = {
+  /** Sprite and UI images, by the names a `UiImage` or `Sprite` uses. */
+  images: Array<string>;
+  /** Skinned meshes will be drawn: the deforming pipelines of the plain material (and its see-through form) are made now, not on the first skinned draw. */
+  skinned: boolean;
+};
+
 /** Draws the 3D world at `scale` times the output size and resizes it to the output (decision 0081); UI stays at full resolution. Below 1 it trades sharpness for speed: edge-preserving Catmull-Rom upscaling, `sharpness` 0 to 1 restores fine detail (0.3 is a good start). Above 1 (up to 2) it supersamples for the cleanest edges at a GPU cost. Range 0.5 to 2.0. */
 type RenderScale = {
   scale: number;
@@ -3465,6 +3473,7 @@ interface Resources {
   PrefabSet: PrefabSet;
   RayTracing: RayTracing;
   RebindRequest: RebindRequest;
+  RenderReady: RenderReady;
   RenderScale: RenderScale;
   SaveFormat: SaveFormat;
   SceneAdd: SceneAdd;

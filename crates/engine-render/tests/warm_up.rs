@@ -1,5 +1,6 @@
 //! Pipeline warm-up (FRM-2, decision 0412): a scene makes its pipelines during its first
-//! frame and none after (stored game shaders too, decision 0722); a pipeline made in play is
+//! frame and none after (stored game shaders too, decision 0722; what `RenderReady` lists,
+//! decision 0724); a pipeline made in play is
 //! counted; models decoded in the background
 //! upload under a time budget. GPU tests: they skip (pass with a note) when no GPU adapter
 //! exists, unless SPROUTYARD_REQUIRE_GPU=1.
@@ -286,4 +287,40 @@ fn a_font_first_drawn_in_play_is_counted_and_fonts_ready_avoids_it() {
         }
         assert_eq!(off.late_pipelines(), 0);
     }
+}
+
+/// `RenderReady` (decision 0724): a listed image is loaded with the first frame, and a skinned
+/// game mesh first drawn in play needs no new pipeline.
+#[test]
+fn render_ready_loads_images_and_skinned_pipelines_with_the_first_frame() {
+    let Some(gpu) = gpu() else { return };
+    let mut sim = scene(&[CUBE]);
+    sim.world.insert_resource(engine_core::ready::RenderReady {
+        images: vec!["assets/hills.png".into()],
+        skinned: true,
+    });
+    let mut off = offscreen(&gpu);
+    off.render(&gpu, &extract(&sim.world), None).unwrap();
+    assert!(
+        off.renderer.has_image("assets/hills.png"),
+        "loaded before it is drawn"
+    );
+
+    let mut strip = engine_core::mesh::GameMesh::grid(2, 2, 1.0, 1.0, |_, _| 0.0);
+    strip.joints = vec![[0, 0, 0, 0]; strip.positions.len()];
+    strip.weights = vec![[1.0, 0.0, 0.0, 0.0]; strip.positions.len()];
+    sim.world
+        .get_resource_or_insert_with(engine_core::mesh::GameMeshes::default)
+        .set("strip", strip)
+        .unwrap();
+    sim.step();
+    let mut frame = extract(&sim.world);
+    frame.bulk.push(engine_core::spatial::BulkDraw {
+        asset: "mesh:strip".into(),
+        transforms: vec![[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]],
+        palettes: vec![[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]],
+        ..Default::default()
+    });
+    off.render(&gpu, &frame, None).unwrap();
+    assert_eq!(off.late_pipelines(), 0, "{:?}", off.late_pipeline_names());
 }
