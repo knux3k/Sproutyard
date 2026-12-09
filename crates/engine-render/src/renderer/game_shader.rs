@@ -8,7 +8,8 @@
 //! gets pipelines for the final and HDR targets, and a depth pipeline when its `vertex`
 //! function moves vertices (so shadows follow). Built on first use, rebuilt when the source
 //! changes. Compile errors are diagnostics; the affected models draw with the standard
-//! shader meanwhile.
+//! shader meanwhile. Every stored shader is built when the store changes, not when it is
+//! first drawn (decision 0722, `warm.rs`).
 
 use super::{DEPTH_FORMAT, INSTANCE_ATTRS, InstanceData, MESH_ATTRS, MeshVertex, Renderer};
 use crate::extract::FrameData;
@@ -633,6 +634,38 @@ impl Renderer {
             g.frame = slots;
         }
         problems
+    }
+
+    /// Builds every game shader stored in `GameShaders` that is not built yet, with the forms
+    /// the renderer's targets need: the one-pass stereo forms while `stereo`, the coverage
+    /// forms for the targets in `coverage` ([final, HDR]). So a shader first drawn in play
+    /// compiles nothing then (decision 0722). A shader that does not compile is reported
+    /// where it is drawn, as before.
+    pub(super) fn warm_game_shaders(&mut self, frame: &FrameData, stereo: bool, coverage: [bool; 2]) {
+        if frame.game_shaders.is_empty() {
+            return;
+        }
+        if self.game.is_none() {
+            self.game = Some(GameShading::new(self));
+        }
+        for name in frame.game_shaders.keys() {
+            // An error is kept with the shader and reported by the frame that draws it.
+            let _ = self.ensure_game_shader(name, frame);
+        }
+        let Some(game) = self.game.as_ref() else {
+            return;
+        };
+        for shader in game.shaders.values().filter_map(|(_, built)| built.as_ref().ok()) {
+            if stereo {
+                let _ = shader.stereo();
+                if shader.skinned.is_some() {
+                    let _ = shader.skinned_stereo();
+                }
+            }
+            for hdr in [false, true].into_iter().filter(|&h| coverage[usize::from(h)]) {
+                let _ = shader.coverage(hdr);
+            }
+        }
     }
 
     pub(super) fn shader_source(&self, name: &str, frame: &FrameData) -> Result<Arc<str>, String> {

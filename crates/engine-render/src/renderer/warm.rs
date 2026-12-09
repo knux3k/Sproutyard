@@ -11,7 +11,10 @@
 //!   `AntiAliasing.cutouts` on a multisampled renderer (REN-2);
 //! - for every particle emitter in the frame, its blend mode;
 //! - into the final target, the floating-point target while the frame has bloom or probes,
-//!   and the stereo target once a frame was drawn with both eyes in one pass.
+//!   and the stereo target once a frame was drawn with both eyes in one pass;
+//! - every game shader stored in `GameShaders`, drawn or not, with its stereo and coverage
+//!   forms where those targets are in use (decision 0722): game shaders were built the first
+//!   time something drew with them, which in play was a frame stopped for a few compiles.
 //!
 //! Pipelines made during the first frame (its `prepare` and its recording) or inside
 //! [`Renderer::warm_up`] are warm-up. Any other pipeline is late; the count of those is in
@@ -45,7 +48,11 @@ pub(super) struct Warm {
     first_frame_done: bool,
     /// Pipelines made by warm-up, so `late = made - warm`.
     warm: u32,
+    /// The game shader store and the forms (stereo, coverage per target) last warmed.
+    game_seen: Option<(GameShaderStore, bool, [bool; 2])>,
 }
+
+type GameShaderStore = std::sync::Arc<std::collections::BTreeMap<String, std::sync::Arc<str>>>;
 
 impl Warm {
     /// Marks `target` as used by a frame (called while recording single-pass stereo).
@@ -73,6 +80,7 @@ impl Renderer {
     /// not made yet. Cheap when nothing is new: a few mask tests, and one walk over the model
     /// cache when its size changed.
     pub(super) fn warm_pipelines(&mut self, frame: &FrameData) {
+        self.warm_game(frame);
         let w = &mut self.warm;
         if w.models_seen != Some(self.models.len()) {
             w.models_seen = Some(self.models.len());
@@ -135,6 +143,23 @@ impl Renderer {
                 self.particles.pipeline(b, t);
             }
         }
+    }
+
+    /// Builds the stored game shaders when the store or the forms they need changed: a pointer
+    /// check otherwise (the store is shared until a shader is set).
+    fn warm_game(&mut self, frame: &FrameData) {
+        let stereo = self.warm.targets & (1 << variants::STEREO) != 0;
+        let cutouts = frame.anti_aliasing.cutouts && self.sample_count > 1;
+        let hdr = frame.bloom.is_some() || frame.effects.any() || !frame.probes.is_empty();
+        let coverage = [cutouts, cutouts && hdr];
+        let same = self.warm.game_seen.as_ref().is_some_and(|(store, s, c)| {
+            std::sync::Arc::ptr_eq(store, &frame.game_shaders) && *s == stereo && *c == coverage
+        });
+        if same {
+            return;
+        }
+        self.warm.game_seen = Some((std::sync::Arc::clone(&frame.game_shaders), stereo, coverage));
+        self.warm_game_shaders(frame, stereo, coverage);
     }
 
     /// Ends the first frame's warm-up (called at the end of every recording).
