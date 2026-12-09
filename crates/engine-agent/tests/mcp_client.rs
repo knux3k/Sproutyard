@@ -19,8 +19,10 @@ use tokio::sync::{Notify, mpsc};
 
 /// Bytes of `resources/list` and `prompts/list`. Measured 2026-12-06: resources 10,121 (the game
 /// skills with their descriptions, their pages, the schema), prompts 1,453. Like the tool listing
-/// limits (decision 0657), raising one needs a decision record.
-const RESOURCES_LIMIT: usize = 12_000;
+/// limits (decision 0657), raising one needs a decision record. Resources went to 12,500 with
+/// the skill page `sproutyard-find-slowdown/profiles.md` (decision 0634): 12,087 with it and
+/// the weather page on main 832de1e, each page listing about 130 bytes.
+const RESOURCES_LIMIT: usize = 12_500;
 const PROMPTS_LIMIT: usize = 2_000;
 /// Longest prompt text: one skill section and its checks (longest measured: 1,971).
 const PROMPT_TEXT_LIMIT: usize = 3_000;

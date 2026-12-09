@@ -31,6 +31,8 @@ timeline, and someone playing a scene as numbers on screen.
   219,000 (with the weather operations of decision 0424 already on main), core to 117,500,
   core lean to 65,500. The operation lists 4,161 bytes (1,713 lean)
   after its output fields lost their notes, which the skill `sproutyard-find-slowdown` gives.
+  That skill's new page `profiles.md` puts the MCP `resources/list` at 12,087 bytes, so its
+  limit (`mcp_client.rs`) goes from 12,000 to 12,500.
 
 ## Consequences
 
