@@ -18,6 +18,7 @@ input into a frame, clients run frames in order, state hashes are compared every
    `all_equal` must be true. A non-empty `desyncs` gives the first tick where a peer differed:
    look for clock reads, unseeded randomness, hash map iteration or float maths that differ
    between machines in what ran before that tick (the determinism rules in the engine docs).
+   Which field: page `desync.md`.
 3. Over real sockets, one process per peer (decision 0565):
    `sproutyard --json netplay host <scene> --wait-for 1 --addr-file host.addr --ticks 3600 --latency-ms 150 --loss 0.05`,
    then `sproutyard --json netplay join <scene> --host <address in host.addr>` with the same
@@ -59,4 +60,5 @@ LAN: `engine_net::LanBeacon` (host), `engine_net::LanBrowser` (join page).
 
 ## Pages
 
+- `desync.md`: desync reports (the first tick, component and field two peers differ in).
 - `platform.md`: achievements, stats, leaderboards, cloud saves and Steam setup.

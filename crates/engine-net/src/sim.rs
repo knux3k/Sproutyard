@@ -104,31 +104,39 @@ pub fn encode_snapshot(sim: &mut Sim) -> Vec<u8> {
     w.buf
 }
 
+/// Reads bytes from [`encode_snapshot`] without a sim. Module state is kept for the names in
+/// `names` (module names are `&'static str`; state of a module not listed is dropped).
+/// `None` when the bytes cannot be read: they may come from the network or a file.
+pub fn decode_snapshot(bytes: &[u8], names: &[&'static str]) -> Option<SimSnapshot> {
+    let mut r = Reader::new(bytes);
+    let tick = r.u64()?;
+    let rng = r.u64()?;
+    let scene = String::from_utf8(r.bytes()?.to_vec()).ok()?;
+    let mut modules = std::collections::BTreeMap::new();
+    for _ in 0..r.u32()? {
+        let name = std::str::from_utf8(r.bytes()?).ok()?;
+        let data = r.bytes()?;
+        if let Some(n) = names.iter().find(|n| **n == name) {
+            modules.insert(*n, data.to_vec());
+        }
+    }
+    Some(SimSnapshot {
+        scene,
+        tick,
+        rng,
+        modules,
+    })
+}
+
+/// The names of `sim`'s modules, for [`decode_snapshot`].
+pub fn module_names(sim: &Sim) -> Vec<&'static str> {
+    sim.modules().iter().map(|m| m.name()).collect()
+}
+
 /// Restores bytes from [`encode_snapshot`] into `sim` (same engine and scene). Returns false
 /// when the bytes cannot be read or restored.
 pub fn restore_snapshot(sim: &mut Sim, bytes: &[u8]) -> bool {
-    let mut r = Reader::new(bytes);
-    let read = |r: &mut Reader| -> Option<SimSnapshot> {
-        let tick = r.u64()?;
-        let rng = r.u64()?;
-        let scene = String::from_utf8(r.bytes()?.to_vec()).ok()?;
-        let mut modules = std::collections::BTreeMap::new();
-        for _ in 0..r.u32()? {
-            let name = std::str::from_utf8(r.bytes()?).ok()?.to_string();
-            let data = r.bytes()?.to_vec();
-            // Module names are `&'static str`; take the matching one from this sim.
-            if let Some(m) = sim.modules().iter().find(|m| m.name() == name) {
-                modules.insert(m.name(), data);
-            }
-        }
-        Some(SimSnapshot {
-            scene,
-            tick,
-            rng,
-            modules,
-        })
-    };
-    match read(&mut r) {
+    match decode_snapshot(bytes, &module_names(sim)) {
         Some(s) => sim.restore(&s).is_ok(),
         None => false,
     }

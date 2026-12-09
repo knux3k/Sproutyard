@@ -181,7 +181,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `game_interview` | no | Step one of making a game from an idea: returns the questions to ask the person (genre, view, setting, player, pickups, enemy, goal, art style, difficulty, length, title, anything else), each with choices or examples and the guess used if unanswered. Ask the person the open ones, call again with `answers` to see the guesses follow, then pass the same `answers` to game_brief or game_make. Writes nothing. |
 | `game_brief` | no | Turns a one-line game idea (plus game_interview `answers`) into a game brief (marionette.brief/1: template, title, style, colors, one description per asset slot) without writing anything, or checks a brief you wrote. Read it, improve it (you write better briefs than the keyword reader), then pass it to game_make. |
 | `game_make` | yes | Makes a playable game project from a brief or from a prompt plus the person's game_interview `answers` (a bare prompt is refused unless `skip_interview` says the person declined the questions): level from the brief's seed, the template's TypeScript game script, scene recipe, input map, generation recipes for art not found by the asset lookup order (project files, CC0 pool), and tests. The template's autopilot must win the level (other seeds are tried if not), and doing nothing must not. `refresh` re-reads the project's brief.json, swaps in art built since, keeps edits outside the script's CONFIG block and re-pins the tests. `generate` runs generate_run for missing art first. |
-| `net_simulate` | no | Run a co-op lockstep session in one process: a host and `players`-1 clients, each with its own copy of `scene`, over a simulated network (`link`: latency_ms, jitter_ms, loss, duplicate), seeded random input on the scene's actions, optional `late_join_at` `drop_slot`/`drop_at` and `watchers` (peers that only watch: no slot, no input, joined with a snapshot at `watch_join_at`). Reports `all_equal` (every peer ended in the host's state), desyncs the session caught by hash checks, stalls, lag in ticks and bytes. |
+| `net_simulate` | no | Run a co-op lockstep session in one process: a host and `players`-1 clients, each with its own copy of `scene`, over a simulated network (`link`: latency_ms, jitter_ms, loss, duplicate), seeded random input on the scene's actions, optional `late_join_at` `drop_slot`/`drop_at` and `watchers` (peers that only watch: no slot, no input, joined with a snapshot at `watch_join_at`). Reports `all_equal` (every peer ended in the host's state), desyncs the session caught by hash checks, stalls, lag in ticks and bytes. `desync_reports` (`desync_dir` also writes bundles) names the first tick, component and field of each peer's first desync. |
+| `desync_compare` | no | Compare two peers' bundles of one desync (from `desync_dir` or `netplay --desync-dir`): the first tick and types that differ, their module, and the entity, component and field differences at the failed tick. |
 | `achievements_check` | no | Validate an achievements and stats definitions file (format marionette.achievements): ids are store-safe and unique, stat-driven achievements name a defined stat. Returns the counts and ids. |
 | `batch_run` | yes | Run a list of operations in order, from a `*.ops.json` file (`file`) or inline (`ops`). Stops at the first error and reports which step failed; earlier steps stay applied. |
 | `skills_list` | no | List the task skills: name and when to use each, a page at a time (`next_offset`); `query` filters by word. Read the matching one with skills_get before a task. |
@@ -3873,7 +3874,7 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `all_steps` | boolean |  | Search every step instead of stopping at the first with results. |
-| `kind` | PoolKind \| null |  | Only this kind: texture, model, material, sound or other. |
+| `kind` | PoolKind \| null |  | Only this kind: texture, model, material, sound, font, icon, prompt or other. |
 | `library` | string \| null |  |  |
 | `limit` | integer \| null |  | Results per step; default 20, at most 100. |
 | `online` | boolean |  | Also search online CC0 libraries (step 4). Default false. |
@@ -3981,7 +3982,7 @@ Input:
 | `include` | array of string |  | For a .zip `path`: path prefixes inside the archive to keep (license files are always kept). |
 | `kind` | PoolKind | yes |  |
 | `library` | string \| null |  | Online: library id (polyhaven, ambientcg, kenney, quaternius). |
-| `main` | string \| null |  | The file the engine loads; default by kind (first PNG, GLB/glTF, WAV/OGG). |
+| `main` | string \| null |  | The file the engine loads; default by kind (first PNG, GLB/glTF, WAV/OGG, TTF/OTF). |
 | `method` | string \| null |  | Made: how it was made. |
 | `name` | string | yes |  |
 | `origin` | Origin | yes | `made` (made for the project) or `online` (an archive or files from a known CC0 library). |
@@ -4752,7 +4753,7 @@ Output:
 
 ## `net_simulate`
 
-Run a co-op lockstep session in one process: a host and `players`-1 clients, each with its own copy of `scene`, over a simulated network (`link`: latency_ms, jitter_ms, loss, duplicate), seeded random input on the scene's actions, optional `late_join_at` `drop_slot`/`drop_at` and `watchers` (peers that only watch: no slot, no input, joined with a snapshot at `watch_join_at`). Reports `all_equal` (every peer ended in the host's state), desyncs the session caught by hash checks, stalls, lag in ticks and bytes.
+Run a co-op lockstep session in one process: a host and `players`-1 clients, each with its own copy of `scene`, over a simulated network (`link`: latency_ms, jitter_ms, loss, duplicate), seeded random input on the scene's actions, optional `late_join_at` `drop_slot`/`drop_at` and `watchers` (peers that only watch: no slot, no input, joined with a snapshot at `watch_join_at`). Reports `all_equal` (every peer ended in the host's state), desyncs the session caught by hash checks, stalls, lag in ticks and bytes. `desync_reports` (`desync_dir` also writes bundles) names the first tick, component and field of each peer's first desync.
 
 Mutating: no.
 
@@ -4761,6 +4762,8 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `actions` | array \| null |  | Actions that travel. Default: the scene's action map. |
+| `desync_dir` | string \| null |  | Also write the bundles here (newest 8 desyncs kept). |
+| `desync_reports` | boolean \| null |  | Report each peer's first desync (decision 0575). |
 | `drop_at` | integer \| null |  |  |
 | `drop_slot` | integer \| null |  | A client slot whose game vanishes at `drop_at`. |
 | `hash_interval` | integer \| null |  | Compare state hashes every this many ticks (0 = never). Default 60. |
@@ -4780,6 +4783,9 @@ Output:
 | --- | --- | --- | --- |
 | `actions` | array of string | yes |  |
 | `all_equal` | boolean | yes | Every peer still playing ended in the host's state. |
+| `bundles` | array of string | yes | Bundle files written (`desync_dir`). |
+| `desync_errors` | array of string | yes | Bundles that could not be made. |
+| `desync_reports` | array of any | yes | With `desync_reports`: per peer's first desync, the host's state against the peer's, as `desync_compare` answers. |
 | `desyncs` | array of array of any | yes | (slot, tick) of each hash mismatch the session itself reported. |
 | `final_tick` | integer | yes |  |
 | `hash_checks` | integer | yes | Hash comparisons made by the session protocol. |
@@ -4787,6 +4793,38 @@ Output:
 | `host_hash` | string | yes |  |
 | `peers` | array of PeerReport | yes |  |
 | `seconds` | number | yes | Virtual seconds of play. |
+
+## `desync_compare`
+
+Compare two peers' bundles of one desync (from `desync_dir` or `netplay --desync-dir`): the first tick and types that differ, their module, and the entity, component and field differences at the failed tick.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `a` | string | yes | A bundle file (for example the host's `slot-0.desync`). |
+| `b` | string | yes | Another peer's bundle of the same desync. |
+| `limit` | integer \| null |  | Differences to list (default 8). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `differences` | array of DesyncField | yes | At `tick`, `first_types` first. |
+| `first_tick` | integer | yes | First tick whose type hashes differ. |
+| `first_types` | array of string | yes | Types differing at `first_tick` (`<clock>`, `module:<name>` too). |
+| `last_equal_tick` | integer \| null |  |  |
+| `modules` | array of string | yes |  |
+| `owners` | object | yes | Owning module per type. |
+| `per_type` | object | yes |  |
+| `replayed_same` | array of any | yes | Each peer's replay reproduced its live hash. |
+| `same_inputs` | boolean | yes |  |
+| `same_start` | boolean | yes |  |
+| `slots` | array of any | yes | Slots of bundle `a` and `b`. |
+| `tick` | integer | yes | The hash tick that failed. |
+| `total` | integer | yes |  |
 
 ## `achievements_check`
 

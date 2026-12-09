@@ -4,6 +4,7 @@
 //! whether every copy ended in the same state, plus stalls, lag and traffic. This is the
 //! `net_simulate` operation and the CI proof that a scene is safe to network.
 
+use crate::desync::{self, DesyncBundle, DesyncRecorder, DesyncReport};
 use crate::lockstep::{Client, Host, LockstepConfig, SessionEvent, WATCHER_SLOT};
 use crate::loopback::{LinkConditions, LoopbackNet, LoopbackSocket, Mix};
 use crate::reliable::Endpoint;
@@ -41,6 +42,10 @@ pub struct SimulateOptions {
     pub watchers: u8,
     /// Host tick at which the watchers join (default 0).
     pub watch_join_at: Option<u64>,
+    /// Keep desync reports (decision 0575): every peer keeps checkpoints at its hash ticks;
+    /// on the first desync of each peer, it and the host make bundles and the report compares
+    /// them (`desync_reports`).
+    pub desync_reports: bool,
 }
 
 impl Default for SimulateOptions {
@@ -63,6 +68,7 @@ impl Default for SimulateOptions {
             drop_at: None,
             watchers: 0,
             watch_join_at: None,
+            desync_reports: false,
         }
     }
 }
@@ -97,9 +103,22 @@ pub struct SimulateReport {
     pub host_bytes_per_tick: f64,
     /// Virtual seconds of play.
     pub seconds: f64,
+    /// With `desync_reports`: per peer's first desync, the host's state against the peer's,
+    /// as `desync_compare` answers.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(with = "Vec<serde_json::Value>")]
+    pub desync_reports: Vec<DesyncReport>,
+    /// Bundles that could not be made.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub desync_errors: Vec<String>,
+    /// Bundle files written (`desync_dir`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bundles: Vec<String>,
 }
 
 struct Peer {
+    /// Order of creation, 1 up (the host is 0): the argument `make_sim` gets.
+    index: usize,
     t: Endpoint<LoopbackSocket>,
     client: Client,
     sim: Option<Sim>,
@@ -109,6 +128,32 @@ struct Peer {
     stalls: u64,
     max_behind: u64,
     gone: bool,
+    recorder: Option<DesyncRecorder>,
+    /// Ticks the host said differed, not yet made into a bundle.
+    desynced: Vec<u64>,
+    /// This peer already made its bundle (one per peer: later checks repeat the same news).
+    reported: bool,
+}
+
+/// Makes this peer's bundle for the first tick the host named, once.
+fn take_desyncs(
+    p: &mut Peer,
+    cfg: &LockstepConfig,
+    bundles: &mut Vec<DesyncBundle>,
+    errors: &mut Vec<String>,
+) {
+    let ticks = std::mem::take(&mut p.desynced);
+    let (Some(rec), Some(sim), Some(&tick)) = (p.recorder.as_ref(), p.sim.as_mut(), ticks.first()) else {
+        return;
+    };
+    if p.reported {
+        return;
+    }
+    p.reported = true;
+    match rec.bundle(sim, cfg, p.slot, tick) {
+        Ok(b) => bundles.push(b),
+        Err(e) => errors.push(format!("slot {} at tick {tick}: {e}", p.slot)),
+    }
 }
 
 fn random_values(rng: &mut Mix, actions: &[String], p: f64, values: &mut BTreeMap<String, f32>) {
@@ -124,18 +169,60 @@ fn random_values(rng: &mut Mix, actions: &[String], p: f64, values: &mut BTreeMa
     }
 }
 
+/// Where host bundles go: the index of each tick's bundle (`usize::MAX` when it failed).
+struct Bundles<'a> {
+    made: &'a mut BTreeMap<u64, usize>,
+    bundles: &'a mut Vec<DesyncBundle>,
+    errors: &'a mut Vec<String>,
+}
+
+/// Makes the host's bundle for every wanted tick it has not made yet.
+fn host_bundles(
+    rec: &DesyncRecorder,
+    sim: &mut Sim,
+    cfg: &LockstepConfig,
+    wanted: &[(u8, u64)],
+    out: &mut Bundles,
+) {
+    for &(_, tick) in wanted {
+        if out.made.contains_key(&tick) {
+            continue;
+        }
+        match rec.bundle(sim, cfg, 0, tick) {
+            Ok(b) => {
+                out.made.insert(tick, out.bundles.len());
+                out.bundles.push(b);
+            }
+            Err(e) => {
+                out.made.insert(tick, usize::MAX);
+                out.errors.push(format!("host at tick {tick}: {e}"));
+            }
+        }
+    }
+}
+
 /// Runs the session. `make_sim` loads a fresh copy of the scene with the given seed.
 pub fn simulate(
     opts: &SimulateOptions,
     make_sim: &dyn Fn(u64) -> Result<Sim, String>,
 ) -> Result<SimulateReport, String> {
+    simulate_each(opts, &|seed, _| make_sim(seed)).map(|(report, _)| report)
+}
+
+/// [`simulate`], with `make_sim` told which peer it loads for (0 the host, then 1, 2, ... in
+/// the order peers are created), and the desync bundles returned (with `desync_reports`).
+/// A test plants a difference in one peer this way.
+pub fn simulate_each(
+    opts: &SimulateOptions,
+    make_sim: &dyn Fn(u64, usize) -> Result<Sim, String>,
+) -> Result<(SimulateReport, Vec<DesyncBundle>), String> {
     if !(1..=8).contains(&opts.players) {
         return Err("players must be 1 to 8".into());
     }
     if usize::from(opts.watchers) > crate::lockstep::MAX_WATCHERS {
         return Err(format!("watchers must be 0 to {}", crate::lockstep::MAX_WATCHERS));
     }
-    let mut host_sim = make_sim(opts.seed)?;
+    let mut host_sim = make_sim(opts.seed, 0)?;
     let actions = if opts.actions.is_empty() {
         host_sim
             .world
@@ -157,9 +244,14 @@ pub fn simulate(
     let mut host_t = Endpoint::new(net.endpoint());
     let host_id = host_t.local();
     let mut peers: Vec<Peer> = Vec::new();
-    let new_peer = |net: &LoopbackNet, slot_hint: u8, watch: bool| {
+    let recorder = || {
+        opts.desync_reports
+            .then(|| DesyncRecorder::new(desync::DEFAULT_KEEP))
+    };
+    let new_peer = |net: &LoopbackNet, index: usize, slot_hint: u8, watch: bool| {
         let t = Endpoint::new(net.endpoint());
         Peer {
+            index,
             t,
             client: if watch {
                 Client::watching(cfg.clone(), host_id)
@@ -173,10 +265,13 @@ pub fn simulate(
             stalls: 0,
             max_behind: 0,
             gone: false,
+            recorder: recorder(),
+            desynced: Vec::new(),
+            reported: false,
         }
     };
     for i in 1..opts.players {
-        peers.push(new_peer(&net, i, false));
+        peers.push(new_peer(&net, usize::from(i), i, false));
     }
     let ids: Vec<_> = peers.iter().map(|p| p.t.local()).collect();
     let start = host_sim.tick();
@@ -186,6 +281,16 @@ pub fn simulate(
     let mut host_values = BTreeMap::new();
     let mut desyncs = Vec::new();
     let mut hash_checks = 0u64;
+    let mut host_rec = recorder();
+    if let Some(r) = host_rec.as_mut() {
+        r.start(&mut host_sim);
+    }
+    let mut bundles: Vec<DesyncBundle> = Vec::new();
+    let mut desync_errors: Vec<String> = Vec::new();
+    // Host bundles made, by tick (one per tick serves every slot that differed there).
+    let mut host_bundled: BTreeMap<u64, usize> = BTreeMap::new();
+    // (slot, tick) pairs whose host bundle is wanted: the first desync of each slot.
+    let mut wanted: Vec<(u8, u64)> = Vec::new();
     let mut iterations = 0u64;
     let limit = opts.ticks + 20_000;
     loop {
@@ -202,11 +307,11 @@ pub fn simulate(
         if host.next_tick() < end {
             let tick = host.next_tick();
             if opts.late_join_at == Some(tick - start) {
-                peers.push(new_peer(&net, 100 + peers.len() as u8, false));
+                peers.push(new_peer(&net, peers.len() + 1, 100 + peers.len() as u8, false));
             }
             if tick - start == opts.watch_join_at.unwrap_or(0) {
                 for i in 0..opts.watchers {
-                    peers.push(new_peer(&net, WATCHER_SLOT, true));
+                    peers.push(new_peer(&net, peers.len() + 1, WATCHER_SLOT, true));
                     if let Some(p) = peers.last_mut() {
                         p.rng = Mix(opts.seed ^ (0x2000 + i as u64));
                     }
@@ -223,9 +328,15 @@ pub fn simulate(
             let frame = host.next_frame();
             apply_frame(&mut host_sim, &cfg, &frame).map_err(|e| e.to_string())?;
             host_sim.step();
+            if let Some(r) = host_rec.as_mut() {
+                r.frame(frame);
+            }
             if host.should_hash(host_sim.tick()) {
                 let h = host_sim.state_hash();
                 host.record_hash(host_sim.tick(), h.as_bytes());
+                if let Some(r) = host_rec.as_mut() {
+                    r.checkpoint(&mut host_sim, &h);
+                }
             }
             if host.needs_snapshot() {
                 let s = encode_snapshot(&mut host_sim);
@@ -236,7 +347,18 @@ pub fn simulate(
         while let Some(e) = host.event() {
             if let SessionEvent::Desync { slot, tick } = e {
                 desyncs.push((slot, tick));
+                if !wanted.iter().any(|(s, _)| *s == slot) {
+                    wanted.push((slot, tick));
+                }
             }
+        }
+        if let Some(rec) = host_rec.as_ref() {
+            let mut out = Bundles {
+                made: &mut host_bundled,
+                bundles: &mut bundles,
+                errors: &mut desync_errors,
+            };
+            host_bundles(rec, &mut host_sim, &cfg, &wanted, &mut out);
         }
         let host_tick = host.next_tick();
         let mut done = host_tick >= end;
@@ -250,7 +372,7 @@ pub fn simulate(
                 } = e
                 {
                     p.slot = slot;
-                    let mut sim = make_sim(opts.seed)?;
+                    let mut sim = make_sim(opts.seed, p.index)?;
                     if let Some(s) = snapshot
                         && !restore_snapshot(&mut sim, &s)
                     {
@@ -262,9 +384,15 @@ pub fn simulate(
                             sim.tick()
                         ));
                     }
+                    if let Some(r) = p.recorder.as_mut() {
+                        r.start(&mut sim);
+                    }
                     p.sim = Some(sim);
+                } else if let SessionEvent::Desynced { tick } = e {
+                    p.desynced.push(tick);
                 }
             }
+            take_desyncs(p, &cfg, &mut bundles, &mut desync_errors);
             if let Some(sim) = p.sim.as_mut() {
                 if !p.client.is_watching() {
                     random_values(&mut p.rng, &actions, opts.input_change, &mut p.values);
@@ -278,9 +406,15 @@ pub fn simulate(
                     let Some(f) = p.client.next_frame() else { break };
                     apply_frame(sim, &cfg, &f).map_err(|e| e.to_string())?;
                     sim.step();
+                    if let Some(r) = p.recorder.as_mut() {
+                        r.frame(f);
+                    }
                     if p.client.should_hash(sim.tick()) {
                         let h = sim.state_hash();
                         p.client.record_hash(sim.tick(), h.as_bytes());
+                        if let Some(r) = p.recorder.as_mut() {
+                            r.checkpoint(sim, &h);
+                        }
                         hash_checks += 1;
                     }
                 }
@@ -298,6 +432,12 @@ pub fn simulate(
                 let now = net.now();
                 for p in peers.iter_mut().filter(|p| !p.gone) {
                     p.client.poll(&mut p.t, now);
+                    while let Some(e) = p.client.event() {
+                        if let SessionEvent::Desynced { tick } = e {
+                            p.desynced.push(tick);
+                        }
+                    }
+                    take_desyncs(p, &cfg, &mut bundles, &mut desync_errors);
                     p.client.flush(&mut p.t);
                 }
                 host.poll(&mut host_t, now);
@@ -306,7 +446,18 @@ pub fn simulate(
             while let Some(e) = host.event() {
                 if let SessionEvent::Desync { slot, tick } = e {
                     desyncs.push((slot, tick));
+                    if !wanted.iter().any(|(s, _)| *s == slot) {
+                        wanted.push((slot, tick));
+                    }
                 }
+            }
+            if let Some(rec) = host_rec.as_ref() {
+                let mut out = Bundles {
+                    made: &mut host_bundled,
+                    bundles: &mut bundles,
+                    errors: &mut desync_errors,
+                };
+                host_bundles(rec, &mut host_sim, &cfg, &wanted, &mut out);
             }
             break;
         }
@@ -335,7 +486,22 @@ pub fn simulate(
         });
     }
     all_equal &= desyncs.is_empty();
-    Ok(SimulateReport {
+    // Each peer's bundle against the host's of the same tick.
+    let mut desync_reports = Vec::new();
+    for b in bundles.iter().filter(|b| b.slot != 0) {
+        let Some(h) = host_bundled.get(&b.tick).and_then(|i| bundles.get(*i)) else {
+            desync_errors.push(format!(
+                "slot {} at tick {}: the host kept no bundle",
+                b.slot, b.tick
+            ));
+            continue;
+        };
+        match desync::compare(h, b, host_sim.modules(), 8) {
+            Ok(r) => desync_reports.push(r),
+            Err(e) => desync_errors.push(e),
+        }
+    }
+    let report = SimulateReport {
         all_equal,
         final_tick: end,
         host_hash,
@@ -345,5 +511,9 @@ pub fn simulate(
         peers: reports,
         host_bytes_per_tick: host_t.stats().bytes_sent as f64 / opts.ticks.max(1) as f64,
         seconds: net.now() as f64 / 1e6,
-    })
+        desync_reports,
+        desync_errors,
+        bundles: Vec::new(),
+    };
+    Ok((report, bundles))
 }
