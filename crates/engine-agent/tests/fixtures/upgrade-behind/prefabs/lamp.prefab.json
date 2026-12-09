@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Lamp": {
+          "pulses": 0,
+          "strength": 1.0
+        }
+      },
+      "id": 1,
+      "name": "lamp"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}

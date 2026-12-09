@@ -48,7 +48,8 @@ pub enum Action {
     RenameComponent { from: &'static str, to: &'static str },
     /// A resource renamed: the key under a scene's `resources`.
     RenameResource { from: &'static str, to: &'static str },
-    /// A top-level key of one kind of file renamed (settings, package and input map files).
+    /// A top-level key of one kind of file renamed (input map, settings and project files;
+    /// `Package` is the project file `marionette.json`).
     RenameKey {
         file: FileKind,
         from: &'static str,
@@ -100,10 +101,16 @@ impl Step {
     pub fn describe(&self) -> String {
         match self.action {
             Action::RenameComponent { from, to } => {
-                format!("component {from} -> {to} ({}, removed in {})", self.since, self.removed_in)
+                format!(
+                    "component {from} -> {to} ({}, removed in {})",
+                    self.since, self.removed_in
+                )
             }
             Action::RenameResource { from, to } => {
-                format!("resource {from} -> {to} ({}, removed in {})", self.since, self.removed_in)
+                format!(
+                    "resource {from} -> {to} ({}, removed in {})",
+                    self.since, self.removed_in
+                )
             }
             Action::RenameKey { file, from, to } => format!(
                 "{} key {from} -> {to} ({}, removed in {})",
@@ -181,7 +188,10 @@ impl Applied {
         if !versions.is_empty() {
             out.push(Diagnostic::warning(
                 codes::MIGRATE_OLD_VERSION,
-                format!("an older file version, upgraded in memory: {}", versions.join("; ")),
+                format!(
+                    "an older file version, upgraded in memory: {}",
+                    versions.join("; ")
+                ),
             ));
         }
         out.into_iter()
@@ -312,10 +322,10 @@ mod tests {
     use serde_json::json;
 
     fn bump(doc: &mut Value) {
-        if let Some(obj) = doc.as_object_mut() {
-            if let Some(v) = obj.remove("things") {
-                obj.insert("entities".into(), v);
-            }
+        if let Some(obj) = doc.as_object_mut()
+            && let Some(v) = obj.remove("things")
+        {
+            obj.insert("entities".into(), v);
         }
     }
 
@@ -367,7 +377,10 @@ mod tests {
         assert!(warnings[0].message.contains("removed in 9.0.0"));
         // An upgrade applies every step; a second pass changes nothing.
         let a = apply(FileKind::Scene, &mut doc, STEPS, true);
-        assert_eq!(a.lines(), vec!["resource OldRes -> NewRes (0.1.0, removed in 0.1.0)"]);
+        assert_eq!(
+            a.lines(),
+            vec!["resource OldRes -> NewRes (0.1.0, removed in 0.1.0)"]
+        );
         assert!(apply(FileKind::Scene, &mut doc, STEPS, true).is_empty());
     }
 

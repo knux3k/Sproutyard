@@ -256,10 +256,14 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// All went to 413,000 and all lean to 214,000 with `playtest_run` (decision 0641): 412,263
 /// and 213,491 with it on main 1fc0b20, about 6.3 KB of schemas after cutting their field
 /// notes (the goal file is explained in a skill page); it stays out of the core preset.
+/// Core went to 115,000, all to 417,000 and all lean to 215,500 with `project_upgrade` and
+/// `engine_changes` (decision 0697; only the first is in core, as a `project_` operation):
+/// about 3,100 bytes after cutting their field notes; 114,484 core (`-p engine-agent`),
+/// 415,923 all and 214,787 all lean (`-p engine-agent -p engine-cli`).
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 413_000),
-    ("all lean", 214_000),
-    ("core", 113_000),
+    ("all", 417_000),
+    ("all lean", 215_500),
+    ("core", 115_000),
     ("core lean", 64_500),
 ];
 /// Longest tool description, and biggest single tool (description and both schemas).
