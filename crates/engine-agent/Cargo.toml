@@ -42,6 +42,7 @@ glam = { version = "0.34", optional = true }
 engine-starter = { path = "../engine-starter", optional = true }
 engine-net = { path = "../engine-net", optional = true }
 engine-platform = { path = "../engine-platform", optional = true }
+flate2 = "1.1"
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

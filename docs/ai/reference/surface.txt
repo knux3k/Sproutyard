@@ -2134,6 +2134,18 @@ op perf_suite out.report: string
 op perf_suite out.seconds: number
 op perf_suite out.skipped: integer
 op perf_suite: mutating
+op playtest_run in.goal?: Goal | null
+op playtest_run in.heatmap?: string | null
+op playtest_run in.path?: string | null
+op playtest_run in.seconds?: number | null
+op playtest_run out.cut_short: boolean
+op playtest_run out.goal: string
+op playtest_run out.heatmap: Heatmap | null
+op playtest_run out.never_reached: array of Unreached
+op playtest_run out.never_reached_count: integer
+op playtest_run out.players: array of PlayerReport
+op playtest_run out.seeds: integer
+op playtest_run: read-only
 op pool_add in.author?: string | null
 op pool_add in.dry_run?: boolean
 op pool_add in.generated_dirs?: array of string

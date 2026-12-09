@@ -1,0 +1,16 @@
+{
+  "scene": "grid.scene.json",
+  "seeds": [1, 2],
+  "ticks": 2400,
+  "budget": 12000,
+  "every": 4,
+  "stall": 160,
+  "win": { "event": "won" },
+  "actions": [
+    { "action": "move_x", "values": [-1, 0, 1] },
+    { "action": "move_y", "values": [-1, 0, 1] }
+  ],
+  "track": "player",
+  "pickups": "pickup",
+  "players": [ { "kind": "explorer" }, { "kind": "random" } ]
+}

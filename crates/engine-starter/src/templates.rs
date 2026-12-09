@@ -45,6 +45,9 @@ pub struct TemplateDef {
     pub kits: &'static [&'static str],
     /// What the proof checks, in one line (the autopilot or a later playtest).
     pub goal: &'static str,
+    /// Script events that cost the player a life: where they happen is what a playtest
+    /// reports as deaths (decision 0639).
+    pub deaths: &'static [&'static str],
     /// The README's controls line.
     pub controls: &'static str,
     /// A README section of the template's own (with its heading), or empty.

@@ -496,6 +496,15 @@ fn make_op(agent: &mut Agent, input: MakeInput) -> Result<MakeOutput, Errors> {
         pretty(&template::autoplay_test(auto_ticks, &auto_hash))?,
         &mut files,
     )?;
+    write(
+        &game,
+        "tests/main.playtest.json",
+        pretty(&template::playtest_goal(
+            brief.template,
+            max_ticks(&brief, &final_map),
+        ))?,
+        &mut files,
+    )?;
     let idle_hash = run_hash(&game, template::IDLE_TICKS, None)?;
     write(
         &game,

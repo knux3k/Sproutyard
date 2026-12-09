@@ -1,0 +1,15 @@
+{
+  "format": "marionette.scene",
+  "version": 1,
+  "resources": {
+    "FixedStep": { "dt": 0.016666668 },
+    "InputConfig": { "action_map": "grid.actions.json" }
+  },
+  "entities": [
+    { "id": 1, "name": "game", "components": { "Script": { "path": "scripts/grid.ts" } } },
+    { "id": 2, "name": "player", "components": { "Transform": { "translation": { "x": 1.0, "y": -1.0, "z": 0.0 }, "rotation": { "x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0 }, "scale": { "x": 1.0, "y": 1.0, "z": 1.0 } } } },
+    { "id": 3, "name": "pickup", "components": { "Transform": { "translation": { "x": 4.0, "y": -1.0, "z": 0.0 }, "rotation": { "x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0 }, "scale": { "x": 1.0, "y": 1.0, "z": 1.0 } } } },
+    { "id": 4, "name": "pickup", "components": { "Transform": { "translation": { "x": 6.0, "y": -1.0, "z": 0.0 }, "rotation": { "x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0 }, "scale": { "x": 1.0, "y": 1.0, "z": 1.0 } } } },
+    { "id": 5, "name": "exit", "components": { "Transform": { "translation": { "x": 8.0, "y": -1.0, "z": 0.0 }, "rotation": { "x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0 }, "scale": { "x": 1.0, "y": 1.0, "z": 1.0 } } } }
+  ]
+}

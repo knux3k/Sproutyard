@@ -253,9 +253,12 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// answers in `fluid_read` (decision 0480): meetings and dissolved shares, about 600 bytes,
 /// 405,973 with both (`--all-features`). Core went to 113,000 with the `slow_systems` rows of
 /// `observe_stats` (decision 0355): seven fields, 112,824 with them (`--all-features`).
+/// All went to 413,000 and all lean to 214,000 with `playtest_run` (decision 0641): 412,263
+/// and 213,491 with it on main 1fc0b20, about 6.3 KB of schemas after cutting their field
+/// notes (the goal file is explained in a skill page); it stays out of the core preset.
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 407_000),
-    ("all lean", 212_500),
+    ("all", 413_000),
+    ("all lean", 214_000),
     ("core", 113_000),
     ("core lean", 64_500),
 ];
