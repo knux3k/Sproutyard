@@ -1,0 +1,8 @@
+{
+  "time_scale": 600,
+  "wind": [8, 3],
+  "centres": 8,
+  "centre_hpa": 25,
+  "centre_radius_m": 40000,
+  "centre_life_s": 40000
+}

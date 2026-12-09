@@ -1,0 +1,23 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {"op": "scene_create", "input": {"scene": "examples/weather-front.scene.json"}},
+  {"op": "resource_set", "input": {"scene": "examples/weather-front.scene.json", "resource": "FixedStep",
+   "value": {"dt": 0.016666668}}},
+  {"op": "resource_set", "input": {"scene": "examples/weather-front.scene.json", "resource": "TimeOfDay",
+   "value": {"hours": 6.0, "day_length_seconds": 144.0, "latitude": 45.0}}},
+  {"op": "resource_set", "input": {"scene": "examples/weather-front.scene.json", "resource": "Weather",
+   "value": {"cell_m": 1000, "size": {"x": 256, "z": 256}, "origin": {"x": -128000, "z": -128000},
+    "recipe": "weather-front.weather.json", "seed": 11, "period": 16}}},
+  {"op": "entity_create", "input": {"scene": "examples/weather-front.scene.json", "name": "farm",
+   "components": {"Position": {"x": 60000.0, "y": 0.0, "z": 0.0},
+    "WeatherWatch": {"quantity": "rain", "above": 278}}}},
+  {"op": "entity_create", "input": {"scene": "examples/weather-front.scene.json", "name": "pass",
+   "components": {"Position": {"x": -20000.0, "y": 0.0, "z": 40000.0},
+    "WeatherWatch": {"quantity": "temperature", "above": 1400}}}},
+  {"op": "weather_set", "input": {"scene": "examples/weather-front.scene.json",
+   "line": [-118000, -128000, -118000, 128000], "width": 16000, "cloud": 0.95, "humidity": 1.0,
+   "temperature": 8.0}}
+ ]
+}
