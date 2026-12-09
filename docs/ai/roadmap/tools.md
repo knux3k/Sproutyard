@@ -196,7 +196,9 @@ hash; a release package holds no console (checked on its feature list).
 
 ## TLS-7 Automatic playtests
 
-- Status (TLS-7): open
+- Status (TLS-7): done 2026-12-09, PR 279, level usable
+- Proof (TLS-7): `cargo test -p engine-cli --test playtest` (cloud Linux, debug): walled-in pickup at 6,-1 and one-way pit at 3,-2 named by explorer and random, bot script and explorer reach the exit, two calls equal. Release `--ignored`: made maze and platformer won by the explorer 3 of 3 seeds without the autopilot, the replayed autopilot every seed (188 s). Decisions 0639-0641.
+- Unchecked (TLS-7): Windows; games outside the starter beyond the fixture; explorer cost on large scenes (a save is about 16 ms on a starter platformer).
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: NAV-1; AI-6 for goals in templates.
 - Decisions: 0639, 0640, 0641.
@@ -211,7 +213,7 @@ learns by playing. The starter already proves its two templates winnable with an
    the actions a player has.
 2. Players: random input; a bot written as a script that reads state and writes actions; a
    general explorer that seeks places and states it has not seen.
-3. `playtest_run`: seeds times players, giving win rate, time to win, where deaths happen,
+3. `playtest_run` (group `playtest`, decision 0639): seeds times players, giving win rate, time to win, where deaths happen,
    places where nothing new is reached for a while, pickups never reached, states where no
    action changes anything, and one heat-map image. Bounded by ticks and by time; the same
    seed gives the same report.

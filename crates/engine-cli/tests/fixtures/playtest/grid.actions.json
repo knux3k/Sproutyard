@@ -1,0 +1,8 @@
+{
+  "format": "marionette.input-map",
+  "version": 1,
+  "actions": {
+    "move_x": { "bindings": [ { "input": "key:KeyD", "scale": 1.0 }, { "input": "key:KeyA", "scale": -1.0 } ] },
+    "move_y": { "bindings": [ { "input": "key:KeyW", "scale": 1.0 }, { "input": "key:KeyS", "scale": -1.0 } ] }
+  }
+}

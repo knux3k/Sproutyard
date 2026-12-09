@@ -17,6 +17,7 @@ pub static DEF: TemplateDef = TemplateDef {
     views: &[View::TwoD, View::ThreeD],
     kits: &["menus"],
     goal: "the autopilot collects every pickup and reaches the goal without losing every life",
+    deaths: &["caught"],
     controls: "Arrows or WASD move. R restarts after a win or loss. F1 toggles the autopilot.",
     readme: "",
     enemy_mark: 'G',

@@ -456,6 +456,41 @@ pub fn idle_test(ticks: u64, hash: &str) -> Value {
 
 pub const IDLE_TICKS: u64 = 1200;
 
+/// The playtest goal file (`tests/main.playtest.json`, decision 0639): the win rule every
+/// template follows, the moves a player has, the deaths and pickups to place, and three
+/// players. The autopilot's key replayed as input is the yardstick the other two are read
+/// against. `ticks` is the proof budget of the level; the explorer heads for the entity
+/// named `goal` and may simulate eight times that, choosing every 6 ticks (decision 0639).
+pub fn playtest_goal(template: Template, ticks: u64) -> Value {
+    let def = template.def();
+    let mut actions = vec![json!({"action": "move_x", "values": [-1, 0, 1]})];
+    for (name, bindings) in def.actions {
+        // The values a player can make: still, and each direction a binding gives.
+        let mut values: Vec<i64> = vec![0];
+        for &(_, scale) in *bindings {
+            let v = scale.signum() as i64;
+            if !values.contains(&v) {
+                values.push(v);
+            }
+        }
+        values.sort_unstable();
+        actions.push(json!({"action": name, "values": values}));
+    }
+    json!({
+        "scene": SCENE, "seeds": [1, 2, 3], "ticks": ticks, "every": 6, "budget": ticks * 8,
+        "toward": "goal",
+        "win": {"event": crate::templates::WIN_EVENT},
+        "lose": {"field": {"entity": GAME_ENTITY, "path": "ScriptState.data.result", "op": "eq", "value": "lost"}},
+        "actions": actions,
+        "track": "player", "pickups": "pickup", "deaths": def.deaths,
+        "players": [
+            {"kind": "input", "path": "tests/autoplay.inputs.json"},
+            {"kind": "explorer"},
+            {"kind": "random"},
+        ],
+    })
+}
+
 /// The project's README.
 pub fn readme(brief: &Brief, map: &[String]) -> String {
     let controls = brief.template.def().controls;
@@ -504,7 +539,7 @@ pub fn readme(brief: &Brief, map: &[String]) -> String {
          - `scenes/scripts/game.ts`: the game. `game_make` rewrites only its CONFIG block.\n\
          - `build.ops.json`: the scene recipe, rebuilt by `game_make`. Put your own scene operations in\n  `custom.ops.json` (same format); they run after it.\n\
          - `assets/generated/*.recipe.json`: art still to generate (`sproutyard generate run`).\n\
-         - `tests/`: the autopilot wins (`autoplay.test.json`); doing nothing does not (`idle.test.json`).\n\n\
+         - `tests/`: the autopilot wins (`autoplay.test.json`); doing nothing does not (`idle.test.json`);\n  `main.playtest.json` lets `playtest_run` play it without the autopilot (win rate, deaths, dead ends).\n\n\
          ## Change it\n\n\
          Edit `brief.json` (for example `pickup_count`, `enemy_count`, `words`, `seed`), then `sproutyard op game_make '{{\"path\": \"<this folder>\", \"refresh\": true}}'` from the\n\
          parent project. After `sproutyard generate run`, the same refresh swaps the placeholders for the\n\

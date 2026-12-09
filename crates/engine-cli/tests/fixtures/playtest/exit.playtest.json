@@ -1,0 +1,15 @@
+{
+  "scene": "grid.scene.json",
+  "seeds": [1],
+  "ticks": 600,
+  "every": 4,
+  "win": { "event": "exit" },
+  "actions": [
+    { "action": "move_x", "values": [-1, 0, 1] },
+    { "action": "move_y", "values": [-1, 0, 1] }
+  ],
+  "track": "player",
+  "pickups": "pickup",
+  "toward": "exit",
+  "players": [ { "kind": "script", "path": "scripts/bot.ts" }, { "kind": "explorer" } ]
+}

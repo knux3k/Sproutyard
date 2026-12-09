@@ -57,6 +57,7 @@ pub mod package;
 pub mod perf;
 pub mod perf_realistic;
 pub mod perf_suite;
+pub mod playtest;
 #[cfg(feature = "pool")]
 pub mod pool;
 #[cfg(feature = "port")]
@@ -270,6 +271,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         #[cfg(feature = "editor")]
         editor::ops(),
         scenario::ops(),
+        playtest::ops(),
         bench::ops(),
         input_bind::ops(),
         settings::ops(),

@@ -56,6 +56,11 @@ memory growth: `sproutyard stability --mode <name>`, add `--long` for a soak. Gi
 mode. A failure writes a crash report with a `reproduce` command and the exact input: run
 that command first, it fails the same way.
 
+## Automatic playtests
+
+To learn whether a level can be won and where players die or get stuck, without writing an
+autopilot: `playtest_run` with a goal file. Read `playtests.md` first.
+
 ## Checks
 
 `project_validate` clean, `test_run` all passed, and the stability mode of every scene you
