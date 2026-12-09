@@ -3706,7 +3706,7 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `all_steps` | boolean |  | Search every step instead of stopping at the first with results. |
-| `kind` | PoolKind \| null |  | Only this kind: texture, model, material, sound or other. |
+| `kind` | PoolKind \| null |  | Only this kind: texture, model, material, sound, font, icon, prompt or other. |
 | `library` | string \| null |  |  |
 | `limit` | integer \| null |  | Results per step; default 20, at most 100. |
 | `online` | boolean |  | Also search online CC0 libraries (step 4). Default false. |
@@ -3814,7 +3814,7 @@ Input:
 | `include` | array of string |  | For a .zip `path`: path prefixes inside the archive to keep (license files are always kept). |
 | `kind` | PoolKind | yes |  |
 | `library` | string \| null |  | Online: library id (polyhaven, ambientcg, kenney, quaternius). |
-| `main` | string \| null |  | The file the engine loads; default by kind (first PNG, GLB/glTF, WAV/OGG). |
+| `main` | string \| null |  | The file the engine loads; default by kind (first PNG, GLB/glTF, WAV/OGG, TTF/OTF). |
 | `method` | string \| null |  | Made: how it was made. |
 | `name` | string | yes |  |
 | `origin` | Origin | yes | `made` (made for the project) or `online` (an archive or files from a known CC0 library). |
