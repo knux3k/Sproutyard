@@ -1,4 +1,5 @@
 {
+  "engine": "0.1.0",
   "format": "marionette.project",
   "kits": {
     "enemies": {
