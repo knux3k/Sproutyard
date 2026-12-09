@@ -57,6 +57,7 @@ use engine_core::rng::SimRng;
 use engine_core::scene::{SceneId, SceneName};
 use engine_core::tags::Tags;
 use engine_core::tween;
+use engine_core::weather::{WeatherAccess, WeatherArea, WeatherQuantity, WeatherRect};
 use engine_core::{Diagnostic, Errors, Kind, Registry, Severity};
 use rquickjs::function::Opt;
 /// A script string argument read in place (no Rust copy): `.as_str()` borrows it.
@@ -1759,6 +1760,112 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             )?,
         )?;
     }
+    // `engine.weather*` (decision 0424): offered by the weather module through
+    // `WeatherAccess`, so scripts do not depend on it. Reads give nothing without `Weather`;
+    // a paint throws.
+    let b = Arc::clone(bridge);
+    h.set(
+        "weather_sample",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, x: f64, z: f64| -> rquickjs::Result<Vec<f64>> {
+                in_world(&ctx, &b, |world, _| {
+                    let access = world.get_resource::<WeatherAccess>().copied();
+                    access
+                        .and_then(|a| (a.sample)(world, x, z))
+                        .map_or_else(Vec::new, |s| engine_core::weather::in_units(&s).to_vec())
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "weather_read",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, quantity: String, rect: Vec<f64>| -> rquickjs::Result<Vec<f64>> {
+                try_world(&ctx, &b, |world, _| {
+                    let Some(access) = world.get_resource::<WeatherAccess>().copied() else {
+                        return Ok(Vec::new());
+                    };
+                    let q = WeatherQuantity::parse(&quantity).ok_or_else(|| {
+                        throw(
+                            &ctx,
+                            format!("script.bad_value: no weather quantity `{quantity}`"),
+                        )
+                    })?;
+                    let [x, z, cell, nx, nz] = rect[..] else {
+                        return Err(throw(
+                            &ctx,
+                            "script.bad_value: weatherRead needs x, z, cellM, nx, nz".into(),
+                        ));
+                    };
+                    // Whole numbers checked in the prelude; the casts saturate.
+                    let r = WeatherRect {
+                        x: x as i64,
+                        z: z as i64,
+                        cell_m: cell as u32,
+                        nx: nx as u32,
+                        nz: nz as u32,
+                    };
+                    let mut out = Vec::new();
+                    (access.read)(world, r, q, &mut out)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))?;
+                    // Rain sums can pass 2^53 only on cells larger than a country: exact below.
+                    Ok(out.into_iter().map(|v| v as f64).collect())
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "weather_set",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, shape: f64, a: Vec<f64>, v: Vec<f64>| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let Some(access) = world.get_resource::<WeatherAccess>().copied() else {
+                        return Err(throw(
+                            &ctx,
+                            "script.no_module: weather needs the weather module and a Weather resource"
+                                .into(),
+                        ));
+                    };
+                    let at = |i: usize| a.get(i).copied().unwrap_or(f64::NAN);
+                    let area = match shape as u32 {
+                        0 => WeatherArea::Circle {
+                            x: at(0),
+                            z: at(1),
+                            radius: at(2),
+                        },
+                        1 => WeatherArea::Rect {
+                            x0: at(0),
+                            z0: at(1),
+                            x1: at(2),
+                            z1: at(3),
+                        },
+                        2 => WeatherArea::Line {
+                            x0: at(0),
+                            z0: at(1),
+                            x1: at(2),
+                            z1: at(3),
+                            width: at(4),
+                        },
+                        _ => WeatherArea::All,
+                    };
+                    let mut given = [None; 6];
+                    for (i, g) in given.iter_mut().enumerate() {
+                        *g = v.get(i).copied().filter(|x| !x.is_nan());
+                    }
+                    let values = engine_core::weather::values_from_units(given)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))?;
+                    (access.paint)(world, area, &values)
+                        .map(|n| n as f64)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
     // `engine.crowd*` (decision 0492): offered by the crowd module through `CrowdAccess`, so
     // scripts do not depend on navigation. Edits throw without a crowd; reads give nothing.
     // A filter comes as [goal, kind, tag, x, y, z, radius]; -1 (radius: below 0) is "any".

@@ -391,6 +391,29 @@
     },
     crowdTake: (crowd, row) => new Entity(h.crowd_take(idOf(crowd), row)),
     crowdPut: (entity) => h.crowd_put(idOf(entity)),
+    // Weather (decision 0424): world x, z; a sample in m/s, 0-1, mm/h, C; reads in grid units.
+    weatherSample: (x, z) => {
+      const v = h.weather_sample(x, z);
+      return v.length ? { wind: [v[0], v[1]], cloud: v[2], rain: v[3], temperature: v[4], humidity: v[5], snow: v[6] > 0 } : null;
+    },
+    weatherRead: (quantity, x, z, cellM, nx, nz, out) => {
+      const r = [x, z, cellM, nx, nz];
+      if (!r.every(Number.isInteger) || !(cellM >= 1) || !(nx >= 1) || !(nz >= 1))
+        throw new Error("script.bad_value: weatherRead takes whole metres x, z, cellM >= 1 and counts nx, nz >= 1");
+      const v = h.weather_read(String(quantity), r);
+      if (!out) return v;
+      out.length = v.length;
+      for (let i = 0; i < v.length; i++) out[i] = v[i];
+      return out;
+    },
+    weatherSet: (area, values) => {
+      const a = area ?? {};
+      const [shape, nums] = a.line ? [2, [...a.line, a.width ?? 0]] : a.rect ? [1, a.rect] : a.x !== undefined ? [0, [a.x, a.z, a.radius ?? 0]] : [3, []];
+      const v = values ?? {};
+      const n = (x) => (x === undefined || x === null ? NaN : Number(x));
+      const wind = v.wind ?? [];
+      return h.weather_set(shape, nums.map(Number), [n(wind[0]), n(wind[1]), n(v.cloud), n(v.rain), n(v.temperature), n(v.humidity)]);
+    },
     // `state` is what the new entity's first `start` sees as `self.state`.
     spawn: (components, name, state) =>
       new Entity(h.spawn(json(components), name === undefined ? undefined : String(name), startState(state))),

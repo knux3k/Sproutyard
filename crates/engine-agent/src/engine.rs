@@ -83,6 +83,8 @@ impl EngineBuilder {
                 Part::Module(Box::new(engine_fluid::FluidModule)),
                 #[cfg(feature = "cells")]
                 Part::Module(Box::new(engine_cells::CellsModule)),
+                #[cfg(feature = "weather")]
+                Part::Module(Box::new(engine_weather::WeatherModule)),
                 #[cfg(feature = "netplay")]
                 Part::Module(Box::new(engine_net::NetModule)),
             ],

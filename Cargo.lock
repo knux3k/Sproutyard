@@ -1401,6 +1401,7 @@ dependencies = [
  "engine-terrain",
  "engine-tilemap",
  "engine-ui3d",
+ "engine-weather",
  "engine-xr",
  "flate2",
  "glam 0.34.3",
@@ -1931,6 +1932,19 @@ dependencies = [
  "engine-input",
  "engine-render",
  "glam 0.34.3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-weather"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-core",
+ "engine-host",
+ "engine-jobs",
  "serde",
  "serde_json",
 ]

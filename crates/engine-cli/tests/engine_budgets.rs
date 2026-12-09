@@ -1136,6 +1136,58 @@ fn fluid_body_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package WLD-14 (decision 0423): a 256 by 256 weather field of 1 km cells, 16 rows a tick,
+/// with six pressure centres (the built-in recipe), a whole tick. Measured 0.28 ms on 4 cloud
+/// cores (0.18 ms without centres); the plan estimated 0.2 ms. Allocations per tick are those
+/// of the same scene without `Weather`, plus at most 4 (the end of a pass).
+#[cfg(feature = "weather")]
+const WEATHER_256_MS: f64 = 0.4;
+
+#[cfg(feature = "weather")]
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn weather_budgets() {
+    let d = dir().join("weather");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let mut run = |name: &str, weather: bool| {
+        let scene = format!("{name}.scene.json");
+        std::fs::write(
+            d.join(&scene),
+            r#"{"format":"marionette.scene","version":1,"entities":[]}"#,
+        )
+        .unwrap();
+        if weather {
+            call(
+                &mut agent,
+                "resource_set",
+                json!({ "scene": scene, "resource": "Weather", "value": {
+                    "cell_m": 1000, "size": { "x": 256, "z": 256 }, "origin": { "x": 0, "z": 0 },
+                    "recipe": "", "seed": 3, "period": 16 } }),
+            );
+        }
+        let r = call(
+            &mut agent,
+            "perf_sim",
+            json!({ "scene": scene, "ticks": 1600, "warmup": 160 }),
+        );
+        (
+            r["avg_ms"].as_f64().unwrap(),
+            r["allocs_per_tick"].as_f64().unwrap(),
+        )
+    };
+    let (ms, allocs) = run("weather", true);
+    let (_, base) = run("none", false);
+    check(
+        "a tick of a 256 by 256 weather field, 16 rows a tick",
+        ms,
+        WEATHER_256_MS,
+    );
+    println!("allocations per tick {allocs:.3}, without weather {base:.3}");
+    assert!(allocs <= base + 4.0, "{allocs} allocations a tick against {base}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Decision 0272: a tick of 10,000 children in chains of four under moving parents (measured
 /// 1.3 ms).
 const CHILDREN_10K_MS: f64 = 3.0;
