@@ -761,6 +761,9 @@ component Velocity.x: number
 component Velocity.y: number
 component Velocity.z: number
 component Velocity: fields
+component WeatherWatch.above: integer
+component WeatherWatch.quantity: string
+component WeatherWatch: fields
 component WhilePaused: fields
 component WorldTiling.metres: number
 component WorldTiling: fields
@@ -1063,6 +1066,10 @@ error ui.too_many_sizes
 error ui.zero_size
 error ui3d.font
 error ui3d.no_screen_panel
+error weather.recipe
+error weather.settings
+error weather.state
+error weather.watch
 error xr.no_headset
 error xr.no_runtime
 error xr.runtime_refused
@@ -2925,6 +2932,37 @@ op ui_layout out.tick: integer
 op ui_layout out.warning_count: integer
 op ui_layout out.warnings: array of LayoutWarning
 op ui_layout: read-only
+op weather_read in.input?: string | null
+op weather_read in.points?: array of array of number
+op weather_read in.quantity?: string | null
+op weather_read in.rect?: array | null
+op weather_read in.scene?: string | null
+op weather_read in.seed?: integer
+op weather_read in.session?: string | null
+op weather_read in.ticks?: integer
+op weather_read out.pass: array of integer
+op weather_read out.points: array of array | null
+op weather_read out.size: array of integer
+op weather_read out.tick: integer
+op weather_read out.totals: array of number
+op weather_read out.values: array of integer
+op weather_read: read-only
+op weather_set in.at?: array | null
+op weather_set in.cloud?: number | null
+op weather_set in.humidity?: number | null
+op weather_set in.line?: array | null
+op weather_set in.radius?: number
+op weather_set in.rain?: number | null
+op weather_set in.rect?: array | null
+op weather_set in.scene?: string | null
+op weather_set in.session?: string | null
+op weather_set in.temperature?: number | null
+op weather_set in.width?: number
+op weather_set in.wind?: array | null
+op weather_set out.cells: integer
+op weather_set out.queued: boolean
+op weather_set out.target: string
+op weather_set: mutating
 op world_cells_bake in.cell_m: number
 op world_cells_bake in.folder?: string | null
 op world_cells_bake in.out?: string | null
@@ -3133,6 +3171,22 @@ resource UiNavigation: fields
 resource Vignette.intensity: number
 resource Vignette.smoothness: number
 resource Vignette: fields
+resource Weather.cell_m: integer
+resource Weather.origin: object {x, z}
+resource Weather.period: integer
+resource Weather.recipe: string
+resource Weather.seed: integer
+resource Weather.size: object {x, z}
+resource Weather: fields
+resource WeatherState.centres: array of object {age_ms, hpa_c, radius_m, x_mm, z_mm}
+resource WeatherState.day_c: integer
+resource WeatherState.pass: integer
+resource WeatherState.pending: array of object {area, mask, shape, values}
+resource WeatherState.row: integer
+resource WeatherState.rows: array of string
+resource WeatherState.spawned: integer
+resource WeatherState.start: array of object {area, mask, shape, values}
+resource WeatherState: fields
 resource WindowControl.close: boolean
 resource WindowControl.lock_cursor: boolean
 resource WindowControl: fields
@@ -3274,5 +3328,8 @@ script engine.tagged: tagged(tag: string): Entity[]
 script engine.tick: readonly tick: number
 script engine.tile: tile(map: Entity | number, x: number, y: number, layer?: number): string
 script engine.tween: tween(entity: Entity | number, path: string, to: number, seconds: number, options?: { from?: number; ease?: Easing; delay?: number; repeat?: number; yoyo?: boolean }): void
+script engine.weatherRead: weatherRead(quantity: "wind_x" | "wind_z" | "cloud" | "rain" | "temperature" | "humidity", x: number, z: number, cellM: number, nx: number, nz: number, out?: number[]): number[]
+script engine.weatherSample: weatherSample(x: number, z: number): { wind: [number, number]; cloud: number; rain: number; temperature: number; humidity: number; snow: boolean } | null
+script engine.weatherSet: weatherSet(area: { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, values: { wind?: [number, number]; cloud?: number; rain?: number; temperature?: number; humidity?: number }): number
 script engine.worldToScreen: worldToScreen(position: Vec3, camera?: Entity | number): ScreenPoint | null
 script engine.}: }
