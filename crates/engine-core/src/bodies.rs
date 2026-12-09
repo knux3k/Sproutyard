@@ -43,9 +43,11 @@ pub struct BodyAccess {
     pub probe: ProbeFn,
 }
 
-/// Forces for the next physics step: `(scene id, force N, torque N m)`. Physics takes them
-/// all at the start of its step (summed with `ExternalForce`s) and leaves the list empty.
+/// Forces and impulses for the next physics step: `(scene id, force N, torque N m)` and
+/// `(scene id, impulse N s, angular impulse N m s)`. Physics takes them all at the start of
+/// its step (summed with `ExternalForce`s and `ExternalImpulse`s) and leaves both lists empty.
 #[derive(Resource, Default, Debug)]
 pub struct BodyForces {
     pub forces: Vec<(u64, [f32; 3], [f32; 3])>,
+    pub impulses: Vec<(u64, [f32; 3], [f32; 3])>,
 }

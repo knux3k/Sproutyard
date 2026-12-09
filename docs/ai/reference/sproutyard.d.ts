@@ -283,6 +283,12 @@ declare const engine: {
   /** Every solid entity overlapping the shape at `at`, in id order. Sees the physics world as
    *  the last step left it. Throws `script.no_physics` without physics. */
   overlap(shape: QueryShape, at: Vec3, options?: QueryOptions): Entity[];
+  /** Pushes every dynamic body whose centre is within `radius` meters of `at` away from it in
+   *  the next physics step: `impulse` newton-seconds at the centre, less toward the edge
+   *  (`falloff`: `linear` default, `sharp` squared, `flat` the same everywhere). `lift` tilts the
+   *  push upward (0.5 is a good blast). Bodies are pushed in id order, several blasts in the order
+   *  asked. Throws `script.bad_value` for a radius of 0 or less or numbers that are not finite. */
+  blast(at: Vec3, radius: number, impulse: number, options?: { falloff?: "linear" | "sharp" | "flat"; lift?: number }): void;
   /** First entity hit by sweeping the shape from `from` along `direction` up to `max` meters
    *  (default 1000), or null. */
   shapeCast(shape: QueryShape, from: Vec3, direction: Vec3, max?: number, options?: QueryOptions): RayHit | null;
@@ -634,6 +640,24 @@ type AutoExposure = {
   speed_down: number;
   /** Stops per second when the view gets brighter than the eye is used to (0 = at once). */
   speed_up: number;
+};
+
+/** Blasts waiting for the next physics step, in the order they were asked for (`engine.blast`, the `physics_blast` operation). Physics applies them, in that order, to the bodies in scene id order, then empties the list. */
+type Blasts = {
+  list: Array<{
+    at: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** How a blast's push falls off from its centre to its `radius`. */
+    falloff: "Linear" | "Sharp" | "Flat";
+    /** Impulse at the centre in N s, along the line from `at` to the body. */
+    impulse: number;
+    /** Tilts the push upward: the direction becomes (away + up * lift) scaled to length 1. */
+    lift: number;
+    radius: number;
+  }>;
 };
 
 /** Blend spaces of an entity (used by its `Animator` and `AnimOverlays` layers). */
@@ -3014,6 +3038,38 @@ type Vignette = {
 /** Put on an entity whose script keeps running while the game is paused (a pause menu). Its `engine.tick` and timers count every tick (the tick counter), not game time. Animation and particles on it stay frozen with the rest of the game. */
 type WhilePaused = Record<string, never>;
 
+/** The wind of the whole scene (PHY-7, decision 0479). Zero `strength` is still air. Physics pushes dynamic bodies by it (a `WindZone` changes it in a box), and other modules (grass, weather, gases) read it with [`Wind::at`]; a weather module writes it. */
+type Wind = {
+  /** The way the air moves, world space; scaled to length 1 when set (a zero vector is refused unless `strength` is 0). */
+  direction: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** How much the speed swells and drops, 0 (steady) to 1 (from none to twice `strength`). */
+  gustiness: number;
+  /** Wind speed in m/s (a breeze 5, a gale 20, a storm 30). */
+  strength: number;
+};
+
+/** A box where the wind is different (PHY-7): a wind tunnel, a fan, a gap between two buildings. The box is axis aligned in world space, centred on the entity's translation. Bodies whose centre of mass is inside feel `velocity` (m/s) added to the scene's wind, or instead of it with `replace`. Where several zones with `replace` overlap, the lowest scene id wins; zones that add all count. */
+type WindZone = {
+  /** Half the size of the box in metres. */
+  half_extents: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Use `velocity` alone inside, instead of adding it to the scene's wind. */
+  replace: boolean;
+  /** The air's velocity in the zone in m/s, world space. */
+  velocity: {
+    x: number;
+    y: number;
+    z: number;
+  };
+};
+
 /** What a game asks of the window it runs in (decision 0174). The window reads it after every frame's ticks; without it the window's own options decide. Headless runs ignore it, so it never changes what a tick computes. */
 type WindowControl = {
   /** Close the window after this frame (a menu's Quit). */
@@ -3342,6 +3398,7 @@ interface Components {
   UiView: UiView;
   Velocity: Velocity;
   WhilePaused: WhilePaused;
+  WindZone: WindZone;
   WorldTiling: WorldTiling;
   XrCharacter: XrCharacter;
   XrCharacterState: XrCharacterState;
@@ -3360,6 +3417,7 @@ interface Resources {
   AntiAliasing: AntiAliasing;
   AudioMix: AudioMix;
   AutoExposure: AutoExposure;
+  Blasts: Blasts;
   Bloom: Bloom;
   ChromaticAberration: ChromaticAberration;
   ColorGrading: ColorGrading;
@@ -3409,6 +3467,7 @@ interface Resources {
   UiFontsReady: UiFontsReady;
   UiNavigation: UiNavigation;
   Vignette: Vignette;
+  Wind: Wind;
   WindowControl: WindowControl;
   WorldCellState: WorldCellState;
   WorldCells: WorldCells;

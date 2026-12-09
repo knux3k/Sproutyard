@@ -15,6 +15,7 @@ mod dims;
 pub mod game;
 pub mod planet;
 mod shapes;
+pub mod wind;
 
 use bevy_ecs::prelude::*;
 use components::*;
@@ -30,6 +31,7 @@ pub use game::{
     overlap, push_body, raycast_all, raycast_first, remove_body, set_body_gravity_scale, set_body_one_way,
     set_body_pose, set_body_velocity, shape_cast,
 };
+pub use wind::WindZone;
 pub use planet::{GravityWell, GravityZone, PlanetCharacter, PlanetState, SphereFluid};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -107,6 +109,7 @@ fn gather(world: &mut World) -> (Vec<(u64, Joint)>, Pushes) {
     // components' and in the order the modules wrote them: the sort below is stable.
     if let Some(mut extra) = world.get_resource_mut::<engine_core::bodies::BodyForces>() {
         p.forces.append(&mut extra.forces);
+        p.impulses.append(&mut extra.impulses);
     }
     p.forces.sort_by_key(|(id, ..)| *id);
     let mut q = world.query::<(&SceneId, &mut ExternalImpulse)>();
@@ -192,10 +195,14 @@ impl Module for PhysicsModule {
         r.register_component::<planet::GravityZone>();
         r.register_component::<planet::PlanetCharacter>();
         r.register_component::<planet::PlanetState>();
+        r.register_component::<wind::WindZone>();
+        r.set_check("WindZone", wind::check_wind_zone);
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
         schedule.add_systems(physics_tick.in_set(Stage::Physics).in_set(PhysicsStep));
+        // Wind and blasts become forces and impulses for this tick's step (decision 0479).
+        schedule.add_systems(wind::wind_tick.in_set(Stage::Logic));
     }
 
     fn init(&self, world: &mut World) -> Result<()> {

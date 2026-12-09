@@ -204,22 +204,17 @@ joints through TLS-2; budget tests for 1,000 and 5,000 bodies with the numbers r
 
 ## PHY-7 Wind and blasts
 
-- Status (PHY-7): open
-- Tier: Sonnet. Size: M. Wave: 2. Escalate if a force must be applied inside the solver.
+- Status (PHY-7): done 2026-12-09, PR 295, level usable
+- Proof (PHY-7): decision 0479; `cargo test -p engine-physics --test wind` (speed ratio 4 for 4x mass within 5%, ten blasted boxes equal in two runs), `-p engine-cli --test wind`, stability mode `wind`. Cloud Linux.
+- Unchecked (PHY-7): Windows hash of `wind.scene.json` (CI); WLD-14 writing `Wind` pending.
+- Tier: Sonnet. Size: M. Wave: 2.
 - Needs: none. Unlocks: WLD-4 (its grass reads the same `Wind`), PHY-12.
 - Decisions: 0479.
-- Touches: `crates/engine-physics/src/planet.rs` (pattern: `SphereFluid`), components,
-  a new file in core for `Wind`, script host.
+- Touches: core `wind.rs`, physics `wind.rs`, agent `blast.rs`, script host.
 
-**Build.** Resource `Wind { direction, strength, gustiness }` in core, so physics, scatter,
-fluid gases and a weather module read one wind without depending on each other;
-`WindZone` volumes in physics that push dynamic bodies by exposed area;
-`engine.blast(at, radius, impulse, options)` and the same as an operation input for tests,
-applying falloff impulses in id order. Split from PHY-5 by decision 0719.
+**Build.** As built, decision 0479: `Wind`, `WindZone`, blasts (`engine.blast`, `physics_blast`).
 
-**Done when.** Wind moves a light box faster than a heavy one by the ratio its area and mass
-predict within 5%; a blast moves ten boxes identically in two runs; each has a variant scene
-and a stability mode.
+**Done when.** Met: see Proof.
 
 ## PHY-8 Fluid mixing, dissolved fluids and meetings
 

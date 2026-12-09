@@ -829,6 +829,15 @@
       "tick_budget_ms": 4.0
     },
     {
+      "name": "wind",
+      "description": "Wind and blasts (package PHY-7): a gusty steady wind pushes light boxes and flat plates across the ground, a wind tunnel box adds a crosswind, and a script sets off a blast under them every four seconds; headless.",
+      "kind": "sim",
+      "scene": "examples/wind.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "fluid-spill",
       "description": "Fluid mixing (package PHY-8): silt dissolved in a reservoir rides the flood down the valley, thinning as it goes, into a hollow holding lava, where the two meet and report lava_cools events; headless, both volumes checked by the ledger, saved and restored mid-flood by the suite.",
       "kind": "sim",

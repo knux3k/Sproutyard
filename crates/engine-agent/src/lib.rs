@@ -28,6 +28,8 @@ pub mod edit;
 pub mod editor;
 pub mod engine;
 pub mod explain;
+#[cfg(feature = "physics")]
+pub mod blast;
 #[cfg(feature = "fluid")]
 pub mod fluid;
 #[cfg(feature = "generate")]
@@ -299,6 +301,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         tilemap::ops(),
         #[cfg(feature = "terrain")]
         terrain::ops(),
+        #[cfg(feature = "physics")]
+        blast::ops(),
         #[cfg(feature = "fluid")]
         fluid::ops(),
         #[cfg(feature = "cells")]

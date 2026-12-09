@@ -370,6 +370,12 @@ declare const engine: {
   /** Every solid entity overlapping the shape at `at`, in id order. Sees the physics world as
    *  the last step left it. Throws `script.no_physics` without physics. */
   overlap(shape: QueryShape, at: Vec3, options?: QueryOptions): Entity[];
+  /** Pushes every dynamic body whose centre is within `radius` meters of `at` away from it in
+   *  the next physics step: `impulse` newton-seconds at the centre, less toward the edge
+   *  (`falloff`: `linear` default, `sharp` squared, `flat` the same everywhere). `lift` tilts the
+   *  push upward (0.5 is a good blast). Bodies are pushed in id order, several blasts in the order
+   *  asked. Throws `script.bad_value` for a radius of 0 or less or numbers that are not finite. */
+  blast(at: Vec3, radius: number, impulse: number, options?: { falloff?: "linear" | "sharp" | "flat"; lift?: number }): void;
   /** First entity hit by sweeping the shape from `from` along `direction` up to `max` meters
    *  (default 1000), or null. */
   shapeCast(shape: QueryShape, from: Vec3, direction: Vec3, max?: number, options?: QueryOptions): RayHit | null;

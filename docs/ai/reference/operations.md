@@ -115,6 +115,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `terrain_create` | yes | Add a Terrain entity: `columns` x `rows` cells of `cell_mm` mm (default 1000), heights in steps of `step_mm` mm (default 10) from a greyscale PNG (`heights`), a `noise` recipe, or flat; up to four `layers` blended by an RGBA weight image (`splat`). Its corner sits at `position`. Needs PhysicsSettings for colliders. |
 | `terrain_edit` | yes | Apply strokes to a Terrain in order: `raise`/`lower` by `amount` steps, `smooth` (`amount` 0-100 %), `flatten` toward `height` steps by up to `amount`, `paint` layer `layer` by `amount` (1-255). Each stroke has a centre `x`, `z` and a `radius` in metres and falls off to its edge. Edits are scene state (saved, hashed); a session is edited in place. |
 | `terrain_sample` | no | Read a Terrain: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights. Use it to place things on the ground. |
+| `physics_blast` | yes | Push dynamic bodies within `radius` m of `at` away from it in the next step: `impulse` N s at the centre, falling to 0 at the edge. |
 | `fluid_create` | yes | Add a fluid field: `cells` [x, z] of `cell_mm` from `position` in the XZ plane, flat ground or a height image; types from a `*.fluids.json` (none: water). |
 | `fluid_edit` | yes | Change fluid in an area (`at` + `radius`, `rect`, or the whole field): `add` `volume` m3 of `kind`, `remove` up to `volume` (all) of `kind` (every type), or `fill` to world height `level`. |
 | `fluid_read` | no | A field's size, chunks awake, per type m3 stored/added/removed and `conserved`; m3 per type in an area; at `points` [x, z] ground, surface, depth per type, flow m/s. |
@@ -3012,6 +3013,29 @@ Output:
 | `low_m` | number | yes |  |
 | `rows` | integer | yes |  |
 | `samples` | array of Sample | yes |  |
+
+## `physics_blast`
+
+Push dynamic bodies within `radius` m of `at` away from it in the next step: `impulse` N s at the centre, falling to 0 at the edge.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `at` | array of number | yes |  |
+| `falloff` | string \| null |  | `linear` (default), `sharp` or `flat`. |
+| `impulse` | number | yes |  |
+| `lift` | number |  | Tilts the push upward (0 none). |
+| `radius` | number | yes |  |
+| `session` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `waiting` | integer | yes | Blasts waiting for the next step, this one included. |
 
 ## `fluid_create`
 

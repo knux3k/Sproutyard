@@ -159,6 +159,11 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.set_check("Sky", crate::sky::check_sky);
     registry.register_resource::<crate::sky::TimeOfDay>();
     registry.set_check("TimeOfDay", crate::sky::check_time_of_day);
+    // Wind and blasts (PHY-7, decision 0479).
+    registry.register_resource::<crate::wind::Wind>();
+    registry.set_check("Wind", crate::wind::check_wind);
+    registry.register_resource::<crate::wind::Blasts>();
+    registry.set_check("Blasts", crate::wind::check_blasts);
     // More opt-in looks (decisions 0064 to 0066).
     registry.register_resource::<spatial::Bloom>();
     // Post effects (REN-5, decisions 0388, 0389): one resource each, combined in one order.

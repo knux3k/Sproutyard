@@ -437,6 +437,18 @@
       hitOf(parse(h.shape_cast(query({ shape, at: from, dir: direction, max }, options)))),
     raycastAll: (origin, direction, max, options) =>
       parse(h.ray_all(query({ at: origin, dir: direction, max }, options))).map(hitOf),
+    // A blast request, applied to the bodies in the next physics step (PHY-7).
+    blast: (at, radius, impulse, options) => {
+      const o = options ?? {};
+      const p = vec(at);
+      const falloff = { linear: "Linear", sharp: "Sharp", flat: "Flat" }[o.falloff ?? "linear"];
+      const fin = (n) => typeof n === "number" && Number.isFinite(n);
+      if (!Array.isArray(p) || !p.every(fin) || !fin(radius) || radius <= 0 || !fin(impulse) || !fin(o.lift ?? 0) || !falloff)
+        throw new Error("script.bad_value: blast needs a point, a radius above 0, an impulse, and falloff linear, sharp or flat");
+      const a = parse(h.resource("Blasts")) ?? { list: [] };
+      a.list.push({ at: { x: p[0], y: p[1], z: p[2] }, radius, impulse, falloff, lift: o.lift ?? 0 });
+      h.set_resource("Blasts", JSON.stringify(a));
+    },
     destroy: (e, seconds) => h.destroy(idOf(e), seconds === undefined || seconds === 0 ? 0 : ticksOf(seconds, "destroy delay")),
     after: (seconds, fn, arg) => schedule(ticksOf(seconds, "after"), 0, fn, arg),
     afterTicks: (ticks, fn, arg) => {
