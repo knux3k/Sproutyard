@@ -52,6 +52,8 @@ pub const OUT_SHIFT: u32 = 24;
 pub const STILL_UM: i64 = 4;
 /// Gravity, m/s2.
 const G: f64 = 9.81;
+/// Ground of a wall cell, micrometres (1,000 km: above any head, small enough to add to).
+pub const WALL_UM: i64 = 1_000_000_000_000;
 
 /// Face directions: +x, -x, +z, -z.
 pub const DIRS: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
@@ -103,6 +105,12 @@ pub struct Grid {
     pub dirty: Vec<bool>,
     /// Tests only: step every chunk.
     pub always_awake: bool,
+    /// A fine tile (PHY-9, decision 0481): the outer ring of cells is a halo holding copies
+    /// of the neighbours' cells (or walls), read by the step but never stepped itself.
+    pub halo: bool,
+    /// Per cell (or empty: none): owned by a fine tile. Faces between two owned cells do not
+    /// flow here; the tile moves that fluid at its own resolution.
+    pub owned: Vec<bool>,
     /// Micrometres of depth per cm3, as a 32-bit fraction (cell area dependent).
     um_q32: u64,
     /// Flow gained per step per (micrometre of depth x micrometre of head difference), in
@@ -110,6 +118,15 @@ pub struct Grid {
     k_q40: i64,
     /// Head differences up to this count as level (see [`STILL_UM`]).
     pub still_um: i64,
+}
+
+/// A step between its halves (see [`Grid::step_a`]).
+pub struct Pending {
+    awake: Vec<bool>,
+    set_b: Vec<bool>,
+    report: StepReport,
+    /// Some flow goes to a cell with no slot of its type yet.
+    pub new_kind: bool,
 }
 
 /// What a step did, for the ledger and for budgets.
@@ -151,6 +168,8 @@ impl Grid {
             awake: vec![false; chunks],
             dirty: vec![false; chunks],
             always_awake: false,
+            halo: false,
+            owned: Vec::new(),
             um_q32,
             k_q40: (libm::round(k) as i64).max(1),
             still_um: STILL_UM.max(2 * (um_q32 >> 32) as i64 + 2),
@@ -397,7 +416,16 @@ impl Grid {
 
     /// One step. `consts` are the field's type constants.
     pub fn step(&mut self, consts: &[Consts], jobs: &Jobs) -> StepReport {
-        let mixing = consts.iter().any(|c| c.carries());
+        match self.step_a(consts, jobs) {
+            Some(p) => self.step_b(p, consts, jobs),
+            None => StepReport::default(),
+        }
+    }
+
+    /// The first half of a step: new outflows (pass A), types refused where there is no room,
+    /// losses at open edges. `None` when nothing is awake. Between the halves a caller may
+    /// read or exchange outflows (fine tiles trade them across their halos).
+    pub fn step_a(&mut self, consts: &[Consts], jobs: &Jobs) -> Option<Pending> {
         let ncx = self.chunks_x();
         let ncz = self.nz.div_ceil(CHUNK);
         let awake: Vec<bool> = if self.always_awake {
@@ -414,7 +442,7 @@ impl Grid {
             ..StepReport::default()
         };
         if report.chunks == 0 {
-            return report;
+            return None;
         }
         // Pass A: outflows of the cells of chunks in set A, band by band, from the old state.
         let me = &*self;
@@ -442,14 +470,32 @@ impl Grid {
         // A type that would enter a cell with no slot for it: the first free slots go to the
         // lowest type ids, the rest is refused (in cell order, so the result is the same on
         // any thread count). Only at the fronts of a type entering new cells.
-        if new_kind {
+        // A tile refuses after trading outflows with its neighbours (`refuse_all`).
+        if new_kind && !self.halo {
             self.refuse_new_kinds(&set_b);
         }
         // Open edges: what leaves the field.
         if self.open {
             report.left = self.edge_losses(&set_a, consts);
         }
-        // Pass B: every cell of set B takes off what it sends and adds what it receives.
+        Some(Pending {
+            awake,
+            set_b,
+            report,
+            new_kind,
+        })
+    }
+
+    /// The second half of a step (pass B): every cell of set B takes off what it sends and
+    /// adds what it receives.
+    pub fn step_b(&mut self, pending: Pending, consts: &[Consts], jobs: &Jobs) -> StepReport {
+        let Pending {
+            awake, set_b, report, ..
+        } = pending;
+        let mixing = consts.iter().any(|c| c.carries());
+        let ncx = self.chunks_x();
+        let band = CHUNK * self.nx;
+        let cells = self.cells();
         let me = &*self;
         type Band = (
             Vec<Slot>,
@@ -541,6 +587,10 @@ impl Grid {
     /// Whether `cell` can take `kind` this step: it holds it, or has a free slot (then `true`
     /// in the second place: a new type arrives).
     fn accepts(&self, cell: usize, kind: u8) -> (bool, bool) {
+        // A tile's wall takes nothing (and is no new type's front).
+        if self.halo && self.ground[cell] >= WALL_UM {
+            return (false, false);
+        }
         let s = self.cell_slots(cell);
         if s.iter().any(|x| x.kind == kind) {
             (true, false)
@@ -562,16 +612,49 @@ impl Grid {
     ) {
         let ncx = self.chunks_x();
         let (z0, z1) = (range.start / self.nx, range.end / self.nx);
-        for z in z0..z1 {
+        // A halo ring is read, never stepped.
+        let ring = usize::from(self.halo);
+        for z in z0.max(ring)..z1.min(self.nz - ring) {
             for cx in 0..ncx {
                 if !set[bz * ncx + cx] {
                     continue;
                 }
-                for x in cx * CHUNK..((cx + 1) * CHUNK).min(self.nx) {
+                for x in (cx * CHUNK).max(ring)..((cx + 1) * CHUNK).min(self.nx - ring) {
                     f(z * self.nx + x, x, z);
                 }
             }
         }
+    }
+
+    /// Whether `cell` is in the halo ring of a fine tile.
+    pub fn in_halo(&self, cell: usize) -> bool {
+        let (x, z) = (cell % self.nx, cell / self.nx);
+        self.halo && (x == 0 || z == 0 || x + 1 == self.nx || z + 1 == self.nz)
+    }
+
+    /// Copies every array of cell `from` of `src` into cell `to` (a halo cell): the state the
+    /// neighbour steps from. Ground included, so heads agree on both sides.
+    pub fn copy_cell(&mut self, to: usize, src: &Grid, from: usize) {
+        let (a, b, n) = (to * self.layers, from * src.layers, self.layers);
+        self.ground[to] = src.ground[from];
+        self.disp[to] = src.disp[from];
+        self.slots[a..a + n].copy_from_slice(&src.slots[b..b + n]);
+        self.out[a..a + n].copy_from_slice(&src.out[b..b + n]);
+        self.carry[a..a + n].copy_from_slice(&src.carry[b..b + n]);
+        self.dis[a..a + n].copy_from_slice(&src.dis[b..b + n]);
+        self.drem[a..a + n].copy_from_slice(&src.drem[b..b + n]);
+    }
+
+    /// Makes `cell` a wall: dry, flowless and far above any head, so nothing flows into it.
+    pub fn wall(&mut self, cell: usize) {
+        let (a, n) = (cell * self.layers, self.layers);
+        self.ground[cell] = WALL_UM;
+        self.disp[cell] = 0;
+        self.slots[a..a + n].fill(Slot::NONE);
+        self.out[a..a + n].fill([0; 4]);
+        self.carry[a..a + n].fill([0; 4]);
+        self.dis[a..a + n].fill([0; MAX_SOLUTES]);
+        self.drem[a..a + n].fill([0; MAX_SOLUTES]);
     }
 
     fn neighbour(&self, cell: usize, d: usize) -> Option<usize> {
@@ -607,8 +690,13 @@ impl Grid {
             let here = self.head(cell, s.kind, consts);
             let depth = self.depth_um(s.vol);
             let mut o = outs[si];
+            let mine = !self.owned.is_empty() && self.owned[cell];
             for d in 0..4 {
                 let there = match self.nb(cell, x, z, d) {
+                    Some(n) if mine && self.owned[n] => {
+                        o[d] = 0;
+                        continue;
+                    }
                     Some(n) => {
                         let (ok, new) = self.accepts(n, s.kind);
                         if !ok {
@@ -660,10 +748,17 @@ impl Grid {
         new_kind
     }
 
+    /// `refuse_new_kinds` over every cell (a fine tile, once its halo holds the neighbours'
+    /// new outflows).
+    pub fn refuse_all(&mut self) {
+        let all = vec![true; self.awake.len()];
+        self.refuse_new_kinds(&all);
+    }
+
     /// Zeroes flows of types into cells that have no room for them (see `step`).
     fn refuse_new_kinds(&mut self, set_b: &[bool]) {
         for cell in 0..self.cells() {
-            if !set_b[self.chunk_of(cell)] {
+            if !set_b[self.chunk_of(cell)] || self.in_halo(cell) {
                 continue;
             }
             let free = self.cell_slots(cell).iter().filter(|s| s.kind == EMPTY).count();

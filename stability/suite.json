@@ -116,6 +116,15 @@
       "tick_budget_ms": 4.0
     },
     {
+      "name": "nav-crowd-10k",
+      "description": "Crowd as rows: 10,000 agents in four streams cross a 1 km area round pillars and walls to four goals, by flow fields, in three bands round an anchor.",
+      "kind": "sim",
+      "scene": "examples/nav-crowd-10k.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 8.0
+    },
+    {
       "name": "physics-2d",
       "description": "2D game: 2D physics, character controller, random player input.",
       "kind": "sim",
@@ -846,6 +855,15 @@
       "fast_ticks": 600,
       "long_ticks": 216000,
       "tick_budget_ms": 4.0
+    },
+    {
+      "name": "fluid-fine",
+      "description": "Fluid at two scales (package PHY-9): a coarse valley of 2 m cells stepped every 4 ticks with fine tiles of 0.25 m every tick around two foci, a reservoir released through the tiles at a dig site into a pond of oil watched by another; headless, both volumes checked by the ledger, saved and restored mid-flood by the suite.",
+      "kind": "sim",
+      "scene": "examples/fluid-fine.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 6.0
     },
     {
       "name": "fluid-floats",

@@ -158,7 +158,8 @@ Work in progress is the list of open pull requests whose titles start with a pac
 | WLD | [world.md](roadmap/world.md) | 0425-0439 | shapes, paths, terrain, scatter, water, blockouts, world cells, weather |
 | TWO | [two-d.md](roadmap/two-d.md) | 0440-0449 | tile maps, sprites, 2D lights and helpers |
 | ANI | [animation.md](roadmap/animation.md) | 0450-0469 | a real character, graphs, events, IK, retargeting, ragdolls, timelines |
-| PHY, NAV | [physics-nav.md](roadmap/physics-nav.md) | 0470-0494 | characters, platforms, vehicles, shapes; navigation on flat worlds |
+| PHY | [physics-nav.md](roadmap/physics-nav.md) | 0470-0484 | characters, platforms, vehicles, shapes, fluids |
+| NAV | [navigation.md](roadmap/navigation.md) | 0485-0494 | navigation on flat worlds and in 2D, crowds |
 | AUD | [audio.md](roadmap/audio.md) | 0495-0509 | mixdown, mixer, one-shots, reverb, made sounds, music flow |
 | INP, UI | [input-ui.md](roadmap/input-ui.md) | 0510-0539 | rebinding, pointer, text entry, pads; fonts, layout, widgets, focus, menus |
 | AST | [assets.md](roadmap/assets.md) | 0540-0564 | hot reload, importers, formats, generation, porting tables, packs, pool |

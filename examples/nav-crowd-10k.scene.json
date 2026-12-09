@@ -1,0 +1,4958 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.7,
+            "r": 0.55
+          },
+          "projection": {
+            "Perspective": {
+              "far": 2500.0,
+              "fov_y_degrees": 50.0,
+              "near": 0.5
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 140.0,
+            "z": 160.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.96,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.4,
+            "y": -1.0,
+            "z": -0.5
+          },
+          "illuminance": 1.3
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "NavArea": {
+          "cell": 2.0,
+          "clearance": 1.0,
+          "max_grade": 1.0,
+          "size": {
+            "x": 1000.0,
+            "y": 4.0,
+            "z": 1000.0
+          },
+          "step_height": 0.5
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "nav-area"
+    },
+    {
+      "components": {
+        "StreamAnchor": {
+          "keep": 16.0,
+          "radius": 32.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 11,
+      "name": "anchor"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -385.0,
+            "y": 0.0,
+            "z": -385.0
+          }
+        }
+      },
+      "id": 20,
+      "name": "pillar 0 0"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -385.0,
+            "y": 0.0,
+            "z": -275.0
+          }
+        }
+      },
+      "id": 21,
+      "name": "pillar 0 1"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -385.0,
+            "y": 0.0,
+            "z": -165.0
+          }
+        }
+      },
+      "id": 22,
+      "name": "pillar 0 2"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -385.0,
+            "y": 0.0,
+            "z": -55.0
+          }
+        }
+      },
+      "id": 23,
+      "name": "pillar 0 3"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -385.0,
+            "y": 0.0,
+            "z": 55.0
+          }
+        }
+      },
+      "id": 24,
+      "name": "pillar 0 4"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -385.0,
+            "y": 0.0,
+            "z": 165.0
+          }
+        }
+      },
+      "id": 25,
+      "name": "pillar 0 5"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -385.0,
+            "y": 0.0,
+            "z": 275.0
+          }
+        }
+      },
+      "id": 26,
+      "name": "pillar 0 6"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -385.0,
+            "y": 0.0,
+            "z": 385.0
+          }
+        }
+      },
+      "id": 27,
+      "name": "pillar 0 7"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -275.0,
+            "y": 0.0,
+            "z": -385.0
+          }
+        }
+      },
+      "id": 28,
+      "name": "pillar 1 0"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -275.0,
+            "y": 0.0,
+            "z": -275.0
+          }
+        }
+      },
+      "id": 29,
+      "name": "pillar 1 1"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -275.0,
+            "y": 0.0,
+            "z": -165.0
+          }
+        }
+      },
+      "id": 30,
+      "name": "pillar 1 2"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -275.0,
+            "y": 0.0,
+            "z": -55.0
+          }
+        }
+      },
+      "id": 31,
+      "name": "pillar 1 3"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -275.0,
+            "y": 0.0,
+            "z": 55.0
+          }
+        }
+      },
+      "id": 32,
+      "name": "pillar 1 4"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -275.0,
+            "y": 0.0,
+            "z": 165.0
+          }
+        }
+      },
+      "id": 33,
+      "name": "pillar 1 5"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -275.0,
+            "y": 0.0,
+            "z": 275.0
+          }
+        }
+      },
+      "id": 34,
+      "name": "pillar 1 6"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -275.0,
+            "y": 0.0,
+            "z": 385.0
+          }
+        }
+      },
+      "id": 35,
+      "name": "pillar 1 7"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -165.0,
+            "y": 0.0,
+            "z": -385.0
+          }
+        }
+      },
+      "id": 36,
+      "name": "pillar 2 0"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -165.0,
+            "y": 0.0,
+            "z": -275.0
+          }
+        }
+      },
+      "id": 37,
+      "name": "pillar 2 1"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -165.0,
+            "y": 0.0,
+            "z": -165.0
+          }
+        }
+      },
+      "id": 38,
+      "name": "pillar 2 2"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -165.0,
+            "y": 0.0,
+            "z": -55.0
+          }
+        }
+      },
+      "id": 39,
+      "name": "pillar 2 3"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -165.0,
+            "y": 0.0,
+            "z": 55.0
+          }
+        }
+      },
+      "id": 40,
+      "name": "pillar 2 4"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -165.0,
+            "y": 0.0,
+            "z": 165.0
+          }
+        }
+      },
+      "id": 41,
+      "name": "pillar 2 5"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -165.0,
+            "y": 0.0,
+            "z": 275.0
+          }
+        }
+      },
+      "id": 42,
+      "name": "pillar 2 6"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -165.0,
+            "y": 0.0,
+            "z": 385.0
+          }
+        }
+      },
+      "id": 43,
+      "name": "pillar 2 7"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -55.0,
+            "y": 0.0,
+            "z": -385.0
+          }
+        }
+      },
+      "id": 44,
+      "name": "pillar 3 0"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -55.0,
+            "y": 0.0,
+            "z": -275.0
+          }
+        }
+      },
+      "id": 45,
+      "name": "pillar 3 1"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -55.0,
+            "y": 0.0,
+            "z": -165.0
+          }
+        }
+      },
+      "id": 46,
+      "name": "pillar 3 2"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -55.0,
+            "y": 0.0,
+            "z": -55.0
+          }
+        }
+      },
+      "id": 47,
+      "name": "pillar 3 3"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -55.0,
+            "y": 0.0,
+            "z": 55.0
+          }
+        }
+      },
+      "id": 48,
+      "name": "pillar 3 4"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -55.0,
+            "y": 0.0,
+            "z": 165.0
+          }
+        }
+      },
+      "id": 49,
+      "name": "pillar 3 5"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -55.0,
+            "y": 0.0,
+            "z": 275.0
+          }
+        }
+      },
+      "id": 50,
+      "name": "pillar 3 6"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -55.0,
+            "y": 0.0,
+            "z": 385.0
+          }
+        }
+      },
+      "id": 51,
+      "name": "pillar 3 7"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 55.0,
+            "y": 0.0,
+            "z": -385.0
+          }
+        }
+      },
+      "id": 52,
+      "name": "pillar 4 0"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 55.0,
+            "y": 0.0,
+            "z": -275.0
+          }
+        }
+      },
+      "id": 53,
+      "name": "pillar 4 1"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 55.0,
+            "y": 0.0,
+            "z": -165.0
+          }
+        }
+      },
+      "id": 54,
+      "name": "pillar 4 2"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 55.0,
+            "y": 0.0,
+            "z": -55.0
+          }
+        }
+      },
+      "id": 55,
+      "name": "pillar 4 3"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 55.0,
+            "y": 0.0,
+            "z": 55.0
+          }
+        }
+      },
+      "id": 56,
+      "name": "pillar 4 4"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 55.0,
+            "y": 0.0,
+            "z": 165.0
+          }
+        }
+      },
+      "id": 57,
+      "name": "pillar 4 5"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 55.0,
+            "y": 0.0,
+            "z": 275.0
+          }
+        }
+      },
+      "id": 58,
+      "name": "pillar 4 6"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 55.0,
+            "y": 0.0,
+            "z": 385.0
+          }
+        }
+      },
+      "id": 59,
+      "name": "pillar 4 7"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 165.0,
+            "y": 0.0,
+            "z": -385.0
+          }
+        }
+      },
+      "id": 60,
+      "name": "pillar 5 0"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 165.0,
+            "y": 0.0,
+            "z": -275.0
+          }
+        }
+      },
+      "id": 61,
+      "name": "pillar 5 1"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 165.0,
+            "y": 0.0,
+            "z": -165.0
+          }
+        }
+      },
+      "id": 62,
+      "name": "pillar 5 2"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 165.0,
+            "y": 0.0,
+            "z": -55.0
+          }
+        }
+      },
+      "id": 63,
+      "name": "pillar 5 3"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 165.0,
+            "y": 0.0,
+            "z": 55.0
+          }
+        }
+      },
+      "id": 64,
+      "name": "pillar 5 4"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 165.0,
+            "y": 0.0,
+            "z": 165.0
+          }
+        }
+      },
+      "id": 65,
+      "name": "pillar 5 5"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 165.0,
+            "y": 0.0,
+            "z": 275.0
+          }
+        }
+      },
+      "id": 66,
+      "name": "pillar 5 6"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 165.0,
+            "y": 0.0,
+            "z": 385.0
+          }
+        }
+      },
+      "id": 67,
+      "name": "pillar 5 7"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 275.0,
+            "y": 0.0,
+            "z": -385.0
+          }
+        }
+      },
+      "id": 68,
+      "name": "pillar 6 0"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 275.0,
+            "y": 0.0,
+            "z": -275.0
+          }
+        }
+      },
+      "id": 69,
+      "name": "pillar 6 1"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 275.0,
+            "y": 0.0,
+            "z": -165.0
+          }
+        }
+      },
+      "id": 70,
+      "name": "pillar 6 2"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 275.0,
+            "y": 0.0,
+            "z": -55.0
+          }
+        }
+      },
+      "id": 71,
+      "name": "pillar 6 3"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 275.0,
+            "y": 0.0,
+            "z": 55.0
+          }
+        }
+      },
+      "id": 72,
+      "name": "pillar 6 4"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 275.0,
+            "y": 0.0,
+            "z": 165.0
+          }
+        }
+      },
+      "id": 73,
+      "name": "pillar 6 5"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 275.0,
+            "y": 0.0,
+            "z": 275.0
+          }
+        }
+      },
+      "id": 74,
+      "name": "pillar 6 6"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 275.0,
+            "y": 0.0,
+            "z": 385.0
+          }
+        }
+      },
+      "id": 75,
+      "name": "pillar 6 7"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 385.0,
+            "y": 0.0,
+            "z": -385.0
+          }
+        }
+      },
+      "id": 76,
+      "name": "pillar 7 0"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 385.0,
+            "y": 0.0,
+            "z": -275.0
+          }
+        }
+      },
+      "id": 77,
+      "name": "pillar 7 1"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 385.0,
+            "y": 0.0,
+            "z": -165.0
+          }
+        }
+      },
+      "id": 78,
+      "name": "pillar 7 2"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 385.0,
+            "y": 0.0,
+            "z": -55.0
+          }
+        }
+      },
+      "id": 79,
+      "name": "pillar 7 3"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 385.0,
+            "y": 0.0,
+            "z": 55.0
+          }
+        }
+      },
+      "id": 80,
+      "name": "pillar 7 4"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 385.0,
+            "y": 0.0,
+            "z": 165.0
+          }
+        }
+      },
+      "id": 81,
+      "name": "pillar 7 5"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 385.0,
+            "y": 0.0,
+            "z": 275.0
+          }
+        }
+      },
+      "id": 82,
+      "name": "pillar 7 6"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 12.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 385.0,
+            "y": 0.0,
+            "z": 385.0
+          }
+        }
+      },
+      "id": 83,
+      "name": "pillar 7 7"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -200.0
+          }
+        }
+      },
+      "id": 84,
+      "name": "wall -160 0"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -192.0
+          }
+        }
+      },
+      "id": 85,
+      "name": "wall -160 1"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -184.0
+          }
+        }
+      },
+      "id": 86,
+      "name": "wall -160 2"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -176.0
+          }
+        }
+      },
+      "id": 87,
+      "name": "wall -160 3"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -168.0
+          }
+        }
+      },
+      "id": 88,
+      "name": "wall -160 4"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -160.0
+          }
+        }
+      },
+      "id": 89,
+      "name": "wall -160 5"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -152.0
+          }
+        }
+      },
+      "id": 90,
+      "name": "wall -160 6"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -144.0
+          }
+        }
+      },
+      "id": 91,
+      "name": "wall -160 7"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -136.0
+          }
+        }
+      },
+      "id": 92,
+      "name": "wall -160 8"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -128.0
+          }
+        }
+      },
+      "id": 93,
+      "name": "wall -160 9"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -120.0
+          }
+        }
+      },
+      "id": 94,
+      "name": "wall -160 10"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -112.0
+          }
+        }
+      },
+      "id": 95,
+      "name": "wall -160 11"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -104.0
+          }
+        }
+      },
+      "id": 96,
+      "name": "wall -160 12"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -96.0
+          }
+        }
+      },
+      "id": 97,
+      "name": "wall -160 13"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -88.0
+          }
+        }
+      },
+      "id": 98,
+      "name": "wall -160 14"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -80.0
+          }
+        }
+      },
+      "id": 99,
+      "name": "wall -160 15"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -72.0
+          }
+        }
+      },
+      "id": 100,
+      "name": "wall -160 16"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -64.0
+          }
+        }
+      },
+      "id": 101,
+      "name": "wall -160 17"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -56.0
+          }
+        }
+      },
+      "id": 102,
+      "name": "wall -160 18"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -48.0
+          }
+        }
+      },
+      "id": 103,
+      "name": "wall -160 19"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -40.0
+          }
+        }
+      },
+      "id": 104,
+      "name": "wall -160 20"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -32.0
+          }
+        }
+      },
+      "id": 105,
+      "name": "wall -160 21"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -24.0
+          }
+        }
+      },
+      "id": 106,
+      "name": "wall -160 22"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -16.0
+          }
+        }
+      },
+      "id": 107,
+      "name": "wall -160 23"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": -8.0
+          }
+        }
+      },
+      "id": 108,
+      "name": "wall -160 24"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 109,
+      "name": "wall -160 25"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 8.0
+          }
+        }
+      },
+      "id": 110,
+      "name": "wall -160 26"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 16.0
+          }
+        }
+      },
+      "id": 111,
+      "name": "wall -160 27"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 24.0
+          }
+        }
+      },
+      "id": 112,
+      "name": "wall -160 28"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 32.0
+          }
+        }
+      },
+      "id": 113,
+      "name": "wall -160 29"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 40.0
+          }
+        }
+      },
+      "id": 114,
+      "name": "wall -160 30"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 48.0
+          }
+        }
+      },
+      "id": 115,
+      "name": "wall -160 31"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 56.0
+          }
+        }
+      },
+      "id": 116,
+      "name": "wall -160 32"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 64.0
+          }
+        }
+      },
+      "id": 117,
+      "name": "wall -160 33"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 72.0
+          }
+        }
+      },
+      "id": 118,
+      "name": "wall -160 34"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 80.0
+          }
+        }
+      },
+      "id": 119,
+      "name": "wall -160 35"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 88.0
+          }
+        }
+      },
+      "id": 120,
+      "name": "wall -160 36"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 96.0
+          }
+        }
+      },
+      "id": 121,
+      "name": "wall -160 37"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 104.0
+          }
+        }
+      },
+      "id": 122,
+      "name": "wall -160 38"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 112.0
+          }
+        }
+      },
+      "id": 123,
+      "name": "wall -160 39"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 120.0
+          }
+        }
+      },
+      "id": 124,
+      "name": "wall -160 40"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 128.0
+          }
+        }
+      },
+      "id": 125,
+      "name": "wall -160 41"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 136.0
+          }
+        }
+      },
+      "id": 126,
+      "name": "wall -160 42"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 144.0
+          }
+        }
+      },
+      "id": 127,
+      "name": "wall -160 43"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 152.0
+          }
+        }
+      },
+      "id": 128,
+      "name": "wall -160 44"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 160.0
+          }
+        }
+      },
+      "id": 129,
+      "name": "wall -160 45"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 168.0
+          }
+        }
+      },
+      "id": 130,
+      "name": "wall -160 46"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 176.0
+          }
+        }
+      },
+      "id": 131,
+      "name": "wall -160 47"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 184.0
+          }
+        }
+      },
+      "id": 132,
+      "name": "wall -160 48"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 192.0
+          }
+        }
+      },
+      "id": 133,
+      "name": "wall -160 49"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -160.0,
+            "y": 0.0,
+            "z": 200.0
+          }
+        }
+      },
+      "id": 134,
+      "name": "wall -160 50"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -200.0
+          }
+        }
+      },
+      "id": 135,
+      "name": "wall 160 0"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -192.0
+          }
+        }
+      },
+      "id": 136,
+      "name": "wall 160 1"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -184.0
+          }
+        }
+      },
+      "id": 137,
+      "name": "wall 160 2"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -176.0
+          }
+        }
+      },
+      "id": 138,
+      "name": "wall 160 3"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -168.0
+          }
+        }
+      },
+      "id": 139,
+      "name": "wall 160 4"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -160.0
+          }
+        }
+      },
+      "id": 140,
+      "name": "wall 160 5"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -152.0
+          }
+        }
+      },
+      "id": 141,
+      "name": "wall 160 6"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -144.0
+          }
+        }
+      },
+      "id": 142,
+      "name": "wall 160 7"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -136.0
+          }
+        }
+      },
+      "id": 143,
+      "name": "wall 160 8"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -128.0
+          }
+        }
+      },
+      "id": 144,
+      "name": "wall 160 9"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -120.0
+          }
+        }
+      },
+      "id": 145,
+      "name": "wall 160 10"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -112.0
+          }
+        }
+      },
+      "id": 146,
+      "name": "wall 160 11"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -104.0
+          }
+        }
+      },
+      "id": 147,
+      "name": "wall 160 12"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -96.0
+          }
+        }
+      },
+      "id": 148,
+      "name": "wall 160 13"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -88.0
+          }
+        }
+      },
+      "id": 149,
+      "name": "wall 160 14"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -80.0
+          }
+        }
+      },
+      "id": 150,
+      "name": "wall 160 15"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -72.0
+          }
+        }
+      },
+      "id": 151,
+      "name": "wall 160 16"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -64.0
+          }
+        }
+      },
+      "id": 152,
+      "name": "wall 160 17"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -56.0
+          }
+        }
+      },
+      "id": 153,
+      "name": "wall 160 18"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -48.0
+          }
+        }
+      },
+      "id": 154,
+      "name": "wall 160 19"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -40.0
+          }
+        }
+      },
+      "id": 155,
+      "name": "wall 160 20"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -32.0
+          }
+        }
+      },
+      "id": 156,
+      "name": "wall 160 21"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -24.0
+          }
+        }
+      },
+      "id": 157,
+      "name": "wall 160 22"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -16.0
+          }
+        }
+      },
+      "id": 158,
+      "name": "wall 160 23"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": -8.0
+          }
+        }
+      },
+      "id": 159,
+      "name": "wall 160 24"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 160,
+      "name": "wall 160 25"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 8.0
+          }
+        }
+      },
+      "id": 161,
+      "name": "wall 160 26"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 16.0
+          }
+        }
+      },
+      "id": 162,
+      "name": "wall 160 27"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 24.0
+          }
+        }
+      },
+      "id": 163,
+      "name": "wall 160 28"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 32.0
+          }
+        }
+      },
+      "id": 164,
+      "name": "wall 160 29"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 40.0
+          }
+        }
+      },
+      "id": 165,
+      "name": "wall 160 30"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 48.0
+          }
+        }
+      },
+      "id": 166,
+      "name": "wall 160 31"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 56.0
+          }
+        }
+      },
+      "id": 167,
+      "name": "wall 160 32"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 64.0
+          }
+        }
+      },
+      "id": 168,
+      "name": "wall 160 33"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 72.0
+          }
+        }
+      },
+      "id": 169,
+      "name": "wall 160 34"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 80.0
+          }
+        }
+      },
+      "id": 170,
+      "name": "wall 160 35"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 88.0
+          }
+        }
+      },
+      "id": 171,
+      "name": "wall 160 36"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 96.0
+          }
+        }
+      },
+      "id": 172,
+      "name": "wall 160 37"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 104.0
+          }
+        }
+      },
+      "id": 173,
+      "name": "wall 160 38"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 112.0
+          }
+        }
+      },
+      "id": 174,
+      "name": "wall 160 39"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 120.0
+          }
+        }
+      },
+      "id": 175,
+      "name": "wall 160 40"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 128.0
+          }
+        }
+      },
+      "id": 176,
+      "name": "wall 160 41"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 136.0
+          }
+        }
+      },
+      "id": 177,
+      "name": "wall 160 42"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 144.0
+          }
+        }
+      },
+      "id": 178,
+      "name": "wall 160 43"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 152.0
+          }
+        }
+      },
+      "id": 179,
+      "name": "wall 160 44"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 160.0
+          }
+        }
+      },
+      "id": 180,
+      "name": "wall 160 45"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 168.0
+          }
+        }
+      },
+      "id": 181,
+      "name": "wall 160 46"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 176.0
+          }
+        }
+      },
+      "id": 182,
+      "name": "wall 160 47"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 184.0
+          }
+        }
+      },
+      "id": 183,
+      "name": "wall 160 48"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 192.0
+          }
+        }
+      },
+      "id": 184,
+      "name": "wall 160 49"
+    },
+    {
+      "components": {
+        "NavObstacle": {
+          "radius": 5.0,
+          "surface": 10
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 160.0,
+            "y": 0.0,
+            "z": 200.0
+          }
+        }
+      },
+      "id": 185,
+      "name": "wall 160 50"
+    },
+    {
+      "components": {
+        "Crowd": {
+          "area": 10,
+          "arrive_distance": 20.0,
+          "capacity": 10000,
+          "goals": [
+            {
+              "x": 470.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": -470.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 470.0
+            },
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "z": -470.0
+            }
+          ],
+          "kinds": [
+            {
+              "draw": 1100,
+              "idle_clip": 0,
+              "name": "walker",
+              "radius": 0.3,
+              "speed": 1.4,
+              "walk_clip": 1
+            },
+            {
+              "draw": 1100,
+              "idle_clip": 0,
+              "name": "runner",
+              "radius": 0.35,
+              "speed": 2.0,
+              "walk_clip": 1
+            }
+          ],
+          "state": []
+        }
+      },
+      "id": 1000,
+      "name": "crowd"
+    },
+    {
+      "components": {
+        "CrowdSpawn": {
+          "at": {
+            "x": -470.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "count": 2500,
+          "crowd": 1000,
+          "goal": 0,
+          "kind": 0,
+          "per_tick": 500,
+          "spread": 110.0,
+          "tag": 0
+        }
+      },
+      "id": 1001,
+      "name": "spawn 0"
+    },
+    {
+      "components": {
+        "CrowdSpawn": {
+          "at": {
+            "x": 470.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "count": 2500,
+          "crowd": 1000,
+          "goal": 1,
+          "kind": 1,
+          "per_tick": 500,
+          "spread": 110.0,
+          "tag": 1
+        }
+      },
+      "id": 1002,
+      "name": "spawn 1"
+    },
+    {
+      "components": {
+        "CrowdSpawn": {
+          "at": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -470.0
+          },
+          "count": 2500,
+          "crowd": 1000,
+          "goal": 2,
+          "kind": 0,
+          "per_tick": 500,
+          "spread": 110.0,
+          "tag": 2
+        }
+      },
+      "id": 1003,
+      "name": "spawn 2"
+    },
+    {
+      "components": {
+        "CrowdSpawn": {
+          "at": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 470.0
+          },
+          "count": 2500,
+          "crowd": 1000,
+          "goal": 3,
+          "kind": 1,
+          "per_tick": 500,
+          "spread": 110.0,
+          "tag": 3
+        }
+      },
+      "id": 1004,
+      "name": "spawn 3"
+    },
+    {
+      "components": {
+        "CrowdDraw": {
+          "bake": "assets/knight.crowd",
+          "copies": [],
+          "far": 600.0,
+          "mid": 60.0,
+          "near": 15.0,
+          "shadows": false
+        }
+      },
+      "id": 1100,
+      "name": "crowd-draw"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 0.85,
+        "g": 0.75,
+        "r": 0.7
+      },
+      "intensity": 0.35
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "WorldCells": {
+      "bands": [
+        250.0,
+        400.0
+      ],
+      "cell_m": 250.0,
+      "folder": "nav-crowd-cells",
+      "lead": 0,
+      "per_tick": 500
+    }
+  },
+  "version": 1
+}

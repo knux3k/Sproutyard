@@ -247,6 +247,55 @@ pub struct FluidAccess {
     pub remove: fn(&mut World, &str, [f32; 3], f64) -> std::result::Result<f64, String>,
 }
 
+/// Crowd calls offered by the crowd module (navigation, package NAV-5, decision 0492) to code
+/// that must not depend on it (scripts' `engine.crowd*` calls). The module inserts it in its
+/// `init`; not simulation state. Crowds and taken-out rows are named by scene entity id;
+/// points are world space.
+#[derive(Resource, Clone, Copy)]
+pub struct CrowdAccess {
+    /// Adds a row at a point: crowd, point, goal, kind, tag. Returns its row.
+    pub add: CrowdAddFn,
+    /// Removes a row (one taken out stays). Returns how many went (0 or 1).
+    pub remove: fn(&mut World, u64, u32) -> std::result::Result<u32, String>,
+    /// Sends the rows that pass a filter to a goal. Returns how many.
+    pub goal: fn(&mut World, u64, CrowdFilter, u32) -> std::result::Result<u32, String>,
+    /// Counts the rows that pass a filter.
+    pub count: fn(&World, u64, CrowdFilter) -> std::result::Result<u64, String>,
+    /// One row, or `None` for an empty slot or no such crowd.
+    pub row: fn(&World, u64, u32) -> Option<CrowdRowView>,
+    /// Takes a row out as an entity. Returns the entity's id.
+    pub take: fn(&mut World, u64, u32) -> std::result::Result<u64, String>,
+    /// Puts the row an entity stands for back where it is. Returns the row.
+    pub put: fn(&mut World, u64) -> std::result::Result<u32, String>,
+}
+
+/// [`CrowdAccess::add`]: world, crowd, point, goal, kind, tag.
+pub type CrowdAddFn = fn(&mut World, u64, [f32; 3], u32, u32, u32) -> std::result::Result<u32, String>;
+
+/// Which crowd rows a call applies to: every condition given must hold.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct CrowdFilter {
+    pub goal: Option<u32>,
+    pub kind: Option<u32>,
+    pub tag: Option<u32>,
+    /// Within a sphere: world x, y, z and radius.
+    pub near: Option<[f32; 4]>,
+}
+
+/// A crowd row as games see it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CrowdRowView {
+    pub position: [f32; 3],
+    pub velocity: [f32; 3],
+    /// `waiting`, `moving`, `arrived`, `blocked` or `out`.
+    pub status: &'static str,
+    pub goal: u32,
+    pub kind: u32,
+    pub tag: u32,
+    pub data: [f32; 2],
+    pub band: u32,
+}
+
 /// [`TileAccess::get`]: world, map entity, layer, column, row.
 pub type TileGetFn = fn(&World, Entity, usize, i64, i64) -> Option<char>;
 /// [`TileAccess::set`]: world, map entity, layer, column, row, character.

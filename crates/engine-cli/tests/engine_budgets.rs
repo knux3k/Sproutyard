@@ -396,6 +396,46 @@ fn navigation_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package NAV-5 (decisions 0492 and 0493): 10,000 crowd rows in four streams crossing a
+/// 1 km area to four goals (`examples/nav-crowd-10k.scene.json`). The tick from 120 to 140 s,
+/// while about 2,000 rows are in band 0 (1,541 rising to 2,541), the rest in bands 1 and 2.
+/// Measured on 4 cloud cores: 1.73 ms.
+const CROWD_10K_MS: f64 = 2.0;
+/// Every row has arrived by then (measured: all by 860 s).
+const CROWD_10K_ARRIVED_TICKS: u64 = 60 * 900;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn crowd_budgets() {
+    let d = dir().join("crowd");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let scene = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/nav-crowd-10k.scene.json"
+    ));
+    let scene = scene.to_string_lossy();
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": scene, "ticks": 1200, "warmup": 7200 }),
+    );
+    check(
+        "10,000 crowd rows, about 2,000 in band 0",
+        r["avg_ms"].as_f64().unwrap(),
+        CROWD_10K_MS,
+    );
+    let r = call(
+        &mut agent,
+        "crowd_info",
+        json!({ "scene": scene, "ticks": CROWD_10K_ARRIVED_TICKS, "crowd": 1000 }),
+    );
+    let arrived = r["crowd"]["status"]["arrived"].as_u64().unwrap_or(0);
+    println!("crowd: {arrived} of 10,000 arrived in 900 s");
+    assert_eq!(arrived, 10_000, "{}", r["crowd"]["status"]);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Package ANI-2 (decision 0452): a tick of 500 knights (41 bones) driven by an animation
 /// graph that changes state about every second, and the extra cost of the graph over the
 /// same 500 knights playing the same blend space with a plain `Animator`. Measured on 4 cloud
@@ -1041,6 +1081,60 @@ fn fluid_budgets() {
     assert!(
         still <= FLUID_STILL_SHARE * moving,
         "still {still} ms vs moving {moving} ms"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Package PHY-9 (decision 0481), decision 0719's reference size for fine tiles: 16 tiles of
+/// 32 x 32 cells of 0.5 m around a focus, every tick, all moving (a dam break across them),
+/// over a 64 x 64 coarse field of 8 m cells stepped every 4 ticks. The whole tick: measured
+/// 2.0 ms on 4 cloud cores (tiles in parallel, a tile per job). Decision 0719 guessed 0.1 to
+/// 0.3 ms; a moving cell costs about 0.25 us a core, as PHY-5 measured, so 18,500 cells
+/// cannot be that cheap. Still tiles sleep and cost nothing.
+#[cfg(feature = "fluid")]
+const FLUID_FINE_16_MS: f64 = 3.0;
+
+#[cfg(feature = "fluid")]
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn fluid_fine_budgets() {
+    let d = dir().join("fluid-fine");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let scene = "fine.scene.json";
+    let ops = vec![
+        json!({ "op": "scene_create", "input": { "scene": scene } }),
+        json!({ "op": "fluid_create", "input": { "scene": scene, "id": 1, "cells": [64, 64], "cell_mm": 8000, "every": 4 } }),
+        json!({ "op": "component_set", "input": { "scene": scene, "id": 1, "component": "FluidFine",
+            "value": { "ratio": 16, "tile_cells": 32, "radius": 23.0, "keep_ticks": 600, "tiles": [] } } }),
+        json!({ "op": "fluid_edit", "input": { "scene": scene, "mode": "fill", "kind": "water", "level": 1.0 } }),
+        // Focus at the corner of four tiles: 16 tiles lie within 23 m of it.
+        json!({ "op": "entity_create", "input": { "scene": scene, "components": {
+            "Transform": { "translation": { "x": 256.0, "y": 0, "z": 256.0 },
+                "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } },
+            "FluidFocus": { "field": 1, "radius": 0.0 } } } }),
+    ];
+    call(&mut agent, "batch_run", json!({ "ops": ops }));
+    // The western half of the tiles' square 2 m higher: when the tiles open on the first tick
+    // a dam break runs through all 16 of them for the whole timed run.
+    call(
+        &mut agent,
+        "fluid_edit",
+        json!({ "scene": scene, "mode": "fill", "kind": "water", "level": 3.0,
+        "rect": [224.0, 224.0, 256.0, 288.0] }),
+    );
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": scene, "ticks": 300, "warmup": 1 }),
+    );
+    let s = call(&mut agent, "fluid_read", json!({ "scene": scene, "ticks": 301 }));
+    assert_eq!(s["tiles"].as_array().map(Vec::len), Some(16), "{s}");
+    assert_eq!(s["conserved"], json!(true), "{s}");
+    check(
+        "a tick with 16 fine tiles moving over a 64 x 64 coarse field",
+        r["avg_ms"].as_f64().unwrap(),
+        FLUID_FINE_16_MS,
     );
     let _ = std::fs::remove_dir_all(&d);
 }

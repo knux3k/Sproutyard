@@ -319,11 +319,15 @@ fn column_at(
     let mut col = Column::default();
     if let Some(fw) = fw {
         for (id, rt) in &fw.fields {
-            let Some(cell) = rt.cell_at(x, z) else {
-                continue;
+            // The finest grid there (a fine tile steps every tick).
+            let (g, cell, dt) = match rt.fine.as_ref().and_then(|f| f.cell_at(x, z)) {
+                Some((g, c)) => (g, c, rt.dt / rt.every as f32),
+                None => match rt.cell_at(x, z) {
+                    Some(c) => (&rt.grid, c, rt.dt),
+                    None => continue,
+                },
             };
             let level = levels.iter().find(|(f, _)| f == id).and_then(|(_, l)| *l);
-            let g = &rt.grid;
             let mut h = rt.origin[1] + g.ground[cell] as f32 / 1e6;
             let l = g.cell_mm as f32 / 1000.0;
             for (si, s) in g.cell_slots(cell).iter().enumerate() {
@@ -332,7 +336,7 @@ fn column_at(
                 }
                 let d = g.depth_um(s.vol) as f32 / 1e6;
                 let o = g.out[cell * g.layers + si];
-                let q = |a: u64, b: u64| (a as f32 - b as f32) / (1u64 << OUT_SHIFT) as f32 * 1e-6 / rt.dt;
+                let q = |a: u64, b: u64| (a as f32 - b as f32) / (1u64 << OUT_SHIFT) as f32 * 1e-6 / dt;
                 let area = (d * l).max(1e-6);
                 let flow = [q(o[0], o[1]) / area, q(o[2], o[3]) / area];
                 col.layers[col.n] = (h, h + d, rt.types.list[s.kind as usize].density, flow);
@@ -420,8 +424,12 @@ fn displace(
                     let ox = overlap(rt.origin[0] + x as f32 * l, l, cx - hx, cx + hx);
                     let oz = overlap(rt.origin[2] + z as f32 * l, l, cz - hz, cz + hz);
                     let um = (rise * ox * oz / (l * l) * 1e6) as i64;
-                    if um > 0 {
-                        cells.push((z as usize * rt.grid.nx + x as usize, um));
+                    let cell = z as usize * rt.grid.nx + x as usize;
+                    // Under a fine tile the shadow's head must stay the tile's own (PHY-9):
+                    // bodies there float but push nothing aside yet.
+                    let owned = !rt.grid.owned.is_empty() && rt.grid.owned[cell];
+                    if um > 0 && !owned {
+                        cells.push((cell, um));
                     }
                 }
             }

@@ -309,6 +309,12 @@ impl Host {
         self.joins.len()
     }
 
+    /// The lowest tick any client (player or watcher) has not confirmed yet: how far the
+    /// slowest one has got. `None` with no clients.
+    pub fn slowest_needed(&self) -> Option<u64> {
+        self.remotes.values().map(|r| r.needed).min()
+    }
+
     /// Occupied slots and their peers (slot 0 is the host).
     pub fn slots(&self) -> &BTreeMap<u8, PeerId> {
         &self.slots

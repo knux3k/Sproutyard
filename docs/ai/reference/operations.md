@@ -106,6 +106,11 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, voice limit counts (started, stolen, dropped) and a hash; optionally a WAV. |
 | `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners, length, and whether it reaches `to`. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
+| `crowd_add` | yes | Add `count` rows to a Crowd in a session, scattered over `spread` m round `at`, heading for goal index `goal`, of kind `kind`. |
+| `crowd_remove` | yes | Remove crowd rows in a session: those in `rows`, or every row that passes the filter (`goal`, `kind`, `tag`, `near` [x, y, z, r]). |
+| `crowd_goal` | yes | Send crowd rows in a session to goal index `goal`: those in `rows`, or every row that passes the filter (`from_goal`, `kind`, `tag`, `near`). |
+| `crowd_take` | yes | Take crowd row `row` out of a session's crowd as an entity (picked up, spoken to), or `put` such an entity back as its row where it stands. |
+| `crowd_info` | no | A Crowd in numbers: rows per status, band and goal, the busiest `cells` with rows per goal, flow fields built, events; `row` gives one row. |
 | `hand_state` | no | Each Hand: source, grip, what it holds and points at. |
 | `hand_grab` | yes | Session: hand takes Grabbable `entity` next step and holds it; `entity` 0 lets go (throws). |
 | `input_script` | yes | Hand steps (aim at a point, grip, trigger, depth) to an input events file. |
@@ -2774,6 +2779,134 @@ Output:
 | `more` | integer | yes |  |
 | `tick` | integer | yes |  |
 
+## `crowd_add`
+
+Add `count` rows to a Crowd in a session, scattered over `spread` m round `at`, heading for goal index `goal`, of kind `kind`.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `at` | array of number | yes |  |
+| `count` | integer \| null |  | Default 1, at most 10,000 a call. |
+| `crowd` | integer | yes | The entity with the `Crowd`. |
+| `goal` | integer | yes |  |
+| `kind` | integer \| null |  |  |
+| `session` | string | yes |  |
+| `spread` | number \| null |  | Metres; default 0 (all at `at`, moved to the nearest open cell). |
+| `tag` | integer \| null |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `added` | integer | yes |  |
+| `rows` | array of integer | yes | The first rows added (at most 32). |
+
+## `crowd_remove`
+
+Remove crowd rows in a session: those in `rows`, or every row that passes the filter (`goal`, `kind`, `tag`, `near` [x, y, z, r]).
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `crowd` | integer | yes |  |
+| `goal` | integer \| null |  |  |
+| `kind` | integer \| null |  |  |
+| `near` | array \| null |  | World x, y, z and radius. |
+| `rows` | array of integer |  | Rows by index; empty or left out: the filter decides. |
+| `session` | string | yes |  |
+| `tag` | integer \| null |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `rows` | integer | yes |  |
+
+## `crowd_goal`
+
+Send crowd rows in a session to goal index `goal`: those in `rows`, or every row that passes the filter (`from_goal`, `kind`, `tag`, `near`).
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `crowd` | integer | yes |  |
+| `from_goal` | integer \| null |  | Only rows heading for this goal now. |
+| `goal` | integer | yes | The goal index to head for. |
+| `kind` | integer \| null |  |  |
+| `near` | array \| null |  | World x, y, z and radius. |
+| `rows` | array of integer |  |  |
+| `session` | string | yes |  |
+| `tag` | integer \| null |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `rows` | integer | yes |  |
+
+## `crowd_take`
+
+Take crowd row `row` out of a session's crowd as an entity (picked up, spoken to), or `put` such an entity back as its row where it stands.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `crowd` | integer \| null |  | With `row`: take that row out of this crowd. |
+| `put` | integer \| null |  | Or: put the row this entity stands for back. |
+| `row` | integer \| null |  |  |
+| `session` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer | yes |  |
+| `row` | integer | yes |  |
+
+## `crowd_info`
+
+A Crowd in numbers: rows per status, band and goal, the busiest `cells` with rows per goal, flow fields built, events; `row` gives one row.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cells` | integer \| null |  | Busiest cells to list (default 8, at most 64). |
+| `crowd` | integer | yes |  |
+| `goal` | integer \| null |  | Only rows heading for this goal. |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `kind` | integer \| null |  |  |
+| `near` | array \| null |  | World x, y, z and radius. |
+| `row` | integer \| null |  | One row in full. |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `tag` | integer \| null |  |  |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `crowd` | any | yes | See `CrowdSummary` in the navigation crate: rows, statuses, bands, goals, fields and the busiest cells. |
+| `row` | any |  | With `row`: position, velocity, status, goal, kind, tag, data, band. |
+| `tick` | integer | yes |  |
+
 ## `hand_state`
 
 Each Hand: source, grip, what it holds and points at.
@@ -3168,6 +3301,7 @@ Output:
 | `meets` | array of array of any | yes | `meet` cells now (first 32): event, cell, x z. |
 | `points` | array of Point \| null | yes | Per point (null outside): ground, surface, depth, layers (type, depth), flow [x, z]. |
 | `stepped` | integer | yes |  |
+| `tiles` | array of array of integer | yes | Open fine tiles [x, z]. |
 | `totals` | array of array of any | yes | Per type m3: stored, ever added, ever removed. |
 | `wet` | integer | yes |  |
 

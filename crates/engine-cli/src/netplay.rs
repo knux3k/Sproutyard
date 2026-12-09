@@ -289,9 +289,11 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
     let mut snapshots = 0u32;
     let mut slow_wakes = 0u64;
     let mut next_due = micros(clock);
-    let mut finished_at: Option<Micros> = None;
+    // Since the host finished: when the slowest client last got further.
+    let mut progress_at: Option<Micros> = None;
     let mut next_flush: Micros = 0;
     let grace = cfg.timeout_us + 10_000_000;
+    let mut last_slowest: Option<u64> = None;
     let mut recorder = flags.recorder();
     if let Some(r) = recorder.as_mut() {
         r.start(&mut sim);
@@ -371,7 +373,16 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
             }
         }
         if host.next_tick() >= end {
-            let at = *finished_at.get_or_insert(now);
+            // The grace counts from the last time the slowest client got further, not from
+            // the host's last tick: a client on a slower machine than the host may still be
+            // well behind it, playing, when the host finishes. One that stops getting further
+            // is given up on after the grace.
+            let slowest = host.slowest_needed();
+            if progress_at.is_none() || slowest != last_slowest {
+                progress_at = Some(now);
+                last_slowest = slowest;
+            }
+            let at = progress_at.unwrap_or(now);
             if host.slots().len() == 1 || now.saturating_sub(at) > grace {
                 break;
             }
