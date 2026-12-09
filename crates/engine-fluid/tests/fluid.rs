@@ -128,12 +128,11 @@ fn a_u_tube_settles_to_equal_levels() {
 /// Ritter's dam break: water `h0` deep released at x = 0 onto a dry bed. Analytically the
 /// depth is `h0 / 9 * (2 - x / (t c))^2` with `c = sqrt(g h0)` between the back of the
 /// rarefaction at `-t c` and a thin tip at `2 t c`, so the volume past the dam per metre of
-/// width is `8/27 h0 c t`. Ritter has no friction, so the water here has no viscosity.
-/// The pipe model carries no momentum along with the flow, so the thin tip becomes a short
-/// bore that runs at about 60% of the speed of Ritter's tenth-depth point (decision 0477
-/// records the numbers). The test holds the two things a flood needs: the wave that runs back
-/// into the reservoir within 15% and the volume that has come through within 20%, at two,
-/// three and four seconds.
+/// width is `8/27 h0 c t` and the tenth-depth point runs at `(2 - sqrt(0.9)) c t`. Ritter has
+/// no friction, so the water here has no viscosity. With momentum carried along with the
+/// water (PHY-13, decision 0468) the wave back into the reservoir, the volume through and the
+/// tenth-depth front all hold within 10% at two, three and four seconds (decision 0468
+/// records the numbers; the pipe model alone ran the front at about 60%).
 #[test]
 fn a_dam_break_runs_as_ritter_says() {
     let (h0, l) = (0.5f32, 0.1f32);
@@ -182,18 +181,23 @@ fn a_dam_break_runs_as_ritter_says() {
                 passed,
                 8.0 / 27.0 * h0 * c * secs,
                 front - dam,
+                (2.0 - 0.9f32.sqrt()) * secs * c,
             ));
         }
     }
-    println!("(t, back run, Ritter, passed m2, Ritter, 10% front): {checks:?}");
-    for (_, back, want_back, passed, want_passed, _) in &checks {
+    println!("(t, back run, Ritter, passed m2, Ritter, 10% front, Ritter): {checks:?}");
+    for (_, back, want_back, passed, want_passed, front, want_front) in &checks {
         assert!(
-            (back - want_back).abs() <= 0.15 * want_back,
+            (back - want_back).abs() <= 0.1 * want_back,
             "rarefaction: {checks:?}"
         );
         assert!(
-            (passed - want_passed).abs() <= 0.2 * want_passed,
+            (passed - want_passed).abs() <= 0.1 * want_passed,
             "volume through: {checks:?}"
+        );
+        assert!(
+            (front - want_front).abs() <= 0.1 * want_front,
+            "front: {checks:?}"
         );
     }
 }
@@ -339,4 +343,35 @@ fn a_bad_types_file_is_refused_with_its_code() {
         text.contains("fluid.types") && text.contains("bad.fluids.json"),
         "{text}"
     );
+}
+
+/// The fluid-valley example with momentum carried (PHY-13): the flood runs down the valley
+/// and up the far end, and the water never stands above the reservoir it was let out of
+/// (3.4 m). The far end's run-up peaks near tick 1,300; 4,000 ticks keep the debug test
+/// short (decision 0468 records a 20,000-tick release run). Counting both pipes of a face
+/// at full speed ran it up to 4.9 m.
+#[test]
+fn the_valley_flood_never_rises_above_its_reservoir() {
+    let root = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples"));
+    let text = std::fs::read_to_string(root.join("fluid-valley.scene.json")).unwrap();
+    let mut s = Sim::with_modules(&text, Some("fluid-valley.scene.json"), 1, modules(), root).unwrap();
+    let mut top = 0.0f32;
+    for t in 0..4_000 {
+        s.step();
+        if t % 50 == 0 {
+            for z in 0..128 {
+                for x in 0..64 {
+                    let (px, pz) = (0.5 * x as f32 + 0.25, 0.5 * z as f32 + 0.25);
+                    if let Some(p) = engine_fluid::sample(&s.world, None, px, pz)
+                        && p.depth > 0.01
+                    {
+                        top = top.max(p.surface);
+                    }
+                }
+            }
+        }
+    }
+    println!("highest surface {top} m");
+    assert!(top <= 3.45, "the flood stood at {top} m");
+    assert!(conserved(&s));
 }
