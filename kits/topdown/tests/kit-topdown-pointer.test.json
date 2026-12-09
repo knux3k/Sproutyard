@@ -1,0 +1,110 @@
+{
+  "scene": "scenes/kit-topdown.scene.json",
+  "seed": 1,
+  "ticks": 120,
+  "input": "tests/kit-topdown-pointer.inputs.json",
+  "assertions": [
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.x",
+        "op": "gt",
+        "value": 0.9325
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.x",
+        "op": "lt",
+        "value": 0.9335
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.z",
+        "op": "gt",
+        "value": -2.0307
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.z",
+        "op": "lt",
+        "value": -2.0297
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.rotation.y",
+        "op": "gt",
+        "value": 0.9485
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.rotation.y",
+        "op": "lt",
+        "value": 0.9489
+      }
+    },
+    {
+      "field": {
+        "entity": 32,
+        "path": "Transform.translation.x",
+        "op": "gt",
+        "value": -2.848
+      }
+    },
+    {
+      "field": {
+        "entity": 32,
+        "path": "Transform.translation.x",
+        "op": "lt",
+        "value": -2.846
+      }
+    },
+    {
+      "field": {
+        "entity": 32,
+        "path": "Transform.translation.z",
+        "op": "gt",
+        "value": -6.64
+      }
+    },
+    {
+      "field": {
+        "entity": 32,
+        "path": "Transform.translation.z",
+        "op": "lt",
+        "value": -6.62
+      }
+    },
+    {
+      "event": {
+        "kind": "topdown.dodge",
+        "at_least": 2,
+        "at_most": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_least": 0,
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "8c3ef4f4446666734a0c2e943265eaed53a99483fc9ba2164d2db690d5a2d102"
+    }
+  ],
+  "image": {
+    "reference": "tests/kit-topdown.png",
+    "camera": 1,
+    "size": "320x180"
+  }
+}

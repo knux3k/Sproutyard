@@ -10,8 +10,11 @@
 //! like a `retain`ed pointer in C) and a shared counter. Lazy pipeline builders keep a clone
 //! of the whole maker so the pipelines they make later are counted on the same counter.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+
+/// Late pipelines named at most (the first ones; the count goes on).
+pub(crate) const LATE_NAMED: usize = 32;
 
 #[derive(Clone)]
 pub(crate) struct PipelineMaker {
@@ -20,6 +23,10 @@ pub(crate) struct PipelineMaker {
     /// pipelines through a shared reference (`OnceLock::get_or_init`); only one thread
     /// records a frame, so `Relaxed` is enough.
     made: Arc<AtomicU32>,
+    /// Set by the renderer while a pipeline made now is late (after the first frame, outside
+    /// warm-up); such pipelines are named in `late`, the first [`LATE_NAMED`] of them.
+    late_now: Arc<AtomicBool>,
+    late: Arc<Mutex<Vec<String>>>,
 }
 
 impl PipelineMaker {
@@ -27,17 +34,59 @@ impl PipelineMaker {
         Self {
             device: device.clone(),
             made: Arc::default(),
+            late_now: Arc::default(),
+            late: Arc::default(),
         }
     }
 
     /// Makes one render pipeline and counts it.
     pub fn render(&self, desc: &wgpu::RenderPipelineDescriptor<'_>) -> wgpu::RenderPipeline {
         self.made.fetch_add(1, Ordering::Relaxed);
+        if self.late_now.load(Ordering::Relaxed)
+            && let Ok(mut late) = self.late.lock()
+            && late.len() < LATE_NAMED
+        {
+            late.push(describe(desc));
+        }
         self.device.create_render_pipeline(desc)
+    }
+
+    /// Whether pipelines made from now on are late (see [`PipelineMaker::late`]).
+    pub fn set_late(&self, on: bool) {
+        self.late_now.store(on, Ordering::Relaxed);
+    }
+
+    /// The first [`LATE_NAMED`] late pipelines, in the order made: label, sample count, colour
+    /// and depth formats, and the view mask of a stereo pipeline.
+    pub fn late(&self) -> Vec<String> {
+        self.late.lock().map(|l| l.clone()).unwrap_or_default()
     }
 
     /// Pipelines made so far through this maker and its clones.
     pub fn made(&self) -> u32 {
         self.made.load(Ordering::Relaxed)
     }
+}
+
+/// What tells one pipeline from another of the same label.
+fn describe(desc: &wgpu::RenderPipelineDescriptor<'_>) -> String {
+    let colour: Vec<String> = desc
+        .fragment
+        .iter()
+        .flat_map(|f| f.targets.iter().flatten())
+        .map(|t| format!("{:?}", t.format))
+        .collect();
+    let depth = desc
+        .depth_stencil
+        .as_ref()
+        .map_or_else(|| "none".to_string(), |d| format!("{:?}", d.format));
+    let views = desc
+        .multiview_mask
+        .map_or_else(String::new, |m| format!(", views {m:#b}"));
+    format!(
+        "{} ({}x, colour [{}], depth {depth}{views})",
+        desc.label.unwrap_or("unlabelled"),
+        desc.multisample.count,
+        colour.join(", "),
+    )
 }

@@ -365,12 +365,19 @@ pub fn read_game(dir: &Path) -> Result<Game, Errors> {
                 .fix("point at a game folder: one that holds marionette.json (e.g. games/cloudstep)"),
         )
     })?;
-    let v: Value = serde_json::from_str(&text).map_err(|e| {
+    let mut v: Value = serde_json::from_str(&text).map_err(|e| {
         Errors::from(
             Diagnostic::error(codes::GAME, format!("marionette.json: {e}"))
                 .file(project.display().to_string()),
         )
     })?;
+    // The engine's migration steps for the project file (decision 0696); none exist yet.
+    engine_core::migrate::apply(
+        engine_core::migrate::FileKind::Package,
+        &mut v,
+        engine_core::migrate::ENGINE,
+        false,
+    );
     let fallback = dir
         .canonicalize()
         .ok()

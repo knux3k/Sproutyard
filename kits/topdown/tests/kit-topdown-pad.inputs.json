@@ -1,0 +1,6 @@
+{"format": "marionette.input-events", "version": 1, "events": [
+ {"tick": 10, "input": "axis:LeftStickX", "value": 1}, {"tick": 40, "input": "axis:LeftStickX", "value": 0},
+ {"tick": 40, "input": "axis:LeftStickY", "value": 1}, {"tick": 60, "input": "axis:LeftStickY", "value": 0},
+ {"tick": 75, "input": "axis:RightStickX", "value": 0.6}, {"tick": 75, "input": "axis:RightStickY", "value": 0.8},
+ {"tick": 80, "input": "axis:RightStickX", "value": 0}, {"tick": 80, "input": "axis:RightStickY", "value": 0},
+ {"tick": 85, "input": "pad:South", "value": 1}, {"tick": 86, "input": "pad:South", "value": 0}]}

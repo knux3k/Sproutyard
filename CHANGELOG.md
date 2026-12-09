@@ -19,6 +19,14 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   scene, project and save made before still loads and hashes the same.
 - `brand.toml` holds the names; `tools/rename-brand.sh` renames in one pass.
 
+### Added
+
+- Migration steps (decision 0696): files with old names or an older format version load with one
+  warning per file (`migrate.deprecated`, `migrate.old_version`); game modules add steps for
+  their own renamed types. `project_upgrade` rewrites a project's files and reports validation
+  and tests before and after; `engine_changes` lists the breaks between two versions that the
+  project uses (decision 0697). New projects record their engine version in `marionette.json`.
+
 ## [0.1.0] - 2026-12-06
 
 First public release. Feature levels (slice, usable, proven) are in `docs/ai/STATUS.md`.

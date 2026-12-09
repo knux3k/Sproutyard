@@ -167,6 +167,7 @@ impl Renderer {
         if !self.warm.first_frame_done {
             self.warm.first_frame_done = true;
             self.warm.warm = self.shared.pipes.made();
+            self.shared.pipes.set_late(true);
             self.ui.end_first_frame();
         }
     }
@@ -177,9 +178,11 @@ impl Renderer {
     /// pipelines it makes are warm-up, not late. Returns a diagnostic per asset that failed.
     pub fn warm_up(&mut self, frame: &FrameData) -> Vec<engine_core::Diagnostic> {
         let before = self.shared.pipes.made();
+        self.shared.pipes.set_late(false);
         let errors = self.prepare(frame);
         self.finish_loading();
         self.warm_pipelines(frame);
+        self.shared.pipes.set_late(self.warm.first_frame_done);
         self.warm.warm += self.shared.pipes.made() - before;
         errors
     }
@@ -208,6 +211,12 @@ impl Renderer {
         } else {
             0
         }
+    }
+
+    /// The first 32 of [`Renderer::late_pipelines`], named in the order made: label, sample
+    /// count, colour and depth formats, and a stereo pipeline's view mask.
+    pub fn late_pipeline_names(&self) -> Vec<String> {
+        self.shared.pipes.late()
     }
 }
 

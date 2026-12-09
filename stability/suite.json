@@ -245,6 +245,16 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-topdown",
+      "description": "Top-down movement kit: random moves, stick aim and dodges for a twin-stick character (free moves, aim by stick or pointer, dodge) and an eight-way one that aims where it moves, in a walled arena with a pillar.",
+      "kind": "sim",
+      "scene": "kits/topdown/scenes/kit-topdown.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "kit-weapons",
       "description": "Weapons kit: fast projectiles stopped by a thin wall, a magazine that empties and reloads, an instant-hit ray on the fire action and a melee swing that knocks a box back.",
       "kind": "sim",
