@@ -198,8 +198,11 @@ recorded lap ends within a pinned time.
 ## Starter templates
 
 ### TPL-1 Twin-stick arena shooter
-- Status (TPL-1): open
+- Status (TPL-1): done 2026-12-09, PR 297, level usable, OWN-4 pending
+- Proof (TPL-1): cloud Linux, debug: `cargo test -p engine-starter` (arenas: same seed same map, walled, mirrored, all floor reachable, waves grow); `-p engine-cli --test starter` (made from a prompt, autopilot wins, 4 tests pass; digest moved only by the fourth genre; flow 381 sent, 6,840 read); test 10 draws `examples/reference/starter-arena.png` (llvmpipe). Autopilot won 37 of 37 sampled arenas (every size and difficulty) on the first seed. Release stability: `starter-arena` 3,600 ticks on seeds 1 to 4 and 7, tick p99 1.1 to 1.5 ms (budget 2.0), memory +1 to +1.4 MiB; `starter-arena-render` passes in debug. Decision 0679.
+- Unchecked (TPL-1): feel on a real pad, mouse and keyboard by a person (OWN-4); frame budget on a hardware GPU; long (216,000 tick) stability run and the Windows hash of the example on main.
 - Size: M. Wave: 2. Needs: AI-6, KIT-1, KIT-5, KIT-8, KIT-10, KIT-11.
+- Decisions: 0679.
 Waves of enemies in a generated arena; won by surviving the last wave.
 
 ### TPL-2 Third-person adventure

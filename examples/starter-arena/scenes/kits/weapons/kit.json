@@ -1,0 +1,14 @@
+{
+  "format": "marionette.kit",
+  "name": "weapons",
+  "version": 1,
+  "purpose": "Pooled projectiles swept each tick (no passing thin walls), instant rays, melee swings as timed shape queries, ammunition, reload, knock-back.",
+  "parameters": {"weapon": {"kind": "projectile | ray | melee", "damage": 1, "knock": 0, "every": 0.25, "action": "", "aim": {"x": 0, "y": 0, "z": 1}, "muzzle": {"x": 0, "y": 0, "z": 0.6}, "mag": 6, "reserve": -1, "reload_seconds": 1, "range": 30, "speed": 40, "radius": 0.05, "pool": 8, "reach": 1, "windup": 0.1, "active": 0.1, "sounds": {"fire": "builtin:beep", "hit": "builtin:thud"}}},
+  "set_parameters": "starting state in the holder's ScriptInit, e.g. {\"data\":\"{\\\"weapon\\\":{\\\"kind\\\":\\\"ray\\\"}}\"}",
+  "files": {"weapon.ts": "import: init, onMessage, update, fire", "weapon_body.ts": "whole script", "weapons.actions.json": "fire, reload", "dummy.ts": "test target", "trigger.ts": "test trigger"},
+  "messages": {"in": ["fire {dir?}", "reload", "ammo {amount}"], "out": ["damage {amount, knock, weapon}, to the entity hit"]},
+  "events": ["weapon.fired", "weapon.impact", "weapon.hit", "weapon.empty", "weapon.reload", "weapon.reloaded", "weapon.ammo"],
+  "needs": {"components": ["Script", "ScriptInit", "Collider"], "actions": [], "kits": []},
+  "example": "Script {path: kits/weapons/weapon_body.ts} + ScriptInit {weapon: {kind: projectile, speed: 60}}; send `fire`",
+  "cost": "100 turrets, 80 shots in flight: 4.4 ms a tick mean, 8.1 p99 (idle turrets 2.3), release, 4 cores"
+}
