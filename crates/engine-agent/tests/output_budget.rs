@@ -267,9 +267,13 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// All went to 427,500 and all lean to 223,500 with the five `crowd_*` operations
 /// (decision 0492): about 7 KB and 5.5 KB (the row view of `crowd_info` is listed as a plain
 /// object); 427,080 and 223,135 with them; they stay out of the core preset.
+/// Then with desync reports (decision 0575): `desync_compare` and two `net_simulate` fields,
+/// after cutting the report schema's notes (the skill page `desync.md` explains the fields)
+/// and listing `net_simulate`'s reports without a schema: all to 431,500 and all lean to
+/// 225,000, 430,955 and 224,250 with both on main 9f72500 (`--all-features`).
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 427_500),
-    ("all lean", 223_500),
+    ("all", 431_500),
+    ("all lean", 225_000),
     ("core", 115_000),
     ("core lean", 64_500),
 ];
