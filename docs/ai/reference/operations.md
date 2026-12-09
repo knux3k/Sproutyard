@@ -62,6 +62,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `observe_describe` | no | What a camera shows now: visible entities with screen rectangle, distance and how much is hidden behind others, screen texts, and what lies just outside. Numbers, no picture. |
 | `editor_view` | no | The scene editor's view without a window: render it (panels, selection box, grid) to a PNG, list the entities under given pixels nearest first, and return the inspector's components for `select`. Camera: `eye` and `look_at`, else the scene's first camera; `frame` fits the selection (or the scene). |
 | `test_run` | no | Run scenario tests: every *.test.json under `path` (default `tests`), or one inline `scenario`. Returns pass/fail per assertion as data. |
+| `playtest_run` | no | Plays a goal file (`tests/*.playtest.json`, skill page `playtests.md`) for seeds times players (explorer, random, bot script, input file): win rate, ticks to win, deaths, stalls, dead ends and pickups never reached, by position. Optional heat-map PNG. |
 | `agent_bench` | yes | Run the agent benchmark (bench/README.md): each *.task.json under `tasks` (default `bench`) runs in a temporary folder with `command`, the scripted `standin` or no agent, then its hidden checks. Per task: pass, calls, errors, bytes, seconds, files changed, tokens. `report` writes the detail. |
 | `input_bindings` | no | A scene's action bindings with a player's bindings file laid over them, and the `{bind:<action>}` prompt label of each action. |
 | `input_rebind` | yes | Bind an input to slot `slot` of an action in a player's bindings file, with the conflict rules of a rebind (refused, or `swap`). |
@@ -1633,6 +1634,33 @@ Output:
 | `failed` | integer | yes |  |
 | `passed` | integer | yes |  |
 | `results` | array of ScenarioResult | yes |  |
+
+## `playtest_run`
+
+Plays a goal file (`tests/*.playtest.json`, skill page `playtests.md`) for seeds times players (explorer, random, bot script, input file): win rate, ticks to win, deaths, stalls, dead ends and pickups never reached, by position. Optional heat-map PNG.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `goal` | Goal \| null |  |  |
+| `heatmap` | string \| null |  | A .png to write the heat map to. |
+| `path` | string \| null |  | A *.playtest.json file (default: the one under `tests`). |
+| `seconds` | number \| null |  | Wall-clock bound (default 120). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cut_short` | boolean | yes |  |
+| `goal` | string | yes |  |
+| `heatmap` | Heatmap \| null |  |  |
+| `never_reached` | array of Unreached | yes |  |
+| `never_reached_count` | integer | yes |  |
+| `players` | array of PlayerReport | yes |  |
+| `seeds` | integer | yes |  |
 
 ## `agent_bench`
 

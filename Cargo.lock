@@ -1402,6 +1402,7 @@ dependencies = [
  "engine-tilemap",
  "engine-ui3d",
  "engine-xr",
+ "flate2",
  "glam 0.34.3",
  "rmcp",
  "schemars",

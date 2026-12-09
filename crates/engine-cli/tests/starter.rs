@@ -446,7 +446,9 @@ fn templates_make_the_same_games_as_before() {
     // autopilot paths are the same, compared every 30 ticks on 18 levels).
     // Decision 0720 moved it to the current value: the text a made game carries (its README,
     // AGENTS.md and handoff files) names the engine by its new name; nothing else changed.
-    assert_eq!(format!("{h:016x}"), "48040b89df8f783c", "starter output moved");
+    // Decision 0640 moved it from `48040b89df8f783c`: made games carry
+    // `tests/main.playtest.json` and the README names it; levels, scripts and hashes stay.
+    assert_eq!(format!("{h:016x}"), "48ccf444cb92621a", "starter output moved");
 }
 
 /// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game
