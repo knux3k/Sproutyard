@@ -166,7 +166,9 @@ time-outs never block a tick; requests are bounded and retried with back-off.
 
 ## NET-8 Desync reports
 
-- Status (NET-8): in progress (claimed by this pull request)
+- Status (NET-8): done 2026-12-09, PR 287, level usable
+- Proof (NET-8): `cargo test -p engine-net --test session a_desync_report` (a system planted in one peer: report names tick 76, `Position` /x of entity 1, owner core; bundles under 256 KB), `desync::tests` (round trip, every cut and byte change of a bundle refused, no panic), `--test netplay_e2e desync_bundles` (folder keeps 8, `desync_compare`, read-only refusal). 4-core cloud container.
+- Unchecked (NET-8): `netplay --desync-dir` between two builds or machines (OWN-6); runs in one process and on one machine only.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: TLS-5 (`state_diff`).
 - Decisions: 0575.

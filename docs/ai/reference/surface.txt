@@ -60,6 +60,7 @@ cli mcp: command
 cli netplay host --actions?: value
 cli netplay host --addr-file?: value
 cli netplay host --bind?: value
+cli netplay host --desync-dir?: value
 cli netplay host --duplicate?: value
 cli netplay host --hash-interval?: value
 cli netplay host --input-change?: value
@@ -76,6 +77,7 @@ cli netplay host <scene>: value
 cli netplay host: command
 cli netplay join --actions?: value
 cli netplay join --bind?: value
+cli netplay join --desync-dir?: value
 cli netplay join --duplicate?: value
 cli netplay join --hash-interval?: value
 cli netplay join --host: value
@@ -1333,6 +1335,23 @@ op crash_replay out.snapshot_tick: integer
 op crash_replay out.state_hash: string | null
 op crash_replay out.tick: integer
 op crash_replay: read-only
+op desync_compare in.a: string
+op desync_compare in.b: string
+op desync_compare in.limit?: integer | null
+op desync_compare out.differences: array of DesyncField
+op desync_compare out.first_tick: integer
+op desync_compare out.first_types: array of string
+op desync_compare out.last_equal_tick: integer | null
+op desync_compare out.modules: array of string
+op desync_compare out.owners: object
+op desync_compare out.per_type: object
+op desync_compare out.replayed_same: array of any
+op desync_compare out.same_inputs: boolean
+op desync_compare out.same_start: boolean
+op desync_compare out.slots: array of any
+op desync_compare out.tick: integer
+op desync_compare out.total: integer
+op desync_compare: read-only
 op editor_view in.eye?: array | null
 op editor_view in.frame?: boolean
 op editor_view in.grid?: boolean | null
@@ -1790,6 +1809,8 @@ op nav_path out.corners: array of array of number
 op nav_path out.length: number
 op nav_path: read-only
 op net_simulate in.actions?: array | null
+op net_simulate in.desync_dir?: string | null
+op net_simulate in.desync_reports?: boolean | null
 op net_simulate in.drop_at?: integer | null
 op net_simulate in.drop_slot?: integer | null
 op net_simulate in.hash_interval?: integer | null
@@ -1804,6 +1825,9 @@ op net_simulate in.watch_join_at?: integer | null
 op net_simulate in.watchers?: integer | null
 op net_simulate out.actions: array of string
 op net_simulate out.all_equal: boolean
+op net_simulate out.bundles: array of string
+op net_simulate out.desync_errors: array of string
+op net_simulate out.desync_reports: array of any
 op net_simulate out.desyncs: array of array of any
 op net_simulate out.final_tick: integer
 op net_simulate out.hash_checks: integer
