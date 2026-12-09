@@ -69,6 +69,7 @@ fn kind_of_ext(path: &str) -> Option<PoolKind> {
         "png" | "jpg" | "jpeg" => PoolKind::Texture,
         "glb" | "gltf" => PoolKind::Model,
         "wav" | "ogg" => PoolKind::Sound,
+        "ttf" | "otf" => PoolKind::Font,
         _ => return None,
     })
 }

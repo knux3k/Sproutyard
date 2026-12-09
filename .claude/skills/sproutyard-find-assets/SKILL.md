@@ -14,7 +14,7 @@ The order is a rule, not a suggestion: stop at the first step that has an accept
 
 `sproutyard op asset_search '{"query": "wooden crate", "kind": "model"}' --json` walks the
 steps in order and stops at the first with results (`found_in`). Add `"online": true` to
-include step 4. `kind` is texture, model, material, sound or other.
+include step 4. `kind` is texture, model, material, sound, font, icon (UI icon sets), prompt (key and pad prompt images) or other.
 
 ## Use what it found
 

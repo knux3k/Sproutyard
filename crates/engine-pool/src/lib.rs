@@ -83,6 +83,13 @@ pub enum PoolKind {
     Material,
     Sound,
     Other,
+    // Decision 0556. Plain comments: a doc comment would make the schema a `oneOf`.
+    // One TrueType or OpenType face.
+    Font,
+    // A set of UI icon images; `main` is one of them.
+    Icon,
+    // A set of key, mouse or pad prompt images; `main` is one of them.
+    Prompt,
 }
 
 impl PoolKind {
@@ -93,6 +100,9 @@ impl PoolKind {
             PoolKind::Material => "material",
             PoolKind::Sound => "sound",
             PoolKind::Other => "other",
+            PoolKind::Font => "font",
+            PoolKind::Icon => "icon",
+            PoolKind::Prompt => "prompt",
         }
     }
 }
