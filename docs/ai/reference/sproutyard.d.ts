@@ -1123,6 +1123,28 @@ type FluidField = {
   types: string;
 };
 
+/** Fine tiles for a field (on the field's entity). Without it a field has one scale. */
+type FluidFine = {
+  /** Ticks a tile no focus wants stays open. */
+  keep_ticks: number;
+  /** Radius in metres of a focus that gives none. */
+  radius: number;
+  /** Fine cells per coarse cell side (2 to 64); the coarse `cell_mm` must divide by it. */
+  ratio: number;
+  /** Fine cells per tile side, a multiple of `ratio` (8 to 256). A tile covers `tile_cells / ratio` coarse cells a side; the field's cell counts must divide by that. */
+  tile_cells: number;
+  /** The open tiles' state: `"<tx>,<tz>,<idle ticks>|<chunk>;<chunk>"`. Written by the module; leave it empty. */
+  tiles: Array<string>;
+};
+
+/** Opens fine tiles of a field around this entity's translation (a player character, a dig site). Simulation state only: never put it on the render camera, which differs per machine. */
+type FluidFocus = {
+  /** Scene id of the field. */
+  field: number;
+  /** Metres; 0 takes the field's `FluidFine.radius`. */
+  radius: number;
+};
+
 /** Keeps a dynamic body out of every fluid: no buoyancy, no drag, nothing pushed aside. */
 type FluidIgnore = Record<string, never>;
 
@@ -3372,6 +3394,8 @@ interface Components {
   ExternalForce: ExternalForce;
   ExternalImpulse: ExternalImpulse;
   FluidField: FluidField;
+  FluidFine: FluidFine;
+  FluidFocus: FluidFocus;
   FluidIgnore: FluidIgnore;
   FluidSink: FluidSink;
   FluidSource: FluidSource;

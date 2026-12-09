@@ -857,6 +857,15 @@
       "tick_budget_ms": 4.0
     },
     {
+      "name": "fluid-fine",
+      "description": "Fluid at two scales (package PHY-9): a coarse valley of 2 m cells stepped every 4 ticks with fine tiles of 0.25 m every tick around two foci, a reservoir released through the tiles at a dig site into a pond of oil watched by another; headless, both volumes checked by the ledger, saved and restored mid-flood by the suite.",
+      "kind": "sim",
+      "scene": "examples/fluid-fine.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 6.0
+    },
+    {
       "name": "fluid-floats",
       "description": "Bodies in fluid (package PHY-11): crates of five densities dropped in a pool float at the depth their density predicts, raising the level by what they displace; a stone and a crate marked FluidIgnore sink; a buoy rides the current of a FluidVolume tank; headless, saved and restored by the suite.",
       "kind": "sim",

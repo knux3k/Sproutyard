@@ -27,6 +27,7 @@
 
 pub mod bodies;
 pub mod codec;
+pub mod fine;
 pub mod grid;
 pub mod types;
 
@@ -207,6 +208,27 @@ pub enum Region {
     },
 }
 
+impl Region {
+    /// Whether a cell centred at (`x`, `z`) is in the region (`Circle` with `r` 0 holds
+    /// nothing here: callers take the cell under the point).
+    fn holds(&self, x: f32, z: f32) -> bool {
+        match *self {
+            Region::All => true,
+            Region::Circle { x: cx, z: cz, r } => (x - cx) * (x - cx) + (z - cz) * (z - cz) <= r * r,
+            Region::Rect { x0, z0, x1, z1 } => {
+                x >= x0.min(x1) && x <= x0.max(x1) && z >= z0.min(z1) && z <= z0.max(z1)
+            }
+        }
+    }
+}
+
+/// A cell of a field at either scale: of the coarse grid (`tile` none) or of a fine tile.
+#[derive(Clone, Copy, Debug)]
+struct At {
+    tile: Option<(u32, u32)>,
+    cell: usize,
+}
+
 /// Working state of every field. Not simulation state: built from the components.
 #[derive(Resource, Default)]
 pub struct FluidWorld {
@@ -232,6 +254,10 @@ struct FieldRt {
     /// it begins. Rebuilt from the state at load, so a loaded run reports what a straight
     /// run does.
     met: Vec<(usize, usize)>,
+    /// Fine tiles, when the entity has `FluidFine` (PHY-9).
+    fine: Option<fine::Fine>,
+    /// Fine cells stepped last tick.
+    fine_stepped: usize,
 }
 
 impl FieldRt {
@@ -241,6 +267,69 @@ impl FieldRt {
         let fz = ((z - self.origin[2]) / l).floor();
         (fx >= 0.0 && fz >= 0.0 && (fx as usize) < self.grid.nx && (fz as usize) < self.grid.nz)
             .then(|| fz as usize * self.grid.nx + fx as usize)
+    }
+
+    /// Cells of a region at the finest scale there: coarse cells (in cell order) not under a
+    /// tile, then fine cells of open tiles (by tile).
+    fn places_in(&self, region: Region) -> Vec<At> {
+        let g = &self.grid;
+        let owned = |c: usize| !g.owned.is_empty() && g.owned[c];
+        if let (Region::Circle { x, z, r }, Some(f)) = (region, self.fine.as_ref())
+            && r <= 0.0
+            && let Some((key, cell)) = f.key_at(x, z)
+        {
+            return vec![At {
+                tile: Some(key),
+                cell,
+            }];
+        }
+        let mut v: Vec<At> = self
+            .cells_in(region)
+            .into_iter()
+            .filter(|c| !owned(*c))
+            .map(|cell| At { tile: None, cell })
+            .collect();
+        if let Some(f) = self.fine.as_ref() {
+            v.extend(
+                f.cells_in(&region)
+                    .into_iter()
+                    .map(|(k, cell)| At { tile: Some(k), cell }),
+            );
+        }
+        v
+    }
+
+    fn grid_at(&self, at: At) -> &Grid {
+        match (at.tile, self.fine.as_ref()) {
+            (Some(k), Some(f)) => f.grid(k).unwrap_or(&self.grid),
+            _ => &self.grid,
+        }
+    }
+
+    /// The grid of `at` to change (a tile's is marked to step and to set its shadows).
+    fn grid_at_mut(&mut self, at: At) -> &mut Grid {
+        match (at.tile, self.fine.as_mut()) {
+            (Some(k), Some(f)) => match f.grid_mut(k) {
+                Some(g) => g,
+                None => &mut self.grid,
+            },
+            _ => &mut self.grid,
+        }
+    }
+
+    /// Area of a place in fine cells (1 without tiles).
+    fn weight(&self, at: At) -> u64 {
+        match (&self.fine, at.tile) {
+            (Some(f), None) => f.per_coarse(),
+            _ => 1,
+        }
+    }
+
+    /// After edits that reached fine tiles: their shadows hold their sums again.
+    fn sync_fine(&mut self) {
+        if let Some(f) = self.fine.as_mut() {
+            f.sync_all(&mut self.grid, &self.consts);
+        }
     }
 
     /// Cells of a region, in cell order.
@@ -288,38 +377,52 @@ impl FieldRt {
         }
     }
 
-    /// Adds `vol` cm3 of `kind` spread evenly over `cells` (the remainder to the first
-    /// cells); returns what fitted.
-    fn spread(&mut self, cells: &[usize], kind: u8, vol: u64) -> u64 {
+    /// Adds `vol` cm3 of `kind` spread evenly by area over `cells` (the remainder to the
+    /// first cells); returns what fitted.
+    fn spread(&mut self, cells: &[At], kind: u8, vol: u64) -> u64 {
         if cells.is_empty() {
             return 0;
         }
-        let n = cells.len() as u64;
-        let (each, extra) = (vol / n, vol % n);
-        let mut put = 0;
-        for (i, &c) in cells.iter().enumerate() {
-            let v = each + u64::from((i as u64) < extra);
-            put += self.grid.add(c, kind, v, &self.consts);
+        let n: u64 = cells.iter().map(|c| self.weight(*c)).sum();
+        let mut given = 0u64;
+        let mut plan: Vec<u64> = cells
+            .iter()
+            .map(|c| {
+                let v = (u128::from(vol) * u128::from(self.weight(*c)) / u128::from(n)) as u64;
+                given += v;
+                v
+            })
+            .collect();
+        for p in plan.iter_mut().take((vol - given) as usize) {
+            *p += 1;
         }
+        let mut put = 0;
+        for (&c, v) in cells.iter().zip(plan) {
+            let consts = std::mem::take(&mut self.consts);
+            put += self.grid_at_mut(c).add(c.cell, kind, v, &consts);
+            self.consts = consts;
+        }
+        self.sync_fine();
         put
     }
 
     /// Takes up to `vol` cm3 (`None`: everything) of `kind` (`None`: every type) from
     /// `cells`, in proportion to what each cell holds; returns what was taken per type id.
-    fn drain(&mut self, cells: &[usize], kind: Option<u8>, vol: Option<u64>) -> Vec<(u8, u64)> {
-        let mut have: Vec<(usize, u8, u64)> = Vec::new();
+    fn drain(&mut self, cells: &[At], kind: Option<u8>, vol: Option<u64>) -> Vec<(u8, u64)> {
+        let mut have: Vec<(At, u8, u64)> = Vec::new();
         for &c in cells {
+            let g = self.grid_at(c);
             match kind {
                 // One type: its own layer and what is dissolved in carriers.
                 Some(k) => {
-                    let v = self.grid.amount(c, k, &self.consts);
+                    let v = g.amount(c.cell, k, &self.consts);
                     if v > 0 {
                         have.push((c, k, v));
                     }
                 }
                 // Every type: whole layers, whose dissolved types go with them.
                 None => {
-                    for s in self.grid.cell_slots(c) {
+                    for s in g.cell_slots(c.cell) {
                         if s.kind != EMPTY && s.vol > 0 {
                             have.push((c, s.kind, s.vol));
                         }
@@ -352,8 +455,9 @@ impl FieldRt {
             Some(t) => t.1 += v,
             None => taken.push((k, v)),
         };
+        let consts = std::mem::take(&mut self.consts);
         for (p, h) in plan.iter().zip(&have) {
-            let t = self.grid.take(h.0, h.1, *p, &self.consts);
+            let t = self.grid_at_mut(h.0).take(h.0.cell, h.1, *p, &consts);
             count(h.1, t.got);
             for (k, v) in t.with {
                 if v > 0 {
@@ -361,6 +465,8 @@ impl FieldRt {
                 }
             }
         }
+        self.consts = consts;
+        self.sync_fine();
         taken.sort_unstable();
         taken
     }
@@ -390,11 +496,15 @@ impl FieldRt {
         any
     }
 
-    /// Cubic centimetres of a type in the field, in its own layers and dissolved.
+    /// Cubic centimetres of a type in the field, in its own layers and dissolved. A coarse
+    /// cell under a fine tile counts what the tile holds there, not its shadow.
     fn stored(&self, kind: u8) -> u64 {
         let g = &self.grid;
-        let mut v = 0;
-        for (s, d) in g.slots.iter().zip(&g.dis) {
+        let mut v = self.fine.as_ref().map_or(0, |f| f.stored(kind));
+        for (i, (s, d)) in g.slots.iter().zip(&g.dis).enumerate() {
+            if !g.owned.is_empty() && g.owned[i / g.layers] {
+                continue;
+            }
             if s.kind == kind {
                 v += s.vol;
             } else if s.kind != EMPTY
@@ -418,6 +528,8 @@ impl Module for FluidModule {
         r.register_component::<FluidField>();
         r.register_component::<FluidSource>();
         r.register_component::<FluidSink>();
+        r.register_component::<fine::FluidFine>();
+        r.register_component::<fine::FluidFocus>();
         r.register_component::<bodies::FluidIgnore>();
         r.register_component::<bodies::FluidVolume>();
         r.register_component::<bodies::FluidSwim>();
@@ -437,7 +549,7 @@ impl Module for FluidModule {
 
     /// The working arrays are built from the field at load.
     fn reload_on_edit(&self) -> &'static [&'static str] {
-        &["FluidField"]
+        &["FluidField", "FluidFine"]
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
@@ -529,8 +641,23 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                     stepped: 0,
                     meets: types.meets(),
                     met: Vec::new(),
+                    fine: None,
+                    fine_stepped: 0,
                     types,
                 };
+                if let Some(ff) = world.get::<fine::FluidFine>(entity).cloned() {
+                    match make_fine(&ff, &field, &mut rt, &dir, tick_dt) {
+                        Ok(f) => rt.fine = Some(f),
+                        Err(m) => {
+                            errors.push(
+                                Diagnostic::error(codes::FIELD, format!("fine tiles: {m}"))
+                                    .entity(id)
+                                    .component("FluidFine"),
+                            );
+                            continue;
+                        }
+                    }
+                }
                 rt.met = rt.grid.meets(&rt.meets, &rt.consts, usize::MAX);
                 // Cells written by a scene in a non-canonical form are written again.
                 rt.grid.dirty.fill(true);
@@ -637,6 +764,34 @@ fn make_field(
     Ok((g, types))
 }
 
+/// The fine tiles of a field from its `FluidFine`: the ground at fine resolution, the saved
+/// tiles read in.
+fn make_fine(
+    ff: &fine::FluidFine,
+    field: &FluidField,
+    rt: &mut FieldRt,
+    dir: &std::path::Path,
+    tick_dt: f32,
+) -> std::result::Result<fine::Fine, String> {
+    let ground = match &field.ground {
+        FluidGround::Flat { height } => fine::GroundSrc::Flat(libm::round(f64::from(*height) * 1e6) as i64),
+        FluidGround::Image { image, low, high } => {
+            let img =
+                engine_assets::load_image(image, dir).map_err(|e| format!("ground image `{image}`: {e}"))?;
+            fine::GroundSrc::Image {
+                red: img.rgba.iter().step_by(4).copied().collect(),
+                w: img.width as usize,
+                h: img.height as usize,
+                lo: libm::round(f64::from(*low) * 1e6) as i64,
+                hi: libm::round(f64::from(*high) * 1e6) as i64,
+            }
+        }
+    };
+    let mut f = fine::Fine::new(ff, &rt.grid, rt.origin, rt.types.consts(tick_dt), ground)?;
+    f.decode(&ff.tiles, &mut rt.grid, &rt.consts, tick_dt)?;
+    Ok(f)
+}
+
 /// Writes every field's changed chunks into its component (`all`: even unchanged ones).
 /// Writes the state strings of changed chunks into the field components: run before the
 /// world is read as a scene, not every tick (encoding a moving 256 x 256 field costs about as
@@ -651,6 +806,13 @@ fn flush(world: &mut World) {
 
 fn write_back(world: &mut World, fw: &mut FluidWorld, all: bool) {
     for rt in fw.fields.values_mut() {
+        if let Some(f) = rt.fine.as_mut()
+            && (f.encode() || all)
+            && let Some(mut c) = world.get_mut::<fine::FluidFine>(rt.entity)
+            && c.tiles != f.encoded
+        {
+            c.tiles.clone_from(&f.encoded);
+        }
         let changed = rt.encode_dirty();
         if !changed && !all {
             continue;
@@ -699,7 +861,11 @@ fn flows<T: Component>(world: &mut World, get: impl Fn(&T) -> (u64, String, f32,
 
 /// `present` is kept by the system between ticks: building a query each tick (as
 /// `any_field` does) allocates its archetype lists in every scene, fluid or not.
-fn fluid_tick(world: &mut World, present: &mut QueryState<(), With<FluidField>>) {
+fn fluid_tick(
+    world: &mut World,
+    present: &mut QueryState<(), With<FluidField>>,
+    focus_q: &mut QueryState<(&SceneId, &fine::FluidFocus, &Transform), Without<Off>>,
+) {
     if !world.contains_resource::<FluidWorld>() {
         if present.iter(world).next().is_none() {
             return;
@@ -717,9 +883,31 @@ fn fluid_tick(world: &mut World, present: &mut QueryState<(), With<FluidField>>)
     let sinks = flows::<FluidSink>(world, |s| (s.field, s.kind.clone(), s.rate, s.radius));
     let mut ledger = world.remove_resource::<FluidLedger>().unwrap_or_default();
     let mut met: Vec<(u64, Meeting)> = Vec::new();
+    let tick_dt = world.get_resource::<FixedStep>().map_or(1.0 / 60.0, |f| f.dt);
+    // Foci by scene id: tiles open in the same order on every machine.
+    let mut foci: Vec<(u64, u64, f32, f32, f32)> = focus_q
+        .iter(world)
+        .map(|(id, f, t)| (id.0, f.field, t.translation.x, t.translation.z, f.radius))
+        .collect();
+    foci.sort_unstable_by_key(|f| f.0);
     for (&id, rt) in fw.fields.iter_mut() {
         rt.stepped = 0;
-        if world.get::<Off>(rt.entity).is_some() || !tick.is_multiple_of(u64::from(rt.every)) {
+        rt.fine_stepped = 0;
+        if world.get::<Off>(rt.entity).is_some() {
+            continue;
+        }
+        // Fine tiles step every tick; the coarse grid every `every` ticks.
+        if let Some(f) = rt.fine.as_mut() {
+            let here: Vec<(f32, f32, f32)> = foci
+                .iter()
+                .filter(|x| x.1 == id)
+                .map(|x| (x.2, x.3, x.4))
+                .collect();
+            f.place(&here, &mut rt.grid, &rt.consts, tick_dt);
+            rt.fine_stepped = f.step(&jobs);
+            f.sync_all(&mut rt.grid, &rt.consts);
+        }
+        if !tick.is_multiple_of(u64::from(rt.every)) {
             continue;
         }
         for s in sources.iter().filter(|s| s.field == id) {
@@ -727,7 +915,7 @@ fn fluid_tick(world: &mut World, present: &mut QueryState<(), With<FluidField>>)
                 continue;
             };
             let vol = libm::round(f64::from(s.rate.max(0.0)) * f64::from(rt.dt) * 1e6) as u64;
-            let cells = rt.cells_in(Region::Circle {
+            let cells = rt.places_in(Region::Circle {
                 x: s.at[0],
                 z: s.at[1],
                 r: s.radius,
@@ -745,7 +933,7 @@ fn fluid_tick(world: &mut World, present: &mut QueryState<(), With<FluidField>>)
                 }
             };
             let vol = (s.rate > 0.0).then(|| libm::round(f64::from(s.rate) * f64::from(rt.dt) * 1e6) as u64);
-            let cells = rt.cells_in(Region::Circle {
+            let cells = rt.places_in(Region::Circle {
                 x: s.at[0],
                 z: s.at[1],
                 r: s.radius,
@@ -755,7 +943,24 @@ fn fluid_tick(world: &mut World, present: &mut QueryState<(), With<FluidField>>)
                 ledger.entry(id, &name).removed += got;
             }
         }
-        let report = rt.grid.step(&rt.consts, &jobs);
+        let report = match rt.fine.as_mut() {
+            Some(f) => {
+                // The seams of the coarse step go into the tiles' edge cells; what is dissolved
+                // in what crossed follows by difference.
+                match rt.grid.step_a(&rt.consts, &jobs) {
+                    Some(p) => {
+                        let flows = f.seam_flows(&rt.grid);
+                        let report = rt.grid.step_b(p, &rt.consts, &jobs);
+                        refuse(&rt.types, id, f.apply_seams(&flows), &mut ledger);
+                        refuse(&rt.types, id, f.reconcile(&rt.grid), &mut ledger);
+                        f.sync_all(&mut rt.grid, &rt.consts);
+                        report
+                    }
+                    None => grid::StepReport::default(),
+                }
+            }
+            None => rt.grid.step(&rt.consts, &jobs),
+        };
         rt.stepped = report.chunks;
         for (k, got) in report.left {
             let name = rt.types.name(k).to_string();
@@ -788,6 +993,15 @@ fn fluid_tick(world: &mut World, present: &mut QueryState<(), With<FluidField>>)
                 serde_json::json!({ "name": m.event, "a": m.a, "b": m.b, "cell": m.cell, "at": m.at }),
             );
         }
+    }
+}
+
+/// Fluid a fine tile had no room for (every fine cell under its coarse cell holds other
+/// types in every layer): it is refused at the seam and counted as removed, so the ledger
+/// still balances.
+fn refuse(types: &Types, id: u64, refused: Vec<fine::Refused>, ledger: &mut FluidLedger) {
+    for r in refused {
+        ledger.entry(id, types.name(r.kind)).removed += r.vol;
     }
 }
 
@@ -891,8 +1105,11 @@ pub struct Sample {
 pub fn sample(world: &World, field: Option<u64>, x: f32, z: f32) -> Option<Sample> {
     let fw = world.get_resource::<FluidWorld>()?;
     let (id, rt) = pick(fw, field)?;
-    let cell = rt.cell_at(x, z)?;
-    let g = &rt.grid;
+    // The finest grid there: a fine tile steps every tick, the coarse grid every `every`.
+    let (g, cell, dt) = match rt.fine.as_ref().and_then(|f| f.cell_at(x, z)) {
+        Some((g, c)) => (g, c, rt.dt / rt.every as f32),
+        None => (&rt.grid, rt.cell_at(x, z)?, rt.dt),
+    };
     let um = |v: i64| v as f32 / 1e6;
     let mut layers = Vec::new();
     let mut flow = [0.0f32; 2];
@@ -922,8 +1139,7 @@ pub fn sample(world: &World, field: Option<u64>, x: f32, z: f32) -> Option<Sampl
         });
         // Net flow through the cell, in m3/s over the layer's cross-section.
         let o = g.out[cell * g.layers + si];
-        let q =
-            |a: u64, b: u64| (a as f64 - b as f64) / f64::from(1u32 << OUT_SHIFT) * 1e-6 / f64::from(rt.dt);
+        let q = |a: u64, b: u64| (a as f64 - b as f64) / f64::from(1u32 << OUT_SHIFT) * 1e-6 / f64::from(dt);
         if d > 0.0 {
             let area = f64::from(d * l);
             flow = [(q(o[0], o[1]) / area) as f32, (q(o[2], o[3]) / area) as f32];
@@ -954,8 +1170,8 @@ pub fn volume(
         None => None,
     };
     let mut sums = vec![0u64; rt.types.list.len()];
-    let g = &rt.grid;
-    for c in rt.cells_in(region) {
+    for at in rt.places_in(region) {
+        let (g, c) = (rt.grid_at(at), at.cell);
         for (i, s) in g.cell_slots(c).iter().enumerate() {
             if s.kind == EMPTY {
                 continue;
@@ -1016,7 +1232,7 @@ pub fn add(
 ) -> std::result::Result<u64, String> {
     edit(world, field, |id, rt, ledger| {
         let k = rt.types.id(kind).ok_or_else(|| unknown(kind, &rt.types))?;
-        let cells = rt.cells_in(region);
+        let cells = rt.places_in(region);
         if cells.is_empty() {
             return Err("the area holds no cell of the field".into());
         }
@@ -1040,7 +1256,7 @@ pub fn remove(
             Some(n) => Some(rt.types.id(n).ok_or_else(|| unknown(n, &rt.types))?),
             None => None,
         };
-        let cells = rt.cells_in(region);
+        let cells = rt.places_in(region);
         let mut out = Vec::new();
         for (t, got) in rt.drain(&cells, k, cm3) {
             let name = rt.types.name(t).to_string();
@@ -1064,13 +1280,17 @@ pub fn fill_level(
         let k = rt.types.id(kind).ok_or_else(|| unknown(kind, &rt.types))?;
         let target = libm::round(f64::from(level - rt.origin[1]) * 1e6) as i64;
         let mut put = 0;
-        for c in rt.cells_in(region) {
-            let lack = target - rt.grid.surface_um(c);
+        let consts = std::mem::take(&mut rt.consts);
+        for at in rt.places_in(region) {
+            let g = rt.grid_at_mut(at);
+            let lack = target - g.surface_um(at.cell);
             if lack > 0 {
-                let v = rt.grid.vol_of_um(lack);
-                put += rt.grid.add(c, k, v, &rt.consts);
+                let v = g.vol_of_um(lack);
+                put += g.add(at.cell, k, v, &consts);
             }
         }
+        rt.consts = consts;
+        rt.sync_fine();
         ledger.entry(id, kind).added += put;
         Ok(put)
     })
@@ -1108,6 +1328,9 @@ pub struct Summary {
     pub types: Vec<TypeTotal>,
     /// For every type, stored equals added minus removed.
     pub conserved: bool,
+    /// Open fine tiles (column, row), and fine cells stepped last tick (PHY-9).
+    pub tiles: Vec<[u32; 2]>,
+    pub fine_stepped: usize,
 }
 
 /// A field's size, activity and per-type totals (`None`: the field with the lowest id).
@@ -1144,6 +1367,12 @@ pub fn summary(world: &World, field: Option<u64>) -> Option<Summary> {
             .iter()
             .all(|t| u128::from(t.stored) + u128::from(t.removed) == u128::from(t.added)),
         types,
+        tiles: rt
+            .fine
+            .as_ref()
+            .map(|f| f.tiles.keys().map(|k| [k.0, k.1]).collect())
+            .unwrap_or_default(),
+        fine_stepped: rt.fine_stepped,
     })
 }
 
