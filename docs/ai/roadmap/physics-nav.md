@@ -252,7 +252,7 @@ the same in two runs; a variant scene and a stability mode.
 
 ## PHY-9 Fluid at two scales
 
-- Status (PHY-9): done 2026-12-09, PR TBD, level usable
+- Status (PHY-9): done 2026-12-09, PR 293, level usable
 - Proof (PHY-9): decision 0481; `cargo test -p engine-fluid --test fine` (20,000-tick walk
   exact; wave 384 vs 401 ticks all-fine; shared tiles; still lake asleep; 1 and 4 threads,
   save and load); stability `fluid-fine`; `fluid_fine_budgets` 2.0 ms (budget 3).
