@@ -119,6 +119,19 @@ interface Entity {
 }
 
 /** A message from `engine.send`. `from` is the sender's id (it may be gone by now). */
+/** Which crowd rows a call applies to: every condition given must hold. */
+interface CrowdFilter { goal?: number; kind?: number; tag?: number; near?: [number, number, number, number] }
+interface CrowdRow {
+  position: Vec3;
+  velocity: Vec3;
+  status: "waiting" | "moving" | "arrived" | "blocked" | "out";
+  goal: number;
+  kind: number;
+  tag: number;
+  data: [number, number];
+  band: number;
+}
+
 interface Message {
   from: number;
   kind: string;
@@ -326,6 +339,23 @@ declare const engine: {
   /** Takes up to `volume` cubic metres (omit: all) of a type ("": every type) from a
    *  circle; returns what was taken. */
   fluidRemove(kind: string, x: number, z: number, radius?: number, volume?: number): number;
+  /** Adds a row to a `Crowd` (decision 0492) at a world point (moved to the nearest open
+   *  cell), heading for goal index `goal`; returns its row. Throws `script.no_module`
+   *  without a crowd, `script.bad_value` when it is full or an index is out of range. */
+  crowdAdd(crowd: Entity | number, at: Vec3, goal: number, kind?: number, tag?: number): number;
+  /** Removes a row (not one taken out); returns 1, or 0 for an empty slot. */
+  crowdRemove(crowd: Entity | number, row: number): number;
+  /** Sends every row that passes `filter` to goal index `goal`; returns how many. */
+  crowdGoal(crowd: Entity | number, goal: number, filter?: CrowdFilter): number;
+  /** Rows that pass `filter` (0 without a crowd). */
+  crowdCount(crowd: Entity | number, filter?: CrowdFilter): number;
+  /** One row (world space), or null for an empty slot. */
+  crowdRow(crowd: Entity | number, row: number): CrowdRow | null;
+  /** Takes a row out as an entity with a `Transform` and a `CrowdMember`; the row waits,
+   *  undrawn, until `crowdPut`. Destroying the entity removes the row. */
+  crowdTake(crowd: Entity | number, row: number): Entity;
+  /** Puts the row an entity stands for back where the entity is; returns the row. */
+  crowdPut(entity: Entity | number): number;
   /** The weather cell under world `x`, `z` (a `Weather`), or null outside it: wind m/s
    *  along X and Z, cloud and humidity 0-1, rain (or snow) mm/h of water, warmth C. The
    *  last finished pass: every reader in a tick sees the same. */
@@ -962,6 +992,37 @@ type ContinuousCollision = {
   enabled: boolean;
 };
 
+/** A crowd: agents as rows in arrays (decision 0492). See the module text. */
+type Crowd = {
+  /** The entity with the `NavArea` or `NavSurface` the crowd walks on. */
+  area: number;
+  /** A row has arrived within this many metres of its goal (it then stands, and other rows walk through it). */
+  arrive_distance: number;
+  /** Most rows (live and taken out), up to 100,000. */
+  capacity: number;
+  /** Goal points in world space, by index (up to 64). Rows with the same goal share one flow field. */
+  goals: Array<{
+    x: number;
+    y: number;
+    z: number;
+  }>;
+  /** Kinds of agent, by index (up to 64). */
+  kinds: Array<{
+    /** The entity with the `CrowdDraw` that draws this kind (none: not drawn). */
+    draw: number | null;
+    idle_clip: number;
+    name: string;
+    /** Body radius in metres (avoidance in band 0). */
+    radius: number;
+    /** Walking speed in m/s. */
+    speed: number;
+    /** Clip indices in that bake: walking, and standing. */
+    walk_clip: number;
+  }>;
+  /** The rows, written by the module (base64 text, 1,024 rows a string). Leave it empty in a scene file; add rows with `CrowdSpawn`, `crowd_add` or `engine.crowdAdd`. */
+  state: Array<string>;
+};
+
 /** Many copies of one skinned model drawn from a crowd bake (decision 0466): the vertex stage reads each copy's pose from the bake's pose image, so the CPU skins nothing. By distance from the camera, copies nearer than `near` blend two clips on the full mesh, copies nearer than `mid` play one clip on the mid mesh, and the rest play one clip on the far mesh. The copies are `copies` plus those that game code or a crowd module adds for this entity through [`CrowdDrawHooks`]. Presentation only: what it draws never enters the state hash, and no system reads it. */
 type CrowdDraw = {
   /** Bake file made by `anim_bake_crowd`, relative to the scene file. It names its model. */
@@ -1003,6 +1064,39 @@ type CrowdDraw = {
   near: number;
   /** Near and mid copies cast shadows (far ones never do). */
   shadows: boolean;
+};
+
+/** On an entity that stands for a row taken out of a crowd (`crowd_take`): the row waits, undrawn, until `crowd_put` puts it back where the entity is. Destroying the entity removes the row. */
+type CrowdMember = {
+  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  crowd: number;
+  row: number;
+};
+
+/** Crowd tunables (optional resource; these defaults apply without it). */
+type CrowdSettings = {
+  /** Events each crowd logs per tick at most (the rest are only counted). */
+  events_per_tick: number;
+  /** Cells each flow field build expands per tick at most. */
+  field_cells_per_tick: number;
+};
+
+/** Adds rows to a crowd: up to `per_tick` each tick until `count` is used up (it counts down), at places scattered over a disc of `spread` metres round `at` (open cells only). */
+type CrowdSpawn = {
+  at: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Rows still to add. */
+  count: number;
+  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  crowd: number;
+  goal: number;
+  kind: number;
+  per_tick: number;
+  spread: number;
+  tag: number;
 };
 
 /** Marks an entity for removal: at the end of the script stage of tick `tick` (or the first later one), the entity's script gets `onDestroy`, then the entity is removed. `engine.destroy` adds it; scene files may use it for a fixed lifetime. */
@@ -3387,7 +3481,10 @@ interface Components {
   ColliderOffset: ColliderOffset;
   CollisionLayers: CollisionLayers;
   ContinuousCollision: ContinuousCollision;
+  Crowd: Crowd;
   CrowdDraw: CrowdDraw;
+  CrowdMember: CrowdMember;
+  CrowdSpawn: CrowdSpawn;
   DestroyAt: DestroyAt;
   DirectionalLight: DirectionalLight;
   Emissive: Emissive;
@@ -3528,6 +3625,7 @@ interface Resources {
   Bloom: Bloom;
   ChromaticAberration: ChromaticAberration;
   ColorGrading: ColorGrading;
+  CrowdSettings: CrowdSettings;
   Environment: Environment;
   FilmGrain: FilmGrain;
   FixedStep: FixedStep;

@@ -264,11 +264,14 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// `engine_changes` (decision 0697; only the first is in core, as a `project_` operation):
 /// about 3,100 bytes after cutting their field notes; 114,484 core (`-p engine-agent`),
 /// 420,115 all and 217,617 all lean (`-p engine-agent -p engine-cli`, weather included).
-/// All went to 422,000 and all lean to 219,000 with `physics_blast` (decision 0479): about 550
-/// bytes, 421,199 all with it (`-p engine-agent -p engine-cli`).
+/// All went to 427,500 and all lean to 223,500 with the five `crowd_*` operations
+/// (decision 0492): about 7 KB and 5.5 KB (the row view of `crowd_info` is listed as a plain
+/// object); 427,080 and 223,135 with them; they stay out of the core preset.
+/// All went to 428,500 and all lean to 224,500 with `physics_blast` (decision 0479): about
+/// 1,100 bytes.
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 422_000),
-    ("all lean", 219_000),
+    ("all", 428_500),
+    ("all lean", 224_500),
     ("core", 115_000),
     ("core lean", 64_500),
 ];
