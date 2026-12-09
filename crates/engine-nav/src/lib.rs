@@ -23,6 +23,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
+pub mod crowd;
 pub mod grid;
 pub mod search;
 pub mod steer;
@@ -47,6 +48,8 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 pub mod codes {
     pub const SNAPSHOT: &str = "nav.snapshot";
     pub const NO_SURFACE: &str = "nav.no_surface";
+    /// A `Crowd` has a value it cannot run with, or its state text cannot be read.
+    pub const CROWD: &str = "nav.crowd";
 }
 
 /// A walkable round world. Put it on the world's entity; its `Transform` translation is the
@@ -1508,6 +1511,10 @@ fn nav_tick(world: &mut World) {
             }
         }
     }
+    // Crowds (decision 0492) repair their flow fields over the surfaces that changed this tick.
+    if let Some(mut crowds) = world.get_resource_mut::<crowd::CrowdWorld>() {
+        crowds.note_changed(nav.surfaces.iter().filter(|(_, s)| s.dirty).map(|(id, _)| *id));
+    }
     for s in nav.surfaces.values_mut() {
         s.dirty = false;
     }
@@ -1640,7 +1647,7 @@ fn wide_open(s: &Surface, pos: [f32; 3], up: [f32; 3], to: u32, radius: f32) -> 
 
 /// Moves one agent by velocity `v` (surface-local) for `dt`: `Direct` agents slide along
 /// blocked cells and stay on the ground; `Intent` agents only report the velocity.
-fn move_agent(s: &Surface, a: &AgentIn, pos: [f32; 3], mut v: [f32; 3], dt: f32) -> Moved {
+fn move_agent(s: &Surface, a: &AgentIn, pos: [f32; 3], v: [f32; 3], dt: f32) -> Moved {
     if a.agent.drive != NavDrive::Direct {
         return Moved {
             vel: qrot(s.rot, v),
@@ -1648,6 +1655,36 @@ fn move_agent(s: &Surface, a: &AgentIn, pos: [f32; 3], mut v: [f32; 3], dt: f32)
             blocked: None,
         };
     }
+    let (np, v, stopped) = slide(s, pos, v, dt);
+    if s.two_d() {
+        // 2D agents keep their own z (draw order, exactly) and rotation.
+        let mut at = s.to_world([np[0], pos[1], np[2]]);
+        at[2] = a.pos[2];
+        return Moved {
+            vel: qrot(s.rot, v),
+            place: Some((at, None)),
+            blocked: stopped,
+        };
+    }
+    let np = s.on_ground(np, a.agent.height);
+    let up = s.grid.up(np);
+    let rot = if len(v) > 1e-3 {
+        basis(up, v).map(|q| qmul(s.rot, q))
+    } else {
+        None
+    };
+    Moved {
+        vel: qrot(s.rot, v),
+        place: Some((s.to_world(np), rot)),
+        blocked: stopped,
+    }
+}
+
+/// Moves local point `pos` by velocity `v` for `dt` over the grid: a step into a blocked cell
+/// slides along it (the part of the velocity into the cell is dropped), and a step that is
+/// still blocked stands. Returns the new point, the velocity kept, and the cell to walk back
+/// to when it stood. Shared by agents and crowd rows (decision 0492).
+fn slide(s: &Surface, pos: [f32; 3], mut v: [f32; 3], dt: f32) -> ([f32; 3], [f32; 3], Option<u32>) {
     let here = s.grid.cell_of(pos);
     let blocked = |p: [f32; 3]| {
         let c = s.grid.cell_of(p);
@@ -1678,28 +1715,7 @@ fn move_agent(s: &Surface, a: &AgentIn, pos: [f32; 3], mut v: [f32; 3], dt: f32)
             stopped = Some(here);
         }
     }
-    if s.two_d() {
-        // 2D agents keep their own z (draw order, exactly) and rotation.
-        let mut at = s.to_world([np[0], pos[1], np[2]]);
-        at[2] = a.pos[2];
-        return Moved {
-            vel: qrot(s.rot, v),
-            place: Some((at, None)),
-            blocked: stopped,
-        };
-    }
-    let np = s.on_ground(np, a.agent.height);
-    let up = s.grid.up(np);
-    let rot = if len(v) > 1e-3 {
-        basis(up, v).map(|q| qmul(s.rot, q))
-    } else {
-        None
-    };
-    Moved {
-        vel: qrot(s.rot, v),
-        place: Some((s.to_world(np), rot)),
-        blocked: stopped,
-    }
+    (np, v, stopped)
 }
 
 /// Ticks of no progress before an agent plans again.

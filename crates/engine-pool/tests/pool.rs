@@ -673,3 +673,106 @@ fn search_follows_the_required_order() {
         t.asked.lock().unwrap()
     );
 }
+
+/// AST-10 (decision 0556): fonts, icon sets and prompt sets are their own kinds, their main
+/// file must load, and `asset_search` finds each by kind.
+#[test]
+fn fonts_icons_and_prompts_are_found_by_kind() {
+    let base = temp("ui-kinds");
+    let project = base.join("game");
+    std::fs::create_dir_all(project.join("fonts")).unwrap();
+    // The engine's embedded face stands in for a CC0 font: it only has to load. It stays in
+    // this temporary pool.
+    let font =
+        std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../engine-assets/fonts/mono.ttf")).unwrap();
+    std::fs::write(project.join("fonts/title_face.ttf"), &font).unwrap();
+    let pool = new_pool(&base);
+    let with_kind = |kind: PoolKind, name: &str, files: Vec<(&str, Vec<u8>)>| {
+        let mut c = made(name, files);
+        c.kind = kind;
+        c
+    };
+
+    let r = add(
+        &pool,
+        with_kind(PoolKind::Font, "Test Face", vec![("face.ttf", font.clone())]),
+        None,
+        false,
+    )
+    .unwrap();
+    assert!(r.engine_ready);
+    assert_eq!(pool.get(&r.id).unwrap().main.as_deref(), Some("face.ttf"));
+    let icons = vec![
+        ("icons/gear.png", png([9, 9, 9, 255])),
+        ("icons/heart.png", png([200, 0, 0, 255])),
+    ];
+    let r = add(&pool, with_kind(PoolKind::Icon, "Test Icons", icons), None, false).unwrap();
+    assert_eq!(pool.get(&r.id).unwrap().files.len(), 2);
+    let prompts = vec![
+        ("pad/button_a.png", png([0, 200, 0, 255])),
+        ("keys/space.png", png([90, 90, 90, 255])),
+    ];
+    add(
+        &pool,
+        with_kind(PoolKind::Prompt, "Test Pad Prompts", prompts),
+        None,
+        false,
+    )
+    .unwrap();
+
+    // A main file of these kinds that does not load is refused, not kept as a note.
+    let bad = with_kind(
+        PoolKind::Font,
+        "Broken Face",
+        vec![("broken.ttf", b"not a font".to_vec())],
+    );
+    assert_eq!(code(add(&pool, bad, None, true)), codes::BAD_FILE);
+    let bad = with_kind(
+        PoolKind::Prompt,
+        "Broken Prompts",
+        vec![("a.png", b"not a png".to_vec())],
+    );
+    assert_eq!(code(add(&pool, bad, None, true)), codes::BAD_FILE);
+
+    let t = Scripted::default();
+    let found = |q: &str, kind: PoolKind| {
+        let r = search(&SearchRequest {
+            query: q,
+            kind: Some(kind),
+            project_root: &project,
+            library: None,
+            library_note: None,
+            pool: Some(&pool),
+            pool_note: None,
+            online: false,
+            transport: &t,
+            limit: 10,
+            stop_at_first: false,
+        });
+        let mut ids: Vec<(String, String)> = Vec::new();
+        for s in &r.steps {
+            for h in &s.results {
+                assert_eq!(h.kind, Some(kind), "{} came back for {kind:?}", h.id);
+                ids.push((s.name.clone(), h.id.clone()));
+            }
+        }
+        ids
+    };
+    let fonts = found("face", PoolKind::Font);
+    assert!(
+        fonts
+            .iter()
+            .any(|(s, id)| s == "project_files" && id == "fonts/title_face.ttf"),
+        "{fonts:?}"
+    );
+    assert!(
+        fonts
+            .iter()
+            .any(|(s, id)| s == "cc0_pool" && id.starts_with("test-face-")),
+        "{fonts:?}"
+    );
+    assert_eq!(found("test", PoolKind::Icon).len(), 1);
+    assert_eq!(found("test", PoolKind::Prompt).len(), 1);
+    // A prompt set is not a texture, and the pool's PNGs are not icons.
+    assert!(found("test", PoolKind::Texture).is_empty());
+}

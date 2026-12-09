@@ -78,6 +78,11 @@ export function update(self: Entity): void {
   const waiting: number = engine.pending(every) + engine.pending("done") + engine.pending();
   engine.everySliced(2, 10000, "grow");
   const slow: number = engine.cancelSliced("grow");
+  const row: number = engine.crowdAdd(5, { x: 1, y: 0, z: 2 }, 0, 1, 2);
+  const crowdRow: CrowdRow | null = engine.crowdRow(5, row);
+  const sent: number = engine.crowdGoal(5, 1, { goal: 0, kind: 1, near: [0, 0, 0, 10] }) + engine.crowdCount(5);
+  const taken: Entity = engine.crowdTake(5, row);
+  engine.log(crowdRow, sent, engine.crowdPut(taken), engine.crowdRemove(5, row));
   engine.send(self, "ping", { n: 1 });
   const jobs: number[] = engine.jobs.run("jobs/swarm.job.ts", "step", [1, "x", true, engine.jobs.read("pos")], { chunk: 64 });
   const total: number = engine.jobs.sum("jobs/swarm.job.ts", "energy", [engine.jobs.whole("pos"), engine.jobs.write("vel", self), engine.jobs.chunkStart]);
