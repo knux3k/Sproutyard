@@ -1,0 +1,22 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {"op": "scene_create", "input": {"scene": "examples/fluid-fine.scene.json"}},
+  {"op": "fluid_create", "input": {"scene": "examples/fluid-fine.scene.json", "id": 1, "name": "valley",
+   "types": "fluid-valley.fluids.json", "cells": [32, 64], "cell_mm": 2000, "layers": 2, "every": 4,
+   "image": "assets/valley.png", "low": 0.0, "high": 8.0}},
+  {"op": "component_set", "input": {"scene": "examples/fluid-fine.scene.json", "id": 1, "component": "FluidFine",
+   "value": {"ratio": 8, "tile_cells": 16, "radius": 6.0, "keep_ticks": 600, "tiles": []}}},
+  {"op": "fluid_edit", "input": {"mode": "fill", "scene": "examples/fluid-fine.scene.json", "kind": "water",
+   "level": 3.4, "rect": [0, 0, 64, 20]}},
+  {"op": "fluid_edit", "input": {"mode": "fill", "scene": "examples/fluid-fine.scene.json", "kind": "oil",
+   "level": 0.5, "rect": [20, 84, 44, 108]}},
+  {"op": "entity_create", "input": {"scene": "examples/fluid-fine.scene.json", "name": "dig_site", "components": {
+   "Transform": {"translation": {"x": 32.0, "y": 0.0, "z": 48.0}, "rotation": {"x": 0, "y": 0, "z": 0, "w": 1}, "scale": {"x": 1, "y": 1, "z": 1}},
+   "FluidFocus": {"field": 1, "radius": 0.0}}}},
+  {"op": "entity_create", "input": {"scene": "examples/fluid-fine.scene.json", "name": "pond_watch", "components": {
+   "Transform": {"translation": {"x": 32.0, "y": 0.0, "z": 96.0}, "rotation": {"x": 0, "y": 0, "z": 0, "w": 1}, "scale": {"x": 1, "y": 1, "z": 1}},
+   "FluidFocus": {"field": 1, "radius": 4.0}}}}
+ ]
+}
