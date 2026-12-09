@@ -293,19 +293,20 @@ cell holds its fine level within 2 cm; a stability mode that sculpts while water
 
 ## PHY-11 Bodies in fluid
 
-- Status (PHY-11): open
+- Status (PHY-11): done 2026-12-09, PR TBD, level usable
+- Proof (PHY-11): decision 0483; `cargo test -p engine-fluid --test bodies` (density 600 in
+  a `FluidVolume` sinks 0.587 m of 0.6; 500 in a field 0.5001 of 0.5, level up 13.88 of
+  13.89 mm; drop wave 0.128 m; river drift; `FluidIgnore` sinks; save, load, continue
+  same bytes; the `fluid-floats` example sorts five densities); stability `fluid-floats`;
+  `fluid_body_budgets` 200 crates 1.4-2.1 ms (budget 3).
+- Unchecked (PHY-11): bodies in fine tiles (PHY-9); 2D bodies; desktop budgets.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: PHY-5; PHY-9 for bodies in fine tiles.
 - Decisions: 0483.
-- Touches: the `sproutyard-fluid` crate (a new file), `crates/engine-physics/src/game.rs` (a
-  per-step force accumulator), components, a core hook for body poses and shapes.
+- Touches: `engine-fluid`, core `bodies.rs`, `engine-physics` (probe, `gather`).
 
-**Build.** Buoyancy from the submerged part of a dynamic body's collider (up to eight sample
-points), drag against the local flow, angular damping; displacement in cells of 1 m or less
-(the submerged volume adds to the head, fluid volume exact); `FluidIgnore` to opt a body
-out; a swimming state for characters in a new optional component; static `FluidVolume`
-boxes (density, drag, flow; no simulation) for games that only need a pool. Forces enter
-through the accumulator, never inside the solver.
+**Build.** Floating, drag, displacement, `FluidIgnore`, `FluidSwim`, `FluidVolume`
+(decision 0483).
 
 **Done when.** A crate floats at the depth its density predicts within 5% in a field and in
 a `FluidVolume`; a float drifts with a river's flow; a dropped box raises the level by its

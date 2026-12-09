@@ -329,6 +329,67 @@ pub mod d3 {
     }
 
     crate::backend::backend!();
+
+    /// Every dynamic scene body for readers through `engine_core::bodies` (decision 0483),
+    /// in scene id order. The octants are those of the box around all the body's colliders
+    /// in its own space; the volume is the colliders' own (a ball's, not its box's).
+    pub(crate) fn probe(state: &State, g: [f32; 3], out: &mut Vec<engine_core::bodies::BodyProbe>) {
+        for (id, h) in &state.entities {
+            if h.kind != 0 {
+                continue;
+            }
+            let Some(body) = state.world.bodies.get(h.body) else {
+                continue;
+            };
+            let mut lo = Vector::splat(f32::MAX);
+            let mut hi = Vector::splat(f32::MIN);
+            let mut volume = 0.0;
+            for ch in body.colliders() {
+                let Some(c) = state.world.colliders.get(*ch) else {
+                    continue;
+                };
+                let local = c.position_wrt_parent().copied().unwrap_or_default();
+                let b = c.shape().compute_aabb(&local);
+                lo = lo.min(b.mins);
+                hi = hi.max(b.maxs);
+                volume += c.shape().mass_properties(1.0).mass();
+            }
+            if volume <= 0.0 || lo.x > hi.x {
+                continue;
+            }
+            let pose = body.position();
+            let centre = (lo + hi) * 0.5;
+            let e = (hi - lo) * 0.25;
+            let axes = [
+                pose.rotation * Vector::new(1.0, 0.0, 0.0),
+                pose.rotation * Vector::new(0.0, 1.0, 0.0),
+                pose.rotation * Vector::new(0.0, 0.0, 1.0),
+            ];
+            // World extent along `w` of a box with half sides `h` in the body's axes.
+            let reach = |w: usize, h: Vector| {
+                let r = |a: Vector| [a.x, a.y, a.z][w].abs();
+                r(axes[0]) * h.x + r(axes[1]) * h.y + r(axes[2]) * h.z
+            };
+            let mut points = [[0.0; 3]; 8];
+            for (i, p) in points.iter_mut().enumerate() {
+                let s = |bit: usize| if i & bit == 0 { -1.0 } else { 1.0 };
+                let l = centre + Vector::new(s(1) * e.x, s(2) * e.y, s(4) * e.z);
+                *p = conv::to3(pose.transform_point(l));
+            }
+            out.push(engine_core::bodies::BodyProbe {
+                id: *id,
+                com: conv::to3(body.center_of_mass()),
+                velocity: conv::to3(body.linvel()),
+                angular: conv::to3(body.angvel()),
+                mass: body.mass(),
+                gravity: g.map(|c| c * body.gravity_scale()),
+                volume,
+                points,
+                half_height: reach(1, e),
+                half_xz: [reach(0, e * 2.0), reach(2, e * 2.0)],
+            });
+        }
+    }
 }
 
 /// Rapier 2D in the XY plane.

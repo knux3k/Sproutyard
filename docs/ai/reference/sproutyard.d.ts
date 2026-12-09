@@ -1084,6 +1084,9 @@ type FluidField = {
   types: string;
 };
 
+/** Keeps a dynamic body out of every fluid: no buoyancy, no drag, nothing pushed aside. */
+type FluidIgnore = Record<string, never>;
+
 /** What entered and left each field, per type, in cubic centimetres. Present only in scenes with a field. For each type, the volume stored equals `added - removed`. */
 type FluidLedger = {
   fields: Array<{
@@ -1115,6 +1118,31 @@ type FluidSource = {
   radius: number;
   /** Cubic metres per second. */
   rate: number;
+};
+
+/** How deep an entity is in fluid, written every tick (characters use it to swim). `depth` is how far the surface is above the entity's translation (0 out of fluid); `swimming` is `depth >= swim_depth`, with `swim_depth` set by the game (0: never swims). */
+type FluidSwim = {
+  depth: number;
+  swim_depth: number;
+  swimming: boolean;
+};
+
+/** A still box of fluid with no simulation, for a game that only needs a pool or a river to float things in: axis-aligned, `size` metres (full sides) about the entity's translation, its top the surface. `flow` (m/s) is the water's own velocity, which drag pulls bodies toward. */
+type FluidVolume = {
+  /** kg per cubic metre (water 1000). */
+  density: number;
+  /** Drag as `BODY_DRAG` is for fields. */
+  drag: number;
+  flow: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  size: {
+    x: number;
+    y: number;
+    z: number;
+  };
 };
 
 /** Turns on distance fog for models: surfaces fade toward `color` with distance from the camera (exponential squared). Set the camera's `clear_color` to the same color so the horizon matches. */
@@ -3206,8 +3234,11 @@ interface Components {
   ExternalForce: ExternalForce;
   ExternalImpulse: ExternalImpulse;
   FluidField: FluidField;
+  FluidIgnore: FluidIgnore;
   FluidSink: FluidSink;
   FluidSource: FluidSource;
+  FluidSwim: FluidSwim;
+  FluidVolume: FluidVolume;
   Follow: Follow;
   FromScene: FromScene;
   GhostTrack: GhostTrack;

@@ -802,6 +802,15 @@
       "tick_budget_ms": 4.0
     },
     {
+      "name": "fluid-floats",
+      "description": "Bodies in fluid (package PHY-11): crates of five densities dropped in a pool float at the depth their density predicts, raising the level by what they displace; a stone and a crate marked FluidIgnore sink; a buoy rides the current of a FluidVolume tank; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/fluid-floats.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "sprite-walk-render",
       "description": "The animated walkers rendered every tick under PixelArt: nearest sampling, whole-pixel placement, flip, feet anchors, sort by Y and a nine-slice sign.",
       "kind": "render",

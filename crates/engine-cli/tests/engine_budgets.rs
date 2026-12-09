@@ -1045,6 +1045,57 @@ fn fluid_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package PHY-11 (decision 0483): a whole tick (physics, the fluid and the body pass) with 200
+/// dynamic crates afloat in a 64 by 64 field of 0.25 m cells, waves still running from their
+/// drop (measured 1.4 to 2.1 ms on 4 cores). The same crates marked `FluidIgnore` are printed
+/// beside it.
+const FLUID_BODIES_200_MS: f64 = 3.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn fluid_body_budgets() {
+    let d = dir().join("fluid-bodies");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let mut tick = |name: &str, ignore: bool| {
+        let scene = format!("{name}.scene.json");
+        let mut ops = vec![
+            json!({ "op": "scene_create", "input": { "scene": scene } }),
+            json!({ "op": "resource_set", "input": { "scene": scene, "resource": "PhysicsSettings",
+                "value": { "mode": "Dim3", "gravity": { "x": 0, "y": -9.81, "z": 0 } } } }),
+            json!({ "op": "fluid_create", "input": { "scene": scene, "cells": [64, 64], "cell_mm": 250 } }),
+            json!({ "op": "fluid_edit", "input": { "scene": scene, "mode": "fill", "kind": "water", "level": 2.0 } }),
+        ];
+        for i in 0..200u32 {
+            let (x, z) = (1.0 + (i % 14) as f32, 1.0 + (i / 14) as f32);
+            let mut c = json!({
+                "Transform": { "translation": { "x": x, "y": 2.5, "z": z },
+                    "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } },
+                "RigidBody": { "kind": "Dynamic", "linear_damping": 0.0, "angular_damping": 0.0,
+                    "gravity_scale": 1.0, "lock_rotations": false },
+                "Collider": { "shape": { "Cuboid": { "half_extents": { "x": 0.25, "y": 0.25, "z": 0.25 } } },
+                    "friction": 0.5, "restitution": 0.0, "density": 500.0, "sensor": false } });
+            if ignore {
+                c["FluidIgnore"] = json!({});
+                c["RigidBody"]["gravity_scale"] = json!(0.0);
+            }
+            ops.push(json!({ "op": "entity_create", "input": { "scene": scene, "components": c } }));
+        }
+        call(&mut agent, "batch_run", json!({ "ops": ops }));
+        let r = call(
+            &mut agent,
+            "perf_sim",
+            json!({ "scene": scene, "ticks": 300, "warmup": 60 }),
+        );
+        r["avg_ms"].as_f64().unwrap()
+    };
+    let afloat = tick("afloat", false);
+    let ignored = tick("ignored", true);
+    println!("200 crates afloat {afloat:.3} ms, ignored {ignored:.3} ms");
+    check("a tick with 200 crates afloat", afloat, FLUID_BODIES_200_MS);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Decision 0272: a tick of 10,000 children in chains of four under moving parents (measured
 /// 1.3 ms).
 const CHILDREN_10K_MS: f64 = 3.0;

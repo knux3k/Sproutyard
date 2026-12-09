@@ -25,6 +25,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
+pub mod bodies;
 pub mod codec;
 pub mod grid;
 pub mod types;
@@ -417,12 +418,21 @@ impl Module for FluidModule {
         r.register_component::<FluidField>();
         r.register_component::<FluidSource>();
         r.register_component::<FluidSink>();
+        r.register_component::<bodies::FluidIgnore>();
+        r.register_component::<bodies::FluidVolume>();
+        r.register_component::<bodies::FluidSwim>();
         r.register_resource::<FluidLedger>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
         // After scripts (their edits count this tick) and before physics.
-        schedule.add_systems(fluid_tick.in_set(Stage::Logic));
+        // Bodies first: what they push aside counts in this step, and their forces go to
+        // this tick's physics step (decision 0483). Swimmers read the stepped fluid.
+        schedule.add_systems(
+            (bodies::body_tick, fluid_tick, bodies::swim_tick)
+                .chain()
+                .in_set(Stage::Logic),
+        );
     }
 
     /// The working arrays are built from the field at load.

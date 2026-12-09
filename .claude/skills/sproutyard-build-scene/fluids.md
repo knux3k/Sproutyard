@@ -31,10 +31,15 @@ part `fluid` (on in the `sproutyard` tool; a game adds it to its engine features
 - Scripts: `engine.fluidDepth(x, z)`, `engine.fluidSurface(x, z)`,
   `engine.fluidVolume(kind, x, z, radius)`, `engine.fluidAdd(kind, x, z, radius, m3)`,
   `engine.fluidRemove(kind, x, z, radius, m3?)`.
+- Bodies: every dynamic 3D body with physics floats, drifts with the flow and pushes the
+  level up by what it displaces (cells of 1 m or less); `FluidIgnore` `{}` opts one out.
+  `FluidVolume` (`size`, `density`, `drag`, `flow`) is a still box of fluid at the
+  entity's translation, no field needed. `FluidSwim` (`swim_depth`) gets `depth` and
+  `swimming` each tick. Continuing a floating body exactly needs a full save (snapshot).
 - Cost: still water sleeps in chunks of 32 x 32 cells and costs nothing; a moving
   256 x 256 field takes about 3 ms a tick on four cores. Keep fine fields small.
 - Limits: a front onto a dry bed runs as a short wave a little slower than real water; the
-  field is not drawn yet; bodies do not float yet.
+  field is not drawn yet.
 - Errors: `fluid.field` (size, cell, layers), `fluid.types` (the types file, unknown keys
   refused), `fluid.ground` (the height image), `fluid.state` (saved chunk strings). At run
   time a broken field does not step and an event of kind fluid_error says why.

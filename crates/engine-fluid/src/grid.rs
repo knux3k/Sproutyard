@@ -91,6 +91,12 @@ pub struct Grid {
     /// Per slot and place, the part of a dissolved cubic centimetre the slot still owes its
     /// flow (1/2^32 cm3); 0 where nothing is dissolved.
     pub drem: Vec<[u32; MAX_SOLUTES]>,
+    /// Per cell, micrometres that bodies floating or sunk in it add to its head: the fluid
+    /// they push aside (PHY-11, decision 0483). Worked out again every tick from the bodies'
+    /// poses, so not saved; zero without bodies.
+    pub disp: Vec<i64>,
+    /// Cells whose `disp` is not zero, sorted.
+    disp_cells: Vec<usize>,
     /// Per chunk: step it next time.
     pub awake: Vec<bool>,
     /// Per chunk: changed since it was last encoded.
@@ -140,6 +146,8 @@ impl Grid {
             carry: vec![[0; 4]; cells * layers],
             dis: vec![[0; MAX_SOLUTES]; cells * layers],
             drem: vec![[0; MAX_SOLUTES]; cells * layers],
+            disp: vec![0; cells],
+            disp_cells: Vec::new(),
             awake: vec![false; chunks],
             dirty: vec![false; chunks],
             always_awake: false,
@@ -222,12 +230,36 @@ impl Grid {
     /// Ground plus every layer, micrometres.
     pub fn surface_um(&self, cell: usize) -> i64 {
         self.ground[cell]
+            + self.disp[cell]
             + self
                 .cell_slots(cell)
                 .iter()
                 .filter(|s| s.kind != EMPTY)
                 .map(|s| self.depth_um(s.vol))
                 .sum::<i64>()
+    }
+
+    /// Sets what bodies push aside: `cells` sorted by cell, each `(cell, micrometres)`;
+    /// every other cell goes back to zero. A cell whose value changes wakes its chunk.
+    pub fn set_disp(&mut self, cells: &[(usize, i64)]) {
+        // By index, not by taking the list: its buffer is reused tick after tick.
+        for i in 0..self.disp_cells.len() {
+            let c = self.disp_cells[i];
+            if self.disp[c] != 0 && cells.binary_search_by_key(&c, |e| e.0).is_err() {
+                self.disp[c] = 0;
+                self.wake_cell(c);
+            }
+        }
+        self.disp_cells.clear();
+        for &(c, um) in cells {
+            if self.disp[c] != um {
+                self.disp[c] = um;
+                self.wake_cell(c);
+            }
+            if um != 0 {
+                self.disp_cells.push(c);
+            }
+        }
     }
 
     pub fn wake_cell(&mut self, cell: usize) {
@@ -490,7 +522,7 @@ impl Grid {
     /// lie) plus the lighter layers above weighted by their density over its own.
     fn head(&self, cell: usize, kind: u8, consts: &[Consts]) -> i64 {
         let me = consts[kind as usize];
-        let mut h = self.ground[cell];
+        let mut h = self.ground[cell] + self.disp[cell];
         for s in self.cell_slots(cell) {
             if s.kind == EMPTY {
                 continue;
