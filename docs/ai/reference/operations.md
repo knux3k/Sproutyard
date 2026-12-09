@@ -2849,7 +2849,7 @@ Output:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `crowd` | any | yes | See `CrowdSummary` in the navigation crate: rows, statuses, bands, goals, fields and the busiest cells. |
-| `row` | RowOutput \| null |  |  |
+| `row` | any |  | With `row`: position, velocity, status, goal, kind, tag, data, band. |
 | `tick` | integer | yes |  |
 
 ## `hand_state`

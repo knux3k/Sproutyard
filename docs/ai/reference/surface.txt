@@ -1387,7 +1387,7 @@ op crowd_info in.session?: string | null
 op crowd_info in.tag?: integer | null
 op crowd_info in.ticks?: integer
 op crowd_info out.crowd: any
-op crowd_info out.row: RowOutput | null
+op crowd_info out.row: any
 op crowd_info out.tick: integer
 op crowd_info: read-only
 op crowd_remove in.crowd: integer

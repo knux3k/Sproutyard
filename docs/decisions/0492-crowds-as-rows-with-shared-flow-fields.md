@@ -66,3 +66,7 @@ costs grow with its rows (decision 0493), so a game keeps it to what the player 
   read of the scene, not every tick.
 - Not built: shared fields between crowds with the same goal, fields over terrain tiles
   (NAV-6), round-world bands (cells are on the XZ plane).
+- The five `crowd_*` operations add about 7 KB to the `all` tool listing and 5.5 KB to
+  `all` lean. Their limits in `engine-agent/tests/output_budget.rs` go to 420,500 and
+  219,500 (419,846 and 219,009 measured). The crowd operations stay out of the core preset,
+  and the row view of `crowd_info` is listed as a plain object.

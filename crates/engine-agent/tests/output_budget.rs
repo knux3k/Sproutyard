@@ -256,9 +256,12 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// All went to 413,000 and all lean to 214,000 with `playtest_run` (decision 0641): 412,263
 /// and 213,491 with it on main 1fc0b20, about 6.3 KB of schemas after cutting their field
 /// notes (the goal file is explained in a skill page); it stays out of the core preset.
+/// All went to 420,500 and all lean to 219,500 with the five `crowd_*` operations (decision
+/// 0492): 419,846 and 219,009 with them, about 7 KB and 5.5 KB (the row view of
+/// `crowd_info` is listed as a plain object); they stay out of the core preset.
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 413_000),
-    ("all lean", 214_000),
+    ("all", 420_500),
+    ("all lean", 219_500),
     ("core", 113_000),
     ("core lean", 64_500),
 ];

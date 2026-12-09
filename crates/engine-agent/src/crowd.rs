@@ -236,7 +236,7 @@ pub struct InfoInput {
     pub row: Option<u32>,
 }
 
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize)]
 pub struct RowOutput {
     pub row: u32,
     pub position: [f32; 3],
@@ -256,6 +256,8 @@ pub struct InfoOutput {
     /// the busiest cells.
     #[schemars(with = "serde_json::Value")]
     pub crowd: CrowdSummary,
+    /// With `row`: position, velocity, status, goal, kind, tag, data, band.
+    #[schemars(with = "Option<serde_json::Value>")]
     pub row: Option<RowOutput>,
 }
 
