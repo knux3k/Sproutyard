@@ -1,0 +1,11 @@
+{
+  "scene": "scenes/kit-weapons-crowd.scene.json",
+  "seed": 1,
+  "ticks": 120,
+  "assertions": [
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "event": { "kind": "weapon.impact", "at_least": 800, "at_most": 800 } },
+    { "event": { "kind": "weapon.impact", "entity": 100, "tick": 10 } },
+    { "state_hash": "d2cbffab06fec8d029b07e54f925c11f9f347cf93381cbb545ee071c3c2659e2" }
+  ]
+}

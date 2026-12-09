@@ -213,6 +213,22 @@ pub const ALL: &[Kit] = &[
             "tests/kit-spawners.test.json",
         ]
     ),
+    kit!(
+        "weapons",
+        [
+            "scenes/kit-weapons-crowd.scene.json",
+            "scenes/kit-weapons.scene.json",
+            "scenes/kits/weapons/dummy.ts",
+            "scenes/kits/weapons/trigger.ts",
+            "scenes/kits/weapons/weapon.ts",
+            "scenes/kits/weapons/weapon_body.ts",
+            "scenes/kits/weapons/weapons.actions.json",
+            "tests/kit-weapons-crowd.test.json",
+            "tests/kit-weapons.inputs.json",
+            "tests/kit-weapons.png",
+            "tests/kit-weapons.test.json",
+        ]
+    ),
 ];
 
 /// Suffix of the newer kit file written beside a file the game edited.

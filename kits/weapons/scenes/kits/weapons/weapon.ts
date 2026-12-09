@@ -102,7 +102,7 @@ export function init(self: Entity): Weapon {
     auto_reload: p.auto_reload ?? true,
     range: p.range ?? 30,
     speed: p.speed ?? 40,
-    radius: p.radius ?? (kind === "melee" ? 0.6 : 0.05),
+    radius: p.radius ?? (kind === "melee" ? 0.5 : 0.05),
     life: p.life ?? 2,
     drop: p.drop ?? 0,
     pool: p.pool ?? 8,
