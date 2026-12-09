@@ -56,5 +56,6 @@ component and field.
   path and two folders brought together; that has run on one machine only (OWN-6).
 - The report fields are explained in the multiplayer skill's new page `desync.md` rather than
   in the operation schemas. That page entry takes `resources/list` past its 12,000-byte limit
-  (12,079), so the limit goes to 12,500. The tool listing limits go to 421,500 (all) and
-  218,000 (all lean): 420,767 and 217,436 measured together with the weather operations.
+  (12,079), so the limit goes to 12,500. The tool listing limits go to 424,500 (all) and
+  219,500 (all lean): 423,809 and 218,732 measured together with the weather and upgrade
+  operations on main 3d7ac70.

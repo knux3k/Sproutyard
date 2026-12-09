@@ -915,6 +915,8 @@ error library.not_a_library
 error library.not_configured
 error library.relative_path
 error light.none
+error migrate.deprecated
+error migrate.old_version
 error model.no_meshes
 error nav.no_surface
 error nav.snapshot
@@ -1384,6 +1386,15 @@ op editor_view out.selected: Selected | null
 op editor_view out.tick: integer
 op editor_view out.width: integer
 op editor_view: read-only
+op engine_changes in.all?: boolean
+op engine_changes in.from?: string | null
+op engine_changes in.to?: string | null
+op engine_changes out.changes: array of EngineChange
+op engine_changes out.from: string
+op engine_changes out.more: integer
+op engine_changes out.to: string
+op engine_changes out.unused: integer
+op engine_changes: read-only
 op entity_align in.dry_run?: boolean
 op entity_align in.ids: array of integer
 op entity_align in.mode: AlignMode
@@ -2421,6 +2432,16 @@ op project_schema out.resources: array of string
 op project_schema out.schema: any
 op project_schema out.total: integer
 op project_schema: read-only
+op project_upgrade in.write?: boolean
+op project_upgrade out.after: Health | null
+op project_upgrade out.before: Health | null
+op project_upgrade out.engine: string
+op project_upgrade out.files: array of FileChange
+op project_upgrade out.more_files: integer
+op project_upgrade out.ok: boolean | null
+op project_upgrade out.recorded: string | null
+op project_upgrade out.written: boolean
+op project_upgrade: mutating
 op project_validate out.files: array of FileReport
 op project_validate out.ok: boolean
 op project_validate: read-only
@@ -2596,6 +2617,7 @@ op scene_run out.seed: integer
 op scene_run out.setting: any
 op scene_run out.state_hash: string
 op scene_run out.ticks: integer
+op scene_run out.warnings: array of any
 op scene_run: read-only
 op scene_summary in.input?: string | null
 op scene_summary in.limit?: integer | null

@@ -1,0 +1,125 @@
+{
+  "format": "marionette.prefab",
+  "version": 1,
+  "entities": [
+    {
+      "id": 1,
+      "name": "player",
+      "components": {
+        "CharacterController": {
+          "speed": 20.0,
+          "jump_speed": 0.0,
+          "gravity": 20.0,
+          "mass": 70.0,
+          "move_x": "",
+          "move_forward": "",
+          "jump": ""
+        },
+        "MoveIntent": {
+          "velocity": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "jump": false
+        },
+        "Collider": {
+          "shape": {
+            "Capsule": {
+              "half_height": 0.45,
+              "radius": 0.35
+            }
+          },
+          "friction": 0.0,
+          "restitution": 0.0,
+          "density": 1.0,
+          "sensor": false
+        },
+        "RigidBody": {
+          "kind": "Kinematic",
+          "gravity_scale": 1.0,
+          "linear_damping": 0.0,
+          "angular_damping": 0.0,
+          "lock_rotations": true
+        },
+        "Script": {
+          "path": "kits/topdown/topdown.ts"
+        },
+        "Transform": {
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 1.0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1.0
+          }
+        },
+        "Model": {
+          "asset": "primitive:capsule:0.35:0.45"
+        },
+        "Material": {
+          "base_color": {
+            "r": 0.3,
+            "g": 0.8,
+            "b": 1.0,
+            "a": 1.0
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Tags": {
+          "tags": [
+            "player"
+          ]
+        }
+      }
+    },
+    {
+      "id": 2,
+      "name": "nose",
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.2,
+            "y": 0.2,
+            "z": 0.5
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.25,
+            "z": 0.45
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.6,
+            "r": 1.0
+          },
+          "metallic": 0.0,
+          "roughness": 0.5
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        }
+      }
+    }
+  ]
+}

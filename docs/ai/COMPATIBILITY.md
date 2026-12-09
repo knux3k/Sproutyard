@@ -43,7 +43,7 @@ made required or a new required input is a break, and needs, in the same pull re
 1. A row in [MIGRATIONS.md](MIGRATIONS.md) naming the old surface entry, the engine version
    it changes in and what a game does about it.
 2. A warning with a code, the replacement and the version of removal, for one release, while
-   the old name still works (DOC-2 adds the loader that applies migration steps).
+   the old name still works: a row in `engine_core::migrate::ENGINE` (below).
 3. A line under **Changed** or **Removed** in `CHANGELOG.md` that names the old entry.
 
 Before 1.0 a minor version (0.x) may break, but only this way: never quietly.
@@ -85,9 +85,24 @@ way. A row matches an entry when its key equals the entry's key or is a prefix o
 that every row's old name appears in `CHANGELOG.md`. Additions are written to the file in the
 same pull request; never edit it by hand.
 
+## Migration steps and upgrading a project
+
+`engine_core::migrate` (decision 0696) is one table of steps over a file's JSON: a renamed
+component, resource or top-level key, or a format version `n` to `n + 1`. Each row names
+the version that made the change and the one that removes the old form. Loaders of scenes,
+prefabs, tests, input maps, settings and `marionette.json` apply it in memory and warn once
+per file (`migrate.deprecated`, `migrate.old_version`); `scene_run` and `project_validate`
+return the warnings. A game module adds rows for its own renamed types with
+`Registry::add_migration`.
+
+Moving a game to a newer engine (decision 0697): `engine_changes` lists the breaks since the
+version in `marionette.json` that the project names; `project_upgrade` lists the file
+changes, and with `write: true` rewrites them and reports validation and tests before
+against after. Made games record their engine version in `marionette.json`.
+
 ## Checklist for a package that changes a format
 
 1. Is it an addition? Then run `sproutyard docs` and commit the surface file.
-2. Otherwise: migration row, warning for one release, changelog line, then `sproutyard docs`.
+2. Otherwise: migration row, a step in `migrate::ENGINE`, changelog line, then `sproutyard docs`.
 3. A changed hash or reference image: say so in the commit and PROOFS.md.
 4. Unsure whether an item is stable: look for `[experimental]` in the surface file.

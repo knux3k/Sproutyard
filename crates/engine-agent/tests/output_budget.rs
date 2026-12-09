@@ -259,14 +259,18 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// All went to 418,000 and all lean to 217,000 with the optional weather module's two
 /// operations (decision 0424): about 4,000 bytes after folding samples into `weather_read`,
 /// 417,073 and 216,321 with them (`--all-features`).
+/// Core went to 115,000, all to 421,000 and all lean to 218,500 with `project_upgrade` and
+/// `engine_changes` (decision 0697; only the first is in core, as a `project_` operation):
+/// about 3,100 bytes after cutting their field notes; 114,484 core (`-p engine-agent`),
+/// 420,115 all and 217,617 all lean (`-p engine-agent -p engine-cli`, weather included).
 /// Then with desync reports (decision 0575): `desync_compare` and two `net_simulate` fields,
 /// after cutting the report schema's notes (the skill page `desync.md` explains the fields)
-/// and listing `net_simulate`'s reports without a schema: all to 421,500 and all lean to
-/// 218,000, 420,767 and 217,436 with both on main 832de1e (`--all-features`).
+/// and listing `net_simulate`'s reports without a schema: all to 424,500 and all lean to
+/// 219,500, 423,809 and 218,732 with both on main 3d7ac70 (`--all-features`).
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 421_500),
-    ("all lean", 218_000),
-    ("core", 113_000),
+    ("all", 424_500),
+    ("all lean", 219_500),
+    ("core", 115_000),
     ("core lean", 64_500),
 ];
 /// Longest tool description, and biggest single tool (description and both schemas).

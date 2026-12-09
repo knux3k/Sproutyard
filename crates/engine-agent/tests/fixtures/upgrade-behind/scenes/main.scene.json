@@ -1,0 +1,42 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Lamp": {
+          "pulses": 0,
+          "strength": 2.0
+        },
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 1,
+      "name": "first"
+    },
+    {
+      "components": {
+        "Lamp": {
+          "pulses": 0,
+          "strength": 0.5
+        },
+        "Position": {
+          "x": 1.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Velocity": {
+          "x": 1.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 2,
+      "name": "second"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {},
+  "version": 1
+}

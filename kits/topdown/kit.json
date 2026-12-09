@@ -1,0 +1,14 @@
+{
+  "format": "marionette.kit",
+  "name": "topdown",
+  "version": 1,
+  "purpose": "Top-down and twin-stick movement on a 3D CharacterController: free or eight-way moves with acceleration, aim with the right stick or the pointer, dodge.",
+  "parameters": {"topdown": {"speed": 6, "accel": 50, "decel": 70, "eight_way": false, "dead_zone": 0.2, "aim_dead_zone": 0.3, "aim": "auto | stick | pointer | move", "aim_height": 0, "dodge_speed": 16, "dodge_seconds": 0.18, "dodge_cooldown": 0.5}},
+  "set_parameters": "ScriptInit {\"data\":\"{\\\"topdown\\\":{...}}\"}",
+  "files": {"topdown.ts": "whole script, or import init, drive(self, pad()), aim(self), dodging(self)", "player.prefab.json": "capsule with a nose on local +Z (speed 20 >= dodge_speed)", "topdown.actions.json": "move_x, move_y, aim_x, aim_y, dodge"},
+  "messages": {"in": [], "out": []},
+  "events": ["topdown.dodge {x, z}"],
+  "needs": {"components": ["CharacterController", "MoveIntent", "Collider"], "actions": ["move_x", "move_y", "aim_x", "aim_y", "dodge"], "kits": ["weapons (fires along local +Z)"]},
+  "example": "prefab_instantiate {scene, file: kits/topdown/player.prefab.json, at}; scene InputConfig the actions file; stick up and W are -Z",
+  "cost": "100 characters moving, aiming and dodging on random input: 2.9 ms p50, 3.9 ms p99 tick, release, 4-core cloud CPU"
+}
