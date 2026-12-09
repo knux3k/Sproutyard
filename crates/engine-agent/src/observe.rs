@@ -48,6 +48,7 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         crate::observe_frame::op_frame(),
         crate::explain::op_explain(),
+        crate::profile::op_profile(),
         op(
             "observe_logs",
             "Session log entries since `cursor`; returns `next_cursor`.",
@@ -936,6 +937,13 @@ fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOut
     {
         s.stats.last_render_ms = Some(out.render_ms);
         s.log("screenshot", format!("wrote {}", out.path));
+        // While a profile records (decision 0633), later screenshots time their passes.
+        if s.sim.profile().is_some_and(engine_core::profile::Profiler::is_on)
+            && let Some(view) = s.view.as_mut()
+            && !view.pass_timing()
+        {
+            view.set_pass_timing(true);
+        }
     }
     Ok(out)
 }

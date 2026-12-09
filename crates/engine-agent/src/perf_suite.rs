@@ -564,6 +564,10 @@ pub struct SuiteInput {
     /// Refuse to start when other processes keep more than this share of all cores busy
     /// (default 15 percent; 100 turns the check off).
     pub max_busy_pct: Option<f64>,
+    /// Record a profile (decision 0633) in sim cases, to measure what profiling costs:
+    /// compare with a report made without it.
+    #[serde(default)]
+    pub profile: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -890,7 +894,7 @@ fn suite(agent: &mut Agent, input: SuiteInput) -> Result<SuiteOutput, Errors> {
             min_s: input.min_case_s.unwrap_or(if quick { 0.0 } else { 2.0 }).max(0.0),
         };
         let run = match case.render {
-            None => run_sim(agent, &path, input.seed, ticks, warmup, runs, &mut result),
+            None => run_sim(agent, &path, (input.seed, input.profile), ticks, warmup, runs, &mut result),
             Some(spec) => run_render(agent, &path, input.seed, ticks, warmup, runs, spec, &mut result),
         };
         if let Err(e) = run {
@@ -1047,7 +1051,7 @@ fn check_hash(result: &mut CaseResult, hash: String) {
 fn run_sim(
     agent: &Agent,
     path: &Path,
-    seed: u64,
+    (seed, profile): (u64, bool),
     ticks: u64,
     warmup: u64,
     repeats: Runs,
@@ -1063,6 +1067,9 @@ fn run_sim(
         let (mut sim, load_ms) = load(agent, path, seed)?;
         loads.push(load_ms);
         heaps.push(heap().live_bytes);
+        if profile {
+            sim.profile_start(engine_core::profile::ProfileSettings::default());
+        }
         sim.run(warmup);
         let before = heap();
         let start = times.len();

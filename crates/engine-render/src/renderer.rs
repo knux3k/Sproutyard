@@ -498,6 +498,11 @@ impl Renderer {
         self.pass_timer.is_some()
     }
 
+    /// Whether render passes are timed ([`Self::set_pass_timing`]).
+    pub fn pass_timing(&self) -> bool {
+        self.pass_timer.is_some()
+    }
+
     /// GPU milliseconds per pass of the last rendered frame, in recording order; call after
     /// the GPU has finished it. Empty when timing is off.
     pub fn pass_times(&self) -> Result<Vec<(&'static str, f64)>, String> {

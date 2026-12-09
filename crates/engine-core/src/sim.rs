@@ -6,11 +6,12 @@
 use crate::builtin::{SimClock, add_builtin_systems};
 use crate::error::{Errors, Result};
 use crate::module::{EventLog, Modules, SceneChange, SceneDir, SimSnapshot, Stage, registry_with};
+use crate::profile::{ProfileMarks, ProfileSettings, Profiler};
 use crate::registry::Registry;
 use crate::rng::SimRng;
 use crate::scene;
 use bevy_ecs::prelude::*;
-use bevy_ecs::schedule::SingleThreadedExecutor;
+use bevy_ecs::schedule::{ConditionWithAccess, SingleThreadedExecutor, SystemKey};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -54,6 +55,14 @@ pub struct Sim {
     pub(crate) registry: Registry,
     pub(crate) modules: Modules,
     scene_dir: PathBuf,
+    /// Shared with the run condition every system carries (decision 0633).
+    marks: Arc<ProfileMarks>,
+    /// The schedule's systems in the order their conditions were numbered, and the module
+    /// that added each (`core` for built-ins).
+    system_keys: Vec<SystemKey>,
+    system_owners: Vec<&'static str>,
+    /// Off (`None`) unless a session asked; boxed so a `Sim` that never profiles stays small.
+    profile: Option<Box<Profiler>>,
 }
 
 impl Sim {
@@ -65,9 +74,13 @@ impl Sim {
             registry,
             modules: Arc::new(Vec::new()),
             scene_dir: PathBuf::new(),
+            marks: Arc::default(),
+            system_keys: Vec::new(),
+            system_owners: Vec::new(),
+            profile: None,
         };
         sim.world = sim.new_world(text, file, SimRng::new(seed), SimClock::default())?;
-        sim.schedule = sim.new_schedule();
+        sim.rebuild_schedule();
         Ok(sim)
     }
 
@@ -90,9 +103,13 @@ impl Sim {
             registry,
             modules,
             scene_dir,
+            marks: Arc::default(),
+            system_keys: Vec::new(),
+            system_owners: Vec::new(),
+            profile: None,
         };
         sim.world = sim.new_world(text, file, SimRng::new(seed), SimClock::default())?;
-        sim.schedule = sim.new_schedule();
+        sim.rebuild_schedule();
         Ok(sim)
     }
 
@@ -138,8 +155,21 @@ impl Sim {
         Ok(world)
     }
 
-    /// The schedule: stages in order, built-in systems, then each module's systems.
-    fn new_schedule(&self) -> Schedule {
+    /// Builds the schedule again and numbers its systems for the profiler.
+    fn rebuild_schedule(&mut self) {
+        let (schedule, keys, owners) = self.new_schedule();
+        self.schedule = schedule;
+        self.system_keys = keys;
+        self.system_owners = owners;
+        if let Some(p) = self.profile.as_mut() {
+            p.schedule_rebuilt();
+        }
+    }
+
+    /// The schedule: stages in order, built-in systems, then each module's systems. Every
+    /// system gets one more run condition, the profiler's mark (decision 0633): it answers
+    /// `true` and, while profiling is off, does nothing else.
+    fn new_schedule(&self) -> (Schedule, Vec<SystemKey>, Vec<&'static str>) {
         let mut schedule = Schedule::default();
         schedule.set_executor(SingleThreadedExecutor::new());
         schedule.configure_sets(
@@ -154,10 +184,30 @@ impl Sim {
                 .chain(),
         );
         add_builtin_systems(&mut schedule);
+        let mut keys: Vec<SystemKey> = Vec::new();
+        let mut owners: Vec<&'static str> = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        let mut claim = |schedule: &Schedule, owner: &'static str| {
+            for (k, _, _) in schedule.graph().systems.iter() {
+                if seen.insert(k) {
+                    keys.push(k);
+                    owners.push(owner);
+                }
+            }
+        };
+        claim(&schedule, "core");
         for m in self.modules.iter() {
             m.add_systems(&mut schedule);
+            claim(&schedule, m.name());
         }
-        schedule
+        let systems = &mut schedule.graph_mut().systems;
+        for (i, key) in keys.iter().enumerate() {
+            if let Some(conditions) = systems.get_conditions_mut(*key) {
+                let mark = ProfileMarks::condition(&self.marks, i as u32);
+                conditions.push(ConditionWithAccess::new(Box::new(IntoSystem::into_system(mark))));
+            }
+        }
+        (schedule, keys, owners)
     }
 
     /// Replaces the world's contents with `text` (a scene), keeping the tick counter, the
@@ -199,7 +249,7 @@ impl Sim {
         world.insert_resource(self.world.resource::<EventLog>().clone());
         self.world = world;
         // Systems cache state per world, so a new world needs a fresh schedule.
-        self.schedule = self.new_schedule();
+        self.rebuild_schedule();
         Ok(())
     }
 
@@ -234,7 +284,7 @@ impl Sim {
         }
         world.insert_resource(self.world.resource::<EventLog>().clone());
         self.world = world;
-        self.schedule = self.new_schedule();
+        self.rebuild_schedule();
         Ok(())
     }
 
@@ -267,7 +317,15 @@ impl Sim {
     }
 
     pub fn step(&mut self) {
+        // One branch while off; the profile never feeds the simulation (decision 0633).
+        let profiling = self.profile.as_ref().is_some_and(|p| p.is_on());
+        if profiling {
+            self.profile_begin();
+        }
         self.schedule.run(&mut self.world);
+        if profiling {
+            self.marks.mark(self.system_keys.len() as u32);
+        }
         self.change_scene();
         self.compose();
         crate::cells::stream(&mut self.world, &self.registry, &self.modules, &self.scene_dir);
@@ -276,6 +334,53 @@ impl Sim {
         // frame. Without it that record grows every tick forever (decision 0032). Nothing in
         // the engine reads removal records, so this does not change behavior or hashes.
         self.world.clear_trackers();
+        if profiling {
+            self.profile_end();
+        }
+    }
+
+    /// Turns profiling on (decision 0633), starting a new profile with `settings`. Changes no
+    /// simulation state.
+    pub fn profile_start(&mut self, settings: ProfileSettings) {
+        let dt = self
+            .world
+            .get_resource::<crate::builtin::FixedStep>()
+            .map_or(crate::builtin::DEFAULT_DT, |s| s.dt);
+        self.profile = Some(Box::new(Profiler::new(settings, f64::from(dt) * 1000.0)));
+        crate::profile::switch(&self.marks, true);
+    }
+
+    /// Stops recording; what was recorded stays readable with [`Sim::profile`].
+    pub fn profile_stop(&mut self) {
+        crate::profile::switch(&self.marks, false);
+        if let Some(p) = self.profile.as_mut() {
+            p.set_on(false);
+        }
+    }
+
+    /// The recorded profile, if profiling was ever started.
+    pub fn profile(&self) -> Option<&Profiler> {
+        self.profile.as_deref()
+    }
+
+    /// The recorded profile, for a window to add its frames.
+    pub fn profile_mut(&mut self) -> Option<&mut Profiler> {
+        self.profile.as_deref_mut()
+    }
+
+    fn profile_begin(&mut self) {
+        let systems = self.system_keys.len();
+        if let Some(p) = self.profile.as_mut() {
+            p.begin(&self.marks, systems);
+        }
+    }
+
+    fn profile_end(&mut self) {
+        let tick = self.tick();
+        let (schedule, keys, owners) = (&self.schedule, &self.system_keys, &self.system_owners);
+        if let Some(p) = self.profile.as_mut() {
+            p.end(&self.marks, tick, || system_names(schedule, keys, owners));
+        }
     }
 
     /// Honours a [`SceneChange`] a system left this tick (decision 0176): loads that scene in
@@ -432,6 +537,59 @@ impl Sim {
         h.update(format!("rng={}\n", self.world.resource::<SimRng>().state()).as_bytes());
         h.finalize().iter().map(|b| format!("{b:02x}")).collect()
     }
+}
+
+/// Names, stages and run order of `keys` in a built schedule (decision 0633). A system is
+/// named `module:stage#n`, its module's n-th system of that stage in run order, followed by
+/// bevy's name for it when bevy keeps names (its `debug` feature, off in this workspace). Run
+/// order lists condition numbers; systems the schedule adds itself (`apply_deferred`) are not
+/// numbered, so their time counts for the system before them.
+fn system_names(schedule: &Schedule, keys: &[SystemKey], owners: &[&'static str]) -> crate::profile::SystemTable {
+    let graph = schedule.graph();
+    let stages = [
+        Stage::Input,
+        Stage::Script,
+        Stage::Logic,
+        Stage::Physics,
+        Stage::Effects,
+        Stage::End,
+    ];
+    let sets: Vec<_> = stages
+        .iter()
+        .map(|s| graph.systems_in_set(s.intern()).ok())
+        .collect();
+    let mut table = crate::profile::SystemTable {
+        names: vec![String::new(); keys.len()],
+        stages: keys
+            .iter()
+            .map(|k| {
+                sets.iter()
+                    .position(|set| set.is_some_and(|set| set.contains(k)))
+                    .map_or(crate::profile::STAGE_NONE, |i| i as u8)
+            })
+            .collect(),
+        order: Vec::with_capacity(keys.len()),
+    };
+    // (owner, stage) -> systems named so far.
+    let mut counts: std::collections::BTreeMap<(&str, u8), u32> = std::collections::BTreeMap::new();
+    if let Ok(systems) = schedule.systems() {
+        for (key, system) in systems {
+            let Some(i) = keys.iter().position(|k| *k == key) else { continue };
+            let owner = owners.get(i).copied().unwrap_or("?");
+            let stage = table.stages[i];
+            let n = counts.entry((owner, stage)).or_insert(0);
+            *n += 1;
+            let bevy = system.name().to_string();
+            let stage_name = crate::profile::STAGE_NAMES[usize::from(stage.min(crate::profile::STAGE_NONE))];
+            table.names[i] = if bevy.starts_with('<') {
+                format!("{owner}:{stage_name}#{n}")
+            } else {
+                format!("{owner}:{stage_name}#{n} {bevy}")
+            };
+            table.order.push(i as u32);
+        }
+    }
+    table
 }
 
 #[cfg(test)]

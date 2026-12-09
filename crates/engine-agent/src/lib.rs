@@ -50,6 +50,7 @@ pub mod nav;
 #[cfg(feature = "netplay")]
 pub mod netplay;
 pub mod observe;
+pub mod profile;
 pub mod observe_frame;
 pub mod orient;
 #[cfg(feature = "package")]
