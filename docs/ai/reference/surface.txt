@@ -57,6 +57,41 @@ cli make: command
 cli mcp --lean?: switch
 cli mcp --tools?: value
 cli mcp: command
+cli netplay host --actions?: value
+cli netplay host --addr-file?: value
+cli netplay host --bind?: value
+cli netplay host --duplicate?: value
+cli netplay host --hash-interval?: value
+cli netplay host --input-change?: value
+cli netplay host --jitter-ms?: value
+cli netplay host --latency-ms?: value
+cli netplay host --loss?: value
+cli netplay host --seed?: value
+cli netplay host --tick-us?: value
+cli netplay host --ticks?: value
+cli netplay host --timeout-s?: value
+cli netplay host --wait-for?: value
+cli netplay host --wait-s?: value
+cli netplay host <scene>: value
+cli netplay host: command
+cli netplay join --actions?: value
+cli netplay join --bind?: value
+cli netplay join --duplicate?: value
+cli netplay join --hash-interval?: value
+cli netplay join --host: value
+cli netplay join --input-change?: value
+cli netplay join --jitter-ms?: value
+cli netplay join --latency-ms?: value
+cli netplay join --loss?: value
+cli netplay join --seed?: value
+cli netplay join --tick-us?: value
+cli netplay join --ticks?: value
+cli netplay join --timeout-s?: value
+cli netplay join --vanish-at?: value
+cli netplay join --wait-s?: value
+cli netplay join <scene>: value
+cli netplay join: command
+cli netplay: command
 cli op <input>?: value
 cli op <name>: value
 cli op: command
