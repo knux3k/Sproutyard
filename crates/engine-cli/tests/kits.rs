@@ -143,6 +143,7 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     let mut agent = Agent::new(&game, false);
     for name in [
         "checkpoints",
+        "enemies",
         "health",
         "locomotion",
         "menus",
@@ -158,8 +159,8 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     let results = run_tests(&mut agent, &game);
     assert_eq!(
         results.len(),
-        1 + 13 + 9,
-        "the project's own test, thirteen of the other kits and nine of the platformer kit"
+        1 + 15 + 9,
+        "the project's own test, fifteen of the other kits and nine of the platformer kit"
     );
     let valid = call(&mut agent, "project_validate", json!({}));
     assert_eq!(valid["ok"], true, "{valid}");

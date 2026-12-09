@@ -115,7 +115,10 @@ Walk, run, crouch, jump, look with mouse and stick, steps and slopes, interact r
 when: both run a test course (stairs, slope, gap, low gap) with pinned replays.
 
 ### KIT-10 Enemies
-- Status (KIT-10): open
+- Status (KIT-10): done 2026-12-09, PR 277, level usable
+- Proof (KIT-10): `kits/enemies/tests/kit-enemies.test.json`: four enemies, one per behaviour (patrol, chase with touch, shoot 14 shots, flee at a third of hit points, give up and return), hash pinned, reference image; `kit-enemies-crowd.test.json`: 200 enemies, hash pinned; `--test kits`; stability mode `kit-enemies`; 200 enemies 8 ms a tick mean (`kit.json`). Cloud Linux, 4 cores.
+- Unchecked (KIT-10): played by hand; Windows hashes (CI); 200 enemies cost most in the engine's per-turn script state handling, not in the kit; weapons are KIT-11. Decision 0676.
+- Decisions: 0676.
 - Size: M. Wave: 2. Needs: AI-5, NAV-1, KIT-1.
 A small state machine helper and ready behaviours: patrol points, see and chase, keep
 distance and shoot, flee when hurt, give up and return. Sight uses the ray hook. Done

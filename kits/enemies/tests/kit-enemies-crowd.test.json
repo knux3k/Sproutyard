@@ -1,0 +1,16 @@
+{
+  "scene": "scenes/kit-enemies-crowd.scene.json",
+  "seed": 1,
+  "ticks": 120,
+  "assertions": [
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "d9de38526095702a0047fa3e3b71979f24e8946b137eb8ac1bdd20a91426de02"
+    }
+  ]
+}
