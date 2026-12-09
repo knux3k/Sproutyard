@@ -71,3 +71,6 @@ costs grow with its rows (decision 0493), so a game keeps it to what the player 
   222,500 (424,038 and 221,839 measured with the weather operations of 0424). The crowd
   operations stay out of the core preset, and the row view of `crowd_info` is listed as a
   plain object.
+- The skill page `sproutyard-round-worlds/crowds.md` is listed as an MCP resource, which took
+  `resources/list` to 12,081 bytes; its limit in `engine-agent/tests/mcp_client.rs` goes from
+  12,000 to 12,500.
