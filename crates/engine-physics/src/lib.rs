@@ -31,10 +31,10 @@ pub use game::{
     overlap, push_body, raycast_all, raycast_first, remove_body, set_body_gravity_scale, set_body_one_way,
     set_body_pose, set_body_velocity, shape_cast,
 };
-pub use wind::WindZone;
 pub use planet::{GravityWell, GravityZone, PlanetCharacter, PlanetState, SphereFluid};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+pub use wind::WindZone;
 
 pub mod codes {
     pub const MISSING: &str = "physics.missing_collider";

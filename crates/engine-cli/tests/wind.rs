@@ -18,14 +18,22 @@ fn call(agent: &mut Agent, op: &str, input: Value) -> Value {
 }
 
 fn start(agent: &mut Agent) -> String {
-    let s = call(agent, "session_start", json!({ "scene": "wind.scene.json", "seed": 1 }));
+    let s = call(
+        agent,
+        "session_start",
+        json!({ "scene": "wind.scene.json", "seed": 1 }),
+    );
     s["session"].as_str().unwrap().to_string()
 }
 
 fn velocity(agent: &mut Agent, id: &str, entity: u64) -> [f64; 3] {
     let e = call(agent, "observe_entity", json!({ "session": id, "id": entity }));
     let v = &e["components"]["Velocity"];
-    [v["x"].as_f64().unwrap(), v["y"].as_f64().unwrap(), v["z"].as_f64().unwrap()]
+    [
+        v["x"].as_f64().unwrap(),
+        v["y"].as_f64().unwrap(),
+        v["z"].as_f64().unwrap(),
+    ]
 }
 
 #[test]
@@ -84,6 +92,11 @@ fn a_script_blast_goes_through_the_same_list() {
     let before = velocity(&mut a, &id, 7);
     call(&mut a, "session_step", json!({ "session": id, "ticks": 3 }));
     let after = velocity(&mut a, &id, 7);
-    let jump = ((after[0] - before[0]).powi(2) + (after[1] - before[1]).powi(2) + (after[2] - before[2]).powi(2)).sqrt();
-    assert!(jump > 1.0, "the blast did not move box 7: {before:?} then {after:?}");
+    let jump =
+        ((after[0] - before[0]).powi(2) + (after[1] - before[1]).powi(2) + (after[2] - before[2]).powi(2))
+            .sqrt();
+    assert!(
+        jump > 1.0,
+        "the blast did not move box 7: {before:?} then {after:?}"
+    );
 }

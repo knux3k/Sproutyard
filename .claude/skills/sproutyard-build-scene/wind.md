@@ -15,6 +15,6 @@ Decision 0479. All opt-in: a scene with no `Wind`, `WindZone` or blast behaves a
   `impulse` N s at the centre away from `at`, less toward the edge (`falloff` `linear`,
   `sharp` or `flat`; `lift` tilts the push upward). Applied in the next physics step, bodies
   in id order, blasts in the order asked.
-- Other code reads the wind with `engine_core::wind::wind_at(world, point)` or
-  `Wind::at(tick, dt, point)`; a weather module writes the resource.
-- Example `examples/wind.scene.json`, stability mode `wind`.
+- Rust code reads the wind with `engine_core::wind::wind_at(world, point)`; a weather module
+  writes the resource.
+- The engine's example scene `wind` shows all three.

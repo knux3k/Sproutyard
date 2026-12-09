@@ -50,7 +50,11 @@ fn blast(agent: &mut Agent, input: BlastInput) -> Result<BlastOutput, Errors> {
         "flat" => BlastFalloff::Flat,
         _ => return Err(bad("`falloff` is linear, sharp or flat")),
     };
-    let finite = input.at.iter().chain([&input.impulse, &input.lift]).all(|v| v.is_finite());
+    let finite = input
+        .at
+        .iter()
+        .chain([&input.impulse, &input.lift])
+        .all(|v| v.is_finite());
     if !finite || !input.radius.is_finite() || input.radius <= 0.0 {
         return Err(bad("the blast's numbers are not usable"));
     }

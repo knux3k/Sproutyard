@@ -127,7 +127,10 @@ pub fn check_wind(value: &mut dyn Reflect) -> Result<(), String> {
     if l > 1e-6 {
         w.direction = Vec3::new(d[0] / l, d[1] / l, d[2] / l);
     } else if w.strength > 0.0 {
-        return Err("direction is a zero vector but strength is above 0; give a direction such as [1, 0, 0]".to_string());
+        return Err(
+            "direction is a zero vector but strength is above 0; give a direction such as [1, 0, 0]"
+                .to_string(),
+        );
     }
     Ok(())
 }
@@ -139,7 +142,9 @@ pub fn check_blasts(value: &mut dyn Reflect) -> Result<(), String> {
         return Err("a value of another type was given for `Blasts`".to_string());
     };
     for (i, x) in b.list.iter().enumerate() {
-        let ok = [x.at.x, x.at.y, x.at.z, x.impulse, x.lift].iter().all(|c| c.is_finite())
+        let ok = [x.at.x, x.at.y, x.at.z, x.impulse, x.lift]
+            .iter()
+            .all(|c| c.is_finite())
             && x.radius.is_finite()
             && x.radius > 0.0;
         if !ok {
@@ -185,7 +190,10 @@ mod tests {
         let hi = seen.iter().cloned().fold(f32::MIN, f32::max);
         assert!(hi - lo > 4.0, "gusts hardly vary: {lo} to {hi}");
         // The same inputs give the same bits.
-        assert_eq!(w.at(123, 1.0 / 60.0, [1.0, 2.0, 3.0]), w.at(123, 1.0 / 60.0, [1.0, 2.0, 3.0]));
+        assert_eq!(
+            w.at(123, 1.0 / 60.0, [1.0, 2.0, 3.0]),
+            w.at(123, 1.0 / 60.0, [1.0, 2.0, 3.0])
+        );
     }
 
     #[test]
@@ -197,13 +205,23 @@ mod tests {
         for bad in [
             Wind { strength: -1.0, ..w },
             Wind { gustiness: 1.5, ..w },
-            Wind { strength: f32::NAN, ..w },
-            Wind { direction: Vec3::new(0.0, 0.0, 0.0), ..w },
+            Wind {
+                strength: f32::NAN,
+                ..w
+            },
+            Wind {
+                direction: Vec3::new(0.0, 0.0, 0.0),
+                ..w
+            },
         ] {
             let mut bad = bad;
             assert!(check_wind(&mut bad).is_err(), "{bad:?}");
         }
-        let mut still = Wind { direction: Vec3::new(0.0, 0.0, 0.0), strength: 0.0, ..w };
+        let mut still = Wind {
+            direction: Vec3::new(0.0, 0.0, 0.0),
+            strength: 0.0,
+            ..w
+        };
         assert!(check_wind(&mut still).is_ok());
     }
 }

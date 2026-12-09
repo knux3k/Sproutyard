@@ -15,6 +15,8 @@ pub mod assets_reload;
 pub mod audio;
 pub mod batch;
 pub mod bench;
+#[cfg(feature = "physics")]
+pub mod blast;
 pub mod blockout;
 pub mod budget;
 #[cfg(feature = "cells")]
@@ -28,8 +30,6 @@ pub mod edit;
 pub mod editor;
 pub mod engine;
 pub mod explain;
-#[cfg(feature = "physics")]
-pub mod blast;
 #[cfg(feature = "fluid")]
 pub mod fluid;
 #[cfg(feature = "generate")]

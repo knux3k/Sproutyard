@@ -73,17 +73,26 @@ fn wind_moves_light_and_broad_bodies_by_area_over_mass() {
     assert!(light > 0.0 && heavy > 0.0);
     // Mass ratio 4, same area: 4 times the speed (the wind is far above these speeds).
     let r = light / heavy;
-    assert!((r - 4.0).abs() / 4.0 < 0.05, "light/heavy speed ratio {r}, wanted 4 within 5%");
+    assert!(
+        (r - 4.0).abs() / 4.0 < 0.05,
+        "light/heavy speed ratio {r}, wanted 4 within 5%"
+    );
     // Twice the area and twice the mass: the same speed.
     let t = tall / light;
-    assert!((t - 1.0).abs() < 0.05, "tall/light speed ratio {t}, wanted 1 within 5%");
+    assert!(
+        (t - 1.0).abs() < 0.05,
+        "tall/light speed ratio {t}, wanted 1 within 5%"
+    );
     // Straight along the wind: no sideways drift.
     assert!(speed(&mut s, 2)[1].abs() < 1e-4 && speed(&mut s, 2)[2].abs() < 1e-4);
 }
 
 #[test]
 fn a_body_in_a_steady_wind_ends_near_the_wind_speed() {
-    let mut s = sim(Some(steady(8.0)), vec![crate_at(2, [0.0; 3], [0.5, 0.5, 0.5], 2.0)]);
+    let mut s = sim(
+        Some(steady(8.0)),
+        vec![crate_at(2, [0.0; 3], [0.5, 0.5, 0.5], 2.0)],
+    );
     s.run(1200);
     let v = speed(&mut s, 2)[0];
     assert!((v - 8.0).abs() < 0.3, "speed {v} after 20 s in an 8 m/s wind");
@@ -111,9 +120,18 @@ fn a_zone_adds_to_or_replaces_the_wind_inside_its_box_only() {
     );
     s.run(30);
     let (a, b, c) = (speed(&mut s, 2), speed(&mut s, 3), speed(&mut s, 4));
-    assert!(a[0] > 0.0 && a[2] > 0.0, "adding zone pushes along x and z: {a:?}");
-    assert!(b[0] < 0.0 && b[2].abs() < 1e-5, "replacing zone pushes against x: {b:?}");
-    assert!(c[0] > 0.0 && c[2].abs() < 1e-5, "outside, the scene's wind alone: {c:?}");
+    assert!(
+        a[0] > 0.0 && a[2] > 0.0,
+        "adding zone pushes along x and z: {a:?}"
+    );
+    assert!(
+        b[0] < 0.0 && b[2].abs() < 1e-5,
+        "replacing zone pushes against x: {b:?}"
+    );
+    assert!(
+        c[0] > 0.0 && c[2].abs() < 1e-5,
+        "outside, the scene's wind alone: {c:?}"
+    );
 }
 
 fn ten_boxes() -> Vec<Value> {
@@ -157,11 +175,17 @@ fn blasted() -> Vec<[f32; 3]> {
 fn a_blast_moves_ten_boxes_the_same_way_in_two_runs() {
     let (a, b) = (blasted(), blasted());
     assert_eq!(a, b, "two runs differ");
-    assert!(a.iter().filter(|v| v.iter().any(|c| c.abs() > 0.01)).count() >= 9, "most boxes were hit: {a:?}");
+    assert!(
+        a.iter().filter(|v| v.iter().any(|c| c.abs() > 0.01)).count() >= 9,
+        "most boxes were hit: {a:?}"
+    );
     // Linear fall-off from the first blast: a box nearer its centre goes faster than one near
     // the edge (box 0 is 6 m out along -x, the others further along +x until the centre).
     let speed_of = |v: &[f32; 3]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-    assert!(speed_of(&a[4]) > speed_of(&a[0]), "nearer the centre, a harder push");
+    assert!(
+        speed_of(&a[4]) > speed_of(&a[0]),
+        "nearer the centre, a harder push"
+    );
     // The waiting list is spent by the step.
     let mut s = sim(None, ten_boxes());
     s.world.insert_resource(Blasts::default());

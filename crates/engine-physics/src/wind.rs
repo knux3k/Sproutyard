@@ -54,12 +54,22 @@ pub fn check_wind_zone(value: &mut dyn Reflect) -> Result<(), String> {
     Ok(())
 }
 
+/// A zone as the pass reads it.
+#[derive(Clone, Copy)]
+pub(crate) struct ZoneBox {
+    id: u64,
+    centre: [f32; 3],
+    half: [f32; 3],
+    velocity: [f32; 3],
+    replace: bool,
+}
+
 /// What one tick works with, kept between ticks so nothing is allocated once it has grown.
 #[derive(Default)]
 pub(crate) struct Scratch {
     bodies: Vec<BodyProbe>,
-    /// `(id, centre, half extents, velocity, replace)`, in scene id order.
-    zones: Vec<(u64, [f32; 3], [f32; 3], [f32; 3], bool)>,
+    /// In scene id order.
+    zones: Vec<ZoneBox>,
     forces: Vec<(u64, [f32; 3], [f32; 3])>,
     impulses: Vec<(u64, [f32; 3], [f32; 3])>,
 }
@@ -72,28 +82,28 @@ fn arr(v: Vec3) -> [f32; 3] {
 /// by how squarely `dir` meets each. (An upper bound for a round body; exact for a box that
 /// is not turned.)
 fn exposed_area(b: &BodyProbe, dir: [f32; 3]) -> f32 {
-    let (hx, hy, hz) = (b.half_xz[0], 4.0 * b.half_height * 0.5, b.half_xz[1]);
+    let (hx, hy, hz) = (b.half_xz[0], 2.0 * b.half_height, b.half_xz[1]);
     4.0 * (dir[0].abs() * hy * hz + dir[1].abs() * hx * hz + dir[2].abs() * hx * hy)
 }
 
 /// The air velocity at `p`: the scene's wind with the zones around `p` applied.
-fn air_at(wind: Option<(&Wind, u64, f32)>, zones: &[(u64, [f32; 3], [f32; 3], [f32; 3], bool)], p: [f32; 3]) -> [f32; 3] {
+fn air_at(wind: Option<(&Wind, u64, f32)>, zones: &[ZoneBox], p: [f32; 3]) -> [f32; 3] {
     let base = wind.map_or([0.0; 3], |(w, tick, dt)| w.at(tick, dt, p));
     let mut air = base;
     let mut replaced = false;
-    for (_, c, h, v, replace) in zones {
-        let inside = (0..3).all(|k| (p[k] - c[k]).abs() <= h[k]);
+    for z in zones {
+        let inside = (0..3).all(|k| (p[k] - z.centre[k]).abs() <= z.half[k]);
         if !inside {
             continue;
         }
-        if *replace {
+        if z.replace {
             // Zones are in id order, so the first one that replaces is the lowest.
             if !replaced {
                 replaced = true;
-                air = *v;
+                air = z.velocity;
             }
         } else {
-            air = add(air, *v);
+            air = add(air, z.velocity);
         }
     }
     air
@@ -120,19 +130,17 @@ pub(crate) fn wind_tick(
         impulses,
     } = &mut *scratch;
     zs.clear();
-    zs.extend(zones.iter(world).map(|(id, z, t)| {
-        (
-            id.0,
-            arr(t.translation),
-            arr(z.half_extents),
-            arr(z.velocity),
-            z.replace,
-        )
+    zs.extend(zones.iter(world).map(|(id, z, t)| ZoneBox {
+        id: id.0,
+        centre: arr(t.translation),
+        half: arr(z.half_extents),
+        velocity: arr(z.velocity),
+        replace: z.replace,
     }));
     if !has_wind && zs.is_empty() && blasts.is_empty() {
         return;
     }
-    zs.sort_by_key(|z| z.0);
+    zs.sort_by_key(|z| z.id);
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
     let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt);
     bodies.clear();
@@ -186,7 +194,11 @@ pub fn blast_impulse(blast: &Blast, com: [f32; 3]) -> Option<[f32; 3]> {
         BlastFalloff::Sharp => near * near,
         BlastFalloff::Flat => 1.0,
     };
-    let dir = if d > 1e-6 { scale(away, 1.0 / d) } else { [0.0, 1.0, 0.0] };
+    let dir = if d > 1e-6 {
+        scale(away, 1.0 / d)
+    } else {
+        [0.0, 1.0, 0.0]
+    };
     let tilted = [dir[0], dir[1] + blast.lift, dir[2]];
     let l = len(tilted);
     let dir = if l > 1e-6 { scale(tilted, 1.0 / l) } else { dir };
