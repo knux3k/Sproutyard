@@ -1,0 +1,105 @@
+{
+  "scene": "scenes/kit-topdown.scene.json",
+  "seed": 1,
+  "ticks": 120,
+  "input": "tests/kit-topdown-pad.inputs.json",
+  "assertions": [
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.x",
+        "op": "gt",
+        "value": 0.9325
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.x",
+        "op": "lt",
+        "value": 0.9335
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.z",
+        "op": "gt",
+        "value": -2.0307
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.z",
+        "op": "lt",
+        "value": -2.0297
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.rotation.y",
+        "op": "gt",
+        "value": 0.9485
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.rotation.y",
+        "op": "lt",
+        "value": 0.9489
+      }
+    },
+    {
+      "field": {
+        "entity": 32,
+        "path": "Transform.translation.x",
+        "op": "gt",
+        "value": -2.848
+      }
+    },
+    {
+      "field": {
+        "entity": 32,
+        "path": "Transform.translation.x",
+        "op": "lt",
+        "value": -2.846
+      }
+    },
+    {
+      "field": {
+        "entity": 32,
+        "path": "Transform.translation.z",
+        "op": "gt",
+        "value": -6.64
+      }
+    },
+    {
+      "field": {
+        "entity": 32,
+        "path": "Transform.translation.z",
+        "op": "lt",
+        "value": -6.62
+      }
+    },
+    {
+      "event": {
+        "kind": "topdown.dodge",
+        "at_least": 2,
+        "at_most": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_least": 0,
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "c44a4dbfdf961a6dee70e991316ff2b37dce6e6c1b1aa14c993717ac558c467b"
+    }
+  ]
+}
