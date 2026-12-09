@@ -115,7 +115,7 @@ order to start them:
 | CORE-10 slow systems | Opus | [core.md](core.md) | weather and far crowds wait for it | the Tick lane: after it, CORE-11 |
 | INP-6 hands with any device | Opus | [input-ui.md](input-ui.md) | hand poses and XR-3 wait for it; needs nothing new | size L; moves grab out of the headset module: its hashes must not move; rumble waits for INP-4 |
 | ANI-4 reaching and looking | Opus | [animation.md](animation.md) | hand poses and XR-3 wait for it | the Animation lane |
-| NAV-4 crowds that pass | Opus | [physics-nav.md](physics-nav.md) | NAV-5 waits for it | the navigation crate: one thread at a time |
+| NAV-4 crowds that pass | Opus | [navigation.md](navigation.md) | NAV-5 waits for it | the navigation crate: one thread at a time |
 | AUD-8 many sources | Opus | [audio.md](audio.md) | needs nothing new | the Sound lane: AUD-4 and AUD-9 after it |
 | AST-15 one file layer | Opus | [assets.md](assets.md) | mods and off-thread cell files wait for it | touches every loader: not beside AST-6 |
 | ANI-8 many characters from baked poses | Opus | [animation.md](animation.md) | NAV-5's drawing; a renderer file of its own | after ANI-4 in the Animation lane, or beside it: different files |

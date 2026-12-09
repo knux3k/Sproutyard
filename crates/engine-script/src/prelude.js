@@ -192,6 +192,12 @@
   };
   const idOf = (e) => (typeof e === "number" ? e : e && typeof e.id === "number" ? e.id : NaN);
   const vec = (a) => (a && typeof a === "object" ? [a.x ?? a[0], a.y ?? a[1], a.z ?? a[2] ?? 0] : a);
+  // A crowd filter as [goal, kind, tag, x, y, z, radius]; -1 is "any".
+  const crowdFilter = (f) => {
+    const o = f ?? {};
+    const n = o.near ?? [0, 0, 0, -1];
+    return [o.goal ?? -1, o.kind ?? -1, o.tag ?? -1, n[0], n[1], n[2], n[3]].map(Number);
+  };
   const query = (q, o) => {
     const opts = o ?? {};
     const quat = opts.rotation;
@@ -369,6 +375,22 @@
     fluidVolume: (kind, x, z, radius) => h.fluid_volume(String(kind ?? ""), x, z, radius ?? 0),
     fluidAdd: (kind, x, z, radius, volume) => h.fluid_add(String(kind), x, z, radius ?? 0, volume),
     fluidRemove: (kind, x, z, radius, volume) => h.fluid_remove(String(kind ?? ""), x, z, radius ?? 0, volume ?? 0),
+    // Crowds (decision 0492): rows of a Crowd entity; a filter { goal, kind, tag, near: [x, y, z, r] }.
+    crowdAdd: (crowd, at, goal, kind, tag) => h.crowd_add(idOf(crowd), vec(at).map(Number), goal, kind ?? 0, tag ?? 0),
+    crowdRemove: (crowd, row) => h.crowd_remove(idOf(crowd), row),
+    crowdGoal: (crowd, goal, filter) => h.crowd_goal(idOf(crowd), goal, crowdFilter(filter)),
+    crowdCount: (crowd, filter) => h.crowd_count(idOf(crowd), crowdFilter(filter)),
+    crowdRow: (crowd, row) => {
+      const v = h.crowd_row(idOf(crowd), row);
+      if (v.length === 0) return null;
+      return {
+        position: { x: v[0], y: v[1], z: v[2] }, velocity: { x: v[3], y: v[4], z: v[5] },
+        status: ["free", "waiting", "moving", "arrived", "blocked", "out"][v[6]],
+        goal: v[7], kind: v[8], tag: v[9], data: [v[10], v[11]], band: v[12],
+      };
+    },
+    crowdTake: (crowd, row) => new Entity(h.crowd_take(idOf(crowd), row)),
+    crowdPut: (entity) => h.crowd_put(idOf(entity)),
     // Weather (decision 0424): world x, z; a sample in m/s, 0-1, mm/h, C; reads in grid units.
     weatherSample: (x, z) => {
       const v = h.weather_sample(x, z);

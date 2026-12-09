@@ -46,6 +46,8 @@ All opt-in components; set the scene's `PhysicsSettings` gravity to zero when we
 5. `NavSettings` (searches per tick, neighbour distance): tune only when measured.
 6. Crowds that meet head-on in gaps or round pillars: add `NavPassing` (`corner_sight` 4,
    `jam_cost` 4) beside each `NavAgent`; they take corners by sight and plan round jams.
+7. Thousands (a city, an army): one `Crowd` whose agents are rows, not entities; see
+   `crowds.md`.
 
 Surfaces with physics bake after the first physics step: agents report Waiting for one tick.
 A round wall must be taller than `probe` to block (a lower one is ground); its cells get a
@@ -56,6 +58,5 @@ terrain or colliders change (a flat area re-probes only the tiles touched).
 
 - `nav_agents` with `ticks` set: counts per status; everyone should reach Arrived.
 - `nav_path` between two points: corners and `complete`.
-- `perf_sim` on the scene before and after adding agents; crowds of thousands should stay
-  well under the tick budget.
+- `perf_sim` on the scene before and after adding agents.
 - Add the scene to the stability suite (`sproutyard-test-game`).
