@@ -59,7 +59,7 @@ is worked out, how scripts and tests ask for a blast, and what is saved.
 
 ## Listing budget
 
-`physics_blast` adds about 1,100 bytes to the tool listing: the `all` limit goes from 421,000 to
-422,000 and `all lean` from 223,500 to 224,500 (`output_budget.rs`). A game skill page for
+`physics_blast` adds about 1,100 bytes to the tool listing: the `all` limit goes from 427,500 to
+428,500 and `all lean` from 223,500 to 224,500 (`output_budget.rs`). A game skill page for
 wind went into `physics-shapes.md` instead of a page of its own, because one more page put
 `resources/list` over its 12,000 byte limit.
