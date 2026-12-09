@@ -265,7 +265,7 @@ pub fn read_index(dir: &Path, shown: &str) -> Result<Index, String> {
 pub(crate) fn ops() -> Vec<Op> {
     vec![op(
         "replay_seek",
-        "Reach a tick of a replay file fast: restore the newest snapshot `replay_record` kept at or before it (checked by hash), then step the rest. Returns the state hash at the tick, the snapshot used and the time taken; with `keep`, the world stays as a live session. Stepping back is seeking to an earlier tick.",
+        "Reach a tick of a replay from the newest snapshot `replay_record` kept before it (`snapshot_every`), checked by hash. Returns the hash there; `keep` makes it a live session.",
         true,
         seek_op,
     )]
@@ -274,11 +274,8 @@ pub(crate) fn ops() -> Vec<Op> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SeekInput {
-    /// The replay file, relative to the project root.
     pub path: String,
-    /// The tick to reach (0 to the replay's length).
     pub tick: u64,
-    /// Keep the world as a live session (its id is in the answer).
     #[serde(default)]
     pub keep: bool,
 }
@@ -287,16 +284,14 @@ pub struct SeekInput {
 pub struct SeekOutput {
     pub tick: u64,
     pub state_hash: String,
-    /// Tick of the snapshot the seek started from (0: the scene itself).
+    /// Snapshot tick it started from (0: the scene).
     pub from_tick: u64,
-    /// Ticks stepped after the restore.
     pub stepped: u64,
-    /// Snapshots the folder holds.
     pub snapshots: usize,
-    /// Wall time of the whole seek, in milliseconds.
+    /// Wall time, milliseconds.
     pub ms: f64,
     pub session: Option<String>,
-    /// Why a snapshot was passed over.
+    /// Snapshots passed over, and why.
     pub notes: Vec<String>,
 }
 

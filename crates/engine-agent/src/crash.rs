@@ -552,13 +552,13 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "crash_replay",
-            "Replay a crash or report folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error (for a report: the same state hash at its tick) came back, the tick, the error and the last engine events.",
+            "Replay a crash or report folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error (a report: its state hash) came back, the tick, the error and the last engine events.",
             false,
             replay,
         ),
         op(
             "report_capture",
-            "Write a problem report from a live session: the folder a crash leaves (snapshot, inputs, versions, pack set) with the state hash of the current tick, under `reports/` (newest 5 kept). `crash_replay` replays it to that hash.",
+            "Write a problem report of a live session (a crash folder with the state hash now) under `reports/`, newest 5 kept; `crash_replay` replays it.",
             true,
             capture,
         ),
@@ -574,13 +574,13 @@ pub struct ReplayInput {
     /// project root, which should be the game folder).
     pub scene: Option<String>,
     /// Most ticks to run from the snapshot (default: up to 64 past the last tick reached; a
-    /// report runs to exactly the tick it was taken at).
+    /// report: its tick).
     pub ticks: Option<u64>,
 }
 
 #[derive(Serialize, JsonSchema)]
 pub struct ReplayOutput {
-    /// The same error came back (a report: the same state hash at its tick).
+    /// The same error came back (a report: its state hash).
     pub reproduced: bool,
     /// Tick being stepped when the replay panicked, or the tick it stopped at.
     pub tick: u64,
@@ -607,7 +607,6 @@ pub struct Expected {
     pub engine_version: String,
     pub content_hash: String,
     pub platform: String,
-    /// A report's state hash at `last_tick`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub state_hash: Option<String>,
 }
@@ -751,16 +750,14 @@ fn replay(agent: &mut Agent, input: ReplayInput) -> Result<ReplayOutput, Errors>
 #[serde(deny_unknown_fields)]
 pub struct CaptureInput {
     pub session: String,
-    /// What went wrong, in a few words (kept up to 200 characters, scrubbed).
     #[serde(default)]
     pub note: String,
-    /// Folder for report folders, relative to the project root (default `reports`).
+    /// Default `reports`.
     pub dir: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
 pub struct CaptureOutput {
-    /// The report folder, relative to the project root.
     pub folder: String,
     pub tick: u64,
     pub state_hash: String,

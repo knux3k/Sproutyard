@@ -41,7 +41,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `replay_play` | no | Play a replay file headless into a fresh world and report whether the state hash after the last tick equals the recorded one (`verified`), with notes when the engine version or content differs. |
 | `ghost_save` | yes | Write the track a recording `GhostTrack` entity kept in a live session to a *.ghost file (default: the component's `file`), so another entity's `GhostTrack` with mode `play` can race it. |
 | `ghost_check` | no | Read a *.ghost track file and report its frames, length in seconds, first and last placement, or why it is refused. |
-| `replay_seek` | yes | Reach a tick of a replay file fast: restore the newest snapshot `replay_record` kept at or before it (checked by hash), then step the rest. Returns the state hash at the tick, the snapshot used and the time taken; with `keep`, the world stays as a live session. Stepping back is seeking to an earlier tick. |
+| `replay_seek` | yes | Reach a tick of a replay from the newest snapshot `replay_record` kept before it (`snapshot_every`), checked by hash. Returns the hash there; `keep` makes it a live session. |
 | `observe_tree` | no | List entities (id, name, component names), paged. A prefab copy is one line (its root, with `prefab` and `copy_entities`) unless `expand` is set. `nest` lists each child (`ChildOf`) right after its parent, with `parent` set. |
 | `observe_query` | no | Find entities that have all `with` components, the `tag` (in `Tags`) if given, and match every `where` predicate (path like `Position.x`, op eq\|ne\|lt\|le\|gt\|ge\|exists). `select` picks component values to return. |
 | `observe_entity` | no | All components of one entity. |
@@ -156,8 +156,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `save_list` | no | List save slots (headers only). |
 | `save_check` | no | Check that a slot would load into a session. |
 | `save_delete` | yes | Delete a slot and its backup. |
-| `crash_replay` | no | Replay a crash or report folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error (for a report: the same state hash at its tick) came back, the tick, the error and the last engine events. |
-| `report_capture` | yes | Write a problem report from a live session: the folder a crash leaves (snapshot, inputs, versions, pack set) with the state hash of the current tick, under `reports/` (newest 5 kept). `crash_replay` replays it to that hash. |
+| `crash_replay` | no | Replay a crash or report folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error (a report: its state hash) came back, the tick, the error and the last engine events. |
+| `report_capture` | yes | Write a problem report of a live session (a crash folder with the state hash now) under `reports/`, newest 5 kept; `crash_replay` replays it. |
 | `prefab_create` | yes | Turns an entity and its `ChildOf` descendants in a scene file into a prefab file (`*.prefab.json`, path relative to the scene's folder) and links them to it as the first copy. References must stay inside the entities taken. |
 | `prefab_instantiate` | yes | Places a prefab into a scene file. `file`: a project prefab (`*.prefab.json`, relative to the scene's folder): linked copies with fresh ids, root at `at`. `prefab`: an imported owned-library prefab (from a Unity .prefab), placed as plain entities; its library files and their license records (record.json) are copied beside the scene (default folder `library/`) and inactive objects are left out unless `include_inactive` is set. |
 | `prefab_status` | no | Prefab copies in a scene file, paged: file, root, entity count, owned components and state (current, stale, missing_file, bad_file). |
@@ -917,9 +917,9 @@ Input:
 | `path` | string | yes | The replay file to write, e.g. `replays/lap1.replay.json`. |
 | `scene` | string | yes | Scene file, relative to the project root. |
 | `seed` | integer |  |  |
-| `snapshot_bytes` | integer \| null |  | Most bytes all snapshots together keep (default 64 MiB, at most 1 GiB). |
-| `snapshot_every` | integer \| null |  | Keep a snapshot every this many ticks in `<name>.replay.snapshots/` beside the file, so `replay_seek` can start near any tick (decision 0578). None by default. |
-| `snapshot_max` | integer \| null |  | Most snapshots kept (default 64, at most 1,024); the oldest are thinned first. |
+| `snapshot_bytes` | integer \| null |  | Default 64 MiB. |
+| `snapshot_every` | integer \| null |  | Ticks between snapshots kept beside the file for `replay_seek`. |
+| `snapshot_max` | integer \| null |  | Default 64, oldest thinned first. |
 | `ticks` | integer | yes | Ticks to run (1 to 10,000,000). |
 
 Output:
@@ -928,7 +928,7 @@ Output:
 | --- | --- | --- | --- |
 | `events` | integer | yes |  |
 | `path` | string | yes |  |
-| `snapshots` | integer \| null |  | Snapshots kept beside the file, with `snapshot_every`. |
+| `snapshots` | integer \| null |  |  |
 | `state_hash` | string | yes |  |
 | `ticks` | integer | yes |  |
 
@@ -1000,7 +1000,7 @@ Output:
 
 ## `replay_seek`
 
-Reach a tick of a replay file fast: restore the newest snapshot `replay_record` kept at or before it (checked by hash), then step the rest. Returns the state hash at the tick, the snapshot used and the time taken; with `keep`, the world stays as a live session. Stepping back is seeking to an earlier tick.
+Reach a tick of a replay from the newest snapshot `replay_record` kept before it (`snapshot_every`), checked by hash. Returns the hash there; `keep` makes it a live session.
 
 Mutating: yes.
 
@@ -1008,21 +1008,21 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `keep` | boolean |  | Keep the world as a live session (its id is in the answer). |
-| `path` | string | yes | The replay file, relative to the project root. |
-| `tick` | integer | yes | The tick to reach (0 to the replay's length). |
+| `keep` | boolean |  |  |
+| `path` | string | yes |  |
+| `tick` | integer | yes |  |
 
 Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `from_tick` | integer | yes | Tick of the snapshot the seek started from (0: the scene itself). |
-| `ms` | number | yes | Wall time of the whole seek, in milliseconds. |
-| `notes` | array of string | yes | Why a snapshot was passed over. |
+| `from_tick` | integer | yes | Snapshot tick it started from (0: the scene). |
+| `ms` | number | yes | Wall time, milliseconds. |
+| `notes` | array of string | yes | Snapshots passed over, and why. |
 | `session` | string \| null |  |  |
-| `snapshots` | integer | yes | Snapshots the folder holds. |
+| `snapshots` | integer | yes |  |
 | `state_hash` | string | yes |  |
-| `stepped` | integer | yes | Ticks stepped after the restore. |
+| `stepped` | integer | yes |  |
 | `tick` | integer | yes |  |
 
 ## `observe_tree`
@@ -4107,7 +4107,7 @@ Output:
 
 ## `crash_replay`
 
-Replay a crash or report folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error (for a report: the same state hash at its tick) came back, the tick, the error and the last engine events.
+Replay a crash or report folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error (a report: its state hash) came back, the tick, the error and the last engine events.
 
 Mutating: no.
 
@@ -4117,7 +4117,7 @@ Input:
 | --- | --- | --- | --- |
 | `folder` | string | yes | The crash folder (with `crash.json`), relative to the project root or absolute. |
 | `scene` | string \| null |  | Entry scene to load before the snapshot (default: the folder's, relative to the project root, which should be the game folder). |
-| `ticks` | integer \| null |  | Most ticks to run from the snapshot (default: up to 64 past the last tick reached; a report runs to exactly the tick it was taken at). |
+| `ticks` | integer \| null |  | Most ticks to run from the snapshot (default: up to 64 past the last tick reached; a report: its tick). |
 
 Output:
 
@@ -4129,14 +4129,14 @@ Output:
 | `inputs` | integer | yes |  |
 | `location` | string \| null |  |  |
 | `notes` | array of string | yes | Why the result may not mean much (another build, lost inputs, not a panic). |
-| `reproduced` | boolean | yes | The same error came back (a report: the same state hash at its tick). |
+| `reproduced` | boolean | yes | The same error came back (a report: its state hash). |
 | `snapshot_tick` | integer | yes |  |
 | `state_hash` | string \| null |  | Hash at the end when nothing panicked. |
 | `tick` | integer | yes | Tick being stepped when the replay panicked, or the tick it stopped at. |
 
 ## `report_capture`
 
-Write a problem report from a live session: the folder a crash leaves (snapshot, inputs, versions, pack set) with the state hash of the current tick, under `reports/` (newest 5 kept). `crash_replay` replays it to that hash.
+Write a problem report of a live session (a crash folder with the state hash now) under `reports/`, newest 5 kept; `crash_replay` replays it.
 
 Mutating: yes.
 
@@ -4144,15 +4144,15 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `dir` | string \| null |  | Folder for report folders, relative to the project root (default `reports`). |
-| `note` | string |  | What went wrong, in a few words (kept up to 200 characters, scrubbed). |
+| `dir` | string \| null |  | Default `reports`. |
+| `note` | string |  |  |
 | `session` | string | yes |  |
 
 Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `folder` | string | yes | The report folder, relative to the project root. |
+| `folder` | string | yes |  |
 | `state_hash` | string | yes |  |
 | `tick` | integer | yes |  |
 

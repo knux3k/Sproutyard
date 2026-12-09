@@ -248,12 +248,11 @@ pub struct RecordInput {
     pub input: Option<String>,
     /// The replay file to write, e.g. `replays/lap1.replay.json`.
     pub path: String,
-    /// Keep a snapshot every this many ticks in `<name>.replay.snapshots/` beside the file,
-    /// so `replay_seek` can start near any tick (decision 0578). None by default.
+    /// Ticks between snapshots kept beside the file for `replay_seek`.
     pub snapshot_every: Option<u64>,
-    /// Most snapshots kept (default 64, at most 1,024); the oldest are thinned first.
+    /// Default 64, oldest thinned first.
     pub snapshot_max: Option<usize>,
-    /// Most bytes all snapshots together keep (default 64 MiB, at most 1 GiB).
+    /// Default 64 MiB.
     pub snapshot_bytes: Option<u64>,
 }
 
@@ -263,7 +262,6 @@ pub struct RecordOutput {
     pub ticks: u64,
     pub events: usize,
     pub state_hash: String,
-    /// Snapshots kept beside the file, with `snapshot_every`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snapshots: Option<usize>,
 }
