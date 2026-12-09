@@ -103,7 +103,10 @@ pressed slightly early still counts, wall slide and wall jump, dash. Done when: 
 has a pinned replay, and the platformer template uses the kit with unchanged level proofs.
 
 ### KIT-8 Top-down and twin-stick movement
-- Status (KIT-8): open
+- Status (KIT-8): done 2026-12-09, PR 296, level usable, OWN-4 pending
+- Proof (KIT-8): `kits/topdown/tests/kit-topdown-pad.test.json` (sticks, pad dodge) and `kit-topdown-pointer.test.json` (keys, pointer aim, reference image) end within 1 mm (0.2 mm apart), hashes pinned; `kit-topdown-eight.test.json`: eight-way snaps a 0.9/0.3 stick to +X (z stays -4.000), cooldown refuses a second dodge, a wall stops one; `--test kits`; stability mode `kit-topdown`; 100 characters 2.9 ms p50 (`kit.json`). Cloud Linux, 4 cores; image on llvmpipe.
+- Unchecked (KIT-8): feel with a real pad and mouse (OWN-4); Windows hashes (CI). Decision 0678.
+- Decisions: 0678.
 - Size: S. Wave: 2. Needs: AI-5, INP-2 (aim at the pointer).
 Eight-way or free movement, aim with stick or pointer, dodge. Done when: pinned replays
 for pad and for pointer aim end at the same place.
