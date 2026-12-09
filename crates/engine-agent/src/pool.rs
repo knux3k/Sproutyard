@@ -112,7 +112,7 @@ fn transport() -> Box<dyn Transport> {
 struct SearchInput {
     /// Words to look for (all must match the name, path, tags or id).
     query: String,
-    /// Only this kind: texture, model, material, sound or other.
+    /// Only this kind: texture, model, material, sound, font, icon, prompt or other.
     #[serde(default)]
     kind: Option<PoolKind>,
     /// Also search online CC0 libraries (step 4). Default false.
@@ -331,7 +331,7 @@ struct AddInput {
     /// For a .zip `path`: path prefixes inside the archive to keep (license files are always kept).
     #[serde(default)]
     include: Vec<String>,
-    /// The file the engine loads; default by kind (first PNG, GLB/glTF, WAV/OGG).
+    /// The file the engine loads; default by kind (first PNG, GLB/glTF, WAV/OGG, TTF/OTF).
     #[serde(default)]
     main: Option<String>,
     /// Asset id; default `<name slug>-<content hash>`.

@@ -48,8 +48,8 @@ use engine_core::cells::{CellAccess, CellState};
 use engine_core::hierarchy::ChildOf;
 use engine_core::jobdata::{JobArgMode, JobCall, JobCallArg, JobData, JobRunner, JobValues};
 use engine_core::module::{
-    DestroyHooks, EventLog, FluidAccess, Module, OverlapQuery, Pose, QueryFilter, QueryShape, RayAllQuery,
-    RayCaster, RayFilter, SceneDir, ShapeCastQuery, Stage, TileAccess,
+    CrowdAccess, CrowdFilter, DestroyHooks, EventLog, FluidAccess, Module, OverlapQuery, Pose, QueryFilter,
+    QueryShape, RayAllQuery, RayCaster, RayFilter, SceneDir, ShapeCastQuery, Stage, TileAccess,
 };
 use engine_core::noise;
 use engine_core::pointer;
@@ -1861,6 +1861,171 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                         .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))?;
                     (access.paint)(world, area, &values)
                         .map(|n| n as f64)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    // `engine.crowd*` (decision 0492): offered by the crowd module through `CrowdAccess`, so
+    // scripts do not depend on navigation. Edits throw without a crowd; reads give nothing.
+    // A filter comes as [goal, kind, tag, x, y, z, radius]; -1 (radius: below 0) is "any".
+    fn crowd_filter(f: &[f64]) -> CrowdFilter {
+        let pick = |i: usize| f.get(i).copied().filter(|v| *v >= 0.0).map(|v| v as u32);
+        let at = |i: usize| f.get(i).copied().unwrap_or(0.0) as f32;
+        CrowdFilter {
+            goal: pick(0),
+            kind: pick(1),
+            tag: pick(2),
+            near: f
+                .get(6)
+                .copied()
+                .filter(|r| *r >= 0.0)
+                .map(|r| [at(3), at(4), at(5), r as f32]),
+        }
+    }
+    fn crowd_access(ctx: &Ctx<'_>, world: &World) -> rquickjs::Result<CrowdAccess> {
+        world.get_resource::<CrowdAccess>().copied().ok_or_else(|| {
+            throw(
+                ctx,
+                "script.no_module: crowds need the navigation module and a Crowd".into(),
+            )
+        })
+    }
+    let b = Arc::clone(bridge);
+    h.set(
+        "crowd_add",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>,
+                  crowd: f64,
+                  at: Vec<f64>,
+                  goal: f64,
+                  kind: f64,
+                  tag: f64|
+                  -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let a = crowd_access(&ctx, world)?;
+                    let p = |i: usize| at.get(i).copied().unwrap_or(0.0) as f32;
+                    (a.add)(
+                        world,
+                        crowd as u64,
+                        [p(0), p(1), p(2)],
+                        goal as u32,
+                        kind as u32,
+                        tag as u32,
+                    )
+                    .map(f64::from)
+                    .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "crowd_remove",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, crowd: f64, row: f64| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let a = crowd_access(&ctx, world)?;
+                    (a.remove)(world, crowd as u64, row as u32)
+                        .map(f64::from)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "crowd_goal",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, crowd: f64, goal: f64, filter: Vec<f64>| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let a = crowd_access(&ctx, world)?;
+                    (a.goal)(world, crowd as u64, crowd_filter(&filter), goal as u32)
+                        .map(f64::from)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "crowd_count",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, crowd: f64, filter: Vec<f64>| -> rquickjs::Result<f64> {
+                in_world(&ctx, &b, |world, _| {
+                    let access = world.get_resource::<CrowdAccess>().copied();
+                    access
+                        .and_then(|a| (a.count)(world, crowd as u64, crowd_filter(&filter)).ok())
+                        .map_or(0.0, |n| n as f64)
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "crowd_row",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, crowd: f64, row: f64| -> rquickjs::Result<Vec<f64>> {
+                in_world(&ctx, &b, |world, _| {
+                    let access = world.get_resource::<CrowdAccess>().copied();
+                    let Some(v) = access.and_then(|a| (a.row)(world, crowd as u64, row as u32)) else {
+                        return Vec::new();
+                    };
+                    // Status by its place in the prelude's list.
+                    let status = ["free", "waiting", "moving", "arrived", "blocked", "out"]
+                        .iter()
+                        .position(|s| *s == v.status)
+                        .unwrap_or(0);
+                    let mut out: Vec<f64> = v
+                        .position
+                        .iter()
+                        .chain(&v.velocity)
+                        .map(|x| f64::from(*x))
+                        .collect();
+                    out.extend([
+                        status as f64,
+                        f64::from(v.goal),
+                        f64::from(v.kind),
+                        f64::from(v.tag),
+                        f64::from(v.data[0]),
+                        f64::from(v.data[1]),
+                        f64::from(v.band),
+                    ]);
+                    out
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "crowd_take",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, crowd: f64, row: f64| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let a = crowd_access(&ctx, world)?;
+                    (a.take)(world, crowd as u64, row as u32)
+                        .map(|id| id as f64)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "crowd_put",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, entity: f64| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let a = crowd_access(&ctx, world)?;
+                    (a.put)(world, entity as u64)
+                        .map(f64::from)
                         .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
                 })
             },

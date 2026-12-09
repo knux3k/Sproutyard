@@ -299,6 +299,21 @@ Rust type: `engine_physics::components::ContinuousCollision`.
 | --- | --- | --- | --- |
 | `enabled` | boolean | yes |  |
 
+### `Crowd`
+
+A crowd: agents as rows in arrays (decision 0492). See the module text.
+
+Rust type: `engine_nav::crowd::Crowd`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `area` | integer | yes | The entity with the `NavArea` or `NavSurface` the crowd walks on. |
+| `arrive_distance` | number | yes | A row has arrived within this many metres of its goal (it then stands, and other rows walk through it). |
+| `capacity` | integer | yes | Most rows (live and taken out), up to 100,000. |
+| `goals` | array of object {x, y, z} | yes | Goal points in world space, by index (up to 64). Rows with the same goal share one flow field. |
+| `kinds` | array of object {draw, idle_clip, name, radius, speed, walk_clip} | yes | Kinds of agent, by index (up to 64). |
+| `state` | array of string | yes | The rows, written by the module (base64 text, 1,024 rows a string). Leave it empty in a scene file; add rows with `CrowdSpawn`, `crowd_add` or `engine.crowdAdd`. |
+
 ### `CrowdDraw`
 
 Many copies of one skinned model drawn from a crowd bake (decision 0466): the vertex stage reads each copy's pose from the bake's pose image, so the CPU skins nothing. By distance from the camera, copies nearer than `near` blend two clips on the full mesh, copies nearer than `mid` play one clip on the mid mesh, and the rest play one clip on the far mesh. The copies are `copies` plus those that game code or a crowd module adds for this entity through [`CrowdDrawHooks`]. Presentation only: what it draws never enters the state hash, and no system reads it.
@@ -313,6 +328,34 @@ Rust type: `engine_core::spatial::CrowdDraw`.
 | `mid` | number | yes | Metres from the camera within which copies use the mid mesh; past it, the far mesh. |
 | `near` | number | yes | Metres from the camera within which copies blend two clips on the full mesh. |
 | `shadows` | boolean | yes | Near and mid copies cast shadows (far ones never do). |
+
+### `CrowdMember`
+
+On an entity that stands for a row taken out of a crowd (`crowd_take`): the row waits, undrawn, until `crowd_put` puts it back where the entity is. Destroying the entity removes the row.
+
+Rust type: `engine_nav::crowd::CrowdMember`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `crowd` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `row` | integer | yes |  |
+
+### `CrowdSpawn`
+
+Adds rows to a crowd: up to `per_tick` each tick until `count` is used up (it counts down), at places scattered over a disc of `spread` metres round `at` (open cells only).
+
+Rust type: `engine_nav::crowd::CrowdSpawn`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `at` | object {x, y, z} | yes |  |
+| `count` | integer | yes | Rows still to add. |
+| `crowd` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `goal` | integer | yes |  |
+| `kind` | integer | yes |  |
+| `per_tick` | integer | yes |  |
+| `spread` | number | yes |  |
+| `tag` | integer | yes |  |
 
 ### `DestroyAt`
 
@@ -1949,6 +1992,17 @@ Rust type: `engine_core::post::ColorGrading`.
 | `temperature` | number | yes | White balance from -1 (cooler, blue) to 1 (warmer, orange); 0 = unchanged. |
 | `tint` | number | yes | From -1 (greener) to 1 (more magenta); 0 = unchanged. |
 
+### `CrowdSettings`
+
+Crowd tunables (optional resource; these defaults apply without it).
+
+Rust type: `engine_nav::crowd::CrowdSettings`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `events_per_tick` | integer | yes | Events each crowd logs per tick at most (the rest are only counted). |
+| `field_cells_per_tick` | integer | yes | Cells each flow field build expands per tick at most. |
+
 ### `Environment`
 
 Turns on environment lighting and reflections: surfaces are lit by, and shiny surfaces reflect, a surrounding image (decision 0066). `image` is an equirectangular image (2:1, relative to the scene file): a PNG, or a Radiance `.hdr` or OpenEXR `.exr` file whose values above 1.0 keep real sun and sky brightness (decision 0091). Empty makes one from `SkyLight` colors (or a default sky). Replaces `AmbientLight` and `SkyLight` ambient for models. An image with a bright sun also lights surfaces through it: with a `DirectionalLight` for the same sun, keep the image's sun small or lower `intensity`.
@@ -2158,6 +2212,17 @@ Rust type: `engine_input::RebindRequest`.
 | `reset` | boolean | yes | Reset to the shipped bindings instead of taking a device input. |
 | `slot` | integer | yes | Which binding of the action: an index into its list; past the end adds one. |
 | `swap` | boolean | yes | On a conflict inside the action set, give the other action this slot's old binding instead of refusing. |
+
+### `RenderReady`
+
+Things drawn after the first frame (a menu opened later, an animal that arrives later) to load or build while the first frame is prepared, or as soon as they are listed.
+
+Rust type: `engine_core::ready::RenderReady`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `images` | array of string | yes | Sprite and UI images, by the names a `UiImage` or `Sprite` uses. |
+| `skinned` | boolean | yes | Skinned meshes will be drawn: the deforming pipelines of the plain material (and its see-through form) are made now, not on the first skinned draw. |
 
 ### `RenderScale`
 

@@ -396,6 +396,46 @@ fn navigation_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package NAV-5 (decisions 0492 and 0493): 10,000 crowd rows in four streams crossing a
+/// 1 km area to four goals (`examples/nav-crowd-10k.scene.json`). The tick from 120 to 140 s,
+/// while about 2,000 rows are in band 0 (1,541 rising to 2,541), the rest in bands 1 and 2.
+/// Measured on 4 cloud cores: 1.73 ms.
+const CROWD_10K_MS: f64 = 2.0;
+/// Every row has arrived by then (measured: all by 860 s).
+const CROWD_10K_ARRIVED_TICKS: u64 = 60 * 900;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn crowd_budgets() {
+    let d = dir().join("crowd");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let scene = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/nav-crowd-10k.scene.json"
+    ));
+    let scene = scene.to_string_lossy();
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": scene, "ticks": 1200, "warmup": 7200 }),
+    );
+    check(
+        "10,000 crowd rows, about 2,000 in band 0",
+        r["avg_ms"].as_f64().unwrap(),
+        CROWD_10K_MS,
+    );
+    let r = call(
+        &mut agent,
+        "crowd_info",
+        json!({ "scene": scene, "ticks": CROWD_10K_ARRIVED_TICKS, "crowd": 1000 }),
+    );
+    let arrived = r["crowd"]["status"]["arrived"].as_u64().unwrap_or(0);
+    println!("crowd: {arrived} of 10,000 arrived in 900 s");
+    assert_eq!(arrived, 10_000, "{}", r["crowd"]["status"]);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Package ANI-2 (decision 0452): a tick of 500 knights (41 bones) driven by an animation
 /// graph that changes state about every second, and the extra cost of the graph over the
 /// same 500 knights playing the same blend space with a plain `Animator`. Measured on 4 cloud

@@ -11,6 +11,7 @@
 //! - [`lan`]: finding games on the local network (a beacon and a browser).
 //! - [`sim`]: frames onto a [`engine_core::Sim`] (per-player actions `p<slot>.<action>`,
 //!   the `NetPlayers` resource, snapshots as bytes).
+//! - [`desync`]: desync reports: what a peer keeps, bundles, and the comparison of two.
 //! - [`Lobbies`]: gathering players; [`LocalLobbies`] in process.
 //! - [`simulate()`]: a whole session in one process for tests and the `net_simulate`
 //!   operation.
@@ -19,6 +20,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
+pub mod desync;
 pub mod hosted;
 pub mod lan;
 pub mod lobby;
@@ -31,14 +33,18 @@ pub mod transport;
 pub mod udp;
 pub mod wire;
 
+pub use desync::{DesyncBundle, DesyncRecorder, DesyncReport};
 pub use hosted::{HostedConfig, HostedEvent, HostedGuest, HostedHost, LeaveReason};
 pub use lan::{LanBeacon, LanBrowser, LanGame};
 pub use lobby::{Lobbies, LobbyEvent, LobbyId, LobbyInfo, LocalLobbies, Visibility};
 pub use lockstep::{Client, Frame, Host, LockstepConfig, RosterEvent, SessionEvent};
 pub use loopback::{LinkConditions, LoopbackNet, LoopbackSocket};
 pub use reliable::{DEFAULT_MAX_MESSAGE, Endpoint};
-pub use sim::{NetModule, NetPlayers, apply_frame, encode_snapshot, player_action, restore_snapshot};
-pub use simulate::{PeerReport, SimulateOptions, SimulateReport, simulate};
+pub use sim::{
+    NetModule, NetPlayers, apply_frame, decode_snapshot, encode_snapshot, module_names, player_action,
+    restore_snapshot,
+};
+pub use simulate::{PeerReport, SimulateOptions, SimulateReport, simulate, simulate_each};
 pub use transport::{
     Datagram, Delivery, MAX_UNRELIABLE, Micros, NetError, Packet, PeerId, Transport, TransportStats, codes,
 };

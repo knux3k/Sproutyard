@@ -236,7 +236,9 @@ line). Closes the rest of gap G6 (PROOF-SCENES.md).
 
 ## AST-10 Fonts, input glyphs and icons in the pool
 
-- Status (AST-10): open
+- Status (AST-10): done 2026-12-09, PR 297, level usable
+- Proof (AST-10): `cargo test -p engine-pool --test pool fonts_icons_and_prompts_are_found_by_kind`; assets PR 3 adds 12 Kenney fonts, 17 prompt families, 2 icon sets through `pool_add`, then `pool_verify` (238 assets, no problems) and `asset_search` by kind `font`/`prompt`/`icon` (12/17/2). Linux x64 cloud VM.
+- Unchecked (AST-10): no serif CC0 face; prompts are not yet drawn by `{bind:...}` (INP-1 pad glyphs part); packs were downloaded on the owner's PC because the library refuses cloud machines.
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: access to the assets repository.
 - Decisions: 0556.
