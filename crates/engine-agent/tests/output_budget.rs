@@ -267,15 +267,20 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// All went to 427,500 and all lean to 223,500 with the five `crowd_*` operations
 /// (decision 0492): about 7 KB and 5.5 KB (the row view of `crowd_info` is listed as a plain
 /// object); 427,080 and 223,135 with them; they stay out of the core preset.
+/// All went to 428,500 and all lean to 224,000 with the fourth starter template (decision
+/// 0679): its name and one line in the `Template` choices of `game_interview`, `game_brief` and
+/// `game_make` (input and answer schemas), 428,221 and 223,718 with it.
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 427_500),
-    ("all lean", 223_500),
+    ("all", 428_500),
+    ("all lean", 224_000),
     ("core", 115_000),
     ("core lean", 64_500),
 ];
-/// Longest tool description, and biggest single tool (description and both schemas).
+/// Longest tool description, and biggest single tool (description and both schemas). The
+/// biggest went to 10,750 with the fourth starter template (decision 0679): `game_brief`
+/// lists the templates in its input and its answer, 10,631 bytes with it.
 const DESCRIPTION_LIMIT: usize = 700;
-const TOOL_LIMIT: usize = 10_500;
+const TOOL_LIMIT: usize = 10_750;
 
 #[test]
 fn the_tool_listing_stays_inside_its_pinned_sizes() {
