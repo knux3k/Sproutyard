@@ -214,6 +214,22 @@ pub const ALL: &[Kit] = &[
         ]
     ),
     kit!(
+        "topdown",
+        [
+            "scenes/kit-topdown.scene.json",
+            "scenes/kits/topdown/player.prefab.json",
+            "scenes/kits/topdown/topdown.actions.json",
+            "scenes/kits/topdown/topdown.ts",
+            "tests/kit-topdown-eight.inputs.json",
+            "tests/kit-topdown-eight.test.json",
+            "tests/kit-topdown-pad.inputs.json",
+            "tests/kit-topdown-pad.test.json",
+            "tests/kit-topdown-pointer.inputs.json",
+            "tests/kit-topdown-pointer.test.json",
+            "tests/kit-topdown.png",
+        ]
+    ),
+    kit!(
         "weapons",
         [
             "scenes/kit-weapons-crowd.scene.json",

@@ -41,6 +41,13 @@ Platformer movement (`platformer`): `player.prefab.json` in a 2D scene (`Physics
 sets speed and gravity itself: keep the prefab's controller `speed` 30 and `gravity` 0. A game
 that moves its own body (the platformer template) calls `step` from `move.ts` each tick.
 
+Top-down and twin-stick movement (`topdown`): `player.prefab.json` in a 3D scene seen from
+above, `InputConfig` naming `kits/topdown/topdown.actions.json`. Stick up and W are -Z. The body
+turns so its local +Z points along the aim (right stick, or the pointer once it moves), so a
+weapons kit gun on the same entity fires where the player aims. Keep the controller speed at
+least the dodge speed (20 in the prefab). In your own script call `drive(self, pad())`;
+`dodging(self)` says when to skip damage.
+
 ## Updating and checking
 
 - `kit_status`: each file `untouched`, `edited` or `missing`.

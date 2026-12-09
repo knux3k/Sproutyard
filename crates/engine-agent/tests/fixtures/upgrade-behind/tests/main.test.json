@@ -1,0 +1,10 @@
+{
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 30,
+  "assertions": [
+    { "count": { "with": ["Lamp"], "equals": 2 } },
+    { "count": { "with": ["Position"], "where": [ { "path": "Lamp.strength", "op": "gt", "value": 1.0 } ], "equals": 1 } },
+    { "field": { "entity": 2, "path": "Lamp.pulses", "op": "eq", "value": 30 } }
+  ]
+}

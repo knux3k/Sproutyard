@@ -583,7 +583,14 @@ pub(crate) fn scene_problems(agent: &Agent, scene_file: &str, scene: &Scene) -> 
 /// Every `*.prefab.json` under the project, checked and resolved (nesting included).
 pub(crate) fn file_problems(agent: &Agent, path: &Path, shown: &str) -> Errors {
     match pf::resolve(path, shown, agent.registry()) {
-        Ok(_) => Errors::default(),
+        // Old names the migration steps read (decision 0696): one warning for the file.
+        Ok(_) => Errors(
+            crate::read_text(path, shown)
+                .ok()
+                .and_then(|t| pf::parse_migrated(&t, agent.registry()).ok())
+                .map(|(_, applied)| applied.warnings(Some(shown)))
+                .unwrap_or_default(),
+        ),
         Err(e) => e,
     }
 }

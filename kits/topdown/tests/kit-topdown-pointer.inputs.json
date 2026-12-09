@@ -1,0 +1,5 @@
+{"format": "marionette.input-events", "version": 1, "events": [
+ {"tick": 10, "input": "key:KeyD", "value": 1}, {"tick": 40, "input": "key:KeyD", "value": 0},
+ {"tick": 40, "input": "key:KeyW", "value": 1}, {"tick": 60, "input": "key:KeyW", "value": 0},
+ {"tick": 75, "action": "pointer.inside", "value": 1}, {"tick": 75, "action": "pointer.x", "value": 0.57753897}, {"tick": 75, "action": "pointer.y", "value": 0.28204679},
+ {"tick": 85, "input": "key:Space", "value": 1}, {"tick": 86, "input": "key:Space", "value": 0}]}

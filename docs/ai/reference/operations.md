@@ -14,6 +14,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `scene_validate` | no | Validate one scene file. Also reports whether it is in canonical form. |
 | `scene_format` | yes | Rewrite one scene file in canonical form. |
 | `scene_run` | no | Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Writes only `record`, and with `bindings` or `settings` the player's file when the scene asks to change it. |
+| `project_upgrade` | yes | Upgrade the project's files to this engine through the migration steps. A dry run lists the changes per file; `write` rewrites them and compares validation and tests before and after. |
+| `engine_changes` | no | What changed between two engine versions (default: marionette.json's and this one) that the project uses, with what to do. `all`: unused ones too. |
 | `entity_create` | yes | Add an entity (id defaults to the next free id) with optional name and components. Target: `scene` (file) or `session` (live world). |
 | `entity_update` | yes | Rename an entity and/or set and remove several components in one validated edit. |
 | `entity_delete` | yes | Remove an entity and its children (through `ChildOf`, all levels); `diff.removed` lists every id removed. `keep_children: true` removes only the entity and leaves its children where they are, detached. Fails if other entities still refer to a removed entity. |
@@ -374,6 +376,56 @@ Output:
 | `setting` | any |  | The last settings change the scene asked for (only with `settings`): key, value and answer (1 applied, -1 unknown key, -2 bad value, -3 not saved). |
 | `state_hash` | string | yes |  |
 | `ticks` | integer | yes |  |
+| `warnings` | array of any | yes |  |
+
+## `project_upgrade`
+
+Upgrade the project's files to this engine through the migration steps. A dry run lists the changes per file; `write` rewrites them and compares validation and tests before and after.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `write` | boolean |  | Rewrite the changed files (default false: only list the changes). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `after` | Health \| null |  |  |
+| `before` | Health \| null |  |  |
+| `engine` | string | yes |  |
+| `files` | array of FileChange | yes |  |
+| `more_files` | integer | yes |  |
+| `ok` | boolean \| null |  |  |
+| `recorded` | string \| null |  |  |
+| `written` | boolean | yes |  |
+
+## `engine_changes`
+
+What changed between two engine versions (default: marionette.json's and this one) that the project uses, with what to do. `all`: unused ones too.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `all` | boolean |  | Also list changes the project does not use. |
+| `from` | string \| null |  | The older engine version (default: `engine` in marionette.json, else 0.0.0). |
+| `to` | string \| null |  | The newer engine version (default: this engine). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `changes` | array of EngineChange | yes |  |
+| `from` | string | yes |  |
+| `more` | integer | yes |  |
+| `to` | string | yes |  |
+| `unused` | integer | yes |  |
 
 ## `entity_create`
 
