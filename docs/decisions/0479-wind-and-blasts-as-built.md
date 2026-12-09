@@ -56,3 +56,10 @@ is worked out, how scripts and tests ask for a blast, and what is saved.
   when a game needs flags or kites.
 - Not checked: a hardware run; wind on bodies with colliders added after load (they are
   probed when built like any body).
+
+## Listing budget
+
+`physics_blast` adds about 550 bytes to the tool listing: the `all` limit goes from 421,000 to
+422,000 and `all lean` from 218,500 to 219,000 (`output_budget.rs`). A game skill page for
+wind went into `physics-shapes.md` instead of a page of its own, because one more page put
+`resources/list` over its 12,000 byte limit.
