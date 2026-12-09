@@ -386,6 +386,31 @@ Rust type: `engine_fluid::FluidField`.
 | `layers` | integer | yes | Fluid types one cell can hold at once, 1 to 4. |
 | `types` | string | yes | Types file (relative to the scene), or "" for built-in `water`. |
 
+### `FluidFine`
+
+Fine tiles for a field (on the field's entity). Without it a field has one scale.
+
+Rust type: `engine_fluid::fine::FluidFine`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `keep_ticks` | integer | yes | Ticks a tile no focus wants stays open. |
+| `radius` | number | yes | Radius in metres of a focus that gives none. |
+| `ratio` | integer | yes | Fine cells per coarse cell side (2 to 64); the coarse `cell_mm` must divide by it. |
+| `tile_cells` | integer | yes | Fine cells per tile side, a multiple of `ratio` (8 to 256). A tile covers `tile_cells / ratio` coarse cells a side; the field's cell counts must divide by that. |
+| `tiles` | array of string | yes | The open tiles' state: `"<tx>,<tz>,<idle ticks>\|<chunk>;<chunk>"`. Written by the module; leave it empty. |
+
+### `FluidFocus`
+
+Opens fine tiles of a field around this entity's translation (a player character, a dig site). Simulation state only: never put it on the render camera, which differs per machine.
+
+Rust type: `engine_fluid::fine::FluidFocus`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `field` | integer | yes | Scene id of the field. |
+| `radius` | number | yes | Metres; 0 takes the field's `FluidFine.radius`. |
+
 ### `FluidIgnore`
 
 Keeps a dynamic body out of every fluid: no buoyancy, no drag, nothing pushed aside.

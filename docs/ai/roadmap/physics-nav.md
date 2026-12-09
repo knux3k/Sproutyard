@@ -252,24 +252,21 @@ the same in two runs; a variant scene and a stability mode.
 
 ## PHY-9 Fluid at two scales
 
-- Status (PHY-9): open
+- Status (PHY-9): done 2026-12-09, PR 293, level usable
+- Proof (PHY-9): decision 0481; `cargo test -p engine-fluid --test fine` (20,000-tick walk
+  exact; wave 384 vs 401 ticks all-fine; shared tiles; still lake asleep; 1 and 4 threads,
+  save and load); stability `fluid-fine`; `fluid_fine_budgets` 2.0 ms (budget 3).
+- Unchecked (PHY-9): displacement in tiles; headset budget (OWN-1).
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: PHY-5.
 - Decisions: 0481.
-- Touches: the `sproutyard-fluid` crate (new files), the agent crate's new `fluid.rs`.
+- Touches: `engine-fluid` (`fine.rs`, grid halves), `engine-jobs`, agent `fluid.rs`.
 
-**Build.** Component `FluidFine { ratio, tile_cells, radius, keep_ticks, tiles }` on the
-field entity, and `FluidFocus { field, radius }` on any simulated entity (a player
-character, a dig site), never the render camera. Fine tiles open around foci with
-hysteresis and close after `keep_ticks`; the coarse grid steps every `every` ticks, tiles
-every tick; seam exchange, opening by level fill and closing by sum as decision 0719 says.
-`fluid_read` lists tiles and answers from the finest grid at a point.
+**Build.** `FluidFine` and `FluidFocus`, tiles with hysteresis, seams exact (decision 0481).
 
-**Done when.** A focus walking through a moving flood for 20,000 ticks keeps the ledger
-exact; a wave crossing the seam arrives within 10% of an all-fine run of the same scene;
-two foci whose tiles meet share them; hashes equal on 1 and 4 threads and after save and
-load mid-flood; the reference size in decision 0719 meets the budget the package records on
-the cloud machine (headset hardware unchecked until OWN-1).
+**Done when.** The ledger stays exact for a focus walking a flood 20,000 ticks; a seam wave
+arrives within 10% of all-fine; foci share tiles; one hash on 1 and 4 threads and after
+save and load; 0719's reference size meets a recorded budget.
 
 ## PHY-10 Fluid over changing terrain
 

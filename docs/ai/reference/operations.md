@@ -3212,6 +3212,7 @@ Output:
 | `meets` | array of array of any | yes | `meet` cells now (first 32): event, cell, x z. |
 | `points` | array of Point \| null | yes | Per point (null outside): ground, surface, depth, layers (type, depth), flow [x, z]. |
 | `stepped` | integer | yes |  |
+| `tiles` | array of array of integer | yes | Open fine tiles [x, z]. |
 | `totals` | array of array of any | yes | Per type m3: stored, ever added, ever removed. |
 | `wet` | integer | yes |  |
 

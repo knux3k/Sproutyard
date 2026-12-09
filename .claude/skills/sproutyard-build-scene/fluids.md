@@ -36,6 +36,11 @@ part `fluid` (on in the `sproutyard` tool; a game adds it to its engine features
   `FluidVolume` (`size`, `density`, `drag`, `flow`) is a still box of fluid at the
   entity's translation, no field needed. `FluidSwim` (`swim_depth`) gets `depth` and
   `swimming` each tick. Continuing a floating body exactly needs a full save (snapshot).
+- Two scales: a big coarse field (`every` 4) plus `FluidFine` on its entity (`ratio`,
+  `tile_cells`, `radius`, `keep_ticks`, `tiles` []) opens fine tiles around entities with
+  `FluidFocus` (`field`, `radius`): a player, a dig site, never the camera. Edits, reads and
+  bodies use the finest cells there; `fluid_read` lists `tiles`. 16 moving tiles cost
+  about 2 ms a tick; still ones nothing.
 - Cost: still water sleeps in chunks of 32 x 32 cells and costs nothing; a moving
   256 x 256 field takes about 3 ms a tick on four cores. Keep fine fields small.
 - Limits: a front onto a dry bed runs as a short wave a little slower than real water; the

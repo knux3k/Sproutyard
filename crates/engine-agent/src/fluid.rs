@@ -388,6 +388,8 @@ pub struct ReadOutput {
     pub points: Vec<Option<Point>>,
     /// `meet` cells now (first 32): event, cell, x z.
     pub meets: Vec<(String, [usize; 2], [f32; 2])>,
+    /// Open fine tiles [x, z].
+    pub tiles: Vec<[u32; 2]>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -465,6 +467,7 @@ fn fluid_read(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Errors>
                 .into_iter()
                 .map(|m| (m.event, m.cell, m.at))
                 .collect(),
+            tiles: s.tiles,
         })
     })
 }

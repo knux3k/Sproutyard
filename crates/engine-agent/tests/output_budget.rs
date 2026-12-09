@@ -257,6 +257,7 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// All went to 413,000 and all lean to 214,000 with `playtest_run` (decision 0641): 412,263
 /// and 213,491 with it on main 1fc0b20, about 6.3 KB of schemas after cutting their field
 /// notes (the goal file is explained in a skill page); it stays out of the core preset.
+/// All went to 413,500 with the open fine tiles in `fluid_read` (decision 0481): 413,062.
 /// All went to 418,000 and all lean to 217,000 with the optional weather module's two
 /// operations (decision 0424): about 4,000 bytes after folding samples into `weather_read`,
 /// 417,073 and 216,321 with them (`--all-features`).

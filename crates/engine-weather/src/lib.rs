@@ -337,8 +337,9 @@ pub fn check_weather(value: &mut dyn Reflect) -> std::result::Result<(), String>
     if w.period == 0 {
         return Err("`period` must be at least 1 tick".into());
     }
-    let lim = 1_000_000_000_000i64;
-    if w.origin.x.abs() > lim || w.origin.z.abs() > lim {
+    // unsigned_abs: i64::MIN has no positive i64, so `abs` would overflow on it.
+    let lim = 1_000_000_000_000u64;
+    if w.origin.x.unsigned_abs() > lim || w.origin.z.unsigned_abs() > lim {
         return Err("`origin` must be within 1e12 metres".into());
     }
     Ok(())
