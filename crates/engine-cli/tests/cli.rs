@@ -109,6 +109,7 @@ fn every_example_is_valid_and_canonical() {
         "sprite-walk",
         "fluid-valley",
         "fluid-spill",
+        "fluid-floats",
         "primitives",
         "particles",
         "surfaces",

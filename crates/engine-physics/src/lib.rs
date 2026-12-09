@@ -103,6 +103,11 @@ fn gather(world: &mut World) -> (Vec<(u64, Joint)>, Pushes) {
             .collect(),
         impulses: Vec::new(),
     };
+    // Forces other modules worked out this tick (fluids; decision 0483), after the
+    // components' and in the order the modules wrote them: the sort below is stable.
+    if let Some(mut extra) = world.get_resource_mut::<engine_core::bodies::BodyForces>() {
+        p.forces.append(&mut extra.forces);
+    }
     p.forces.sort_by_key(|(id, ..)| *id);
     let mut q = world.query::<(&SceneId, &mut ExternalImpulse)>();
     for (id, mut i) in q.iter_mut(world) {
@@ -113,6 +118,17 @@ fn gather(world: &mut World) -> (Vec<(u64, Joint)>, Pushes) {
     }
     p.impulses.sort_by_key(|(id, ..)| *id);
     (joints, p)
+}
+
+/// The dynamic bodies of a 3D scene for `engine_core::bodies` readers (2D has no up for a
+/// fluid's surface to be along, so it lists none).
+fn probe_bodies(world: &World, out: &mut Vec<engine_core::bodies::BodyProbe>) {
+    if let Some(Physics::D3(s)) = world.get_resource::<Physics>() {
+        let g = world
+            .get_resource::<PhysicsSettings>()
+            .map_or([0.0, -9.81, 0.0], |s| [s.gravity.x, s.gravity.y, s.gravity.z]);
+        dims::d3::probe(s, g, out);
+    }
 }
 
 /// The entities physics sees: every scene entity that is not off (decision 0342). An entity
@@ -188,6 +204,7 @@ impl Module for PhysicsModule {
         world.insert_resource(engine_core::module::OverlapQuery(game::script_overlap));
         world.insert_resource(engine_core::module::ShapeCastQuery(game::script_shape_cast));
         world.insert_resource(engine_core::module::RayAllQuery(game::script_ray_all));
+        world.insert_resource(engine_core::bodies::BodyAccess { probe: probe_bodies });
         let Some(settings) = world.get_resource::<PhysicsSettings>().copied() else {
             world.remove_resource::<Physics>();
             world.remove_resource::<PhysicsPlane>();

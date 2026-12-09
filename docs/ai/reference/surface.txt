@@ -323,6 +323,7 @@ component FluidField.ground: {Flat: {height: number}} | {Image: object {high, im
 component FluidField.layers: integer
 component FluidField.types: string
 component FluidField: fields
+component FluidIgnore: fields
 component FluidSink.field: integer
 component FluidSink.kind: string
 component FluidSink.radius: number
@@ -333,6 +334,15 @@ component FluidSource.kind: string
 component FluidSource.radius: number
 component FluidSource.rate: number
 component FluidSource: fields
+component FluidSwim.depth: number
+component FluidSwim.swim_depth: number
+component FluidSwim.swimming: boolean
+component FluidSwim: fields
+component FluidVolume.density: number
+component FluidVolume.drag: number
+component FluidVolume.flow: object {x, y, z}
+component FluidVolume.size: object {x, y, z}
+component FluidVolume: fields
 component Follow.gain: number
 component Follow.target: integer
 component Follow: fields

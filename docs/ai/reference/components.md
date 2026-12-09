@@ -386,6 +386,15 @@ Rust type: `engine_fluid::FluidField`.
 | `layers` | integer | yes | Fluid types one cell can hold at once, 1 to 4. |
 | `types` | string | yes | Types file (relative to the scene), or "" for built-in `water`. |
 
+### `FluidIgnore`
+
+Keeps a dynamic body out of every fluid: no buoyancy, no drag, nothing pushed aside.
+
+Rust type: `engine_fluid::bodies::FluidIgnore`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+
 ### `FluidSink`
 
 Takes fluid each step from the cells within `radius` of the entity.
@@ -411,6 +420,31 @@ Rust type: `engine_fluid::FluidSource`.
 | `kind` | string | yes | Type name. |
 | `radius` | number | yes |  |
 | `rate` | number | yes | Cubic metres per second. |
+
+### `FluidSwim`
+
+How deep an entity is in fluid, written every tick (characters use it to swim). `depth` is how far the surface is above the entity's translation (0 out of fluid); `swimming` is `depth >= swim_depth`, with `swim_depth` set by the game (0: never swims).
+
+Rust type: `engine_fluid::bodies::FluidSwim`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `depth` | number | yes |  |
+| `swim_depth` | number | yes |  |
+| `swimming` | boolean | yes |  |
+
+### `FluidVolume`
+
+A still box of fluid with no simulation, for a game that only needs a pool or a river to float things in: axis-aligned, `size` metres (full sides) about the entity's translation, its top the surface. `flow` (m/s) is the water's own velocity, which drag pulls bodies toward.
+
+Rust type: `engine_fluid::bodies::FluidVolume`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `density` | number | yes | kg per cubic metre (water 1000). |
+| `drag` | number | yes | Drag as `BODY_DRAG` is for fields. |
+| `flow` | object {x, y, z} | yes |  |
+| `size` | object {x, y, z} | yes |  |
 
 ### `Follow`
 

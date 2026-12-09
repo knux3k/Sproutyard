@@ -9,6 +9,7 @@
 
 pub mod actions;
 pub mod active;
+pub mod bodies;
 pub mod brand;
 pub mod builtin;
 pub mod cells;
