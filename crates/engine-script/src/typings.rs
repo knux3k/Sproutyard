@@ -206,6 +206,19 @@ interface Entity {
 }
 
 /** A message from `engine.send`. `from` is the sender's id (it may be gone by now). */
+/** Which crowd rows a call applies to: every condition given must hold. */
+interface CrowdFilter { goal?: number; kind?: number; tag?: number; near?: [number, number, number, number] }
+interface CrowdRow {
+  position: Vec3;
+  velocity: Vec3;
+  status: "waiting" | "moving" | "arrived" | "blocked" | "out";
+  goal: number;
+  kind: number;
+  tag: number;
+  data: [number, number];
+  band: number;
+}
+
 interface Message {
   from: number;
   kind: string;
@@ -407,6 +420,23 @@ declare const engine: {
   /** Takes up to `volume` cubic metres (omit: all) of a type ("": every type) from a
    *  circle; returns what was taken. */
   fluidRemove(kind: string, x: number, z: number, radius?: number, volume?: number): number;
+  /** Adds a row to a `Crowd` (decision 0492) at a world point (moved to the nearest open
+   *  cell), heading for goal index `goal`; returns its row. Throws `script.no_module`
+   *  without a crowd, `script.bad_value` when it is full or an index is out of range. */
+  crowdAdd(crowd: Entity | number, at: Vec3, goal: number, kind?: number, tag?: number): number;
+  /** Removes a row (not one taken out); returns 1, or 0 for an empty slot. */
+  crowdRemove(crowd: Entity | number, row: number): number;
+  /** Sends every row that passes `filter` to goal index `goal`; returns how many. */
+  crowdGoal(crowd: Entity | number, goal: number, filter?: CrowdFilter): number;
+  /** Rows that pass `filter` (0 without a crowd). */
+  crowdCount(crowd: Entity | number, filter?: CrowdFilter): number;
+  /** One row (world space), or null for an empty slot. */
+  crowdRow(crowd: Entity | number, row: number): CrowdRow | null;
+  /** Takes a row out as an entity with a `Transform` and a `CrowdMember`; the row waits,
+   *  undrawn, until `crowdPut`. Destroying the entity removes the row. */
+  crowdTake(crowd: Entity | number, row: number): Entity;
+  /** Puts the row an entity stands for back where the entity is; returns the row. */
+  crowdPut(entity: Entity | number): number;
   /** Adds an entity now, with a new id that is never reused (Unity `Instantiate`, Unreal
    *  `SpawnActor`). Throws `script.bad_value` and spawns nothing if a component does not
    *  fit. Its script's `start` and `update` first run on the next tick; physics gives it a

@@ -1,0 +1,292 @@
+//! Crowd operations (package NAV-5, decision 0492): add and remove rows, send rows to a goal,
+//! take one out as an entity and put it back, and read a crowd in numbers. Rows change while
+//! a world runs, so the edits act on a live session; a scene file starts its rows with
+//! `CrowdSpawn` components. `crowd_info` reads a session or a scene run for some ticks.
+//!
+//! Ownership: each call borrows the session's simulation for its length; inputs and outputs
+//! are owned values.
+
+use crate::edit::load_pending;
+use crate::observe::{WorldTarget, with_world};
+use crate::{Agent, Op, codes, op};
+use engine_core::module::CrowdFilter;
+use engine_core::{Diagnostic, Errors, Sim};
+use engine_nav::crowd::{self, CrowdSummary};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+pub(crate) fn ops() -> Vec<Op> {
+    vec![
+        op(
+            "crowd_add",
+            "Add `count` rows to a Crowd in a session, scattered over `spread` m round `at`, \
+             heading for goal index `goal`, of kind `kind`.",
+            true,
+            add,
+        ),
+        op(
+            "crowd_remove",
+            "Remove crowd rows in a session: those in `rows`, or every row that passes the \
+             filter (`goal`, `kind`, `tag`, `near` [x, y, z, r]).",
+            true,
+            remove,
+        ),
+        op(
+            "crowd_goal",
+            "Send crowd rows in a session to goal index `goal`: those in `rows`, or every row \
+             that passes the filter (`from_goal`, `kind`, `tag`, `near`).",
+            true,
+            goal,
+        ),
+        op(
+            "crowd_take",
+            "Take crowd row `row` out of a session's crowd as an entity (picked up, spoken to), \
+             or `put` such an entity back as its row where it stands.",
+            true,
+            take,
+        ),
+        op(
+            "crowd_info",
+            "A Crowd in numbers: rows per status, band and goal, the busiest `cells` with rows \
+             per goal, flow fields built, events; `row` gives one row.",
+            false,
+            info,
+        ),
+    ]
+}
+
+fn bad(message: impl Into<String>) -> Errors {
+    Diagnostic::error(codes::BAD_INPUT, message.into())
+        .fix("`crowd_info` shows the crowd's rows, goals and fields")
+        .into()
+}
+
+/// Runs a crowd edit on a live session.
+fn in_session<T>(
+    agent: &mut Agent,
+    session: &str,
+    what: &str,
+    f: impl FnOnce(&mut Sim) -> Result<T, String>,
+) -> Result<T, Errors> {
+    load_pending(agent, session)?;
+    let s = crate::session::get_mut(agent, session)?;
+    let out = f(&mut s.sim).map_err(bad)?;
+    s.log("edit", format!("crowd: {what}"));
+    Ok(out)
+}
+
+/// Which rows: every condition given must hold.
+#[derive(Deserialize, JsonSchema, Default, Clone, Copy)]
+pub struct Filter {
+    pub kind: Option<u32>,
+    pub tag: Option<u32>,
+    /// World x, y, z and radius.
+    pub near: Option<[f32; 4]>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct AddInput {
+    pub session: String,
+    /// The entity with the `Crowd`.
+    pub crowd: u64,
+    /// Default 1, at most 10,000 a call.
+    pub count: Option<u32>,
+    pub at: [f32; 3],
+    /// Metres; default 0 (all at `at`, moved to the nearest open cell).
+    pub spread: Option<f32>,
+    pub goal: u32,
+    pub kind: Option<u32>,
+    pub tag: Option<u32>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct AddOutput {
+    pub added: usize,
+    /// The first rows added (at most 32).
+    pub rows: Vec<u32>,
+}
+
+fn add(agent: &mut Agent, input: AddInput) -> Result<AddOutput, Errors> {
+    let count = input.count.unwrap_or(1);
+    if count > 10_000 {
+        return Err(bad("`count` is at most 10,000 a call"));
+    }
+    let mut rows = in_session(agent, &input.session, "add", |sim| {
+        crowd::add_rows(
+            &mut sim.world,
+            input.crowd,
+            input.at,
+            input.spread.unwrap_or(0.0),
+            count,
+            input.goal,
+            input.kind.unwrap_or(0),
+            input.tag.unwrap_or(0),
+        )
+    })?;
+    let added = rows.len();
+    rows.truncate(32);
+    Ok(AddOutput { added, rows })
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct RemoveInput {
+    pub session: String,
+    pub crowd: u64,
+    /// Rows by index; empty or left out: the filter decides.
+    #[serde(default)]
+    pub rows: Vec<u32>,
+    pub goal: Option<u32>,
+    #[serde(flatten)]
+    pub filter: Filter,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct CountOutput {
+    pub rows: u32,
+}
+
+fn remove(agent: &mut Agent, input: RemoveInput) -> Result<CountOutput, Errors> {
+    let filter = CrowdFilter {
+        goal: input.goal,
+        kind: input.filter.kind,
+        tag: input.filter.tag,
+        near: input.filter.near,
+    };
+    let rows = in_session(agent, &input.session, "remove", |sim| {
+        crowd::remove_rows(&mut sim.world, input.crowd, &input.rows, &filter)
+    })?;
+    Ok(CountOutput { rows })
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct GoalInput {
+    pub session: String,
+    pub crowd: u64,
+    /// The goal index to head for.
+    pub goal: u32,
+    #[serde(default)]
+    pub rows: Vec<u32>,
+    /// Only rows heading for this goal now.
+    pub from_goal: Option<u32>,
+    #[serde(flatten)]
+    pub filter: Filter,
+}
+
+fn goal(agent: &mut Agent, input: GoalInput) -> Result<CountOutput, Errors> {
+    let filter = CrowdFilter {
+        goal: input.from_goal,
+        kind: input.filter.kind,
+        tag: input.filter.tag,
+        near: input.filter.near,
+    };
+    let rows = in_session(agent, &input.session, "goal", |sim| {
+        crowd::set_goal(&mut sim.world, input.crowd, &input.rows, &filter, input.goal)
+    })?;
+    Ok(CountOutput { rows })
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct TakeInput {
+    pub session: String,
+    /// With `row`: take that row out of this crowd.
+    pub crowd: Option<u64>,
+    pub row: Option<u32>,
+    /// Or: put the row this entity stands for back.
+    pub put: Option<u64>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct TakeOutput {
+    pub entity: u64,
+    pub row: u32,
+}
+
+fn take(agent: &mut Agent, input: TakeInput) -> Result<TakeOutput, Errors> {
+    match (input.crowd, input.row, input.put) {
+        (Some(c), Some(row), None) => {
+            let entity = in_session(agent, &input.session, "take", |sim| {
+                crowd::take(&mut sim.world, c, row)
+            })?;
+            Ok(TakeOutput { entity, row })
+        }
+        (None, None, Some(entity)) => {
+            let row = in_session(agent, &input.session, "put", |sim| {
+                crowd::put(&mut sim.world, entity)
+            })?;
+            Ok(TakeOutput { entity, row })
+        }
+        _ => Err(bad(
+            "give `crowd` and `row` to take a row out, or `put` to put one back",
+        )),
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct InfoInput {
+    #[serde(flatten)]
+    pub target: WorldTarget,
+    pub crowd: u64,
+    /// Busiest cells to list (default 8, at most 64).
+    pub cells: Option<usize>,
+    /// Only rows heading for this goal.
+    pub goal: Option<u32>,
+    #[serde(flatten)]
+    pub filter: Filter,
+    /// One row in full.
+    pub row: Option<u32>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct RowOutput {
+    pub row: u32,
+    pub position: [f32; 3],
+    pub velocity: [f32; 3],
+    pub status: String,
+    pub goal: u32,
+    pub kind: u32,
+    pub tag: u32,
+    pub data: [f32; 2],
+    pub band: u32,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct InfoOutput {
+    pub tick: u64,
+    /// See `CrowdSummary` in the navigation crate: rows, statuses, bands, goals, fields and
+    /// the busiest cells.
+    #[schemars(with = "serde_json::Value")]
+    pub crowd: CrowdSummary,
+    pub row: Option<RowOutput>,
+}
+
+fn info(agent: &mut Agent, input: InfoInput) -> Result<InfoOutput, Errors> {
+    let filter = CrowdFilter {
+        goal: input.goal,
+        kind: input.filter.kind,
+        tag: input.filter.tag,
+        near: input.filter.near,
+    };
+    let cells = input.cells.unwrap_or(8).min(64);
+    with_world(agent, &input.target, |_, sim, _| {
+        let tick = sim.tick();
+        let crowd = crowd::summary(&sim.world, input.crowd, &filter, cells).map_err(bad)?;
+        let row = match input.row {
+            Some(r) => {
+                let v = crowd::row_view(&sim.world, input.crowd, r).map_err(bad)?;
+                Some(RowOutput {
+                    row: r,
+                    position: v.position,
+                    velocity: v.velocity,
+                    status: v.status.to_string(),
+                    goal: v.goal,
+                    kind: v.kind,
+                    tag: v.tag,
+                    data: v.data,
+                    band: v.band,
+                })
+            }
+            None => None,
+        };
+        Ok(InfoOutput { tick, crowd, row })
+    })
+}

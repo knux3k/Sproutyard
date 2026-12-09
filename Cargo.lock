@@ -1654,6 +1654,7 @@ version = "0.1.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
+ "engine-cells",
  "engine-core",
  "engine-input",
  "engine-jobs",
