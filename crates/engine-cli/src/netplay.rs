@@ -18,6 +18,7 @@
 
 use engine_agent::Agent;
 use engine_core::{Diagnostic, Errors, Sim};
+use engine_net::desync::{self, DesyncRecorder};
 use engine_net::{
     Client, Conditioned, Endpoint, Host, LinkConditions, LockstepConfig, Micros, PeerId, RosterEvent,
     SessionEvent, Transport, UdpDatagram, apply_frame, encode_snapshot, restore_snapshot, udp,
@@ -25,6 +26,7 @@ use engine_net::{
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 /// Events kept for the report; later ones are counted, not listed (bounded output).
@@ -77,9 +79,45 @@ pub struct SessionFlags {
     /// Chance that a sent datagram arrives twice, 0 to 1.
     #[arg(long, default_value_t = 0.0)]
     pub duplicate: f64,
+    /// Keep desync reports (decision 0575): checkpoints at every hash tick, and on a desync a
+    /// bundle in this folder (one folder per desync, the newest 8 kept). Compare the host's
+    /// and a client's bundle with the `desync_compare` operation.
+    #[arg(long)]
+    pub desync_dir: Option<String>,
 }
 
 impl SessionFlags {
+    fn recorder(&self) -> Option<DesyncRecorder> {
+        self.desync_dir
+            .as_ref()
+            .map(|_| DesyncRecorder::new(desync::DEFAULT_KEEP))
+    }
+
+    /// Makes and writes this peer's bundle for a desync at `tick`; the outcome goes in the
+    /// report's events (a failure to write never stops the session).
+    fn write_desync(
+        &self,
+        rec: Option<&DesyncRecorder>,
+        sim: &mut Sim,
+        cfg: &LockstepConfig,
+        slot: u8,
+        tick: u64,
+    ) -> Value {
+        let (Some(rec), Some(dir)) = (rec, self.desync_dir.as_deref()) else {
+            return Value::Null;
+        };
+        let written = rec.bundle(sim, cfg, slot, tick).and_then(|b| {
+            engine_agent::netplay::write_bundles(Path::new(dir), &[b], engine_agent::netplay::KEEP_DESYNCS)
+                .map_err(|e| e.to_string())
+        });
+        match written {
+            Ok(files) => {
+                json!({"tick": tick, "bundle": files.iter().map(|f| f.display().to_string()).collect::<Vec<_>>()})
+            }
+            Err(e) => json!({"tick": tick, "bundle_error": e}),
+        }
+    }
+
     fn link(&self) -> Result<LinkConditions, Errors> {
         let unit = |v: f64| (0.0..=1.0).contains(&v);
         if !unit(self.loss) || !unit(self.duplicate) || self.latency_ms < 0.0 || self.jitter_ms < 0.0 {
@@ -251,9 +289,18 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
     let mut snapshots = 0u32;
     let mut slow_wakes = 0u64;
     let mut next_due = micros(clock);
-    let mut finished_at: Option<Micros> = None;
+    // Since the host finished: when the slowest client last got further.
+    let mut progress_at: Option<Micros> = None;
     let mut next_flush: Micros = 0;
     let grace = cfg.timeout_us + 10_000_000;
+    let mut last_slowest: Option<u64> = None;
+    let mut recorder = flags.recorder();
+    if let Some(r) = recorder.as_mut() {
+        r.start(&mut sim);
+    }
+    // Desync ticks already written (one bundle serves every slot that differed there); at
+    // most the folder's bound, later ones are only counted.
+    let mut bundled: Vec<u64> = Vec::new();
     loop {
         let now = micros(clock);
         t.socket_mut().set_now(now);
@@ -277,9 +324,15 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
             }
             apply_frame(&mut sim, &cfg, &frame).map_err(|e| err(e.to_string()))?;
             sim.step();
+            if let Some(r) = recorder.as_mut() {
+                r.frame(frame);
+            }
             if host.should_hash(sim.tick()) {
                 let h = sim.state_hash();
                 host.record_hash(sim.tick(), h.as_bytes());
+                if let Some(r) = recorder.as_mut() {
+                    r.checkpoint(&mut sim, &h);
+                }
             }
             if host.needs_snapshot() {
                 let s = encode_snapshot(&mut sim);
@@ -301,7 +354,16 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
         }
         while let Some(e) = host.event() {
             match e {
-                SessionEvent::Desync { slot, tick } => events.push(json!({"tick": tick, "desync": slot})),
+                SessionEvent::Desync { slot, tick } => {
+                    events.push(json!({"tick": tick, "desync": slot}));
+                    if recorder.is_some()
+                        && !bundled.contains(&tick)
+                        && bundled.len() < engine_agent::netplay::KEEP_DESYNCS
+                    {
+                        bundled.push(tick);
+                        events.push(flags.write_desync(recorder.as_ref(), &mut sim, &cfg, 0, tick));
+                    }
+                }
                 SessionEvent::PeerLost { slot, .. } => {
                     // A goodbye and a time-out look the same here; the roster's leave follows.
                     gone += 1;
@@ -311,7 +373,16 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
             }
         }
         if host.next_tick() >= end {
-            let at = *finished_at.get_or_insert(now);
+            // The grace counts from the last time the slowest client got further, not from
+            // the host's last tick: a client on a slower machine than the host may still be
+            // well behind it, playing, when the host finishes. One that stops getting further
+            // is given up on after the grace.
+            let slowest = host.slowest_needed();
+            if progress_at.is_none() || slowest != last_slowest {
+                progress_at = Some(now);
+                last_slowest = slowest;
+            }
+            let at = progress_at.unwrap_or(now);
             if host.slots().len() == 1 || now.saturating_sub(at) > grace {
                 break;
             }
@@ -378,6 +449,7 @@ pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
     let mut values = BTreeMap::new();
     let mut done_at: Option<Micros> = None;
     let mut next_flush: Micros = 0;
+    let mut recorder = flags.recorder();
     loop {
         let now = micros(clock);
         t.socket_mut().set_now(now);
@@ -405,6 +477,16 @@ pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
                     }
                     rng = Mix(flags.seed ^ (0x1000 + u64::from(slot)));
                     p.welcomed = Some((slot, start_tick, snapshot.is_some()));
+                    if let Some(r) = recorder.as_mut() {
+                        r.start(&mut sim);
+                    }
+                }
+                SessionEvent::Desynced { tick } if p.desync.is_null() => {
+                    let slot = p.welcomed.map_or(0, |w| w.0);
+                    p.desync = flags.write_desync(recorder.as_ref(), &mut sim, &cfg, slot, tick);
+                    if p.desync.is_null() {
+                        p.desync = json!({"tick": tick});
+                    }
                 }
                 SessionEvent::HostLost if done_at.is_none() => {
                     return Err(err(format!("the host stopped answering at tick {}", sim.tick())));
@@ -426,10 +508,16 @@ pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
                 client.set_local(&values);
                 apply_frame(&mut sim, &cfg, &f).map_err(|e| err(e.to_string()))?;
                 sim.step();
+                if let Some(r) = recorder.as_mut() {
+                    r.frame(f);
+                }
                 ran += 1;
                 if client.should_hash(sim.tick()) {
                     let h = sim.state_hash();
                     client.record_hash(sim.tick(), h.as_bytes());
+                    if let Some(r) = recorder.as_mut() {
+                        r.checkpoint(&mut sim, &h);
+                    }
                     p.hashes += 1;
                 }
                 if run.vanish_at == Some(sim.tick()) {
@@ -465,6 +553,8 @@ struct Progress {
     /// (slot, start tick, joined by snapshot) once the host welcomed us.
     welcomed: Option<(u8, u64, bool)>,
     hashes: u64,
+    /// The first desync the host told us about, and its bundle (null: none).
+    desync: Value,
 }
 
 fn report(sim: &mut Sim, local: SocketAddr, p: &Progress, t: &Net, end: &str, now: Micros) -> Value {
@@ -479,6 +569,7 @@ fn report(sim: &mut Sim, local: SocketAddr, p: &Progress, t: &Net, end: &str, no
         "final_tick": sim.tick(),
         "final_hash": sim.state_hash(),
         "hashes_sent": p.hashes,
+        "desync": p.desync,
         "seconds": now as f64 / 1e6,
         "traffic": traffic(t),
     })

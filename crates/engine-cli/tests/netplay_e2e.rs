@@ -173,7 +173,11 @@ impl Peer {
         assert!(err.len() < 16 * 1024, "{}: stderr is bounded", self.name);
         let v: Value = serde_json::from_str(out.trim())
             .unwrap_or_else(|e| panic!("{}: {e}\nstdout: {out}\nstderr: {err}", self.name));
-        assert_eq!(v["ok"], true, "{}: {v}\nstderr: {err}", self.name);
+        // `ok` is checked by the caller once every peer has reported: when one peer fails, the
+        // others' reports (above all the host's) say why.
+        if !err.is_empty() {
+            eprintln!("{} stderr: {err}", self.name);
+        }
         v
     }
 }
@@ -249,6 +253,14 @@ fn two_processes_real_sockets_bad_network() {
     let late = late.report(deadline);
     let host = host.report(deadline);
     eprintln!("host: {host}\na: {a}\nb: {b}\nlate: {late}");
+    for (name, r) in [
+        ("host", &host),
+        ("client a", &a),
+        ("client b", &b),
+        ("late client", &late),
+    ] {
+        assert_eq!(r["ok"], true, "{name} failed; all four reports are printed above");
+    }
 
     let end = ticks;
     assert_eq!(host["final_tick"], end);
@@ -285,4 +297,89 @@ fn two_processes_real_sockets_bad_network() {
         gone_at > end / 2 && gone_at < end,
         "client b timed out after it vanished: {gone_at}"
     );
+}
+
+/// NET-8 (decision 0575) through the files and the operation table: each peer of a session
+/// loads the drift scene with its own seed, so they differ from the start; the bundles
+/// go to a folder that keeps the newest 8 desyncs, and `desync_compare` reads two of them.
+/// Needs the `netplay` feature for `engine_agent::netplay` (a build without it lists no such
+/// module).
+#[cfg(feature = "netplay")]
+#[test]
+fn desync_bundles_are_written_bounded_and_compared() {
+    let mut a = agent();
+    let engine = a.engine().clone();
+    let scene = repo().join("examples/drift.scene.json");
+    let opts = engine_net::SimulateOptions {
+        players: 2,
+        ticks: 120,
+        hash_interval: 20,
+        desync_reports: true,
+        ..engine_net::SimulateOptions::default()
+    };
+    let make = |seed: u64, peer: usize| {
+        engine
+            .load_file(&scene, "drift.scene.json", seed + peer as u64)
+            .map_err(|e| e.to_string())
+    };
+    let (r, bundles) = engine_net::simulate_each(&opts, &make).unwrap();
+    assert!(r.desync_errors.is_empty(), "{:?}", r.desync_errors);
+    assert_eq!(r.desync_reports.len(), 1, "one report, for the first desync");
+    let d = &r.desync_reports[0];
+    // The seeds differ, so the start itself differs: the report says so (the random
+    // generator, the clock row) instead of naming a later tick.
+    assert_eq!((d.last_equal_tick, d.first_tick, d.tick), (None, 0, 20), "{d:#?}");
+    assert!(!d.same_start && d.first_types == ["<clock>"], "{d:#?}");
+    assert!(d.per_type.contains_key("Position"), "{d:#?}");
+
+    let tmp = engine_host::temp_dir("desync").unwrap();
+    let dir = tmp.path().join("desyncs");
+    // Ten writes of the same two bundles: ten folders made, the newest eight kept.
+    let mut last = Vec::new();
+    for _ in 0..10 {
+        last = engine_agent::netplay::write_bundles(&dir, &bundles, engine_agent::netplay::KEEP_DESYNCS)
+            .unwrap();
+    }
+    let mut folders: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    folders.sort();
+    assert_eq!(folders.len(), 8, "{folders:?}");
+    assert_eq!(folders[0], "desync-000002-t20");
+    assert_eq!(last.len(), 2);
+    let name = |p: &PathBuf| p.display().to_string();
+    let c = call(
+        &mut a,
+        "desync_compare",
+        json!({"a": name(&last[0]), "b": name(&last[1]), "limit": 3}),
+    );
+    assert_eq!(c["first_tick"], 0, "{c}");
+    assert_eq!(c["tick"], 20);
+    assert!(c["differences"].as_array().unwrap().len() <= 3);
+    assert_eq!(c["same_inputs"], true);
+    // Not a bundle: refused with a sentence, never a panic.
+    let junk = tmp.path().join("junk.desync");
+    std::fs::write(&junk, b"SYDESYNC\x01\x00\x07").unwrap();
+    let e = a
+        .call("desync_compare", json!({"a": name(&junk), "b": name(&last[1])}))
+        .unwrap_err();
+    assert!(e.to_string().contains("malformed"), "{e}");
+
+    // Through `net_simulate`: every peer runs the same engine, so no desync and no report;
+    // a read-only server refuses to write the folder.
+    let ok = call(
+        &mut a,
+        "net_simulate",
+        json!({"scene": SCENE, "ticks": 120, "desync_reports": true}),
+    );
+    assert_eq!(ok["all_equal"], true, "{ok}");
+    assert!(ok.get("desync_reports").is_none());
+    let refused = a
+        .call(
+            "net_simulate",
+            json!({"scene": SCENE, "ticks": 60, "desync_dir": "desyncs"}),
+        )
+        .unwrap_err();
+    assert!(refused.to_string().contains("read-only"), "{refused}");
 }
