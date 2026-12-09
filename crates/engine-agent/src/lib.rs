@@ -21,6 +21,8 @@ pub mod budget;
 pub mod cells;
 #[cfg(feature = "save")]
 pub mod crash;
+#[cfg(feature = "nav")]
+pub mod crowd;
 mod determinism;
 pub mod docs;
 pub mod edit;
@@ -298,6 +300,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         audio::ops(),
         #[cfg(feature = "nav")]
         nav::ops(),
+        #[cfg(feature = "nav")]
+        crowd::ops(),
         #[cfg(feature = "hands")]
         hands::ops(),
         sprite::ops(),

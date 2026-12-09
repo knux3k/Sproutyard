@@ -299,6 +299,21 @@ Rust type: `engine_physics::components::ContinuousCollision`.
 | --- | --- | --- | --- |
 | `enabled` | boolean | yes |  |
 
+### `Crowd`
+
+A crowd: agents as rows in arrays (decision 0492). See the module text.
+
+Rust type: `engine_nav::crowd::Crowd`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `area` | integer | yes | The entity with the `NavArea` or `NavSurface` the crowd walks on. |
+| `arrive_distance` | number | yes | A row has arrived within this many metres of its goal (it then stands, and other rows walk through it). |
+| `capacity` | integer | yes | Most rows (live and taken out), up to 100,000. |
+| `goals` | array of object {x, y, z} | yes | Goal points in world space, by index (up to 64). Rows with the same goal share one flow field. |
+| `kinds` | array of object {draw, idle_clip, name, radius, speed, walk_clip} | yes | Kinds of agent, by index (up to 64). |
+| `state` | array of string | yes | The rows, written by the module (base64 text, 1,024 rows a string). Leave it empty in a scene file; add rows with `CrowdSpawn`, `crowd_add` or `engine.crowdAdd`. |
+
 ### `CrowdDraw`
 
 Many copies of one skinned model drawn from a crowd bake (decision 0466): the vertex stage reads each copy's pose from the bake's pose image, so the CPU skins nothing. By distance from the camera, copies nearer than `near` blend two clips on the full mesh, copies nearer than `mid` play one clip on the mid mesh, and the rest play one clip on the far mesh. The copies are `copies` plus those that game code or a crowd module adds for this entity through [`CrowdDrawHooks`]. Presentation only: what it draws never enters the state hash, and no system reads it.
@@ -313,6 +328,34 @@ Rust type: `engine_core::spatial::CrowdDraw`.
 | `mid` | number | yes | Metres from the camera within which copies use the mid mesh; past it, the far mesh. |
 | `near` | number | yes | Metres from the camera within which copies blend two clips on the full mesh. |
 | `shadows` | boolean | yes | Near and mid copies cast shadows (far ones never do). |
+
+### `CrowdMember`
+
+On an entity that stands for a row taken out of a crowd (`crowd_take`): the row waits, undrawn, until `crowd_put` puts it back where the entity is. Destroying the entity removes the row.
+
+Rust type: `engine_nav::crowd::CrowdMember`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `crowd` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `row` | integer | yes |  |
+
+### `CrowdSpawn`
+
+Adds rows to a crowd: up to `per_tick` each tick until `count` is used up (it counts down), at places scattered over a disc of `spread` metres round `at` (open cells only).
+
+Rust type: `engine_nav::crowd::CrowdSpawn`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `at` | object {x, y, z} | yes |  |
+| `count` | integer | yes | Rows still to add. |
+| `crowd` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `goal` | integer | yes |  |
+| `kind` | integer | yes |  |
+| `per_tick` | integer | yes |  |
+| `spread` | number | yes |  |
+| `tag` | integer | yes |  |
 
 ### `DestroyAt`
 
@@ -1934,6 +1977,17 @@ Rust type: `engine_core::post::ColorGrading`.
 | `saturation` | number | yes | Colour strength (0 = grey, 1 = unchanged, 1.3 vivid). |
 | `temperature` | number | yes | White balance from -1 (cooler, blue) to 1 (warmer, orange); 0 = unchanged. |
 | `tint` | number | yes | From -1 (greener) to 1 (more magenta); 0 = unchanged. |
+
+### `CrowdSettings`
+
+Crowd tunables (optional resource; these defaults apply without it).
+
+Rust type: `engine_nav::crowd::CrowdSettings`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `events_per_tick` | integer | yes | Events each crowd logs per tick at most (the rest are only counted). |
+| `field_cells_per_tick` | integer | yes | Cells each flow field build expands per tick at most. |
 
 ### `Environment`
 
