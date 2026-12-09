@@ -74,12 +74,20 @@ pub fn draws(profile: Option<&Profiler>, numbers: OverlayNumbers) -> Vec<UiDraw>
     out.push(draw(
         0,
         node(4.0, 4.0, WIDTH, height, LAYER),
-        UiLook::Rect { color: [0.0, 0.0, 0.0, 0.6] },
+        UiLook::Rect {
+            color: [0.0, 0.0, 0.0, 0.6],
+        },
     ));
     for (i, line) in lines.into_iter().enumerate() {
         out.push(draw(
             1 + i as u64,
-            node(4.0 + PAD, 4.0 + PAD + i as f32 * (TEXT + 2.0), WIDTH - 2.0 * PAD, TEXT, LAYER + 1),
+            node(
+                4.0 + PAD,
+                4.0 + PAD + i as f32 * (TEXT + 2.0),
+                WIDTH - 2.0 * PAD,
+                TEXT,
+                LAYER + 1,
+            ),
             UiLook::Text {
                 text: line,
                 size: TEXT,
@@ -98,7 +106,13 @@ pub fn draws(profile: Option<&Profiler>, numbers: OverlayNumbers) -> Vec<UiDraw>
         };
         out.push(draw(
             16 + i as u64,
-            node(4.0 + PAD + (first + i) as f32 * BAR_W, base - h, BAR_W, h, LAYER + 1),
+            node(
+                4.0 + PAD + (first + i) as f32 * BAR_W,
+                base - h,
+                BAR_W,
+                h,
+                LAYER + 1,
+            ),
             UiLook::Rect { color },
         ));
     }
@@ -107,7 +121,9 @@ pub fn draws(profile: Option<&Profiler>, numbers: OverlayNumbers) -> Vec<UiDraw>
     out.push(draw(
         15,
         node(4.0 + PAD, line_y, BARS as f32 * BAR_W, 1.0, LAYER + 2),
-        UiLook::Rect { color: [1.0, 1.0, 0.3, 0.8] },
+        UiLook::Rect {
+            color: [1.0, 1.0, 0.3, 0.8],
+        },
     ));
     out
 }
@@ -118,7 +134,13 @@ mod tests {
 
     #[test]
     fn overlay_without_a_profile_is_a_panel_and_text() {
-        let d = draws(None, OverlayNumbers { draw_calls: 12, heap_bytes: 3 << 20 });
+        let d = draws(
+            None,
+            OverlayNumbers {
+                draw_calls: 12,
+                heap_bytes: 3 << 20,
+            },
+        );
         assert_eq!(d.len(), 6);
         assert!(d.iter().all(|u| u.node.layer >= LAYER));
         let texts: Vec<&str> = d

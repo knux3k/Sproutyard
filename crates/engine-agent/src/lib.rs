@@ -50,7 +50,6 @@ pub mod nav;
 #[cfg(feature = "netplay")]
 pub mod netplay;
 pub mod observe;
-pub mod profile;
 pub mod observe_frame;
 pub mod orient;
 #[cfg(feature = "package")]
@@ -64,6 +63,7 @@ pub mod pool;
 #[cfg(feature = "port")]
 pub mod port;
 pub mod prefab;
+pub mod profile;
 pub mod progress;
 pub mod project;
 pub mod project_ci;

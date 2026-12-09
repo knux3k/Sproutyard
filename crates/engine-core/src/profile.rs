@@ -3,18 +3,19 @@
 //!
 //! Off unless asked for ([`crate::Sim::profile_start`]). Every system of a [`crate::Sim`]'s
 //! schedule carries one extra run condition that always answers `true`; while profiling is off
-//! it reads one atomic flag and returns. While it is on, the condition notes the time: the gap
-//! between two conditions is the system that ran between them, because a single-threaded
+//! it reads one atomic flag and returns. While it is on, the condition stamps the time: the gap
+//! between two stamps in run order is the system that ran between them, because a single-threaded
 //! schedule evaluates a system's conditions right before running it. Nothing here is read by
 //! the simulation, written to the world or hashed.
 //!
 //! Ownership: the [`Profiler`] (ring, names, hitches) is owned by the `Sim` as
-//! `Option<Box<Profiler>>`; the conditions share a [`ProfileMarks`] through an `Arc` because
-//! bevy keeps each condition as its own boxed system.
+//! `Option<Box<Profiler>>`; the conditions share a [`ProfileMarks`] (one time stamp per
+//! system) through an `Arc` because bevy keeps each condition as its own boxed system. A new
+//! schedule gets new marks.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
 
 /// Stage index of work done by the `Sim` itself after the schedule (scene change, compose,
@@ -23,7 +24,9 @@ pub const STAGE_AFTER: u8 = 6;
 /// Stage index of a system in none of the six stages.
 pub const STAGE_NONE: u8 = 7;
 /// Names of the stage indexes, in tick order.
-pub const STAGE_NAMES: [&str; 8] = ["input", "script", "logic", "physics", "effects", "end", "after", "other"];
+pub const STAGE_NAMES: [&str; 8] = [
+    "input", "script", "logic", "physics", "effects", "end", "after", "other",
+];
 /// Name of the pseudo-system that holds the `Sim`'s own work after the schedule.
 pub const AFTER_NAME: &str = "sim::after_schedule";
 
@@ -37,8 +40,6 @@ pub const HITCH_KEEP: usize = 32;
 pub const FRAME_KEEP: usize = 240;
 /// Largest trace file, in bytes: the newest ticks that fit are written.
 pub const TRACE_MAX_BYTES: usize = 8 << 20;
-
-const NO_SYSTEM: u32 = u32::MAX;
 
 /// What a session asks for when it turns profiling on.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -64,33 +65,28 @@ impl Default for ProfileSettings {
     }
 }
 
-/// State shared by the run conditions. A `Mutex` because conditions must be read-only systems
-/// (they cannot hold `ResMut`); it is never contended, as the schedule runs on one thread.
-#[derive(Default)]
+/// Time stamps shared by the run conditions of one schedule: one per system, written by its
+/// condition right before it runs. Atomics, because conditions must be read-only systems
+/// (they cannot hold `ResMut`); they are written and read on the one thread that runs the
+/// schedule, so `Relaxed` is enough. A tick's system times are the differences between
+/// stamps in run order, worked out once per tick by [`Profiler`].
 pub struct ProfileMarks {
     on: AtomicBool,
-    state: Mutex<MarkState>,
-}
-
-#[derive(Default)]
-struct MarkState {
-    last: Option<Instant>,
-    prev: u32,
-    /// Nanoseconds per system index this tick.
-    ns: Vec<u64>,
-}
-
-impl MarkState {
-    /// Gives the time since the last mark to the system that ran since then.
-    fn close(&mut self, now: Instant) {
-        if let (Some(last), Some(slot)) = (self.last, self.ns.get_mut(self.prev as usize)) {
-            *slot += now.saturating_duration_since(last).as_nanos() as u64;
-        }
-        self.last = Some(now);
-    }
+    base: Instant,
+    /// Nanoseconds since `base`, by system index.
+    stamps: Box<[AtomicU64]>,
 }
 
 impl ProfileMarks {
+    /// Marks for `systems` systems (the last is the `Sim`'s own work after the schedule).
+    pub fn new(systems: usize) -> Self {
+        Self {
+            on: AtomicBool::new(false),
+            base: Instant::now(),
+            stamps: (0..systems).map(|_| AtomicU64::new(0)).collect(),
+        }
+    }
+
     /// The run condition for system `index`: always `true`, one atomic load while off.
     pub fn condition(marks: &Arc<Self>, index: u32) -> impl FnMut() -> bool + Send + Sync + 'static {
         // Each condition is its own boxed system, so each holds a reference count.
@@ -111,38 +107,21 @@ impl ProfileMarks {
         self.on.store(on, Ordering::Relaxed);
     }
 
+    fn now_ns(&self) -> u64 {
+        self.base.elapsed().as_nanos() as u64
+    }
+
     /// System `index` is about to run.
     pub fn mark(&self, index: u32) {
-        let now = Instant::now();
-        if let Ok(mut s) = self.state.lock() {
-            s.close(now);
-            s.prev = index;
+        if let Some(s) = self.stamps.get(index as usize) {
+            s.store(self.now_ns(), Ordering::Relaxed);
         }
     }
 
-    /// A tick starts: zero the times of `systems` systems.
-    fn begin(&self, systems: usize) -> Instant {
-        let now = Instant::now();
-        if let Ok(mut s) = self.state.lock() {
-            s.ns.clear();
-            s.ns.resize(systems, 0);
-            s.last = Some(now);
-            s.prev = NO_SYSTEM;
-        }
-        now
-    }
-
-    /// The tick ends: closes the last system and copies the times into `out`.
-    fn end(&self, out: &mut [u32]) -> Instant {
-        let now = Instant::now();
-        if let Ok(mut s) = self.state.lock() {
-            s.close(now);
-            s.prev = NO_SYSTEM;
-            for (o, n) in out.iter_mut().zip(&s.ns) {
-                *o = u32::try_from(*n).unwrap_or(u32::MAX);
-            }
-        }
-        now
+    fn stamp(&self, index: u32) -> u64 {
+        self.stamps
+            .get(index as usize)
+            .map_or(0, |s| s.load(Ordering::Relaxed))
     }
 }
 
@@ -217,7 +196,8 @@ pub struct Profiler {
     hitches: VecDeque<Hitch>,
     frames: VecDeque<FrameRow>,
     tick_budget_ms: f64,
-    tick_start: Instant,
+    /// Start of the tick being recorded, on the marks' clock.
+    tick_start_ns: u64,
     allocs_start: u64,
     on: bool,
 }
@@ -239,7 +219,7 @@ impl Profiler {
             hitches: VecDeque::with_capacity(HITCH_KEEP),
             frames: VecDeque::with_capacity(FRAME_KEEP),
             tick_budget_ms: settings.tick_budget_ms.unwrap_or(dt_ms),
-            tick_start: now,
+            tick_start_ns: 0,
             allocs_start: 0,
             on: true,
         }
@@ -271,7 +251,11 @@ impl Profiler {
     pub fn rows(&self) -> impl Iterator<Item = &TickRow> {
         let (new, old) = self.ring.split_at(self.next.min(self.ring.len()));
         // Before the ring is full the rows after `next` are unwritten.
-        let old = if self.filled < self.ring.len() { &old[..0] } else { old };
+        let old = if self.filled < self.ring.len() {
+            &old[..0]
+        } else {
+            old
+        };
         old.iter().chain(new)
     }
 
@@ -289,7 +273,11 @@ impl Profiler {
         if self.filled == 0 {
             return None;
         }
-        let i = if self.next == 0 { self.ring.len() - 1 } else { self.next - 1 };
+        let i = if self.next == 0 {
+            self.ring.len() - 1
+        } else {
+            self.next - 1
+        };
         self.ring.get(i)
     }
 
@@ -303,19 +291,14 @@ impl Profiler {
         self.on = on;
     }
 
-    pub(crate) fn begin(&mut self, marks: &ProfileMarks, systems: usize) {
+    pub(crate) fn begin(&mut self, marks: &ProfileMarks) {
         self.allocs_start = engine_host::alloc::stats().total_allocs;
-        self.tick_start = marks.begin(systems + 1);
+        self.tick_start_ns = marks.now_ns();
     }
 
     /// Ends a tick: `names` gives the schedule's system names and stages when they are not
     /// read yet (they need a built schedule, so only after a tick).
-    pub(crate) fn end(
-        &mut self,
-        marks: &ProfileMarks,
-        tick: u64,
-        names: impl FnOnce() -> SystemTable,
-    ) {
+    pub(crate) fn end(&mut self, marks: &ProfileMarks, tick: u64, names: impl FnOnce() -> SystemTable) {
         let allocs = engine_host::alloc::stats()
             .total_allocs
             .saturating_sub(self.allocs_start);
@@ -340,18 +323,30 @@ impl Profiler {
             }
             self.order = table.order;
         }
-        let start_us = self
-            .tick_start
-            .saturating_duration_since(self.started)
-            .as_micros() as u64;
+        let end_ns = marks.now_ns();
+        // The marks' clock started with the schedule; the trace counts from `started`.
+        let marks_from = marks.base.saturating_duration_since(self.started).as_nanos() as u64;
+        let start_us = (marks_from + self.tick_start_ns) / 1000;
         let (slot, len) = (self.next, self.ring.len());
         self.next = (slot + 1) % len.max(1);
         self.filled = (self.filled + 1).min(len);
-        let Some(row) = self.ring.get_mut(slot) else { return };
-        let done = marks.end(&mut row.ns);
+        let Some(row) = self.ring.get_mut(slot) else {
+            return;
+        };
+        // Each system ran from its stamp to the next system's stamp in run order.
+        row.ns.fill(0);
+        for (k, i) in self.order.iter().enumerate() {
+            let start = marks.stamp(*i);
+            let next = self.order.get(k + 1).map_or(end_ns, |n| marks.stamp(*n));
+            if start >= self.tick_start_ns
+                && let Some(slot) = row.ns.get_mut(*i as usize)
+            {
+                *slot = u32::try_from(next.saturating_sub(start)).unwrap_or(u32::MAX);
+            }
+        }
         row.tick = tick;
         row.start_us = start_us;
-        row.total_ns = done.saturating_duration_since(self.tick_start).as_nanos() as u64;
+        row.total_ns = end_ns.saturating_sub(self.tick_start_ns);
         row.allocs = allocs;
         let ms = row.total_ns as f64 / 1e6;
         let budget = self.tick_budget_ms;
@@ -652,7 +647,10 @@ mod tests {
             "planted"
         }
         fn add_systems(&self, schedule: &mut Schedule) {
-            schedule.add_systems((quick_system.in_set(Stage::Logic), planted_slow_system.in_set(Stage::Effects)));
+            schedule.add_systems((
+                quick_system.in_set(Stage::Logic),
+                planted_slow_system.in_set(Stage::Effects),
+            ));
         }
     }
 
@@ -741,13 +739,20 @@ mod tests {
         for e in events {
             assert!(e["name"].is_string() && e["ph"].is_string(), "{e}");
             if e["ph"] == "X" {
-                assert!(e["ts"].as_f64().unwrap() >= 0.0 && e["dur"].as_f64().unwrap() >= 0.0, "{e}");
+                assert!(
+                    e["ts"].as_f64().unwrap() >= 0.0 && e["dur"].as_f64().unwrap() >= 0.0,
+                    "{e}"
+                );
                 assert!(e["pid"].is_u64() && e["tid"].is_u64(), "{e}");
             }
         }
         let slow: Vec<_> = events
             .iter()
-            .filter(|e| e["name"].as_str().is_some_and(|n| n.starts_with("planted:effects#1")))
+            .filter(|e| {
+                e["name"]
+                    .as_str()
+                    .is_some_and(|n| n.starts_with("planted:effects#1"))
+            })
             .collect();
         assert_eq!(slow.len(), 5);
         assert_eq!(slow[0]["cat"], "effects");
@@ -757,5 +762,72 @@ mod tests {
         assert!(s0["ts"].as_f64().unwrap() >= t0["ts"].as_f64().unwrap());
         assert!(end(s0) <= end(t0) + 1.0);
         assert_eq!(events.iter().filter(|e| e["cat"] == "frame").count(), 1);
+    }
+}
+
+/// What a mark costs per system, off and on, against a schedule of empty systems
+/// (`cargo test --release -p engine-core --lib profile::cost -- --ignored --nocapture`).
+#[cfg(test)]
+mod cost {
+    use super::*;
+    use bevy_ecs::prelude::*;
+    use bevy_ecs::schedule::{ConditionWithAccess, SingleThreadedExecutor};
+
+    fn empty() {}
+
+    fn schedule(marks: Option<&Arc<ProfileMarks>>) -> Schedule {
+        let mut s = Schedule::default();
+        s.set_executor(SingleThreadedExecutor::new());
+        for _ in 0..200 {
+            s.add_systems(empty);
+        }
+        if let Some(marks) = marks {
+            let keys: Vec<_> = s.graph().systems.iter().map(|(k, _, _)| k).collect();
+            for (i, k) in keys.iter().enumerate() {
+                if let Some(c) = s.graph_mut().systems.get_conditions_mut(*k) {
+                    let mark = ProfileMarks::condition(marks, i as u32);
+                    c.push(ConditionWithAccess::new(Box::new(IntoSystem::into_system(mark))));
+                }
+            }
+        }
+        s
+    }
+
+    fn ns_per_run(s: &mut Schedule, world: &mut World, marks: Option<&ProfileMarks>) -> f64 {
+        for _ in 0..200 {
+            s.run(world);
+        }
+        let runs = 20_000;
+        let t = Instant::now();
+        for _ in 0..runs {
+            if let Some(m) = marks.filter(|m| m.is_on()) {
+                m.mark(200);
+            }
+            s.run(world);
+        }
+        t.elapsed().as_nanos() as f64 / f64::from(runs)
+    }
+
+    #[test]
+    #[ignore = "a measurement: run in release"]
+    fn per_system() {
+        let mut world = World::new();
+        let marks = Arc::new(ProfileMarks::new(201));
+        let (mut plain, mut marked) = (schedule(None), schedule(Some(&marks)));
+        let mut best = [f64::MAX; 3];
+        for _ in 0..5 {
+            best[0] = best[0].min(ns_per_run(&mut plain, &mut world, None));
+            switch(&marks, false);
+            best[1] = best[1].min(ns_per_run(&mut marked, &mut world, Some(&marks)));
+            switch(&marks, true);
+            best[2] = best[2].min(ns_per_run(&mut marked, &mut world, Some(&marks)));
+        }
+        let per = |x: f64| (x - best[0]) / 200.0;
+        eprintln!(
+            "200 empty systems: plain {:.0} ns/run; mark off +{:.1} ns/system; mark on +{:.1} ns/system",
+            best[0],
+            per(best[1]),
+            per(best[2])
+        );
     }
 }

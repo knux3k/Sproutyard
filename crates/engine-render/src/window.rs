@@ -598,7 +598,10 @@ impl App<'_> {
     /// when none records; hiding it stops the profile it started.
     fn toggle_overlay(&mut self) {
         self.overlay = !self.overlay;
-        let recording = self.sim.profile().is_some_and(engine_core::profile::Profiler::is_on);
+        let recording = self
+            .sim
+            .profile()
+            .is_some_and(engine_core::profile::Profiler::is_on);
         if self.overlay && !recording {
             self.sim
                 .profile_start(engine_core::profile::ProfileSettings::default());
@@ -707,7 +710,10 @@ impl App<'_> {
         } else {
             let mut views = vec![(cam.view(r.config.width as f32 / r.config.height as f32), &target)];
             views.extend(shot_pairs.iter().copied());
-            self.draw_calls = r.renderer.render_views_ui(&frame, &views, 1, &mut encoder).draw_calls;
+            self.draw_calls = r
+                .renderer
+                .render_views_ui(&frame, &views, 1, &mut encoder)
+                .draw_calls;
         }
         drop(shot_pairs);
         drop(shot_views);
@@ -737,7 +743,7 @@ impl App<'_> {
         // Frames go into a recording profile (overlay graph, trace file, frame hitches).
         let (draw_calls, tick) = (self.draw_calls, self.sim.tick());
         if let Some(p) = self.sim.profile_mut().filter(|p| p.is_on()) {
-            p.frame(ms(done - start), draw_calls, ran as u32, tick);
+            p.frame(ms(done - start), draw_calls, ran, tick);
         }
         if let Some(cap) = self.opts.fps_cap.filter(|c| *c > 0.0 && !r.vsync) {
             let period = Duration::from_secs_f64(1.0 / cap);

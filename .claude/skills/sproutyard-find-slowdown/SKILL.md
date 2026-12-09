@@ -19,8 +19,11 @@ both eyes.
 2. Whole frame, no window: `sproutyard bench <scene> --frames 300` reports phase medians
    (simulation, extract, record, GPU wait) and draw calls, instances and triangles. Add
    `--headset` for two eyes at headset resolution.
-3. A live session: `observe_stats` after `session_step` (step time, heap bytes); with
-   `"scripts": true` also time and turns per script file, slowest first.
+3. Which system: `observe_profile` with `scene` and `ticks` (or on a session after
+   `"start": true`) names the costliest systems, the slowest ticks and what was slow in each,
+   stage shares, allocations per tick and hitches; `trace` writes a file for Perfetto. Fields,
+   names like `physics:physics#2`, `--trace` and the F3 overlay: page `profiles.md`.
+   `observe_stats` with `"scripts": true` gives time per script file.
 4. One frame's GPU work: `observe_frame` (draw calls, triangles, instances drawn and culled,
    texture bytes, GPU ms per pass); `observe_screenshot` with `view` `overdraw`,
    `light_count` or `lod` shows where.
@@ -63,9 +66,5 @@ Compare with another engine only on the same content and machine.
 
 ## Windowed play feel
 
-Opening a window on a person's machine needs their OK. `sproutyard run <scene> --seconds 10
---mute --frame-stats frames.json` prints pacing under `frames`: `interval` (16.7 ms at 60 Hz
-vsync), `missed_refreshes`, `input_latency` (event to present; the display adds about
-`frame_latency` refreshes), `ticks_per_frame` (outside `1` at refresh = tick rate is judder).
-Lower latency: `--frame-latency 1`; no vsync: `--present mailbox` or `--present immediate
---fps-cap 240`; `--fullscreen`, `--grab-cursor`, `--keep-escape`. Compare on one display.
+Opening a window on a person's machine needs their OK. Frame pacing flags and numbers
+(`--frame-stats`, latency, judder): page `profiles.md`.

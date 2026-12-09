@@ -894,7 +894,15 @@ fn suite(agent: &mut Agent, input: SuiteInput) -> Result<SuiteOutput, Errors> {
             min_s: input.min_case_s.unwrap_or(if quick { 0.0 } else { 2.0 }).max(0.0),
         };
         let run = match case.render {
-            None => run_sim(agent, &path, (input.seed, input.profile), ticks, warmup, runs, &mut result),
+            None => run_sim(
+                agent,
+                &path,
+                (input.seed, input.profile),
+                ticks,
+                warmup,
+                runs,
+                &mut result,
+            ),
             Some(spec) => run_render(agent, &path, input.seed, ticks, warmup, runs, spec, &mut result),
         };
         if let Err(e) = run {

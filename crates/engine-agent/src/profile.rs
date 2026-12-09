@@ -29,21 +29,22 @@ pub(crate) fn op_profile() -> Op {
 pub struct ProfileInput {
     #[serde(flatten)]
     pub target: WorldTarget,
-    /// Session: start a new recording (true) or stop (false).
+    /// Session: true starts a new recording, false stops.
     pub start: Option<bool>,
-    /// Ticks kept (default 600, at most 3600).
+    /// Ticks kept (600; max 3600).
     pub ring: Option<u32>,
-    /// Tick budget in ms (default: the tick length); ticks over twice it are hitches.
+    /// Tick budget ms (default: tick length); over twice it is a hitch.
     pub budget_ms: Option<f64>,
-    /// Ticks to report (default: all kept).
     pub from_tick: Option<u64>,
     pub to_tick: Option<u64>,
-    /// Systems listed (default 5, at most 12).
+    /// Systems listed (5; max 12).
     pub top: Option<usize>,
-    /// Trace file to write (`.json`, under the project).
+    /// Trace file to write.
     pub trace: Option<String>,
 }
 
+// Field notes live in the skill `sproutyard-find-slowdown`, not in the schema: every listed
+// byte is read on each request (decision 0657).
 #[derive(Serialize, JsonSchema, Default)]
 pub struct ProfileOutput {
     pub recording: bool,
@@ -53,21 +54,15 @@ pub struct ProfileOutput {
     pub tick_ms_avg: f64,
     pub tick_ms_max: f64,
     pub tick_budget_ms: f64,
-    /// Stages with time, in tick order: ms per tick and share of the measured time.
     pub stages: Vec<StageOut>,
-    /// Costliest systems, named `module:stage#n`.
     pub top_systems: Vec<SystemOut>,
-    /// Slowest ticks, with their three slowest systems.
     pub worst_ticks: Vec<WorstOut>,
-    /// Absent when the binary does not count allocations.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allocs_per_tick: Option<AllocsOut>,
-    /// Newest kept ticks or frames past twice their budget, at most 4.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hitches: Vec<HitchOut>,
-    /// GPU ms per pass of the session's last screenshot (where the device times passes).
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub render_passes: Vec<PassOut>,
+    pub render_passes: Vec<Cost>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trace: Option<String>,
 }
@@ -92,11 +87,12 @@ pub struct WorstOut {
     pub tick: u64,
     pub ms: f64,
     pub allocs: u64,
-    pub slow: Vec<SlowOut>,
+    pub slow: Vec<Cost>,
 }
 
+/// A system or render pass and its milliseconds.
 #[derive(Serialize, JsonSchema)]
-pub struct SlowOut {
+pub struct Cost {
     pub name: String,
     pub ms: f64,
 }
@@ -109,19 +105,11 @@ pub struct AllocsOut {
 
 #[derive(Serialize, JsonSchema)]
 pub struct HitchOut {
-    /// `tick` or `frame`.
     pub kind: &'static str,
     pub tick: u64,
     pub ms: f64,
-    /// Slowest systems of a tick hitch.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub slow: Vec<String>,
-}
-
-#[derive(Serialize, JsonSchema)]
-pub struct PassOut {
-    pub pass: &'static str,
-    pub ms: f64,
 }
 
 /// Longest system name in an answer; names are `module:stage#n`, so this cuts only long
@@ -157,11 +145,7 @@ fn profile(agent: &mut Agent, input: ProfileInput) -> Result<ProfileOutput, Erro
                 Some(false) => s.sim.profile_stop(),
                 None => {}
             }
-            let passes = s
-                .view
-                .as_ref()
-                .map(|v| v.last_passes.clone())
-                .unwrap_or_default();
+            let passes = s.view.as_ref().map(|v| v.last_passes.clone()).unwrap_or_default();
             let mut out = answer(s.sim.profile(), &input, passes);
             // The trace is built before the file path is resolved: both need the agent.
             let text = trace.as_ref().and(s.sim.profile()).map(Profiler::trace_json);
@@ -273,7 +257,10 @@ fn answer(p: Option<&Profiler>, input: &ProfileInput, passes: Vec<(&'static str,
                 slow: w
                     .top
                     .iter()
-                    .map(|(i, ms)| SlowOut { name: name(*i), ms: r3(*ms) })
+                    .map(|(i, ms)| Cost {
+                        name: name(*i),
+                        ms: r3(*ms),
+                    })
                     .collect(),
             })
             .collect(),
@@ -298,7 +285,10 @@ fn answer(p: Option<&Profiler>, input: &ProfileInput, passes: Vec<(&'static str,
         },
         render_passes: passes
             .into_iter()
-            .map(|(pass, ms)| PassOut { pass, ms: r3(ms) })
+            .map(|(pass, ms)| Cost {
+                name: pass.to_string(),
+                ms: r3(ms),
+            })
             .collect(),
         trace: None,
     }

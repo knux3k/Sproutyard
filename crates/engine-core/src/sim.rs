@@ -74,7 +74,7 @@ impl Sim {
             registry,
             modules: Arc::new(Vec::new()),
             scene_dir: PathBuf::new(),
-            marks: Arc::default(),
+            marks: Arc::new(ProfileMarks::new(0)),
             system_keys: Vec::new(),
             system_owners: Vec::new(),
             profile: None,
@@ -103,7 +103,7 @@ impl Sim {
             registry,
             modules,
             scene_dir,
-            marks: Arc::default(),
+            marks: Arc::new(ProfileMarks::new(0)),
             system_keys: Vec::new(),
             system_owners: Vec::new(),
             profile: None,
@@ -157,7 +157,12 @@ impl Sim {
 
     /// Builds the schedule again and numbers its systems for the profiler.
     fn rebuild_schedule(&mut self) {
-        let (schedule, keys, owners) = self.new_schedule();
+        // The marks hold one time stamp per system, so a new schedule gets new marks; whether
+        // profiling is on carries over.
+        let on = self.marks.is_on();
+        let (schedule, keys, owners, marks) = self.new_schedule();
+        crate::profile::switch(&marks, on);
+        self.marks = marks;
         self.schedule = schedule;
         self.system_keys = keys;
         self.system_owners = owners;
@@ -169,7 +174,8 @@ impl Sim {
     /// The schedule: stages in order, built-in systems, then each module's systems. Every
     /// system gets one more run condition, the profiler's mark (decision 0633): it answers
     /// `true` and, while profiling is off, does nothing else.
-    fn new_schedule(&self) -> (Schedule, Vec<SystemKey>, Vec<&'static str>) {
+    #[allow(clippy::type_complexity)] // four plain parts, used once by `rebuild_schedule`
+    fn new_schedule(&self) -> (Schedule, Vec<SystemKey>, Vec<&'static str>, Arc<ProfileMarks>) {
         let mut schedule = Schedule::default();
         schedule.set_executor(SingleThreadedExecutor::new());
         schedule.configure_sets(
@@ -200,14 +206,16 @@ impl Sim {
             m.add_systems(&mut schedule);
             claim(&schedule, m.name());
         }
+        // One stamp per system plus one for the Sim's own work after the schedule.
+        let marks = Arc::new(ProfileMarks::new(keys.len() + 1));
         let systems = &mut schedule.graph_mut().systems;
         for (i, key) in keys.iter().enumerate() {
             if let Some(conditions) = systems.get_conditions_mut(*key) {
-                let mark = ProfileMarks::condition(&self.marks, i as u32);
+                let mark = ProfileMarks::condition(&marks, i as u32);
                 conditions.push(ConditionWithAccess::new(Box::new(IntoSystem::into_system(mark))));
             }
         }
-        (schedule, keys, owners)
+        (schedule, keys, owners, marks)
     }
 
     /// Replaces the world's contents with `text` (a scene), keeping the tick counter, the
@@ -369,9 +377,8 @@ impl Sim {
     }
 
     fn profile_begin(&mut self) {
-        let systems = self.system_keys.len();
         if let Some(p) = self.profile.as_mut() {
-            p.begin(&self.marks, systems);
+            p.begin(&self.marks);
         }
     }
 
@@ -544,7 +551,11 @@ impl Sim {
 /// bevy's name for it when bevy keeps names (its `debug` feature, off in this workspace). Run
 /// order lists condition numbers; systems the schedule adds itself (`apply_deferred`) are not
 /// numbered, so their time counts for the system before them.
-fn system_names(schedule: &Schedule, keys: &[SystemKey], owners: &[&'static str]) -> crate::profile::SystemTable {
+fn system_names(
+    schedule: &Schedule,
+    keys: &[SystemKey],
+    owners: &[&'static str],
+) -> crate::profile::SystemTable {
     let graph = schedule.graph();
     let stages = [
         Stage::Input,
@@ -574,7 +585,9 @@ fn system_names(schedule: &Schedule, keys: &[SystemKey], owners: &[&'static str]
     let mut counts: std::collections::BTreeMap<(&str, u8), u32> = std::collections::BTreeMap::new();
     if let Ok(systems) = schedule.systems() {
         for (key, system) in systems {
-            let Some(i) = keys.iter().position(|k| *k == key) else { continue };
+            let Some(i) = keys.iter().position(|k| *k == key) else {
+                continue;
+            };
             let owner = owners.get(i).copied().unwrap_or("?");
             let stage = table.stages[i];
             let n = counts.entry((owner, stage)).or_insert(0);

@@ -26,6 +26,7 @@ const INPUTS: &[(&str, &str)] = &[
     ("observe_text", r#"{"scene":"$scene","id":1}"#),
     ("observe_logs", r#"{"session":"$session"}"#),
     ("observe_stats", r#"{"session":"$session"}"#),
+    ("observe_profile", r#"{"scene":"$scene","ticks":20}"#),
     (
         "observe_raycast",
         r#"{"scene":"$scene","origin":{"x":0,"y":5,"z":0},"direction":{"x":0,"y":-1,"z":0}}"#,
@@ -256,11 +257,15 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// All went to 413,000 and all lean to 214,000 with `playtest_run` (decision 0641): 412,263
 /// and 213,491 with it on main 1fc0b20, about 6.3 KB of schemas after cutting their field
 /// notes (the goal file is explained in a skill page); it stays out of the core preset.
+/// All went to 418,000, all lean to 216,000, core to 117,500 and core lean to 65,500 with
+/// `observe_profile` and the `trace` field of `scene_run` (decision 0634): 4,161 and 1,713
+/// bytes for the operation (its output fields are explained in a skill instead), 417,332,
+/// 215,494, 117,094 and 65,088 with them (`--all-features`).
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 413_000),
-    ("all lean", 214_000),
-    ("core", 113_000),
-    ("core lean", 64_500),
+    ("all", 418_000),
+    ("all lean", 216_000),
+    ("core", 117_500),
+    ("core lean", 65_500),
 ];
 /// Longest tool description, and biggest single tool (description and both schemas).
 const DESCRIPTION_LIMIT: usize = 700;

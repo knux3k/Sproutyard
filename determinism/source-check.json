@@ -71,6 +71,11 @@
       "reason": "wall time of a slow system's slice for observe_stats (decision 0355); slices are planned from the tick only"
     },
     {
+      "file": "crates/engine-core/src/profile.rs",
+      "token": "Instant::now(",
+      "reason": "profile of system times for observe_profile and trace files (decision 0633); never read by a system, written to the world or hashed"
+    },
+    {
       "file": "crates/engine-jobs/src/lib.rs",
       "token": "rayon::",
       "reason": "the job pool itself: chunks come from the data and results are joined in chunk order (decision 0024)"

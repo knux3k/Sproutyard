@@ -197,8 +197,8 @@ fn replay_run(engine: &Engine, game: &Packaged, file: &str, headless: bool) -> E
     let inputs_path = inputs.display().to_string();
     let scene_path = scene.display().to_string();
     let result = crate::render::windowed(crate::render::WindowedRun {
-            trace: None,
-            dev_overlay: false,
+        trace: None,
+        dev_overlay: false,
         engine,
         path: &scene_path,
         ticks: Some(replay.ticks),
