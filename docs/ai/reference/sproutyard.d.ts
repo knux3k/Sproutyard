@@ -331,7 +331,8 @@ declare const engine: {
   weatherRead(quantity: "wind_x" | "wind_z" | "cloud" | "rain" | "temperature" | "humidity", x: number, z: number, cellM: number, nx: number, nz: number, out?: number[]): number[];
   /** Paints values (units as `weatherSample`; omitted ones stay) into a circle
    *  `{x, z, radius}`, a rectangle `{rect: [x0, z0, x1, z1]}`, a front `{line: [x0, z0, x1,
-   *  z1], width}`, or every cell (no area). Applies at the end of the pass under way.
+   *  z1], width}`, or every cell (no area): at once between passes, else at the end of the
+   *  pass under way.
    *  Returns the cells covered. Wind and rain are worked out again each pass. */
   weatherSet(area: { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, values: { wind?: [number, number]; cloud?: number; rain?: number; temperature?: number; humidity?: number }): number;
   /** Adds an entity now, with a new id that is never reused (Unity `Instantiate`, Unreal
