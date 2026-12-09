@@ -594,14 +594,16 @@ impl Grid {
                         continue;
                     }
                 };
-                // The pipe's water is that of the higher side (upwind), so a front running onto
-                // a dry bed is pushed by its whole depth rather than half of it.
+                // The pipe's water is that of the side it comes from (upwind): this cell's while
+                // the pipe flows, else the higher side's. So a front running onto a dry bed is
+                // pushed by its whole depth, and water carried uphill by its momentum is held
+                // back by its own weight rather than by the dry cell above it (PHY-13).
+                let old = o[d];
                 let face = match self.nb(cell, x, z, d) {
-                    Some(_) if here >= there => depth,
+                    Some(_) if here >= there || old > 0 => depth,
                     Some(n) => self.depth_um(self.vol_in(n, s.kind)),
                     None => depth,
                 };
-                let old = o[d];
                 o[d] = flow(old, face, here - there, c.keep_q16, self.k_q40, self.still_um);
                 // A trickle below one cubic centimetre a step that is not growing would never
                 // move anything: it fades instead of hanging there and keeping its chunk awake.
@@ -741,6 +743,10 @@ impl Grid {
                 };
             }
             let sent: u64 = m.iter().sum();
+            // Momentum leaves with the water: each face keeps what its flow does not carry on.
+            for d in 0..4 {
+                c.os[i][d] -= passed_on(o[d], s.vol);
+            }
             if mixing && sent > 0 && c.ds[i].iter().any(|v| *v > 0) {
                 let (sh, rem) = shares(s.vol, m, c.ds[i], c.qs[i]);
                 for p in 0..MAX_SOLUTES {
@@ -761,7 +767,19 @@ impl Grid {
                 }
                 let k = n * self.layers + si;
                 let (o, r) = (self.out[k], self.carry[k]);
-                let got = moved(o[BACK[d]], r[BACK[d]]);
+                let back = o[BACK[d]];
+                if back == 0 {
+                    continue;
+                }
+                // Two pipes of one face flowing against each other are one net flow: only that
+                // much momentum goes on to the next step. Counting both streams at full speed
+                // made water run metres up a slope above where it started (PHY-13). The
+                // neighbour takes the same amount off its own pipe.
+                if let Some(j) = before[..c.cs.len()].iter().position(|x| x.kind == s.kind) {
+                    let own = self.out[cell * self.layers + j][d];
+                    c.os[j][d] -= own.min(back).min(c.os[j][d]);
+                }
+                let got = moved(back, r[BACK[d]]);
                 if got == 0 {
                     continue;
                 }
@@ -778,6 +796,8 @@ impl Grid {
                     },
                 };
                 c.cs[i].vol += got;
+                // ...and arrives with it, going on the same way (upwind, along the flow).
+                c.os[i][BACK[d]] = c.os[i][BACK[d]].saturating_add(passed_on(back, s.vol));
                 let nd = if mixing { self.dis[k] } else { [0; MAX_SOLUTES] };
                 if nd.iter().any(|v| *v > 0) {
                     let m: [u64; 4] = std::array::from_fn(|f| moved(o[f], r[f]));
@@ -924,6 +944,23 @@ pub struct Taken {
     pub with: [(u8, u64); MAX_SOLUTES],
 }
 
+/// The part of a pipe's flow `out` (1/16777216 cm3 a step) that its momentum carries on to
+/// the next pipe in one step, out of a slot of `vol` cm3: `out * C` with the Courant number
+/// `C = out / vol` (the flow's speed times the step over the cell), at most all of it. An
+/// upwind step with `C <= 1` never grows a flow, which is what keeps it stable.
+/// The part of a pipe's flow `out` (1/16777216 cm3 a step) whose momentum goes on with the
+/// water it moves out of a slot of `vol` cm3: `out * C`, with the Courant number
+/// `C = out / vol` (the flow's speed times the step over the cell), at most all of it.
+fn passed_on(out: u64, vol: u64) -> u64 {
+    if out == 0 {
+        return 0;
+    }
+    // C in 1/16777216, one division in 64 bits (a flow never exceeds its slot's volume
+    // shifted, so C fits); the product needs 128 bits for deep cells.
+    let c = (out / vol.max(1)).min(1 << OUT_SHIFT);
+    ((u128::from(out) * u128::from(c)) >> OUT_SHIFT) as u64
+}
+
 /// Whole cubic centimetres a face moves this step: its flow plus what it still owes.
 pub fn moved(out: u64, carry: u32) -> u64 {
     out.saturating_add(u64::from(carry)) >> OUT_SHIFT
@@ -992,6 +1029,36 @@ mod tests {
             assert_eq!(total(&g), v);
         }
         assert!(g.vol_in(20 * 40 + 25, 0) > 0, "spread five cells");
+    }
+
+    /// A 2D column collapse with momentum carried (PHY-13): the momentum that runs out from
+    /// all sides meets again at the walls and in the middle, and must never pile water up
+    /// above where it started (the advection tried in PHY-5 did). Inviscid, so nothing but
+    /// the scheme holds it down.
+    #[test]
+    fn a_column_collapse_never_piles_up() {
+        let mut c = water();
+        c[0].keep_q16 = 65535;
+        let n = 48;
+        let mut g = Grid::new(n, n, 1, 100, 1.0 / 60.0, false);
+        let start = 1_000_000;
+        let v = g.vol_of_um(start);
+        let mut put = 0;
+        for z in 20..28 {
+            for x in 23..31 {
+                put += g.add(z * n + x, 0, v, &c);
+            }
+        }
+        let jobs = Jobs::inline();
+        for _ in 0..20_000 {
+            g.step(&c, &jobs);
+            let top = (0..g.cells())
+                .map(|i| g.depth_um(g.vol_in(i, 0)))
+                .max()
+                .unwrap_or(0);
+            assert!(top <= start, "piled up to {top} um");
+            assert_eq!(total(&g), put);
+        }
     }
 
     #[test]
@@ -1123,7 +1190,10 @@ mod tests {
             assert_eq!(amounts(&g), start);
         }
         assert!(g.slots.iter().all(|s| s.kind != 1), "the water took the dye in");
-        let far = g.amount(2, 1, &c);
+        // Twelve cells back towards where the water came from. (Before PHY-13 the two pipes
+        // of a face sloshing against each other spread it to the far end; one net flow mixes
+        // less.)
+        let far = g.amount(8, 1, &c);
         assert!(far > 0, "and carried some back upstream");
         // Taking water takes its dye in proportion; taking dye takes it out of the water.
         let cell = 10;

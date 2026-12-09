@@ -97,7 +97,7 @@ fn a_spill_into_a_river_keeps_its_volume_and_thins_downstream() {
     // The highest fraction that passes each station on the way down.
     let stations = [6.0f32, 10.0, 14.0, 18.0];
     let mut most = [0.0f32; 4];
-    for t in 0..10_000 {
+    for t in 0..15_000 {
         s.step();
         let (stored, added, removed) = dye(&s);
         assert_eq!((added, stored + removed), (SPILL, SPILL), "tick {t}");
@@ -112,7 +112,7 @@ fn a_spill_into_a_river_keeps_its_volume_and_thins_downstream() {
         "the dye thins downstream: {most:?}"
     );
     let (stored, _, removed) = dye(&s);
-    println!("after 10,000 ticks: {stored} cm3 in the river, {removed} cm3 taken at the end");
+    println!("after 15,000 ticks: {stored} cm3 in the river, {removed} cm3 taken at the end");
     assert!(
         removed > 0,
         "the river carried dye to its end, where the sink took it with the water"
