@@ -109,6 +109,12 @@
       "covers": "crowds that pass each other"
     },
     {
+      "name": "nav-crowd-10k",
+      "scene": "examples/nav-crowd-10k.scene.json",
+      "seed": 1,
+      "covers": "crowds as rows: flow fields, bands, far rows in slices"
+    },
+    {
       "name": "nav-topdown2d",
       "scene": "examples/nav-topdown2d.scene.json",
       "seed": 1,

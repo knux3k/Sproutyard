@@ -70,6 +70,8 @@ const CHUNK_ROWS: usize = 1024;
 const UNSET: u32 = u32::MAX;
 /// Cells ahead along the field a near row looks for the furthest one in sight.
 const LOOK: usize = 6;
+/// Ticks between two band checks of a row.
+const BAND_TICKS: u64 = 8;
 /// Metres within which band 0 rows avoid each other.
 const NEIGHBOUR_DISTANCE: f32 = 3.0;
 /// Most cells a far row walks in one pass (a pass is half a second; cells are metres).
@@ -116,8 +118,8 @@ pub struct CrowdKind {
     pub speed: f32,
     /// Body radius in metres (avoidance in band 0).
     pub radius: f32,
-    /// The entity with the `CrowdDraw` that draws this kind (0: not drawn).
-    pub draw: SceneRef,
+    /// The entity with the `CrowdDraw` that draws this kind (none: not drawn).
+    pub draw: Option<SceneRef>,
     /// Clip indices in that bake: walking, and standing.
     pub walk_clip: u32,
     pub idle_clip: u32,
@@ -129,7 +131,7 @@ impl Default for CrowdKind {
             name: "walker".into(),
             speed: 1.4,
             radius: 0.3,
-            draw: SceneRef(0),
+            draw: None,
             walk_clip: 0,
             idle_clip: 0,
         }
@@ -254,7 +256,8 @@ struct Field {
     /// Builds completed.
     version: u32,
     /// Per cell, the cell a row there heads for ([`ahead`]), filled as rows ask ([`UNSET`]:
-    /// not asked yet). A cache of a pure function: not saved, emptied with each new field.
+    /// not asked yet). A cache of a pure function of the field and the grid: not saved,
+    /// emptied with each new field and whenever the area's cells change.
     #[serde(skip)]
     ahead: Vec<u32>,
 }
@@ -683,11 +686,16 @@ impl Events<'_> {
 /// Fields the crowd's walking rows need: made when missing, rebuilt when the area changed,
 /// the least recently asked for dropped past [`MAX_FIELDS`].
 fn update_fields(s: &Surface, rt: &mut CrowdRt, c: &Crowd, tick: u64, changed: bool) {
-    let wanted: BTreeSet<u16> = rt
-        .rows
-        .iter()
-        .filter(|r| r.status.walking() && (r.goal as usize) < c.goals.len())
-        .map(|r| r.goal)
+    // One flag per goal (at most 64): a scan of the rows with no allocation per row.
+    let mut flags = [false; MAX_GOALS];
+    for r in rt.rows.iter().filter(|r| r.status.walking()) {
+        if let Some(f) = flags.get_mut(r.goal as usize) {
+            *f = true;
+        }
+    }
+    let wanted: BTreeSet<u16> = (0..c.goals.len().min(MAX_GOALS))
+        .filter(|&g| flags[g])
+        .map(|g| g as u16)
         .collect();
     for &g in &wanted {
         if let Some(f) = rt.fields.get_mut(&g) {
@@ -723,6 +731,9 @@ fn update_fields(s: &Surface, rt: &mut CrowdRt, c: &Crowd, tick: u64, changed: b
     }
     if changed {
         for (g, f) in rt.fields.iter_mut() {
+            // The cache read the old cells: it holds only answers for the grid as it is now,
+            // so a restored world, which starts with none, finds the same ones.
+            f.ahead.clear();
             let goal = c.goals.get(*g as usize).copied().unwrap_or_default();
             if let Some(cell) = goal_cell(s, [goal.x, goal.y, goal.z]) {
                 f.goal_cell = cell;
@@ -888,14 +899,19 @@ fn step_near(
     tick: u64,
     events: &mut Events<'_>,
 ) {
-    // Bands, in parallel (one cheap distance test per row and anchor).
+    // Bands, in parallel: each row is checked every [`BAND_TICKS`] ticks, rows spread over
+    // them by index (a band follows anchors that move at walking pace; one cheap distance test
+    // per row and anchor).
     if let Some(band) = bands {
         let rows = &rt.rows;
         let found: Vec<u8> = jobs
             .map_chunks(rows.len(), 1024, |r| {
                 r.map(|i| {
                     let row = &rows[i];
-                    if row.status == RowStatus::Free || row.status == RowStatus::Out {
+                    if row.status == RowStatus::Free
+                        || row.status == RowStatus::Out
+                        || !(tick + i as u64).is_multiple_of(BAND_TICKS)
+                    {
                         return row.band;
                     }
                     band(world, s.to_world(row.pos)).map_or(0, |b| b.min(255) as u8)
@@ -2057,14 +2073,18 @@ fn draw(world: &World, _ctx: &BulkDrawContext, out: &mut Vec<CrowdCopies>) {
             if matches!(r.status, RowStatus::Free | RowStatus::Out) {
                 continue;
             }
-            let Some(k) = c.kinds.get(r.kind as usize).filter(|k| k.draw.0 != 0) else {
+            let Some((k, draw)) = c
+                .kinds
+                .get(r.kind as usize)
+                .and_then(|k| k.draw.map(|d| (k, d.0)))
+            else {
                 continue;
             };
             let p = s.to_world(r.pos);
             let v = qrot(s.rot, r.vel);
             let speed = (v[0] * v[0] + v[2] * v[2]).sqrt();
             let walking = speed > 0.1;
-            by_draw.entry(k.draw.0).or_default().push(CrowdCopy {
+            by_draw.entry(draw).or_default().push(CrowdCopy {
                 position: Vec3::new(p[0], p[1], p[2]),
                 yaw_degrees: if walking {
                     v[0].atan2(v[2]).to_degrees()
