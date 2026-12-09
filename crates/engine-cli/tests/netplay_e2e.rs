@@ -173,7 +173,11 @@ impl Peer {
         assert!(err.len() < 16 * 1024, "{}: stderr is bounded", self.name);
         let v: Value = serde_json::from_str(out.trim())
             .unwrap_or_else(|e| panic!("{}: {e}\nstdout: {out}\nstderr: {err}", self.name));
-        assert_eq!(v["ok"], true, "{}: {v}\nstderr: {err}", self.name);
+        // `ok` is checked by the caller once every peer has reported: when one peer fails, the
+        // others' reports (above all the host's) say why.
+        if !err.is_empty() {
+            eprintln!("{} stderr: {err}", self.name);
+        }
         v
     }
 }
@@ -249,6 +253,14 @@ fn two_processes_real_sockets_bad_network() {
     let late = late.report(deadline);
     let host = host.report(deadline);
     eprintln!("host: {host}\na: {a}\nb: {b}\nlate: {late}");
+    for (name, r) in [
+        ("host", &host),
+        ("client a", &a),
+        ("client b", &b),
+        ("late client", &late),
+    ] {
+        assert_eq!(r["ok"], true, "{name} failed; all four reports are printed above");
+    }
 
     let end = ticks;
     assert_eq!(host["final_tick"], end);
@@ -290,6 +302,9 @@ fn two_processes_real_sockets_bad_network() {
 /// NET-8 (decision 0575) through the files and the operation table: each peer of a session
 /// loads the drift scene with its own seed, so they differ from the start; the bundles
 /// go to a folder that keeps the newest 8 desyncs, and `desync_compare` reads two of them.
+/// Needs the `netplay` feature for `engine_agent::netplay` (a build without it lists no such
+/// module).
+#[cfg(feature = "netplay")]
 #[test]
 fn desync_bundles_are_written_bounded_and_compared() {
     let mut a = agent();
