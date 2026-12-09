@@ -856,6 +856,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "weather-front",
+      "description": "Weather field (package WLD-14): a 256 km map of 1 km cells moved 16 rows a tick; a painted rain front and six seeded pressure centres cross it while a farm and a pass watch rain and warmth; headless, saved and restored mid-pass by the suite.",
+      "kind": "sim",
+      "scene": "examples/weather-front.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 1.0
+    },
+    {
       "name": "sprite-walk-render",
       "description": "The animated walkers rendered every tick under PixelArt: nearest sampling, whole-pixel placement, flip, feet anchors, sort by Y and a nine-slice sign.",
       "kind": "render",

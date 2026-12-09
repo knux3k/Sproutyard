@@ -46,7 +46,7 @@ Many edits at once: a `*.ops.json` file run by `batch_run`; keep it as the scene
 | Something visible in 2D | `Transform`, `Sprite`; clips, pixel art: `sprites.md` |
 | A solid object | `Collider`; `RigidBody` moves it; compounds, terrain: `physics-shapes.md` |
 | Wind pushing bodies, blasts | `Wind`, `WindZone`, `physics_blast`: `wind.md` |
-| Water, lava, oil | `FluidField`: page `fluids.md` |
+| Water, rain | `FluidField`: `fluids.md`; `Weather`: `weather.md` |
 | Hinges, ropes, springs, welds | `Joint` (`other` scene id, 0 = world; limits, motors) |
 | Layers, fast bodies, pushes | `CollisionLayers`, `ContinuousCollision`, `ExternalForce`, `ExternalImpulse` |
 | Overlap and sweep checks | `observe_overlap`, `observe_shape_cast` |

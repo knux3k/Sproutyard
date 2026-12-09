@@ -121,6 +121,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `fluid_read` | no | A field's size, chunks awake, per type m3 stored/added/removed and `conserved`; m3 per type in an area; at `points` [x, z] ground, surface, depth per type, flow m/s. |
 | `world_cells_info` | no | Cells around the anchors after `ticks`: settings, live and arriving counts, live per band, members, kept cells, counters; `x`,`z` adds one cell's state. |
 | `world_cells_bake` | yes | Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`. |
+| `weather_read` | no | Weather after `ticks`: size, passes, totals; at `points` wind m/s, cloud, rain mm/h, C, humidity, snow; `rect` cells of one `quantity` in grid units (rain mm3/s summed, others means: mm/s, thousandths, C/100). |
+| `weather_set` | yes | Paint weather into a circle (`at`, `radius`), a `rect`, a front (`line`, `width`) or everywhere: `wind` [x, z] m/s, `cloud` 0-1, `rain` mm/h, `temperature` C, `humidity` 0-1. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
 | `synth_patches` | no | Synth preset names and every Patch field with its default; `preset` or `all` adds presets in full. |
 | `sfx_make` | yes | Make game sound effects from recipes (coin, jump, land, hit, hurt, explosion, laser, click, hover, power-up, door, footstep, error, win, lose) as WAV files with a licence record; reports length, peak and rms. |
@@ -3205,6 +3207,67 @@ Output:
 | `moved` | integer | yes |  |
 | `out` | string | yes |  |
 | `stale_files` | integer | yes | Older `.cell.json` files left in the folder. |
+
+## `weather_read`
+
+Weather after `ticks`: size, passes, totals; at `points` wind m/s, cloud, rain mm/h, C, humidity, snow; `rect` cells of one `quantity` in grid units (rain mm3/s summed, others means: mm/s, thousandths, C/100).
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `points` | array of array of number |  | At most 32 [x, z]. |
+| `quantity` | string \| null |  | For `rect`; default rain. |
+| `rect` | array \| null |  | [x, z, cell_m, nx, nz], whole metres; at most 1024 cells. |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `pass` | array of integer | yes | Passes done; rows of this pass; paints waiting. |
+| `points` | array of array \| null | yes | Wind x, z m/s, cloud, rain mm/h, C, humidity, snow; null outside. |
+| `size` | array of integer | yes | Cells x, z; cell metres. |
+| `tick` | integer | yes |  |
+| `totals` | array of number | yes | Mean cloud 0-1; rain m3/s; raining cells; mean C. |
+| `values` | array of integer | yes |  |
+
+## `weather_set`
+
+Paint weather into a circle (`at`, `radius`), a `rect`, a front (`line`, `width`) or everywhere: `wind` [x, z] m/s, `cloud` 0-1, `rain` mm/h, `temperature` C, `humidity` 0-1.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `at` | array \| null |  |  |
+| `cloud` | number \| null |  |  |
+| `humidity` | number \| null |  |  |
+| `line` | array \| null |  |  |
+| `radius` | number |  |  |
+| `rain` | number \| null |  |  |
+| `rect` | array \| null |  |  |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+| `temperature` | number \| null |  |  |
+| `width` | number |  |  |
+| `wind` | array \| null |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cells` | integer | yes |  |
+| `queued` | boolean | yes |  |
+| `target` | string | yes |  |
 
 ## `synth_render`
 
