@@ -260,15 +260,19 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// All went to 418,000 and all lean to 217,000 with the optional weather module's two
 /// operations (decision 0424): about 4,000 bytes after folding samples into `weather_read`,
 /// 417,073 and 216,321 with them (`--all-features`).
-/// All went to 422,500, all lean to 219,000, core to 117,500 and core lean to 65,500 with
+/// Core went to 115,000, all to 421,000 and all lean to 218,500 with `project_upgrade` and
+/// `engine_changes` (decision 0697; only the first is in core, as a `project_` operation):
+/// about 3,100 bytes after cutting their field notes; 114,484 core (`-p engine-agent`),
+/// 420,115 all and 217,617 all lean (`-p engine-agent -p engine-cli`, weather included).
+/// All went to 425,500, all lean to 220,500, core to 119,500 and core lean to 66,000 with
 /// `observe_profile` and the `trace` field of `scene_run` (decision 0634): 4,161 and 1,713
-/// bytes for the operation (its output fields are explained in a skill instead); with the
-/// weather operations on main 832de1e: 421,524, 218,324, 117,094 and 65,088 (`--all-features`).
+/// bytes for the operation (its output fields are explained in a skill instead); 424,566,
+/// 219,620, 118,754 and 65,655 with them on main 3d7ac70 (`--all-features`).
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 422_500),
-    ("all lean", 219_000),
-    ("core", 117_500),
-    ("core lean", 65_500),
+    ("all", 425_500),
+    ("all lean", 220_500),
+    ("core", 119_500),
+    ("core lean", 66_000),
 ];
 /// Longest tool description, and biggest single tool (description and both schemas).
 const DESCRIPTION_LIMIT: usize = 700;

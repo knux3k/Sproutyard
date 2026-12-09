@@ -1,0 +1,73 @@
+{
+  "scene": "scenes/kit-topdown.scene.json",
+  "seed": 1,
+  "ticks": 150,
+  "input": "tests/kit-topdown-eight.inputs.json",
+  "assertions": [
+    {
+      "field": {
+        "entity": 32,
+        "path": "Transform.translation.z",
+        "op": "gt",
+        "value": -4.001
+      }
+    },
+    {
+      "field": {
+        "entity": 32,
+        "path": "Transform.translation.z",
+        "op": "lt",
+        "value": -3.999
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.z",
+        "op": "gt",
+        "value": -0.63
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.z",
+        "op": "lt",
+        "value": -0.61
+      }
+    },
+    {
+      "field": {
+        "entity": 32,
+        "path": "Transform.rotation.y",
+        "op": "gt",
+        "value": 0.7071
+      }
+    },
+    {
+      "field": {
+        "entity": 32,
+        "path": "Transform.rotation.y",
+        "op": "lt",
+        "value": 0.7072
+      }
+    },
+    {
+      "event": {
+        "kind": "topdown.dodge",
+        "at_least": 4,
+        "at_most": 4
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_least": 0,
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "9bbb1bba0db7718d69d2923a0d719b7317c16cca196d942ba501a86bd3ce639b"
+    }
+  ]
+}

@@ -370,7 +370,13 @@ fn make_op(agent: &mut Agent, input: MakeInput) -> Result<MakeOutput, Errors> {
         write(
             &game,
             "marionette.json",
-            pretty(&json!({"format": "marionette.project", "name": name, "version": 1}))?,
+            pretty(&json!({
+                "format": "marionette.project",
+                "name": name,
+                "version": 1,
+                // The version that made the game (decision 0697), read by `engine_changes`.
+                "engine": engine_core::migrate::ENGINE_VERSION,
+            }))?,
             &mut files,
         )?;
     }

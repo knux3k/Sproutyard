@@ -55,6 +55,8 @@ pub struct Sim {
     pub(crate) registry: Registry,
     pub(crate) modules: Modules,
     scene_dir: PathBuf,
+    /// The scene file's migration warnings, made once at load (decision 0696).
+    load_warnings: Vec<crate::error::Diagnostic>,
     /// Shared with the run condition every system carries (decision 0633).
     marks: Arc<ProfileMarks>,
     /// The schedule's systems in the order their conditions were numbered, and the module
@@ -74,12 +76,13 @@ impl Sim {
             registry,
             modules: Arc::new(Vec::new()),
             scene_dir: PathBuf::new(),
+            load_warnings: Vec::new(),
             marks: Arc::new(ProfileMarks::new(0)),
             system_keys: Vec::new(),
             system_owners: Vec::new(),
             profile: None,
         };
-        sim.world = sim.new_world(text, file, SimRng::new(seed), SimClock::default())?;
+        (sim.world, sim.load_warnings) = sim.new_world(text, file, SimRng::new(seed), SimClock::default())?;
         sim.rebuild_schedule();
         Ok(sim)
     }
@@ -103,20 +106,37 @@ impl Sim {
             registry,
             modules,
             scene_dir,
+            load_warnings: Vec::new(),
             marks: Arc::new(ProfileMarks::new(0)),
             system_keys: Vec::new(),
             system_owners: Vec::new(),
             profile: None,
         };
-        sim.world = sim.new_world(text, file, SimRng::new(seed), SimClock::default())?;
+        (sim.world, sim.load_warnings) = sim.new_world(text, file, SimRng::new(seed), SimClock::default())?;
         sim.rebuild_schedule();
         Ok(sim)
     }
 
-    fn new_world(&self, text: &str, file: Option<&str>, rng: SimRng, clock: SimClock) -> Result<World> {
-        self.world_from(file, rng, clock, |world| {
-            scene::load(text, file, &self.registry, world)
-        })
+    /// The scene's world and its migration warnings.
+    fn new_world(
+        &self,
+        text: &str,
+        file: Option<&str>,
+        rng: SimRng,
+        clock: SimClock,
+    ) -> Result<(World, Vec<crate::error::Diagnostic>)> {
+        let mut warnings = Vec::new();
+        let world = self.world_from(file, rng, clock, |world| {
+            warnings = scene::load_warning(text, file, &self.registry, world)?;
+            Ok(())
+        })?;
+        Ok((world, warnings))
+    }
+
+    /// Warnings from loading the scene file: old names or an older version read through
+    /// the migration steps (decision 0696). Empty for an up-to-date file.
+    pub fn load_warnings(&self) -> &[crate::error::Diagnostic] {
+        &self.load_warnings
     }
 
     fn world_from(
@@ -279,7 +299,7 @@ impl Sim {
     /// Returns to a snapshot taken with [`Sim::save_state`]. Continuing from here gives the
     /// same results as continuing from the moment the snapshot was taken.
     pub fn restore(&mut self, snap: &SimSnapshot) -> Result<()> {
-        let mut world = self.new_world(
+        let (mut world, _) = self.new_world(
             &snap.scene,
             None,
             SimRng::new(snap.rng),

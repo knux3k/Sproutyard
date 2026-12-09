@@ -172,6 +172,10 @@ fn a_stored_game_shader_first_drawn_in_play_needs_no_new_pipeline() {
     off.render(&gpu, &extract(&sim.world), None).unwrap();
     let after_store = off.late_pipelines();
     assert!(after_store > 0, "the new shader was built when stored");
+    // Each late pipeline is named: its label first.
+    let names = off.late_pipeline_names();
+    assert_eq!(names.len(), after_store as usize, "{names:?}");
+    assert!(names.iter().all(|n| n.starts_with("game shader")), "{names:?}");
     sim.world.get_mut::<ShaderMaterial>(cube).unwrap().shader = "late".into();
     sim.step();
     off.render(&gpu, &extract(&sim.world), None).unwrap();
