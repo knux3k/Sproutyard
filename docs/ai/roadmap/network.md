@@ -166,7 +166,7 @@ time-outs never block a tick; requests are bounded and retried with back-off.
 
 ## NET-8 Desync reports
 
-- Status (NET-8): open
+- Status (NET-8): in progress (claimed by this pull request)
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: TLS-5 (`state_diff`).
 - Decisions: 0575.
