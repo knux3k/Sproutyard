@@ -1,0 +1,197 @@
+{
+  "scene": "scenes/kit-weapons.scene.json",
+  "seed": 1,
+  "ticks": 208,
+  "input": "tests/kit-weapons.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "weapon.impact",
+        "entity": 100,
+        "tick": 12
+      }
+    },
+    {
+      "event": {
+        "kind": "weapon.impact",
+        "entity": 100,
+        "tick": 32
+      }
+    },
+    {
+      "event": {
+        "kind": "weapon.impact",
+        "entity": 100,
+        "tick": 52
+      }
+    },
+    {
+      "event": {
+        "kind": "weapon.impact",
+        "entity": 100,
+        "at_least": 3,
+        "at_most": 3
+      }
+    },
+    {
+      "event": {
+        "kind": "dummy.hit",
+        "entity": 102,
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "dummy.hit",
+        "entity": 112,
+        "tick": 26
+      }
+    },
+    {
+      "event": {
+        "kind": "dummy.hit",
+        "entity": 112,
+        "tick": 41
+      }
+    },
+    {
+      "event": {
+        "kind": "dummy.hit",
+        "entity": 112,
+        "tick": 56
+      }
+    },
+    {
+      "event": {
+        "kind": "dummy.hit",
+        "entity": 112,
+        "tick": 116
+      }
+    },
+    {
+      "event": {
+        "kind": "dummy.hit",
+        "entity": 112,
+        "tick": 131
+      }
+    },
+    {
+      "event": {
+        "kind": "dummy.hit",
+        "entity": 112,
+        "tick": 146
+      }
+    },
+    {
+      "event": {
+        "kind": "dummy.hit",
+        "entity": 112,
+        "at_least": 6,
+        "at_most": 6
+      }
+    },
+    {
+      "event": {
+        "kind": "weapon.empty",
+        "entity": 110,
+        "tick": 55
+      }
+    },
+    {
+      "event": {
+        "kind": "weapon.empty",
+        "entity": 110,
+        "tick": 145
+      }
+    },
+    {
+      "event": {
+        "kind": "weapon.reloaded",
+        "entity": 110,
+        "tick": 85
+      }
+    },
+    {
+      "event": {
+        "kind": "weapon.reloaded",
+        "entity": 110,
+        "tick": 195
+      }
+    },
+    {
+      "event": {
+        "kind": "dummy.hit",
+        "entity": 122,
+        "tick": 20
+      }
+    },
+    {
+      "event": {
+        "kind": "dummy.hit",
+        "entity": 122,
+        "tick": 50
+      }
+    },
+    {
+      "event": {
+        "kind": "dummy.hit",
+        "entity": 122,
+        "at_least": 2,
+        "at_most": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "dummy.hit",
+        "entity": 132,
+        "tick": 36
+      }
+    },
+    {
+      "event": {
+        "kind": "dummy.hit",
+        "entity": 132,
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "field": {
+        "entity": 132,
+        "path": "Transform.translation.x",
+        "op": "gt",
+        "value": 1.2
+      }
+    },
+    {
+      "field": {
+        "entity": 110,
+        "path": "ScriptState.data.weapon.loaded",
+        "op": "eq",
+        "value": 1
+      }
+    },
+    {
+      "field": {
+        "entity": 110,
+        "path": "ScriptState.data.weapon.reserve",
+        "op": "eq",
+        "value": 0
+      }
+    },
+    {
+      "state_hash": "f27d389715c0f2031394ecb817825cc7e2e20ffcae7415a6dc25eb113440b289"
+    }
+  ],
+  "image": {
+    "reference": "tests/kit-weapons.png",
+    "camera": 1,
+    "size": "320x180"
+  }
+}

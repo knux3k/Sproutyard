@@ -96,10 +96,18 @@ fn compiled_in_kits_match_the_kits_folder() {
 #[test]
 fn kit_list_is_small() {
     let mut agent = Agent::new(repo(), true);
-    let list = call(&mut agent, "kit_list", json!({}));
-    let text = serde_json::to_string(&list).unwrap();
-    assert!(text.len() < 2048, "kit_list is {} bytes", text.len());
-    assert_eq!(list["kits"].as_array().unwrap().len(), ALL.len());
+    // Paged by bytes (AI-11): every page fits in 2 KB and the pages together list every kit.
+    let mut seen = 0;
+    let mut offset = Some(0);
+    while let Some(o) = offset {
+        let list = call(&mut agent, "kit_list", json!({ "offset": o }));
+        let text = serde_json::to_string(&list).unwrap();
+        assert!(text.len() < 2048, "kit_list is {} bytes", text.len());
+        assert_eq!(list["total"], ALL.len());
+        seen += list["kits"].as_array().unwrap().len();
+        offset = list["next_offset"].as_u64().map(|n| n as usize);
+    }
+    assert_eq!(seen, ALL.len());
     let info = call(&mut agent, "kit_info", json!({ "name": "health" }));
     assert_eq!(info["files"][0], "scenes/kits/health/kit.json");
     let err = agent.call("kit_info", json!({ "name": "nope" })).unwrap_err();
@@ -151,6 +159,7 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
         "platformer",
         "scoreboard",
         "spawners",
+        "weapons",
     ] {
         let out = call(&mut agent, "kit_add", json!({ "name": name }));
         assert!(out["kept"].as_array().unwrap().is_empty(), "{out}");
@@ -159,8 +168,8 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     let results = run_tests(&mut agent, &game);
     assert_eq!(
         results.len(),
-        1 + 15 + 9,
-        "the project's own test, fifteen of the other kits and nine of the platformer kit"
+        1 + 17 + 9,
+        "the project's own test, seventeen of the other kits and nine of the platformer kit"
     );
     let valid = call(&mut agent, "project_validate", json!({}));
     assert_eq!(valid["ok"], true, "{valid}");

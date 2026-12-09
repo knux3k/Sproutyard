@@ -1,0 +1,133 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Position": {
+          "x": 60000.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "WeatherWatch": {
+          "above": 278,
+          "quantity": "rain"
+        }
+      },
+      "id": 1,
+      "name": "farm"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": -20000.0,
+          "y": 0.0,
+          "z": 40000.0
+        },
+        "WeatherWatch": {
+          "above": 1400,
+          "quantity": "temperature"
+        }
+      },
+      "id": 2,
+      "name": "pass"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "TimeOfDay": {
+      "day_length_seconds": 144.0,
+      "hours": 6.0,
+      "latitude": 45.0
+    },
+    "Weather": {
+      "cell_m": 1000,
+      "origin": {
+        "x": -128000,
+        "z": -128000
+      },
+      "period": 16,
+      "recipe": "weather-front.weather.json",
+      "seed": 11,
+      "size": {
+        "x": 256,
+        "z": 256
+      }
+    },
+    "WeatherState": {
+      "centres": [
+        {
+          "age_ms": 0,
+          "hpa_c": 903,
+          "radius_m": 41400,
+          "x_mm": 29366058,
+          "z_mm": -19857513
+        },
+        {
+          "age_ms": 10000000,
+          "hpa_c": -1262,
+          "radius_m": 69804,
+          "x_mm": -71811737,
+          "z_mm": 41497543
+        },
+        {
+          "age_ms": 20000000,
+          "hpa_c": -1096,
+          "radius_m": 48698,
+          "x_mm": -26421768,
+          "z_mm": 118233719
+        },
+        {
+          "age_ms": 30000000,
+          "hpa_c": 958,
+          "radius_m": 52560,
+          "x_mm": -106774826,
+          "z_mm": -122218002
+        },
+        {
+          "age_ms": 40000000,
+          "hpa_c": -1128,
+          "radius_m": 53930,
+          "x_mm": 23214722,
+          "z_mm": -78700882
+        },
+        {
+          "age_ms": 50000000,
+          "hpa_c": 1174,
+          "radius_m": 63857,
+          "x_mm": -36263306,
+          "z_mm": 61923203
+        }
+      ],
+      "day_c": -150,
+      "pass": 0,
+      "pending": [],
+      "row": 0,
+      "rows": [],
+      "spawned": 6,
+      "start": [
+        {
+          "area": [
+            -118000.0,
+            -128000.0,
+            -118000.0,
+            128000.0,
+            16000.0
+          ],
+          "mask": 52,
+          "shape": 2,
+          "values": [
+            0,
+            0,
+            950,
+            0,
+            800,
+            1000
+          ]
+        }
+      ]
+    }
+  },
+  "version": 1
+}

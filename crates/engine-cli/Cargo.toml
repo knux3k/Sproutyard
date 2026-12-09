@@ -39,6 +39,7 @@ default = [
     "terrain",
     "tilemap",
     "ui3d",
+    "weather",
     "xr",
 ]
 # Physics, sound and the synth, skeletal animation (decision 0290).
@@ -78,6 +79,8 @@ terrain = ["engine-agent/terrain"]
 fluid = ["engine-agent/fluid"]
 # World cells: a large world loaded by anchor positions (decision 0377).
 cells = ["engine-agent/cells"]
+# Weather field (decision 0423): on in the CLI and Studio; a game opts in.
+weather = ["engine-agent/weather"]
 # Network transport for paid providers (off by default; decision 0045).
 net = ["generate", "engine-agent/net"]
 

@@ -1,0 +1,9 @@
+{
+  "time_scale": 600,
+  "wind": [20, 0],
+  "centres": 0,
+  "humidity": 500,
+  "humidity_noise": 0,
+  "condense": 700,
+  "rain_at": 300
+}
