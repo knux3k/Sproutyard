@@ -54,3 +54,7 @@ component and field.
 - `net_simulate` runs one build for every peer, so a report there points at something in the
   scene that is not a function of its inputs. Two builds or platforms need the real-socket
   path and two folders brought together; that has run on one machine only (OWN-6).
+- The report fields are explained in the multiplayer skill's new page `desync.md` rather than
+  in the operation schemas. That page entry takes `resources/list` past its 12,000-byte limit
+  (12,079), so the limit goes to 12,500. The tool listing limits go to 421,500 (all) and
+  218,000 (all lean): 420,767 and 217,436 measured together with the weather operations.
