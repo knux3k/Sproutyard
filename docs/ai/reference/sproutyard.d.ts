@@ -320,6 +320,20 @@ declare const engine: {
   /** Takes up to `volume` cubic metres (omit: all) of a type ("": every type) from a
    *  circle; returns what was taken. */
   fluidRemove(kind: string, x: number, z: number, radius?: number, volume?: number): number;
+  /** The weather cell under world `x`, `z` (a `Weather`), or null outside it: wind m/s
+   *  along X and Z, cloud and humidity 0-1, rain (or snow) mm/h of water, warmth C. The
+   *  last finished pass: every reader in a tick sees the same. */
+  weatherSample(x: number, z: number): { wind: [number, number]; cloud: number; rain: number; temperature: number; humidity: number; snow: boolean } | null;
+  /** A rectangle of `nx` by `nz` read cells of `cellM` whole metres from corner `x`, `z`,
+   *  rows along +X, in grid units: wind_x/wind_z mm/s, cloud/humidity thousandths,
+   *  temperature hundredths of a C (means), rain mm3/s per read cell (a sum, so any cell size
+   *  gives the same total). Fills `out` when given. [] without a `Weather`. */
+  weatherRead(quantity: "wind_x" | "wind_z" | "cloud" | "rain" | "temperature" | "humidity", x: number, z: number, cellM: number, nx: number, nz: number, out?: number[]): number[];
+  /** Paints values (units as `weatherSample`; omitted ones stay) into a circle
+   *  `{x, z, radius}`, a rectangle `{rect: [x0, z0, x1, z1]}`, a front `{line: [x0, z0, x1,
+   *  z1], width}`, or every cell (no area). Applies at the end of the pass under way.
+   *  Returns the cells covered. Wind and rain are worked out again each pass. */
+  weatherSet(area: { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, values: { wind?: [number, number]; cloud?: number; rain?: number; temperature?: number; humidity?: number }): number;
   /** Adds an entity now, with a new id that is never reused (Unity `Instantiate`, Unreal
    *  `SpawnActor`). Throws `script.bad_value` and spawns nothing if a component does not
    *  fit. Its script's `start` and `update` first run on the next tick; physics gives it a
@@ -3011,6 +3025,73 @@ type Vignette = {
   smoothness: number;
 };
 
+/** A weather field over the world. Cell (0, 0) has its corner at `origin`; columns run along +X, rows along +Z. */
+type Weather = {
+  /** Side of a cell in whole metres (1 to 1,000,000; 1000 is usual). */
+  cell_m: number;
+  /** Corner of cell (0, 0), whole metres. */
+  origin: {
+    x: number;
+    z: number;
+  };
+  /** Ticks one pass over every row takes (at least 1). 16 on a 256-row grid: 16 rows a tick. */
+  period: number;
+  /** Recipe file (`*.weather.json`, relative to the scene), or "" for the built-in one. */
+  recipe: string;
+  seed: number;
+  /** Cells along X and Z (1 to 1024 each). */
+  size: {
+    x: number;
+    z: number;
+  };
+};
+
+/** The field's state: scene data, saved and hashed. Written by the module. */
+type WeatherState = {
+  centres: Array<{
+    /** Weather time it has lived, ms. */
+    age_ms: number;
+    /** Strength at its height, hundredths of a hPa (below 0: a low). */
+    hpa_c: number;
+    radius_m: number;
+    x_mm: number;
+    z_mm: number;
+  }>;
+  /** Day warmth this pass adds, hundredths of a degree C (set at the start of the pass). */
+  day_c: number;
+  /** Passes finished. */
+  pass: number;
+  pending: Array<{
+    area: Array<number>;
+    mask: number;
+    /** 0 circle `[x, z, radius]`, 1 rectangle `[x0, z0, x1, z1]`, 2 line `[x0, z0, x1, z1, width]`, 3 every cell. */
+    shape: number;
+    /** Six values in grid order; only those whose bit is set in `mask` are written. */
+    values: Array<number>;
+  }>;
+  /** Rows of the pass under way already done (they are done again after a load). */
+  row: number;
+  /** The finished grid, one string per 16 rows ([`codec`]); empty while `pass` is 0. */
+  rows: Array<string>;
+  /** Centres made so far (draws the next one from the seed). */
+  spawned: number;
+  /** Paints made before the first pass ended, in order. While `pass` is 0 the grid is not saved: a load builds it from the seed and these, so an authored scene stays small. */
+  start: Array<{
+    area: Array<number>;
+    mask: number;
+    /** 0 circle `[x, z, radius]`, 1 rectangle `[x0, z0, x1, z1]`, 2 line `[x0, z0, x1, z1, width]`, 3 every cell. */
+    shape: number;
+    /** Six values in grid order; only those whose bit is set in `mask` are written. */
+    values: Array<number>;
+  }>;
+};
+
+/** Raises `weather_above` when the cell under the entity rises to `above` or past it at the end of a pass, and `weather_below` when it falls under it again. `quantity` is one of `wind_x`, `wind_z`, `cloud`, `rain`, `temperature`, `humidity`, in grid units. */
+type WeatherWatch = {
+  above: number;
+  quantity: string;
+};
+
 /** Put on an entity whose script keeps running while the game is paused (a pause menu). Its `engine.tick` and timers count every tick (the tick counter), not game time. Animation and particles on it stay frozen with the rest of the game. */
 type WhilePaused = Record<string, never>;
 
@@ -3341,6 +3422,7 @@ interface Components {
   UiTextStyle: UiTextStyle;
   UiView: UiView;
   Velocity: Velocity;
+  WeatherWatch: WeatherWatch;
   WhilePaused: WhilePaused;
   WorldTiling: WorldTiling;
   XrCharacter: XrCharacter;
@@ -3409,6 +3491,8 @@ interface Resources {
   UiFontsReady: UiFontsReady;
   UiNavigation: UiNavigation;
   Vignette: Vignette;
+  Weather: Weather;
+  WeatherState: WeatherState;
   WindowControl: WindowControl;
   WorldCellState: WorldCellState;
   WorldCells: WorldCells;
