@@ -259,14 +259,23 @@ fn bad(code: &'static str, file: &str, msg: String, fix: &str) -> Errors {
 }
 
 pub fn parse_map(text: &str, file: &str) -> Result<ActionMap> {
-    let map: ActionMap = serde_json::from_str(text).map_err(|e| {
+    let invalid = |e: serde_json::Error| {
         Errors::from(
             Diagnostic::error(codes::MAP, format!("invalid action map: {e}"))
                 .file(file)
                 .at(Some(e.line()), Some(e.column()))
                 .fix("see the action map format in engine-input's documentation"),
         )
-    })?;
+    };
+    let mut doc: serde_json::Value = serde_json::from_str(text).map_err(invalid)?;
+    // The engine's migration steps for action maps (decision 0696); none exist yet.
+    engine_core::migrate::apply(
+        engine_core::migrate::FileKind::InputMap,
+        &mut doc,
+        engine_core::migrate::ENGINE,
+        false,
+    );
+    let map: ActionMap = serde_json::from_value(doc).map_err(invalid)?;
     if map.format != MAP_FORMAT || map.version != 1 {
         return Err(bad(
             codes::MAP,

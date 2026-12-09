@@ -111,16 +111,36 @@ pub struct Scenario {
     pub saves: Option<String>,
 }
 
-pub(crate) fn load_file(_agent: &Agent, path: &Path, shown: &str) -> Result<Scenario, Errors> {
+pub(crate) fn load_file(agent: &Agent, path: &Path, shown: &str) -> Result<Scenario, Errors> {
+    load_migrated(agent, path, shown).map(|(s, _)| s)
+}
+
+/// A scenario file read through the migration steps (decision 0696): old component names
+/// in `with`, `where` and `field` are read as their replacements.
+pub(crate) fn load_migrated(
+    agent: &Agent,
+    path: &Path,
+    shown: &str,
+) -> Result<(Scenario, engine_core::migrate::Applied), Errors> {
     let text = read_text(path, shown)?;
-    serde_json::from_str(&text).map_err(|e| {
+    let bad = |e: serde_json::Error| {
         Errors::from(
             Diagnostic::error(codes::BAD_INPUT, format!("invalid scenario: {e}"))
                 .file(shown)
                 .at(Some(e.line()), Some(e.column()))
                 .fix("see the `scenario` part of test_run's input schema"),
         )
-    })
+    };
+    let mut doc: Value = serde_json::from_str(&text).map_err(bad)?;
+    let applied = engine_core::migrate::apply(
+        engine_core::migrate::FileKind::Test,
+        &mut doc,
+        &agent.registry().migrations(),
+        false,
+    );
+    // Line numbers of a shape error are lost after a step changed the document; the
+    // message still names the field.
+    Ok((serde_json::from_value(doc).map_err(bad)?, applied))
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -220,6 +240,20 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
         passed,
         results,
     })
+}
+
+/// Runs every scenario under `tests`: (passed, failed). A project without tests is (0, 0).
+pub(crate) fn run_project_tests(agent: &mut Agent) -> (usize, usize) {
+    match run(
+        agent,
+        RunInput {
+            path: None,
+            scenario: None,
+        },
+    ) {
+        Ok(out) => (out.passed, out.failed),
+        Err(_) => (0, 0),
+    }
 }
 
 type Outcome = (String, Vec<AssertionResult>, Option<ImageResult>);

@@ -61,7 +61,12 @@ page in its check list.
 
 ## DOC-2 Migrations and upgrading a project
 
-- Status (DOC-2): open
+- Status (DOC-2): done 2026-12-09, PR 291, level usable
+- Proof (DOC-2): `cargo test -p engine-agent --test upgrade` (fixture project with a module's
+  renamed component: one warning, runs, upgrades, tests pass, same hash; proof games list
+  nothing; init records the version), `migrate::tests`, `upgrade::tests`; Linux container.
+- Unchecked (DOC-2): no engine row exists yet (nothing renamed since 0.1.0); prefab warnings
+  during a scene load and windowed runs print none; owned-name lists in prefab copies.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: DOC-1, TLS-9 (frozen fixtures).
 - Decisions: 0696, 0697.
