@@ -36,7 +36,7 @@ Read p99 and max, not only the average: one stalled frame is a hitch.
 | Tick time rises over a run | entities or events never removed | compare entity counts at start and end |
 | Draw calls grow with object count | many different models or materials | reuse one model and material so copies batch into one instanced draw; many copies of one thing: `JobDraw` |
 | GPU wait dominates | resolution, shadows, bloom, shadow-casting local lights, far detail | skill `sproutyard-light-scene`, section Cost; skill `sproutyard-tune-render-cost` |
-| One long frame when something first appears | a pipeline compile (`late_pipelines` above 0 in `observe_stats`, stability or `--frame-stats`; `Renderer::late_pipeline_names` says which), or a large model upload | at a loading pause call `Renderer::warm_up` (0412); slim the model |
+| One long frame when something first appears | a pipeline compile (`late_pipelines` above 0 in `observe_stats`, stability or `--frame-stats`), or a large model upload | at a loading pause call `Renderer::warm_up` (0412); slim the model |
 | One long tick when a new thing shows | one-off work in the tick | `Jobs::later` |
 | Slow save | the whole scene text built on the tick | save from a copy off the tick (skill `sproutyard-add-rust-code`) |
 | Result changes with thread count | a job writing outside its chunk | fix the job; run `perf_sim` with `threads` 1 and 4 and compare hashes |
