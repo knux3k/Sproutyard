@@ -23,7 +23,9 @@ your package only. Decision numbers for this area: 0565 to 0584 (spare: 0579 to 
 
 ## NET-1 Two processes, real sockets, bad network
 
-- Status (NET-1): open
+- Status (NET-1): done 2026-12-09, PR 281, level usable
+- Proof (NET-1): `cargo test -p engine-cli --test netplay_e2e two_processes`: host + 2 client processes over UDP, 150 ms, 20 ms jitter, 5% loss, 1% dup per socket, 36,000 ticks, late join by snapshot, a vanished client; hashes equal, 0 desyncs, 64 s on a 4-core cloud container. `udp::tests::conditioned_*`. Nightly hour run in `stability-soak.yml` (decision 0565).
+- Unchecked (NET-1): two machines on different networks (OWN-6); the Windows and nightly runs until main's next full run.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0565.

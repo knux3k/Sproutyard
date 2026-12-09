@@ -18,13 +18,19 @@ input into a frame, clients run frames in order, state hashes are compared every
    `all_equal` must be true. A non-empty `desyncs` gives the first tick where a peer differed:
    look for clock reads, unseeded randomness, hash map iteration or float maths that differ
    between machines in what ran before that tick (the determinism rules in the engine docs).
-3. Add a stability mode for the scene like any other.
+3. Over real sockets, one process per peer (decision 0565):
+   `sproutyard --json netplay host <scene> --wait-for 1 --addr-file host.addr --ticks 3600 --latency-ms 150 --loss 0.05`,
+   then `sproutyard --json netplay join <scene> --host <address in host.addr>` with the same
+   session flags. Equal `final_hash` in every report means the copies stayed in step;
+   `--vanish-at <tick>` drops a client without a goodbye.
+4. Add a stability mode for the scene like any other.
 
 ## Wire it in the game's Rust code
 
 - Engine: add `engine_net::NetModule` (`Engine::builder().module(...)`).
 - Transport: `Endpoint::new(UdpDatagram::bind(addr))` for LAN, `engine_net::LoopbackNet` for tests and
-  local split screen, or Steam (below). All implement `engine_net::Transport`.
+  local split screen, or Steam (below). All implement `engine_net::Transport`. Wrap a socket in
+  `engine_net::Conditioned::new(socket, link, seed)` (call `set_now` each poll) to test over a bad network.
 - Lobbies: the `engine_net::Lobbies` trait (`engine_net::LocalLobbies` in process, `engine_steam::SteamLobbies`). The lobby owner is the
   host; members become clients.
 - Each fixed step. Host: `poll`, `set_local`, `next_frame`, `apply_frame` then `Sim::step`,

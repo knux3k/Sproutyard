@@ -82,9 +82,34 @@ jobs:
           path: target/stability
           if-no-files-found: ignore
 
+  netplay:
+    # NET-1 (decision 0565): a host and three clients as separate processes over real UDP on
+    # one machine, 150 ms delay and 5% loss on every socket, an hour of game time (about six
+    # minutes of play at 1.5 ms a tick). The ten-minute version runs in every `cargo test`.
+    name: netplay ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+      - name: System libraries on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
+      - name: Two processes, real sockets, bad network (an hour of game time)
+        run: cargo test --release --locked -p engine-cli --test netplay_e2e two_processes -- --nocapture
+        env:
+          SPROUTYARD_NETPLAY_MINUTES: "60"
+
   join:
     name: join the soak shards
-    needs: soak
+    needs: [soak, netplay]
     # Runs after a failed or cancelled shard too: that is what it is for.
     if: always()
     runs-on: ubuntu-latest
@@ -114,6 +139,22 @@ jobs:
             --expect $((SHARDS * 2)) --summary summary.md --issue issue.md \
             --title "nightly soak (run $GITHUB_RUN_NUMBER)"
           echo "code=$?" >> "$GITHUB_OUTPUT"
+      - name: Add the netplay soak
+        # The netplay job writes no report: its result is the test's own pass or fail.
+        id: net
+        shell: bash
+        env:
+          NET: ${{ needs.netplay.result }}
+          CODE: ${{ steps.join.outputs.code }}
+        run: |
+          if [ "$NET" != "success" ]; then
+            line="Netplay soak (two processes, real sockets): $NET. See the netplay jobs of this run."
+            echo "$line" >> summary.md
+            printf '\n%s\n' "$line" >> issue.md
+            echo "code=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          fi
       - name: Show the summary
         shell: bash
         run: |
@@ -147,7 +188,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          CODE: ${{ steps.join.outputs.code }}
+          CODE: ${{ steps.net.outputs.code }}
           EVENT: ${{ github.event_name }}
         run: |
           gh label create nightly --color B60205 --description "Nightly soak is red" 2>/dev/null || true
@@ -186,5 +227,5 @@ jobs:
           cat stale.txt
           echo "(no issue was touched)"
       - name: Turn the run red
-        if: steps.join.outputs.code != '0' && github.event.inputs.plant_fault != 'true'
+        if: steps.net.outputs.code != '0' && github.event.inputs.plant_fault != 'true'
         run: exit 1

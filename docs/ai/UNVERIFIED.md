@@ -117,9 +117,10 @@ Read your area before building on it.
 
 ## Network (NET)
 
-- Networking and Steam (0210 to 0215): loopback and 127.0.0.1 UDP only; the Steam backend
-  has never run against a Steam client (first check: `steam_check`, app id 480, owner
-  login). (NET-1, OWN-6)
+- Networking and Steam (0210 to 0215, 0565): separate processes over real UDP on one machine
+  with injected delay and loss, but never two machines on different networks; the Steam
+  backend has never run against a store client (first check: `steam_check`, app id 480,
+  owner login). (OWN-6)
 
 ## Platforms and headsets (PLT, XR)
 
