@@ -456,6 +456,17 @@
       return before - turn.timers.list.length;
     },
     pending: (which) => (turn && turn.timers ? turn.timers.list.filter((t) => matches(t, which)).length : 0),
+    // Slow systems (decision 0355): the engine hands `fn(self, from, to)` the next slice of
+    // `count` units each tick, so one pass takes `seconds` of game time.
+    everySliced: (seconds, count, fn) => {
+      const call = timerName(fn);
+      if (!Number.isInteger(count) || count < 0) throw new Error(`script.bad_value: count must be a whole number >= 0, got ${count}`);
+      h.slow_set(call, ticksOf(seconds, "everySliced"), count);
+    },
+    cancelSliced: (fn) => {
+      if (!turn) throw new Error("script.no_turn: slow systems can only be cancelled while a hook runs");
+      return h.slow_cancel(typeof fn === "function" ? fn.name : String(fn)) ? 1 : 0;
+    },
     send: (target, kind, detail) => {
       if (!turn) throw new Error("script.no_turn: messages can only be sent while a hook runs");
       const id = idOf(target);
@@ -498,7 +509,7 @@
   // the first one), a timers text that differs from the entity's, an error. Nothing at all
   // when none of these. `c` is absent when the entity had no contacts; timers are made on
   // first use (`turn.timers` stays null for an entity that never set one).
-  define("__run", (mod, id, stateText, isNew, c, timersText) => {
+  define("__run", (mod, id, stateText, isNew, c, timersText, slow) => {
     const hadTimers = timersText !== undefined && timersText !== null;
     turn = { mod, id, used: hadTimers, timers: hadTimers ? (timersText ? JSON.parse(timersText) : { next: 1, list: [] }) : null };
     let state = null;
@@ -520,6 +531,14 @@
         if (typeof mod.onMessage === "function") for (const m of JSON.parse(mail)) mod.onMessage(self, m);
       }
       if (turn.timers && turn.timers.list.length) fire(mod, self);
+      // This tick's slices of the entity's slow systems: [function, from, to] each.
+      if (slow) for (const [call, from, to] of slow) {
+        const f = mod[call];
+        if (typeof f !== "function") throw new Error(`script.timer_function: \`${call}\` is no longer exported; its slice was dropped`);
+        h.slow_begin();
+        f(self, from, to);
+        h.slow_end(call);
+      }
       mod.update(self);
       state = JSON.stringify(self.state ?? {});
     } catch (e) {

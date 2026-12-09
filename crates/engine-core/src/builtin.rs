@@ -221,6 +221,10 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_resource::<crate::time::TimeControl>();
     registry.set_check("TimeControl", crate::time::check);
     registry.register_component::<crate::time::WhilePaused>();
+    // Slow systems in slices (decisions 0355 and 0356): the budget and the cursors.
+    registry.register_resource::<crate::slow::SlowSystems>();
+    registry.set_check("SlowSystems", crate::slow::check);
+    registry.register_resource::<crate::slow::SlowCursors>();
     // Prefabs (decisions 0345 to 0347) and the ids of entities spawned while a game runs.
     registry.register_component::<crate::prefab::PrefabLink>();
     registry.register_resource::<crate::prefab::PrefabSet>();
@@ -244,6 +248,8 @@ pub fn add_builtin_systems(schedule: &mut Schedule) {
     // Time control (decision 0340): a paused tick is counted before the clock advances.
     schedule.add_systems((crate::time::count, advance_clock).chain().in_set(Stage::End));
     crate::time::add_systems(schedule);
+    // Slow systems (decision 0355): planned before scripts, module slices at the end of logic.
+    crate::slow::add_systems(schedule);
     // The clock of `TimeOfDay` turns the sun (decision 0393).
     crate::sky::add_systems(schedule);
     // Inactive entities (decision 0342): `Off` follows `Inactive` at the tick's start and

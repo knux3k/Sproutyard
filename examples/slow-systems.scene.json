@@ -1,0 +1,50 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Script": {
+          "path": "scripts/slow-fields.ts"
+        }
+      },
+      "id": 1,
+      "name": "fields"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "scripts/slow-towns.ts"
+        }
+      },
+      "id": 2,
+      "name": "towns"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "scripts/time-menu.ts"
+        },
+        "WhilePaused": {}
+      },
+      "id": 3,
+      "name": "pause-menu"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "InputConfig": {
+      "action_map": "time-control.actions.json"
+    },
+    "SlowSystems": {
+      "budget_units": 850
+    },
+    "TimeControl": {
+      "paused": false,
+      "paused_ticks": 0,
+      "scale": 1.0
+    }
+  },
+  "version": 1
+}
