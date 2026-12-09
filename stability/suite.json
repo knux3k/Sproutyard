@@ -171,6 +171,24 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-enemies",
+      "description": "Enemies kit: patrol, see and chase, shoot from a distance, flee when hurt and give up and return, four enemies on one flat navigation area.",
+      "kind": "sim",
+      "scene": "kits/enemies/scenes/kit-enemies.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-enemies-crowd",
+      "description": "Enemies kit at scale: 200 patrolling enemies on one navigation area chase four players that move across the field.",
+      "kind": "sim",
+      "scene": "kits/enemies/scenes/kit-enemies-crowd.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 20.0
+    },
+    {
       "name": "kit-health",
       "description": "Health kit: a box with health and a bar falls on a hazard, takes three hits and is removed.",
       "kind": "sim",
