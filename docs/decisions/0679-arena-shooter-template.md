@@ -69,8 +69,9 @@ What "one folder and one line" did not cover, fixed generically here:
   goes from 7,000 to 7,600.
 - The tool listing grows by the template's name and one line in the `Template` choices of
   `game_interview`, `game_brief` and `game_make`, in their input and answer schemas. That line
-  is cut to 100 characters. The limits go to 428,500 (all) and 224,000 (all lean), and the
-  biggest tool (`game_brief`, 10,631 bytes) to 10,750 (`engine-agent` test `output_budget`).
+  is cut to 100 characters. The all limit goes to 432,000 (431,915 with desync reports on
+  main), and the biggest tool (`game_brief`, 10,631 bytes) to 10,750 (`engine-agent` test
+  `output_budget`).
   Each later template costs about 800 bytes of the listing this way.
 
 ## Consequences

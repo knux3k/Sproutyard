@@ -21,7 +21,9 @@
 //!
 //! Wire messages (first byte is the kind):
 //! - channel 0, unreliable: `FRAMES` host to client, `INPUTS` client to host;
-//! - channel 1, reliable: `HELLO` (a second byte of 1: a watcher), `WELCOME`, `HASH`, `BYE`.
+//! - channel 1, reliable: `HELLO` (a second byte of 1: a watcher), `WELCOME`, `HASH`, `BYE`,
+//!   `DESYNC` host to client (the tick whose hash differed, decision 0575). A peer of an
+//!   older build ignores a kind it does not know, so `DESYNC` needs no version bump.
 
 use crate::transport::{Delivery, MAX_UNRELIABLE, Micros, PeerId, Transport};
 use crate::wire::{Reader, Writer};
@@ -34,6 +36,7 @@ const HELLO: u8 = 3;
 const WELCOME: u8 = 4;
 const HASH: u8 = 5;
 const BYE: u8 = 6;
+const DESYNC: u8 = 7;
 
 const CH_FAST: u8 = 0;
 const CH_CONTROL: u8 = 1;
@@ -101,13 +104,16 @@ pub enum SessionEvent {
     },
     /// Host: a slot's state hash differed from the host's at `tick`.
     Desync { slot: u8, tick: u64 },
+    /// Client: the host says our state hash differed from its own at `tick` (decision 0575):
+    /// the moment to write a desync report ([`crate::desync`]).
+    Desynced { tick: u64 },
     /// Host: a peer stopped answering or said goodbye (its `Leave` is in the next frame).
     PeerLost { slot: u8, peer: PeerId },
     /// Client: the host stopped answering.
     HostLost,
 }
 
-fn encode_frame(w: &mut Writer, f: &Frame) {
+pub(crate) fn encode_frame(w: &mut Writer, f: &Frame) {
     w.u8(f.roster.len() as u8);
     for r in &f.roster {
         match *r {
@@ -125,7 +131,7 @@ fn encode_frame(w: &mut Writer, f: &Frame) {
     }
 }
 
-fn decode_frame(r: &mut Reader, tick: u64) -> Option<Frame> {
+pub(crate) fn decode_frame(r: &mut Reader, tick: u64) -> Option<Frame> {
     let mut f = Frame {
         tick,
         ..Frame::default()
@@ -303,6 +309,12 @@ impl Host {
         self.joins.len()
     }
 
+    /// The lowest tick any client (player or watcher) has not confirmed yet: how far the
+    /// slowest one has got. `None` with no clients.
+    pub fn slowest_needed(&self) -> Option<u64> {
+        self.remotes.values().map(|r| r.needed).min()
+    }
+
     /// Occupied slots and their peers (slot 0 is the host).
     pub fn slots(&self) -> &BTreeMap<u8, PeerId> {
         &self.slots
@@ -436,6 +448,9 @@ impl Host {
                 };
                 if &theirs != own {
                     self.events.push_back(SessionEvent::Desync { slot, tick });
+                    let mut w = Writer::with(DESYNC);
+                    w.u64(tick);
+                    self.outbox.push((peer, w.buf));
                 }
             } else if self.own_hashes.keys().next().is_some_and(|&first| tick < first) {
                 self.their_hashes.remove(&(tick, peer)); // too old to check
@@ -733,6 +748,11 @@ impl Client {
                     start_tick: start,
                     snapshot,
                 });
+            }
+            (CH_CONTROL, Some(DESYNC)) => {
+                if let Some(tick) = r.u64() {
+                    self.events.push_back(SessionEvent::Desynced { tick });
+                }
             }
             _ => {}
         }
