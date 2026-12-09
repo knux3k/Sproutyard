@@ -1157,6 +1157,20 @@ type FluidSource = {
   rate: number;
 };
 
+/** Draws a field's surface (on the field's entity). Without it a field draws nothing. */
+type FluidSurface = {
+  /** Most changed coarse chunks rebuilt per tick; the rest wait their turn. */
+  chunks_per_tick: number;
+  /** Depth in metres through which a type lets through what its colour's alpha leaves; shallower is clearer, deeper is darker. */
+  fade_m: number;
+  /** Cells holding less than this many millimetres are drawn dry. */
+  min_depth_mm: number;
+  /** Surface roughness, 0 (mirror) to 1. */
+  roughness: number;
+  /** Strength of the moving ripples in the normals, 0 (flat) to 1. */
+  waves: number;
+};
+
 /** How deep an entity is in fluid, written every tick (characters use it to swim). `depth` is how far the surface is above the entity's translation (0 out of fluid); `swimming` is `depth >= swim_depth`, with `swim_depth` set by the game (0: never swims). */
 type FluidSwim = {
   depth: number;
@@ -3343,6 +3357,7 @@ interface Components {
   FluidIgnore: FluidIgnore;
   FluidSink: FluidSink;
   FluidSource: FluidSource;
+  FluidSurface: FluidSurface;
   FluidSwim: FluidSwim;
   FluidVolume: FluidVolume;
   Follow: Follow;

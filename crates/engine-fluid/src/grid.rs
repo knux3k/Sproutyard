@@ -103,6 +103,9 @@ pub struct Grid {
     pub awake: Vec<bool>,
     /// Per chunk: changed since it was last encoded.
     pub dirty: Vec<bool>,
+    /// Per chunk: changed since its surface was last drawn (WLD-10, decision 0439). Set with
+    /// `dirty`, cleared by the drawing, so saves and drawing do not clear each other's marks.
+    pub redraw: Vec<bool>,
     /// Tests only: step every chunk.
     pub always_awake: bool,
     /// A fine tile (PHY-9, decision 0481): the outer ring of cells is a halo holding copies
@@ -167,6 +170,7 @@ impl Grid {
             disp_cells: Vec::new(),
             awake: vec![false; chunks],
             dirty: vec![false; chunks],
+            redraw: vec![true; chunks],
             always_awake: false,
             halo: false,
             owned: Vec::new(),
@@ -285,6 +289,7 @@ impl Grid {
         let c = self.chunk_of(cell);
         self.awake[c] = true;
         self.dirty[c] = true;
+        self.redraw[c] = true;
     }
 
     /// Wakes and marks every chunk that holds fluid (after a load or a ground change).
@@ -556,6 +561,7 @@ impl Grid {
                     if b {
                         next_awake[bz * ncx + cx] = true;
                         self.dirty[bz * ncx + cx] = true;
+                        self.redraw[bz * ncx + cx] = true;
                     }
                 }
             }

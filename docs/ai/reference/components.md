@@ -446,6 +446,20 @@ Rust type: `engine_fluid::FluidSource`.
 | `radius` | number | yes |  |
 | `rate` | number | yes | Cubic metres per second. |
 
+### `FluidSurface`
+
+Draws a field's surface (on the field's entity). Without it a field draws nothing.
+
+Rust type: `engine_fluid::draw::FluidSurface`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `chunks_per_tick` | integer | yes | Most changed coarse chunks rebuilt per tick; the rest wait their turn. |
+| `fade_m` | number | yes | Depth in metres through which a type lets through what its colour's alpha leaves; shallower is clearer, deeper is darker. |
+| `min_depth_mm` | integer | yes | Cells holding less than this many millimetres are drawn dry. |
+| `roughness` | number | yes | Surface roughness, 0 (mirror) to 1. |
+| `waves` | number | yes | Strength of the moving ripples in the normals, 0 (flat) to 1. |
+
 ### `FluidSwim`
 
 How deep an entity is in fluid, written every tick (characters use it to swim). `depth` is how far the surface is above the entity's translation (0 out of fluid); `swimming` is `depth >= swim_depth`, with `swim_depth` set by the game (0: never swims).
