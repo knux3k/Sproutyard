@@ -2443,12 +2443,35 @@ op replay_record in.input?: string | null
 op replay_record in.path: string
 op replay_record in.scene: string
 op replay_record in.seed?: integer
+op replay_record in.snapshot_bytes?: integer | null
+op replay_record in.snapshot_every?: integer | null
+op replay_record in.snapshot_max?: integer | null
 op replay_record in.ticks: integer
 op replay_record out.events: integer
 op replay_record out.path: string
+op replay_record out.snapshots: integer | null
 op replay_record out.state_hash: string
 op replay_record out.ticks: integer
 op replay_record: mutating
+op replay_seek in.keep?: boolean
+op replay_seek in.path: string
+op replay_seek in.tick: integer
+op replay_seek out.from_tick: integer
+op replay_seek out.ms: number
+op replay_seek out.notes: array of string
+op replay_seek out.session: string | null
+op replay_seek out.snapshots: integer
+op replay_seek out.state_hash: string
+op replay_seek out.stepped: integer
+op replay_seek out.tick: integer
+op replay_seek: mutating
+op report_capture in.dir?: string | null
+op report_capture in.note?: string
+op report_capture in.session: string
+op report_capture out.folder: string
+op report_capture out.state_hash: string
+op report_capture out.tick: integer
+op report_capture: mutating
 op resource_remove in.resource: string
 op resource_remove in.scene?: string | null
 op resource_remove in.session?: string | null
@@ -3052,6 +3075,9 @@ resource RebindRequest: fields
 resource RenderScale.scale: number
 resource RenderScale.sharpness: number
 resource RenderScale: fields
+resource ReportRequest.note: string
+resource ReportRequest.serial: integer
+resource ReportRequest: fields
 resource SaveFormat.autosave_every: integer
 resource SaveFormat.autosave_slots: integer
 resource SaveFormat.game: string
@@ -3258,6 +3284,7 @@ script engine.rand: rand(): number
 script engine.raycast: raycast(origin: Vec3, direction: Vec3, maxDistance?: number, exclude?: Entity | number): RayHit | null
 script engine.raycastAll: raycastAll(origin: Vec3, direction: Vec3, max?: number, options?: QueryOptions): RayHit[]
 script engine.removeScene: removeScene(tag: string): void
+script engine.reportProblem: reportProblem(note?: string): void
 script engine.resource: resource<K extends keyof Resources>(name: K): Resources[K] | undefined
 script engine.save: save(slot?: string, label?: string): void
 script engine.saveSlot: saveSlot(slot: string): number

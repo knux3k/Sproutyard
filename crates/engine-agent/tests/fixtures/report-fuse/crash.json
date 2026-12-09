@@ -1,0 +1,25 @@
+{
+  "format": "marionette.crash",
+  "version": 1,
+  "kind": "report",
+  "error": "the door at .../games/door stayed shut",
+  "location": null,
+  "last_tick": 180,
+  "snapshot_tick": 160,
+  "inputs": 1,
+  "inputs_lost": false,
+  "info": {
+    "engine_version": "0.1.0",
+    "game": "fuse",
+    "game_version": 3,
+    "content_hash": "ce68adf9e53fb3badfbc13e7a0403220922ba3a8829d4c0bd95c3be70faf9553",
+    "platform": "linux-x86_64",
+    "gpu": "",
+    "scene": "fuse.scene.json",
+    "seed": 7
+  },
+  "state_hash": "f8f437bba9614e2917b623f5574d5f9a3a3ebdf2e5bfdff80a51876f349a6045",
+  "settings": [
+    "settings.json"
+  ]
+}

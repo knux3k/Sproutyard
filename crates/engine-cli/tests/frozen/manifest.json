@@ -210,6 +210,12 @@
       "format": "sproutyard.replay",
       "version": 1,
       "sha256": "5856aec14e586029529671b7e6238c168ed2a405762ac32ae180a382feb01cf5"
+    },
+    {
+      "file": "replay-snapshots.v1.json",
+      "format": "sproutyard.replay_snapshots",
+      "version": 1,
+      "sha256": "04c8138164cdbe8187c5c35fae19968d8866547948efef32e0b18af42c1a634b"
     }
   ],
   "runs": [

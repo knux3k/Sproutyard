@@ -183,18 +183,32 @@ pub struct StepOutput {
 fn start(agent: &mut Agent, input: StartInput) -> Result<StepOutput, Errors> {
     let mut sim = crate::project::load_sim(agent, &input.scene, input.seed)?;
     crate::engine::feed(agent, &mut sim, input.input.as_deref(), &[])?;
+    let line = format!("loaded {} with seed {}", input.scene, input.seed);
+    let id = insert(agent, &input.scene, input.seed, sim, line);
+    let session = get_mut(agent, &id)?;
+    session.step(input.ticks);
+    Ok(StepOutput {
+        tick: session.sim.tick(),
+        state_hash: session.sim.state_hash(),
+        session: id,
+    })
+}
+
+/// Makes a live session of `sim`, loaded from `scene` (relative to the project root) with
+/// `seed`, logs `line` as its start, and returns its id. The session owns `sim` from now on.
+pub(crate) fn insert(agent: &mut Agent, scene: &str, seed: u64, sim: Sim, line: String) -> String {
     let dir = agent
-        .resolve(&input.scene)?
-        .parent()
-        .map(std::path::Path::to_path_buf)
+        .resolve(scene)
+        .ok()
+        .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
         .unwrap_or_default();
     let id = format!("s{}", agent.next_session);
     agent.next_session += 1;
     let mut session = Session {
         sim,
         snapshots: Default::default(),
-        scene: input.scene.clone(),
-        seed: input.seed,
+        scene: scene.into(),
+        seed,
         logs: Default::default(),
         logged: 0,
         stats: Stats::default(),
@@ -203,18 +217,9 @@ fn start(agent: &mut Agent, input: StartInput) -> Result<StepOutput, Errors> {
         view: None,
         watch: Some(crate::assets_reload::AssetWatch::new(dir)),
     };
-    session.log(
-        "start",
-        format!("loaded {} with seed {}", input.scene, input.seed),
-    );
-    session.step(input.ticks);
-    let out = StepOutput {
-        session: id.clone(),
-        tick: session.sim.tick(),
-        state_hash: session.sim.state_hash(),
-    };
-    agent.sessions.insert(id, session);
-    Ok(out)
+    session.log("start", line);
+    agent.sessions.insert(id.clone(), session); // the id is both the key and the answer
+    id
 }
 
 #[derive(Deserialize, JsonSchema)]

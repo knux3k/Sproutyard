@@ -1,0 +1,26 @@
+{
+  "format": "sproutyard.replay_snapshots",
+  "version": 1,
+  "replay_hash": "59139f45a4d6cc3c00c5b34e38b7ed0dd893f362315d9c39d60ded9c08e325ab",
+  "every": 200,
+  "entries": [
+    {
+      "tick": 200,
+      "file": "t000000000200.msave",
+      "bytes": 20173,
+      "state_hash": "fd6b439bfc2e14bec3dd292598c957d579fa0b538f240fff4225a17d98ad4c10"
+    },
+    {
+      "tick": 400,
+      "file": "t000000000400.msave",
+      "bytes": 19455,
+      "state_hash": "ad2d636799301c2d0640a33472f87474888fe95566aaa8cabd287c09232cc9db"
+    },
+    {
+      "tick": 600,
+      "file": "t000000000600.msave",
+      "bytes": 20523,
+      "state_hash": "59139f45a4d6cc3c00c5b34e38b7ed0dd893f362315d9c39d60ded9c08e325ab"
+    }
+  ]
+}

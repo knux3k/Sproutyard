@@ -74,6 +74,7 @@ export function update(self: Entity): void {
   const cancelled: number = engine.cancel(timer) + engine.cancel("done") + engine.cancel();
   const waiting: number = engine.pending(every) + engine.pending("done") + engine.pending();
   engine.everySliced(2, 10000, "grow");
+  engine.reportProblem("stuck door");
   const slow: number = engine.cancelSliced("grow");
   engine.send(self, "ping", { n: 1 });
   const jobs: number[] = engine.jobs.run("jobs/swarm.job.ts", "step", [1, "x", true, engine.jobs.read("pos")], { chunk: 64 });
