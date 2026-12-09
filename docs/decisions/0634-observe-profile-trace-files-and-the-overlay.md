@@ -27,8 +27,9 @@ timeline, and someone playing a scene as numbers on screen.
   shown. Packaged games do not offer it.
 - `perf_suite` takes `profile: true` to record in its sim cases, so the cost of recording is
   measured the same way as everything else.
-- The tool listing limits rise (decision 0657 asks for a record): all to 418,000, all lean to
-  216,000, core to 117,500, core lean to 65,500. The operation lists 4,161 bytes (1,713 lean)
+- The tool listing limits rise (decision 0657 asks for a record): all to 422,500, all lean to
+  219,000 (with the weather operations of decision 0424 already on main), core to 117,500,
+  core lean to 65,500. The operation lists 4,161 bytes (1,713 lean)
   after its output fields lost their notes, which the skill `sproutyard-find-slowdown` gives.
 
 ## Consequences

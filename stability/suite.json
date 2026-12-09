@@ -245,6 +245,24 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-weapons",
+      "description": "Weapons kit: fast projectiles stopped by a thin wall, a magazine that empties and reloads, an instant-hit ray on the fire action and a melee swing that knocks a box back.",
+      "kind": "sim",
+      "scene": "kits/weapons/scenes/kit-weapons.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-weapons-crowd",
+      "description": "Weapons kit at scale: 100 turrets fire pooled projectiles at walls four times a second, about 80 shots in flight.",
+      "kind": "sim",
+      "scene": "kits/weapons/scenes/kit-weapons-crowd.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 20.0
+    },
+    {
       "name": "inactive-toggle",
       "description": "Entities switched off and on every few ticks: dynamic bodies, a parent with a light, a scripted child with timers, and sounds (decision 0342).",
       "kind": "sim",
@@ -827,6 +845,15 @@
       "fast_ticks": 600,
       "long_ticks": 216000,
       "tick_budget_ms": 2.0
+    },
+    {
+      "name": "weather-front",
+      "description": "Weather field (package WLD-14): a 256 km map of 1 km cells moved 16 rows a tick; a painted rain front and six seeded pressure centres cross it while a farm and a pass watch rain and warmth; headless, saved and restored mid-pass by the suite.",
+      "kind": "sim",
+      "scene": "examples/weather-front.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 1.0
     },
     {
       "name": "sprite-walk-render",

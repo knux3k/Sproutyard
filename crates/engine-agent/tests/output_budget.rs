@@ -257,13 +257,16 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// All went to 413,000 and all lean to 214,000 with `playtest_run` (decision 0641): 412,263
 /// and 213,491 with it on main 1fc0b20, about 6.3 KB of schemas after cutting their field
 /// notes (the goal file is explained in a skill page); it stays out of the core preset.
-/// All went to 418,000, all lean to 216,000, core to 117,500 and core lean to 65,500 with
+/// All went to 418,000 and all lean to 217,000 with the optional weather module's two
+/// operations (decision 0424): about 4,000 bytes after folding samples into `weather_read`,
+/// 417,073 and 216,321 with them (`--all-features`).
+/// All went to 422,500, all lean to 219,000, core to 117,500 and core lean to 65,500 with
 /// `observe_profile` and the `trace` field of `scene_run` (decision 0634): 4,161 and 1,713
-/// bytes for the operation (its output fields are explained in a skill instead), 417,332,
-/// 215,494, 117,094 and 65,088 with them (`--all-features`).
+/// bytes for the operation (its output fields are explained in a skill instead); with the
+/// weather operations on main 832de1e: 421,524, 218,324, 117,094 and 65,088 (`--all-features`).
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 418_000),
-    ("all lean", 216_000),
+    ("all", 422_500),
+    ("all lean", 219_000),
     ("core", 117_500),
     ("core lean", 65_500),
 ];

@@ -1,0 +1,19 @@
+{
+  "format": "marionette.input-map",
+  "version": 1,
+  "actions": {
+    "fire": {
+      "bindings": [
+        { "input": "mouse:Left", "scale": 1 },
+        { "input": "key:Space", "scale": 1 },
+        { "input": "pad:RightTrigger2", "scale": 1 }
+      ]
+    },
+    "reload": {
+      "bindings": [
+        { "input": "key:KeyR", "scale": 1 },
+        { "input": "pad:West", "scale": 1 }
+      ]
+    }
+  }
+}

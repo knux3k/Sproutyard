@@ -125,7 +125,10 @@ distance and shoot, flee when hurt, give up and return. Sight uses the ray hook.
 when: each behaviour has a pinned scenario, and 200 enemies meet a stated tick budget.
 
 ### KIT-11 Weapons
-- Status (KIT-11): open
+- Status (KIT-11): done 2026-12-09, PR 289, level usable
+- Proof (KIT-11): `kits/weapons/tests/kit-weapons.test.json`: 150 m/s shots stop at a 4 cm wall (ticks 12, 32, 52; the box behind takes none), magazine hits on ticks 26 to 146, empty at 55 and 145, reloads at 85 and 195, ray on the fire key hits on 20 and 50, a melee swing hits on 36 and knocks a box 1 m, hash pinned, reference image; `kit-weapons-crowd.test.json`: 100 turrets, 800 impacts, hash pinned; `--test kits`; stability modes `kit-weapons`, `kit-weapons-crowd`. Cloud Linux, 4 cores; image on a software Vulkan adapter.
+- Unchecked (KIT-11): played by hand; heard (OWN-2); Windows hashes (CI). Decision 0677.
+- Decisions: 0677.
 - Size: M. Wave: 2. Needs: AI-5, KIT-1, SCR-1 (shape queries), AUD-3 for sounds.
 Projectiles (pooled), instant-hit rays, melee swings as timed shape queries, ammunition and
 reload, knock-back. Done when: fast projectiles do not pass through thin walls in a test,

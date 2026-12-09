@@ -20,6 +20,7 @@ engine-anim = { path = "../engine-anim", optional = true }
 engine-hands = { path = "../engine-hands", optional = true }
 engine-xr = { path = "../engine-xr", optional = true }
 engine-ui3d = { path = "../engine-ui3d", optional = true }
+engine-weather = { path = "../engine-weather", optional = true }
 bevy_ecs.workspace = true
 bevy_reflect.workspace = true
 engine-assets = { path = "../engine-assets" }
@@ -135,6 +136,9 @@ terrain = ["physics", "dep:engine-terrain"]
 # Fluids as integer columns: water, lava, oil that flow, fill holes and keep their volume
 # (FluidField; fluid_* operations; decision 0719). Not in the default list: a game opts in.
 fluid = ["dep:engine-fluid"]
+# Weather: wind, cloud, rain and warmth as one coarse field moved in slices (Weather;
+# weather_* operations; decision 0423). Not in the default list: a game opts in.
+weather = ["dep:engine-weather"]
 # Network transport for paid providers (off by default; decision 0045).
 net = ["generate", "engine-providers/net"]
 
