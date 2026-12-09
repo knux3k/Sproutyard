@@ -245,6 +245,24 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-weapons",
+      "description": "Weapons kit: fast projectiles stopped by a thin wall, a magazine that empties and reloads, an instant-hit ray on the fire action and a melee swing that knocks a box back.",
+      "kind": "sim",
+      "scene": "kits/weapons/scenes/kit-weapons.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-weapons-crowd",
+      "description": "Weapons kit at scale: 100 turrets fire pooled projectiles at walls four times a second, about 80 shots in flight.",
+      "kind": "sim",
+      "scene": "kits/weapons/scenes/kit-weapons-crowd.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 20.0
+    },
+    {
       "name": "inactive-toggle",
       "description": "Entities switched off and on every few ticks: dynamic bodies, a parent with a light, a scripted child with timers, and sounds (decision 0342).",
       "kind": "sim",
