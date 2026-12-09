@@ -101,6 +101,8 @@ pub struct Registry {
     /// Registration mistakes (a short name used twice), reported when a simulation is built
     /// from this registry (see [`Self::problems`]).
     problems: Vec<Diagnostic>,
+    /// Migration steps a game module added for its own renamed types (decision 0696).
+    migrations: Vec<crate::migrate::Step>,
 }
 
 fn boxed_from_reflect<T: FromReflect>(v: &dyn PartialReflect) -> Option<Box<dyn Reflect>> {
@@ -128,7 +130,23 @@ impl Registry {
             types: TypeRegistry::new(),
             entries: BTreeMap::new(),
             problems: Vec::new(),
+            migrations: Vec::new(),
         }
+    }
+
+    /// Adds a migration step for a type this module renamed (decision 0696): loaders read
+    /// the old name as the new one with a warning, and `project_upgrade` rewrites it.
+    pub fn add_migration(&mut self, step: crate::migrate::Step) {
+        self.migrations.push(step);
+    }
+
+    /// The engine's migration steps, then the ones modules added, in table order.
+    pub fn migrations(&self) -> Vec<crate::migrate::Step> {
+        crate::migrate::ENGINE
+            .iter()
+            .chain(&self.migrations)
+            .copied()
+            .collect()
     }
 
     pub fn register_component<T>(&mut self)

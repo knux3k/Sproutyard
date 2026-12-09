@@ -66,13 +66,20 @@ impl Settings {
                 }
             },
         };
-        let v: Value = match serde_json::from_str(&text) {
+        let mut v: Value = match serde_json::from_str(&text) {
             Ok(v) => v,
             Err(e) => {
                 notes.push(format!("settings: {shown} is not JSON ({e}); using the defaults"));
                 return (s, notes);
             }
         };
+        // The engine's migration steps for settings files (decision 0696); none exist yet.
+        engine_core::migrate::apply(
+            engine_core::migrate::FileKind::Settings,
+            &mut v,
+            engine_core::migrate::ENGINE,
+            false,
+        );
         if v["format"] != FORMAT || v["version"] != 1 {
             notes.push(format!(
                 "settings: {shown} is not a version 1 settings file; using the defaults"

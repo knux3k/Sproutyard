@@ -65,7 +65,7 @@ pub(crate) fn ops() -> Vec<Op> {
     ]
 }
 
-const MANIFEST: &str = "marionette.json";
+pub(crate) const MANIFEST: &str = "marionette.json";
 const AGENTS_TEMPLATE: &str = include_str!("../templates/AGENTS.md");
 const PROTOCOL_TEMPLATE: &str = include_str!("../../../docs/PROTOCOL.md");
 
@@ -171,7 +171,13 @@ fn init(agent: &mut Agent, input: InitInput) -> Result<InitOutput, Errors> {
             { "field": { "entity": 4, "path": "Position.x", "op": "gt", "value": -1.5 } }
         ]
     });
-    let manifest = json!({ "format": "marionette.project", "version": 1, "name": name });
+    // `engine`: the version that made the project (decision 0697), read by `engine_changes`.
+    let manifest = json!({
+        "format": "marionette.project",
+        "version": 1,
+        "name": name,
+        "engine": engine_core::migrate::ENGINE_VERSION,
+    });
     let files: Vec<(&str, String)> = vec![
         (MANIFEST, crate::json_text(&manifest)?),
         ("PROTOCOL.md", PROTOCOL_TEMPLATE.to_string()),
@@ -316,8 +322,8 @@ pub(crate) fn validate_all(agent: &mut Agent, _: Empty) -> Result<ValidateAllOut
     }
     for p in find_files(&root, ".test.json") {
         let shown = rel(agent, &p);
-        let diagnostics = match crate::scenario::load_file(agent, &p, &shown) {
-            Ok(_) => Errors::default(),
+        let diagnostics = match crate::scenario::load_migrated(agent, &p, &shown) {
+            Ok((_, applied)) => Errors(applied.warnings(Some(&shown))),
             Err(e) => e,
         };
         files.push(FileReport {
@@ -339,7 +345,7 @@ fn check_scene(agent: &Agent, path: &Path, shown: &str) -> Result<(usize, bool, 
     let formatted = scene::format_text(&text, agent.registry()).map_err(|e| e.with_file(shown))?;
     let parsed = scene::parse(&formatted).ok();
     let entities = parsed.as_ref().map_or(0, |s| s.entities.len());
-    let warnings = parsed
+    let mut warnings: Vec<Diagnostic> = parsed
         .map(|s| {
             crate::lint::lint(&s, path.parent())
                 .into_iter()
@@ -347,6 +353,10 @@ fn check_scene(agent: &Agent, path: &Path, shown: &str) -> Result<(usize, bool, 
                 .collect()
         })
         .unwrap_or_default();
+    // Old names or an older version that the migration steps read (decision 0696).
+    if let Ok((_, applied)) = scene::parse_migrated(&text, agent.registry()) {
+        warnings.extend(applied.warnings(Some(shown)));
+    }
     Ok((entities, formatted == text, warnings))
 }
 
@@ -502,6 +512,10 @@ pub struct RunOutput {
     /// Problems with the bindings or settings file (only with `bindings` or `settings`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub problems: Vec<String>,
+    // Migration warnings of the scene file (decision 0696), once per run.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(with = "Vec<Value>")]
+    pub warnings: Vec<Diagnostic>,
     // Saves written, the last load and its answer (only with `saves`); no schema text, as
     // the tool listing has a pinned size.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -560,7 +574,9 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
         None => None,
     };
     let (state_hash, content_hash) = sim.hashes();
+    let warnings = sim.load_warnings().to_vec();
     Ok(RunOutput {
+        warnings,
         scene: input.scene,
         seed: input.seed,
         ticks: input.ticks,

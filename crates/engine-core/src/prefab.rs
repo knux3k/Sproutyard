@@ -155,11 +155,31 @@ fn shape(msg: impl Into<String>) -> Diagnostic {
 
 /// Reads prefab text (shape only; [`check`] tests the values).
 pub fn parse(text: &str) -> Result<PrefabFile> {
-    let doc: Value = serde_json::from_str(text).map_err(|e| {
+    parse_value(parse_json(text)?)
+}
+
+/// [`parse`] after the registry's migration steps (decision 0696), with what they changed.
+pub fn parse_migrated(text: &str, registry: &Registry) -> Result<(PrefabFile, crate::migrate::Applied)> {
+    let mut doc = parse_json(text)?;
+    let applied = crate::migrate::apply(
+        crate::migrate::FileKind::Prefab,
+        &mut doc,
+        &registry.migrations(),
+        false,
+    );
+    Ok((parse_value(doc)?, applied))
+}
+
+fn parse_json(text: &str) -> Result<Value> {
+    serde_json::from_str(text).map_err(|e| {
         Diagnostic::error(codes::PREFAB_PARSE, format!("invalid JSON: {e}"))
             .at(Some(e.line()), Some(e.column()))
             .fix("fix the JSON syntax at this position")
-    })?;
+            .into()
+    })
+}
+
+fn parse_value(doc: Value) -> Result<PrefabFile> {
     let Value::Object(root) = doc else {
         return Err(shape("a prefab file must be a JSON object").into());
     };
@@ -280,7 +300,9 @@ fn resolve_in(path: &Path, shown: &str, registry: &Registry, chain: &mut Vec<Pat
             .fix("create it with prefab_create, or correct the path"),
         )
     })?;
-    let file = parse(&text).map_err(|e| e.with_file(shown))?;
+    // Old names load through the migration steps; `project_validate` and
+    // `project_upgrade` report them per file (the scene's load does not repeat them).
+    let (file, _) = parse_migrated(&text, registry).map_err(|e| e.with_file(shown))?;
     check(&file, registry, Some(&text)).map_err(|e| e.with_file(shown))?;
     chain.push(path.to_path_buf());
     let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();

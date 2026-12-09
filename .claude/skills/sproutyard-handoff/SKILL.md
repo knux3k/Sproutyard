@@ -26,6 +26,8 @@ without these files gets them from `handoff_init` (it never overwrites).
    `latest_sessions` notes that touch your work, not the whole folder.
 3. Continuing claimed work: read its claim and its last note, and keep the topic.
 4. No CI yet? `project_ci` with `engine_rev` writes the game repository's checks.
+5. Moving the engine pin: `engine_changes`, then `project_upgrade` (dry run), then with
+   `write: true`; its `before`/`after` say whether the game still passes.
 
 ## Before starting a piece of work
 
