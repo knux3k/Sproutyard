@@ -19,10 +19,9 @@ use std::collections::BTreeMap;
 pub(crate) fn ops() -> Vec<Op> {
     vec![op(
         "perf_history",
-        "Performance history (decision 0645): add a `perf_suite` report to a bounded history \
-         file (last 200 points per kind of machine) and say which cases moved, by how much, \
-         and between which commits. Counts (allocations, draw calls, triangles) are judged \
-         tightly, times beyond their measured noise. Without `report` it only reads.",
+        "Add a `perf_suite` report to a bounded history file (200 points per machine class) and \
+         name the cases that moved and the commit range (decision 0645). Counts are judged \
+         tightly, times beyond their noise. Without `report` it only reads.",
         true,
         history_op,
     )]
@@ -54,50 +53,52 @@ pub struct Point {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct HistoryInput {
-    /// The history file (relative to the project root). Created when missing.
+    /// History file, created when missing.
     pub history: String,
-    /// A `perf_suite` report to add as the newest point.
+    /// `perf_suite` report to add as the newest point.
     pub report: Option<String>,
-    /// Commit the report belongs to. Default: the commit in the report.
+    /// Commit of the report (default: the report's).
     pub commit: Option<String>,
-    /// Which class to read. Default: the newest point's.
+    // Class to read (default: the newest point's).
     pub class: Option<String>,
-    /// Smallest change of a time that counts, percent (default 10). A time also has to move
-    /// by three times its own noise.
+    // Smallest time change, percent (default 10, and beyond noise).
     pub time_pct: Option<f64>,
-    /// Smallest change of a count that counts, percent (default 1).
+    // Smallest count change, percent (default 1).
     pub count_pct: Option<f64>,
-    /// How many of the newest points to look at (default 40, at most 200).
+    // Newest points searched for a step (default 40, at most 200).
     pub window: Option<usize>,
 }
 
-#[derive(Serialize, JsonSchema, Debug, PartialEq)]
+#[derive(Serialize, Debug, PartialEq)]
 pub struct Moved {
     pub case: String,
     pub metric: String,
     pub before: f64,
     pub after: f64,
     pub change_pct: f64,
-    /// Spread of the points before the move (3 sigma, percent); a time must move beyond it.
+    // Spread of the points before the move (3 sigma, percent); a time must move beyond it.
     pub noise_pct: f64,
-    /// Git range that holds the change: after the last good commit, up to the first bad one.
+    // Git range that holds the change: after the last good commit, up to the first bad one.
     pub commits: String,
-    /// Points since the move; one point alone may still be noise.
+    // Points since the move; one point alone may still be noise.
     pub points_after: usize,
 }
 
 #[derive(Serialize, JsonSchema, Debug, Default)]
 pub struct HistoryOutput {
     pub class: String,
-    /// Points of this class in the file, and in all classes.
+    // Points of this class in the file, and in all classes.
     pub points: (usize, usize),
-    /// Steps found in the window, largest first.
+    // Steps found in the window, largest first.
+    // Plain objects in the listing: the fields are `Moved` below.
+    #[schemars(with = "Vec<serde_json::Value>")]
     pub moved: Vec<Moved>,
-    /// Slow drift over the whole stored span with no single step, largest first.
+    // Slow drift over the whole stored span with no single step, largest first.
+    #[schemars(with = "Vec<serde_json::Value>")]
     pub drift: Vec<Moved>,
-    /// Further entries left out of `moved` and `drift` to stay short.
+    // Further entries left out of `moved` and `drift` to stay short.
     pub more: usize,
-    /// Median, 90th percentile and largest noise of the time series (percent): the floor.
+    // Median, 90th percentile and largest noise of the time series (percent): the floor.
     pub noise_pct: Vec<f64>,
     pub note: String,
 }
@@ -181,28 +182,52 @@ pub fn add(h: &mut History, p: Point) {
 fn median(v: &[f64]) -> f64 {
     let mut s = v.to_vec();
     s.sort_by(f64::total_cmp);
-    if s.is_empty() {
-        0.0
-    } else {
-        s[s.len() / 2]
-    }
+    if s.is_empty() { 0.0 } else { s[s.len() / 2] }
 }
 
 /// Three sigma of the series, as a percent of its median, from the median absolute
 /// deviation (one outlier does not widen it).
 fn noise_pct(v: &[f64]) -> f64 {
     let m = median(v);
-    if m == 0.0 {
+    let dev: Vec<f64> = v.iter().map(|x| x - m).collect();
+    noise_of(&dev, m)
+}
+
+/// Three sigma of `dev` (deviations from a centre), as a percent of `centre`.
+fn noise_of(dev: &[f64], centre: f64) -> f64 {
+    if centre == 0.0 {
         return 0.0;
     }
-    let dev: Vec<f64> = v.iter().map(|x| (x - m).abs()).collect();
-    3.0 * 1.4826 * median(&dev) / m.abs() * 100.0
+    let m = median(dev);
+    let abs: Vec<f64> = dev.iter().map(|x| (x - m).abs()).collect();
+    3.0 * 1.4826 * median(&abs) / centre.abs() * 100.0
 }
 
 struct Limits {
     time_pct: f64,
     count_pct: f64,
 }
+
+/// Smallest change that counts for one metric. A time must move by `time_pct` and by its
+/// own noise; a count by `count_pct`; the heap after loading varies a little between
+/// processes (hash seeds, allocator), so it gets five times that.
+fn need(metric: &str, noise: f64, lim: &Limits) -> f64 {
+    if is_time(metric) {
+        lim.time_pct.max(noise * NOISE_FACTOR)
+    } else if metric == "heap_after_load_mib" {
+        lim.count_pct * 5.0
+    } else {
+        lim.count_pct
+    }
+}
+
+/// A time must move by this many times its three-sigma noise (that is 4.5 sigma).
+const NOISE_FACTOR: f64 = 1.5;
+/// Points a time needs after a step before it is named; counts need one.
+const TIME_AFTER: usize = 3;
+
+/// Points needed before the first step can be judged: fewer and the noise is a guess.
+const MIN_BEFORE: usize = 8;
 
 struct Series<'a> {
     key: &'a str,
@@ -221,8 +246,9 @@ fn step(s: &Series, lim: &Limits) -> Option<Moved> {
         let m = median(part);
         part.iter().map(|x| (x - m).abs()).sum::<f64>()
     };
+    let min_after = if is_time(metric) { TIME_AFTER } else { 1 };
     let mut best: Option<(usize, f64)> = None;
-    for at in 3..vals.len() {
+    for at in MIN_BEFORE..=vals.len().saturating_sub(min_after) {
         if median(&vals[..at]) <= 0.0 {
             continue;
         }
@@ -234,13 +260,14 @@ fn step(s: &Series, lim: &Limits) -> Option<Moved> {
     let (at, _) = best?;
     let (b, a) = (median(&vals[..at]), median(&vals[at..]));
     let pct = (a - b) / b * 100.0;
-    let noise = if is_time(metric) { noise_pct(&vals[..at]) } else { 0.0 };
-    let need = if is_time(metric) {
-        lim.time_pct.max(noise)
-    } else {
-        lim.count_pct
-    };
-    if pct.abs() < need {
+    // Noise from what is left of both pieces once the step is taken out.
+    let resid: Vec<f64> = vals[..at]
+        .iter()
+        .map(|x| x - b)
+        .chain(vals[at..].iter().map(|x| x - a))
+        .collect();
+    let noise = if is_time(metric) { noise_of(&resid, b) } else { 0.0 };
+    if pct.abs() < need(metric, noise, lim) {
         return None;
     }
     Some(Moved {
@@ -267,13 +294,12 @@ fn drift(s: &Series, lim: &Limits) -> Option<Moved> {
         return None;
     }
     let pct = (a - b) / b * 100.0;
-    let noise = if is_time(metric) { noise_pct(&vals[..10]) } else { 0.0 };
-    let need = if is_time(metric) {
-        lim.time_pct.max(noise)
+    let noise = if is_time(metric) {
+        noise_pct(&vals[..10])
     } else {
-        lim.count_pct
+        0.0
     };
-    if pct.abs() < need {
+    if pct.abs() < need(metric, noise, lim) {
         return None;
     }
     Some(Moved {
@@ -315,11 +341,14 @@ pub fn analyse(h: &History, class: Option<&str>, window: usize, lim: (f64, f64))
         points: (all.len(), h.points.len()),
         ..Default::default()
     };
-    if all.len() < 4 {
-        out.note = "fewer than 4 points of this class: nothing to compare yet".into();
+    if all.len() < MIN_BEFORE + 4 {
+        out.note = format!(
+            "fewer than {} points of this class: nothing to compare yet",
+            MIN_BEFORE + 4
+        );
         return out;
     }
-    let recent = &all[all.len().saturating_sub(window.clamp(4, KEEP))..];
+    let recent = &all[all.len().saturating_sub(window.clamp(MIN_BEFORE + 4, KEEP))..];
     let mut keys: Vec<&str> = recent
         .last()
         .map(|p| p.values.keys().map(String::as_str).collect())
@@ -400,9 +429,8 @@ fn history_op(agent: &mut Agent, input: HistoryInput) -> Result<HistoryOutput, E
         })?;
         add(&mut h, point_of(&r, input.commit.as_deref()));
         h.format = FORMAT.into();
-        let bytes = serde_json::to_vec(&h).map_err(|e| {
-            Errors::from(Diagnostic::error(crate::codes::BAD_INPUT, e.to_string()))
-        })?;
+        let bytes = serde_json::to_vec(&h)
+            .map_err(|e| Errors::from(Diagnostic::error(crate::codes::BAD_INPUT, e.to_string())))?;
         write_atomic(&path, &input.history, &bytes)?;
     }
     Ok(analyse(
@@ -441,7 +469,10 @@ mod tests {
         // Noise of +-2 percent, then a 20 percent step at point 30.
         for i in 0..40 {
             let base = if i >= 30 { 1.2 } else { 1.0 };
-            add(&mut h, pt(i, "x", |i| (base * (1.0 + 0.02 * ((i % 3) as f64 - 1.0)), 100.0)));
+            add(
+                &mut h,
+                pt(i, "x", |i| (base * (1.0 + 0.02 * ((i % 3) as f64 - 1.0)), 100.0)),
+            );
         }
         let out = analyse(&h, None, 40, lim());
         assert_eq!(out.moved.len(), 1, "{out:?}");
@@ -456,7 +487,10 @@ mod tests {
     fn noise_alone_flags_nothing() {
         let mut h = History::default();
         for i in 0..40 {
-            add(&mut h, pt(i, "x", |i| (1.0 + 0.03 * ((i % 5) as f64 - 2.0), 100.0)));
+            add(
+                &mut h,
+                pt(i, "x", |i| (1.0 + 0.03 * ((i % 5) as f64 - 2.0), 100.0)),
+            );
         }
         let out = analyse(&h, None, 40, lim());
         assert!(out.moved.is_empty() && out.drift.is_empty(), "{out:?}");

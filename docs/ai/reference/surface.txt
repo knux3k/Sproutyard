@@ -2205,6 +2205,21 @@ op perf_compare out.unmatched: array of string [experimental]
 op perf_compare out.warnings: array of string [experimental]
 op perf_compare out.within_threshold: integer [experimental]
 op perf_compare: read-only [experimental]
+op perf_history in.class?: string | null
+op perf_history in.commit?: string | null
+op perf_history in.count_pct?: number | null
+op perf_history in.history: string
+op perf_history in.report?: string | null
+op perf_history in.time_pct?: number | null
+op perf_history in.window?: integer | null
+op perf_history out.class: string
+op perf_history out.drift: array of any
+op perf_history out.more: integer
+op perf_history out.moved: array of any
+op perf_history out.noise_pct: array of number
+op perf_history out.note: string
+op perf_history out.points: array of any
+op perf_history: mutating
 op perf_realistic_scene in.out: string [experimental]
 op perf_realistic_scene in.scale?: number [experimental]
 op perf_realistic_scene in.texture_size?: integer [experimental]

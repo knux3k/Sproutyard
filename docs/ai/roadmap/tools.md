@@ -277,7 +277,9 @@ tests or justified in one line each.
 
 ## TLS-11 Performance history
 
-- Status (TLS-11): open
+- Status (TLS-11): done 2026-12-10, PR 304, level usable, CI run pending
+- Proof (TLS-11): `cargo test -p engine-agent --lib perf_history` (6 pass: planted 20% step named with case and commit range, noise alone flags nothing, count of 2% flagged, drift named, classes apart, bound 200) and `cargo test -p engine-cli --test perf_suite` (3 pass); ten equal full runs, release, 4-core cloud Linux: noise floor in PERFORMANCE.md; on those real runs 30 equal points flagged 1 false step (a threaded case) and with 4 points 20% higher on `sim/spawner` only that case was named, range `good0029x..badd0000x`. Decision 0645.
+- Unchecked (TLS-11): the CI step and the push to `perf-history` on a runner (needs a merge to main); GitHub runners' noise floor; render cases not in the history (software GPU).
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0645.

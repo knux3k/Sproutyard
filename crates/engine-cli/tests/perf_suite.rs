@@ -108,3 +108,44 @@ fn bench_lock_is_respected_and_released() {
     assert!(!lock.exists(), "the run removes its own lock");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// TLS-11: a report goes into the history file, the file stays one class, and a history that
+/// is too short says so instead of naming a change. A planted 20 percent slowdown on a
+/// longer history is the unit test `planted_slowdown_is_named_with_its_commit_range`.
+#[test]
+fn history_takes_reports_and_answers_within_the_output_limit() {
+    let dir = out_dir("history");
+    let hist = dir.join("history.json");
+    let mut agent = Agent::new(repo_root(), false);
+    let mut last = json!(null);
+    for i in 0..3 {
+        let report = dir.join(format!("r{i}.json"));
+        call(
+            &mut agent,
+            "perf_suite",
+            json!({ "out": report.to_string_lossy(), "label": format!("r{i}"), "length": "quick",
+                    "only": ["sim/drift"], "no_gpu": true, "max_busy_pct": 100.0 }),
+        );
+        last = call(
+            &mut agent,
+            "perf_history",
+            json!({ "history": hist.to_string_lossy(), "report": report.to_string_lossy(),
+                    "commit": format!("commit{i}") }),
+        );
+    }
+    assert_eq!(last["points"], json!([3, 3]), "{last}");
+    assert_eq!(last["moved"], json!([]), "{last}");
+    assert!(
+        last["note"].as_str().unwrap().contains("nothing to compare yet"),
+        "{last}"
+    );
+    assert!(last.to_string().len() < 2048, "{last}");
+    let h: Value = serde_json::from_str(&std::fs::read_to_string(&hist).unwrap()).unwrap();
+    assert_eq!(h["format"], "sproutyard-perf-history/1");
+    assert_eq!(h["points"][2]["commit"], "commit2");
+    assert!(
+        h["points"][0]["values"]["sim/drift tick_p50_ms"].is_number(),
+        "{h}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
