@@ -668,6 +668,9 @@ component SoundField.radius: number
 component SoundField.sound: string
 component SoundField.volume: number
 component SoundField: fields
+component SoundHead.near_field: number
+component SoundHead.radius: number
+component SoundHead: fields
 component SoundPitch.rate: number
 component SoundPitch: fields
 component SoundSpatial.doppler: number

@@ -8,7 +8,8 @@ hash, and no system or script reads them.
    the game's), `sync` (vsync, mailbox, immediate), frame_cap (0 = none), `quality` (low,
    medium, high), render_scale and `brightness` (0.5 to 2), ui_scale (0.75 to 2),
    `language`, `a11y.subtitles`, a11y.reduce_motion, `volume.<bus>` (0 to 1; `master`,
-   `music`, `effects`, `voice` or any `AudioMix` bus).
+   `music`, `effects`, `voice` or any `AudioMix` bus), `audio.direction` (auto, pan, head:
+   sound round the head, page `head-sound.md` of the VR skill).
 2. A game's own keys go in `marionette.json`: `"settings": {"game.fov": {"type": "number",
    "default": 90, "min": 60, "max": 110}}` (types number, bool, choice with `choices`, text;
    names start with `game.`).

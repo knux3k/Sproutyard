@@ -8,13 +8,14 @@
 //! keep time silently and start mid-sound when they rank in (`voices.rs`).
 
 use crate::fx::{FxBuilder, FxHandle};
+use crate::head::{Cues, HeadBuilder, HeadHandle, SoundDirection, SoundHead};
 use crate::mixer::{AudioMix, BusLevel, Mixer, SoundBus};
 use crate::music::Music;
 use crate::synth_host::SynthHost;
 use crate::voices::{Candidate, FAR_EVERY, FAR_SHARE, Ranker, SoundCounts, SoundField, advance};
 use crate::{
-    AudioSource, Ear, Heard, OPEN_HZ, SoundBank, SoundPitch, SoundSpatial, SynthOutbox, hear, listener_ear,
-    load_sound, place,
+    AudioSource, Ear, Heard, OPEN_HZ, SoundBank, SoundPitch, SoundSpatial, SynthOutbox, head_cues, hear,
+    listener_ear, load_sound, place,
 };
 use bevy_ecs::prelude::*;
 use engine_core::builtin::Position;
@@ -193,6 +194,8 @@ struct Real {
     /// The voice's own track: gain, and a low-pass for sources with `SoundSpatial`.
     fx: FxHandle,
     track: TrackHandle,
+    /// The head stage, on a track made for a voice placed round the head (decision 0508).
+    head: Option<HeadHandle>,
 }
 
 /// The track of a voice that went silent, free for another once its sound has faded out.
@@ -200,6 +203,7 @@ struct Spare {
     real: Real,
     bus: usize,
     filtered: bool,
+    head: bool,
 }
 
 struct Voice {
@@ -234,6 +238,8 @@ struct Voice {
     ranked_in: bool,
     /// The count its `SoundField` stands for now (fields only).
     count: u32,
+    /// Placed round the head this frame: its cues (decision 0508); `None` while panned.
+    cues: Option<Cues>,
     /// `Some` while it sounds; `None` while it keeps time silently.
     real: Option<Real>,
 }
@@ -242,17 +248,39 @@ impl Voice {
     /// Takes a new hearing, and passes it to kira while the voice sounds.
     fn hear(&mut self, h: Heard, rate: f32) {
         self.gain = h.gain;
-        self.pan = h.pan;
+        // Round the head the sound starts centred; the head stage makes the two ears.
+        self.pan = if self.cues.is_some() { 0.0 } else { h.pan };
         self.lowpass_hz = h.lowpass_hz;
         self.rate = rate.clamp(0.05, 8.0);
         if let Some(r) = self.real.as_mut() {
             r.fx.set_gain(h.gain);
-            r.handle.set_panning(Panning(h.pan), glide());
+            r.handle.set_panning(Panning(self.pan), glide());
             r.handle
                 .set_playback_rate(PlaybackRate(f64::from(self.rate)), glide());
             if self.filtered {
                 r.fx.set_cutoff(h.lowpass_hz);
             }
+            if let (Some(head), Some(c)) = (r.head.as_ref(), self.cues.as_ref()) {
+                head.set(c);
+            }
+        }
+    }
+
+    /// Places the voice round the head (`Some` cues, centred) or pans it (`None`). A real
+    /// voice whose track is of the other kind fades out here; the ranking starts it again on
+    /// a track of the right kind, gliding in where its clock is.
+    fn place(&mut self, cues: Option<Cues>) {
+        if cues.is_some() {
+            self.pan = 0.0;
+        }
+        self.cues = cues;
+        let differs = self
+            .real
+            .as_ref()
+            .is_some_and(|r| r.head.is_some() != cues.is_some());
+        if differs && let Some(mut r) = self.real.take() {
+            stop_after_fade(&r.fx, &mut r.handle, 0.0);
+            self.fresh = false;
         }
     }
 
@@ -317,6 +345,10 @@ pub struct Player<B: Backend = DefaultBackend> {
     spares: Vec<Spare>,
     /// Made on the first frame (and again for another world).
     follow_query: Option<(bevy_ecs::world::WorldId, FollowQuery)>,
+    /// Panning or round the head (a player setting; decision 0508).
+    direction: SoundDirection,
+    /// Radius of the listener's `SoundHead` as last seen (for new head tracks).
+    head_radius: f32,
 }
 
 /// How many voices may sound at once (decision 0498).
@@ -405,6 +437,25 @@ impl<B: Backend> Player<B> {
             frames: 0,
             spares: Vec::new(),
             follow_query: None,
+            direction: SoundDirection::Auto,
+            head_radius: SoundHead::default().radius,
+        }
+    }
+
+    /// Chooses panning or sound round the head (the `audio.direction` setting, decision
+    /// 0508). Round the head needs a `SoundHead` on the listener; `Auto` uses it only while
+    /// a headset reports the head ([`Player::set_head`]). Playing voices follow on the next
+    /// frame.
+    pub fn set_direction(&mut self, direction: SoundDirection) {
+        self.direction = direction;
+    }
+
+    /// The head model in use this frame, if any.
+    fn head_model(&self, world: &mut World) -> Option<SoundHead> {
+        match self.direction {
+            SoundDirection::Pan => None,
+            SoundDirection::Auto if self.head.is_none() => None,
+            SoundDirection::Auto | SoundDirection::Head => crate::listener_head(world),
         }
     }
 
@@ -655,6 +706,7 @@ impl<B: Backend> Player<B> {
                 far: false,
                 ranked_in: false,
                 count: 0,
+                cues: None,
                 real: None,
             });
         }
@@ -677,21 +729,34 @@ impl<B: Backend> Player<B> {
         let glide_in = !v.fresh;
         if glide_in
             && let Some(i) = self.spares.iter().position(|s| {
-                s.bus == v.bus && s.filtered == v.filtered && s.real.handle.state() == PlaybackState::Stopped
+                s.bus == v.bus
+                    && s.filtered == v.filtered
+                    && s.head == v.cues.is_some()
+                    && s.real.handle.state() == PlaybackState::Stopped
             })
         {
             // A spare's gain has faded to zero: the new sound glides in from there.
-            let Real { fx, mut track, .. } = self.spares.swap_remove(i).real;
+            let Real {
+                fx, mut track, head, ..
+            } = self.spares.swap_remove(i).real;
             fx.set_glide(crate::fx::GLIDE_SECONDS);
             if v.filtered {
                 fx.set_cutoff(v.lowpass_hz);
+            }
+            if let (Some(h), Some(c)) = (head.as_ref(), v.cues.as_ref()) {
+                h.set(c);
             }
             let handle = track
                 .play(data)
                 .map_err(|e| format!("cannot play {}: {e}", v.sound))?;
             fx.set_gain(v.gain);
             self.stats.woken += 1;
-            v.real = Some(Real { handle, fx, track });
+            v.real = Some(Real {
+                handle,
+                fx,
+                track,
+                head,
+            });
             return Ok(());
         }
         // Gain lives on the voice's track (fx.rs); the sound itself stays at 0 dB.
@@ -701,6 +766,13 @@ impl<B: Backend> Player<B> {
         );
         let mut b = TrackBuilder::new().persist_until_sounds_finish(true);
         let fx = b.add_effect(fx);
+        // After the gain stage: the head model splits the centred sound into two ears.
+        let head = v.cues.map(|cues| {
+            b.add_effect(HeadBuilder {
+                cues,
+                radius: self.head_radius,
+            })
+        });
         let mut track = if self.mixer.active() {
             self.mixer.add_voice_track(v.bus, b)?
         } else {
@@ -713,7 +785,12 @@ impl<B: Backend> Player<B> {
             fx.set_gain(v.gain);
             self.stats.woken += 1;
         }
-        v.real = Some(Real { handle, fx, track });
+        v.real = Some(Real {
+            handle,
+            fx,
+            track,
+            head,
+        });
         Ok(())
     }
 
@@ -755,6 +832,7 @@ impl<B: Backend> Player<B> {
                 self.stats.silenced += 1;
                 if self.spares.len() < MAX_SPARES {
                     self.spares.push(Spare {
+                        head: r.head.is_some(),
                         real: r,
                         bus: v.bus,
                         filtered: v.filtered,
@@ -811,6 +889,10 @@ impl<B: Backend> Player<B> {
             }
             self.last_ear = Some(e.position);
         }
+        let head = self.head_model(world).filter(|_| ear.is_some());
+        if let Some(h) = head {
+            self.head_radius = h.radius;
+        }
         self.frames += 1;
         let frame = self.frames;
         // Scene ids to entities, built only when a voice's entity is not where it was.
@@ -852,6 +934,7 @@ impl<B: Backend> Player<B> {
                     if let Some(f) = follow(q, w, v, &mut ids) {
                         let velocity = v.velocity(f.pos, dt);
                         let h = hear(ear.as_ref(), f.pos, velocity, volume, f.spatial.as_ref());
+                        v.place(head.zip(ear.as_ref()).map(|(sh, e)| head_cues(e, f.pos, &sh)));
                         v.hear(h, h.pitch * pitch);
                     }
                 }
@@ -871,6 +954,7 @@ impl<B: Backend> Player<B> {
                     };
                     let velocity = v.velocity(f.pos, dt);
                     let h = hear(ear.as_ref(), f.pos, velocity, volume, f.spatial.as_ref());
+                    v.place(head.zip(ear.as_ref()).map(|(sh, e)| head_cues(e, f.pos, &sh)));
                     v.hear(h, h.pitch * f.rate);
                 }
             }
@@ -980,6 +1064,7 @@ impl<B: Backend> Player<B> {
                 far: false,
                 ranked_in: false,
                 count,
+                cues: None,
                 real: None,
             });
         }

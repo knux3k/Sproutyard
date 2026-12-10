@@ -132,6 +132,11 @@ impl HostSettings {
             .collect()
     }
 
+    /// How sound is placed (`audio.direction`: `auto`, `pan` or `head`; decision 0508).
+    pub fn sound_direction(&self) -> &str {
+        self.settings.text("audio.direction")
+    }
+
     /// The window the settings ask for.
     pub fn window(&self) -> WindowChoice {
         let s = &self.settings;

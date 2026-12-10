@@ -19,7 +19,8 @@ headset run records and replays like any other run, and tests need no headset.
    true for standing play): the stick, room-scale steps and teleport then move the body and
    the rig follows it, upright on the body's ground. Give the body empty move actions.
 2. The head: `XrTracked` with `source` "Head" and `rig` set to the rig's id, plus `Camera`
-   (near about 0.05) and `AudioListener`.
+   (near about 0.05) and `AudioListener`. Add `SoundHead` to hear above, below and behind:
+   page `head-sound.md`.
 3. Hands: `XrTracked` with sources "LeftGrip" and "RightGrip", each with `XrHand` (`grab_action`,
    `grab_radius` about 0.15, `throw_scale` 1) and a `Model`.
 4. Pick-ups: `Grabbable`. With a dynamic `RigidBody`, `Velocity` and `AngularVelocity` they

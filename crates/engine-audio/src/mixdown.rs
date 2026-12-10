@@ -100,15 +100,18 @@ pub struct Mixdown {
 /// tick. Sounds logged before the call are not replayed (a running session is heard from
 /// now on). Fails past [`MAX_RENDER_SECONDS`].
 pub fn render(sim: &mut Sim, ticks: u64, rate: u32) -> Result<Mixdown, String> {
-    render_with(sim, ticks, rate, &[])
+    render_with(sim, ticks, rate, &[], crate::SoundDirection::Auto)
 }
 
-/// [`render`] with a player's own volume per bus (a settings file; decision 0611).
+/// [`render`] with a player's own volume per bus (a settings file; decision 0611) and its
+/// choice of panning or sound round the head (decision 0508; with no headset in a mixdown,
+/// `Auto` pans).
 pub fn render_with(
     sim: &mut Sim,
     ticks: u64,
     rate: u32,
     volumes: &[(String, f32)],
+    direction: crate::SoundDirection,
 ) -> Result<Mixdown, String> {
     let dt = sim.world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt);
     let seconds = ticks as f64 * f64::from(dt);
@@ -127,6 +130,7 @@ pub fn render_with(
     for (bus, volume) in volumes {
         player.set_bus_volume(bus, *volume);
     }
+    player.set_direction(direction);
     if let Some(log) = sim.world.get_resource::<EventLog>() {
         player.skip_logged(log);
     }

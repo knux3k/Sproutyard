@@ -768,6 +768,59 @@ fn many_sound_sources_budget() {
     );
 }
 
+/// Sound round the head (decision 0508, roadmap AUD-9): what 48 voices placed round the head
+/// add to the mixing thread over the same 48 panned, as a share of one core (seconds of mixing
+/// per second of sound). The package's bound is a tenth of a core.
+const HEAD_48_CORE_SHARE: f64 = 0.1;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn sound_round_the_head_budget() {
+    let mut entities = vec![json!({ "id": 1, "components": {
+        "AudioListener": { "volume": 1.0 }, "SoundHead": { "radius": 0.0875, "near_field": 1.0 } } })];
+    for i in 0..48u32 {
+        let a = i as f32 * 0.37;
+        entities.push(json!({ "id": i + 2, "components": {
+            "Position": { "x": 4.0 * a.cos(), "y": (i % 5) as f32 - 2.0, "z": 4.0 * a.sin() },
+            "AudioSource": { "sound": "builtin:music_pad", "volume": 0.02, "looping": true,
+                "trigger": "OnStart" } } }));
+    }
+    let scene = json!({ "format": "marionette.scene", "version": 1, "resources": {}, "entities": entities })
+        .to_string();
+    // Seconds spent mixing 4 s of sound (after a first second to start the voices).
+    let mix = |direction: engine_audio::SoundDirection| {
+        let modules = std::sync::Arc::new(vec![
+            Box::new(engine_audio::AudioModule) as Box<dyn engine_core::Module>
+        ]);
+        let mut sim = engine_core::Sim::with_modules(&scene, None, 1, modules, Default::default())
+            .unwrap_or_else(|e| panic!("{e}"));
+        let mut player = engine_audio::Player::offline(PathBuf::from("."), 48_000).unwrap();
+        player.set_direction(direction);
+        let mut out = Vec::new();
+        let mut spent = 0.0;
+        for t in 0..300 {
+            sim.step();
+            let problems = player.frame(&mut sim.world, 1.0 / 60.0);
+            assert!(problems.is_empty(), "{problems:?}");
+            out.clear();
+            let start = Instant::now();
+            player.render_frames(800, &mut out).unwrap();
+            if t >= 60 {
+                spent += start.elapsed().as_secs_f64();
+            }
+        }
+        assert_eq!(player.voice_stats().playing, 48);
+        spent / 4.0
+    };
+    let pan = mix(engine_audio::SoundDirection::Pan);
+    let head = mix(engine_audio::SoundDirection::Head);
+    println!("mixing 48 voices: panned {pan:.4}, round the head {head:.4} of a core");
+    let share = (head - pan).max(0.0);
+    let budget = HEAD_48_CORE_SHARE * scale();
+    println!("budget sound round the head, 48 voices: {share:.4} of a core (budget {budget})");
+    assert!(share <= budget, "{share:.4} of a core is over {budget}");
+}
+
 fn tilemap_scene(edit: bool) -> String {
     const N: usize = 256;
     let mut seed: u32 = 12345;

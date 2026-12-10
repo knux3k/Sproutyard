@@ -289,7 +289,7 @@ pub(crate) fn write_recording(agent: &Agent, sim: &Sim, out: &str) -> Result<usi
 pub use engine_audio::Player as SoundPlayer;
 /// The synth host and the synth crate (decision 0220).
 #[cfg(feature = "audio")]
-pub use engine_audio::{SynthHost, synth};
+pub use engine_audio::{SoundDirection, SynthHost, synth};
 
 /// A build without the `audio` feature has no sound device: [`SoundPlayer::new`] says so,
 /// as it would on a machine with no audio output, and windowed play runs silent.
