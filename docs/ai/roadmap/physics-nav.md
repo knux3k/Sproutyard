@@ -265,7 +265,7 @@ save and load; 0719's reference size meets a recorded budget.
 
 ## PHY-10 Fluid over changing terrain
 
-- Status (PHY-10): done 2026-12-10, level usable
+- Status (PHY-10): done 2026-12-10, PR 308, level usable
 - Proof (PHY-10): decision 0482; `cargo test -p engine-fluid --test ground` (dug hole: lake
   down 17.58 mm, exact to 0.1 mm; raised ground and an island, volume exact; same under a
   fine tile; houses as `FluidBlock` stand dry and give their place back; a 4 m pond in an
