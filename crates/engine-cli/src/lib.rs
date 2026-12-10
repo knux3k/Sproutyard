@@ -32,6 +32,8 @@ mod studio;
 mod surface;
 #[cfg(feature = "xr")]
 mod xr;
+#[cfg(all(feature = "xr", feature = "studio"))]
+mod xr_create;
 
 #[derive(Parser)]
 #[command(name = engine_core::brand::SLUG, version, about = "Sproutyard game engine CLI")]
@@ -279,6 +281,17 @@ enum Command {
         /// List every frame (interval, render CPU time, display periods) in the JSON report.
         #[arg(long)]
         frame_list: bool,
+        /// Make things from prompts in the headset (decision 0730): a panel of prompts picked
+        /// with the controller lasers; the coding agent (as in `sproutyard studio`, set
+        /// SPROUTYARD_STUDIO_AI to use another) edits the scene and the world follows live.
+        #[arg(long)]
+        create: bool,
+        /// With --create: a JSON file holding a list of up to 8 prompts.
+        #[arg(long, requires = "create")]
+        prompts: Option<String>,
+        /// With --create: pick prompt N (from 0) by itself at tick 30, for scripted checks.
+        #[arg(long, requires = "create")]
+        create_pick: Option<usize>,
     },
     /// One peer of a co-op lockstep session over real UDP, one process per peer (decision
     /// 0565): `netplay host` gathers players and runs the session; `netplay join` follows it.
@@ -935,6 +948,9 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             record,
             mute,
             frame_list,
+            create,
+            prompts,
+            create_pick,
             ..
         } => match scene {
             None => Err(engine_core::Diagnostic::error(
@@ -955,6 +971,10 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                 record: record.as_deref(),
                 mute,
                 frame_list,
+                create: create.then_some(xr::Create {
+                    prompts: prompts.as_deref(),
+                    pick: create_pick,
+                }),
             }),
         },
         Command::Stability {

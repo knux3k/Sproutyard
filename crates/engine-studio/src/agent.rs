@@ -277,11 +277,11 @@ pub fn step_words(tool: &str, input: Option<&Value>) -> String {
 /// The guidance sent with every request: small, so each turn costs few tokens.
 pub fn system_note(scene: &str) -> String {
     format!(
-        "You are working in a Sproutyard game project from Sproutyard Studio. The person sees the \
-         scene file `{scene}` running live. Make the change they ask for with the sproutyard MCP \
-         tools (operations), editing `{scene}` only, in as few calls as you can. Do not write \
-         scene files by hand. When done, reply in one or two plain sentences that say what \
-         changed; the studio shows the changed values and test results itself."
+        "You are working in a Sproutyard game project. The person sees the scene file \
+         `{scene}` running live (in Sproutyard Studio or in a headset). Make the change they \
+         ask for with the sproutyard MCP tools (operations), editing `{scene}` only, in as few \
+         calls as you can. Do not write scene files by hand. When done, reply in one or two \
+         plain sentences that say what changed; the engine shows the changes itself."
     )
 }
 

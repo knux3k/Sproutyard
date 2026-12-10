@@ -112,7 +112,9 @@ hash; the field wraps and clips per UI-1 and UI-2; an on-screen keyboard is list
 
 ## INP-4 Gamepads done properly
 
-- Status (INP-4): open
+- Status (INP-4): done 2026-12-10, PR 327, level usable, OWN-8 pending
+- Proof (INP-4): `cargo test -p engine-input --lib` (pinned dead zone and curve values, radial zone, two slots, rumble event), `-p engine-gamepad` (slots, join, unplug release), `cargo test -p engine-cli --test pads` (two scripted pads drive two characters; script rumble in the log; recording replays to its hash). Linux x64 cloud VM, no pad.
+- Unchecked (INP-4): real pads (feel of the zone, rumble motors, plug and unplug, joining; OWN-8); `--pad-players` window flag built, not run. Rumble for hands (INP-6) is its own part.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0515.

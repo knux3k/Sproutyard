@@ -1822,6 +1822,18 @@ Rust type: `engine_ui3d::components::UiPanel`.
 | `text_size` | number | yes | Text height (the "em") in meters for labels that give no size. 0.04 is readable at arm's length (0.6 m), about 3.8 degrees. |
 | `widget` | object {a, b, g, r} | yes | Fill of widgets (buttons, slider tracks, list rows) and their highlight colors. |
 
+### `UiRay`
+
+Makes this entity a pointing ray for panels and canvases (decision 0729): from its place along its local -Z axis (the way an OpenXR aim pose and a camera look), pressed while the input action `press` is held, scrolled by the action `scroll` (rows per tick; empty: none). Put it on a tracked aim entity (`XrTracked` with `LeftAim` or `RightAim`) for controller lasers. The module writes it into `UiPointers` under id `pointer` each tick, before the panels read them; other pointer ids there (a test, an operation) are left alone.
+
+Rust type: `engine_ui3d::components::UiRay`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `pointer` | integer | yes |  |
+| `press` | string | yes |  |
+| `scroll` | string | yes |  |
+
 ### `UiRect`
 
 A filled rectangle.
@@ -2420,6 +2432,20 @@ Rust type: `engine_core::ui::ReportRequest`.
 | --- | --- | --- | --- |
 | `note` | string | yes | What the player or the game said about the problem (cut at 200 characters). |
 | `serial` | integer | yes | Raised by one for every request (`engine.reportProblem`). |
+
+### `RumbleRequest`
+
+A game asks the host to shake a pad (decision 0515): each new value of `serial` is one request, as with `ReportRequest`. The input stage logs it as an `EventLog` event of kind [`RUMBLE_EVENT`] (so headless runs and replays show it); the window host reads that event and drives the pad's motors. It is never an input, so it changes nothing a tick computes.
+
+Rust type: `engine_input::RumbleRequest`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `high` | number | yes | Strength of the light, high-frequency motor, 0 to 1. |
+| `low` | number | yes | Strength of the heavy, low-frequency motor, 0 to 1. |
+| `player` | integer | yes | The local player's slot; with players off, any value shakes every pad. |
+| `seconds` | number | yes | How long it lasts, in seconds (at most [`RumbleRequest::MAX_SECONDS`]). |
+| `serial` | integer | yes | Raised by one for every request. |
 
 ### `SaveFormat`
 
