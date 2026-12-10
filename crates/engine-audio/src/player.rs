@@ -12,7 +12,7 @@ use crate::head::{Cues, HeadBuilder, HeadHandle, SoundDirection, SoundHead};
 use crate::mixer::{AudioMix, BusLevel, Mixer, SoundBus};
 use crate::music::Music;
 use crate::space::{
-    MAX_OCCLUSION_RAYS, OCCLUSION_GLIDE, SoundOcclusion, Space, SpaceSend, blocked, occlude, ray_of,
+    MAX_OCCLUSION_RAYS, OCCLUSION_GLIDE, SoundOcclusion, Space, SpaceSend, occlude, wall_between,
 };
 use crate::synth_host::SynthHost;
 use crate::voices::{Candidate, FAR_EVERY, FAR_SHARE, Ranker, SoundCounts, SoundField, advance};
@@ -326,6 +326,8 @@ struct Rays {
     frame: u64,
     cast: u64,
     occluded: usize,
+    /// The listener's own body (looked past; empty while nothing is occluded).
+    own: Vec<u64>,
 }
 
 impl Rays {
@@ -356,9 +358,8 @@ impl Rays {
         if due && self.left > 0 {
             self.left -= 1;
             self.cast += 1;
-            let (from, to_ear) = ray_of(w, e, pos, ear);
             // No ray caster (no physics): nothing is ever behind a wall.
-            st.target = match blocked(w, id, from, to_ear) {
+            st.target = match wall_between(w, e, id, pos, ear, &self.own) {
                 Some(true) => 1.0,
                 _ => 0.0,
             };
@@ -1032,6 +1033,11 @@ impl<B: Backend> Player<B> {
             Some((w, q)) if *w == id => q,
             _ => &mut self.follow_query.insert((id, QueryState::new(world))).1,
         };
+        let own = if self.occluding > 0 || self.voices.iter().any(|v| v.fresh) {
+            crate::space::listener_body(world)
+        } else {
+            Vec::new()
+        };
         let w: &World = world;
         let mut voices = std::mem::take(&mut self.voices);
         let mixer = &self.mixer;
@@ -1041,6 +1047,7 @@ impl<B: Backend> Player<B> {
             frame,
             cast: 0,
             occluded: 0,
+            own,
         };
         let mut occluding = 0;
         voices.retain_mut(|v| {

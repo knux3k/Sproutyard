@@ -17,6 +17,7 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::active::Off;
 use engine_core::frame::{CellPoint, cell_of, raycast};
+use engine_core::hierarchy::ChildOf;
 use engine_core::module::{HitKind, HitKinds, RayFilter};
 use engine_core::scene::SceneId;
 use engine_core::spatial::Vec3;
@@ -53,9 +54,9 @@ impl Default for ReverbZone {
 }
 
 /// On a spatial source: a wall between it and the listener lowers it by `db` and closes a
-/// low-pass to `lowpass_hz`. Only fixed level geometry blocks (colliders without a moving
-/// body); bodies, characters and sensors let sound through. Needs `SoundSpatial` for the
-/// low-pass (without it only the level drops).
+/// low-pass to `lowpass_hz`. Every collider blocks except sensors, the listener's own body
+/// (its entity and those it is a child of) and what a module calls a moving agent or body
+/// (`HitKinds`). Needs `SoundSpatial` for the low-pass (without it only the level drops).
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct SoundOcclusion {
     /// Decibels lower when blocked (positive; 12 is a thin wall, 24 a thick one).
@@ -178,8 +179,8 @@ pub fn feedback_for(decay: f32) -> f32 {
 
 /// Whether a wall stands between `source` (scene id `id`, at `from` in its cell) and the ear
 /// `to_ear` metres away along the ray. `None` when the world offers no rays (no physics).
-/// The ray starts at the source, so a listener inside its own collider is never a wall.
-pub fn blocked(world: &World, id: u64, from: CellPoint, to_ear: [f32; 3]) -> Option<bool> {
+/// Hits on the scene ids in `own` (the listener's body, [`listener_body`]) are looked past.
+pub fn blocked(world: &World, id: u64, from: CellPoint, to_ear: [f32; 3], own: &[u64]) -> Option<bool> {
     let dist = dot(to_ear, to_ear).sqrt();
     if dist < 1e-3 {
         return Some(false);
@@ -205,10 +206,11 @@ pub fn blocked(world: &World, id: u64, from: CellPoint, to_ear: [f32; 3]) -> Opt
         if hit.distance >= left - EAR_CLEARANCE {
             return Some(false);
         }
-        let entity = scene_entity(world, hit.entity);
-        let kind = entity.and_then(|e| HitKinds::of(world, e));
-        // Unclaimed colliders count as walls (a module that offers rays but not kinds).
-        if !matches!(kind, Some(HitKind::Body | HitKind::Agent)) {
+        let passes = own.contains(&hit.entity)
+            || scene_entity(world, hit.entity)
+                .and_then(|e| HitKinds::of(world, e))
+                .is_some_and(|k| matches!(k, HitKind::Body | HitKind::Agent));
+        if !passes {
             return Some(true);
         }
         let step = hit.distance + 1e-3;
@@ -237,18 +239,48 @@ fn scene_entity(world: &World, id: u64) -> Option<Entity> {
     q.iter(world).find(|(_, s)| s.0 == id).map(|(e, _)| e)
 }
 
-/// The ray of an occluded source as [`blocked`] wants it: the source's cell point, and the
-/// vector to the ear (both read in the listener's cell, as `place` gives them).
-pub(crate) fn ray_of(world: &World, e: Entity, pos: [f32; 3], ear: &Ear) -> (CellPoint, [f32; 3]) {
+/// Most entities [`listener_body`] lists (the listener and the parents above it).
+pub const MAX_BODY: usize = 8;
+
+/// The scene ids of the listener (as [`crate::listener_ear`] picks it) and of the entities
+/// it is a child of, nearest first: a camera inside its character's capsule.
+pub fn listener_body(world: &mut World) -> Vec<u64> {
+    let mut q =
+        world.query_filtered::<(&SceneId, Option<&ChildOf>), (With<crate::AudioListener>, Without<Off>)>();
+    let Some((id, parent)) = q.iter(world).min_by_key(|(id, _)| id.0) else {
+        return Vec::new();
+    };
+    let mut own = vec![id.0];
+    let mut next = parent.map(|c| c.parent.0);
+    while let Some(p) = next
+        && own.len() < MAX_BODY
+        && !own.contains(&p)
+    {
+        own.push(p);
+        next = scene_entity(world, p).and_then(|e| world.get::<ChildOf>(e).map(|c| c.parent.0));
+    }
+    own
+}
+
+/// Whether a wall stands between the source entity `e` (scene id `id`, heard at `pos` as
+/// `place` gives it) and `ear`: [`blocked`] with the ray set up. `None` without rays.
+pub fn wall_between(
+    world: &World,
+    e: Entity,
+    id: u64,
+    pos: [f32; 3],
+    ear: &Ear,
+    own: &[u64],
+) -> Option<bool> {
     let to_ear = [
         ear.position[0] - pos[0],
         ear.position[1] - pos[1],
         ear.position[2] - pos[2],
     ];
-    // The ray starts in the source's own cell (cell zero without cell positions).
+    // The ray starts in the source's own cell (cell zero without cell positions); the
+    // vector to the ear is the same in any cell.
     let raw = engine_core::frame::point_of(world, e).map_or(pos, |p| p.offset);
-    let from = CellPoint::new(cell_of(world, e), raw);
-    (from, to_ear)
+    blocked(world, id, CellPoint::new(cell_of(world, e), raw), to_ear, own)
 }
 
 /// `h` with an occlusion of `amount` (0 clear .. 1 behind a wall): lower by up to `o.db`, and

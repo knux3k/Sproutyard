@@ -74,8 +74,8 @@ pub use oneshot::{
 };
 pub use player::{MAX_KEPT, MAX_VOICES, Player, SoundSteal, VoiceLimits, VoiceStats};
 pub use space::{
-    DECAY_RANGE, MAX_OCCLUSION_RAYS, OCCLUSION_GLIDE, ReverbZone, SoundOcclusion, Space, blocked,
-    feedback_for, occlude, space_at, zone_weight,
+    DECAY_RANGE, MAX_BODY, MAX_OCCLUSION_RAYS, OCCLUSION_GLIDE, ReverbZone, SoundOcclusion, Space, blocked,
+    feedback_for, listener_body, occlude, space_at, wall_between, zone_weight,
 };
 pub use synth_host::SynthHost;
 pub use voices::{CountCell, CountLayer, SoundCounts, SoundField, field_count, field_heard};

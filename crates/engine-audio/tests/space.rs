@@ -81,7 +81,7 @@ fn wall_ray(
         entity: 99,
         distance: t,
         point: p,
-        normal: [0.0, 0.0, u[2].signum() * -1.0],
+        normal: [0.0, 0.0, -u[2].signum()],
     })
 }
 
