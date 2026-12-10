@@ -153,6 +153,7 @@ impl SessionFlags {
             timeout_us: (self.timeout_s * 1e6) as Micros,
             max_players: 8,
             late_join: true,
+            ..LockstepConfig::default()
         })
     }
 }
