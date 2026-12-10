@@ -1,0 +1,5 @@
+# Listing bytes of the `test_*` tools per preset (decision 0725). A `#` line per raise says why.
+all 6500
+all_lean 5000
+core 6500
+core_lean 5000
