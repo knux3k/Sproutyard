@@ -144,6 +144,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "game-data",
+      "description": "A game's declared components (Health, Pickup in components.json) read and written by scripts, and events heard by two listeners (decisions 0365 to 0367), going round for the long run.",
+      "kind": "sim",
+      "scene": "examples/game-data/scenes/pickups.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "coop-netplay",
       "description": "Networked co-op scene: per-player actions (p<slot>.*) and the NetPlayers roster read by scripts (decision 0211).",
       "kind": "sim",
@@ -939,6 +948,24 @@
       "description": "The sculpted terrain rendered every tick: chunk meshes at four detail levels with skirts, the layer shader, shadows.",
       "kind": "render",
       "scene": "examples/terrain-valley.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "scatter-meadow",
+      "description": "A meadow of about 100,000 grass tufts, shrubs and stones placed by three Scatter components on a noise terrain (package WLD-4), the stones with fixed cylinder colliders, wind blowing; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/scatter-meadow.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "scatter-meadow-render",
+      "description": "The meadow rendered every tick: grass copies per cell thinning with distance and swaying in the vertex stage with the wind's gusts, shrubs and stones as bulk copies, shadows.",
+      "kind": "render",
+      "scene": "examples/scatter-meadow.scene.json",
       "fast_ticks": 120,
       "long_ticks": 18000,
       "frame_budget_ms": 11.1

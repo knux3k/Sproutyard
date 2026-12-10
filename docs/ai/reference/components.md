@@ -439,6 +439,16 @@ Rust type: `engine_core::spatial::Emissive`.
 | `color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
 | `intensity` | number | yes |  |
 
+### `EventListen`
+
+Kinds one entity listens to, sorted with no repeats (made so on every value read).
+
+Rust type: `engine_script::listen::EventListen`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `kinds` | array of string | yes |  |
+
 ### `ExternalForce`
 
 A force and torque applied to a dynamic body every tick while the component is there (Unity's `AddForce` in `FixedUpdate`, `ForceMode.Force`). World space, newtons and newton-metres (2D uses x and y for the force and z for the torque).
@@ -1376,6 +1386,34 @@ Rust type: `engine_anim::root_motion::RootMotion`.
 | --- | --- | --- | --- |
 | `bone` | string | yes | The bone whose travel moves the entity (usually the hips or a root bone). |
 | `mode` | "Transform" \| "MoveIntent" | yes | How [`RootMotion`] moves the entity. |
+
+### `Scatter`
+
+Many copies on a surface, placed from a seed (decision 0431). The area is `size_x` by `size_z` metres centred on the entity's position; only the position of the `Transform` is used.
+
+Rust type: `engine_scatter::Scatter`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell_m` | number | yes | Side of a drawing cell in metres (rounded to whole grid steps), 1 to 256. |
+| `density` | number | yes | Copies per square metre before limits (capped at `1 / spacing^2`). |
+| `far_m` | number | yes | Cells farther than this from the camera are not drawn; 0 draws all. |
+| `items` | array of object {asset, collider_radius, color, height_m, sway, weight} | yes | Up to 16 items. |
+| `mask_cut` | number | yes | Copies stand where the mask (-1 to 1) is above this; 0 covers about half the area. |
+| `mask_m` | number | yes | Size of the noise mask's patches in metres; 0 is no mask. |
+| `max_height` | number | yes |  |
+| `max_slope_degrees` | number | yes | Steepest ground a copy stands on, degrees (90: any). |
+| `min_height` | number | yes | World heights a copy may stand at, metres. |
+| `reach` | number | yes | For `Colliders`: how far above and below the entity the ray looks, metres. |
+| `scale_max` | number | yes |  |
+| `scale_min` | number | yes | Random size, uniform between these. |
+| `seed` | integer | yes |  |
+| `size_x` | number | yes |  |
+| `size_z` | number | yes |  |
+| `spacing` | number | yes | Least distance between two copies in metres. |
+| `surface` | "Ground" \| "Colliders" | yes | What the copies stand on. |
+| `thin_m` | number | yes | From this distance a cell draws a falling share of its copies, none at `far_m`; 0 never thins. |
+| `turn_degrees` | number | yes | Random turn about +Y, 0 to 360 degrees. |
 
 ### `Script`
 

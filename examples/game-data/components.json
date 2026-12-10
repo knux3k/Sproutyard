@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "components": {
+    "Health": {
+      "description": "Hit points of a creature.",
+      "fields": {
+        "hp": { "type": "integer", "default": 10, "description": "Points left." },
+        "max": { "type": "integer", "default": 10 },
+        "regen": { "type": "number", "description": "Points back per second." }
+      }
+    },
+    "Pickup": {
+      "description": "Something a collector takes.",
+      "fields": {
+        "kind": { "type": "string", "default": "coin" },
+        "value": { "type": "number", "default": 1 },
+        "owner": { "type": "entity", "description": "Who took it; null while it lies there." },
+        "at": { "type": "vector" },
+        "chain": { "type": "entity[]", "description": "Pickups that go with this one." }
+      }
+    }
+  }
+}

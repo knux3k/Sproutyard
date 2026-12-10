@@ -146,7 +146,14 @@ detail normal shared by all layers. Default until decided: no layer normals.
 
 ## WLD-4 Scatter: many props, grass, wind
 
-- Status (WLD-4): open
+- Status (WLD-4): done 2026-12-10, PR 346, level usable, OWN-1 pending
+- Proof (WLD-4): crate tests `engine-scatter` (pinned placement bytes, spacing, limits,
+  sculpt rebuilds only cells under it, colliders through a restore, view cone); `engine-cli
+  --test scatter` (`scatter-meadow` hash b2bfa981 and image, preview file = session, no wind
+  = still image); stability `scatter-meadow`. Release, 4-core cloud, lavapipe
+  (`scatter_budgets`): 106,000 copies load 61 ms, still tick 0.03 ms, render CPU two eyes
+  10.1 ms unthinned, 7.9 ms as written (budget 11.1).
+- Unchecked (WLD-4): GPU frame time and 90 Hz on hardware (OWN-1).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-8; WLD-3 for terrain surfaces. Unlocks: outdoor looks.
 - Decisions: 0431, 0432.

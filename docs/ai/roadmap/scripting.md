@@ -187,7 +187,9 @@ the script skill says to run it before `scene_run`.
 
 ## SCR-5 Game-defined components and events
 
-- Status (SCR-5): open
+- Status (SCR-5): done 2026-12-10, PR 340, level usable
+- Proof (SCR-5): `cargo test -p engine-cli --test game_data` (sample `examples/game-data`, Health and Pickup: validation codes, `observe_query` `where`, save and restore in the same and a fresh sim, typings and `script_check`, an event heard by ids 10 then 11 one tick later); `engine-core` unit tests `game_data` (a scene without declared components hashes as before); `game_component_budgets`; stability mode `game-data`; Linux cloud container, no GPU.
+- Unchecked (SCR-5): the release timing of `game_component_budgets` (26 ms debug) is read from CI; values cross as JSON text, no typed fast path yet.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: SCR-1, SCR-2. Unlocks: richer kits (AI-5), editor panels for game data.
 - Decisions: 0365, 0366, 0367.

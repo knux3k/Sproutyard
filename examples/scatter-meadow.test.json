@@ -1,0 +1,12 @@
+{
+  "scene": "examples/scatter-meadow.scene.json",
+  "seed": 1,
+  "ticks": 240,
+  "assertions": [
+    { "event": { "kind": "scatter_error", "at_most": 0 } },
+    { "event": { "kind": "terrain_error", "at_most": 0 } },
+    { "count": { "with": ["Scatter"], "equals": 3 } },
+    { "state_hash": "b2bfa9817bca8b3046be150992ff4bc11f14a9c12a16ac89a76edca0d0acc4ee" }
+  ],
+  "image": { "reference": "examples/reference/scatter-meadow.png", "camera": 1, "size": "480x270" }
+}

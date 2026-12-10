@@ -77,6 +77,7 @@ pub const ALL: &[Skill] = &[
             "settings.md",
             "tilemaps.md",
             "terrain.md",
+            "scatter.md",
             "paths.md",
             "lines.md",
             "fluids.md",
@@ -120,7 +121,13 @@ pub const ALL: &[Skill] = &[
     skill!(
         "sproutyard-write-script",
         Some("script"),
-        ["noise.md", "shared-code.md", "slow-systems.md", "tweens.md"]
+        [
+            "game-data.md",
+            "noise.md",
+            "shared-code.md",
+            "slow-systems.md",
+            "tweens.md"
+        ]
     ),
 ];
 

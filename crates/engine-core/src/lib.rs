@@ -20,6 +20,7 @@ pub mod debug;
 pub mod decal;
 pub mod error;
 pub mod frame;
+pub mod game_data;
 pub mod ghost;
 pub mod ground;
 pub mod hierarchy;
