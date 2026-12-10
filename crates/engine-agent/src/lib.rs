@@ -15,6 +15,8 @@ pub mod assets_reload;
 pub mod audio;
 pub mod batch;
 pub mod bench;
+#[cfg(feature = "physics")]
+pub mod blast;
 pub mod blockout;
 pub mod budget;
 #[cfg(feature = "cells")]
@@ -311,6 +313,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         tilemap::ops(),
         #[cfg(feature = "terrain")]
         terrain::ops(),
+        #[cfg(feature = "physics")]
+        blast::ops(),
         #[cfg(feature = "fluid")]
         fluid::ops(),
         #[cfg(feature = "cells")]

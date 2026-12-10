@@ -1207,9 +1207,9 @@
     },
     {
       "pattern": "AddExplosionForce",
-      "sproutyard": "",
-      "status": "gap",
-      "note": "Blasts: PHY-7. Until then query the bodies in range and set `ExternalImpulse` on each."
+      "sproutyard": "engine.blast(at, radius, impulse, options)",
+      "status": "rewrite",
+      "note": "Pushes every dynamic body in `radius` away from `at` with a fall-off; `lift` tilts it upward (Unity's upwards modifier). Impulse is in N s, not a force."
     },
     {
       "pattern": "MovePosition",
