@@ -447,9 +447,9 @@ a test.
 
 ## WLD-14 Weather: wind, cloud, rain and warmth as one field
 
-- Status (WLD-14): done 2026-12-09, PR 288, level usable, global Wind pending
+- Status (WLD-14): done 2026-12-09, PR 288, level usable
 - Proof (WLD-14): decisions 0423, 0424; `cargo test -p engine-weather` (a front crosses 256 km in 1,200 ticks, the same on 1 and 4 threads; the same scene after a save mid-pass; rain reads at 500 m to 8 km sum equal; watch events); stability mode `weather-front`; `engine_budgets weather_budgets` 0.24 ms (4-core Linux cloud container, release).
-- Unchecked (WLD-14): writing the global `Wind` (PHY-7 not on main; `WeatherAccess::wind` answers per point); drawing (REN-14); the budget on a desktop.
+- Unchecked (WLD-14): drawing (REN-14); the budget on a desktop. Global `Wind` (PR 306, decision 0423): `cargo test -p engine-weather --test weather` (camera cell sets it, gustiness kept, none added to a scene without `Wind`).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-10 (slow systems), PHY-7 (`Wind` in core), CORE-8 (noise). REN-14 draws it.
 - Decisions: 0423, 0424.
