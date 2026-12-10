@@ -124,7 +124,9 @@ is an owner session and its result is recorded as counts only.
 
 ## AST-5 glTF files as scenes
 
-- Status (AST-5): open
+- Status (AST-5): done 2026-12-10, PR 345, level usable
+- Proof (AST-5): `cargo test -p engine-assets --lib piece`; `-p engine-agent --test gltf_scene` (copy synced after the file changed, owned light kept, keys kept); `-p engine-cli --test gltf_level` (walk-through `examples/gltf-level.test.json` passes twice, pinned hash; a piece draws alone); stability `gltf-level` long run 216,000 ticks, p99 0.17 ms. Linux cloud, software GPU.
+- Unchecked (AST-5): files exported by real modelling tools (light units); light directions do not follow a turned copy; why a bare child collider (kinematic) stopped a walking character, so level colliders get fixed bodies.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-4; PHY-4 for child colliders.
 - Decisions: 0548, 0549.

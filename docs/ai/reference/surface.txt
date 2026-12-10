@@ -1887,6 +1887,23 @@ op ghost_save out.bytes: integer
 op ghost_save out.file: string
 op ghost_save out.frames: integer
 op ghost_save: mutating
+op gltf_instantiate in.at?: any
+op gltf_instantiate in.entities?: boolean
+op gltf_instantiate in.file: string
+op gltf_instantiate in.light_scale?: number | null
+op gltf_instantiate in.name?: string | null
+op gltf_instantiate in.prefab?: string | null
+op gltf_instantiate in.scene: string
+op gltf_instantiate out.action: string
+op gltf_instantiate out.count: integer
+op gltf_instantiate out.diff: Diff | null
+op gltf_instantiate out.made: Counts
+op gltf_instantiate out.notes: array of string
+op gltf_instantiate out.prefab: string | null
+op gltf_instantiate out.root: integer | null
+op gltf_instantiate out.scene: string
+op gltf_instantiate out.synced: array | null
+op gltf_instantiate: mutating
 op hand_grab in.entity: integer
 op hand_grab in.hand: integer
 op hand_grab in.session: string

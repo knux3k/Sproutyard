@@ -180,6 +180,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `prefab_status` | no | Prefab copies in a scene file, paged: file, root, entity count, owned components and state (current, stale, missing_file, bad_file). |
 | `prefab_sync` | yes | Brings copies in a scene file up to date with their prefab files: rewrites every component a copy does not own, adds entities the file gained and removes those it lost. All copies, or only `root`, or only copies of `file`. |
 | `prefab_apply` | yes | Writes one copy (by `root`) back to its prefab file, so the file matches the copy, and clears that copy's overrides. Other copies of the file become stale until prefab_sync. |
+| `gltf_instantiate` | yes | Turns a glTF file (`.glb`/`.gltf`, relative to the scene's folder) into entities: one per node under a new root, placed with ChildOf; meshes drawn as pieces (`file#node#only`), lights (KHR_lights_punctual) and cameras from the file, colliders from node names or extras (`-col` mesh, `-colonly` hidden mesh, `-convcol`, `-boxcol`, `-sensor`; extras `{"collider": "box\|convex\|mesh\|sensor\|none", "draw": bool}`). Writes a prefab file (default beside the glTF) and places a linked copy at `at`; run again after the file changed, it rewrites the prefab and syncs the scene's copies, keeping what they own. `entities: true` places plain entities without a prefab. |
 | `kit_list` | no | Kits (tested gameplay parts) and the version added here, paged. |
 | `kit_info` | no | A kit's kit.json and its files. |
 | `kit_add` | yes | Copy a kit into the project. Again: updates untouched files, keeps edits (new file beside, `.kit-new`). |
@@ -4792,6 +4793,38 @@ Output:
 | `file` | string | yes |  |
 | `other_copies_stale` | integer | yes | Other copies of the file in this scene that now differ from it. |
 | `scene` | string | yes |  |
+
+## `gltf_instantiate`
+
+Turns a glTF file (`.glb`/`.gltf`, relative to the scene's folder) into entities: one per node under a new root, placed with ChildOf; meshes drawn as pieces (`file#node#only`), lights (KHR_lights_punctual) and cameras from the file, colliders from node names or extras (`-col` mesh, `-colonly` hidden mesh, `-convcol`, `-boxcol`, `-sensor`; extras `{"collider": "box\|convex\|mesh\|sensor\|none", "draw": bool}`). Writes a prefab file (default beside the glTF) and places a linked copy at `at`; run again after the file changed, it rewrites the prefab and syncs the scene's copies, keeping what they own. `entities: true` places plain entities without a prefab.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `at` | any |  | The root's `Transform` (translation, rotation, scale). Default: the origin. |
+| `entities` | boolean |  | Place plain entities and write no prefab file. |
+| `file` | string | yes | The glTF file, relative to the scene's folder (as `Model.asset` names it). |
+| `light_scale` | number \| null |  | Multiplies every light's brightness after the unit rule (default 1). |
+| `name` | string \| null |  | Root entity name. Default: the file's name without extension. |
+| `prefab` | string \| null |  | Prefab file to write, relative to the scene's folder. Default: the glTF's path with `.prefab.json` in place of its extension. |
+| `scene` | string | yes | Scene file to place the entities in. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes | `placed` (a new copy or plain entities) or `synced` (existing copies brought up to date). |
+| `count` | integer | yes | Entities placed, or copies synced. |
+| `diff` | Diff \| null |  |  |
+| `made` | Counts | yes |  |
+| `notes` | array of string | yes | What was read but not used, at most 8 lines. |
+| `prefab` | string \| null |  | The prefab file written (relative to the scene's folder), unless `entities` was set. |
+| `root` | integer \| null |  | Root of the new copy, when one was placed. |
+| `scene` | string | yes |  |
+| `synced` | array \| null |  | When synced: entities rewritten, added and removed over all copies. |
 
 ## `kit_list`
 
