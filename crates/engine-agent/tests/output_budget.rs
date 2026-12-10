@@ -271,9 +271,11 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// after cutting the report schema's notes (the skill page `desync.md` explains the fields)
 /// and listing `net_simulate`'s reports without a schema: all to 431,500 and all lean to
 /// 225,000, 430,955 and 224,250 with both on main 9f72500 (`--all-features`).
+/// All went to 436,000 and all lean to 228,000 with the path operations `mesh_sweep` and
+/// `path_sample` (decision 0427): 435,018 and 226,869 with them on main 1d980c1.
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 431_500),
-    ("all lean", 225_000),
+    ("all", 436_000),
+    ("all lean", 228_000),
     ("core", 115_000),
     ("core lean", 64_500),
 ];

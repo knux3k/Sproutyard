@@ -56,6 +56,8 @@ pub mod observe_frame;
 pub mod orient;
 #[cfg(feature = "package")]
 pub mod package;
+#[cfg(feature = "path")]
+pub mod path;
 pub mod perf;
 pub mod perf_realistic;
 pub mod perf_suite;
@@ -244,6 +246,8 @@ pub const FEATURES: &[&str] = &[
     "ui3d",
     #[cfg(feature = "nav")]
     "nav",
+    #[cfg(feature = "path")]
+    "path",
     #[cfg(feature = "tilemap")]
     "tilemap",
     #[cfg(feature = "terrain")]
@@ -305,6 +309,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         #[cfg(feature = "hands")]
         hands::ops(),
         sprite::ops(),
+        #[cfg(feature = "path")]
+        path::ops(),
         #[cfg(feature = "tilemap")]
         tilemap::ops(),
         #[cfg(feature = "terrain")]

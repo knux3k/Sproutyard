@@ -5,6 +5,7 @@
 | Crate | Responsibility | Depends on | Must NOT depend on |
 | --- | --- | --- | --- |
 | `crates/engine-core` | ECS world (`bevy_ecs`), type registry, JSON Schema, scene format and validator, fixed-step `Sim`, seeded RNG, errors as data, module trait and stages, data components (spatial, UI, actions, job arrays and `JobRunner`, decision 0070) | bevy_ecs, bevy_reflect, serde, serde_json, sha2, libm, host (game files, decision 0563) | any other sproutyard crate, wgpu, winit, rapier, kira, network |
+| `crates/engine-path` | Paths: `Path` (straight, smooth through its points, or Bezier with handles) as cubic segments with an arc-length table, `PathSweep` outlines swept into game meshes (caps, banks, uv by length, mitred corners), `OnPath` movers, the `PathAccess` hook for scripts, `.glb` writing (decisions 0426, 0427; feature `path`, default) | core, libm | render, input, physics, audio, script |
 | `crates/engine-host` | What the engine holds from the OS: `spawn` (children die with the engine), per-process run folder and stale sweep, `init`/`shutdown`, counting allocator (decision 0032), `files`: the one way loaders read a game's files (decision 0563) | libc (Unix), windows-sys (Windows) | any other crate |
 | `crates/engine-assets` | CPU assets: glTF/GLB models, PNG, primitive shapes, built-in images and font | glam, gltf, png, host | wgpu, winit, any other sproutyard crate |
 | `crates/engine-render` | wgpu renderer (PBR, sprites, UI), offscreen capture, image diff, the window | core, host, assets, wgpu, winit, glam, bytemuck, pollster | physics, input, audio, agent |
@@ -62,7 +63,8 @@ Planned crates (not created yet): sproutyard-ai-runtime (line 10).
    entities spawned this tick are loaded. Decision 0021.
 3. `Stage::Logic`: `random_impulse`, `follow`, `integrate` (`crates/engine-core/src/builtin.rs`);
    then `nav_tick` (`crates/engine-nav/src/lib.rs`): obstacles, route searches, steering,
-   moving `Direct` agents or writing `MoveIntent`; then `tilemap_tick` (`crates/engine-tilemap/src/lib.rs`):
+   moving `Direct` agents or writing `MoveIntent`; then `path_tick` (`crates/engine-path/src/lib.rs`):
+   paths and sweeps that changed are built again, `OnPath` entities move; then `tilemap_tick` (`crates/engine-tilemap/src/lib.rs`):
    chunks of tile maps whose cells changed get new batches and boxes.
    With the `fluid` feature, `body_tick` (`crates/engine-fluid/src/bodies.rs`) probes the
    dynamic bodies and writes `BodyForces`, `fluid_tick` (`crates/engine-fluid/src/lib.rs`)

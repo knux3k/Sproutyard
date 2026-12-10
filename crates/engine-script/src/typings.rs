@@ -400,6 +400,10 @@ declare const engine: {
    *  colliders follow before this tick's physics step; only the cell's chunk is rebuilt.
    *  Throws `script.bad_value` outside the map. */
   setTile(map: Entity | number, x: number, y: number, symbol: string, layer?: number): void;
+  /** The world point `distance` along a `Path` entity from its start (wrapped round a
+   *  closed path, held to the ends of an open one), the way it runs there (unit length) and
+   *  its whole length; null without a path or one that cannot be built. */
+  pathAt(path: Entity | number, distance: number): (Vec3 & { tangent: Vec3; length: number }) | null;
   /** Ground height in metres at world `x`, `z` (a `Terrain`), or NaN off the ground or
    *  without one. */
   groundHeight(x: number, z: number): number;

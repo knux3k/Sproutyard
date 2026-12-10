@@ -519,6 +519,12 @@ component NavSurface.radius: number
 component NavSurface.resolution: integer
 component NavSurface.sea_level: number
 component NavSurface: fields
+component OnPath.distance: number
+component OnPath.face: boolean
+component OnPath.mode: "Once" | "Loop" | "BackAndForth"
+component OnPath.path: integer
+component OnPath.speed: number
+component OnPath: fields
 component OneWay.direction: object {x, y, z}
 component OneWay: fields
 component OneWayDrop.action: string
@@ -571,6 +577,20 @@ component ParticleTrail.end_width: number
 component ParticleTrail.seconds: number
 component ParticleTrail.segments: integer
 component ParticleTrail: fields
+component Path.closed: boolean
+component Path.kind: "Straight" | "Smooth" | "Handles"
+component Path.points: array of object {x, y, z}
+component Path: fields
+component PathSweep.banks: array of number
+component PathSweep.caps: boolean
+component PathSweep.closed: boolean
+component PathSweep.mesh: string
+component PathSweep.outline: array of object {x, y}
+component PathSweep.smooth: boolean
+component PathSweep.step: number
+component PathSweep.u: array of number
+component PathSweep.uv_length: number
+component PathSweep: fields
 component PlanetCharacter.align_speed: number
 component PlanetCharacter.climb_speed: number
 component PlanetCharacter.face_movement: boolean
@@ -963,6 +983,8 @@ error package.no_license_record
 error package.smoke
 error package.toolchain
 error package.unknown_target
+error path.path
+error path.sweep
 error perf.machine_busy
 error physics.ball_scale
 error physics.body_no_collider
@@ -1886,6 +1908,28 @@ op license_check_text in.text: string
 op license_check_text out.limits_to_one_engine: boolean
 op license_check_text out.matches: array of EngineLimit
 op license_check_text: read-only
+op mesh_sweep in.banks?: array of number
+op mesh_sweep in.caps?: boolean
+op mesh_sweep in.closed?: boolean
+op mesh_sweep in.collider?: boolean
+op mesh_sweep in.entity: integer
+op mesh_sweep in.glb?: string | null
+op mesh_sweep in.mesh?: string | null
+op mesh_sweep in.outline: array of array of number
+op mesh_sweep in.scene?: string | null
+op mesh_sweep in.session?: string | null
+op mesh_sweep in.smooth?: boolean
+op mesh_sweep in.step?: number | null
+op mesh_sweep in.u?: array of number
+op mesh_sweep in.uv_length?: number | null
+op mesh_sweep out.asset: string
+op mesh_sweep out.bounds: array of array of number
+op mesh_sweep out.length: number
+op mesh_sweep out.rings: integer
+op mesh_sweep out.target: string
+op mesh_sweep out.triangles: integer
+op mesh_sweep out.vertices: integer
+op mesh_sweep: mutating
 op nav_agents in.input?: string | null
 op nav_agents in.limit?: integer | null
 op nav_agents in.scene?: string | null
@@ -2192,6 +2236,17 @@ op package_targets out.host: string
 op package_targets out.targets: array of TargetRow
 op package_targets out.unlicensed: array of string
 op package_targets: read-only
+op path_sample in.count?: integer
+op path_sample in.distances?: array of number
+op path_sample in.entity: integer
+op path_sample in.scene?: string | null
+op path_sample in.session?: string | null
+op path_sample out.closed: boolean
+op path_sample out.kind: string
+op path_sample out.length: number
+op path_sample out.points: array of SamplePoint
+op path_sample out.segments: integer
+op path_sample: read-only
 op perf_compare in.base: Reports [experimental]
 op perf_compare in.new: Reports [experimental]
 op perf_compare in.threshold_pct?: number | null [experimental]
@@ -3454,6 +3509,7 @@ script engine.log: log(...parts: unknown[]): void
 script engine.noise2: noise2(x: number, y: number, seed?: number, kind?: number): number
 script engine.noise3: noise3(x: number, y: number, z: number, seed?: number, kind?: number): number
 script engine.overlap: overlap(shape: QueryShape, at: Vec3, options?: QueryOptions): Entity[]
+script engine.pathAt: pathAt(path: Entity | number, distance: number): (Vec3 & { tangent: Vec3; length: number }) | null
 script engine.pending: pending(which?: number | TimerCallback): number
 script engine.playSound: playSound(sound: string, options?: { at?: Vec3; follow?: Entity | number; volume?: number; pitch?: number; bus?: string }): void
 script engine.pointer: readonly pointer: { readonly x: number; readonly y: number; readonly inside: boolean; readonly hover: Entity | null }

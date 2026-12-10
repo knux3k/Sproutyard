@@ -366,6 +366,11 @@
     // Tile maps (decision 0440): column x, row y (row 0 at the top), layer default 0.
     tile: (map, x, y, layer) => h.tile(idOf(map), x, y, layer ?? 0),
     setTile: (map, x, y, symbol, layer) => h.set_tile(idOf(map), x, y, String(symbol), layer ?? 0),
+    // Paths (decision 0426): a world point and direction at a distance along a Path entity.
+    pathAt: (path, distance) => {
+      const v = h.path_at(idOf(path), distance);
+      return v.length ? { x: v[0], y: v[1], z: v[2], tangent: { x: v[3], y: v[4], z: v[5] }, length: v[6] } : null;
+    },
     // Ground (decision 0430): height in metres (NaN off the ground); edits as terrain_edit.
     groundHeight: (x, z) => h.ground_height(x, z),
     groundEdit: (e) => h.ground_edit(String(e.mode), [e.x, e.z, e.radius, e.amount, e.layer ?? 0, e.height ?? 0].map(Number)),

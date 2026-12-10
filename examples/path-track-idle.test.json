@@ -1,0 +1,16 @@
+{
+  "scene": "examples/path-track.scene.json",
+  "seed": 1,
+  "ticks": 2000,
+  "assertions": [
+    { "event": { "kind": "go" } },
+    { "event": { "kind": "lost" } },
+    { "event": { "kind": "won", "at_most": 0 } },
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "event": { "kind": "path_error", "at_most": 0 } },
+    { "field": { "entity": 31, "path": "ScriptState.data.laps", "op": "eq", "value": 3 } },
+    { "field": { "entity": 105, "path": "OnPath.distance", "op": "gt", "value": 0 } },
+    { "state_hash": "3d7987ead118d78a1c3a8de31479abd4855894aae2745b92f7a14b6cdb3140d8" }
+  ],
+  "image": { "reference": "examples/reference/path-track.png", "camera": 1, "size": "480x270" }
+}

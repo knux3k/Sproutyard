@@ -120,6 +120,7 @@ fn every_example_is_valid_and_canonical() {
         "cameras-monitor",
         "tweens",
         "ghost-lap",
+        "path-track",
         "placed-assets",
         "particles-weather",
         "particles-effects",

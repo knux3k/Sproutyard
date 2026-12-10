@@ -924,6 +924,20 @@ Rust type: `engine_nav::NavSurface`.
 | `resolution` | integer | yes | Cells per cube-face edge (6 × resolution² cells; 128 gives cells of about radius / 80 metres). 4 to 1024. |
 | `sea_level` | number | yes | Ground below this distance from the centre is water and not walkable (0 = none). |
 
+### `OnPath`
+
+Moves this entity along a path each tick (Logic stage, before physics): its `Transform.translation` (and `Position`, if it has one) is set to the point `distance` from the path's start, and `distance` grows by `speed` per second. A kinematic body moved this way carries what stands on it.
+
+Rust type: `engine_path::OnPath`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `distance` | number | yes | Path units from the start. |
+| `face` | boolean | yes | Turn to face along the path (local -Z forward, up as the path's +Y). |
+| `mode` | "Once" \| "Loop" \| "BackAndForth" | yes | How an [`OnPath`] entity behaves at the ends of an open path. |
+| `path` | integer | yes | The entity with the `Path`. |
+| `speed` | number | yes | Path units per second; negative runs backwards. |
+
 ### `OneWay`
 
 Makes the entity's collider one-way (decision 0472; Unity's `PlatformEffector2D`, a jump-through platform): characters and dynamic bodies pass through it from behind and land on it from the front. `direction` points out of the front, in the entity's own space (it turns with the entity; 2D uses x and y), usually up: x 0, y 1, z 0. A character meets the platform only while all of it is in front of the platform's front face; a dynamic body only through contacts whose normal is within 60 degrees of `direction`. Read when the body is built, like `CollisionLayers`. Queries and rays still hit it.
@@ -1079,6 +1093,36 @@ Rust type: `engine_core::particles::ParticleTrail`.
 | `end_width` | number | yes |  |
 | `seconds` | number | yes |  |
 | `segments` | integer | yes |  |
+
+### `Path`
+
+A curve on this entity: roads, walls, rails, rivers, patrol routes, camera paths. Points are in the entity's own space (its `Transform`, not its parents'); distances along it are in the same units, so keep its scale 1 for metres.
+
+Rust type: `engine_path::Path`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `closed` | boolean | yes | The end joins the start. |
+| `kind` | "Straight" \| "Smooth" \| "Handles" | yes | How a [`Path`] runs between its points. |
+| `points` | array of object {x, y, z} | yes |  |
+
+### `PathSweep`
+
+A recipe beside a [`Path`]: a 2D outline swept along the path into the game mesh `mesh` (draw it with `Model { asset: "mesh:<mesh>" }`, collide with a `TriMesh` collider of the same name). Built in the path's own space; rebuilt when the path or this changes.
+
+Rust type: `engine_path::PathSweep`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `banks` | array of number | yes | Roll in degrees at each path point (each anchor of a path with handles), positive turning the right side down; interpolated by distance. Empty: no roll. |
+| `caps` | boolean | yes | Close the two ends of an open path with flat caps (closed outlines only). |
+| `closed` | boolean | yes | The outline's last point joins its first (a tube, a wall with a top). |
+| `mesh` | string | yes | Name of the game mesh made. |
+| `outline` | array of object {x, y} | yes | The cross-section in path units, as seen looking along the path: `x` to the right, `y` up. Each edge faces to its left walking from one point to the next: list a road left to right, and a closed outline clockwise to face out. 2 to 256 points. |
+| `smooth` | boolean | yes | Shared normals across outline points (round tubes); otherwise each edge is flat. |
+| `step` | number | yes | Path units between cross-sections on curves (0: 1). |
+| `u` | array of number | yes | Texture u of each outline point (and of the first point again at the end of a closed outline). Empty: length along the outline over `uv_length`. |
+| `uv_length` | number | yes | Path units per texture repeat, along the path (v) and the outline (0: 1). |
 
 ### `PlanetCharacter`
 

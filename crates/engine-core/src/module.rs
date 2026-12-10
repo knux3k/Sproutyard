@@ -197,6 +197,25 @@ pub struct TileAccess {
     pub set: TileSetFn,
 }
 
+/// Path sampling offered by the path module to code that must not depend on it (scripts'
+/// `engine.pathAt`, decision 0426). The module inserts it in its `init`; not simulation
+/// state. Arguments: the path's entity and a distance from its start in path units (wrapped
+/// round a closed path, held to the ends of an open one).
+#[derive(Resource, Clone, Copy)]
+pub struct PathAccess {
+    /// World position, world direction (unit length) and the path's whole length; `None`
+    /// when the entity has no usable `Path`.
+    pub at: fn(&World, Entity, f64) -> Option<PathPoint>,
+}
+
+/// A point on a path, as [`PathAccess::at`] gives it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PathPoint {
+    pub position: [f32; 3],
+    pub tangent: [f32; 3],
+    pub length: f64,
+}
+
 /// Functions run on the world just before it is read as a scene ([`crate::scene::extract`]
 /// and [`crate::scene::capture`]: snapshots, state hashes, saves). A module whose working
 /// state is cheaper to keep outside its components writes them here, once per read instead

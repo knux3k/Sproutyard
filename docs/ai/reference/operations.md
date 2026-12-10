@@ -116,6 +116,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `input_script` | yes | Hand steps (aim at a point, grip, trigger, depth) to an input events file. |
 | `atlas_pack` | yes | Pack PNG files into an atlas PNG and `<name>.atlas.json` (regions named by file stem) for `SpriteFrame`. |
 | `sprite_sheet_import` | yes | Read a sprite-sheet JSON export (frames, ms durations, `meta.frameTags`) into a `SpriteAnim` on `id`, or return it. |
+| `mesh_sweep` | yes | Sweep a 2D `outline` ([[x, y]]: x right, y up, looking along the path; edges face left, so list a road left to right, a `closed` outline clockwise) along the `Path` of `entity`: a PathSweep and Model `mesh:<mesh>`, or the file `glb`. `banks`: degrees per path point, + right side down. `collider`: TriMesh. |
+| `path_sample` | no | A `Path`'s length and world points and directions at up to 64 `distances` or `count` even steps. |
 | `tilemap_set` | yes | Write rows of text into a TileMap layer: `rows[0]` goes to row `y` from column `x`, one ASCII character per cell (characters not in the palette are empty). The rectangle must fit inside the map. A session is edited in place; only touched chunks are rebuilt. |
 | `tilemap_fill` | yes | Fill a rectangle of a TileMap layer with one character (`symbol`; '.' or ' ' clears). The rectangle must fit inside the map. |
 | `tilemap_get` | no | Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became. |
@@ -3024,6 +3026,69 @@ Output:
 | `image` | string \| null |  | The sheet's `meta.image`. |
 | `notes` | array of string | yes | What was read differently. |
 | `set` | boolean | yes |  |
+
+## `mesh_sweep`
+
+Sweep a 2D `outline` ([[x, y]]: x right, y up, looking along the path; edges face left, so list a road left to right, a `closed` outline clockwise) along the `Path` of `entity`: a PathSweep and Model `mesh:<mesh>`, or the file `glb`. `banks`: degrees per path point, + right side down. `collider`: TriMesh.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `banks` | array of number |  |  |
+| `caps` | boolean |  |  |
+| `closed` | boolean |  |  |
+| `collider` | boolean |  |  |
+| `entity` | integer | yes |  |
+| `glb` | string \| null |  |  |
+| `mesh` | string \| null |  | Default `path-<entity>`. |
+| `outline` | array of array of number | yes |  |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+| `smooth` | boolean |  |  |
+| `step` | number \| null |  | Default 1 (and `uv_length`). |
+| `u` | array of number |  |  |
+| `uv_length` | number \| null |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `asset` | string | yes |  |
+| `bounds` | array of array of number | yes |  |
+| `length` | number | yes |  |
+| `rings` | integer | yes |  |
+| `target` | string | yes |  |
+| `triangles` | integer | yes |  |
+| `vertices` | integer | yes |  |
+
+## `path_sample`
+
+A `Path`'s length and world points and directions at up to 64 `distances` or `count` even steps.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `count` | integer |  |  |
+| `distances` | array of number |  |  |
+| `entity` | integer | yes |  |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `closed` | boolean | yes |  |
+| `kind` | string | yes |  |
+| `length` | number | yes |  |
+| `points` | array of SamplePoint | yes |  |
+| `segments` | integer | yes |  |
 
 ## `tilemap_set`
 

@@ -1387,6 +1387,7 @@ dependencies = [
  "engine-nav",
  "engine-net",
  "engine-package",
+ "engine-path",
  "engine-physics",
  "engine-platform",
  "engine-pool",
@@ -1490,6 +1491,7 @@ dependencies = [
  "engine-net",
  "engine-openxr",
  "engine-package",
+ "engine-path",
  "engine-physics",
  "engine-providers",
  "engine-render",
@@ -1705,6 +1707,17 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
+]
+
+[[package]]
+name = "engine-path"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-core",
+ "libm",
+ "serde_json",
 ]
 
 [[package]]
