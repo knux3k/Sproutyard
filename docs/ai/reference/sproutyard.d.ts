@@ -1148,6 +1148,25 @@ type CrowdSpawn = {
   tag: number;
 };
 
+/** A mark projected onto the surfaces inside a box (decision 0391): `size.x` by `depth` by `size.y` metres around the entity, scaled and turned by its transform, projected along the entity's local -Y. Unturned, it lands on the floor; turn it to face a wall (for a wall facing +Z: a rotation of 90 degrees about X). - `image`: a picture file (PNG); its colour replaces the surface's base colour by its alpha times `opacity`. Its top edge lies toward the entity's local -Z. - `opacity`: 0 to 1. - `fade_seconds`: 0 keeps it; otherwise it fades out over that many seconds of game time from game tick `start_tick` (`engine.tick` when a script spawns it), then draws nothing (decision 0392). Give the entity `DestroyAt` (or call `engine.destroy`) to remove it then. */
+type Decal = {
+  depth: number;
+  fade_seconds: number;
+  image: string;
+  opacity: number;
+  size: {
+    x: number;
+    y: number;
+  };
+  start_tick: number;
+};
+
+/** Beside a [`Decal`]: the mark also bends the surface normal with `normal_image` (a tangent-space normal map, empty for none) and replaces the roughness with `roughness` (0 to 1; negative keeps the surface's), both by the decal's alpha (decision 0391). */
+type DecalSurface = {
+  normal_image: string;
+  roughness: number;
+};
+
 /** Marks an entity for removal: at the end of the script stage of tick `tick` (or the first later one), the entity's script gets `onDestroy`, then the entity is removed. `engine.destroy` adds it; scene files may use it for a fixed lifetime. */
 type DestroyAt = {
   tick: number;
@@ -2402,6 +2421,9 @@ type ReflectionProbe = {
   /** Size of each of the six captured faces in texels (32 to 512; 128 is a good default). */
   resolution: number;
 };
+
+/** No decal lands on this entity's models (decision 0392). */
+type RefuseDecals = Record<string, never>;
 
 /** Which cameras see a model (decision 0414). On a model: the layers it is in, as bits (a model without one is in layer 0, mask 1). On a camera: the layers it sees (a camera without one sees all). A camera draws a model when the masks share a bit. Shadows, sprites, particles and UI are seen by every camera. */
 type RenderLayers = {
@@ -3947,6 +3969,8 @@ interface Components {
   CrowdDraw: CrowdDraw;
   CrowdMember: CrowdMember;
   CrowdSpawn: CrowdSpawn;
+  Decal: Decal;
+  DecalSurface: DecalSurface;
   DestroyAt: DestroyAt;
   DirectionalLight: DirectionalLight;
   Emissive: Emissive;
@@ -4021,6 +4045,7 @@ interface Components {
   PrefabLink: PrefabLink;
   RandomImpulse: RandomImpulse;
   ReflectionProbe: ReflectionProbe;
+  RefuseDecals: RefuseDecals;
   RenderLayers: RenderLayers;
   ReverbZone: ReverbZone;
   RigidBody: RigidBody;

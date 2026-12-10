@@ -211,7 +211,14 @@ and far blur and no bleeding of sharp foreground into blurred background.
 
 ## REN-7 Decals
 
-- Status (REN-7): open
+- Status (REN-7): done 2026-12-10, PR 338, level usable, OWN-1 pending
+- Proof (REN-7): `tests/decals.rs` (refs `decals`, `decals-wall-200`: 200 drawn, none
+  dropped; a `RefuseDecals` top equals the no-decal pixel; half scale; one-pass stereo equals
+  two passes); unit tests in `decals.rs`, `light_lists.rs`, core `decal.rs`; every older
+  render test and reference unchanged; stability `render-3d-decals`. 1920x1080 `bench`
+  p50, lavapipe 4 cores, release: wall 48-50 ms, 64 decals 57-62, 512 decals 106-119.
+- Unchecked (REN-7): hardware GPU cost (OWN-1); the ray tracing variant's bindings (no ray
+  queries on lavapipe); decal images are not replaced by an asset reload.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: REN-1 (clusters carry the decal lists).
 - Decisions: 0391, 0392.

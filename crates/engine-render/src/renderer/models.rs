@@ -108,6 +108,19 @@ pub(crate) const PARAM_VERTEX_COLORS: f32 = 2.0;
 /// its game shader, not light (decision 0402). Set only on game-shaded bulk copies, so the
 /// standard entry points never see it.
 pub(crate) const PARAM_COPY_VALUE: f32 = 4.0;
+/// Bit in `InstanceData::params[3]`: no decal lands on it (`RefuseDecals`, decision 0392).
+/// Bits 8 to 32 hold the debug view's level of detail.
+pub(crate) const PARAM_NO_DECALS: f32 = 64.0;
+
+/// The `params[3]` bit of a model drawn for `entity`: [`PARAM_NO_DECALS`] when it refuses
+/// decals and the frame has some.
+pub(crate) fn decal_bit(frame: &crate::extract::FrameData, entity: u64) -> f32 {
+    if !frame.decals.is_empty() && frame.refuse_decals.binary_search(&entity).is_ok() {
+        PARAM_NO_DECALS
+    } else {
+        0.0
+    }
+}
 
 /// Instance `emissive` and the `params[3]` bit of copy `i` of a bulk draw: its per-copy value
 /// when it has a game shader and values, otherwise no light (decision 0402).

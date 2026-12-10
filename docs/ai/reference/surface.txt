@@ -331,6 +331,16 @@ component CrowdSpawn.per_tick: integer
 component CrowdSpawn.spread: number
 component CrowdSpawn.tag: integer
 component CrowdSpawn: fields
+component Decal.depth: number
+component Decal.fade_seconds: number
+component Decal.image: string
+component Decal.opacity: number
+component Decal.size: object {x, y}
+component Decal.start_tick: integer
+component Decal: fields
+component DecalSurface.normal_image: string
+component DecalSurface.roughness: number
+component DecalSurface: fields
 component DestroyAt.tick: integer
 component DestroyAt: fields
 component DirectionalLight.color: object {a, b, g, r}
@@ -653,6 +663,7 @@ component RandomImpulse: fields
 component ReflectionProbe.extent: object {x, y, z}
 component ReflectionProbe.resolution: integer
 component ReflectionProbe: fields
+component RefuseDecals: fields
 component RenderLayers.mask: integer
 component RenderLayers: fields
 component ReverbZone.decay: number

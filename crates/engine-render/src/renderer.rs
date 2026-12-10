@@ -28,6 +28,7 @@ pub(crate) mod multiview;
 pub(crate) mod variants;
 // Caches and what every pass shares.
 mod debug_pass;
+mod decals;
 mod game_image;
 mod game_mesh;
 mod images;
@@ -63,7 +64,7 @@ pub(crate) use lights::lights_layout_entries;
 pub(crate) use meshes::DrawCall;
 pub(crate) use models::{
     GpuModel, GpuPart, INSTANCE_ATTRS, InstanceData, MESH_ATTRS, MESH_VERTEX_STRIDE, MeshVertex, color8,
-    copy_value, instance_material, part_look,
+    copy_value, decal_bit, instance_material, part_look,
 };
 pub(crate) use pipelines::{LitPipelines, depth_fragment, depth_pipeline, depth_targets, lit_pipelines};
 pub(crate) use shadows::shadow_depth_state;
@@ -128,6 +129,10 @@ pub struct RenderStats {
     pub local_lights: u32,
     /// Lights or light list entries left out because a soft cap was reached (decision 0380).
     pub light_overflow: u32,
+    /// Decals in at least one view's decal lists (REN-7, decision 0391).
+    pub decals: u32,
+    /// Decals or decal list entries left out by a cap (decision 0391).
+    pub decal_overflow: u32,
     /// Steps of a `Sky` environment re-filter run while preparing this frame, at most 3
     /// (decision 0394).
     pub sky_steps: u32,
@@ -164,6 +169,8 @@ pub struct Renderer {
     rt: Option<crate::raytrace::RayTracer>,
     /// Clustered light lists (decision 0380), rebuilt each frame in place.
     light_lists: light_lists::LightLists,
+    /// Decal lists (REN-7, decision 0391), rebuilt each frame in place.
+    decal_lists: decals::DecalLists,
     /// Reflection probe pictures (decision 0092); a 1x1 stand-in while no scene has probes.
     probes: crate::probes::Probes,
     /// Drawing a probe's faces: linear light into the HDR target, no bloom, sprites or UI.
@@ -455,6 +462,7 @@ impl Renderer {
             probes,
             capturing: false,
             light_lists: light_lists::LightLists::default(),
+            decal_lists: decals::DecalLists::default(),
             lit,
             post,
             effects: None,
@@ -731,6 +739,14 @@ impl Renderer {
             errors.push(Diagnostic::error(codes::DEVICE, msg).component("ReflectionProbe"));
         }
         errors.extend(post_chain::sync_effects(self, frame));
+        let (grew, decal_errors) = self
+            .lighting
+            .decal_images
+            .sync(&self.shared, frame, &self.base_dir);
+        if grew {
+            self.rebuild_lights_group();
+        }
+        errors.extend(decal_errors);
         self.prepared_frames += 1;
         self.mark_used(frame);
         self.keep_under_cap();
@@ -854,12 +870,25 @@ impl Renderer {
         let rt_shadows = rt_cfg.is_some_and(|r| r.shadows);
         let (shadow_plan, mut replaced) =
             shadows::prepare(&mut self.shadows, &self.shared, frame, views, rt_shadows, &mut lu);
+        let images = &self.lighting.decal_images;
+        self.decal_lists.collect(&frame.decals, |name| images.layer(name));
         replaced |= light_lists::prepare(
             (&mut self.light_lists, &mut self.lighting.lists),
             &self.shared,
-            frame,
+            (frame, &self.decal_lists.spheres),
             views,
             (&self.shadows.local_info, &self.shadows.local_fade),
+            &mut lu,
+            &mut stats,
+        );
+        replaced |= decals::prepare(
+            (
+                &mut self.decal_lists,
+                &self.light_lists,
+                &mut self.lighting.decals,
+            ),
+            &self.shared,
+            views,
             &mut lu,
             &mut stats,
         );
