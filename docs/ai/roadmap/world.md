@@ -211,7 +211,7 @@ field draws exactly as before; headset cost unchecked until OWN-1.
 
 ## PHY-14 Wind on water
 
-- Status (PHY-14): done 2026-12-10, PR 0, level usable
+- Status (PHY-14): done 2026-12-10, PR 319, level usable
 - Proof (PHY-14): decision 0372 (as built); `cargo test -p engine-fluid --test wind` (closed
   basin setup 7.25 mm against the textbook 7.65 mm, with fine tiles 6.96 against 7.40;
   volume exact with oil over water in a gusty gale; still air gives the same bytes; same
