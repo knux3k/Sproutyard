@@ -1,0 +1,3 @@
+# Listing bytes of the `port_*` tools per preset (decision 0725). A `#` line per raise says why.
+all 22500
+all_lean 8500

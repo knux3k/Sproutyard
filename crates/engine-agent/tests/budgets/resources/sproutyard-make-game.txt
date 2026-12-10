@@ -1,0 +1,2 @@
+# resources/list bytes of `sproutyard-make-game` and its pages (decision 0725). A `#` line per raise says why.
+resources 500
