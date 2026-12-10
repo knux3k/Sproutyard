@@ -469,6 +469,16 @@ declare const engine: {
   crowdTake(crowd: Entity | number, row: number): Entity;
   /** Puts the row an entity stands for back where the entity is; returns the row. */
   crowdPut(entity: Entity | number): number;
+  /** A route over a `NavArea` or `NavSurface` (decision 0488) between two world points:
+   *  corners on the ground (each link's two ends among them), length in metres, and whether
+   *  it reaches `to` (else it ends as close as it gets). `clearance`: metres more kept from
+   *  walls, as a `NavSize`. Null when this tick's queries (`NavSettings.searches_per_tick`)
+   *  are used up or the area is not baked yet: ask again next tick. Throws
+   *  `script.bad_value` when the entity has neither. */
+  navPath(surface: Entity | number, from: Vec3, to: Vec3, clearance?: number): { corners: Vec3[]; length: number; complete: boolean } | null;
+  /** Whether a route reaches `to`, by the same search and cap as `navPath` (null: ask again
+   *  next tick). */
+  navReachable(surface: Entity | number, from: Vec3, to: Vec3, clearance?: number): boolean | null;
   /** The weather cell under world `x`, `z` (a `Weather`), or null outside it: wind m/s
    *  along X and Z, cloud and humidity 0-1, rain (or snow) mm/h of water, warmth C. The
    *  last finished pass: every reader in a tick sees the same. */

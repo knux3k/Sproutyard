@@ -48,8 +48,9 @@ use engine_core::cells::{CellAccess, CellState};
 use engine_core::hierarchy::ChildOf;
 use engine_core::jobdata::{JobArgMode, JobCall, JobCallArg, JobData, JobRunner, JobValues};
 use engine_core::module::{
-    CrowdAccess, CrowdFilter, DestroyHooks, EventLog, FluidAccess, Module, OverlapQuery, PathAccess, Pose,
-    QueryFilter, QueryShape, RayAllQuery, RayCaster, RayFilter, SceneDir, ShapeCastQuery, Stage, TileAccess,
+    CrowdAccess, CrowdFilter, DestroyHooks, EventLog, FluidAccess, Module, NavAccess, OverlapQuery,
+    PathAccess, Pose, QueryFilter, QueryShape, RayAllQuery, RayCaster, RayFilter, SceneDir, ShapeCastQuery,
+    Stage, TileAccess,
 };
 use engine_core::noise;
 use engine_core::pointer;
@@ -2112,6 +2113,44 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                     (a.put)(world, entity as u64)
                         .map(f64::from)
                         .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    // `engine.navPath` and `engine.navReachable` (decision 0488): offered by navigation through
+    // `NavAccess`. Flat numbers: [] for null, else [complete, x, y, z, x, y, z, ...].
+    let b = Arc::clone(bridge);
+    h.set(
+        "nav_path",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>,
+                  surface: f64,
+                  from: Vec<f64>,
+                  to: Vec<f64>,
+                  clearance: f64|
+                  -> rquickjs::Result<Vec<f64>> {
+                try_world(&ctx, &b, |world, _| {
+                    let access = world.get_resource::<NavAccess>().copied().ok_or_else(|| {
+                        throw(
+                            &ctx,
+                            "script.no_module: routes need the navigation module and a NavArea or NavSurface"
+                                .into(),
+                        )
+                    })?;
+                    let p = |v: &[f64]| {
+                        let at = |i: usize| v.get(i).copied().unwrap_or(0.0) as f32;
+                        [at(0), at(1), at(2)]
+                    };
+                    let route =
+                        (access.path)(world, surface as u64, p(&from), p(&to), clearance.max(0.0) as f32)
+                            .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))?;
+                    Ok(route.map_or_else(Vec::new, |r| {
+                        let mut out = Vec::with_capacity(1 + 3 * r.corners.len());
+                        out.push(if r.complete { 1.0 } else { 0.0 });
+                        out.extend(r.corners.iter().flatten().map(|v| f64::from(*v)));
+                        out
+                    }))
                 })
             },
         )?,
