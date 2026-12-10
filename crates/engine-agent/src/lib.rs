@@ -57,6 +57,7 @@ pub mod orient;
 #[cfg(feature = "package")]
 pub mod package;
 pub mod perf;
+pub mod perf_history;
 pub mod perf_realistic;
 pub mod perf_suite;
 pub mod playtest;
@@ -286,6 +287,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         #[cfg(feature = "import")]
         library::ops(),
         perf::ops(),
+        perf_history::ops(),
         perf_realistic::ops(),
         perf_suite::ops(),
         #[cfg(feature = "jobs-ts")]
