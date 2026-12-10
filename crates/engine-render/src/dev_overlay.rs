@@ -49,6 +49,7 @@ fn draw(n: u64, node: UiNode, look: UiLook) -> UiDraw {
         clip: None,
         rotate: None,
         view: None,
+        follow: None,
     }
 }
 

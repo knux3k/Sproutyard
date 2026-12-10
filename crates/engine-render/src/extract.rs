@@ -215,6 +215,17 @@ pub struct UiDraw {
     pub rotate: Option<engine_core::ui::UiRotate>,
     /// Drawn only in this camera's window view (`UiView`, decision 0413).
     pub view: Option<u64>,
+    /// Centred on a world point instead of where its node says (`UiFollow`, decision 0531).
+    pub follow: Option<UiFollowAt>,
+}
+
+/// Where a followed node goes: the renderer projects `world` with the view it draws into.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UiFollowAt {
+    /// World point in the view's frame (the target's blended place plus its world offset).
+    pub world: [f32; 3],
+    /// Layout pixels from the projected point.
+    pub offset: [f32; 2],
 }
 
 impl UiLook {
@@ -1044,6 +1055,8 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         bevy_ecs::query::Without<UiOnCanvas>,
         bevy_ecs::query::Without<Off>,
     )>() {
+        // Transitions (decision 0531), empty for scenes without any.
+        let motions = engine_core::ui_motion::motions(world);
         let cutoff = world.get_resource::<engine_core::ui::ScreenUiCutoff>();
         let labels = engine_core::tokens::TextLabels::of(world);
         frame.ui_scale = world.get_resource::<engine_core::ui::ScreenUiScale>().copied();
@@ -1056,24 +1069,30 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
             if !engine_core::ui::ScreenUiCutoff::shows(cutoff, node.layer) {
                 continue;
             }
+            let motion = engine_core::ui_motion::motion_of(&motions, id.0);
+            if motion.gone() {
+                continue;
+            }
             let look = if let Some(r) = r {
-                Some(UiLook::Rect { color: rgba(r.color) })
+                Some(UiLook::Rect {
+                    color: motion.color(rgba(r.color)),
+                })
             } else if let Some(t) = t {
                 Some(UiLook::Text {
                     text: labels.resolve(&t.text).into_owned(),
-                    size: t.size,
-                    color: rgba(t.color),
+                    size: t.size * motion.scale,
+                    color: motion.color(rgba(t.color)),
                 })
             } else {
                 i.map(|i| UiLook::Image {
                     image: i.image.clone(),
-                    color: rgba(i.color),
+                    color: motion.color(rgba(i.color)),
                 })
             };
             if let Some(look) = look {
                 frame.ui.push(UiDraw {
                     entity: id.0,
-                    node: *node,
+                    node: motion.node(node),
                     look,
                     clip: clip.copied(),
                     rotate: rotate.copied(),
@@ -1082,6 +1101,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
                     } else {
                         None
                     },
+                    follow: None,
                 });
             }
         }
@@ -1104,8 +1124,10 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
             clip: d.clip,
             rotate: d.rotate,
             view: None,
+            follow: None,
         });
     }
+    follow_nodes(world, (blend, shift), &mut frame.ui);
     if let Some(mut q) = world.try_query::<(bevy_ecs::entity::Entity, &SceneId, &DirectionalLight)>() {
         let mut lights: Vec<(u64, LightData)> = q
             .iter(world)
@@ -1276,6 +1298,56 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
     });
     frame.ui.sort_by_key(|u| (u.node.layer, u.entity));
     frame
+}
+
+/// Puts `UiFollow` nodes over their targets (decision 0531): the target's blended place in the
+/// view's frame, as the world draws it. A node whose target is missing or off is not drawn.
+fn follow_nodes(
+    world: &bevy_ecs::world::World,
+    (blend, shift): (Option<&Blend>, Option<&ViewShift>),
+    ui: &mut Vec<UiDraw>,
+) {
+    let Some(mut q) = world.try_query::<(&SceneId, &engine_core::ui_motion::UiFollow)>() else {
+        return;
+    };
+    let follows: Vec<(u64, engine_core::ui_motion::UiFollow)> =
+        q.iter(world).map(|(id, f)| (id.0, *f)).collect();
+    if follows.is_empty() {
+        return;
+    }
+    // One pass over the entities finds every target's blended place.
+    let mut places: std::collections::BTreeMap<u64, Vec3> = std::collections::BTreeMap::new();
+    let Some(mut targets) = world.try_query::<(
+        bevy_ecs::entity::Entity,
+        &SceneId,
+        Option<&Transform>,
+        Option<&Position>,
+        Option<&LookAt>,
+    )>() else {
+        return;
+    };
+    for (e, id, t, p, l) in targets.iter(world) {
+        if follows.iter().any(|(_, f)| f.target.0 == id.0) && world.get::<Off>(e).is_none() {
+            places.insert(
+                id.0,
+                place(world, (blend, shift), e, id.0, (t, p, l)).w_axis.truncate(),
+            );
+        }
+    }
+    ui.retain_mut(|u| match follows.iter().find(|(n, _)| *n == u.entity) {
+        None => true,
+        Some((_, f)) => match places.get(&f.target.0) {
+            Some(at) => {
+                let w = *at + Vec3::new(f.world_offset.x, f.world_offset.y, f.world_offset.z);
+                u.follow = Some(UiFollowAt {
+                    world: w.to_array(),
+                    offset: [f.offset.x, f.offset.y],
+                });
+                true
+            }
+            None => false,
+        },
+    });
 }
 
 /// Camera context for view-only hooks (decision 0407).
@@ -1461,7 +1533,7 @@ pub struct FogHeightData {
 }
 
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 59] = [
+pub const READS: [(&str, Kind); 61] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
@@ -1469,6 +1541,8 @@ pub const READS: [(&str, Kind); 59] = [
     ("CameraTarget", Kind::Component),
     ("RenderLayers", Kind::Component),
     ("UiView", Kind::Component),
+    ("UiTransition", Kind::Component),
+    ("UiFollow", Kind::Component),
     ("Model", Kind::Component),
     ("Material", Kind::Component),
     ("Tint", Kind::Component),

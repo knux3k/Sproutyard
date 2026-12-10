@@ -117,6 +117,7 @@ impl Ui {
             clip: None,
             rotate: None,
             view: None,
+            follow: None,
         });
     }
     pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, color: [f32; 4]) {

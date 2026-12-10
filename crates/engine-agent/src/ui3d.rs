@@ -282,6 +282,7 @@ fn panels(agent: &mut Agent, input: PanelsInput) -> Result<PanelsOutput, Errors>
                             UiWidget::Slider { value, .. } => ("slider", Some(*value)),
                             UiWidget::Progress { value, .. } => ("progress", Some(*value)),
                             UiWidget::List { selected, .. } => ("list", Some(*selected as f32)),
+                            UiWidget::Slots { selected, .. } => ("slots", Some(*selected as f32)),
                             UiWidget::Spacer => ("spacer", None),
                         };
                         ItemOut {

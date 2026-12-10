@@ -1,0 +1,430 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.13,
+            "r": 0.1
+          },
+          "projection": {
+            "Perspective": {
+              "far": 100.0,
+              "fov_y_degrees": 60.0,
+              "near": 0.1
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 0,
+            "y": 1.5,
+            "z": 6
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.96,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.45,
+            "y": -0.75,
+            "z": -0.5
+          },
+          "illuminance": 2.5
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.33,
+            "g": 0.35,
+            "r": 0.35
+          },
+          "metallic": 0.0,
+          "roughness": 0.5
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 20,
+            "y": 1,
+            "z": 20
+          },
+          "translation": {
+            "x": 0,
+            "y": -0.5,
+            "z": 0
+          }
+        }
+      },
+      "id": 3,
+      "name": "floor"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.35,
+            "r": 0.85
+          },
+          "metallic": 0.0,
+          "roughness": 0.5
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1.6,
+            "z": 1
+          },
+          "translation": {
+            "x": -1.5,
+            "y": 0.8,
+            "z": 0
+          }
+        }
+      },
+      "id": 4,
+      "name": "walker"
+    },
+    {
+      "components": {
+        "UiFollow": {
+          "offset": {
+            "x": 0.0,
+            "y": -10.0
+          },
+          "target": 4,
+          "world_offset": {
+            "x": 0.0,
+            "y": 1.1,
+            "z": 0.0
+          }
+        },
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 80.0,
+            "y": 8.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.0,
+            "r": 1.0
+          }
+        }
+      },
+      "id": 5,
+      "name": "health bar"
+    },
+    {
+      "components": {
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "bag",
+              "span": 1,
+              "widget": {
+                "Slots": {
+                  "columns": 3,
+                  "selected": -1,
+                  "slots": [
+                    "AXE",
+                    "ROPE",
+                    "GEM",
+                    "",
+                    "",
+                    ""
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "UiNode": {
+          "anchor": "Right",
+          "layer": 0,
+          "offset": {
+            "x": -16.0,
+            "y": -40.0
+          },
+          "size": {
+            "x": 240.0,
+            "y": 192.0
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.95,
+            "g": 0.55,
+            "r": 0.1
+          },
+          "background": {
+            "a": 0.9,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 1,
+          "face": "Fixed",
+          "gap": 0.01,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.3,
+            "y": 0.24
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        },
+        "UiTooltips": {
+          "delay": 5,
+          "tips": [
+            {
+              "item": "bag",
+              "slot": -1,
+              "text": "BAG"
+            },
+            {
+              "item": "bag",
+              "slot": 0,
+              "text": "AXE: CHOPS"
+            }
+          ]
+        }
+      },
+      "id": 6,
+      "name": "pack a"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Top",
+          "layer": 2,
+          "offset": {
+            "x": 0.0,
+            "y": 24.0
+          },
+          "size": {
+            "x": 200.0,
+            "y": 30.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.7,
+            "r": 0.2
+          }
+        },
+        "UiTransition": {
+          "easing": "Linear",
+          "fade": true,
+          "from": 0.0,
+          "heading": false,
+          "inactive_when_hidden": true,
+          "scale": 0.5,
+          "shown": true,
+          "since": 0,
+          "slide": {
+            "x": 0.0,
+            "y": -60.0
+          },
+          "ticks": 20
+        }
+      },
+      "id": 7,
+      "name": "banner"
+    },
+    {
+      "components": {
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "bag",
+              "span": 1,
+              "widget": {
+                "Slots": {
+                  "columns": 3,
+                  "selected": -1,
+                  "slots": [
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    ""
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "UiNode": {
+          "anchor": "Left",
+          "layer": 0,
+          "offset": {
+            "x": 16.0,
+            "y": -40.0
+          },
+          "size": {
+            "x": 240.0,
+            "y": 192.0
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.95,
+            "g": 0.55,
+            "r": 0.1
+          },
+          "background": {
+            "a": 0.9,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 1,
+          "face": "Fixed",
+          "gap": 0.01,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.3,
+            "y": 0.24
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        },
+        "UiTooltips": {
+          "delay": 5,
+          "tips": [
+            {
+              "item": "bag",
+              "slot": -1,
+              "text": "BAG"
+            },
+            {
+              "item": "bag",
+              "slot": 0,
+              "text": "AXE: CHOPS"
+            }
+          ]
+        }
+      },
+      "id": 8,
+      "name": "pack b"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 1.0,
+        "g": 0.7,
+        "r": 0.6
+      },
+      "intensity": 0.35
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    }
+  },
+  "version": 1
+}

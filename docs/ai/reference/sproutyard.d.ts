@@ -3108,7 +3108,7 @@ type UiClip = {
 
 /** The items of a panel, in flow order. */
 type UiContent = {
-  /** Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Spacer`. */
+  /** Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `Spacer`. */
   items: Array<{
     /** Height in meters; 0 picks one from the content. */
     height: number;
@@ -3152,8 +3152,25 @@ type UiContent = {
         selected: number;
         visible: number;
       };
+    } | {
+      Slots: {
+        columns: number;
+        selected: number;
+        slots: Array<string>;
+      };
     } | "Spacer";
   }>;
+};
+
+/** Turns a `Yaw` or `Camera` panel about another up axis than the world's (decision 0538): a panel on a round world faces the viewer upright by its local up. `axis` is the up direction in world axes, or, when `from` names an entity, in that entity's own axes (a character whose up follows its place on the planet). Without it the world's +Y is up. */
+type UiFaceAxis = {
+  axis: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Scene id of the entity `axis` is relative to; 0 for the world. */
+  from: number;
 };
 
 /** Focus of every player slot of `UiNavigation`, filled by the widget module. A scene may set it to start focus on a given item. */
@@ -3197,6 +3214,23 @@ type UiFocusLinks = {
 type UiFocusTrap = {
   /** Action pressed for one tick when a player presses cancel inside the dialog (a script closes it); empty for none. */
   cancel_action: string;
+};
+
+/** Keeps a screen node (or widget panel) over a world entity (decision 0531): its centre is the target's point on the screen, then moved by `offset` layout pixels. Worked out when the frame is drawn, from the interpolated place of the target and the view's camera. Not drawn while the target is behind the camera, missing or off. Clicks use the node's own anchor and offset, so put it on a mark, not a button. */
+type UiFollow = {
+  /** Layout pixels from the projected point (+x right, +y down): a health bar sits above a head with a negative y. */
+  offset: {
+    x: number;
+    y: number;
+  };
+  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  target: number;
+  /** Metres from the target's origin, in world axes, before projecting (a point above the head). */
+  world_offset: {
+    x: number;
+    y: number;
+    z: number;
+  };
 };
 
 /** Which font draws panel text. A scene resource; without it the small built-in font is used (capital letters only). `font` is a TrueType or OpenType file relative to the scene. */
@@ -3354,6 +3388,15 @@ type UiRotate = {
   };
 };
 
+/** Scrolling a list with a stick or any axis action (decision 0537), beside the pointer's wheel: the list player 0's focus is on, else the list a pointer is over, moves `rows_per_second` rows a second at full deflection. The action is recorded input like every action. */
+type UiScrollStick = {
+  /** The axis action, -1 to 1 (positive scrolls down). */
+  action: string;
+  /** Deflection below this does nothing; above it the rate grows from zero. */
+  deadzone: number;
+  rows_per_second: number;
+};
+
 /** Text in the built-in bitmap font, `size` pixels per character row (multiples of 8 are crisp), starting at the node's top-left corner. Letters are shown in upper case. */
 type UiText = {
   /** Linear RGBA color, each channel 0..1. */
@@ -3399,6 +3442,45 @@ type UiTextStyle = {
     };
   };
   wrap: boolean;
+};
+
+/** Tooltips of a panel's items and slots (decision 0537): the text shows next to an item once a pointer has rested on it for `delay` ticks, and goes when the pointer moves to another item or presses. Drawn by the panel, over everything of it. */
+type UiTooltips = {
+  /** Ticks the pointer rests on an item before its tip shows. */
+  delay: number;
+  tips: Array<{
+    /** The item's `id`. */
+    item: string;
+    /** For a `Slots` item, the slot the tip belongs to; -1 for the whole item (a slot with no tip of its own shows the item's). */
+    slot: number;
+    text: string;
+  }>;
+};
+
+/** A show and hide transition for a screen node or widget panel (decision 0531). Set `shown` (a script, an operation, a button's handler); the system notices the change within the tick, remembers where the animation was and turns round from there, so a transition cut short does not jump. While fully hidden and `inactive_when_hidden` is set, the entity carries `Inactive`, so nothing draws it, clicks it or focuses it; it is taken off again the tick `shown` goes true. Per progress `p` (0 hidden, 1 shown): `fade` multiplies the alpha by `p`; the node is moved by `slide * (1 - p)` screen pixels; its size is `lerp(scale, 1, p)` times larger, around its centre (`scale` 1 does nothing). */
+type UiTransition = {
+  /** The named easing functions (easings.net). `In` starts slow, `Out` ends slow, `InOut` does both. Written in scenes and scripts by variant name, e.g. `"QuadInOut"`. */
+  easing: "Linear" | "QuadIn" | "QuadOut" | "QuadInOut" | "CubicIn" | "CubicOut" | "CubicInOut" | "BackIn" | "BackOut" | "BackInOut" | "BounceIn" | "BounceOut" | "BounceInOut" | "ElasticIn" | "ElasticOut" | "ElasticInOut";
+  /** Fade alpha with the progress. */
+  fade: boolean;
+  from: number;
+  /** State, written by the system: the direction the animation runs in now. Author it equal to `shown` to start there; differing starts the animation at tick 0. */
+  heading: boolean;
+  /** Put `Inactive` on the entity while it is fully hidden. */
+  inactive_when_hidden: boolean;
+  /** Size factor while hidden; 1 for none. */
+  scale: number;
+  /** Where it is going. */
+  shown: boolean;
+  /** State: the tick of the last turn, and the progress it turned from. */
+  since: number;
+  /** Offset in layout pixels while hidden (+x right, +y down); 0, 0 for none. */
+  slide: {
+    x: number;
+    y: number;
+  };
+  /** Length of a full show or hide in ticks; 0 switches at once. */
+  ticks: number;
 };
 
 /** Draws the node only in the window view of the camera with scene id `camera` (decision 0413), laid out in that view's rectangle: one HUD per player in split screen. Without it a node is drawn over the whole window. While the window shows one camera (no `CameraView`), it is drawn as if it had none. */
@@ -3930,8 +4012,10 @@ interface Components {
   UiCanvas: UiCanvas;
   UiClip: UiClip;
   UiContent: UiContent;
+  UiFaceAxis: UiFaceAxis;
   UiFocusLinks: UiFocusLinks;
   UiFocusTrap: UiFocusTrap;
+  UiFollow: UiFollow;
   UiImage: UiImage;
   UiNode: UiNode;
   UiOnCanvas: UiOnCanvas;
@@ -3941,6 +4025,8 @@ interface Components {
   UiRotate: UiRotate;
   UiText: UiText;
   UiTextStyle: UiTextStyle;
+  UiTooltips: UiTooltips;
+  UiTransition: UiTransition;
   UiView: UiView;
   Vehicle: Vehicle;
   VehicleInput: VehicleInput;
@@ -4023,6 +4109,7 @@ interface Resources {
   UiFontDefault: UiFontDefault;
   UiFontsReady: UiFontsReady;
   UiNavigation: UiNavigation;
+  UiScrollStick: UiScrollStick;
   Vignette: Vignette;
   Weather: Weather;
   WeatherState: WeatherState;

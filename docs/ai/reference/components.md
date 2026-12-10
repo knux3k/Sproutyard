@@ -1743,7 +1743,18 @@ Rust type: `engine_ui3d::components::UiContent`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `items` | array of object {height, id, span, widget} | yes | Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Spacer`. |
+| `items` | array of object {height, id, span, widget} | yes | Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `Spacer`. |
+
+### `UiFaceAxis`
+
+Turns a `Yaw` or `Camera` panel about another up axis than the world's (decision 0538): a panel on a round world faces the viewer upright by its local up. `axis` is the up direction in world axes, or, when `from` names an entity, in that entity's own axes (a character whose up follows its place on the planet). Without it the world's +Y is up.
+
+Rust type: `engine_ui3d::components::UiFaceAxis`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `axis` | object {x, y, z} | yes |  |
+| `from` | integer | yes | Scene id of the entity `axis` is relative to; 0 for the world. |
 
 ### `UiFocusLinks`
 
@@ -1765,6 +1776,18 @@ Rust type: `engine_ui3d::components::UiFocusTrap`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `cancel_action` | string | yes | Action pressed for one tick when a player presses cancel inside the dialog (a script closes it); empty for none. |
+
+### `UiFollow`
+
+Keeps a screen node (or widget panel) over a world entity (decision 0531): its centre is the target's point on the screen, then moved by `offset` layout pixels. Worked out when the frame is drawn, from the interpolated place of the target and the view's camera. Not drawn while the target is behind the camera, missing or off. Clicks use the node's own anchor and offset, so put it on a mark, not a button.
+
+Rust type: `engine_core::ui_motion::UiFollow`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `offset` | object {x, y} | yes | Layout pixels from the projected point (+x right, +y down): a health bar sits above a head with a negative y. |
+| `target` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `world_offset` | object {x, y, z} | yes | Metres from the target's origin, in world axes, before projecting (a point above the head). |
 
 ### `UiImage`
 
@@ -1881,6 +1904,36 @@ Rust type: `engine_core::ui::UiTextStyle`.
 | `outline` | object {color, width} | yes | An outline around each letter: `width` in pixels (0: none, at most an eighth of the text size), drawn in `color`. |
 | `shadow` | object {color, offset} | yes | A copy of the text drawn `offset` pixels away (+x right, +y down) in `color`, under it. A zero offset draws none. |
 | `wrap` | boolean | yes |  |
+
+### `UiTooltips`
+
+Tooltips of a panel's items and slots (decision 0537): the text shows next to an item once a pointer has rested on it for `delay` ticks, and goes when the pointer moves to another item or presses. Drawn by the panel, over everything of it.
+
+Rust type: `engine_ui3d::components::UiTooltips`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `delay` | integer | yes | Ticks the pointer rests on an item before its tip shows. |
+| `tips` | array of object {item, slot, text} | yes |  |
+
+### `UiTransition`
+
+A show and hide transition for a screen node or widget panel (decision 0531). Set `shown` (a script, an operation, a button's handler); the system notices the change within the tick, remembers where the animation was and turns round from there, so a transition cut short does not jump. While fully hidden and `inactive_when_hidden` is set, the entity carries `Inactive`, so nothing draws it, clicks it or focuses it; it is taken off again the tick `shown` goes true. Per progress `p` (0 hidden, 1 shown): `fade` multiplies the alpha by `p`; the node is moved by `slide * (1 - p)` screen pixels; its size is `lerp(scale, 1, p)` times larger, around its centre (`scale` 1 does nothing).
+
+Rust type: `engine_core::ui_motion::UiTransition`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `easing` | "Linear" \| "QuadIn" \| "QuadOut" \| "QuadInOut" \| "CubicIn" \| "CubicOut" \| "CubicInOut" \| "BackIn" \| "BackOut" \| "BackInOut" \| "BounceIn" \| "BounceOut" \| "BounceInOut" \| "ElasticIn" \| "ElasticOut" \| "ElasticInOut" | yes | The named easing functions (easings.net). `In` starts slow, `Out` ends slow, `InOut` does both. Written in scenes and scripts by variant name, e.g. `"QuadInOut"`. |
+| `fade` | boolean | yes | Fade alpha with the progress. |
+| `from` | number | yes |  |
+| `heading` | boolean | yes | State, written by the system: the direction the animation runs in now. Author it equal to `shown` to start there; differing starts the animation at tick 0. |
+| `inactive_when_hidden` | boolean | yes | Put `Inactive` on the entity while it is fully hidden. |
+| `scale` | number | yes | Size factor while hidden; 1 for none. |
+| `shown` | boolean | yes | Where it is going. |
+| `since` | integer | yes | State: the tick of the last turn, and the progress it turned from. |
+| `slide` | object {x, y} | yes | Offset in layout pixels while hidden (+x right, +y down); 0, 0 for none. |
+| `ticks` | integer | yes | Length of a full show or hide in ticks; 0 switches at once. |
 
 ### `UiView`
 
@@ -2780,6 +2833,18 @@ Rust type: `engine_ui3d::components::UiNavigation`.
 | `repeat_delay` | number | yes | A held direction repeats after this many seconds... |
 | `repeat_interval` | number | yes | ...then every this many seconds. |
 | `slider_steps` | integer | yes | Left and right move a focused slider by (max - min) / `slider_steps`. |
+
+### `UiScrollStick`
+
+Scrolling a list with a stick or any axis action (decision 0537), beside the pointer's wheel: the list player 0's focus is on, else the list a pointer is over, moves `rows_per_second` rows a second at full deflection. The action is recorded input like every action.
+
+Rust type: `engine_ui3d::components::UiScrollStick`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes | The axis action, -1 to 1 (positive scrolls down). |
+| `deadzone` | number | yes | Deflection below this does nothing; above it the rate grows from zero. |
+| `rows_per_second` | number | yes |  |
 
 ### `Vignette`
 
