@@ -183,3 +183,4 @@ Numbers (decision 0330):
 | 0721 | Save capture copies by archetype (cost no longer grows with each registered type: 4 ms to 0.3 ms for a 4x factory) and the docs command builds the CLI reference on a 16 MB thread (Windows main-stack overflow); the compat and hygiene docs tests print status and stderr | accepted |
 | 0722 | Stored game shaders (`GameShaders`) are built with their stereo, skinned and coverage forms when the store or targets change (inside warm-up for those stored before the first frame), not on first draw; coverage pipeline asked for only by cut-out parts | accepted |
 | 0723 | Late pipelines are named (label, samples, formats, view mask; the first 32): `Renderer::late_pipeline_names` beside the count | accepted |
+| 0724 | `RenderReady` (images, skinned): images loaded and the plain material's deforming pipelines made with the first frame, not on first draw | accepted |

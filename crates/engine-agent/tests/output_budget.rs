@@ -271,19 +271,24 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// Then with desync reports (decision 0575): `desync_compare` and two `net_simulate` fields,
 /// after cutting the report schema's notes (the skill page `desync.md` explains the fields)
 /// and listing `net_simulate`'s reports without a schema: 430,955 and 224,250 on main 9f72500.
-/// All went to 436,500, all lean to 227,000, core to 119,500 and core lean to 66,000 with
+/// Then with the fourth starter template (decision 0679): its name and one line in the
+/// `Template` choices of `game_interview`, `game_brief` and `game_make` (input and answer
+/// schemas): 431,915 with it (all lean 224,833).
+/// All went to 437,000, all lean to 227,500, core to 119,500 and core lean to 66,000 with
 /// `observe_profile` and the `trace` field of `scene_run` (decision 0634): 4,161 and 1,713
-/// bytes for the operation (its output fields are explained in a skill instead); 435,596,
-/// 226,374, 118,754 and 65,655 with both packages on main 6ebab32 (`--all-features`).
+/// bytes for the operation (its output fields are explained in a skill instead); 436,366,
+/// 226,836, 118,754 and 65,655 with all three packages on main 26f3b8b (`--all-features`).
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 436_500),
-    ("all lean", 227_000),
+    ("all", 437_000),
+    ("all lean", 227_500),
     ("core", 119_500),
     ("core lean", 66_000),
 ];
-/// Longest tool description, and biggest single tool (description and both schemas).
+/// Longest tool description, and biggest single tool (description and both schemas). The
+/// biggest went to 10,750 with the fourth starter template (decision 0679): `game_brief`
+/// lists the templates in its input and its answer, 10,631 bytes with it.
 const DESCRIPTION_LIMIT: usize = 700;
-const TOOL_LIMIT: usize = 10_500;
+const TOOL_LIMIT: usize = 10_750;
 
 #[test]
 fn the_tool_listing_stays_inside_its_pinned_sizes() {

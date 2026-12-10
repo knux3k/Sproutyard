@@ -1,0 +1,92 @@
+// BEGIN GAME CONFIG
+const CONFIG: any = {
+  "ENEMY": {
+    "chaseHp": 2,
+    "shootEvery": 2.2,
+    "shootHp": 3,
+    "shootRange": 9.0,
+    "speed": 2.6,
+    "touchEvery": 1.0
+  },
+  "GUN": {
+    "damage": 1,
+    "every": 0.16,
+    "kind": "projectile",
+    "mag": 0,
+    "pool": 16,
+    "radius": 0.12,
+    "range": 30.0,
+    "speed": 28.0
+  },
+  "PLAYER": {
+    "dodge_cooldown": 0.6,
+    "dodge_seconds": 0.18,
+    "dodge_speed": 16.0,
+    "hp": 8,
+    "speed": 6.0
+  },
+  "art": {
+    "enemy": {
+      "color": [1.0, 0.3, 0.35],
+      "kind": "shape"
+    },
+    "pickup": {
+      "color": [0.4, 1.0, 0.5],
+      "kind": "shape"
+    },
+    "player": {
+      "color": [0.3, 0.8, 1.0],
+      "kind": "shape"
+    },
+    "wall": {
+      "color": [0.4, 0.42, 0.48],
+      "kind": "shape"
+    }
+  },
+  "colors": {
+    "accent": [1.0, 0.078, 0.687],
+    "background": [0.003, 0.002, 0.008]
+  },
+  "map": [
+    "########################",
+    "#......................#",
+    "#...........S..........#",
+    "#.....oo........oo.....#",
+    "#......o........o......#",
+    "#......................#",
+    "#....*.................#",
+    "#......o........o......#",
+    "#.S....o....P...o....S.#",
+    "#.................*....#",
+    "#......................#",
+    "#......o........o......#",
+    "#.....oo........oo.....#",
+    "#...........S..........#",
+    "#......................#",
+    "########################"
+  ],
+  "sfx": {
+    "hurt": "../assets/sfx/hurt.wav",
+    "kill": "../assets/sfx/hit.wav",
+    "lost": "../assets/sfx/lose.wav",
+    "pickup": "../assets/sfx/coin.wav",
+    "wave": "../assets/sfx/power-up.wav",
+    "won": "../assets/sfx/win.wav"
+  },
+  "spawnEvery": 0.5,
+  "title": "Slime Siege",
+  "waveDelay": 2.0,
+  "waveHeal": 1,
+  "waves": [
+    [3, 0],
+    [4, 1],
+    [5, 2],
+    [6, 3]
+  ],
+  "words": {
+    "lose": "GAME OVER",
+    "pickups": "REPAIR KITS",
+    "win": "YOU MADE IT"
+  }
+};
+// END GAME CONFIG

@@ -35,6 +35,7 @@ pub mod post;
 pub mod prefab;
 pub mod profile;
 pub mod quality;
+pub mod ready;
 pub mod registry;
 pub mod reload;
 pub mod rng;
