@@ -1438,6 +1438,8 @@ dependencies = [
  "gltf",
  "intel_tex_2",
  "png",
+ "serde",
+ "serde_json",
  "sha2 0.11.1",
  "ttf-parser",
 ]
