@@ -137,6 +137,30 @@ const PROFILES: &[(&str, &[(&str, &str)])] = &[
     ),
 ];
 
+/// The Steam Frame controller (decision 0725). Its profile exists only when the runtime offers
+/// [`FRAME_EXTENSION`], so it is suggested only then. Left has no face buttons, so primary and
+/// secondary are the d-pad's down and up (as SteamVR remaps Touch), menu is View; right has
+/// A, B and Menu.
+pub const FRAME_EXTENSION: &str = "XR_VALVE_frame_controller_interaction";
+const FRAME_PROFILE: (&str, &[(&str, &str)]) = (
+    "/interaction_profiles/valve/frame_controller_valve",
+    &[
+        ("trigger", "*input/trigger/value"),
+        ("squeeze", "*input/squeeze/value"),
+        ("stick", "*input/thumbstick"),
+        ("stick_click", "*input/thumbstick/click"),
+        ("primary", "L:input/dpad_down/click"),
+        ("secondary", "L:input/dpad_up/click"),
+        ("primary", "R:input/a/click"),
+        ("secondary", "R:input/b/click"),
+        ("menu", "L:input/view/click"),
+        ("menu", "R:input/menu/click"),
+        ("grip", "*input/grip/pose"),
+        ("aim", "*input/aim/pose"),
+        ("haptic", "*output/haptic"),
+    ],
+);
+
 impl Controls {
     pub fn new(instance: &xr::Instance) -> Result<Self, XrError> {
         let set = instance
@@ -179,8 +203,11 @@ impl Controls {
 
     /// Suggests bindings for every known controller family. A family the runtime does not
     /// know is skipped and reported, never fatal.
-    pub fn suggest(&mut self, instance: &xr::Instance) -> Result<(), XrError> {
-        for (profile, list) in PROFILES {
+    /// `frame_profile` adds the Steam Frame controller; the other families are the fallback
+    /// the runtime picks from when it has no better match.
+    pub fn suggest(&mut self, instance: &xr::Instance, frame_profile: bool) -> Result<(), XrError> {
+        let frame = frame_profile.then_some(&FRAME_PROFILE);
+        for (profile, list) in PROFILES.iter().chain(frame) {
             let mut bindings = Vec::new();
             for (action, spec) in *list {
                 let (hands, suffix): (&[&str], &str) = if let Some(s) = spec.strip_prefix('*') {
