@@ -52,7 +52,8 @@ pub struct TemplateDef {
     pub controls: &'static str,
     /// A README section of the template's own (with its heading), or empty.
     pub readme: &'static str,
-    /// The map mark of an enemy, for the counts in the README and STATE.md.
+    /// The map mark of an enemy, for the counts in the README and STATE.md; `'\0'` when
+    /// enemies are not on the map (they come in waves, and the template's README says how).
     pub enemy_mark: char,
     /// Default pickup and enemy counts by size and difficulty, when the brief may set
     /// `pickup_count` and `enemy_count` exactly; `None` when it may not.
@@ -86,7 +87,7 @@ macro_rules! templates {
 }
 
 // The registration line: one name per template folder.
-templates![maze, platformer, physics];
+templates![maze, platformer, physics, arena];
 
 #[cfg(test)]
 mod tests {

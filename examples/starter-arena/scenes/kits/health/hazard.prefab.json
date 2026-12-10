@@ -1,0 +1,64 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.1,
+            "g": 0.25,
+            "r": 0.9
+          },
+          "metallic": 0.0,
+          "roughness": 0.5
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Script": {
+          "path": "kits/health/hazard.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"hazard\":{\"damage\":1,\"tag\":\"\"}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 0.5,
+            "z": 3.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.25,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "hazard"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}
