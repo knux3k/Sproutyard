@@ -877,6 +877,14 @@ error anim.ik_chain
 error anim.no_model
 error anim.unknown_clip
 error anim.unknown_param
+error asset.bad_import
+error asset.mesh_no_normals
+error asset.missing
+error asset.no_provenance
+error asset.sound_clips
+error asset.texture_block
+error asset.texture_large
+error asset.unused
 error camera.none
 error camera.sees_nothing
 error cells.anchor
@@ -1260,6 +1268,38 @@ op anim_stop out.diff: Diff
 op anim_stop out.id: integer
 op anim_stop out.target: string
 op anim_stop: mutating
+op asset_check in.code?: string | null
+op asset_check in.limit?: integer | null
+op asset_check in.max_texture?: integer | null
+op asset_check in.offset?: integer
+op asset_check out.by_code: object
+op asset_check out.capped: boolean
+op asset_check out.findings: array of any
+op asset_check out.next_offset: integer | null
+op asset_check out.ok: boolean
+op asset_check out.total: integer
+op asset_check: read-only
+op asset_info in.path: string
+op asset_info out.bytes: integer
+op asset_info out.facts: object
+op asset_info out.findings: array of any
+op asset_info out.import: any
+op asset_info out.kind: AssetKind
+op asset_info out.path: string
+op asset_info out.provenance: boolean
+op asset_info out.used_by: array of string
+op asset_info out.uses: integer
+op asset_info: read-only
+op asset_list in.kind?: AssetKind | null
+op asset_list in.limit?: integer | null
+op asset_list in.offset?: integer
+op asset_list in.unused?: boolean
+op asset_list out.assets: array of Row
+op asset_list out.capped: boolean
+op asset_list out.kinds: object
+op asset_list out.next_offset: integer | null
+op asset_list out.total: integer
+op asset_list: read-only
 op asset_search in.all_steps?: boolean
 op asset_search in.kind?: PoolKind | null
 op asset_search in.library?: string | null

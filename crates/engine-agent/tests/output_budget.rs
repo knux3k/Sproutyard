@@ -279,12 +279,14 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// `observe_profile` and the `trace` field of `scene_run` (decision 0634): 4,161 and 1,713
 /// bytes for the operation (its output fields are explained in a skill instead); 437,450,
 /// 227,644, 118,754 and 65,655 with all four packages on main 55e5db5 (`--all-features`).
-/// All went to 440,500 and all lean to 229,500 with `replay_seek`, `report_capture` and the
-/// snapshot fields of `replay_record` (decision 0578): about 3.3 KB after cutting field
-/// notes, 440,194 and 229,216 with them (`--all-features`).
+/// Then the three `asset_*` operations (decision 0551), field notes cut to the bone: all to
+/// 442,500 and all lean to 233,000 (about 4.7 KB); they stay out of the core preset.
+/// All went to 445,500 with `replay_seek`, `report_capture` and the snapshot fields of
+/// `replay_record` (decision 0578): about 3.3 KB after cutting field notes, 444,765 with them
+/// (all lean 231,634 stays inside; `--all-features`).
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 440_500),
-    ("all lean", 229_500),
+    ("all", 445_500),
+    ("all lean", 233_000),
     ("core", 119_500),
     ("core lean", 66_000),
 ];

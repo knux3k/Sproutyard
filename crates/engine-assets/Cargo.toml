@@ -9,6 +9,8 @@ rust-version.workspace = true
 [dependencies]
 engine-host.workspace = true
 glam = "0.34"
+serde.workspace = true
+serde_json.workspace = true
 gltf = { version = "1.4.1", default-features = false, features = ["import", "utils", "names", "KHR_materials_emissive_strength", "KHR_materials_unlit", "KHR_texture_transform"] }
 png = "0.18.1"
 exr = { version = "1.74", default-features = false, optional = true }
