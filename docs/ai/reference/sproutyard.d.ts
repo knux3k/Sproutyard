@@ -498,6 +498,16 @@ type AmbientLight = {
   intensity: number;
 };
 
+/** Darkens ambient, sky and environment light where nearby surfaces hide the sky: corners, creases, the ground under props (decision 0386). Worked out from the depth of what the camera sees, at half resolution, and blurred without crossing edges. Neutral: `intensity` 0 (draws the same pixels as leaving it out, and costs nothing). */
+type AmbientOcclusion = {
+  /** How dark full occlusion gets: 0 (none) to 4; 1 is the usual strength. */
+  intensity: number;
+  /** How many depth samples each pixel of [`AmbientOcclusion`] takes, and how wide the blur that smooths them is. The cost of each level is in docs/ai/RENDER-COST.md. */
+  quality: "Low" | "Medium" | "High";
+  /** How far a surface may be to darken a point, in meters (0.5 suits rooms and people; 2 suits buildings). 0.05 to 10. */
+  radius: number;
+};
+
 /** Rotation speed in radians per second around each axis (2D uses z). Written by physics. */
 type AngularVelocity = {
   x: number;
@@ -3966,6 +3976,7 @@ interface Components {
 interface Resources {
   ActionState: ActionState;
   AmbientLight: AmbientLight;
+  AmbientOcclusion: AmbientOcclusion;
   AntiAliasing: AntiAliasing;
   AudioMix: AudioMix;
   AutoExposure: AutoExposure;

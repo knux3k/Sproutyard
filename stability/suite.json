@@ -571,6 +571,17 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-ambient-occlusion",
+      "description": "Ambient occlusion on screen (REN-4, decisions 0386, 0387): a room corner with props under sky light, occlusion from a half-size depth pass, both eyes of an emulated headset (each its own pass while occlusion is on).",
+      "kind": "render",
+      "scene": "examples/ambient-occlusion.scene.json",
+      "views": 2,
+      "size": "640x360",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-primitives",
       "description": "Built-in cylinder, cone and capsule meshes (decision 0425) sized by scale and by capsule radius and half height.",
       "kind": "render",
