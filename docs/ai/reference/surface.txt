@@ -218,6 +218,9 @@ component AngularVelocity.x: number
 component AngularVelocity.y: number
 component AngularVelocity.z: number
 component AngularVelocity: fields
+component AnimEvents.events: array of object {clip, name, time, weight}
+component AnimEvents.tick: integer
+component AnimEvents: fields
 component AnimGraph.file: string
 component AnimGraph: fields
 component AnimGraphState.layers: array of object {fade, from, name, state, time}
@@ -677,6 +680,9 @@ component RigidBody.kind: "Dynamic" | "Fixed" | "Kinematic"
 component RigidBody.linear_damping: number
 component RigidBody.lock_rotations: boolean
 component RigidBody: fields
+component RootMotion.bone: string
+component RootMotion.mode: "Transform" | "MoveIntent"
+component RootMotion: fields
 component Script.path: string
 component Script: fields
 component ScriptInbox.data: string
@@ -992,6 +998,8 @@ error agent.read_only
 error agent.target
 error agent.unknown_operation
 error anim.asset
+error anim.events
+error anim.events_file
 error anim.graph
 error anim.graph_clip
 error anim.graph_file
@@ -999,6 +1007,7 @@ error anim.graph_never_fires
 error anim.graph_unreachable
 error anim.ik_chain
 error anim.no_model
+error anim.root_bone
 error anim.unknown_clip
 error anim.unknown_param
 error asset.bad_import
@@ -3677,6 +3686,11 @@ resource WorldCells.folder: string
 resource WorldCells.lead: integer
 resource WorldCells.per_tick: integer
 resource WorldCells: fields
+script AnimEvent.clip: clip: string
+script AnimEvent.entity: entity: number
+script AnimEvent.name: name: string
+script AnimEvent.time: time: number
+script AnimEvent.weight: weight: number
 script CrowdFilter: interface CrowdFilter { goal?: number; kind?: number; tag?: number; near?: [number, number, number, number] }
 script CrowdRow.band: band: number
 script CrowdRow.data: data: [number, number]
@@ -3744,6 +3758,7 @@ script ScreenPoint.x: x: number
 script ScreenPoint.y: y: number
 script ScreenRay.direction: direction: Vec3
 script ScreenRay.origin: origin: Vec3
+script ScriptHooks.onAnimEvent: onAnimEvent?(self: Entity, event: AnimEvent): void
 script ScriptHooks.onCollisionEnter: onCollisionEnter?(self: Entity, other: Entity): void
 script ScriptHooks.onCollisionExit: onCollisionExit?(self: Entity, other: Entity): void
 script ScriptHooks.onDestroy: onDestroy?(self: Entity): void
