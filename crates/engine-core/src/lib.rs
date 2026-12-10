@@ -34,6 +34,7 @@ pub mod person_only;
 pub mod pointer;
 pub mod post;
 pub mod prefab;
+pub mod profile;
 pub mod quality;
 pub mod ready;
 pub mod registry;

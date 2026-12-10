@@ -66,6 +66,8 @@ pub struct BenchOptions<'a> {
     pub in_flight: usize,
     /// GPU time per pass.
     pub gpu_passes: bool,
+    /// Trace file of the measured frames (decision 0634).
+    pub trace: Option<&'a str>,
 }
 
 /// Head turn for headset emulation: yaw in radians at frame `i` (90 Hz, 2 s period).
@@ -90,6 +92,7 @@ pub fn bench(o: BenchOptions) -> Result<Value, Errors> {
         no_cull,
         in_flight,
         gpu_passes,
+        trace,
     } = o;
     let (width, height) = parse_size(size)?;
     check_msaa(msaa)?;
@@ -117,6 +120,9 @@ pub fn bench(o: BenchOptions) -> Result<Value, Errors> {
         offscreen
             .render_eyes(&gpu, &extract(&sim.world), camera, eyes, IPD_M)
             .map_err(|e| e.with_file(path))?;
+    }
+    if trace.is_some() {
+        sim.profile_start(trace_settings());
     }
     let n = frames as usize;
     let (mut times, mut sims, mut extracts, mut records, mut waits) = (
@@ -152,6 +158,13 @@ pub fn bench(o: BenchOptions) -> Result<Value, Errors> {
         for (label, ms) in &offscreen.last_passes {
             passes.entry(label).or_default().push(*ms);
         }
+        let (frame_ms, tick) = (ms(start.elapsed()), sim.tick());
+        if let Some(p) = sim.profile_mut() {
+            p.frame(frame_ms, stats.draw_calls, 1, tick);
+        }
+    }
+    if let Some(out) = trace {
+        write_trace(&sim, out)?;
     }
     // Every frame still in flight finishes before the numbers are final.
     offscreen.set_frames_in_flight(&gpu, 1)?;
@@ -194,6 +207,7 @@ pub fn bench(o: BenchOptions) -> Result<Value, Errors> {
             "gpu_wait": pct(&waits, 0.5),
         },
         "render": stats,
+        "trace": trace,
         "budget_ms": round(BUDGET_MS),
         "within_budget": max <= BUDGET_MS,
         "method": if in_flight <= 1 {
@@ -435,6 +449,10 @@ pub struct WindowFlags {
     /// shaders) while running, about once a second (decision 0540). Not in packaged games.
     #[arg(long)]
     pub watch: bool,
+    /// Windowed mode: start with the development overlay shown (frame graph, tick time, draw
+    /// calls, heap; F3 toggles it; decision 0634).
+    #[arg(long)]
+    pub overlay: bool,
 }
 
 /// Options of the windowed run beyond the shared ones.
@@ -460,6 +478,10 @@ pub struct WindowedRun<'a> {
     /// for this run only.
     pub settings: Option<&'a str>,
     pub window: WindowFlags,
+    /// Trace file of the run (decision 0634).
+    pub trace: Option<&'a str>,
+    /// F3 shows the development overlay (decision 0634); packaged games leave it off.
+    pub dev_overlay: bool,
 }
 
 /// The folder of the game a scene belongs to: the nearest folder above it with a
@@ -488,6 +510,8 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
         bindings,
         settings,
         window: flags,
+        trace,
+        dev_overlay,
     } = run;
     let mut settings_host =
         engine_settings::HostSettings::for_project(settings.map(PathBuf::from), &project_of(path));
@@ -581,6 +605,11 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     opts.grab_cursor = flags.grab_cursor;
     opts.run_in_background = flags.run_in_background;
     opts.max_seconds = flags.seconds;
+    opts.dev_overlay = dev_overlay;
+    opts.overlay_shown = dev_overlay && flags.overlay;
+    if trace.is_some() {
+        sim.profile_start(trace_settings());
+    }
     // Saves made while frames are drawn go to the writer thread; the queue is flushed before
     // the run returns, so the frame that closes the window still saves (decision 0708).
     // `Jobs::later` work goes to the background as well (decision 0716).
@@ -588,6 +617,9 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     let done = done.map_err(|e| e.with_file(path))?;
     let mut sim = done.sim;
     let frames = done.stats.summary();
+    if let Some(out) = trace {
+        write_trace(&sim, out)?;
+    }
     if let Some(out) = &flags.frame_stats {
         let text = serde_json::to_string_pretty(&frames).unwrap_or_default();
         std::fs::write(out, text + "\n").map_err(|e| {
@@ -633,6 +665,25 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     live.problems.append(&mut live.settings.problems);
     out["problems"] = json!(live.problems);
     Ok(out)
+}
+
+/// A trace run keeps the most ticks a profile may hold (decision 0634).
+fn trace_settings() -> engine_core::profile::ProfileSettings {
+    engine_core::profile::ProfileSettings {
+        ring: engine_core::profile::RING_MAX,
+        ..Default::default()
+    }
+}
+
+/// Writes the profile of `sim` as a trace-event file at `out`.
+fn write_trace(sim: &Sim, out: &str) -> Result<(), Errors> {
+    let Some(p) = sim.profile() else { return Ok(()) };
+    std::fs::write(out, p.trace_json()).map_err(|e| {
+        Errors::from(Diagnostic::error(
+            "cli.write_failed",
+            format!("cannot write {out}: {e}"),
+        ))
+    })
 }
 
 /// Runs `f` (a run that draws frames) with background writes and background `Jobs::later`
