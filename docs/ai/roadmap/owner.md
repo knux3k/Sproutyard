@@ -31,6 +31,9 @@ so the owner is asked rarely and for a short, exact thing.
 - 2026-12-06: run on one desktop GPU, results in
   [proofs/hardware-gpu.md](../proofs/hardware-gpu.md). Everything passed but REN-12's
   `surfaces` reference (1.6% of pixels over the threshold at texture edges).
+- 2026-12-10: repeated at `8ba97c1a`. Render modes and timings pass; `surfaces` and four
+  REN-2 `edges` references are over tolerance; one CPU tick budget fails (`kit-enemies-crowd`).
+  TLS-3's overlay was not seen, so it stays pending.
 
 ### OWN-2 Listening
 - What: `sproutyard audio-check`, then a two-minute scene per feature: left and right,
