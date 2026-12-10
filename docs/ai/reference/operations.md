@@ -58,9 +58,9 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `observe_events` | no | Engine events so far (sound, jump, collision_started, collision_stopped), filtered and paged. Sounds carry gain and pan: this is the headless audio log. |
 | `ui_layout` | no | Lay out screen UI at window sizes as the renderer does (ScreenUiScale, a player's `player_scale`, UiClip, UiRotate): each node's rectangle per size (paged) and warnings ui.text_overflow, ui.outside_window, ui.buttons_overlap (decision 0522). |
 | `assets_reload` | yes | Re-read changed asset files of a live session (images, models with skins and clips, sounds, fonts, action maps, .wgsl shaders) and replace every copy in use: GPU textures and meshes, colliders built from a model, animation rigs. `paths` (relative to the scene) or, when omitted, every file under the scene folder that changed on disk. World state is kept; a file that fails keeps its old version and is listed in `failed`. |
-| `asset_list` | no | The project's textures, models, sounds and fonts, paged: path, kind, bytes on disk, pixel size or triangle count, how many files use it. `kind` narrows it, `unused` keeps those nothing refers to. `asset_info` for one in depth, `asset_check` for problems. Read-only. |
+| `asset_list` | no | The project's textures, models, sounds and fonts, paged: size on disk, pixels or triangles, files using it. Read-only. |
 | `asset_info` | no | One asset in depth: size, pixel size or triangle, material, image, skin and clip counts, sound length, who uses it, its import settings (`<file>.import.json`: colour_space, max_size, filter, compression, scale, up_axis, streaming) and its provenance. Read-only. |
-| `asset_check` | no | Checks the project's art under stable codes: asset.missing (a file a scene names is not there), asset.unused, asset.texture_large (over `max_texture`, default 2048), asset.texture_block (a side not a multiple of 4, so no block compression), asset.mesh_no_normals, asset.sound_clips (WAV samples at full scale), asset.no_provenance (no licence or provenance record), asset.bad_import (a broken `.import.json`). Counts per code, then a page of findings. Read-only. |
+| `asset_check` | no | Problems in the project's art under stable `asset.*` codes (skill sproutyard-find-assets): counts, then a page of findings. Read-only. |
 | `project_overview` | no | The project in one answer: scenes with entity counts, scripts, assets by kind and size, input actions, tests, settings and open problems. Read-only; call it first. |
 | `scene_summary` | no | One scene in counts: entities by set of components, named entities, cameras, lights, position bounds, scripts in use and resources. Bounded; use scene_find for details. |
 | `scene_find` | no | Find entities by `name` pattern (`*` matches any text, case ignored), `component`, `script` path or `region` box; one line each, paged. Needs at least one filter. |
@@ -1513,7 +1513,7 @@ Output:
 
 ## `asset_list`
 
-The project's textures, models, sounds and fonts, paged: path, kind, bytes on disk, pixel size or triangle count, how many files use it. `kind` narrows it, `unused` keeps those nothing refers to. `asset_info` for one in depth, `asset_check` for problems. Read-only.
+The project's textures, models, sounds and fonts, paged: size on disk, pixels or triangles, files using it. Read-only.
 
 Mutating: no.
 
@@ -1531,10 +1531,10 @@ Output:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `assets` | array of Row | yes |  |
-| `capped` | boolean | yes | The scan stopped at its file limit. |
-| `kinds` | object | yes | Files per kind in the whole project (first page only). |
+| `capped` | boolean | yes |  |
+| `kinds` | object | yes |  |
 | `next_offset` | integer \| null |  |  |
-| `total` | integer | yes | Rows matching, over all pages. |
+| `total` | integer | yes |  |
 
 ## `asset_info`
 
@@ -1553,18 +1553,18 @@ Output:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `bytes` | integer | yes |  |
-| `facts` | object | yes | Facts by kind: width and height, or meshes, triangles, materials, images, skins, clips, or channels, rate, frames, clipped samples. |
-| `findings` | array of any | yes | Checks that failed for this file only. |
-| `import` | any |  | Its `.import.json`, when it has one. |
+| `facts` | object | yes | Facts by kind: width and height, or meshes, triangles, materials, images, skins, clips, |
+| `findings` | array of any | yes |  |
+| `import` | any |  |  |
 | `kind` | AssetKind | yes |  |
 | `path` | string | yes |  |
 | `provenance` | boolean | yes |  |
-| `used_by` | array of string | yes | Files that name it (the first few). |
+| `used_by` | array of string | yes |  |
 | `uses` | integer | yes |  |
 
 ## `asset_check`
 
-Checks the project's art under stable codes: asset.missing (a file a scene names is not there), asset.unused, asset.texture_large (over `max_texture`, default 2048), asset.texture_block (a side not a multiple of 4, so no block compression), asset.mesh_no_normals, asset.sound_clips (WAV samples at full scale), asset.no_provenance (no licence or provenance record), asset.bad_import (a broken `.import.json`). Counts per code, then a page of findings. Read-only.
+Problems in the project's art under stable `asset.*` codes (skill sproutyard-find-assets): counts, then a page of findings. Read-only.
 
 Mutating: no.
 
@@ -1581,12 +1581,12 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `by_code` | object | yes | Findings per code. |
+| `by_code` | object | yes |  |
 | `capped` | boolean | yes |  |
 | `findings` | array of any | yes |  |
 | `next_offset` | integer \| null |  |  |
-| `ok` | boolean | yes | No finding at all. |
-| `total` | integer | yes | Findings over all pages. |
+| `ok` | boolean | yes |  |
+| `total` | integer | yes |  |
 
 ## `project_overview`
 

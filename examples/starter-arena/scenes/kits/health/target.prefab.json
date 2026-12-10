@@ -1,0 +1,114 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.95,
+            "g": 0.6,
+            "r": 0.3
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.0,
+          "lock_rotations": true
+        },
+        "Script": {
+          "path": "kits/health/health_body.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"health\":{\"max\":3,\"safe_seconds\":0.5,\"bar_width\":1},\"on_death\":\"destroy\"}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.8,
+            "y": 0.8,
+            "z": 0.8
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 2.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "target"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 0.15,
+            "z": 0.15
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.95,
+            "z": 0.0
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.3,
+            "g": 0.95,
+            "r": 0.2
+          },
+          "metallic": 0.0,
+          "roughness": 0.5
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Tags": {
+          "tags": [
+            "health_bar"
+          ]
+        }
+      },
+      "id": 2,
+      "name": "health_bar"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}

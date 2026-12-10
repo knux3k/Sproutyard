@@ -9,6 +9,7 @@
 //! 5. The interview (decision 0151): a bare prompt is refused until the person was asked;
 //!    answers change the brief and are kept in interview.json.
 //! 9. The physics toy (decision 0672): its example game draws its reference image.
+//! 10. The arena shooter (decision 0679): its example game draws its reference image.
 
 use engine_agent::Agent;
 use serde_json::{Value, json};
@@ -44,7 +45,7 @@ fn files(dir: &Path, base: &Path, out: &mut Vec<(String, Vec<u8>)>) {
     }
 }
 
-const PROMPTS: [(&str, &str, &str); 4] = [
+const PROMPTS: [(&str, &str, &str); 5] = [
     (
         "maze2d",
         "a cozy game where you play as a moth who collects paper lanterns and avoids bats",
@@ -64,6 +65,11 @@ const PROMPTS: [(&str, &str, &str); 4] = [
         "physics",
         "a marble rolling down ramps and seesaws, bouncing off springs to collect gems",
         "2d",
+    ),
+    (
+        "arena",
+        "a twin-stick arena shooter: a robot blasts waves of slime and grabs repair kits",
+        "3d",
     ),
 ];
 
@@ -444,11 +450,13 @@ fn templates_make_the_same_games_as_before() {
     // the physics template unregistered the old digest comes back, so no made game changed.
     // Decision 0675 moved it again: the platformer's script calls the platformer kit (its
     // autopilot paths are the same, compared every 30 ticks on 18 levels).
-    // Decision 0720 moved it to the current value: the text a made game carries (its README,
+    // Decision 0679 moved it from `48ccf444cb92621a`: the interview lists a fourth genre. With
+    // the arena template unregistered the old digest comes back, so no made game changed.
+    // Decision 0720 moved it from its value before: the text a made game carries (its README,
     // AGENTS.md and handoff files) names the engine by its new name; nothing else changed.
     // Decision 0640 moved it from `48040b89df8f783c`: made games carry
     // `tests/main.playtest.json` and the README names it; levels, scripts and hashes stay.
-    assert_eq!(format!("{h:016x}"), "48ccf444cb92621a", "starter output moved");
+    assert_eq!(format!("{h:016x}"), "6edc69dad2428ad2", "starter output moved");
 }
 
 /// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game
@@ -471,6 +479,11 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
             "physics",
             PROMPTS[3].1,
             json!({"genre": "physics", "length": "small"}),
+        ),
+        (
+            "arena",
+            PROMPTS[4].1,
+            json!({"genre": "arena", "length": "small"}),
         ),
     ] {
         let mut sent = 0;
@@ -500,9 +513,11 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
         // Measured 2026-12-06 with the menus kit (decision 0717): maze 381 sent, 6566 read;
         // platformer 360 sent, 6305 read (the made files list grew by the kit's). With the
         // physics toy (decision 0672): maze 6870, platformer 6626 (a third genre choice),
-        // physics 381 sent, 6268 read.
+        // physics 381 sent, 6268 read. With the arena shooter (decision 0679): maze 7055,
+        // platformer 7010 (a fourth genre choice), physics 6315 (that choice, less the enemy
+        // question it no longer gets), arena 381 sent, 6840 read.
         assert!(sent < 460, "{name}: {sent} bytes sent");
-        assert!(read < 7_000, "{name}: {read} bytes read");
+        assert!(read < 7_600, "{name}: {read} bytes read");
     }
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -544,5 +559,46 @@ fn the_physics_example_matches_its_reference_image() {
     assert_eq!((pixels.width, pixels.height), (expected.width, expected.height));
     let d = diff(&pixels.rgba, &expected.rgba, REFERENCE_THRESHOLD);
     assert!(within_reference_tolerance(&d), "starter-physics.png: {d:?}");
+    let _ = std::fs::remove_dir_all(out.parent().unwrap());
+}
+
+/// 10. The arena shooter (decision 0679): `examples/starter-arena`, made by `game_make`, drawn
+///     after 12 seconds of its autopilot (the third wave coming out of a gate, shots in the
+///     air, cover and health packs in view) matches `examples/reference/starter-arena.png`.
+///     Skipped without a GPU unless SPROUTYARD_REQUIRE_GPU=1; SPROUTYARD_UPDATE_REFERENCES=1
+///     rewrites the image.
+#[test]
+fn the_arena_example_matches_its_reference_image() {
+    use engine_render::assets::{decode_png, encode_png};
+    use engine_render::compare::{REFERENCE_THRESHOLD, diff, within_reference_tolerance};
+    if let Err(e) = engine_render::Gpu::headless() {
+        assert!(
+            std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1"),
+            "GPU required but unavailable: {e}"
+        );
+        eprintln!("skipping GPU test: {e}");
+        return;
+    }
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let out = temp_root("arena-shot").join("shot.png");
+    std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+    let mut agent = Agent::new(repo.join("examples/starter-arena"), false);
+    agent
+        .call(
+            "observe_screenshot",
+            json!({"scene": "scenes/main.scene.json", "seed": 1, "ticks": 720,
+                   "input": "tests/autoplay.inputs.json", "size": "640x360",
+                   "out": out.to_string_lossy()}),
+        )
+        .unwrap();
+    let pixels = decode_png(&std::fs::read(&out).unwrap()).unwrap();
+    let reference = repo.join("examples/reference/starter-arena.png");
+    if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(pixels.width, pixels.height, &pixels.rgba)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    assert_eq!((pixels.width, pixels.height), (expected.width, expected.height));
+    let d = diff(&pixels.rgba, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "starter-arena.png: {d:?}");
     let _ = std::fs::remove_dir_all(out.parent().unwrap());
 }
