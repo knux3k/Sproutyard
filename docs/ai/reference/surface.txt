@@ -364,6 +364,12 @@ component FluidSource.kind: string
 component FluidSource.radius: number
 component FluidSource.rate: number
 component FluidSource: fields
+component FluidSurface.chunks_per_tick: integer
+component FluidSurface.fade_m: number
+component FluidSurface.min_depth_mm: integer
+component FluidSurface.roughness: number
+component FluidSurface.waves: number
+component FluidSurface: fields
 component FluidSwim.depth: number
 component FluidSwim.swim_depth: number
 component FluidSwim.swimming: boolean
@@ -795,6 +801,10 @@ component WeatherWatch.above: integer
 component WeatherWatch.quantity: string
 component WeatherWatch: fields
 component WhilePaused: fields
+component WindZone.half_extents: object {x, y, z}
+component WindZone.replace: boolean
+component WindZone.velocity: object {x, y, z}
+component WindZone: fields
 component WorldTiling.metres: number
 component WorldTiling: fields
 component XrCharacter.body: integer
@@ -2299,6 +2309,14 @@ op perf_suite out.report: string
 op perf_suite out.seconds: number
 op perf_suite out.skipped: integer
 op perf_suite: mutating
+op physics_blast in.at: array of number
+op physics_blast in.falloff?: string | null
+op physics_blast in.impulse: number
+op physics_blast in.lift?: number
+op physics_blast in.radius: number
+op physics_blast in.session: string
+op physics_blast out.waiting: integer
+op physics_blast: mutating
 op playtest_run in.goal?: Goal | null
 op playtest_run in.heatmap?: string | null
 op playtest_run in.path?: string | null
@@ -3186,6 +3204,8 @@ resource AutoExposure.min: number
 resource AutoExposure.speed_down: number
 resource AutoExposure.speed_up: number
 resource AutoExposure: fields
+resource Blasts.list: array of object {at, falloff, impulse, lift, radius}
+resource Blasts: fields
 resource Bloom.intensity: number
 resource Bloom.threshold: number
 resource Bloom: fields
@@ -3362,6 +3382,10 @@ resource WeatherState.rows: array of string
 resource WeatherState.spawned: integer
 resource WeatherState.start: array of object {area, mask, shape, values}
 resource WeatherState: fields
+resource Wind.direction: object {x, y, z}
+resource Wind.gustiness: number
+resource Wind.strength: number
+resource Wind: fields
 resource WindowControl.close: boolean
 resource WindowControl.lock_cursor: boolean
 resource WindowControl: fields
@@ -3458,6 +3482,7 @@ script engine.action: action(name: string): number
 script engine.addScene: addScene(path: string, tag?: string): void
 script engine.after: after(seconds: number, fn: TimerCallback, arg?: unknown): number
 script engine.afterTicks: afterTicks(ticks: number, fn: TimerCallback, arg?: unknown): number
+script engine.blast: blast(at: Vec3, radius: number, impulse: number, options?: { falloff?: "linear" | "sharp" | "flat"; lift?: number }): void
 script engine.cancel: cancel(which?: number | TimerCallback): number
 script engine.cancelSliced: cancelSliced(fn: SliceCallback): number
 script engine.cells: readonly cells: {

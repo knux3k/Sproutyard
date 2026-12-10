@@ -144,7 +144,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | C# | Sproutyard | Status | Note |
 | --- | --- | --- | --- |
 | `AddComponent` | `self.set("<Component>", value)` | script |  |
-| `AddExplosionForce` |  | gap | Blasts: PHY-7. Until then query the bodies in range and set `ExternalImpulse` on each. |
+| `AddExplosionForce` | `engine.blast(at, radius, impulse, options)` | rewrite | Pushes every dynamic body in `radius` away from `at` with a fall-off; `lift` tilts it upward (Unity's upwards modifier). Impulse is in N s, not a force. |
 | `AddForce` | `ExternalForce, ExternalImpulse` | rewrite | Set `ExternalForce` (held) or `ExternalImpulse` (one push) with `self.set(...)`. Dynamic bodies only. |
 | `AddTorque` | `ExternalForce, ExternalImpulse` | rewrite | `ExternalForce.torque`, or `ExternalImpulse.angular` for one push. |
 | `Addressables` |  | gap | Loading without freezing: AST-8. Assets are named by path in scene data. |

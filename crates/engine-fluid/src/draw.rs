@@ -1,0 +1,473 @@
+//! Drawing fluid fields (package WLD-10, decision 0439): a surface mesh per coarse chunk at
+//! up to three detail levels, one per open fine tile, built from the column tops and drawn
+//! through a bulk draw hook with the module's game shader. Presentation only: nothing here
+//! is read by the step, saved or hashed, and a field without [`FluidSurface`] builds nothing.
+//!
+//! - Vertices sit on cell corners; a corner's height, colour and flow are the means of the
+//!   wet cells around it, so neighbouring chunks share their edge exactly at one level. Only
+//!   wet cells get triangles; cells under an open tile are left to the tile, whose mesh has
+//!   a skirt hanging down round its edge (and every chunk has one too, for levels that
+//!   differ), so no seam shows a gap.
+//! - The vertex colour is the top layer's type colour mixed toward the colours of what is
+//!   dissolved in it; its alpha grows with depth up to `fade_m`. The UV holds the flow in m/s
+//!   for the moving ripples.
+//! - Heights are eased between ticks: the normal's Y holds how far the vertex moved since the
+//!   mesh before (the shader blends by the frame's place between ticks), X and Z the slope.
+//!   A changed mesh is built once more the tick after, with nothing left to ease.
+//! - Only chunks whose cells changed are rebuilt, at most `chunks_per_tick` a tick (nearest
+//!   to the field's first fine tile is not known in the step, so in chunk order from where
+//!   the last tick stopped); tiles that stepped are rebuilt every tick.
+//!
+//! Ownership: [`FieldDraw`] lives in the field's working state and owns the last corner
+//! heights per mesh; meshes go into `GameMeshes` as owned values; the draw hook only borrows.
+
+use crate::grid::{CHUNK, EMPTY, Grid, OUT_SHIFT};
+use crate::types::{Consts, Types};
+use bevy_ecs::prelude::*;
+use bevy_reflect::Reflect;
+use engine_core::mesh::GameMesh;
+use engine_core::shader::ShaderMaterial;
+use std::collections::BTreeMap;
+
+/// Detail levels of a coarse chunk: a vertex on every 1, 2 and 4 cell corners.
+pub const LEVELS: usize = 3;
+/// Name the surface shader is stored under in `GameShaders`.
+pub const SHADER: &str = "engine/fluid_surface";
+
+/// Draws a field's surface (on the field's entity). Without it a field draws nothing.
+#[derive(Component, Reflect, Debug, Clone, PartialEq)]
+pub struct FluidSurface {
+    /// Surface roughness, 0 (mirror) to 1.
+    pub roughness: f32,
+    /// Strength of the moving ripples in the normals, 0 (flat) to 1.
+    pub waves: f32,
+    /// Depth in metres through which a type lets through what its colour's alpha leaves;
+    /// shallower is clearer, deeper is darker.
+    pub fade_m: f32,
+    /// Cells holding less than this many millimetres are drawn dry.
+    pub min_depth_mm: u32,
+    /// Most changed coarse chunks rebuilt per tick; the rest wait their turn.
+    pub chunks_per_tick: u32,
+}
+
+impl Default for FluidSurface {
+    fn default() -> Self {
+        FluidSurface {
+            roughness: 0.06,
+            waves: 0.35,
+            fade_m: 0.8,
+            min_depth_mm: 2,
+            chunks_per_tick: 32,
+        }
+    }
+}
+
+/// What a mesh build reads besides the grid: per type colour and order, and the step.
+pub(crate) struct Look<'a> {
+    pub types: &'a Types,
+    pub consts: &'a [Consts],
+    pub min_um: i64,
+    pub fade_m: f32,
+    /// Seconds per step of this grid (flows are cm3 per step).
+    pub dt: f32,
+}
+
+/// A rectangle of a grid's cells to mesh: `w` x `d` cells from (`x0`, `z0`); corners may
+/// average cells up to the bounds `lim` (x from, x to, z from, z to; ends excluded).
+pub(crate) struct Patch<'a> {
+    pub g: &'a Grid,
+    pub x0: usize,
+    pub z0: usize,
+    pub w: usize,
+    pub d: usize,
+    pub lim: [usize; 4],
+}
+
+/// One cell as drawn.
+#[derive(Clone, Copy, Default)]
+struct CellLook {
+    wet: bool,
+    owned: bool,
+    surface: f32,
+    color: [f32; 4],
+    flow: [f32; 2],
+}
+
+fn cell_look(g: &Grid, cell: usize, look: &Look) -> CellLook {
+    let owned = !g.owned.is_empty() && g.owned[cell];
+    let slots = g.cell_slots(cell);
+    let depth: i64 = slots
+        .iter()
+        .filter(|s| s.kind != EMPTY)
+        .map(|s| g.depth_um(s.vol))
+        .sum();
+    if depth < look.min_um.max(1) {
+        return CellLook {
+            owned,
+            ..CellLook::default()
+        };
+    }
+    // The top layer is the lightest one (densest-first order puts it last by rank).
+    let Some((si, top)) = slots
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.kind != EMPTY && s.vol > 0)
+        .max_by_key(|(_, s)| look.consts[s.kind as usize].rank)
+    else {
+        return CellLook::default();
+    };
+    let mut color = look
+        .types
+        .list
+        .get(top.kind as usize)
+        .map_or([1.0; 4], |t| t.color);
+    // What is dissolved in the top layer tints it: a share of 1/8 is its full colour.
+    let dis = g.dis[cell * g.layers + si];
+    for (place, &k) in look.consts[top.kind as usize].solutes.iter().enumerate() {
+        if k == EMPTY || dis[place] == 0 {
+            continue;
+        }
+        let share = (dis[place] as f64 / top.vol.max(1) as f64) as f32;
+        if let Some(t) = look.types.list.get(k as usize) {
+            let m = (share * 8.0).min(1.0) * t.color[3];
+            for c in 0..3 {
+                color[c] += (t.color[c] - color[c]) * m;
+            }
+        }
+    }
+    // Light through a layer falls off with depth (Beer-Lambert): `fade_m` of it lets through
+    // what the type's alpha says, deeper lets through less.
+    let metres = depth as f32 / 1e6;
+    let clear = (1.0 - color[3]).clamp(0.0, 1.0);
+    color[3] = 1.0 - clear.powf(metres / look.fade_m.max(0.001));
+    // Net flow through the top layer's cross-section, m/s.
+    let o = g.out[cell * g.layers + si];
+    let per = f64::from(1u32 << OUT_SHIFT) * 1e6 * f64::from(look.dt.max(1e-6));
+    let area = f64::from(g.depth_um(top.vol).max(1) as f32 / 1e6) * f64::from(g.cell_mm) / 1000.0;
+    let q = |a: u64, b: u64| ((a as f64 - b as f64) / per / area) as f32;
+    CellLook {
+        wet: true,
+        owned,
+        surface: g.surface_um(cell) as f32 / 1e6,
+        color,
+        flow: [q(o[0], o[1]), q(o[2], o[3])],
+    }
+}
+
+/// Corner values of a patch at full detail: `(w + 1) * (d + 1)` each, row by row.
+pub(crate) struct Corners {
+    pub w: usize,
+    pub d: usize,
+    pub height: Vec<f32>,
+    color: Vec<[f32; 4]>,
+    flow: Vec<[f32; 2]>,
+    /// Per cell of the patch: has triangles (wet and not under a tile).
+    drawn: Vec<bool>,
+}
+
+/// Works out the corners of `p`; `None` when no cell of it is drawn.
+pub(crate) fn corners(p: &Patch, look: &Look) -> Option<Corners> {
+    let g = p.g;
+    // Cells of the patch plus a ring, as far as `lim` allows (others stay dry).
+    let (cw, cd) = (p.w + 2, p.d + 2);
+    let mut cells = vec![CellLook::default(); cw * cd];
+    let mut any = false;
+    for j in 0..cd {
+        let z = p.z0 as i64 + j as i64 - 1;
+        if z < p.lim[2] as i64 || z >= p.lim[3] as i64 {
+            continue;
+        }
+        for i in 0..cw {
+            let x = p.x0 as i64 + i as i64 - 1;
+            if x < p.lim[0] as i64 || x >= p.lim[1] as i64 {
+                continue;
+            }
+            let c = cell_look(g, z as usize * g.nx + x as usize, look);
+            let inside = i >= 1 && i <= p.w && j >= 1 && j <= p.d;
+            any |= inside && c.wet && !c.owned;
+            cells[j * cw + i] = c;
+        }
+    }
+    if !any {
+        return None;
+    }
+    let (nw, nd) = (p.w + 1, p.d + 1);
+    let mut out = Corners {
+        w: p.w,
+        d: p.d,
+        height: vec![0.0; nw * nd],
+        color: vec![[0.0; 4]; nw * nd],
+        flow: vec![[0.0; 2]; nw * nd],
+        drawn: vec![false; p.w * p.d],
+    };
+    for j in 0..nd {
+        for i in 0..nw {
+            // Corner (i, j) touches ring cells (i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1).
+            let (mut n, mut h, mut col, mut fl) = (0.0f32, 0.0f32, [0.0f32; 4], [0.0f32; 2]);
+            for (a, b) in [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)] {
+                let c = &cells[b * cw + a];
+                if c.wet && !c.owned {
+                    n += 1.0;
+                    h += c.surface;
+                    for k in 0..4 {
+                        col[k] += c.color[k];
+                    }
+                    fl[0] += c.flow[0];
+                    fl[1] += c.flow[1];
+                }
+            }
+            let k = j * nw + i;
+            if n > 0.0 {
+                out.height[k] = h / n;
+                out.color[k] = col.map(|v| v / n);
+                out.flow[k] = fl.map(|v| v / n);
+            } else {
+                // No wet cell here: filled from the neighbours below.
+                out.height[k] = f32::NAN;
+            }
+        }
+    }
+    // A corner with no wet cell takes the height and colour of the wet corners next to it,
+    // fully clear, so the surface fades out toward the shore.
+    let wet: Vec<bool> = out.height.iter().map(|h| !h.is_nan()).collect();
+    // Corners far from any wet one (inside a coarse block at a lower level) take the mean.
+    let (sum, count) = out
+        .height
+        .iter()
+        .filter(|h| !h.is_nan())
+        .fold((0.0f32, 0.0f32), |(s, n), h| (s + h, n + 1.0));
+    let mean = sum / count.max(1.0);
+    for j in 0..nd {
+        for i in 0..nw {
+            let k = j * nw + i;
+            if wet[k] {
+                continue;
+            }
+            let (mut n, mut h, mut col) = (0.0f32, 0.0f32, [0.0f32; 3]);
+            for (di, dj) in [(-1i64, 0i64), (1, 0), (0, -1), (0, 1)] {
+                let (a, b) = (i as i64 + di, j as i64 + dj);
+                if a < 0 || b < 0 || a >= nw as i64 || b >= nd as i64 {
+                    continue;
+                }
+                let q = b as usize * nw + a as usize;
+                if wet[q] {
+                    n += 1.0;
+                    h += out.height[q];
+                    for c in 0..3 {
+                        col[c] += out.color[q][c];
+                    }
+                }
+            }
+            if n == 0.0 {
+                out.height[k] = mean;
+                continue;
+            }
+            out.height[k] = h / n;
+            out.color[k] = [col[0] / n, col[1] / n, col[2] / n, 0.0];
+        }
+    }
+    for j in 0..p.d {
+        for i in 0..p.w {
+            let c = &cells[(j + 1) * cw + i + 1];
+            out.drawn[j * p.w + i] = c.wet && !c.owned;
+        }
+    }
+    Some(out)
+}
+
+/// The mesh of corners `c` at `level` (vertex every `2^level` cells), positions in metres
+/// from the patch's corner. `prev` (full-detail corner heights of the mesh before, same
+/// size) gives the easing; `skirt` metres hang below each edge (-Z, +Z, -X, +X; 0 for
+/// none). `None`: no triangles.
+pub(crate) fn mesh(
+    c: &Corners,
+    level: usize,
+    cell_m: f32,
+    prev: Option<&[f32]>,
+    skirt: [f32; 4],
+) -> Option<GameMesh> {
+    let step = 1usize << level;
+    let mut xs: Vec<usize> = (0..c.w).step_by(step).collect();
+    xs.push(c.w);
+    let mut zs: Vec<usize> = (0..c.d).step_by(step).collect();
+    zs.push(c.d);
+    let nw = c.w + 1;
+    let (nx, nz) = (xs.len(), zs.len());
+    // A block of cells is drawn when any of its cells is.
+    let block = |bi: usize, bj: usize| {
+        (zs[bj]..zs[bj + 1]).any(|z| (xs[bi]..xs[bi + 1]).any(|x| c.drawn[z * c.w + x]))
+    };
+    let mut m = GameMesh::default();
+    m.positions.reserve(nx * nz);
+    for (vj, &z) in zs.iter().enumerate() {
+        for (vi, &x) in xs.iter().enumerate() {
+            let k = z * nw + x;
+            let h = c.height[k];
+            let at = |i: usize, j: usize| c.height[zs[j] * nw + xs[i]];
+            let (il, ir) = (vi.saturating_sub(1), (vi + 1).min(nx - 1));
+            let (jl, jr) = (vj.saturating_sub(1), (vj + 1).min(nz - 1));
+            let gx = (at(ir, vj) - at(il, vj)) / (((xs[ir] - xs[il]).max(1)) as f32 * cell_m);
+            let gz = (at(vi, jr) - at(vi, jl)) / (((zs[jr] - zs[jl]).max(1)) as f32 * cell_m);
+            let dy = prev.and_then(|p| p.get(k)).map_or(0.0, |p| p - h);
+            m.positions.push([x as f32 * cell_m, h, z as f32 * cell_m]);
+            // Not a unit normal: slope and easing for the fluid shader's vertex stage.
+            m.normals.push([gx, dy, gz]);
+            m.uvs.push(c.flow[k]);
+            m.colors.push(c.color[k].map(|v| v.clamp(0.0, 1.0)));
+        }
+    }
+    for bj in 0..nz - 1 {
+        for bi in 0..nx - 1 {
+            if !block(bi, bj) {
+                continue;
+            }
+            let a = (bj * nx + bi) as u32;
+            let (b, cc, dd) = (a + 1, a + nx as u32, a + nx as u32 + 1);
+            m.indices.extend_from_slice(&[a, dd, b, a, cc, dd]);
+        }
+    }
+    if m.indices.is_empty() {
+        return None;
+    }
+    // Skirt: each drawn block on the patch's edge gets its edge copied down by `skirt`
+    // (tiles only: coarse chunks meet at one level exactly, and a see-through wall between
+    // them would show as a dark line).
+    for bi in 0..nx - 1 {
+        if skirt[0] > 0.0 && block(bi, 0) {
+            wall(&mut m, skirt[0], bi, bi + 1);
+        }
+        if skirt[1] > 0.0 && block(bi, nz - 2) {
+            wall(&mut m, skirt[1], (nz - 1) * nx + bi + 1, (nz - 1) * nx + bi);
+        }
+    }
+    for bj in 0..nz - 1 {
+        if skirt[2] > 0.0 && block(0, bj) {
+            wall(&mut m, skirt[2], (bj + 1) * nx, bj * nx);
+        }
+        if skirt[3] > 0.0 && block(nx - 2, bj) {
+            wall(&mut m, skirt[3], bj * nx + nx - 1, (bj + 1) * nx + nx - 1);
+        }
+    }
+    Some(m)
+}
+
+/// Copies edge `v0`-`v1` of `m` down by `skirt` metres and closes the wall between them.
+fn wall(m: &mut GameMesh, skirt: f32, v0: usize, v1: usize) {
+    let base = m.positions.len() as u32;
+    for v in [v0, v1] {
+        let p = m.positions[v];
+        m.positions.push([p[0], p[1] - skirt, p[2]]);
+        m.normals.push(m.normals[v]);
+        m.uvs.push(m.uvs[v]);
+        // Clear at the bottom: the wall fills the seam without drawing a line along it.
+        let mut col = m.colors[v];
+        col[3] = 0.0;
+        m.colors.push(col);
+    }
+    let (a, b) = (v0 as u32, v1 as u32);
+    m.indices.extend_from_slice(&[a, b, base + 1, a, base + 1, base]);
+}
+
+/// Drawing state of one coarse chunk or tile.
+#[derive(Default)]
+pub(crate) struct Piece {
+    /// Has a mesh in `GameMeshes`.
+    pub live: bool,
+    /// Built with easing last time: build again to settle.
+    pub settle: bool,
+    /// Waits in the queue.
+    pub queued: bool,
+    /// Full-detail corner heights of the last mesh.
+    pub heights: Vec<f32>,
+}
+
+/// Drawing state of one field.
+#[derive(Default)]
+pub(crate) struct FieldDraw {
+    pub look: Option<FluidSurface>,
+    pub shader: Option<ShaderMaterial>,
+    pub chunks: Vec<Piece>,
+    pub queue: std::collections::VecDeque<usize>,
+    pub tiles: BTreeMap<(u32, u32), Piece>,
+    /// Coarse chunk meshes and tile meshes built last tick, and vertices in them.
+    pub built: usize,
+    pub vertices: usize,
+}
+
+/// Mesh name of coarse chunk `c` of field `id` at `level`.
+pub(crate) fn chunk_name(id: u64, c: usize, level: usize) -> String {
+    format!("fluid/{id}/c{c}/{level}")
+}
+
+/// Mesh name of tile `key` of field `id`.
+pub(crate) fn tile_name(id: u64, key: (u32, u32)) -> String {
+    format!("fluid/{id}/t{}_{}", key.0, key.1)
+}
+
+/// The surface shader's material for a look: roughness, waves.
+pub(crate) fn shader_of(s: &FluidSurface) -> ShaderMaterial {
+    ShaderMaterial {
+        shader: SHADER.to_string(),
+        params: vec![s.roughness.clamp(0.0, 1.0), s.waves.clamp(0.0, 1.0)],
+        textures: Vec::new(),
+    }
+}
+
+/// The patch of coarse chunk `c`.
+pub(crate) fn chunk_patch(g: &Grid, c: usize) -> Patch<'_> {
+    let ncx = g.chunks_x();
+    let (x0, z0) = ((c % ncx) * CHUNK, (c / ncx) * CHUNK);
+    Patch {
+        g,
+        x0,
+        z0,
+        w: CHUNK.min(g.nx - x0),
+        d: CHUNK.min(g.nz - z0),
+        lim: [0, g.nx, 0, g.nz],
+    }
+}
+
+/// Chunk side in metres beyond which a chunk drops one level: level `l` is drawn from
+/// `2^(l+1)` chunk sides away (as terrain chunks are).
+pub(crate) fn level_for(dist: f32, side: f32) -> usize {
+    let mut l = 0;
+    let mut edge = side * 2.0;
+    while l + 1 < LEVELS && dist > edge {
+        l += 1;
+        edge *= 2.0;
+    }
+    l
+}
+
+/// The surface shader: the vertex stage eases heights and turns the slope into a normal;
+/// the surface stage adds two ripple sets moving with the flow and a slow drift.
+pub const SHADER_SOURCE: &str = r#"// @blend alpha
+// @double_sided
+// @no_shadows
+fn vertex(v: ptr<function, Vertex>) {
+    let n = (*v).normal;
+    (*v).position.y = (*v).position.y + n.y * (1.0 - clamp((*v).value.x, 0.0, 1.0));
+    (*v).normal = vec3<f32>(-n.x, 1.0, -n.z);
+}
+
+fn ripple(p: vec2<f32>, k: vec2<f32>, t: f32) -> vec2<f32> {
+    let ph = dot(p, k) - t;
+    return k * cos(ph);
+}
+
+fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
+    let flow = i.uv;
+    let t = i.time;
+    let p = i.world_pos.xz - flow * t * 0.5;
+    var d = ripple(p, vec2<f32>(1.7, 0.6), t * 1.9);
+    d = d + ripple(p, vec2<f32>(-0.8, 2.3), t * 2.3) * 0.7;
+    d = d + ripple(p, vec2<f32>(4.1, -3.3), t * 3.7) * 0.3;
+    let speed = min(length(flow), 2.0);
+    let k = game.params[0].y * (0.08 + 0.12 * speed);
+    let n = normalize(i.normal + vec3<f32>(d.x * k, 0.0, d.y * k));
+    (*s).normal = select(n, -n, dot(n, i.normal) < 0.0);
+    (*s).base_color = i.color;
+    (*s).roughness = game.params[0].x;
+    (*s).metallic = 0.0;
+}
+"#;
