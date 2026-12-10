@@ -112,6 +112,11 @@ fn schema_covers_every_registered_type() {
     let s = schema::schema(&registry);
     assert_eq!(s["$schema"], "https://json-schema.org/draft/2020-12/schema");
     for entry in registry.entries() {
+        // The store of a game's declared components is never written by name (decision 0365).
+        if entry.name == engine_core::game_data::STORE {
+            assert!(s["$defs"][entry.name].is_null());
+            continue;
+        }
         assert!(s["$defs"][entry.name].is_object(), "no schema for {}", entry.name);
     }
     assert_eq!(s["$defs"]["Position"]["properties"]["x"]["type"], "number");
