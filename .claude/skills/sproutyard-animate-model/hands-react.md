@@ -27,8 +27,7 @@ On a grabbable thing add `HandGrip { pose }` naming one of `grips` ("grip_ball")
 - Place the hand model at the hand (it is a root entity: its own `Transform`).
 - `HandPoseState` (engine-written) shows the weights, the `shape` and each finger's `curl`
   (1: closed all the way). Refused: code `anim.hand_pose`.
-- Check with `anim_pose` on the finger bones; example `examples/hand-poses.scene.json`, test
-  hand `examples/assets/hand.glb`.
+- Check with `anim_pose` on the finger bones: every bone stays outside the held collider.
 
 ## Reacting layers
 

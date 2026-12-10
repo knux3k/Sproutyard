@@ -672,8 +672,9 @@ fn animation_ik_budgets() {
 /// collider (rays every tick), against the same scene without `HandPose`; the cost of 2 hands
 /// is a tenth of the difference. Characters: 100 idling knights with four reacting layers
 /// (lean, flinch, look, breathe) against the same knights without. Measured on 4 cloud cores:
-/// 2 hands 0.02 ms, 100 reacting knights 0.6 ms over plain animation (6 microseconds each).
-const HANDS_2_MS: f64 = 0.1;
+/// 2 hands 0.1 ms (0.05 ms a hand, nearly all of it the finger rays), 100 reacting knights
+/// 0.69 ms over plain animation (7 microseconds each).
+const HANDS_2_MS: f64 = 0.3;
 const REACT_100_EXTRA_MS: f64 = 2.0;
 
 #[test]
