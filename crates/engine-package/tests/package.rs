@@ -44,7 +44,7 @@ fn every_game_has_a_package_plan_without_tests_or_recipes() {
         // The games script in TypeScript and use no job TypeScript.
         assert_eq!(
             g.features,
-            ["gamepad", "save", "physics", "audio", "anim", "script"]
+            ["gamepad", "save", "physics", "audio", "anim", "ui3d", "script"]
                 .map(String::from)
                 .to_vec(),
             "{}",
@@ -66,7 +66,7 @@ fn job_typescript_is_detected_and_unreferenced_assets_are_listed() {
     .unwrap();
     std::fs::write(
         d.join("scenes/main.scene.json"),
-        r#"{"JobSchedule":{},"XrRig":{},"model":"../assets/used.glb"}"#,
+        r#"{"JobSchedule":{},"XrRig":{},"UiPanel":{},"model":"../assets/used.glb"}"#,
     )
     .unwrap();
     std::fs::write(d.join("assets/used.glb"), b"x").unwrap();
@@ -75,9 +75,11 @@ fn job_typescript_is_detected_and_unreferenced_assets_are_listed() {
     let g = read_game(d).unwrap();
     assert_eq!(
         g.features,
-        ["gamepad", "save", "physics", "audio", "anim", "jobs-ts", "xr"]
-            .map(String::from)
-            .to_vec()
+        [
+            "gamepad", "save", "physics", "audio", "anim", "ui3d", "jobs-ts", "xr"
+        ]
+        .map(String::from)
+        .to_vec()
     );
     assert!(engine_package::is_vr(&g));
     assert_eq!(

@@ -7,6 +7,8 @@ read actions, never keys. Recordings hold action changes, so replays ignore bind
    +) plus options: `scale` (-1 for the other way of an
    axis), `modifiers` (`["key:ControlLeft"]` for Ctrl+S), `hold_ticks` (counts once held
    that long) or `double_tap_ticks` (counts while the second press of a quick pair is held).
+   `dead_zone` (0 up to 1; a stick axis reads 0 inside a round zone, then rises from 0) and
+   `curve` (0.5, 1, 2, 3 or 4: the size to that power) shape analog inputs.
    An action's `set` names its action set: rebinds conflict only inside one set (a menu set
    can reuse game keys).
 2. Prompts: write `{bind:jump}` in any `UiText` (screen or world canvas). It draws the
@@ -24,7 +26,15 @@ read actions, never keys. Recordings hold action changes, so replays ignore bind
 5. Without a menu: operations `input_bindings` (labels and effective bindings),
    `input_rebind` (code `input.bind_conflict` on a clash, or `swap`) and
    `input_bindings_reset`, all on a bindings file.
-6. Check: `scene_run` with `bindings` and `record`, then look for the action in the
+6. Local players on pads: window flag `--pad-players N` (2 to 4): each pad joins the lowest
+   free slot with its first button press, and `p<slot>.<action>` (`p0.jump`) is that pad's
+   copy of every action that has a pad binding. A scripted pad is the device `p1:pad:South`
+   or `p1:axis:LeftStickX` in an input file. Actions `pads.connected`, `pads.joined` and
+   `p<slot>.connected` tell a game who is there; an unplugged pad releases all it held.
+7. Rumble: script `engine.setResource("RumbleRequest", {serial: last + 1, player, low,
+   high, seconds})` (strengths 0 to 1). It is logged as event `rumble` (headless too); the
+   window shakes that player's pad.
+8. Check: `scene_run` with `bindings` and `record`, then look for the action in the
    recording; prompt pixels with a screenshot.
 
 Picking things up, carrying and throwing with a mouse, a pad or a tracked hand is one

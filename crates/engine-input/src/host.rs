@@ -140,6 +140,10 @@ impl HostBindings {
     /// Returns the events to queue: the change itself, or, while a rebind waits, nothing
     /// (the press is taken) and the answer once there is one.
     pub fn device(&mut self, world: &mut World, tick: u64, input: &str, value: f32) -> Vec<InputEvent> {
+        // A local player's pad (`p1:pad:South`) is captured, and counts for the prompt labels,
+        // as the pad input it is (decision 0515); the event keeps the player's name.
+        let full = input;
+        let input = crate::split_player(input).1;
         let pressed = value.abs() > CAPTURE_AT;
         if pressed
             && let Some(kind) = DeviceKind::of(input)
@@ -161,7 +165,7 @@ impl HostBindings {
         }
         let pass = vec![InputEvent {
             tick,
-            input: Some(input.to_string()),
+            input: Some(full.to_string()),
             action: None,
             value,
         }];
