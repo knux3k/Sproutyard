@@ -229,10 +229,19 @@ interface Message {
   kind: string;
   detail: any;
 }
+/** An event of the engine's log, as `onEvent` hears it (decision 0367). */
+interface EngineEvent {
+  kind: string;
+  tick: number;
+  /** The entity that emitted it (a script's own id for `engine.emit`), if any. */
+  entity: number | null;
+  other: number | null;
+  detail: any;
+}
 /** What a script module exports. Only `update` is required. Hooks for one entity run in
  *  this order each tick: `start` (first tick only), `onCollisionEnter`, `onCollisionExit`,
  *  `onTriggerEnter`, `onTriggerExit`, `onMessage` (once per waiting message, in the order
- *  sent), due timers, `update`. Entities run in id order.
+ *  sent), `onEvent` (once per event heard), due timers, `update`. Entities run in id order.
  *  After every entity's turn, entities marked by `engine.destroy` and their children get
  *  `onDestroy` (id order) and are removed. */
 interface ScriptHooks {
@@ -249,6 +258,9 @@ interface ScriptHooks {
   onTriggerExit?(self: Entity, other: Entity): void;
   /** A message sent with `engine.send` to this entity. */
   onMessage?(self: Entity, message: Message): void;
+  /** An event of a kind this entity listens to (`engine.listen`), one tick after it was
+   *  recorded; listeners hear it in id order. */
+  onEvent?(self: Entity, event: EngineEvent): void;
   /** Just before the entity is removed by `engine.destroy` (Unity `OnDestroy`, Unreal
    *  `EndPlay`). It may change, spawn or destroy other entities. */
   onDestroy?(self: Entity): void;
@@ -309,8 +321,15 @@ declare const engine: {
     sphere(center: Vec3, radius: number, options?: DebugOptions): void;
     text(at: Vec3, text: string, options?: DebugOptions): void;
   };
-  /** Records an event (`observe_events`, test assertions) for the current entity. */
+  /** Records an event (`observe_events`, test assertions) for the current entity.
+   *  Entities that listen to `kind` hear it next tick (`onEvent`). */
   emit(kind: string, detail?: unknown): void;
+  /** This entity hears events of `kind` from now on (`onEvent`), a script's or the
+   *  engine's (`collision_started`, `sound`...). Kept on the entity (`EventListen`); call it
+   *  in `start`. */
+  listen(kind: string): void;
+  /** Stops hearing `kind`. */
+  unlisten(kind: string): void;
   /** Asks the host to save after this tick (`save_request`); no slot: an autosave. */
   save(slot?: string, label?: string): void;
   /** Asks the host to load a slot after this tick (`load_request`); no slot: the newest

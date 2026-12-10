@@ -327,7 +327,10 @@ impl Sim {
                 m.load(&mut world, bytes)?;
             }
         }
-        world.insert_resource(self.world.resource::<EventLog>().clone());
+        // The events of the ticks left behind go (decision 0367).
+        let mut log = self.world.resource::<EventLog>().clone();
+        log.rewind(snap.tick);
+        world.insert_resource(log);
         self.world = world;
         self.rebuild_schedule();
         Ok(())

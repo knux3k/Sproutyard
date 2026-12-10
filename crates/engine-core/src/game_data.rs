@@ -647,7 +647,10 @@ impl ComponentDecl {
             }
             props.insert(f.name.clone(), s);
         }
-        let mut out = json!({ "type": "object", "properties": props, "additionalProperties": false });
+        // Every field is listed as required: a read always has all of them (a scene file may
+        // leave any out, and gets its default).
+        let required: Vec<&str> = self.fields.iter().map(|f| f.name.as_str()).collect();
+        let mut out = json!({ "type": "object", "properties": props, "required": required, "additionalProperties": false });
         if !self.description.is_empty()
             && let Value::Object(o) = &mut out
         {

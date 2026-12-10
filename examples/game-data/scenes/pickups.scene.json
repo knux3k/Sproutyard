@@ -1,0 +1,103 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Health": {
+          "hp": 4,
+          "max": 10,
+          "regen": 0.0
+        },
+        "Script": {
+          "path": "collector.ts"
+        }
+      },
+      "id": 1,
+      "name": "collector"
+    },
+    {
+      "components": {
+        "Pickup": {
+          "at": {
+            "x": 1.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "chain": [],
+          "kind": "coin",
+          "owner": null,
+          "value": 1.0
+        }
+      },
+      "id": 2,
+      "name": "coin"
+    },
+    {
+      "components": {
+        "Pickup": {
+          "at": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "chain": [
+            2
+          ],
+          "kind": "gem",
+          "owner": null,
+          "value": 3.0
+        }
+      },
+      "id": 3,
+      "name": "gem"
+    },
+    {
+      "components": {
+        "Pickup": {
+          "at": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "chain": [],
+          "kind": "coin",
+          "owner": null,
+          "value": 1.0
+        }
+      },
+      "id": 4,
+      "name": "coin"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "tally.ts"
+        }
+      },
+      "id": 10,
+      "name": "tally-a"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "tally.ts"
+        }
+      },
+      "id": 11,
+      "name": "tally-b"
+    },
+    {
+      "components": {
+        "Health": {
+          "hp": 1,
+          "max": 1,
+          "regen": 0.0
+        }
+      },
+      "id": 12,
+      "name": "rock"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {},
+  "version": 1
+}

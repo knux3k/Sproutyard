@@ -402,6 +402,16 @@ Rust type: `engine_core::spatial::Emissive`.
 | `color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
 | `intensity` | number | yes |  |
 
+### `EventListen`
+
+Kinds one entity listens to, sorted with no repeats (made so on every value read).
+
+Rust type: `engine_script::listen::EventListen`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `kinds` | array of string | yes |  |
+
 ### `ExternalForce`
 
 A force and torque applied to a dynamic body every tick while the component is there (Unity's `AddForce` in `FixedUpdate`, `ForceMode.Force`). World space, newtons and newton-metres (2D uses x and y for the force and z for the torque).
