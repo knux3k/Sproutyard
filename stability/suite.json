@@ -198,6 +198,24 @@
       "tick_budget_ms": 20.0
     },
     {
+      "name": "kit-grid",
+      "description": "Grid kit: a six by six Breakthrough board driven by random keys, pad and pointer presses (select, move, cancel, undo) with the cursor moving all the time.",
+      "kind": "sim",
+      "scene": "kits/grid/scenes/kit-grid.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-grid-crowd",
+      "description": "Grid kit at scale: 100 boards (7,200 drawing entities) all driven by the same random presses.",
+      "kind": "sim",
+      "scene": "kits/grid/scenes/kit-grid-crowd.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 20.0
+    },
+    {
       "name": "kit-health",
       "description": "Health kit: a box with health and a bar falls on a hazard, takes three hits and is removed.",
       "kind": "sim",

@@ -1,0 +1,3102 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.08,
+            "g": 0.06,
+            "r": 0.05
+          },
+          "projection": {
+            "Perspective": {
+              "far": 300.0,
+              "fov_y_degrees": 45.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 36.0,
+            "y": 0.0,
+            "z": 36.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 36.0,
+            "y": 70.0,
+            "z": 50.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.97,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.3,
+            "y": -1.0,
+            "z": -0.4
+          },
+          "illuminance": 1.6
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 8.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 16.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 5,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 24.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 32.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 7,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 40.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 8,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 48.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 9,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 56.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 64.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 11,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 72.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 12,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 8.0
+          }
+        }
+      },
+      "id": 13,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 8.0,
+            "y": 0.0,
+            "z": 8.0
+          }
+        }
+      },
+      "id": 14,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 16.0,
+            "y": 0.0,
+            "z": 8.0
+          }
+        }
+      },
+      "id": 15,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 24.0,
+            "y": 0.0,
+            "z": 8.0
+          }
+        }
+      },
+      "id": 16,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 32.0,
+            "y": 0.0,
+            "z": 8.0
+          }
+        }
+      },
+      "id": 17,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 40.0,
+            "y": 0.0,
+            "z": 8.0
+          }
+        }
+      },
+      "id": 18,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 48.0,
+            "y": 0.0,
+            "z": 8.0
+          }
+        }
+      },
+      "id": 19,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 56.0,
+            "y": 0.0,
+            "z": 8.0
+          }
+        }
+      },
+      "id": 20,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 64.0,
+            "y": 0.0,
+            "z": 8.0
+          }
+        }
+      },
+      "id": 21,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 72.0,
+            "y": 0.0,
+            "z": 8.0
+          }
+        }
+      },
+      "id": 22,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 16.0
+          }
+        }
+      },
+      "id": 23,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 8.0,
+            "y": 0.0,
+            "z": 16.0
+          }
+        }
+      },
+      "id": 24,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 16.0,
+            "y": 0.0,
+            "z": 16.0
+          }
+        }
+      },
+      "id": 25,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 24.0,
+            "y": 0.0,
+            "z": 16.0
+          }
+        }
+      },
+      "id": 26,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 32.0,
+            "y": 0.0,
+            "z": 16.0
+          }
+        }
+      },
+      "id": 27,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 40.0,
+            "y": 0.0,
+            "z": 16.0
+          }
+        }
+      },
+      "id": 28,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 48.0,
+            "y": 0.0,
+            "z": 16.0
+          }
+        }
+      },
+      "id": 29,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 56.0,
+            "y": 0.0,
+            "z": 16.0
+          }
+        }
+      },
+      "id": 30,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 64.0,
+            "y": 0.0,
+            "z": 16.0
+          }
+        }
+      },
+      "id": 31,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 72.0,
+            "y": 0.0,
+            "z": 16.0
+          }
+        }
+      },
+      "id": 32,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 24.0
+          }
+        }
+      },
+      "id": 33,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 8.0,
+            "y": 0.0,
+            "z": 24.0
+          }
+        }
+      },
+      "id": 34,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 16.0,
+            "y": 0.0,
+            "z": 24.0
+          }
+        }
+      },
+      "id": 35,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 24.0,
+            "y": 0.0,
+            "z": 24.0
+          }
+        }
+      },
+      "id": 36,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 32.0,
+            "y": 0.0,
+            "z": 24.0
+          }
+        }
+      },
+      "id": 37,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 40.0,
+            "y": 0.0,
+            "z": 24.0
+          }
+        }
+      },
+      "id": 38,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 48.0,
+            "y": 0.0,
+            "z": 24.0
+          }
+        }
+      },
+      "id": 39,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 56.0,
+            "y": 0.0,
+            "z": 24.0
+          }
+        }
+      },
+      "id": 40,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 64.0,
+            "y": 0.0,
+            "z": 24.0
+          }
+        }
+      },
+      "id": 41,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 72.0,
+            "y": 0.0,
+            "z": 24.0
+          }
+        }
+      },
+      "id": 42,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 32.0
+          }
+        }
+      },
+      "id": 43,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 8.0,
+            "y": 0.0,
+            "z": 32.0
+          }
+        }
+      },
+      "id": 44,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 16.0,
+            "y": 0.0,
+            "z": 32.0
+          }
+        }
+      },
+      "id": 45,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 24.0,
+            "y": 0.0,
+            "z": 32.0
+          }
+        }
+      },
+      "id": 46,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 32.0,
+            "y": 0.0,
+            "z": 32.0
+          }
+        }
+      },
+      "id": 47,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 40.0,
+            "y": 0.0,
+            "z": 32.0
+          }
+        }
+      },
+      "id": 48,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 48.0,
+            "y": 0.0,
+            "z": 32.0
+          }
+        }
+      },
+      "id": 49,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 56.0,
+            "y": 0.0,
+            "z": 32.0
+          }
+        }
+      },
+      "id": 50,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 64.0,
+            "y": 0.0,
+            "z": 32.0
+          }
+        }
+      },
+      "id": 51,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 72.0,
+            "y": 0.0,
+            "z": 32.0
+          }
+        }
+      },
+      "id": 52,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 40.0
+          }
+        }
+      },
+      "id": 53,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 8.0,
+            "y": 0.0,
+            "z": 40.0
+          }
+        }
+      },
+      "id": 54,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 16.0,
+            "y": 0.0,
+            "z": 40.0
+          }
+        }
+      },
+      "id": 55,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 24.0,
+            "y": 0.0,
+            "z": 40.0
+          }
+        }
+      },
+      "id": 56,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 32.0,
+            "y": 0.0,
+            "z": 40.0
+          }
+        }
+      },
+      "id": 57,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 40.0,
+            "y": 0.0,
+            "z": 40.0
+          }
+        }
+      },
+      "id": 58,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 48.0,
+            "y": 0.0,
+            "z": 40.0
+          }
+        }
+      },
+      "id": 59,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 56.0,
+            "y": 0.0,
+            "z": 40.0
+          }
+        }
+      },
+      "id": 60,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 64.0,
+            "y": 0.0,
+            "z": 40.0
+          }
+        }
+      },
+      "id": 61,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 72.0,
+            "y": 0.0,
+            "z": 40.0
+          }
+        }
+      },
+      "id": 62,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 48.0
+          }
+        }
+      },
+      "id": 63,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 8.0,
+            "y": 0.0,
+            "z": 48.0
+          }
+        }
+      },
+      "id": 64,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 16.0,
+            "y": 0.0,
+            "z": 48.0
+          }
+        }
+      },
+      "id": 65,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 24.0,
+            "y": 0.0,
+            "z": 48.0
+          }
+        }
+      },
+      "id": 66,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 32.0,
+            "y": 0.0,
+            "z": 48.0
+          }
+        }
+      },
+      "id": 67,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 40.0,
+            "y": 0.0,
+            "z": 48.0
+          }
+        }
+      },
+      "id": 68,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 48.0,
+            "y": 0.0,
+            "z": 48.0
+          }
+        }
+      },
+      "id": 69,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 56.0,
+            "y": 0.0,
+            "z": 48.0
+          }
+        }
+      },
+      "id": 70,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 64.0,
+            "y": 0.0,
+            "z": 48.0
+          }
+        }
+      },
+      "id": 71,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 72.0,
+            "y": 0.0,
+            "z": 48.0
+          }
+        }
+      },
+      "id": 72,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 56.0
+          }
+        }
+      },
+      "id": 73,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 8.0,
+            "y": 0.0,
+            "z": 56.0
+          }
+        }
+      },
+      "id": 74,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 16.0,
+            "y": 0.0,
+            "z": 56.0
+          }
+        }
+      },
+      "id": 75,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 24.0,
+            "y": 0.0,
+            "z": 56.0
+          }
+        }
+      },
+      "id": 76,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 32.0,
+            "y": 0.0,
+            "z": 56.0
+          }
+        }
+      },
+      "id": 77,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 40.0,
+            "y": 0.0,
+            "z": 56.0
+          }
+        }
+      },
+      "id": 78,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 48.0,
+            "y": 0.0,
+            "z": 56.0
+          }
+        }
+      },
+      "id": 79,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 56.0,
+            "y": 0.0,
+            "z": 56.0
+          }
+        }
+      },
+      "id": 80,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 64.0,
+            "y": 0.0,
+            "z": 56.0
+          }
+        }
+      },
+      "id": 81,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 72.0,
+            "y": 0.0,
+            "z": 56.0
+          }
+        }
+      },
+      "id": 82,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 64.0
+          }
+        }
+      },
+      "id": 83,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 8.0,
+            "y": 0.0,
+            "z": 64.0
+          }
+        }
+      },
+      "id": 84,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 16.0,
+            "y": 0.0,
+            "z": 64.0
+          }
+        }
+      },
+      "id": 85,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 24.0,
+            "y": 0.0,
+            "z": 64.0
+          }
+        }
+      },
+      "id": 86,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 32.0,
+            "y": 0.0,
+            "z": 64.0
+          }
+        }
+      },
+      "id": 87,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 40.0,
+            "y": 0.0,
+            "z": 64.0
+          }
+        }
+      },
+      "id": 88,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 48.0,
+            "y": 0.0,
+            "z": 64.0
+          }
+        }
+      },
+      "id": 89,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 56.0,
+            "y": 0.0,
+            "z": 64.0
+          }
+        }
+      },
+      "id": 90,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 64.0,
+            "y": 0.0,
+            "z": 64.0
+          }
+        }
+      },
+      "id": 91,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 72.0,
+            "y": 0.0,
+            "z": 64.0
+          }
+        }
+      },
+      "id": 92,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 72.0
+          }
+        }
+      },
+      "id": 93,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 8.0,
+            "y": 0.0,
+            "z": 72.0
+          }
+        }
+      },
+      "id": 94,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 16.0,
+            "y": 0.0,
+            "z": 72.0
+          }
+        }
+      },
+      "id": 95,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 24.0,
+            "y": 0.0,
+            "z": 72.0
+          }
+        }
+      },
+      "id": 96,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 32.0,
+            "y": 0.0,
+            "z": 72.0
+          }
+        }
+      },
+      "id": 97,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 40.0,
+            "y": 0.0,
+            "z": 72.0
+          }
+        }
+      },
+      "id": 98,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 48.0,
+            "y": 0.0,
+            "z": 72.0
+          }
+        }
+      },
+      "id": 99,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 56.0,
+            "y": 0.0,
+            "z": 72.0
+          }
+        }
+      },
+      "id": 100,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 64.0,
+            "y": 0.0,
+            "z": 72.0
+          }
+        }
+      },
+      "id": 101,
+      "name": "board"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/grid/board.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"grid\":{\"w\":6,\"h\":6}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 72.0,
+            "y": 0.0,
+            "z": 72.0
+          }
+        }
+      },
+      "id": 102,
+      "name": "board"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 0.85,
+        "g": 0.75,
+        "r": 0.7
+      },
+      "intensity": 0.4
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "InputConfig": {
+      "action_map": "kits/grid/grid.actions.json"
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    }
+  },
+  "version": 1
+}
