@@ -140,6 +140,7 @@ export const hooks: ScriptHooks = {
   onCollisionExit(self, other) { engine.log(self.id, other.id); },
   onTriggerEnter(self, other) { engine.log(self.id, other.id); },
   onTriggerExit(self, other) { engine.log(self.id, other.id); },
+  onAnimEvent(self, event) { engine.log(self.id, event.entity, event.name, event.clip, event.time, event.weight); },
   onMessage(self, message) { engine.log(self.id, message.from, message.kind, message.detail); },
   onDestroy(self) { engine.log(self.id); },
   onEnable(self) { engine.log(self.id); },

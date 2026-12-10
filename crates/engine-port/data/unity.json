@@ -158,6 +158,12 @@
       "note": "Fires for contacts where either collider is a sensor (Collider.sensor: true)."
     },
     {
+      "name": "OnAnimatorMove",
+      "sproutyard": "RootMotion",
+      "status": "rewrite",
+      "note": "A `RootMotion` component (bone, mode) moves the entity by the root bone's travel each tick, through its Transform or a MoveIntent; no hook runs."
+    },
+    {
       "name": "OnTriggerEnter2D",
       "sproutyard": "onTriggerEnter",
       "status": "script",
@@ -1500,6 +1506,18 @@
       "sproutyard": "self.setParam",
       "status": "script",
       "note": "`entity.setParam(name, true)` on an entity with an `AnimGraph`."
+    },
+    {
+      "pattern": "AnimationEvent",
+      "sproutyard": "onAnimEvent",
+      "status": "rewrite",
+      "note": "Marks go in `<model>.animevents.json` beside the model (clip, name, time); the script exports `onAnimEvent(self, event)` and switches on `event.name` instead of one method per event."
+    },
+    {
+      "pattern": "Animator.applyRootMotion",
+      "sproutyard": "RootMotion",
+      "status": "rewrite",
+      "note": "Add or remove the `RootMotion` component instead of setting a flag."
     },
     {
       "pattern": "Animator.SetIKPosition",
