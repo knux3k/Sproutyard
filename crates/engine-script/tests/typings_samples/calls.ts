@@ -92,6 +92,8 @@ export function update(self: Entity): void {
   const taken: Entity = engine.crowdTake(5, row);
   engine.log(crowdRow, sent, engine.crowdPut(taken), engine.crowdRemove(5, row));
   engine.send(self, "ping", { n: 1 });
+  engine.listen("pickup_taken");
+  engine.unlisten("pickup_taken");
   const jobs: number[] = engine.jobs.run("jobs/swarm.job.ts", "step", [1, "x", true, engine.jobs.read("pos")], { chunk: 64 });
   const total: number = engine.jobs.sum("jobs/swarm.job.ts", "energy", [engine.jobs.whole("pos"), engine.jobs.write("vel", self), engine.jobs.chunkStart]);
   const arr = engine.jobs.get("pos", self);
@@ -140,6 +142,8 @@ export const hooks: ScriptHooks = {
   onCollisionExit(self, other) { engine.log(self.id, other.id); },
   onTriggerEnter(self, other) { engine.log(self.id, other.id); },
   onTriggerExit(self, other) { engine.log(self.id, other.id); },
+  onAnimEvent(self, event) { engine.log(self.id, event.entity, event.name, event.clip, event.time, event.weight); },
+  onEvent(self, event: EngineEvent) { engine.log(self.id, event.kind, event.tick, event.entity, event.other, event.detail); },
   onMessage(self, message) { engine.log(self.id, message.from, message.kind, message.detail); },
   onDestroy(self) { engine.log(self.id); },
   onEnable(self) { engine.log(self.id); },

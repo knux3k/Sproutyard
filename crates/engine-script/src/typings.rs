@@ -238,9 +238,19 @@ interface EngineEvent {
   other: number | null;
   detail: any;
 }
+/** A clip event: playback passed mark `name` at `time` s of `clip` on the previous tick.
+ *  Marks live in the model's `*.animevents.json`. `entity` is the animated entity. */
+interface AnimEvent {
+  entity: number;
+  name: string;
+  clip: string;
+  time: number;
+  /** The clip's weight in the pose (0..1): skip faint ones during cross-fades. */
+  weight: number;
+}
 /** What a script module exports. Only `update` is required. Hooks for one entity run in
  *  this order each tick: `start` (first tick only), `onCollisionEnter`, `onCollisionExit`,
- *  `onTriggerEnter`, `onTriggerExit`, `onMessage` (once per waiting message, in the order
+ *  `onTriggerEnter`, `onTriggerExit`, `onAnimEvent`, `onMessage` (once per waiting message, in the order
  *  sent), `onEvent` (once per event heard), due timers, `update`. Entities run in id order.
  *  After every entity's turn, entities marked by `engine.destroy` and their children get
  *  `onDestroy` (id order) and are removed. */
@@ -256,6 +266,9 @@ interface ScriptHooks {
   /** Like `onCollisionEnter`, for contacts where either collider is a sensor (`Collider.sensor`). */
   onTriggerEnter?(self: Entity, other: Entity): void;
   onTriggerExit?(self: Entity, other: Entity): void;
+  /** A clip of this entity's model, or of a child model without a script, passed a mark
+   *  on the previous tick (once per mark per pass, in the order passed). */
+  onAnimEvent?(self: Entity, event: AnimEvent): void;
   /** A message sent with `engine.send` to this entity. */
   onMessage?(self: Entity, message: Message): void;
   /** An event of a kind this entity listens to (`engine.listen`), one tick after it was

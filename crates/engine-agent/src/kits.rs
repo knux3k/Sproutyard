@@ -228,6 +228,20 @@ pub const ALL: &[Kit] = &[
         ]
     ),
     kit!(
+        "quests",
+        [
+            "scenes/kit-quests.scene.json",
+            "scenes/kits/quests/demo.ts",
+            "scenes/kits/quests/log.ts",
+            "scenes/kits/quests/quests.ts",
+            "scenes/kits/quests/tracker.prefab.json",
+            "scenes/kits/quests/tracker.ts",
+            "tests/kit-quests-mid.png",
+            "tests/kit-quests-mid.test.json",
+            "tests/kit-quests.test.json",
+        ]
+    ),
+    kit!(
         "scoreboard",
         [
             "scenes/kit-scoreboard.scene.json",

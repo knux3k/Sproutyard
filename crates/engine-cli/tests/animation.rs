@@ -1046,6 +1046,374 @@ fn parameters_set_by_component_edits_drive_a_live_session() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+// ---- Clip events and root motion (ANI-3) ----
+//
+// `examples/puppet-stride.scene.json` (built by `examples/puppet-stride.ops.json`): three
+// puppets from `examples/assets/puppet-stride.glb`, whose `walk` carries the hips 1.2 m
+// forward per one-second cycle, with `RootMotion` on the hips: entity 4 walks at speed 1,
+// entity 5 at speed 2 and entity 6 backwards at speed -1, all facing +x. The model's
+// `puppet-stride.animevents.json` marks `footstep_l` at 0 s and `footstep_r` at 0.5 s; each
+// puppet's script (`examples/scripts/stepper.ts`) counts them from `onAnimEvent`.
+
+const STRIDE_SCENE: &str = "examples/puppet-stride.scene.json";
+
+/// State hash after 600 ticks, seed 1. A change here changes simulation results.
+const STRIDE_HASH_600: &str = "287360e96e1ad90c198897d124848353d8ff7f3bcdcc5599355fa0b241a15aae";
+
+fn translation_x(a: &mut Agent, scene: &str, ticks: u64, id: u64) -> f64 {
+    call(
+        a,
+        "observe_entity",
+        json!({ "scene": scene, "seed": 1, "ticks": ticks, "id": id }),
+    )["components"]["Transform"]["translation"]["x"]
+        .as_f64()
+        .unwrap()
+}
+
+/// (entity, mark name, tick) of every `anim_event` of the first `ticks` ticks.
+fn anim_events(a: &mut Agent, scene: &str, ticks: u64) -> Vec<(u64, String, u64)> {
+    let v = call(
+        a,
+        "observe_events",
+        json!({ "scene": scene, "seed": 1, "ticks": ticks, "kind": "anim_event", "limit": 200 }),
+    );
+    v["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            (
+                e["entity"].as_u64().unwrap(),
+                e["detail"]["name"].as_str().unwrap().to_string(),
+                e["tick"].as_u64().unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn root_motion_covers_the_clips_own_distance_over_ten_loops() {
+    let mut a = agent();
+    // Ten loops of the one-second walk at 60 ticks a second: 12 m along +x, within 1 cm.
+    // Twice as fast is twenty loops; backwards walks back.
+    for (id, start, travel) in [(4, -3.0, 12.0), (5, -3.0, 24.0), (6, 2.0, -12.0)] {
+        let x = translation_x(&mut a, STRIDE_SCENE, 600, id);
+        assert!(
+            (x - start - travel).abs() < 0.01,
+            "entity {id}: moved {} m, not {travel}",
+            x - start
+        );
+    }
+    // The mesh stays on the entity: the hips are over its origin at every tick, mid-step and
+    // across the wrap, at the clip's own height.
+    for ticks in [15, 45, 59, 60, 61, 300] {
+        let pose = call(
+            &mut a,
+            "anim_pose",
+            json!({ "scene": STRIDE_SCENE, "seed": 1, "ticks": ticks, "id": 4, "nodes": ["hips"] }),
+        );
+        let p = &pose["nodes"][0]["position"];
+        let x = translation_x(&mut a, STRIDE_SCENE, ticks, 4);
+        let (px, py, pz) = (
+            p[0].as_f64().unwrap(),
+            p[1].as_f64().unwrap(),
+            p[2].as_f64().unwrap(),
+        );
+        assert!(
+            (px - x).abs() < 1e-4 && (pz + 1.5).abs() < 1e-4,
+            "tick {ticks}: {pose}"
+        );
+        assert!((0.95..=1.01).contains(&py), "tick {ticks}: {pose}");
+    }
+    let run = |a: &mut Agent| {
+        hash(&call(
+            a,
+            "scene_run",
+            json!({ "scene": STRIDE_SCENE, "seed": 1, "ticks": 600 }),
+        ))
+    };
+    let first = run(&mut a);
+    assert_eq!(first, run(&mut a), "two runs differ");
+    assert_eq!(first, STRIDE_HASH_600, "hash changed");
+}
+
+/// Every footstep of the first 70 ticks: speed 1 (entity 4), 2 (entity 5) and -1 (entity 6).
+#[rustfmt::skip]
+const STRIDE_STEPS: [(u64, &str, u64); 11] = [
+    (4, "footstep_l", 0), (5, "footstep_l", 0), (6, "footstep_l", 0),
+    (5, "footstep_r", 15), (4, "footstep_r", 29), (5, "footstep_l", 29),
+    (6, "footstep_r", 30), (5, "footstep_r", 44), (5, "footstep_l", 59),
+    (4, "footstep_l", 60), (6, "footstep_l", 60),
+];
+
+#[test]
+fn footsteps_land_on_pinned_ticks_at_three_speeds_and_reach_scripts() {
+    let mut a = agent();
+    let got = anim_events(&mut a, STRIDE_SCENE, 70);
+    let want: Vec<(u64, String, u64)> = STRIDE_STEPS
+        .iter()
+        .map(|(e, n, t)| (*e, n.to_string(), *t))
+        .collect();
+    assert_eq!(got, want);
+    // Each pass fires each mark once: ten loops, ten of each, the last delivered to the
+    // script on the tick after it fired.
+    for (id, steps, last) in [(4, 10, 571), (5, 20, 585), (6, 10, 571)] {
+        let e = call(
+            &mut a,
+            "observe_entity",
+            json!({ "scene": STRIDE_SCENE, "seed": 1, "ticks": 600, "id": id }),
+        );
+        let state: Value =
+            serde_json::from_str(e["components"]["ScriptState"]["data"].as_str().unwrap()).unwrap();
+        assert_eq!(state["footstep_l"], steps, "entity {id}: {state}");
+        assert_eq!(state["footstep_r"], steps, "entity {id}: {state}");
+        assert_eq!(state["last"], last, "entity {id}: {state}");
+    }
+}
+
+/// The CC0 knight (ANI-1) with an events file beside it, in its own folder: entity 5 walks
+/// `Walking_A` (1.0667 s) at `speed`, entity 4 runs a synced walk-run space half way.
+fn knight_events_project(tag: &str, speed: f64) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("sproutyard-animevents-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("assets")).unwrap();
+    std::fs::copy(
+        repo().join("examples/assets/knight.glb"),
+        dir.join("assets/knight.glb"),
+    )
+    .unwrap();
+    let marks = json!({
+        "format": "sproutyard.animevents",
+        "version": 1,
+        "clips": {
+            "Walking_A": [{ "name": "footstep_l", "time": 0.2667 }, { "name": "footstep_r", "time": 0.8 }],
+            "Running_A": [{ "name": "footstep_l", "time": 0.2 }, { "name": "footstep_r", "time": 0.6 }]
+        }
+    });
+    std::fs::write(dir.join("assets/knight.animevents.json"), marks.to_string()).unwrap();
+    let mut scene: Value =
+        serde_json::from_str(&std::fs::read_to_string(repo().join(KNIGHT)).unwrap()).unwrap();
+    ik_entity(&mut scene, 5)["components"]["Animator"]["layers"][0]["speed"] = json!(speed);
+    std::fs::write(dir.join("scene.json"), scene.to_string()).unwrap();
+    dir
+}
+
+/// Ticks of entity 5's footsteps in the first 130 ticks, per speed.
+#[rustfmt::skip]
+const KNIGHT_STEPS: [(f64, &[(&str, u64)]); 3] = [
+    (0.5, &[("footstep_l", 32), ("footstep_r", 96)]),
+    (1.0, &[("footstep_l", 16), ("footstep_r", 48), ("footstep_l", 80), ("footstep_r", 112)]),
+    (2.0, &[("footstep_l", 8), ("footstep_r", 23), ("footstep_l", 40), ("footstep_r", 55), ("footstep_l", 72), ("footstep_r", 87), ("footstep_l", 104), ("footstep_r", 119)]),
+];
+
+#[test]
+fn knight_footsteps_land_on_pinned_ticks_at_three_speeds() {
+    for (speed, want) in KNIGHT_STEPS {
+        let dir = knight_events_project(&format!("speed{speed}"), speed);
+        let mut a = Agent::new(&dir, false);
+        let all = anim_events(&mut a, "scene.json", 130);
+        let got: Vec<(String, u64)> = all
+            .iter()
+            .filter(|(e, _, _)| *e == 5)
+            .map(|(_, n, t)| (n.clone(), *t))
+            .collect();
+        let want: Vec<(String, u64)> = want.iter().map(|(n, t)| (n.to_string(), *t)).collect();
+        assert_eq!(got, want, "speed {speed}");
+        // The synced space fires the marks of both its clips, each at its weight.
+        let v = call(
+            &mut a,
+            "observe_events",
+            json!({ "scene": "scene.json", "seed": 1, "ticks": 130, "kind": "anim_event", "limit": 200 }),
+        );
+        let runner: Vec<&Value> = v["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["entity"] == 4)
+            .collect();
+        assert!(runner.iter().any(|e| e["detail"]["clip"] == "Walking_A"), "{v}");
+        assert!(runner.iter().any(|e| e["detail"]["clip"] == "Running_A"), "{v}");
+        for e in runner {
+            let w = e["detail"]["weight"].as_f64().unwrap();
+            assert!(w > 0.0 && w < 1.0, "{e}");
+        }
+        // The clip listing shows the marks.
+        let clips = call(&mut a, "anim_clips", json!({ "asset": "assets/knight.glb" }));
+        let walk = clips["clips"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == "Walking_A")
+            .unwrap();
+        assert_eq!(walk["events"][1][0], "footstep_r", "{walk}");
+        assert!(
+            (walk["events"][1][1].as_f64().unwrap() - 0.8).abs() < 1e-6,
+            "{walk}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
+/// A copy of the stride example in its own folder, for saves and broken files.
+fn stride_project(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("sproutyard-stride-{tag}-{}", std::process::id()));
+    for sub in ["assets", "scripts"] {
+        std::fs::create_dir_all(dir.join(sub)).unwrap();
+    }
+    for f in [
+        "assets/puppet-stride.glb",
+        "assets/puppet-stride.animevents.json",
+        "scripts/stepper.ts",
+        "puppet-stride.scene.json",
+    ] {
+        std::fs::copy(repo().join("examples").join(f), dir.join(f)).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn clip_events_and_root_motion_survive_save_and_restore() {
+    let mut a = agent();
+    let uninterrupted = hash(&call(
+        &mut a,
+        "scene_run",
+        json!({ "scene": STRIDE_SCENE, "seed": 1, "ticks": 600 }),
+    ));
+    // After 30 ticks: entity 4's right footstep fired on tick 29 and its script has not had
+    // it yet, so the saved state must carry it.
+    let s = call(
+        &mut a,
+        "session_start",
+        json!({ "scene": STRIDE_SCENE, "seed": 1, "ticks": 30 }),
+    );
+    let id = s["session"].as_str().unwrap().to_string();
+    call(
+        &mut a,
+        "session_snapshot",
+        json!({ "session": id, "name": "step" }),
+    );
+    for round in 0..2 {
+        if round > 0 {
+            call(
+                &mut a,
+                "session_restore",
+                json!({ "session": id, "snapshot": "step" }),
+            );
+        }
+        let h = hash(&call(
+            &mut a,
+            "session_step",
+            json!({ "session": id, "ticks": 570 }),
+        ));
+        assert_eq!(h, uninterrupted, "round {round} diverged");
+    }
+    let dir = stride_project("save");
+    let mut b = Agent::new(&dir, false);
+    let s = call(
+        &mut b,
+        "session_start",
+        json!({ "scene": "puppet-stride.scene.json", "seed": 1, "ticks": 30 }),
+    );
+    let sid = s["session"].as_str().unwrap().to_string();
+    call(&mut b, "save_write", json!({ "session": sid, "slot": "step" }));
+    call(&mut b, "session_step", json!({ "session": sid, "ticks": 50 }));
+    call(&mut b, "save_load", json!({ "session": sid, "slot": "step" }));
+    let h = hash(&call(
+        &mut b,
+        "session_step",
+        json!({ "session": sid, "ticks": 570 }),
+    ));
+    assert_eq!(h, uninterrupted, "run after a save load diverged");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn root_motion_as_a_move_intent_leaves_the_placement_to_the_controller() {
+    let dir = stride_project("intent");
+    let path = dir.join("puppet-stride.scene.json");
+    let mut scene: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let e = ik_entity(&mut scene, 4);
+    e["components"]["RootMotion"]["mode"] = json!("MoveIntent");
+    std::fs::write(&path, scene.to_string()).unwrap();
+    let mut a = Agent::new(&dir, false);
+    let e = call(
+        &mut a,
+        "observe_entity",
+        json!({ "scene": "puppet-stride.scene.json", "seed": 1, "ticks": 100, "id": 4 }),
+    );
+    let c = &e["components"];
+    // Nothing moves the entity here; the intent carries the walk's 1.2 m/s along +x.
+    assert_eq!(c["Transform"]["translation"]["x"], -3.0, "{e}");
+    let v = &c["MoveIntent"]["velocity"];
+    assert!((v["x"].as_f64().unwrap() - 1.2).abs() < 1e-3, "{e}");
+    assert!(v["z"].as_f64().unwrap().abs() < 1e-4, "{e}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_missing_root_bone_or_a_bad_events_file_is_refused_with_its_name() {
+    let dir = stride_project("refuse");
+    let path = dir.join("puppet-stride.scene.json");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut scene: Value = serde_json::from_str(&text).unwrap();
+    ik_entity(&mut scene, 5)["components"]["RootMotion"]["bone"] = json!("pelvis");
+    std::fs::write(&path, scene.to_string()).unwrap();
+    let mut a = Agent::new(&dir, false);
+    let err = a
+        .call(
+            "scene_run",
+            json!({ "scene": "puppet-stride.scene.json", "seed": 1, "ticks": 1 }),
+        )
+        .unwrap_err();
+    let d = &err.0[0];
+    assert_eq!((d.code, d.entity), ("anim.root_bone", Some(5)), "{err}");
+    assert!(d.message.contains("pelvis"), "{err}");
+    std::fs::write(&path, &text).unwrap();
+    // A mark on a clip the model lacks, and one past the clip's end.
+    let marks = dir.join("assets/puppet-stride.animevents.json");
+    std::fs::write(
+        &marks,
+        r#"{"format":"sproutyard.animevents","version":1,"clips":{"run":[{"name":"a","time":0}],"walk":[{"name":"b","time":2.5}]}}"#,
+    )
+    .unwrap();
+    let err = a
+        .call(
+            "scene_run",
+            json!({ "scene": "puppet-stride.scene.json", "seed": 1, "ticks": 1 }),
+        )
+        .unwrap_err();
+    assert_eq!(err.0.len(), 2, "{err}");
+    for d in &err.0 {
+        assert_eq!(d.code, "anim.events", "{err}");
+        assert_eq!(
+            d.file.as_deref(),
+            Some("assets/puppet-stride.animevents.json"),
+            "{err}"
+        );
+    }
+    assert!(err.0[0].message.contains("`run`"), "{err}");
+    assert!(err.0[1].message.contains("past the end"), "{err}");
+    let v = call(&mut a, "project_validate", json!({}));
+    assert_eq!(v["ok"], false, "{v}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn puppet_stride_renders_three_walkers_and_matches_the_reference() {
+    let Some(gpu) = gpu() else { return };
+    let scene = repo().join(STRIDE_SCENE);
+    let size = (320, 180);
+    let (posed, _) = render(&gpu, &scene, 75, size);
+    let (again, _) = render(&gpu, &scene, 75, size);
+    assert!(posed == again, "two renders differ");
+    let reference = repo().join("examples/reference/puppet-stride.png");
+    if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(size.0, size.1, &posed)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    let d = diff(&posed, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "puppet-stride.png: {d:?}");
+}
+
 // ---- Reaching and looking: inverse kinematics (ANI-4) ----
 //
 // `examples/knight-ik.scene.json` (built by `examples/knight-ik.ops.json`): four idling

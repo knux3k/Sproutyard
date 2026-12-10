@@ -191,6 +191,12 @@ pub fn register_builtins(registry: &mut Registry) {
     // Ambient occlusion on screen (REN-4, decisions 0386, 0387).
     registry.register_resource::<crate::occlusion::AmbientOcclusion>();
     registry.set_check("AmbientOcclusion", crate::occlusion::check_ambient_occlusion);
+    // Decals (REN-7, decisions 0391, 0392).
+    registry.register_component::<crate::decal::Decal>();
+    registry.set_check("Decal", crate::decal::check_decal);
+    registry.register_component::<crate::decal::DecalSurface>();
+    registry.set_check("DecalSurface", crate::decal::check_decal_surface);
+    registry.register_component::<crate::decal::RefuseDecals>();
     registry.register_component::<spatial::CastShadows>();
     registry.register_component::<spatial::Hidden>();
     registry.register_resource::<spatial::Environment>();

@@ -879,6 +879,100 @@ fn sound_round_the_head_budget() {
     assert!(share <= budget, "{share:.4} of a core is over {budget}");
 }
 
+/// Space (decisions 0499 and 0500, roadmap AUD-4): a sound player frame with 64 occluded
+/// sources behind real colliders, in a hall (median, rays capped at 16 a frame), and what the
+/// hall's reverb adds to the mixing thread as a share of one core.
+const OCCLUDE_64_MS: f64 = 0.5;
+const SPACE_REVERB_CORE_SHARE: f64 = 0.05;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn sound_space_budget() {
+    let pose = |x: f32, y: f32, z: f32| {
+        json!({ "translation": { "x": x, "y": y, "z": z },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } })
+    };
+    let scene = |zone: bool| {
+        let mut entities = vec![
+            json!({ "id": 1, "components": { "AudioListener": { "volume": 1.0 }, "Transform": pose(0.0, 0.0, 0.0) } }),
+            // A wall of 16 slabs across the line of hearing.
+            json!({ "id": 2, "components": { "Transform": pose(0.0, 0.0, -3.0), "Collider": {
+                "density": 1.0, "friction": 0.5, "restitution": 0.0, "sensor": false,
+                "shape": { "Cuboid": { "half_extents": { "x": 20.0, "y": 5.0, "z": 0.1 } } } } } }),
+        ];
+        for i in 0..16u32 {
+            entities.push(
+                json!({ "id": 10 + i, "components": { "Transform": pose(i as f32 * 3.0 - 24.0, 0.0, 4.0),
+                "Collider": { "density": 1.0, "friction": 0.5, "restitution": 0.0, "sensor": false,
+                    "shape": { "Cuboid": { "half_extents": { "x": 1.0, "y": 2.0, "z": 1.0 } } } } } }),
+            );
+        }
+        if zone {
+            entities.push(json!({ "id": 40, "components": { "Transform": pose(0.0, 0.0, 0.0),
+                "ReverbZone": { "size": { "x": 60.0, "y": 10.0, "z": 60.0 }, "fade": 2.0, "decay": 2.5, "wet": 0.5 } } }));
+        }
+        for i in 0..64u32 {
+            let x = (i % 16) as f32 * 2.0 - 15.0;
+            let z = if i < 32 {
+                -8.0 - (i / 16) as f32
+            } else {
+                8.0 + (i / 16) as f32
+            };
+            entities.push(json!({ "id": 100 + i, "components": { "Transform": pose(x, 0.5, z),
+                "AudioSource": { "sound": "builtin:music_pad", "volume": 0.02, "looping": true, "trigger": "OnStart" },
+                "SoundSpatial": { "min_distance": 1.0, "max_distance": 50.0, "rolloff": "Inverse",
+                    "rear_muffle": 0.3, "doppler": 0.0 },
+                "SoundOcclusion": { "db": 12.0, "lowpass_hz": 1000.0 } } }));
+        }
+        json!({ "format": "marionette.scene", "version": 1, "resources": {
+            "PhysicsSettings": { "mode": "Dim3", "gravity": { "x": 0, "y": 0, "z": 0 } } },
+            "entities": entities })
+        .to_string()
+    };
+    // (median frame ms, seconds of mixing per second of sound after the first second).
+    let run = |zone: bool| {
+        let modules = std::sync::Arc::new(vec![
+            Box::new(engine_audio::AudioModule) as Box<dyn engine_core::Module>,
+            Box::new(engine_physics::PhysicsModule) as Box<dyn engine_core::Module>,
+        ]);
+        let mut sim = engine_core::Sim::with_modules(&scene(zone), None, 1, modules, Default::default())
+            .unwrap_or_else(|e| panic!("{e}"));
+        let mut player = engine_audio::Player::offline(PathBuf::from("."), 48_000).unwrap();
+        let mut out = Vec::new();
+        let (mut times, mut mixing) = (Vec::new(), 0.0);
+        for t in 0..300 {
+            sim.step();
+            let start = Instant::now();
+            let problems = player.frame(&mut sim.world, 1.0 / 60.0);
+            times.push(start.elapsed().as_secs_f64() * 1000.0);
+            assert!(problems.is_empty(), "{problems:?}");
+            out.clear();
+            let start = Instant::now();
+            player.render_frames(800, &mut out).unwrap();
+            if t >= 60 {
+                mixing += start.elapsed().as_secs_f64();
+            }
+        }
+        let v = player.voice_stats();
+        assert_eq!(v.playing, 48, "{v:?}");
+        assert!(v.occluded >= 32, "{v:?}");
+        times.sort_by(f64::total_cmp);
+        (times[times.len() / 2], mixing / 4.0)
+    };
+    let (dry_ms, dry_mix) = run(false);
+    let (hall_ms, hall_mix) = run(true);
+    println!("64 occluded sources: frame {dry_ms:.3} ms dry, {hall_ms:.3} ms in a hall");
+    check(
+        "a sound player frame with 64 occluded sources",
+        dry_ms.max(hall_ms),
+        OCCLUDE_64_MS,
+    );
+    let share = (hall_mix - dry_mix).max(0.0);
+    let budget = SPACE_REVERB_CORE_SHARE * scale();
+    println!("budget the hall's reverb: {share:.4} of a core (budget {budget})");
+    assert!(share <= budget, "{share:.4} of a core is over {budget}");
+}
+
 fn tilemap_scene(edit: bool) -> String {
     const N: usize = 256;
     let mut seed: u32 = 12345;

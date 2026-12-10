@@ -3098,13 +3098,15 @@ fn js_pow(x: f64, y: f64) -> f64 {
     libm::pow(x, y)
 }
 
-/// Contacts of one entity from the previous tick, other entity ids in event order.
+/// Contacts of one entity from the previous tick, other entity ids in event order, and the
+/// clip events its animation fired then (JSON text of a list, for `onAnimEvent`).
 #[derive(Default, Clone)]
 struct Contacts {
     collision_enter: Vec<f64>,
     collision_exit: Vec<f64>,
     trigger_enter: Vec<f64>,
     trigger_exit: Vec<f64>,
+    anim_events: Option<String>,
 }
 
 impl<'js> rquickjs::IntoJs<'js> for Contacts {
@@ -3114,6 +3116,9 @@ impl<'js> rquickjs::IntoJs<'js> for Contacts {
         o.set("collisionExit", self.collision_exit)?;
         o.set("triggerEnter", self.trigger_enter)?;
         o.set("triggerExit", self.trigger_exit)?;
+        if let Some(text) = self.anim_events {
+            o.set("animEvents", text)?;
+        }
         Ok(o.into_value())
     }
 }
@@ -3171,6 +3176,55 @@ fn contacts(
         }
     }
     out
+}
+
+/// Clip events (decision 0454) the animation step of the previous game tick wrote, added to
+/// the deliveries for `onAnimEvent`: to the animated entity's script, or to its parent's
+/// when the model has none (a model under a character capsule). They are read from the
+/// `AnimEvents` component, not the event log, so a save made in between still delivers them.
+fn anim_mail(world: &mut World, tick: u64, out: &mut BTreeMap<u64, Contacts>) {
+    let Some(previous) = previous_tick(world, tick) else {
+        return;
+    };
+    let mut q = world.query::<(&SceneId, &engine_anim::AnimEvents, Has<Script>, Option<&ChildOf>)>();
+    let mut mail: BTreeMap<u64, Vec<serde_json::Value>> = BTreeMap::new();
+    let mut want_parent = false;
+    // By source id, so a parent hears its children in the same order after a load.
+    let mut found: Vec<(u64, u64, &engine_anim::AnimEvents)> = Vec::new();
+    for (id, fired, scripted, parent) in q.iter(world) {
+        if fired.tick != previous || fired.events.is_empty() {
+            continue;
+        }
+        let to = match (scripted, parent) {
+            (true, _) => id.0,
+            (false, Some(p)) => {
+                want_parent = true;
+                p.parent.0
+            }
+            (false, None) => continue,
+        };
+        found.push((id.0, to, fired));
+    }
+    found.sort_by_key(|f| f.0);
+    for (from, to, fired) in found {
+        mail.entry(to).or_default().extend(fired.events.iter().map(|e| {
+            serde_json::json!({
+                "entity": from, "name": e.name, "clip": e.clip, "time": e.time, "weight": e.weight
+            })
+        }));
+    }
+    if mail.is_empty() {
+        return;
+    }
+    if want_parent {
+        // Only scripted parents take mail.
+        let mut s = world.query_filtered::<&SceneId, With<Script>>();
+        let scripted: BTreeSet<u64> = s.iter(world).map(|id| id.0).collect();
+        mail.retain(|id, _| scripted.contains(id));
+    }
+    for (id, list) in mail {
+        out.entry(id).or_default().anim_events = Some(serde_json::Value::Array(list).to_string());
+    }
 }
 
 /// What one script call returned: state text, timers text and the error text, each only
@@ -3419,6 +3473,7 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
     // Physics runs after scripts, so contacts reported last tick are delivered now. A
     // contact involving a sensor collider goes to the trigger hooks instead (Unity's split).
     let mut contacts = contacts(world, &stage.index.ids, registry, tick);
+    anim_mail(world, tick, &mut contacts);
     hand_mail::deliver(world, previous_tick(world, tick));
     let paused = engine_core::time::paused_now(world);
     ctx.with(|ctx| {

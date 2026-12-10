@@ -597,7 +597,7 @@
     Object.defineProperty(globalThis, name, { value, writable: false, enumerable: false, configurable: false });
   define("engine", engine);
   define("console", Object.freeze({ log: engine.log, warn: engine.log, error: engine.log }));
-  // One entity's turn: start (first time only), contact hooks, then update.
+  // One entity's turn: start (first time only), contact hooks, clip events, then update.
   const each = (fn, self, others) => {
     if (typeof fn === "function") for (const o of others) fn(self, new Entity(o));
   };
@@ -655,6 +655,7 @@
         each(mod.onCollisionExit, self, c.collisionExit);
         each(mod.onTriggerEnter, self, c.triggerEnter);
         each(mod.onTriggerExit, self, c.triggerExit);
+        if (c.animEvents && typeof mod.onAnimEvent === "function") for (const ev of JSON.parse(c.animEvents)) mod.onAnimEvent(self, ev);
       }
       // Messages: taken out of the inbox first, so a throwing handler does not see them again.
       const mail = h.inbox(id);

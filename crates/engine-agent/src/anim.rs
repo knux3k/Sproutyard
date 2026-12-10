@@ -20,8 +20,8 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "anim_clips",
-            "List the animation clips (name, seconds, animated nodes), nodes, skins and morph \
-             targets of a model: `asset` (a glTF path relative to the project root) or the \
+            "List the animation clips (name, seconds, animated nodes, clip events), nodes, skins \
+             and morph targets of a model: `asset` (a glTF path relative to the project root) or the \
              `Model` of entity `id` in `scene`.",
             false,
             clips,
@@ -123,6 +123,9 @@ pub struct ClipInfo {
     pub nodes: Vec<String>,
     /// True when the clip animates morph target (blend shape) weights.
     pub morph: bool,
+    /// Clip events from the model's `*.animevents.json`: (mark name, seconds), by time.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<(String, f32)>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -167,6 +170,10 @@ fn clips(agent: &mut Agent, input: ClipsInput) -> Result<ClipsOutput, Errors> {
         }
     };
     let rig = load_rig(&asset, &dir).map_err(|m| rig_error(&asset, m))?;
+    // The events file beside the model, when there is one (decision 0454).
+    let marks = engine_anim::events::load_for_model(&asset, &dir, &rig)
+        .map_err(Errors)?
+        .unwrap_or_default();
     Ok(ClipsOutput {
         clips: rig
             .clips
@@ -183,6 +190,11 @@ fn clips(agent: &mut Agent, input: ClipsInput) -> Result<ClipsOutput, Errors> {
                     seconds: c.duration,
                     nodes,
                     morph: c.channels.iter().any(|ch| ch.property == Property::Weights),
+                    events: marks
+                        .clips
+                        .get(&c.name)
+                        .map(|l| l.iter().map(|m| (m.name.clone(), m.time)).collect())
+                        .unwrap_or_default(),
                 }
             })
             .collect(),
