@@ -193,6 +193,8 @@ export function update(self: Entity): void {
   else if (engine.justPressed("menu.credits")) open(m, "credits");
   else if (engine.justPressed("menu.quit")) ask(m, "quit", "QUIT THE GAME?");
   else if (engine.justPressed("menu.title")) ask(m, "title", "LEAVE TO THE TITLE SCREEN?");
+  // A button with action `menu.report` (none by default) saves a problem report (decision 0578).
+  else if (engine.justPressed("menu.report")) ask(m, "report", "SAVE A PROBLEM REPORT?");
   else if (engine.justPressed("menu.yes")) {
     const what = m.ask;
     back(m); // closes the dialog
@@ -200,6 +202,9 @@ export function update(self: Entity): void {
     if (what === "quit") {
       engine.emit("menu.quit");
       engine.setResource("WindowControl", { ...(engine.resource("WindowControl") ?? { lock_cursor: false }), close: true });
+    } else if (what === "report") {
+      engine.reportProblem("from the menu");
+      engine.emit("menu.report");
     } else if (what === "title") {
       setPaused(false);
       m.mode = "title";

@@ -412,6 +412,17 @@ Rust type: `engine_physics::components::ExternalImpulse`.
 | `angular` | object {x, y, z} | yes |  |
 | `linear` | object {x, y, z} | yes |  |
 
+### `FluidAir`
+
+Gases carried by a field: on the field's entity, beside its `FluidField`.
+
+Rust type: `engine_fluid::air::FluidAir`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `chunks` | array of string | yes | Saved state: one string per chunk of 32 x 32 cells that holds any gas, `"<chunk>:<base64>"` (per cell of the chunk the amount of each gas, LEB128). |
+| `gases` | array of string | yes | Gas types it carries, by name, up to four (empty: every gas of the types file). |
+
 ### `FluidBlock`
 
 A solid box that fluid flows around and never enters: a house, a wall, a rock. Axis- aligned, `size` metres (full sides) about the entity's translation (its turn is not used). Standing on the ground (its bottom at or below it), it raises the ground under it to its top in every field, at the cells' sample points, so a house smaller than a coarse cell takes its share of that cell and water fills the rest; held above the ground, fluid flows under it. Moving or removing it gives the ground back; fluid volumes never change.
@@ -2240,6 +2251,19 @@ Rust type: `engine_core::spatial::LevelOfDetail`.
 | `low_below` | number | yes | Below this size, the second reduced level (a quarter). |
 | `medium_below` | number | yes | Below this size, the first reduced level (half the triangles). |
 
+### `LoadingCard`
+
+What a window shows while it loads the next scene (decision 0552): a background color, an optional picture over the whole screen, a progress bar and one tip. Read from the scene that asks for the change; presentation only, like [`RenderReady`]. Without it the window shows a dark screen with a white bar.
+
+Rust type: `engine_core::ready::LoadingCard`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `background` | object {a, b, g, r} | yes | Screen color behind the picture. |
+| `bar` | object {a, b, g, r} | yes | Color of the progress bar. |
+| `image` | string | yes | Picture over the whole screen, by the name a `UiImage` uses; "" for none. |
+| `tips` | array of string | yes | One is shown under the bar per loading, in turn (the tick picks it); may be empty. |
+
 ### `NavSettings`
 
 Navigation tunables (optional resource; these defaults apply without it).
@@ -2352,6 +2376,17 @@ Rust type: `engine_core::spatial::RenderScale`.
 | --- | --- | --- | --- |
 | `scale` | number | yes |  |
 | `sharpness` | number | yes |  |
+
+### `ReportRequest`
+
+A game asks the shipped game's host for a problem report (decision 0578): each new value of `serial` is one request. The host notices the number rise after a frame's ticks and writes a report folder (the crash folder's shape, kind `report`); it never writes this resource, so a replay of the run makes the same requests. Headless runs ignore it.
+
+Rust type: `engine_core::ui::ReportRequest`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `note` | string | yes | What the player or the game said about the problem (cut at 200 characters). |
+| `serial` | integer | yes | Raised by one for every request (`engine.reportProblem`). |
 
 ### `SaveFormat`
 

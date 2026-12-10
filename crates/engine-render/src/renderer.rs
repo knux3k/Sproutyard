@@ -82,6 +82,10 @@ pub const MAX_CASCADES: usize = 4;
 /// Default time a frame spends uploading models decoded in the background (decision 0412):
 /// a fifth of a 90 Hz frame. A model larger than this still uploads, one per frame.
 pub const UPLOAD_BUDGET: std::time::Duration = std::time::Duration::from_millis(2);
+
+/// Default most bytes the model cache keeps on the GPU (decision 0553): past it, models no
+/// frame drew for the longest are dropped (never one the current frame draws).
+pub const MODEL_CACHE_CAP: u64 = 2 << 30;
 /// Most views one [`Renderer::render_views`] call can draw (two for stereo; more for
 /// split screen or mirrors).
 pub const MAX_VIEWS: usize = 8;
@@ -192,6 +196,11 @@ pub struct Renderer {
     upload_budget: std::time::Duration,
     /// At least one frame was prepared (the first frame always loads everything at once).
     prepared_once: bool,
+    /// Frames prepared so far, and the last one that drew each cached model (decision 0553).
+    prepared_frames: u64,
+    model_used: BTreeMap<String, u64>,
+    /// Most bytes the model cache keeps ([`MODEL_CACHE_CAP`] by default).
+    model_cap: u64,
     /// Textures for `Material` overrides (all defaults).
     plain_material: wgpu::BindGroup,
     sprite_textures: BTreeMap<String, Result<images::GpuTexture, String>>,
@@ -458,6 +467,9 @@ impl Renderer {
             streaming: false,
             upload_budget: UPLOAD_BUDGET,
             prepared_once: false,
+            prepared_frames: 0,
+            model_used: BTreeMap::new(),
+            model_cap: MODEL_CACHE_CAP,
             plain_material,
             sprite_textures: BTreeMap::new(),
             surfaces: surfaces::Surfaces::default(),
@@ -565,6 +577,18 @@ impl Renderer {
         self.sprite_textures.retain(|k, _| images.contains(k.as_str()));
         self.surfaces.clear();
         before - self.cached_assets()
+    }
+
+    /// Bytes of models (vertex, index and texture data, all mip levels) and sprite and UI
+    /// textures in the GPU cache (decision 0553): what `observe_stats` reports as asset memory.
+    pub fn asset_bytes(&self) -> u64 {
+        let images: u64 = self
+            .sprite_textures
+            .values()
+            .filter_map(|t| t.as_ref().ok())
+            .map(|t| u64::from(t.width) * u64::from(t.height) * 4)
+            .sum();
+        self.model_bytes() + images
     }
 
     /// Models and textures held in the GPU cache (including failed loads).
@@ -700,6 +724,9 @@ impl Renderer {
             errors.push(Diagnostic::error(codes::DEVICE, msg).component("ReflectionProbe"));
         }
         errors.extend(post_chain::sync_effects(self, frame));
+        self.prepared_frames += 1;
+        self.mark_used(frame);
+        self.keep_under_cap();
         self.warm_pipelines(frame);
         self.prepared_once = true;
         errors

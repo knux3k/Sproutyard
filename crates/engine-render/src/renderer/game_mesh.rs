@@ -157,7 +157,10 @@ impl Renderer {
             // Game meshes are not in ray-traced scenes yet (decision 0180).
             rt: None,
         };
+        let buffer_bytes =
+            part.vertices.size() + part.indices.size() + part.lods.iter().map(|(b, _)| b.size()).sum::<u64>();
         GpuModel {
+            buffer_bytes,
             parts: vec![part],
             materials: vec![(self.plain_material.clone(), MaterialData::default())],
             // A skinned mesh has one skin of `joint_count` joints. Its joints name no node and

@@ -1,0 +1,173 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/fluid-gases.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/fluid-gases.scene.json",
+    "resource": "Wind",
+    "value": {
+     "direction": {
+      "x": 0.3,
+      "y": 0.0,
+      "z": 1.0
+     },
+     "strength": 3.0,
+     "gustiness": 0.4
+    }
+   }
+  },
+  {
+   "op": "fluid_create",
+   "input": {
+    "scene": "examples/fluid-gases.scene.json",
+    "id": 10,
+    "name": "valley",
+    "types": "fluid-gases.fluids.json",
+    "cells": [
+     16,
+     32
+    ],
+    "cell_mm": 2000,
+    "image": "assets/fluid-basin.png",
+    "low": 0.0,
+    "high": 8.0,
+    "open": true,
+    "every": 4
+   }
+  },
+  {
+   "op": "component_set",
+   "input": {
+    "scene": "examples/fluid-gases.scene.json",
+    "id": 10,
+    "component": "FluidAir",
+    "value": {
+     "gases": [],
+     "chunks": []
+    }
+   }
+  },
+  {
+   "op": "fluid_edit",
+   "input": {
+    "mode": "fill",
+    "scene": "examples/fluid-gases.scene.json",
+    "kind": "water",
+    "level": 3.95,
+    "rect": [
+     4,
+     1,
+     28,
+     21
+    ]
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/fluid-gases.scene.json",
+    "name": "chimney",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 8.0,
+       "y": 0.0,
+       "z": 6.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "FluidSource": {
+      "field": 10,
+      "kind": "smoke",
+      "rate": 2.0,
+      "radius": 2.0
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/fluid-gases.scene.json",
+    "name": "leak",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 24.0,
+       "y": 0.0,
+       "z": 30.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "FluidSource": {
+      "field": 10,
+      "kind": "chlorine",
+      "rate": 0.3,
+      "radius": 2.0
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/fluid-gases.scene.json",
+    "name": "scrubber",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 9.0,
+       "y": 0.0,
+       "z": 50.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "FluidSink": {
+      "field": 10,
+      "kind": "chlorine",
+      "rate": 0.2,
+      "radius": 4.0
+     }
+    }
+   }
+  }
+ ]
+}

@@ -989,6 +989,10 @@ pub struct StatsOutput {
     /// 0412); each one stopped a frame. Absent until the session drew a screenshot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub late_pipelines: Option<u32>,
+    /// Bytes of models and images the session's screenshot renderer holds on the GPU
+    /// (decision 0553). Absent until the session drew a screenshot.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asset_bytes: Option<u64>,
     /// What each view of the session's last screenshot cost, when it drew several cameras,
     /// camera images or render layers (decision 0413); at most 8. Absent for one camera.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1128,6 +1132,7 @@ fn stats(agent: &mut Agent, input: StatsInput) -> Result<StatsOutput, Errors> {
         step_ms_last: r(st.last_ms),
         render_ms_last: st.last_render_ms,
         late_pipelines: s.view.as_ref().map(engine_render::Offscreen::late_pipelines),
+        asset_bytes: s.view.as_ref().map(engine_render::Offscreen::asset_bytes),
         views: s
             .view
             .as_ref()

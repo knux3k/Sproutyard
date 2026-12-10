@@ -159,6 +159,18 @@ pub struct WindowControl {
     pub close: bool,
 }
 
+/// A game asks the shipped game's host for a problem report (decision 0578): each new value
+/// of `serial` is one request. The host notices the number rise after a frame's ticks and
+/// writes a report folder (the crash folder's shape, kind `report`); it never writes this
+/// resource, so a replay of the run makes the same requests. Headless runs ignore it.
+#[derive(Resource, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct ReportRequest {
+    /// Raised by one for every request (`engine.reportProblem`).
+    pub serial: u64,
+    /// What the player or the game said about the problem (cut at 200 characters).
+    pub note: String,
+}
+
 /// Hides screen UI under a layer (decision 0287): with `on`, screen nodes whose `layer` is below
 /// `min_layer` are neither drawn nor clicked. A photo mode hides the game's interface while its
 /// own overlay (a higher layer) stays; nodes on world canvases are not affected.

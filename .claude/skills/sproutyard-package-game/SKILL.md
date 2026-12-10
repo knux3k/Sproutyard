@@ -43,6 +43,10 @@ seen by the reference check: list it in a scene or set `keep_unreferenced`.
   log in `logs/sproutyard.log`, 2 MiB at most). Replay it from the game folder:
   `sproutyard replay <folder> --json` (operation `crash_replay`): `reproduced`, `tick`, `error`.
   `state_diff` reads its `snapshot` slot with `dir` set to the folder.
+- A problem that is not a crash: the game calls `engine.reportProblem(note)` (the `menus` kit
+  does on a `menu.report` button), which leaves `crashes/report-<time>-<n>/`; `crash_replay`
+  runs it to its tick and `reproduced` means the state hash came back. From a live session:
+  `report_capture`.
 - `package.no_license_record`: the asset (its path is in `file`) has no record. Fix: fetch it
   again with `pool_fetch` (brings `asset.json`), keep its `<stem>.provenance.json` from
   generation, place owned assets with `prefab_instantiate` (brings `record.json`), or ask a

@@ -18,3 +18,8 @@ Answers are short on purpose: counts, ids and bounds, never one row per entity.
   radius, nearest first, paged with `offset`. Use it instead of a screenshot to check that a
   room fits or two things touch. Boxes are axis-aligned and come from the collider or a
   built-in shape; a glTF model counts as a point.
+
+Going from one level to the next: a script sets the `SceneChange` resource. A window then
+loads the next scene off the frame, runs no tick until its models are on the GPU, and shows
+the asking scene's `LoadingCard` resource meanwhile (`background`, `image` or "", `bar`,
+`tips`). Give a scene with large models a card; the ticks are the same with or without one.

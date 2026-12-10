@@ -6,6 +6,10 @@
 //! into a folder; `crash_replay` (and `sproutyard replay <folder>`) loads the snapshot, feeds
 //! the inputs headless and returns the tick and the error that came back.
 //!
+//! A report on demand (decision 0578) is the same folder with `kind` `report`, taken while
+//! the game runs ([`CrashKeeper::report`], `report_capture` for a live session): it adds the
+//! state hash of the tick it was taken at, and `crash_replay` checks that hash came back.
+//!
 //! Ownership: the keeper owns the save writer and its thread; the parts a crash needs after
 //! the window run unwound (inputs, log, build facts) sit in one `Arc<Mutex<Shared>>` that the
 //! keeper and its [`CrashReporter`] both hold, so the reporter outlives the keeper's drop.
@@ -26,8 +30,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 pub const FORMAT: &str = "marionette.crash";
 /// The snapshot's slot name, in the rolling folder and in every crash folder.
 pub const SNAPSHOT: &str = "snapshot";
-/// Crash folders kept; older ones are removed when a new one is written.
+/// Crash folders kept; older ones are removed when a new one is written. Report folders
+/// (`report-*`) are kept apart, the newest [`KEEP`] of them too.
 pub const KEEP: usize = 5;
+/// Kind of a folder written on demand (decision 0578).
+pub const REPORT: &str = "report";
+/// Longest settings file copied into a folder; a longer one is left out.
+pub const SETTINGS_MAX: u64 = 64 * 1024;
+/// Longest note kept in a report.
+pub const NOTE_MAX: usize = 200;
 /// Recorded input changes kept since the snapshot; past this the folder cannot replay.
 pub const INPUTS_MAX: usize = 50_000;
 /// Log lines kept in memory for the folder.
@@ -55,6 +66,10 @@ pub struct CrashInfo {
     /// Entry scene, relative to the game folder.
     pub scene: String,
     pub seed: u64,
+    /// Names (never paths) of the folders laid over the game folder, bottom first
+    /// (decision 0563): the pack set.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub packs: Vec<String>,
 }
 
 impl CrashInfo {
@@ -69,7 +84,22 @@ impl CrashInfo {
             gpu: String::new(),
             scene: scene.into(),
             seed,
+            packs: Vec::new(),
         }
+    }
+
+    /// Records the pack set of `game_dir`: the names of the folders laid over it.
+    pub fn set_packs(&mut self, game_dir: &Path) {
+        // The first root is the game folder itself.
+        self.packs = engine_host::files::roots(game_dir)
+            .iter()
+            .skip(1)
+            .map(|r| {
+                r.file_name()
+                    .map(|n| engine_host::scrub(&n.to_string_lossy()))
+                    .unwrap_or_default()
+            })
+            .collect();
     }
 }
 
@@ -97,11 +127,19 @@ pub struct CrashFile {
     /// More input changes than [`INPUTS_MAX`] came after the snapshot: no exact replay.
     pub inputs_lost: bool,
     pub info: CrashInfo,
+    /// A report's `state_hash` after `last_tick`: what `crash_replay` must reach.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state_hash: Option<String>,
+    /// Settings files copied into the folder (`settings.json`, `input-bindings.json`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<String>,
 }
 
 /// The parts shared with the reporter.
 struct Shared {
     info: CrashInfo,
+    /// The player's settings files, copied into each folder when present.
+    settings: Vec<PathBuf>,
     log: Option<engine_host::RollingLog>,
     lines: VecDeque<String>,
     /// Input changes from `from_tick` on.
@@ -165,6 +203,7 @@ impl CrashKeeper {
         );
         let mut shared = Shared {
             info,
+            settings: Vec::new(),
             log,
             lines: VecDeque::new(),
             inputs: VecDeque::new(),
@@ -195,6 +234,17 @@ impl CrashKeeper {
             shared: Arc::clone(&self.shared),
             dir: self.dir.clone(), // the reporter outlives the keeper
         }
+    }
+
+    /// The player's settings files to copy into every folder (at most [`SETTINGS_MAX`]
+    /// bytes each, scrubbed); a file that is missing then is left out.
+    pub fn set_settings_files(&mut self, files: &[PathBuf]) {
+        lock(&self.shared).settings = files.to_vec(); // a few short paths, kept for the folders
+    }
+
+    /// Records the pack set (see [`CrashInfo::set_packs`]).
+    pub fn set_packs(&mut self, game_dir: &Path) {
+        lock(&self.shared).info.set_packs(game_dir);
     }
 
     /// Records the GPU the window opened.
@@ -287,6 +337,18 @@ impl CrashKeeper {
         }
     }
 
+    /// Writes a report folder now (decision 0578): the newest rolling snapshot, the inputs
+    /// since, and the state hash of `sim`'s tick, which `crash_replay` must reach. Waits for a
+    /// snapshot being written, so the folder has the newest one. Call it after the frame's
+    /// ticks, after [`CrashKeeper::after_ticks`].
+    pub fn report(&mut self, sim: &mut Sim, note: &str) -> std::io::Result<PathBuf> {
+        self.flush();
+        let tick = sim.tick();
+        lock(&self.shared).last_tick = tick;
+        let hash = sim.state_hash();
+        self.reporter().write_folder(REPORT, note, None, Some(hash))
+    }
+
     /// Waits for a snapshot being written (tests; dropping the keeper does the same).
     pub fn flush(&mut self) {
         self.writer.flush();
@@ -314,7 +376,18 @@ impl CrashReporter {
     /// Writes `crashes/crash-<time>-<n>/` and keeps the newest [`KEEP`]. `kind` is `panic`
     /// or `error`. Returns the folder.
     pub fn write(&self, kind: &str, error: &str, location: Option<&str>) -> std::io::Result<PathBuf> {
-        let folder = new_folder(&self.dir)?;
+        self.write_folder(kind, error, location, None)
+    }
+
+    fn write_folder(
+        &self,
+        kind: &str,
+        error: &str,
+        location: Option<&str>,
+        state_hash: Option<String>,
+    ) -> std::io::Result<PathBuf> {
+        let prefix = if kind == REPORT { "report-" } else { "crash-" };
+        let folder = new_folder(&self.dir, prefix)?;
         let rolling = self.dir.join("rolling");
         // The newest whole snapshot (its backup when the newest is damaged).
         let snapshot_tick = SaveStore::open(&rolling)
@@ -328,7 +401,7 @@ impl CrashReporter {
             });
         let mut s = lock(&self.shared);
         let mut error = engine_host::scrub(error);
-        cut(&mut error, ERROR_MAX);
+        cut(&mut error, if kind == REPORT { NOTE_MAX } else { ERROR_MAX });
         s.line(&format!("{kind}: {error}"));
         let events: Vec<InputEvent> = s
             .inputs
@@ -347,6 +420,8 @@ impl CrashReporter {
             inputs: events.len(),
             inputs_lost: s.inputs_lost,
             info: s.info.clone(), // the folder gets its own copy
+            state_hash,
+            settings: copy_settings(&s.settings, &folder),
         };
         std::fs::write(folder.join("inputs.json"), EventsFile::new(events).to_text())?;
         let log: Vec<&str> = s.lines.iter().map(String::as_str).collect();
@@ -357,11 +432,32 @@ impl CrashReporter {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        s.line(&format!("crash folder written: crashes/{name}"));
+        s.line(&format!("{kind} folder written: crashes/{name}"));
         drop(s);
-        engine_host::keep_newest(&self.dir, "crash-", KEEP);
+        engine_host::keep_newest(&self.dir, prefix, KEEP);
         Ok(folder)
     }
+}
+
+/// Copies each settings file that exists and is small enough into `folder`, scrubbed, and
+/// returns the names written.
+fn copy_settings(files: &[PathBuf], folder: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    for f in files {
+        let Some(name) = f.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+            continue;
+        };
+        if out.contains(&name) || std::fs::metadata(f).map_or(true, |m| m.len() > SETTINGS_MAX) {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(f) else {
+            continue;
+        };
+        if std::fs::write(folder.join(&name), engine_host::scrub(&text)).is_ok() {
+            out.push(name);
+        }
+    }
+    out
 }
 
 fn cut(text: &mut String, max: usize) {
@@ -375,13 +471,13 @@ fn cut(text: &mut String, max: usize) {
     }
 }
 
-/// `crash-<unix seconds, 12 digits>-<n>`: names sort by age.
-fn new_folder(dir: &Path) -> std::io::Result<PathBuf> {
+/// `<prefix><unix seconds, 12 digits>-<n>`: names sort by age.
+fn new_folder(dir: &Path, prefix: &str) -> std::io::Result<PathBuf> {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     for n in 0..10_000u32 {
-        let path = dir.join(format!("crash-{secs:012}-{n:04}"));
+        let path = dir.join(format!("{prefix}{secs:012}-{n:04}"));
         match std::fs::create_dir(&path) {
             Ok(()) => return Ok(path),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
@@ -393,7 +489,7 @@ fn new_folder(dir: &Path) -> std::io::Result<PathBuf> {
             Err(e) => return Err(e),
         }
     }
-    Err(std::io::Error::other("too many crash folders in one second"))
+    Err(std::io::Error::other("too many report folders in one second"))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -453,12 +549,20 @@ pub fn payload_text(payload: &(dyn std::any::Any + Send)) -> String {
 // crash_replay
 
 pub(crate) fn ops() -> Vec<Op> {
-    vec![op(
-        "crash_replay",
-        "Replay a crash folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error came back, the tick, the error and the last engine events.",
-        false,
-        replay,
-    )]
+    vec![
+        op(
+            "crash_replay",
+            "Replay a crash or report folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error (a report: its state hash) came back, the tick, the error and the last engine events.",
+            false,
+            replay,
+        ),
+        op(
+            "report_capture",
+            "Write a problem report of a live session (a crash folder with the state hash now) under `reports/`, newest 5 kept; `crash_replay` replays it.",
+            true,
+            capture,
+        ),
+    ]
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -469,13 +573,14 @@ pub struct ReplayInput {
     /// Entry scene to load before the snapshot (default: the folder's, relative to the
     /// project root, which should be the game folder).
     pub scene: Option<String>,
-    /// Most ticks to run from the snapshot (default: up to 64 past the last tick reached).
+    /// Most ticks to run from the snapshot (default: up to 64 past the last tick reached; a
+    /// report: its tick).
     pub ticks: Option<u64>,
 }
 
 #[derive(Serialize, JsonSchema)]
 pub struct ReplayOutput {
-    /// The same error came back.
+    /// The same error came back (a report: its state hash).
     pub reproduced: bool,
     /// Tick being stepped when the replay panicked, or the tick it stopped at.
     pub tick: u64,
@@ -502,6 +607,8 @@ pub struct Expected {
     pub engine_version: String,
     pub content_hash: String,
     pub platform: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state_hash: Option<String>,
 }
 
 fn bad(message: impl Into<String>, fix: &str) -> Errors {
@@ -549,9 +656,15 @@ fn replay(agent: &mut Agent, input: ReplayInput) -> Result<ReplayOutput, Errors>
     let events = engine_input::load_events(&folder.join("inputs.json"), "inputs.json")?;
     let events: Vec<InputEvent> = events.into_iter().filter(|e| e.tick >= start).collect();
     let inputs = events.len();
-    engine_input::feed(&mut sim.world, &events)?;
+    // Feeding even an empty list adds input state to the world and so changes its hash: a
+    // folder without inputs (a report from a session that had none) is restored as it is.
+    if !events.is_empty() {
+        engine_input::feed(&mut sim.world, &events)?;
+    }
+    let report = file.kind == REPORT;
     let end = match input.ticks {
         Some(n) => start.saturating_add(n),
+        None if report => file.last_tick.max(start),
         None => file.last_tick.max(start).saturating_add(REPLAY_MARGIN),
     };
     let mut notes = Vec::new();
@@ -565,7 +678,7 @@ fn replay(agent: &mut Agent, input: ReplayInput) -> Result<ReplayOutput, Errors>
     if file.inputs_lost {
         notes.push("inputs were lost after the snapshot: the replay is not exact".into());
     }
-    if file.kind != "panic" {
+    if file.kind != "panic" && !report {
         notes.push("not a panic: the simulation may not be what failed".into());
     }
     catch_panics();
@@ -603,7 +716,11 @@ fn replay(agent: &mut Agent, input: ReplayInput) -> Result<ReplayOutput, Errors>
         }
         None => (None, None, Some(sim.state_hash())),
     };
-    let reproduced = file.kind == "panic" && error.as_deref() == Some(file.error.as_str());
+    let reproduced = if report {
+        tick == file.last_tick && state_hash.is_some() && state_hash == file.state_hash
+    } else {
+        file.kind == "panic" && error.as_deref() == Some(file.error.as_str())
+    };
     Ok(ReplayOutput {
         reproduced,
         tick,
@@ -616,11 +733,106 @@ fn replay(agent: &mut Agent, input: ReplayInput) -> Result<ReplayOutput, Errors>
             engine_version: file.info.engine_version,
             content_hash: file.info.content_hash,
             platform: file.info.platform,
+            state_hash: file.state_hash,
         },
         snapshot_tick: start,
         inputs,
         events: last,
         state_hash,
         notes,
+    })
+}
+
+// ---------------------------------------------------------------------------------------------
+// report_capture
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CaptureInput {
+    pub session: String,
+    #[serde(default)]
+    pub note: String,
+    /// Default `reports`.
+    pub dir: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct CaptureOutput {
+    pub folder: String,
+    pub tick: u64,
+    pub state_hash: String,
+}
+
+fn capture(agent: &mut Agent, input: CaptureInput) -> Result<CaptureOutput, Errors> {
+    let dir_shown = input.dir.unwrap_or_else(|| "reports".into());
+    let dir = agent.resolve(&dir_shown)?;
+    let root = agent.resolve(".")?;
+    let registry = engine_core::module::registry_with(&agent.engine().modules());
+    let s = crate::session::get_mut(agent, &input.session)?;
+    let scene = s.scene.clone(); // the folder names the scene; the session keeps its own
+    let seed = s.seed;
+    let tick = s.sim.tick();
+    let state_hash = s.sim.state_hash();
+    let pending = Pending::capture(
+        &mut s.sim,
+        SaveInfo {
+            label: "report snapshot".into(),
+            meta: serde_json::Value::Null,
+        },
+    );
+    let save = pending.into_file(&registry, 0)?;
+    let content = std::fs::read(root.join(&scene)).unwrap_or_default();
+    let format = engine_save::format_of(&s.sim.world);
+    let mut info = CrashInfo::new(
+        &format.game,
+        Some(u64::from(format.version)),
+        &content,
+        &scene,
+        seed,
+    );
+    info.set_packs(&root);
+    s.log("report", format!("report captured at tick {tick}"));
+    let io = |e: std::io::Error| -> Errors {
+        Diagnostic::error(
+            engine_core::error::codes::IO_WRITE,
+            format!("cannot write the report: {e}"),
+        )
+        .into()
+    };
+    let folder = new_folder(&dir, "report-").map_err(io)?;
+    let bytes = save.to_bytes()?;
+    std::fs::write(
+        folder.join(format!("{SNAPSHOT}.{}", engine_save::store::EXT)),
+        bytes,
+    )
+    .map_err(io)?;
+    std::fs::write(folder.join("inputs.json"), EventsFile::new(Vec::new()).to_text()).map_err(io)?;
+    let mut note = engine_host::scrub(&input.note);
+    cut(&mut note, NOTE_MAX);
+    let file = CrashFile {
+        format: FORMAT.into(),
+        version: 1,
+        kind: REPORT.into(),
+        error: note,
+        location: None,
+        last_tick: tick,
+        snapshot_tick: Some(tick),
+        inputs: 0,
+        inputs_lost: false,
+        info,
+        state_hash: Some(state_hash.clone()),
+        settings: Vec::new(),
+    };
+    let text = serde_json::to_string_pretty(&file).unwrap_or_default() + "\n";
+    std::fs::write(folder.join("crash.json"), text).map_err(io)?;
+    engine_host::keep_newest(&dir, "report-", KEEP);
+    let name = folder
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(CaptureOutput {
+        folder: format!("{}/{name}", dir_shown.trim_end_matches('/')),
+        tick,
+        state_hash,
     })
 }
