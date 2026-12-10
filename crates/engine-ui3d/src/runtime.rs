@@ -87,6 +87,8 @@ pub struct UiRuntime {
     pub(crate) down: BTreeMap<u32, bool>,
     /// Canvas button clicks of this tick, pressed at the start of the next one.
     pub(crate) taps: Vec<String>,
+    /// Pointer ids `UiRay` entities wrote last tick, taken out again when the entity goes.
+    pub(crate) rays: Vec<u32>,
     cache: Mutex<BTreeMap<u64, Cached>>,
 }
 
@@ -98,6 +100,7 @@ impl UiRuntime {
             grabs: BTreeMap::new(),
             down: BTreeMap::new(),
             taps: Vec::new(),
+            rays: Vec::new(),
             cache: Mutex::new(BTreeMap::new()),
         }
     }

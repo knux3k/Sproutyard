@@ -514,6 +514,15 @@ Options:
       --frame-list
           List every frame (interval, render CPU time, display periods) in the JSON report
 
+      --create
+          Make things from prompts in the headset (decision 0730): a panel of prompts picked with the controller lasers; the coding agent (as in `sproutyard studio`, set SPROUTYARD_STUDIO_AI to use another) edits the scene and the world follows live
+
+      --prompts <PROMPTS>
+          With --create: a JSON file holding a list of up to 8 prompts
+
+      --create-pick <CREATE_PICK>
+          With --create: pick prompt N (from 0) by itself at tick 30, for scripted checks
+
   -h, --help
           Print help
 

@@ -3313,6 +3313,13 @@ type UiPanel = {
   };
 };
 
+/** Makes this entity a pointing ray for panels and canvases (decision 0729): from its place along its local -Z axis (the way an OpenXR aim pose and a camera look), pressed while the input action `press` is held, scrolled by the action `scroll` (rows per tick; empty: none). Put it on a tracked aim entity (`XrTracked` with `LeftAim` or `RightAim`) for controller lasers. The module writes it into `UiPointers` under id `pointer` each tick, before the panels read them; other pointer ids there (a test, an operation) are left alone. */
+type UiRay = {
+  pointer: number;
+  press: string;
+  scroll: string;
+};
+
 /** A filled rectangle. */
 type UiRect = {
   /** Linear RGBA color, each channel 0..1. */
@@ -3915,6 +3922,7 @@ interface Components {
   UiNode: UiNode;
   UiOnCanvas: UiOnCanvas;
   UiPanel: UiPanel;
+  UiRay: UiRay;
   UiRect: UiRect;
   UiRotate: UiRotate;
   UiText: UiText;
