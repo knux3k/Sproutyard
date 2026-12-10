@@ -1167,6 +1167,16 @@ type DecalSurface = {
   roughness: number;
 };
 
+/** Blurs what is nearer or farther than `focus_distance`, the near and far blur kept apart so a sharp subject never leaks into the blurred background behind it (decision 0390). Sprites, panels and screen UI stay sharp. Neutral: `aperture` 0 or `max_blur` 0 (the same pixels as leaving it out, at no cost). */
+type DepthOfField = {
+  /** Blur radius, in pixels of a 1080-row image, of something very far away: 0 (none) to 64. A point at distance `d` blurs by `aperture * |1 - focus_distance / d|`, so near things blur faster than far ones. 4 is gentle, 12 strong. */
+  aperture: number;
+  /** Distance from the camera, along its view, that is sharp, in meters. 0.05 to 10000. */
+  focus_distance: number;
+  /** Largest blur radius, in pixels of a 1080-row image: 0 to 64 (above about 24 the blur turns grainy). Caps the near blur, which would otherwise grow without end. */
+  max_blur: number;
+};
+
 /** Marks an entity for removal: at the end of the script stage of tick `tick` (or the first later one), the entity's script gets `onDestroy`, then the entity is removed. `engine.destroy` adds it; scene files may use it for a fixed lifetime. */
 type DestroyAt = {
   tick: number;
@@ -4136,6 +4146,7 @@ interface Resources {
   ChromaticAberration: ChromaticAberration;
   ColorGrading: ColorGrading;
   CrowdSettings: CrowdSettings;
+  DepthOfField: DepthOfField;
   Environment: Environment;
   FilmGrain: FilmGrain;
   FixedStep: FixedStep;

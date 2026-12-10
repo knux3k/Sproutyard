@@ -78,6 +78,8 @@ pub struct FrameData {
     pub anti_aliasing: engine_core::post::AntiAliasing,
     /// `AmbientOcclusion` when it changes something (REN-4, decision 0386).
     pub ambient_occlusion: Option<engine_core::occlusion::AmbientOcclusion>,
+    /// `DepthOfField` when it changes something (REN-6, decision 0390).
+    pub depth_of_field: Option<engine_core::depth_of_field::DepthOfField>,
     /// Environment lighting and reflections (decision 0066).
     pub environment: Option<EnvironmentData>,
     /// The `Sky` background (REN-8, decision 0393); with `environment` and its image empty,
@@ -795,6 +797,10 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         .get_resource::<engine_core::occlusion::AmbientOcclusion>()
         .copied()
         .filter(|a| !a.is_neutral());
+    frame.depth_of_field = world
+        .get_resource::<engine_core::depth_of_field::DepthOfField>()
+        .copied()
+        .filter(|d| !d.is_neutral());
     frame.texture_compression = world.get_resource::<TextureCompression>().map(|t| t.normal_maps);
     frame.lod = world.get_resource::<LevelOfDetail>().map(|l| crate::cull::Lod {
         medium_below: l.medium_below.max(0.0),
@@ -1608,7 +1614,7 @@ pub struct FogHeightData {
 }
 
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 65] = [
+pub const READS: [(&str, Kind); 66] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
@@ -1648,6 +1654,7 @@ pub const READS: [(&str, Kind); 65] = [
     ("PostShader", Kind::Resource),
     ("AntiAliasing", Kind::Resource),
     ("AmbientOcclusion", Kind::Resource),
+    ("DepthOfField", Kind::Resource),
     ("Decal", Kind::Component),
     ("DecalSurface", Kind::Component),
     ("RefuseDecals", Kind::Component),

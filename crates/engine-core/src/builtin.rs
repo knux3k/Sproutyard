@@ -189,6 +189,9 @@ pub fn register_builtins(registry: &mut Registry) {
     // Ambient occlusion on screen (REN-4, decisions 0386, 0387).
     registry.register_resource::<crate::occlusion::AmbientOcclusion>();
     registry.set_check("AmbientOcclusion", crate::occlusion::check_ambient_occlusion);
+    // Depth of field (REN-6, decision 0390).
+    registry.register_resource::<crate::depth_of_field::DepthOfField>();
+    registry.set_check("DepthOfField", crate::depth_of_field::check_depth_of_field);
     // Decals (REN-7, decisions 0391, 0392).
     registry.register_component::<crate::decal::Decal>();
     registry.set_check("Decal", crate::decal::check_decal);

@@ -198,7 +198,15 @@ lists them.
 
 ## REN-6 Depth of field
 
-- Status (REN-6): open
+- Status (REN-6): done 2026-12-10, PR 344, level usable, OWN-1 pending
+- Proof (REN-6): `tests/depth_of_field.rs` (ref depth-of-field, far wall detail 21.0M to
+  1.9M, subject within 15%; off, aperture 0, max_blur 0 same pixels at 1x and 4x; focused
+  block before a far wall: wall and block change at most 1 level; blurred near block lifts
+  the wall beside it; two eyes, render scale, pass-through post shader same pixels, bloom);
+  stability `render-3d-depth-of-field`; old references unchanged; drift hash unchanged.
+  1080p p50, lavapipe, 4 cores, 4x: 80-88 ms off, 192-197 on (gather 58).
+- Unchecked (REN-6): hardware GPU and headset cost; one-pass stereo (steps aside); probe
+  captures draw without it.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: REN-5.
 - Decisions: 0390.
