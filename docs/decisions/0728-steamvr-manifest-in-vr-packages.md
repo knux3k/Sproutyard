@@ -1,4 +1,4 @@
-# 0726: Windows VR packages carry a SteamVR application manifest
+# 0728: Windows VR packages carry a SteamVR application manifest
 
 Status: accepted
 

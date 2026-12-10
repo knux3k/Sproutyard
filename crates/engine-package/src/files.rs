@@ -202,7 +202,7 @@ pub(crate) fn sweep_partials(out: &Path) {
     }
 }
 
-/// A SteamVR application manifest for a Windows VR package (decision 0726), so the game can be
+/// A SteamVR application manifest for a Windows VR package (decision 0728), so the game can be
 /// listed in SteamVR and started from inside the headset with the controllers. Paths are
 /// relative to the manifest, which sits beside the executable.
 pub(crate) fn vr_manifest(game: &Game, bin: &str) -> String {
