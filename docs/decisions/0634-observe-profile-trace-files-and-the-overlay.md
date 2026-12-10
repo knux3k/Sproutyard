@@ -27,9 +27,9 @@ timeline, and someone playing a scene as numbers on screen.
   shown. Packaged games do not offer it.
 - `perf_suite` takes `profile: true` to record in its sim cases, so the cost of recording is
   measured the same way as everything else.
-- The tool listing limits rise (decision 0657 asks for a record): all to 437,000, all lean to
-  227,500, core to 119,500, core lean to 66,000 (measured with the weather, upgrade and crowd
-  operations of decisions 0424, 0697 and 0492, the desync report of 0575 and the template of 0679 already on main). The operation lists 4,161 bytes (1,713 lean)
+- The tool listing limits rise (decision 0657 asks for a record): all to 438,000, all lean to
+  228,000, core to 119,500, core lean to 66,000 (measured with the weather, upgrade and crowd
+  operations of decisions 0424, 0697 and 0492, the desync report of 0575, the template of 0679 and the blast of 0479 already on main). The operation lists 4,161 bytes (1,713 lean)
   after its output fields lost their notes, which the skill `sproutyard-find-slowdown` gives.
   That skill's new page `profiles.md` puts the MCP `resources/list` at 12,353 bytes with the
   crowd and desync pages, inside the 12,500 that decision 0492 also set.

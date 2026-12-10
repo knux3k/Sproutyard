@@ -58,6 +58,7 @@ pub mod ui;
 pub mod ui_screen;
 pub mod vmath;
 pub mod weather;
+pub mod wind;
 
 pub use error::{Diagnostic, Errors, Result, Severity};
 pub use module::{EngineEvent, EventLog, Module, Modules, SceneDir, SimSnapshot, Stage};
