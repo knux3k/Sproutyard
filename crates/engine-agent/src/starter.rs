@@ -585,16 +585,20 @@ fn make_op(agent: &mut Agent, input: MakeInput) -> Result<MakeOutput, Errors> {
                 .count()
         };
         let enemy_mark = brief.template.def().enemy_mark;
-        let enemies = count(&[enemy_mark]);
+        // `'\0'`: the enemies come in waves, not from the map.
+        let enemies = match count(&[enemy_mark]) {
+            _ if enemy_mark == '\0' => "enemies in waves".to_string(),
+            1 => "1 enemy".to_string(),
+            n => format!("{n} enemies"),
+        };
         let game_row = format!(
-            "| Game | `{}` ({} {}): {} {}, {} {}, seed {seed}; the autopilot wins in {:.1} s. |",
+            "| Game | `{}` ({} {}): {} {}, {}, seed {seed}; the autopilot wins in {:.1} s. |",
             brief.title,
             brief.template.name(),
             if brief.view == View::ThreeD { "3d" } else { "2d" },
             count(&['*']),
             brief.words.pickups,
             enemies,
-            if enemies == 1 { "enemy" } else { "enemies" },
             autoplay_seconds(won_tick),
         );
         let mut text = if input.refresh {

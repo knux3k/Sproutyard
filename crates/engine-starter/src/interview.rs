@@ -300,6 +300,10 @@ pub fn questions(
         if (spec.id == "genre" && template.is_some())
             || (spec.id == "view" && (view.is_some() || brief.template.def().views.len() < 2))
             || (matches!(spec.id, "pickup_count" | "enemy_count") && brief.template.def().counts.is_none())
+            // Art for a slot the template does not have (no goal in an arena, no enemy in
+            // the physics toy) would never be used.
+            || (matches!(spec.id, "enemy" | "goal")
+                && !(brief.template.def().slots)(brief.view).iter().any(|s| s.name == spec.id))
         {
             continue;
         }
@@ -567,11 +571,16 @@ fn pitch(b: &Brief, prompt_text: &str) -> String {
     } else {
         String::new()
     };
+    // Nor one without a goal (the arena is won by surviving) anything to reach.
+    let reach = if b.assets.contains_key("goal") {
+        format!(" and reach {}", d("goal"))
+    } else {
+        String::new()
+    };
     format!(
-        "Play as {}: {verb} {}{avoid} and reach {}. From the prompt: \"{}\"",
+        "Play as {}: {verb} {}{avoid}{reach}. From the prompt: \"{}\"",
         d("player"),
         b.words.pickups,
-        d("goal"),
         prompt_text.trim()
     )
 }

@@ -1,0 +1,10 @@
+{
+  "answers": {
+    "enemy": "a green slime blob",
+    "pickups": "repair kits",
+    "player": "a little round robot",
+    "title": "Slime Siege"
+  },
+  "format": "marionette.interview/1",
+  "prompt": "a twin-stick arena shooter: a little robot survives waves of slime blobs and grabs repair kits"
+}

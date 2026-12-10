@@ -42,13 +42,13 @@ title scene is rebuilt by refresh together with `main`; change the look in
 
 ## Brief (`brief.json`)
 
-`template` `maze` | `platformer` | `physics`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
+`template` `maze` | `platformer` | `physics` | `arena`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
 hard; `size` small | medium | large; `seed`; `style` (added to every art prompt); `words`
 {`pickups`, `win`, `lose`}; `colors` {`background`, `accent`} as `#rrggbb`; `assets.<slot>`
 {`describe`, `use` (path or `pool:<id>`), `search` (lookup words)}. Slots: maze 2D player,
 enemy, pickup, goal, wall, floor; maze 3D player, enemy, pickup, goal, wall (models); platformer
 player, enemy, pickup, goal, spikes, ground, background; physics player, pickup, goal, plank,
-spring, background.
+spring, background; arena player, enemy, pickup, wall (models).
 
 ## Physics toy (decision 0672)
 
@@ -57,6 +57,14 @@ ball (A/D, also in the air) down ramps, over seesaws and through flaps on hinges
 pads to the goal. The map legend and the tuned numbers are in its folder's `mod.rs` and CONFIG.
 No enemies: the pitch and README leave them out for a template without an `enemy` slot. Example:
 `examples/starter-physics`.
+
+## Arena shooter (decision 0679)
+
+Template `arena`: 3D, seen from above, built from kits only (`topdown`, `weapons`, `enemies`,
+`health`, `menus`). Move with one stick, aim and fire with the other or the mouse, dodge, and
+survive every wave; `waves` in CONFIG lists chasers and shooters per wave, and clearing the last
+wins. Enemies leave the gates (`S`) on the scene's navigation area, so they are not on the map
+(`enemy_mark` `'\0'`) and there is no goal slot. Example: `examples/starter-arena`.
 
 ## A made game
 

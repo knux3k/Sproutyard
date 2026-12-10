@@ -1,0 +1,25 @@
+{
+  "format": "marionette.kit",
+  "name": "menus",
+  "version": 1,
+  "purpose": "Title, pause, save slots, settings, confirm, credits and loading screens for pad, keyboard or mouse.",
+  "parameters": {
+    "menus": { "start": "title", "play": "", "title_scene": "", "title": "", "languages": ["en", "fr", "de", "es"] }
+  },
+  "set_parameters": "ScriptInit of the `menus` entity, e.g. {\"data\":\"{\\\"menus\\\":{\\\"play\\\":\\\"scenes/main.scene.json\\\"}}\"}; colours: theme.ts",
+  "files": {
+    "menus.ts": "controller, WhilePaused; screens are panels named `menu <screen>`",
+    "<screen>.prefab.json": "title pause slots settings video sound controls language access confirm credits loading: add the ones you use",
+    "menus.actions.json": "ui.* and menu.pause bindings to copy"
+  },
+  "messages": { "in": [], "out": [] },
+  "events": ["menu.opened", "menu.new_game", "menu.resumed", "menu.setting", "menu.rebind", "menu.save", "menu.load", "menu.quit"],
+  "needs": {
+    "components": ["Script", "UiPanel", "UiContent", "UiNode", "WhilePaused"],
+    "actions": ["ui.up", "ui.down", "ui.left", "ui.right", "ui.accept", "ui.cancel", "menu.pause"],
+    "resources": ["UiNavigation", "TimeControl", "ScreenUiScale", "SaveFormat"],
+    "kits": []
+  },
+  "example": "prefab_instantiate menus.prefab.json and the screens; set play; copy the resources of scenes/kit-menus.scene.json",
+  "cost": "12 panels, 1 script, random pad input: p99 1.8 ms a tick (debug build), 4-core cloud CPU"
+}
