@@ -31,7 +31,7 @@
 #![allow(clippy::needless_range_loop)]
 
 use crate::codec;
-use crate::grid::{BACK, DIRS, EMPTY, Grid, Pending, moved};
+use crate::grid::{self, BACK, DIRS, EMPTY, Grid, Pending, moved};
 use crate::types::Consts;
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
@@ -618,6 +618,55 @@ impl Fine {
             }
         }
         refused
+    }
+
+    /// Sets every tile's wind push from the coarse wind `wind` (per coarse cell, m/s; empty:
+    /// still air) and keeps a tile with wind on its water stepping (PHY-14).
+    pub fn set_wind(&mut self, wind: &[[f32; 2]]) {
+        if wind.is_empty() {
+            for t in self.tiles.values_mut() {
+                t.grid.wind.clear();
+            }
+            return;
+        }
+        let (side, t, cell_mm) = (self.side(), self.t, self.cell_mm);
+        // Each tile's own buffer is taken out and put back (no allocation once sized), so the
+        // tile map is free to read for the coarse cells.
+        let keys: Vec<(u32, u32)> = self.tiles.keys().copied().collect();
+        for key in keys {
+            let Some(mut push) = self.tiles.get_mut(&key).map(|t| std::mem::take(&mut t.grid.wind)) else {
+                continue;
+            };
+            push.clear();
+            push.resize(side * side, [0; 2]);
+            for j in 0..t {
+                for i in 0..t {
+                    if let Some(w) = wind.get(self.coarse_of(key, i, j)) {
+                        push[self.at(i, j)] = grid::water_push(*w, cell_mm);
+                    }
+                }
+            }
+            let Some(tile) = self.tiles.get_mut(&key) else {
+                continue;
+            };
+            for (c, p) in push.iter_mut().enumerate() {
+                if *p == [0; 2] {
+                    continue;
+                }
+                if tile
+                    .grid
+                    .cell_slots(c)
+                    .iter()
+                    .any(|s| s.kind != EMPTY && s.vol > 0)
+                {
+                    tile.grid.stir_cell(c);
+                    tile.busy = true;
+                } else {
+                    *p = [0; 2];
+                }
+            }
+            tile.grid.wind = push;
+        }
     }
 
     /// Steps every tile that moved or whose neighbour did: halos filled from the neighbours,
