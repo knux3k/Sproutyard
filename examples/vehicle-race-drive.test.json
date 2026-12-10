@@ -1,0 +1,16 @@
+{
+  "scene": "examples/vehicle-race.scene.json",
+  "seed": 1,
+  "ticks": 90,
+  "input": "examples/vehicle-race-drive.inputs.json",
+  "assertions": [
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "event": { "kind": "physics_error", "at_most": 0 } },
+    { "field": { "entity": 30, "path": "VehicleState.speed", "op": "gt", "value": 8 } },
+    { "field": { "entity": 30, "path": "VehicleState.on_ground", "op": "eq", "value": 4 } },
+    { "field": { "entity": 30, "path": "Transform.translation.x", "op": "gt", "value": 2 } },
+    { "field": { "entity": 30, "path": "Transform.translation.z", "op": "gt", "value": 13 } },
+    { "field": { "entity": 30, "path": "Transform.translation.z", "op": "lt", "value": 14 } },
+    { "state_hash": "fb452d0d539759bcb2985d56492cdf53916b2968878662c981550782bda9a1a9" }
+  ]
+}

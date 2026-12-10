@@ -3406,6 +3406,77 @@ type UiView = {
   camera: number;
 };
 
+/** A wheeled vehicle (decision 0473; Unity's `WheelCollider`s on a `Rigidbody`). On an entity with a dynamic `RigidBody` and a `Collider` (the body; keep it clear of the ground, the wheels hold it up). The body's forward is -Z and up is +Y, as a character's. Wheels are rays: they meet what the body's `CollisionLayers` touch, but no sensor and no part of the body itself. Driven by the actions `throttle` (-1 to 1; below 0.5 m/s forward a negative throttle reverses, above it brakes), `brake` (0 to 1) and `steer` (-1 left to 1 right), or by a [`VehicleInput`] when the entity has one. Air drag and rolling resistance are the body's `linear_damping`. 3D only: a 2D scene ignores it. */
+type Vehicle = {
+  brake: string;
+  /** Braking force of each wheel at full brake, in newtons. */
+  brake_force: number;
+  /** Push of each driven wheel at full throttle, in newtons. */
+  engine_force: number;
+  /** Grip along and across the ground: how hard a wheel can push before it slips, as a multiple of the load on it (about 1 for a road car; 10 grips like glue). */
+  grip: number;
+  /** Steering angle of steered wheels at full lock, in degrees. */
+  max_steer: number;
+  /** Share of the sideways slide each wheel stops per tick (0 to 1; 1 does not slide). */
+  side_grip: number;
+  steer: string;
+  /** Damper of each wheel per kilogram of the body (newton-seconds per metre per kg). About a tenth of the stiffness settles a car without bouncing. */
+  suspension_damping: number;
+  /** Spring of each wheel per kilogram of the body (newtons per metre per kg). With four wheels a body sinks `9.81 / (4 * stiffness)` metres at rest: 30 sinks 8 cm. */
+  suspension_stiffness: number;
+  /** How far each suspension moves above and below `rest_length`, in metres. */
+  suspension_travel: number;
+  throttle: string;
+  /** 1 to 16 wheels. */
+  wheels: Array<{
+    /** Pushed by the engine. */
+    driven: boolean;
+    /** Where the suspension is fixed on the body, in the body's own space (metres, not scaled). The wheel hangs below it: its centre is `rest_length` lower at rest. */
+    position: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** Wheel radius in metres. */
+    radius: number;
+    /** Suspension length at rest, in metres. */
+    rest_length: number;
+    /** Turned by the steering. */
+    steered: boolean;
+  }>;
+};
+
+/** Drives a [`Vehicle`] from a script instead of its actions (AI drivers, a countdown that holds the brakes): while present its values replace the actions'. Values are like action values: `throttle` -1 to 1, `brake` 0 to 1, `steer` -1 (left) to 1 (right). */
+type VehicleInput = {
+  brake: number;
+  steer: number;
+  throttle: number;
+};
+
+/** What a [`Vehicle`] did in the last step (decision 0473). Written by physics. */
+type VehicleState = {
+  /** Wheels touching the ground. */
+  on_ground: number;
+  /** Speed along the body's forward (-Z) in m/s; negative when reversing. */
+  speed: number;
+  /** Steering angle of the steered wheels in radians, positive to the left. */
+  steer: number;
+  /** One per wheel, in the order of `Vehicle.wheels`. */
+  wheels: Array<{
+    /** The wheel touches the ground. */
+    contact: boolean;
+    /** How far the wheel has turned about its axle, in radians (0 to 2π), for drawing. */
+    spin: number;
+    /** Suspension length in metres (the wheel's centre is this far below its `position`). */
+    suspension: number;
+  }>;
+};
+
+/** Places a drawn wheel (decision 0474): on a child entity whose `ChildOf.parent` is a [`Vehicle`], physics sets `ChildOf.translation` and `ChildOf.rotation` every tick to where wheel number `wheel` (from 0) is, steered and spun. The model's axle is its X axis. */
+type VehicleWheelPose = {
+  wheel: number;
+};
+
 /** Linear velocity in meters per second. */
 type Velocity = {
   x: number;
@@ -3871,6 +3942,10 @@ interface Components {
   UiText: UiText;
   UiTextStyle: UiTextStyle;
   UiView: UiView;
+  Vehicle: Vehicle;
+  VehicleInput: VehicleInput;
+  VehicleState: VehicleState;
+  VehicleWheelPose: VehicleWheelPose;
   Velocity: Velocity;
   ViewScale: ViewScale;
   WeatherWatch: WeatherWatch;

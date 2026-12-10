@@ -9,7 +9,7 @@ Never hand-edit `*.scene.json`: operations check every edit against the schema, 
 canonical JSON and return a diff. A refused edit changes nothing and returns diagnostics
 (code, JSON pointer, entity, fix): apply the fix and retry.
 
-Run operations as `sproutyard op <name> '<json>' --json`, or as MCP tools.
+Run operations as `sproutyard op <name> '<json>' --json` or MCP tools.
 
 ## Loop
 
@@ -31,10 +31,10 @@ Run operations as `sproutyard op <name> '<json>' --json`, or as MCP tools.
    `session_start`, then `session_step`; edits with `session` change only the live world,
    in place, and `session_save` writes it back.
 5. Observe: `observe_tree`, `observe_query`, `observe_entity`, `observe_events`,
-   `observe_raycast`, `observe_screenshot` (a PNG path; open it only when needed). Lists are
+   `observe_raycast`, `observe_screenshot` (a PNG path; open when needed). Lists are
    paged (`offset`). Why it does not show or move: `observe_explain`.
 
-Many edits at once: a `*.ops.json` file run by `batch_run`; keep it as the scene's recipe.
+Many edits at once: a `*.ops.json` file run by `batch_run`, kept as the scene's recipe.
 
 ## Common pieces
 
@@ -44,7 +44,7 @@ Many edits at once: a `*.ops.json` file run by `batch_run`; keep it as the scene
 | Glass, leaves, fences | glTF `alphaMode` `BLEND` or `MASK`, `doubleSided`; or `Material` `base_color` alpha below 1 |
 | Fire, sparks, smoke, dust | `ParticleEmitter` (image `builtin:soft`, blend Additive or Alpha) |
 | Something visible in 2D | `Transform`, `Sprite`; clips, pixel art: `sprites.md` |
-| A solid object | `Collider`; `RigidBody` moves it; compounds, terrain, wind: `physics-shapes.md` |
+| A solid object | `Collider`; `RigidBody` moves it; compounds, terrain, wind: `physics-shapes.md`, cars `vehicles.md` |
 | Water, rain, roads, lasers | `FluidField`: `fluids.md`; `Weather`: `weather.md`; `Path`: `paths.md`; `Line`/`Trail`: `lines.md` |
 | Hinges, ropes, welds | `Joint` (`other` scene id, 0 = world; limits, motors) |
 | Layers, fast bodies, pushes | `CollisionLayers`, `ContinuousCollision`, `ExternalForce`, `ExternalImpulse` |

@@ -854,6 +854,30 @@ component UiTextStyle.wrap: boolean
 component UiTextStyle: fields
 component UiView.camera: integer
 component UiView: fields
+component Vehicle.brake: string
+component Vehicle.brake_force: number
+component Vehicle.engine_force: number
+component Vehicle.grip: number
+component Vehicle.max_steer: number
+component Vehicle.side_grip: number
+component Vehicle.steer: string
+component Vehicle.suspension_damping: number
+component Vehicle.suspension_stiffness: number
+component Vehicle.suspension_travel: number
+component Vehicle.throttle: string
+component Vehicle.wheels: array of object {driven, position, radius, rest_length, steered}
+component Vehicle: fields
+component VehicleInput.brake: number
+component VehicleInput.steer: number
+component VehicleInput.throttle: number
+component VehicleInput: fields
+component VehicleState.on_ground: integer
+component VehicleState.speed: number
+component VehicleState.steer: number
+component VehicleState.wheels: array of object {contact, spin, suspension}
+component VehicleState: fields
+component VehicleWheelPose.wheel: integer
+component VehicleWheelPose: fields
 component Velocity.x: number
 component Velocity.y: number
 component Velocity.z: number

@@ -1416,6 +1416,10 @@ macro_rules! backend {
                 conv::torque_impulse(body, *angular);
             }
 
+            // Vehicles (decision 0473): wheel rays, springs, drive and grip as impulses on
+            // their bodies, after every other push of this step. 3D only.
+            conv::drive_vehicles(pw, &state.entities, world, ids, actions, dt, gravity);
+
             let (cs, cr) = std::sync::mpsc::channel();
             let (fs, _fr) = std::sync::mpsc::channel();
             let (ts, _tr) = std::sync::mpsc::channel();

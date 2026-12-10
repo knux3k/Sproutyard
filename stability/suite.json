@@ -327,6 +327,16 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "vehicle-race",
+      "description": "The racing oval with two Vehicle cars on ray-cast wheels (package PHY-3): an AI rival driving laps through VehicleInput, the player's car on random throttle and steering input; saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/vehicle-race.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "lines",
       "description": "Lines, a line between two entities and a trail behind a ball moving along a path (package FRM-4): the lines are camera-facing ribbons through the quad draw hook, the trail's points are simulation state saved and restored by the suite.",
       "kind": "sim",
