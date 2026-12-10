@@ -1441,9 +1441,9 @@
     },
     {
       "pattern": "Addressables",
-      "sproutyard": "",
-      "status": "gap",
-      "note": "Loading without freezing: AST-8. Assets are named by path in scene data."
+      "sproutyard": "SceneChange resource, LoadingCard resource",
+      "status": "rewrite",
+      "note": "Assets are named by path in scene data. Set `SceneChange` to load the next scene; a window loads it off the frame, shows the scene's `LoadingCard` and drops models the new scene does not draw."
     },
     {
       "pattern": "Application.Quit",
