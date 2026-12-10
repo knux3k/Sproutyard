@@ -1,0 +1,1001 @@
+{
+  "entities": [
+    {
+      "components": {
+        "CellPosition": {
+          "x": 250000,
+          "y": 0,
+          "z": 0
+        },
+        "CharacterController": {
+          "gravity": 9.81,
+          "jump": "",
+          "jump_speed": 5.0,
+          "mass": 70.0,
+          "move_forward": "",
+          "move_x": "",
+          "speed": 5.0
+        },
+        "CharacterInput": {
+          "jump": false,
+          "move_forward": 0.0,
+          "move_x": 1.0
+        },
+        "CharacterOptions": {
+          "keep_platform_velocity": false,
+          "max_climb_slope": 45.0,
+          "min_slide_slope": 50.0,
+          "ride_platforms": false,
+          "snap_distance": 0.2,
+          "step_height": 0.25,
+          "step_min_width": 0.1
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.5,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.5,
+              "radius": 0.4
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.15,
+            "g": 0.45,
+            "r": 0.9
+          },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": {
+          "asset": "primitive:capsule"
+        },
+        "Script": {
+          "path": "scripts/far-walker.ts"
+        },
+        "StreamAnchor": {
+          "keep": 10.0,
+          "radius": 30.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 10.0,
+            "y": 1.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "walker"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.65,
+            "r": 0.5
+          },
+          "projection": {
+            "Perspective": {
+              "far": 400.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.1
+            }
+          }
+        },
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 0.98769,
+            "x": -0.15643,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 5.0,
+            "z": 14.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 10.0,
+            "y": 6.0,
+            "z": 24.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.97,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.4,
+            "y": -1.0,
+            "z": -0.3
+          },
+          "illuminance": 2.5
+        }
+      },
+      "id": 3,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 249999,
+          "y": 0,
+          "z": 0
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.35,
+            "g": 0.62,
+            "r": 0.45
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 20.0,
+            "y": 1.0,
+            "z": 20.0
+          },
+          "translation": {
+            "x": 10.0,
+            "y": -0.5,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "ground_0"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 249999,
+          "y": 0,
+          "z": 0
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.85,
+            "r": 0.85
+          },
+          "metallic": 0.0,
+          "roughness": 0.4
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.3,
+            "y": 2.0,
+            "z": 0.3
+          },
+          "translation": {
+            "x": 0.5,
+            "y": 1.0,
+            "z": 4.0
+          }
+        }
+      },
+      "id": 5,
+      "name": "post_0"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 250000,
+          "y": 0,
+          "z": 0
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.3,
+            "g": 0.55,
+            "r": 0.3
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 20.0,
+            "y": 1.0,
+            "z": 20.0
+          },
+          "translation": {
+            "x": 10.0,
+            "y": -0.5,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "ground_1"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 250000,
+          "y": 0,
+          "z": 0
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.85,
+            "r": 0.85
+          },
+          "metallic": 0.0,
+          "roughness": 0.4
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.3,
+            "y": 2.0,
+            "z": 0.3
+          },
+          "translation": {
+            "x": 0.5,
+            "y": 1.0,
+            "z": 4.0
+          }
+        }
+      },
+      "id": 7,
+      "name": "post_1"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 250001,
+          "y": 0,
+          "z": 0
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.35,
+            "g": 0.62,
+            "r": 0.45
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 20.0,
+            "y": 1.0,
+            "z": 20.0
+          },
+          "translation": {
+            "x": 10.0,
+            "y": -0.5,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 8,
+      "name": "ground_2"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 250001,
+          "y": 0,
+          "z": 0
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.85,
+            "r": 0.85
+          },
+          "metallic": 0.0,
+          "roughness": 0.4
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.3,
+            "y": 2.0,
+            "z": 0.3
+          },
+          "translation": {
+            "x": 0.5,
+            "y": 1.0,
+            "z": 4.0
+          }
+        }
+      },
+      "id": 9,
+      "name": "post_2"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 250002,
+          "y": 0,
+          "z": 0
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.3,
+            "g": 0.55,
+            "r": 0.3
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 20.0,
+            "y": 1.0,
+            "z": 20.0
+          },
+          "translation": {
+            "x": 10.0,
+            "y": -0.5,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "ground_3"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 250002,
+          "y": 0,
+          "z": 0
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.85,
+            "r": 0.85
+          },
+          "metallic": 0.0,
+          "roughness": 0.4
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.3,
+            "y": 2.0,
+            "z": 0.3
+          },
+          "translation": {
+            "x": 0.5,
+            "y": 1.0,
+            "z": 4.0
+          }
+        }
+      },
+      "id": 11,
+      "name": "post_3"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 250003,
+          "y": 0,
+          "z": 0
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.35,
+            "g": 0.62,
+            "r": 0.45
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 20.0,
+            "y": 1.0,
+            "z": 20.0
+          },
+          "translation": {
+            "x": 10.0,
+            "y": -0.5,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 12,
+      "name": "ground_4"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 250003,
+          "y": 0,
+          "z": 0
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.85,
+            "r": 0.85
+          },
+          "metallic": 0.0,
+          "roughness": 0.4
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.3,
+            "y": 2.0,
+            "z": 0.3
+          },
+          "translation": {
+            "x": 0.5,
+            "y": 1.0,
+            "z": 4.0
+          }
+        }
+      },
+      "id": 13,
+      "name": "post_4"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 250004,
+          "y": 0,
+          "z": 0
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.3,
+            "g": 0.55,
+            "r": 0.3
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 20.0,
+            "y": 1.0,
+            "z": 20.0
+          },
+          "translation": {
+            "x": 10.0,
+            "y": -0.5,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 14,
+      "name": "ground_5"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 250004,
+          "y": 0,
+          "z": 0
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.85,
+            "r": 0.85
+          },
+          "metallic": 0.0,
+          "roughness": 0.4
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.3,
+            "y": 2.0,
+            "z": 0.3
+          },
+          "translation": {
+            "x": 0.5,
+            "y": 1.0,
+            "z": 4.0
+          }
+        }
+      },
+      "id": 15,
+      "name": "post_5"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 250005,
+          "y": 0,
+          "z": 0
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.35,
+            "g": 0.62,
+            "r": 0.45
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 20.0,
+            "y": 1.0,
+            "z": 20.0
+          },
+          "translation": {
+            "x": 10.0,
+            "y": -0.5,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 16,
+      "name": "ground_6"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 250005,
+          "y": 0,
+          "z": 0
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.85,
+            "r": 0.85
+          },
+          "metallic": 0.0,
+          "roughness": 0.4
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.3,
+            "y": 2.0,
+            "z": 0.3
+          },
+          "translation": {
+            "x": 0.5,
+            "y": 1.0,
+            "z": 4.0
+          }
+        }
+      },
+      "id": 17,
+      "name": "post_6"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 250006,
+          "y": 0,
+          "z": 0
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.3,
+            "g": 0.55,
+            "r": 0.3
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 20.0,
+            "y": 1.0,
+            "z": 20.0
+          },
+          "translation": {
+            "x": 10.0,
+            "y": -0.5,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 18,
+      "name": "ground_7"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 250006,
+          "y": 0,
+          "z": 0
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.85,
+            "r": 0.85
+          },
+          "metallic": 0.0,
+          "roughness": 0.4
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.3,
+            "y": 2.0,
+            "z": 0.3
+          },
+          "translation": {
+            "x": 0.5,
+            "y": 1.0,
+            "z": 4.0
+          }
+        }
+      },
+      "id": 19,
+      "name": "post_7"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 1.0,
+        "g": 1.0,
+        "r": 1.0
+      },
+      "intensity": 0.25
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    },
+    "SkyLight": {
+      "ground": {
+        "a": 1.0,
+        "b": 0.2,
+        "g": 0.22,
+        "r": 0.25
+      },
+      "intensity": 0.35,
+      "sky": {
+        "a": 1.0,
+        "b": 0.9,
+        "g": 0.6,
+        "r": 0.45
+      }
+    },
+    "WorldCells": {
+      "bands": [],
+      "cell_m": 20.0,
+      "folder": "far-walk-cells",
+      "lead": 0,
+      "per_tick": 500
+    }
+  },
+  "version": 1
+}

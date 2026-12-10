@@ -420,6 +420,7 @@ mod tests {
             rotation: [0.0, 0.0, 0.0, 1.0],
             velocity: [0.0; 3],
             volume: 1.0,
+            scale: 1.0,
         }
     }
 

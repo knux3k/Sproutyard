@@ -1,0 +1,5484 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.65,
+            "r": 0.5
+          },
+          "projection": {
+            "Perspective": {
+              "far": 2000.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.05
+            }
+          }
+        },
+        "CellPosition": {
+          "x": 5000,
+          "y": 0,
+          "z": 5000
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.96593,
+            "x": -0.25882,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": 1.4,
+            "z": 502.2
+          }
+        }
+      },
+      "id": 1,
+      "name": "hand_camera"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.08,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "projection": {
+            "Perspective": {
+              "far": 200.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.1
+            }
+          }
+        },
+        "CellPosition": {
+          "x": 5000,
+          "y": 60,
+          "z": 5060
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.93969,
+            "x": -0.34202,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": 0.0,
+            "z": 500.0
+          }
+        },
+        "ViewScale": {
+          "scale": 10000.0
+        }
+      },
+      "id": 2,
+      "name": "orbit_camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.97,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.4,
+            "y": -1.0,
+            "z": -0.3
+          },
+          "illuminance": 2.5
+        }
+      },
+      "id": 3,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5000,
+          "y": 0,
+          "z": 5000
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.35,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2,
+            "y": 0.8,
+            "z": 0.7
+          },
+          "translation": {
+            "x": 500.0,
+            "y": 0.4,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "table"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5000,
+          "y": 0,
+          "z": 5000
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.95,
+            "g": 0.9,
+            "r": 0.9
+          },
+          "metallic": 0.0,
+          "roughness": 0.3
+        },
+        "Model": {
+          "asset": "primitive:cylinder"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.08,
+            "y": 0.12,
+            "z": 0.08
+          },
+          "translation": {
+            "x": 500.2,
+            "y": 0.86,
+            "z": 500.1
+          }
+        }
+      },
+      "id": 5,
+      "name": "cup"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4950,
+          "y": 0,
+          "z": 4950
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "land_-50_-50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4950,
+          "y": 0,
+          "z": 4960
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 7,
+      "name": "land_-50_-40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4950,
+          "y": 0,
+          "z": 4970
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 8,
+      "name": "land_-50_-30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4950,
+          "y": 0,
+          "z": 4980
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 9,
+      "name": "land_-50_-20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4950,
+          "y": 0,
+          "z": 4990
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "land_-50_-10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4950,
+          "y": 0,
+          "z": 5000
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 11,
+      "name": "land_-50_0"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4950,
+          "y": 0,
+          "z": 5010
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 12,
+      "name": "land_-50_10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4950,
+          "y": 0,
+          "z": 5020
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 13,
+      "name": "land_-50_20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4950,
+          "y": 0,
+          "z": 5030
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 14,
+      "name": "land_-50_30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4950,
+          "y": 0,
+          "z": 5040
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 15,
+      "name": "land_-50_40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4950,
+          "y": 0,
+          "z": 5050
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 16,
+      "name": "land_-50_50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4960,
+          "y": 0,
+          "z": 4950
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 17,
+      "name": "land_-40_-50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4960,
+          "y": 0,
+          "z": 4960
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 18,
+      "name": "land_-40_-40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4960,
+          "y": 0,
+          "z": 4970
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 19,
+      "name": "land_-40_-30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4960,
+          "y": 0,
+          "z": 4980
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 20,
+      "name": "land_-40_-20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4960,
+          "y": 0,
+          "z": 4990
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 21,
+      "name": "land_-40_-10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4960,
+          "y": 0,
+          "z": 5000
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 22,
+      "name": "land_-40_0"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4960,
+          "y": 0,
+          "z": 5010
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 23,
+      "name": "land_-40_10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4960,
+          "y": 0,
+          "z": 5020
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 24,
+      "name": "land_-40_20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4960,
+          "y": 0,
+          "z": 5030
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 25,
+      "name": "land_-40_30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4960,
+          "y": 0,
+          "z": 5040
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 26,
+      "name": "land_-40_40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4960,
+          "y": 0,
+          "z": 5050
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 27,
+      "name": "land_-40_50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4970,
+          "y": 0,
+          "z": 4950
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 28,
+      "name": "land_-30_-50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4970,
+          "y": 0,
+          "z": 4960
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 29,
+      "name": "land_-30_-40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4970,
+          "y": 0,
+          "z": 4970
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 30,
+      "name": "land_-30_-30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4970,
+          "y": 0,
+          "z": 4980
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 31,
+      "name": "land_-30_-20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4970,
+          "y": 0,
+          "z": 4990
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 32,
+      "name": "land_-30_-10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4970,
+          "y": 0,
+          "z": 5000
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 33,
+      "name": "land_-30_0"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4970,
+          "y": 0,
+          "z": 5010
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 34,
+      "name": "land_-30_10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4970,
+          "y": 0,
+          "z": 5020
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 35,
+      "name": "land_-30_20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4970,
+          "y": 0,
+          "z": 5030
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 36,
+      "name": "land_-30_30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4970,
+          "y": 0,
+          "z": 5040
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 37,
+      "name": "land_-30_40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4970,
+          "y": 0,
+          "z": 5050
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 38,
+      "name": "land_-30_50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4980,
+          "y": 0,
+          "z": 4950
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 39,
+      "name": "land_-20_-50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4980,
+          "y": 0,
+          "z": 4960
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 40,
+      "name": "land_-20_-40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4980,
+          "y": 0,
+          "z": 4970
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 41,
+      "name": "land_-20_-30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4980,
+          "y": 0,
+          "z": 4980
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 42,
+      "name": "land_-20_-20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4980,
+          "y": 0,
+          "z": 4990
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 43,
+      "name": "land_-20_-10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4980,
+          "y": 0,
+          "z": 5000
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 44,
+      "name": "land_-20_0"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4980,
+          "y": 0,
+          "z": 5010
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 45,
+      "name": "land_-20_10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4980,
+          "y": 0,
+          "z": 5020
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 46,
+      "name": "land_-20_20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4980,
+          "y": 0,
+          "z": 5030
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 47,
+      "name": "land_-20_30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4980,
+          "y": 0,
+          "z": 5040
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 48,
+      "name": "land_-20_40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4980,
+          "y": 0,
+          "z": 5050
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 49,
+      "name": "land_-20_50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4990,
+          "y": 0,
+          "z": 4950
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 50,
+      "name": "land_-10_-50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4990,
+          "y": 0,
+          "z": 4960
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 51,
+      "name": "land_-10_-40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4990,
+          "y": 0,
+          "z": 4970
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 52,
+      "name": "land_-10_-30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4990,
+          "y": 0,
+          "z": 4980
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 53,
+      "name": "land_-10_-20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4990,
+          "y": 0,
+          "z": 4990
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 54,
+      "name": "land_-10_-10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4990,
+          "y": 0,
+          "z": 5000
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 55,
+      "name": "land_-10_0"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4990,
+          "y": 0,
+          "z": 5010
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 56,
+      "name": "land_-10_10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4990,
+          "y": 0,
+          "z": 5020
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 57,
+      "name": "land_-10_20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4990,
+          "y": 0,
+          "z": 5030
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 58,
+      "name": "land_-10_30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4990,
+          "y": 0,
+          "z": 5040
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 59,
+      "name": "land_-10_40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4990,
+          "y": 0,
+          "z": 5050
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 60,
+      "name": "land_-10_50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5000,
+          "y": 0,
+          "z": 4950
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 61,
+      "name": "land_0_-50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5000,
+          "y": 0,
+          "z": 4960
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 62,
+      "name": "land_0_-40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5000,
+          "y": 0,
+          "z": 4970
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 63,
+      "name": "land_0_-30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5000,
+          "y": 0,
+          "z": 4980
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 64,
+      "name": "land_0_-20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5000,
+          "y": 0,
+          "z": 4990
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 65,
+      "name": "land_0_-10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5000,
+          "y": 0,
+          "z": 5000
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 66,
+      "name": "land_0_0"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5000,
+          "y": 0,
+          "z": 5010
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 67,
+      "name": "land_0_10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5000,
+          "y": 0,
+          "z": 5020
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 68,
+      "name": "land_0_20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5000,
+          "y": 0,
+          "z": 5030
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 69,
+      "name": "land_0_30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5000,
+          "y": 0,
+          "z": 5040
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 70,
+      "name": "land_0_40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5000,
+          "y": 0,
+          "z": 5050
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 71,
+      "name": "land_0_50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5010,
+          "y": 0,
+          "z": 4950
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 72,
+      "name": "land_10_-50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5010,
+          "y": 0,
+          "z": 4960
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 73,
+      "name": "land_10_-40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5010,
+          "y": 0,
+          "z": 4970
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 74,
+      "name": "land_10_-30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5010,
+          "y": 0,
+          "z": 4980
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 75,
+      "name": "land_10_-20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5010,
+          "y": 0,
+          "z": 4990
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 76,
+      "name": "land_10_-10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5010,
+          "y": 0,
+          "z": 5000
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 77,
+      "name": "land_10_0"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5010,
+          "y": 0,
+          "z": 5010
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 78,
+      "name": "land_10_10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5010,
+          "y": 0,
+          "z": 5020
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 79,
+      "name": "land_10_20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5010,
+          "y": 0,
+          "z": 5030
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 80,
+      "name": "land_10_30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5010,
+          "y": 0,
+          "z": 5040
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 81,
+      "name": "land_10_40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5010,
+          "y": 0,
+          "z": 5050
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 82,
+      "name": "land_10_50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5020,
+          "y": 0,
+          "z": 4950
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 83,
+      "name": "land_20_-50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5020,
+          "y": 0,
+          "z": 4960
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 84,
+      "name": "land_20_-40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5020,
+          "y": 0,
+          "z": 4970
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 85,
+      "name": "land_20_-30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5020,
+          "y": 0,
+          "z": 4980
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 86,
+      "name": "land_20_-20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5020,
+          "y": 0,
+          "z": 4990
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 87,
+      "name": "land_20_-10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5020,
+          "y": 0,
+          "z": 5000
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 88,
+      "name": "land_20_0"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5020,
+          "y": 0,
+          "z": 5010
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 89,
+      "name": "land_20_10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5020,
+          "y": 0,
+          "z": 5020
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 90,
+      "name": "land_20_20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5020,
+          "y": 0,
+          "z": 5030
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 91,
+      "name": "land_20_30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5020,
+          "y": 0,
+          "z": 5040
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 92,
+      "name": "land_20_40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5020,
+          "y": 0,
+          "z": 5050
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 93,
+      "name": "land_20_50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5030,
+          "y": 0,
+          "z": 4950
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 94,
+      "name": "land_30_-50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5030,
+          "y": 0,
+          "z": 4960
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 95,
+      "name": "land_30_-40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5030,
+          "y": 0,
+          "z": 4970
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 96,
+      "name": "land_30_-30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5030,
+          "y": 0,
+          "z": 4980
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 97,
+      "name": "land_30_-20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5030,
+          "y": 0,
+          "z": 4990
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 98,
+      "name": "land_30_-10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5030,
+          "y": 0,
+          "z": 5000
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 99,
+      "name": "land_30_0"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5030,
+          "y": 0,
+          "z": 5010
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 100,
+      "name": "land_30_10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5030,
+          "y": 0,
+          "z": 5020
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 101,
+      "name": "land_30_20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5030,
+          "y": 0,
+          "z": 5030
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 102,
+      "name": "land_30_30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5030,
+          "y": 0,
+          "z": 5040
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 103,
+      "name": "land_30_40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5030,
+          "y": 0,
+          "z": 5050
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 104,
+      "name": "land_30_50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5040,
+          "y": 0,
+          "z": 4950
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 105,
+      "name": "land_40_-50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5040,
+          "y": 0,
+          "z": 4960
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 106,
+      "name": "land_40_-40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5040,
+          "y": 0,
+          "z": 4970
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 107,
+      "name": "land_40_-30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5040,
+          "y": 0,
+          "z": 4980
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 108,
+      "name": "land_40_-20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5040,
+          "y": 0,
+          "z": 4990
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 109,
+      "name": "land_40_-10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5040,
+          "y": 0,
+          "z": 5000
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 110,
+      "name": "land_40_0"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5040,
+          "y": 0,
+          "z": 5010
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 111,
+      "name": "land_40_10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5040,
+          "y": 0,
+          "z": 5020
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 112,
+      "name": "land_40_20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5040,
+          "y": 0,
+          "z": 5030
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 113,
+      "name": "land_40_30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5040,
+          "y": 0,
+          "z": 5040
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 114,
+      "name": "land_40_40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5040,
+          "y": 0,
+          "z": 5050
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 115,
+      "name": "land_40_50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5050,
+          "y": 0,
+          "z": 4950
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 116,
+      "name": "land_50_-50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5050,
+          "y": 0,
+          "z": 4960
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 117,
+      "name": "land_50_-40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5050,
+          "y": 0,
+          "z": 4970
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 118,
+      "name": "land_50_-30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5050,
+          "y": 0,
+          "z": 4980
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 119,
+      "name": "land_50_-20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5050,
+          "y": 0,
+          "z": 4990
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 120,
+      "name": "land_50_-10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5050,
+          "y": 0,
+          "z": 5000
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 121,
+      "name": "land_50_0"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5050,
+          "y": 0,
+          "z": 5010
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 122,
+      "name": "land_50_10"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5050,
+          "y": 0,
+          "z": 5020
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 123,
+      "name": "land_50_20"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5050,
+          "y": 0,
+          "z": 5030
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.34
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 124,
+      "name": "land_50_30"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5050,
+          "y": 0,
+          "z": 5040
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.28
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 125,
+      "name": "land_50_40"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5050,
+          "y": 0,
+          "z": 5050
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.31
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9990.0,
+            "y": 2.0,
+            "z": 9990.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": -1.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 126,
+      "name": "land_50_50"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4970,
+          "y": 0,
+          "z": 4960
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.48,
+            "g": 0.5,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 12000.0,
+            "y": 9600.0,
+            "z": 12000.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": 0.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 127,
+      "name": "mountain_1"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5025,
+          "y": 0,
+          "z": 4950
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.48,
+            "g": 0.5,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 18000.0,
+            "y": 14400.0,
+            "z": 18000.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": 0.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 128,
+      "name": "mountain_2"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 5045,
+          "y": 0,
+          "z": 4990
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.48,
+            "g": 0.5,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 10000.0,
+            "y": 8000.0,
+            "z": 10000.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": 0.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 129,
+      "name": "mountain_3"
+    },
+    {
+      "components": {
+        "CellPosition": {
+          "x": 4950,
+          "y": 0,
+          "z": 5010
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.48,
+            "g": 0.5,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 14000.0,
+            "y": 11200.0,
+            "z": 14000.0
+          },
+          "translation": {
+            "x": 500.0,
+            "y": 0.0,
+            "z": 500.0
+          }
+        }
+      },
+      "id": 130,
+      "name": "mountain_4"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 1.0,
+        "g": 1.0,
+        "r": 1.0
+      },
+      "intensity": 0.25
+    },
+    "SkyLight": {
+      "ground": {
+        "a": 1.0,
+        "b": 0.2,
+        "g": 0.22,
+        "r": 0.25
+      },
+      "intensity": 0.35,
+      "sky": {
+        "a": 1.0,
+        "b": 0.9,
+        "g": 0.6,
+        "r": 0.45
+      }
+    },
+    "WorldCells": {
+      "bands": [],
+      "cell_m": 1000.0,
+      "folder": "far-scale-cells",
+      "lead": 0,
+      "per_tick": 500
+    }
+  },
+  "version": 1
+}

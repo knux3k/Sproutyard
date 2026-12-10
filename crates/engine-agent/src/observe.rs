@@ -1189,6 +1189,9 @@ pub struct RaycastInput {
     pub direction: [f32; 3],
     /// Default 1000.
     pub max_distance: Option<f32>,
+    /// The cell `origin` is in, for a world with `CellPosition` (decision 0379); the hit
+    /// point is then in that cell too. Default cell zero.
+    pub cell: Option<[i32; 3]>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -1209,9 +1212,9 @@ pub struct RaycastHit {
 #[cfg(feature = "physics")]
 fn raycast(agent: &mut Agent, input: RaycastInput) -> Result<RaycastOutput, Errors> {
     with_world(agent, &input.target, |_, sim, _| {
-        let hit = engine_physics::raycast(
+        let hit = engine_core::frame::raycast(
             &sim.world,
-            input.origin,
+            engine_core::frame::CellPoint::new(input.cell.unwrap_or([0; 3]), input.origin),
             input.direction,
             input.max_distance.unwrap_or(1000.0),
             Default::default(),

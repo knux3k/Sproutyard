@@ -1012,8 +1012,12 @@ struct AgentIn {
     entity: Entity,
     agent: NavAgent,
     pass: Option<NavPassing>,
+    /// In the frame of its surface's cell (decision 0379; the agent's own frame without cell
+    /// positions).
     pos: [f32; 3],
     vel: [f32; 3],
+    /// The agent's cell and its surface's, when they differ: the way back after moving.
+    cells: Option<([i32; 3], [i32; 3])>,
 }
 
 /// A search job: one goal cell on one surface, the agents (indices) heading there.
@@ -1120,6 +1124,16 @@ fn nav_tick(world: &mut World) {
     sync_surfaces(world, &mut nav);
     sync_obstacles(world, &mut nav);
 
+    // Cells of surfaces (decision 0379): an agent moves in its surface's cell's frame.
+    let cell_m = engine_core::frame::cell_m(world);
+    let surface_cells: BTreeMap<u64, [i32; 3]> = match cell_m {
+        None => BTreeMap::new(),
+        Some(_) => world
+            .query_filtered::<(&SceneId, &engine_core::frame::CellPosition), With<NavSurface>>()
+            .iter(world)
+            .map(|(id, c)| (id.0, c.cell()))
+            .collect(),
+    };
     // Gather agents in id order.
     let mut agents: Vec<AgentIn> = world
         // Off agents are left out and keep their state (decision 0342).
@@ -1142,9 +1156,21 @@ fn nav_tick(world: &mut World) {
                 pass: pass.copied(),
                 pos: [t.x, t.y, t.z],
                 vel: [v.x, v.y, v.z],
+                cells: None,
             }
         })
         .collect();
+    if let Some(cm) = cell_m {
+        use engine_core::frame::CellPoint;
+        for a in &mut agents {
+            let mine = engine_core::frame::cell_of(world, a.entity);
+            let theirs = surface_cells.get(&a.agent.surface.0).copied().unwrap_or([0; 3]);
+            if mine != theirs {
+                a.pos = CellPoint::new(mine, a.pos).minus(&CellPoint::new(theirs, [0.0; 3]), cm);
+                a.cells = Some((mine, theirs));
+            }
+        }
+    }
     agents.sort_unstable_by_key(|a| a.id);
     let ids: Vec<u64> = agents.iter().map(|a| a.id).collect();
     align(&mut nav, &ids);
@@ -1468,6 +1494,11 @@ fn nav_tick(world: &mut World) {
         }
         match (a.agent.drive, m.place) {
             (NavDrive::Direct, Some((p, rot))) => {
+                let p = match (a.cells, cell_m) {
+                    (Some((mine, theirs)), Some(cm)) => engine_core::frame::CellPoint::new(theirs, p)
+                        .minus(&engine_core::frame::CellPoint::new(mine, [0.0; 3]), cm),
+                    _ => p,
+                };
                 if let Some(mut t) = world.get_mut::<Transform>(a.entity) {
                     t.translation = Vec3::new(p[0], p[1], p[2]);
                     if let Some(q) = rot {
