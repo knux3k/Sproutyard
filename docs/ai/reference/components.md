@@ -1353,6 +1353,19 @@ Rust type: `engine_core::spatial::RenderLayers`.
 | --- | --- | --- | --- |
 | `mask` | integer | yes |  |
 
+### `ReverbZone`
+
+A box (centred on the entity, turned with it) where sound rings like a room. Where zones overlap or fade out, the listener hears their blend. Spatial sources (with `SoundSpatial`) started while a zone exists send to the reverb; others stay dry.
+
+Rust type: `engine_audio::space::ReverbZone`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `decay` | number | yes | Seconds for the tail to fall by 60 dB (0.1 to 10; a bathroom about 1, a hall 2 to 3, a cathedral 6). |
+| `fade` | number | yes | Metres outside the box over which the zone fades out (0: a hard edge). |
+| `size` | object {x, y, z} | yes | Full size of the box in metres along the entity's own axes. |
+| `wet` | number | yes | 0..1: how much of a source is sent to the reverb. |
+
 ### `RigidBody`
 
 A body simulated by physics. Needs a `Collider` and a `Transform`.
@@ -1484,6 +1497,17 @@ Rust type: `engine_audio::head::SoundHead`.
 | --- | --- | --- | --- |
 | `near_field` | number | yes | 0..1: how much louder a source inside 1 m is at the near ear (1 = up to twice, at the side of the head). |
 | `radius` | number | yes | Head radius in metres (0.0875 is an adult's average; 0.05 to 0.15 are used). A larger head hears a longer delay between the ears and its shadow starts at lower pitches. |
+
+### `SoundOcclusion`
+
+On a spatial source: a wall between it and the listener lowers it by `db` and closes a low-pass to `lowpass_hz`. Every collider blocks except sensors, the listener's own body (its entity and those it is a child of) and what a module calls a moving agent or body (`HitKinds`). Needs `SoundSpatial` for the low-pass (without it only the level drops).
+
+Rust type: `engine_audio::space::SoundOcclusion`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `db` | number | yes | Decibels lower when blocked (positive; 12 is a thin wall, 24 a thick one). |
+| `lowpass_hz` | number | yes | Low-pass cutoff when blocked, in hertz. |
 
 ### `SoundPitch`
 

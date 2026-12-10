@@ -2499,6 +2499,22 @@ type ReportRequest = {
   serial: number;
 };
 
+/** A box (centred on the entity, turned with it) where sound rings like a room. Where zones overlap or fade out, the listener hears their blend. Spatial sources (with `SoundSpatial`) started while a zone exists send to the reverb; others stay dry. */
+type ReverbZone = {
+  /** Seconds for the tail to fall by 60 dB (0.1 to 10; a bathroom about 1, a hall 2 to 3, a cathedral 6). */
+  decay: number;
+  /** Metres outside the box over which the zone fades out (0: a hard edge). */
+  fade: number;
+  /** Full size of the box in metres along the entity's own axes. */
+  size: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** 0..1: how much of a source is sent to the reverb. */
+  wet: number;
+};
+
 /** A body simulated by physics. Needs a `Collider` and a `Transform`. */
 type RigidBody = {
   angular_damping: number;
@@ -2788,6 +2804,14 @@ type SoundHead = {
   near_field: number;
   /** Head radius in metres (0.0875 is an adult's average; 0.05 to 0.15 are used). A larger head hears a longer delay between the ears and its shadow starts at lower pitches. */
   radius: number;
+};
+
+/** On a spatial source: a wall between it and the listener lowers it by `db` and closes a low-pass to `lowpass_hz`. Every collider blocks except sensors, the listener's own body (its entity and those it is a child of) and what a module calls a moving agent or body (`HitKinds`). Needs `SoundSpatial` for the low-pass (without it only the level drops). */
+type SoundOcclusion = {
+  /** Decibels lower when blocked (positive; 12 is a thin wall, 24 a thick one). */
+  db: number;
+  /** Low-pass cutoff when blocked, in hertz. */
+  lowpass_hz: number;
 };
 
 /** Playback rate of the `AudioSource` on the same entity (1 = as recorded, 2 = an octave up), multiplied with any Doppler shift. Changed every tick, a looping sound follows it. */
@@ -4072,6 +4096,7 @@ interface Components {
   RandomImpulse: RandomImpulse;
   ReflectionProbe: ReflectionProbe;
   RenderLayers: RenderLayers;
+  ReverbZone: ReverbZone;
   RigidBody: RigidBody;
   Script: Script;
   ScriptInbox: ScriptInbox;
@@ -4084,6 +4109,7 @@ interface Components {
   SoundCues: SoundCues;
   SoundField: SoundField;
   SoundHead: SoundHead;
+  SoundOcclusion: SoundOcclusion;
   SoundPitch: SoundPitch;
   SoundSpatial: SoundSpatial;
   SoundVariants: SoundVariants;

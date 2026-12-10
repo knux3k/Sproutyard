@@ -51,6 +51,8 @@ least the dodge speed (20 in the prefab). In your own script call `drive(self, p
 Cameras (`cameras`): `camera.prefab.json`, `mode` in `ScriptInit`; it watches the tag
 `player`. Add `FrameInterpolation` so it is drawn smoothly. Shakes and cuts are messages.
 
+Quests (`quests`): tag the log `quests`; any script calls `report("herb")`.
+
 ## Updating and checking
 
 - `kit_status`: each file `untouched`, `edited` or `missing`.

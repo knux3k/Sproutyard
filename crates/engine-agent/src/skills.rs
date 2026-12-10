@@ -107,7 +107,7 @@ pub const ALL: &[Skill] = &[
     skill!(
         "sproutyard-synth-audio",
         None,
-        ["many-sounds.md", "sound-effects.md"]
+        ["many-sounds.md", "sound-effects.md", "space.md"]
     ),
     skill!("sproutyard-test-game", None, ["playtests.md"]),
     skill!("sproutyard-tune-render-cost", None, ["edges.md"]),

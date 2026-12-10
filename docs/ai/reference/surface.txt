@@ -675,6 +675,11 @@ component ReflectionProbe.resolution: integer
 component ReflectionProbe: fields
 component RenderLayers.mask: integer
 component RenderLayers: fields
+component ReverbZone.decay: number
+component ReverbZone.fade: number
+component ReverbZone.size: object {x, y, z}
+component ReverbZone.wet: number
+component ReverbZone: fields
 component RigidBody.angular_damping: number
 component RigidBody.gravity_scale: number
 component RigidBody.kind: "Dynamic" | "Fixed" | "Kinematic"
@@ -711,6 +716,9 @@ component SoundField: fields
 component SoundHead.near_field: number
 component SoundHead.radius: number
 component SoundHead: fields
+component SoundOcclusion.db: number
+component SoundOcclusion.lowpass_hz: number
+component SoundOcclusion: fields
 component SoundPitch.rate: number
 component SoundPitch: fields
 component SoundSpatial.doppler: number
@@ -1472,6 +1480,7 @@ op audio_mix out.listener: boolean
 op audio_mix out.more: integer
 op audio_mix out.music: array of HeardLayer
 op audio_mix out.sources: array of HeardSource
+op audio_mix out.space: any
 op audio_mix out.tick: integer
 op audio_mix out.voices: MixVoices
 op audio_mix: read-only
@@ -1500,6 +1509,7 @@ op audio_render out.from_tick: integer
 op audio_render out.hash: string
 op audio_render out.problems: array of string
 op audio_render out.report: any
+op audio_render out.space: any
 op audio_render out.ticks: integer
 op audio_render out.voices: any
 op audio_render out.wav: string | null
