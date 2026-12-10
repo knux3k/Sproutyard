@@ -1225,7 +1225,11 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `camera` | integer \| null |  | Camera entity id (default: the lowest-id camera). |
+| `debug` | array of string |  | Debug layers to draw (decision 0631), e.g. `colliders`, `nav`; an unknown name lists the known ones. |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `labels` | boolean |  | Write each visible entity's id on it and return `labels` (decision 0632). |
+| `labels_cursor` | integer |  | `labels.next_cursor` of the last page. |
+| `labels_limit` | integer \| null |  | Labels per page (default 12). |
 | `msaa` | integer \| null |  | MSAA samples, 1 or 4 (default 4). |
 | `out` | string \| null |  | Output PNG path (default `.sproutyard/screenshots/<name>-t<tick>.png`). |
 | `scene` | string \| null |  |  |
@@ -1240,8 +1244,10 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `debug` | DebugInfo \| null |  |  |
 | `gpu` | string | yes |  |
 | `height` | integer | yes |  |
+| `labels` | LabelPage \| null |  |  |
 | `path` | string | yes | PNG path as given (relative to the project root unless absolute). |
 | `render_ms` | number | yes |  |
 | `sha256` | string | yes |  |
@@ -1808,11 +1814,15 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `debug` | array of string |  | Debug layers, as in `observe_screenshot`. |
 | `eye` | array \| null |  | Editor camera position. |
 | `frame` | boolean |  | Move the camera so the selection (or the whole scene) fills the view. |
 | `grid` | boolean \| null |  | Show the ground grid (default true). |
 | `image` | boolean \| null |  | Write the image (default true). With false only picks and the inspector come back. |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `labels` | boolean |  | Write each visible entity's id on it and return `labels`. |
+| `labels_cursor` | integer |  | `labels.next_cursor` of the last page. |
+| `labels_limit` | integer \| null |  | Labels per page (default 12). |
 | `look_at` | array \| null |  | Point the editor camera looks at (with `eye`; default: 1 m ahead along -Z). |
 | `msaa` | integer \| null |  | MSAA samples, 1 or 4 (default 4). |
 | `out` | string \| null |  | Output PNG path (default `.sproutyard/screenshots/<name>-editor.png`). |
@@ -1832,6 +1842,7 @@ Output:
 | `camera` | array of array of number | yes | Where the editor camera ended up (useful after `frame`): position and look direction. |
 | `entities` | integer | yes |  |
 | `height` | integer | yes |  |
+| `labels` | LabelPage \| null |  |  |
 | `path` | string \| null |  | PNG path, when an image was written. |
 | `picks` | array of Pick | yes |  |
 | `selected` | Selected \| null |  |  |

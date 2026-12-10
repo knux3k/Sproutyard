@@ -309,6 +309,14 @@
     },
     load: (slot) => (slot === undefined || slot === null ? h.emit("load_request") : h.emit("load_request", JSON.stringify({ slot: String(slot) }))),
     saveSlot: (slot) => h.action("save.slot." + String(slot)),
+    // Debug shapes (TLS-2): write-only, drawn by `observe_screenshot` with `debug: ["script"]`.
+    // Options: `color` as [r, g, b, a] (0 to 1) and `frames` (ticks to keep it, default 1).
+    debug: {
+      line: (a, b, o) => h.debug_shape("line", JSON.stringify({ ...(o ?? {}), a: vec(a), b: vec(b) })),
+      box: (center, half, o) => h.debug_shape("box", JSON.stringify({ ...(o ?? {}), center: vec(center), half: vec(half) })),
+      sphere: (center, radius, o) => h.debug_shape("sphere", JSON.stringify({ ...(o ?? {}), center: vec(center), radius: Number(radius) })),
+      text: (at, text, o) => h.debug_shape("text", JSON.stringify({ ...(o ?? {}), at: vec(at), text: String(text) })),
+    },
     log: (...parts) => h.log(parts.map((p) => (typeof p === "string" ? p : JSON.stringify(p))).join(" ")),
     entity: (id) => (h.exists(id) ? new Entity(id) : null),
     find: (name) => {

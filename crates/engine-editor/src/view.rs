@@ -30,6 +30,8 @@ pub struct ViewRequest {
     pub picks: Vec<(f32, f32)>,
     /// Render an image (otherwise only picks and the inspector).
     pub image: bool,
+    /// Debug layers and entity labels drawn over the picture (decisions 0631 and 0632).
+    pub debug: engine_render::debug_draw::DebugRequest,
 }
 
 pub struct ViewResult {
@@ -40,6 +42,8 @@ pub struct ViewResult {
     pub inspected: Option<Inspected>,
     pub camera: FlyCamera,
     pub entities: usize,
+    /// What the debug layers and labels drew (with an image and a request for them).
+    pub debug: Option<engine_render::debug_draw::DebugReport>,
 }
 
 /// Renders the editor view of `sim`. `base_dir` resolves the scene's relative asset paths.
@@ -79,9 +83,21 @@ pub fn render(
         .iter()
         .map(|&(x, y)| pick::hits(&items, &view, x, y, w as f32, h as f32))
         .collect();
+    let mut debug = None;
     let pixels = if req.image {
         let mut shown = frame.clone();
         editor.overlay(&mut shown, &items, &view, layout);
+        if req.debug.labels || !req.debug.layers.is_empty() {
+            debug = Some(
+                engine_render::debug_draw::apply(&mut shown, &editor.sim.world, &view, (w, h), &req.debug)
+                    .map_err(|m| {
+                        Errors::from(
+                            engine_core::Diagnostic::error("observe.debug_layer", m)
+                                .fix("name layers from the list in the message"),
+                        )
+                    })?,
+            );
+        }
         off.render_view(gpu, &shown, view)?;
         Some(off.read_pixels(gpu)?)
     } else {
@@ -95,5 +111,6 @@ pub fn render(
             .and_then(|id| inspect::inspect(&editor.sim.world, editor.sim.registry(), id)),
         camera: editor.camera,
         entities: editor.entities().len(),
+        debug,
     })
 }

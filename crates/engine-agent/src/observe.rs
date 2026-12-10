@@ -705,6 +705,17 @@ pub struct ScreenshotInput {
     /// Debug view (decision 0420; keys in skill `sproutyard-tune-render-cost`).
     #[serde(default)]
     pub view: ScreenshotView,
+    /// Debug layers to draw (decision 0631), e.g. `colliders`, `nav`; an unknown name lists the known ones.
+    #[serde(default)]
+    pub debug: Vec<String>,
+    /// Write each visible entity's id on it and return `labels` (decision 0632).
+    #[serde(default)]
+    pub labels: bool,
+    /// `labels.next_cursor` of the last page.
+    #[serde(default)]
+    pub labels_cursor: usize,
+    /// Labels per page (default 12).
+    pub labels_limit: Option<usize>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -719,6 +730,93 @@ pub struct ScreenshotOutput {
     pub state_hash: String,
     pub gpu: String,
     pub render_ms: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub labels: Option<LabelPage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub debug: Option<DebugInfo>,
+}
+
+/// One page of the labels a screenshot drew (`total` in all; `skipped` texts left out for overlap).
+#[derive(Serialize, JsonSchema)]
+pub struct LabelPage {
+    pub total: usize,
+    pub skipped: usize,
+    pub items: Vec<LabelOut>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<usize>,
+}
+
+#[derive(Serialize, JsonSchema, Clone, PartialEq, Debug)]
+pub struct LabelOut {
+    pub id: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Pixels `[x0, y0, x1, y1]`, y down.
+    pub rect: [i32; 4],
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct DebugInfo {
+    pub shapes: usize,
+    pub dropped: usize,
+    pub skipped: usize,
+}
+
+/// Longest label name returned.
+const LABEL_NAME: usize = 24;
+
+/// Draws the layers and labels of a request onto `frame` as seen by `camera` (decision 0631).
+pub(crate) fn add_debug(
+    frame: &mut FrameData,
+    world: &bevy_ecs::world::World,
+    camera: Option<u64>,
+    size: (u32, u32),
+    layers: &[String],
+    labels: bool,
+) -> Result<engine_render::debug_draw::DebugReport, Errors> {
+    let cam = engine_render::gpu::pick_camera(frame, camera)?;
+    let view = cam.view(size.0 as f32 / size.1 as f32);
+    let req = engine_render::debug_draw::DebugRequest {
+        layers: layers.to_vec(),
+        labels,
+    };
+    engine_render::debug_draw::apply(frame, world, &view, size, &req).map_err(|m| {
+        Diagnostic::error("observe.debug_layer", m)
+            .fix("name layers from the list in the message")
+            .into()
+    })
+}
+
+/// The page of `report.labels` that starts at `cursor`.
+pub(crate) fn label_page(
+    report: &engine_render::debug_draw::DebugReport,
+    cursor: usize,
+    limit: Option<usize>,
+) -> LabelPage {
+    let limit = limit.unwrap_or(12).clamp(1, 100);
+    let items: Vec<LabelOut> = report
+        .labels
+        .iter()
+        .skip(cursor)
+        .take(limit)
+        .map(|l| LabelOut {
+            id: l.id,
+            name: l.name.as_ref().map(|n| n.chars().take(LABEL_NAME).collect()),
+            rect: [
+                l.rect[0] as i32,
+                l.rect[1] as i32,
+                l.rect[2].ceil() as i32,
+                l.rect[3].ceil() as i32,
+            ],
+        })
+        .collect();
+    let end = cursor + items.len();
+    LabelPage {
+        total: report.labels.len(),
+        skipped: report.skipped,
+        items,
+        next_cursor: (end < report.labels.len()).then_some(end),
+    }
 }
 
 /// Runs `f` with the player's UI scale `scale` in the world (decision 0522), then puts back
@@ -906,11 +1004,27 @@ fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOut
             .into());
         }
         let look = (input.camera, input.view.debug());
+        let mut drawn = None;
+        let wants_debug = input.labels || !input.debug.is_empty();
         let (pixels, render_ms, gpu) = with_player_scale(sim, input.ui_scale, |sim| {
-            with_kept(agent, sim, scene, (size, msaa), &mut kept, |gpu, off, frame| {
-                render_debug(gpu, off, frame, look).map_err(|e| e.with_file(scene))?;
-                off.read_pixels(gpu)
-            })
+            let world = &sim.world;
+            with_kept(
+                agent,
+                sim,
+                scene,
+                (size, msaa),
+                &mut kept,
+                |gpu, off, mut frame| {
+                    if wants_debug {
+                        drawn = Some(
+                            add_debug(&mut frame, world, input.camera, size, &input.debug, input.labels)
+                                .map_err(|e| e.with_file(scene))?,
+                        );
+                    }
+                    render_debug(gpu, off, frame, look).map_err(|e| e.with_file(scene))?;
+                    off.read_pixels(gpu)
+                },
+            )
         })?;
         let png = encode_png(size.0, size.1, &pixels);
         let path = agent.resolve(&out)?;
@@ -924,6 +1038,22 @@ fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOut
             state_hash: sim.state_hash(),
             gpu,
             render_ms: (render_ms * 1000.0).round() / 1000.0,
+            labels: input
+                .labels
+                .then(|| {
+                    drawn
+                        .as_ref()
+                        .map(|r| label_page(r, input.labels_cursor, input.labels_limit))
+                })
+                .flatten(),
+            debug: drawn
+                .as_ref()
+                .filter(|_| !input.debug.is_empty())
+                .map(|r| DebugInfo {
+                    shapes: r.shapes,
+                    dropped: r.dropped,
+                    skipped: r.skipped,
+                }),
         })
     });
     if let Some(id) = &input.target.session

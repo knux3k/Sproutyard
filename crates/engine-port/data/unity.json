@@ -868,15 +868,13 @@
     },
     {
       "pattern": "Debug.DrawLine",
-      "sproutyard": "",
-      "status": "gap",
-      "note": "Debug shapes in a running game: TLS-2."
+      "sproutyard": "engine.debug.line(a, b)",
+      "status": "script"
     },
     {
       "pattern": "Debug.DrawRay",
-      "sproutyard": "",
-      "status": "gap",
-      "note": "Debug shapes in a running game: TLS-2."
+      "sproutyard": "engine.debug.line(origin, origin + direction)",
+      "status": "script"
     },
     {
       "pattern": "print",

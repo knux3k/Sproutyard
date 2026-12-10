@@ -37,6 +37,12 @@ Play a live session (`session_start`, `session_step` with `events`), then
 `session_record_save` writes a replayable `*.inputs.json`. From the command line:
 `sproutyard run <scene> --headless --ticks 600 --seed 1 --input <file>` prints the hash.
 
+## Seeing what a test sees
+
+A failing scenario is easier to read with `observe_screenshot` on the same scene, seed and
+`ticks` with `"debug": ["colliders", "nav"]` and `"labels": true` (skill
+`sproutyard-inspect-scene`, step 6). Drawing never changes the state hash.
+
 ## When a hash differs between two runs
 
 Run `state_bisect` with the two runs (`{"a": {"scene", "seed"}, "b": {...}, "ticks": N}`): it

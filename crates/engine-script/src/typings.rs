@@ -116,6 +116,11 @@ interface RayHit {
   point: Vec3;
   normal: Vec3;
 }
+/** Options of `engine.debug.*`. */
+interface DebugOptions {
+  color?: [number, number, number, number?];
+  frames?: number;
+}
 /** A ray from `engine.screenRay`; `direction` has length 1. */
 interface ScreenRay {
   origin: Vec3;
@@ -295,6 +300,15 @@ declare const engine: {
    *  pointer's 0 to 1 units. Without a camera: the first window camera (name it with split
    *  screen). Null without a camera. */
   worldToScreen(position: Vec3, camera?: Entity | number): ScreenPoint | null;
+  /** Debug shapes for screenshots (`observe_screenshot` with `debug: ["script"]`). Write-only:
+   *  they cannot change the world, and a packaged game ignores them. `color` is `[r, g, b, a]`
+   *  (0 to 1, default white); `frames` is how many ticks it stays (default 1, at most 36,000). */
+  readonly debug: {
+    line(a: Vec3, b: Vec3, options?: DebugOptions): void;
+    box(center: Vec3, half: Vec3, options?: DebugOptions): void;
+    sphere(center: Vec3, radius: number, options?: DebugOptions): void;
+    text(at: Vec3, text: string, options?: DebugOptions): void;
+  };
   /** Records an event (`observe_events`, test assertions) for the current entity. */
   emit(kind: string, detail?: unknown): void;
   /** Asks the host to save after this tick (`save_request`); no slot: an autosave. */

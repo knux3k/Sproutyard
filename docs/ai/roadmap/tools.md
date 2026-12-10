@@ -58,7 +58,9 @@ limits and rotation; the next session records the first scheduled result.
 
 ## TLS-2 Debug shapes and labelled screenshots
 
-- Status (TLS-2): open
+- Status (TLS-2): done 2026-12-10, PR 332, level usable
+- Proof (TLS-2): `cargo test -p engine-cli --test debug_draw` (planted collider 3 m off its model found by the `colliders` layer, green wire in the picture and the label naming id 41; all layers on for 600 ticks keep the hash on two scenes; `script` layer and no-op without the observer; labels page; answer with labels under 2 KB; references `examples/reference/debug-nav.png` and `debug-colliders.png`), `cargo test -p engine-core --lib debug`; drift hash unchanged (cloud Linux, software Vulkan).
+- Unchecked (TLS-2): no hardware GPU look; `bounds` is the transform box, not the model's size; hull, mesh and terrain colliders show as magenta transform boxes; `contacts` come from the event log (touching pairs, not points); shapes are depth tested, so one inside a solid model is hidden; labels use screen UI text, so a scene with `ScreenUiScale` places them by its scale; `editor_view` takes `debug` and `labels` but shows no layer buttons (editor workstream); `engine.debug.rotation` and capsules are not in the script API. Decisions 0631, 0632.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: FRM-7 merged (same `observe_screenshot` input), AI-3 (the list of visible
   entities). Unlocks: PHY-6, NAV-2 drawing, AI-10.

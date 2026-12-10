@@ -43,6 +43,7 @@ use serde_json::json;
 use std::path::Path;
 
 mod bank;
+mod debug;
 mod fx;
 mod head;
 mod mixdown;
@@ -307,6 +308,7 @@ impl Module for AudioModule {
         r.register_resource::<SoundCounts>();
     }
     fn init(&self, world: &mut World) -> engine_core::error::Result<()> {
+        debug::install(world);
         // A destroyed entity's `OnDestroy` cues are read while it still exists.
         engine_core::module::DestroyHooks::add(world, oneshot::destroy_cues);
         Ok(())
