@@ -206,7 +206,7 @@ joints through TLS-2; budget tests for 1,000 and 5,000 bodies with the numbers r
 
 - Status (PHY-7): done 2026-12-09, PR 295, level usable
 - Proof (PHY-7): decision 0479; `cargo test -p engine-physics --test wind` (speed ratio 4 for 4x mass within 5%, ten blasted boxes equal in two runs), `-p engine-cli --test wind`, stability mode `wind`. Cloud Linux.
-- Unchecked (PHY-7): Windows hash of `wind.scene.json` (CI); WLD-14 writing `Wind` pending.
+- Unchecked (PHY-7): Windows hash of `wind.scene.json` (CI).
 - Tier: Sonnet. Size: M. Wave: 2.
 - Needs: none. Unlocks: WLD-4 (its grass reads the same `Wind`), PHY-12.
 - Decisions: 0479.
