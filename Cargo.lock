@@ -1384,6 +1384,7 @@ dependencies = [
  "engine-input",
  "engine-jobs",
  "engine-jobs-ts",
+ "engine-line",
  "engine-nav",
  "engine-net",
  "engine-package",
@@ -1491,6 +1492,7 @@ dependencies = [
  "engine-host",
  "engine-input",
  "engine-jobs",
+ "engine-line",
  "engine-net",
  "engine-openxr",
  "engine-package",
@@ -1652,6 +1654,15 @@ dependencies = [
  "sha2 0.11.1",
  "wasm-encoder 0.243.0",
  "wasmtime",
+]
+
+[[package]]
+name = "engine-line"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-core",
 ]
 
 [[package]]

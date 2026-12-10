@@ -309,6 +309,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "lines",
+      "description": "Lines, a line between two entities and a trail behind a ball moving along a path (package FRM-4): the lines are camera-facing ribbons through the quad draw hook, the trail's points are simulation state saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/lines.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 1.0
+    },
+    {
       "name": "time-control",
       "description": "Pause, menu scripts that run while paused and resume, from seeded random presses of the pause key: a falling body, game and menu timers (decision 0340).",
       "kind": "sim",

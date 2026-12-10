@@ -42,11 +42,11 @@ Many edits at once: a `*.ops.json` file run by `batch_run`; keep it as the scene
 | --- | --- |
 | Something visible in 3D | `Transform`, `Model` (`primitive:cube|sphere|plane` or a glTF path), optional `Material` |
 | Glass, leaves, fences | glTF `alphaMode` `BLEND` or `MASK`, `doubleSided`; or `Material` `base_color` alpha below 1 |
-| Fire, sparks, smoke, dust | `ParticleEmitter` (image `builtin:soft`, blend Additive or Alpha); drawn from game time, no state |
+| Fire, sparks, smoke, dust | `ParticleEmitter` (image `builtin:soft`, blend Additive or Alpha) |
 | Something visible in 2D | `Transform`, `Sprite`; clips, pixel art: `sprites.md` |
 | A solid object | `Collider`; `RigidBody` moves it; compounds, terrain, wind: `physics-shapes.md` |
-| Water, rain, roads | `FluidField`: `fluids.md`; `Weather`: `weather.md`; `Path`: `paths.md` |
-| Hinges, ropes, springs, welds | `Joint` (`other` scene id, 0 = world; limits, motors) |
+| Water, rain, roads, lasers | `FluidField`: `fluids.md`; `Weather`: `weather.md`; `Path`: `paths.md`; `Line`/`Trail`: `lines.md` |
+| Hinges, ropes, welds | `Joint` (`other` scene id, 0 = world; limits, motors) |
 | Layers, fast bodies, pushes | `CollisionLayers`, `ContinuousCollision`, `ExternalForce`, `ExternalImpulse` |
 | Overlap and sweep checks | `observe_overlap`, `observe_shape_cast` |
 | A player | `CharacterController` plus the actions it names |

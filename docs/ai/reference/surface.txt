@@ -465,6 +465,18 @@ component Joint.kind: "Fixed" | "Ball" | {Hinge: object {axis, max, min, motor_f
 component Joint.other: integer
 component Joint.other_anchor: object {x, y, z}
 component Joint: fields
+component Line.closed: boolean
+component Line.color: object {a, b, g, r}
+component Line.end_color: object {a, b, g, r}
+component Line.points: array of object {x, y, z}
+component Line.width: number
+component Line: fields
+component LineBetween.a: integer
+component LineBetween.b: integer
+component LineBetween.color: object {a, b, g, r}
+component LineBetween.end_color: object {a, b, g, r}
+component LineBetween.width: number
+component LineBetween: fields
 component LookAt.target: object {x, y, z}
 component LookAt.up: object {x, y, z}
 component LookAt: fields
@@ -747,6 +759,12 @@ component TileMap.tileset: string
 component TileMap: fields
 component Tint.color: object {a, b, g, r}
 component Tint: fields
+component Trail.color: object {a, b, g, r}
+component Trail.end_color: object {a, b, g, r}
+component Trail.points: array of object {x, y, z}
+component Trail.seconds: number
+component Trail.width: number
+component Trail: fields
 component Transform.rotation: object {w, x, y, z}
 component Transform.scale: object {x, y, z}
 component Transform.translation: object {x, y, z}
@@ -986,6 +1004,7 @@ error library.not_a_library
 error library.not_configured
 error library.relative_path
 error light.none
+error line.line
 error migrate.deprecated
 error migrate.old_version
 error model.no_meshes

@@ -124,6 +124,7 @@ fn every_example_is_valid_and_canonical() {
         "tweens",
         "ghost-lap",
         "path-track",
+        "lines",
         "placed-assets",
         "particles-weather",
         "particles-effects",

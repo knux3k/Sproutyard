@@ -5,6 +5,7 @@
 | Crate | Responsibility | Depends on | Must NOT depend on |
 | --- | --- | --- | --- |
 | `crates/engine-core` | ECS world (`bevy_ecs`), type registry, JSON Schema, scene format and validator, fixed-step `Sim`, seeded RNG, errors as data, module trait and stages, data components (spatial, UI, actions, job arrays and `JobRunner`, decision 0070) | bevy_ecs, bevy_reflect, serde, serde_json, sha2, libm, host (game files, decision 0563) | any other sproutyard crate, wgpu, winit, rapier, kira, network |
+| `crates/engine-line` | Lines: `Line`, `LineBetween` and `Trail` (recent places kept as simulation state in `Stage::Effects`) drawn as camera-facing ribbons by a quad draw hook, built by `engine_core::ribbon` (decision 0415; feature `line`, default) | core | render, input, physics, audio, script |
 | `crates/engine-path` | Paths: `Path` (straight, smooth through its points, or Bezier with handles) as cubic segments with an arc-length table, `PathSweep` outlines swept into game meshes (caps, banks, uv by length, mitred corners), `OnPath` movers, the `PathAccess` hook for scripts, `.glb` writing (decisions 0426, 0427; feature `path`, default) | core, libm | render, input, physics, audio, script |
 | `crates/engine-host` | What the engine holds from the OS: `spawn` (children die with the engine), per-process run folder and stale sweep, `init`/`shutdown`, counting allocator (decision 0032), `files`: the one way loaders read a game's files (decision 0563) | libc (Unix), windows-sys (Windows) | any other crate |
 | `crates/engine-assets` | CPU assets: glTF/GLB models, PNG, primitive shapes, built-in images and font | glam, gltf, png, host | wgpu, winit, any other sproutyard crate |
@@ -80,7 +81,8 @@ Planned crates (not created yet): sproutyard-ai-runtime (line 10).
    advance `Animator` layers, blend spaces and overlays, write `Pose` (decisions 0028, 0074).
    `nav_bake` (`crates/engine-nav/src/lib.rs`) probes new flat navigation areas and
    round surfaces here, because physics queries see colliders only after a step (decisions
-   0485, 0489). The three systems
+   0485, 0489). `trail_record` (`crates/engine-line/src/lib.rs`) appends each `Trail` entity's place
+   and drops points older than its `seconds` (decision 0415). The four systems
    touch disjoint data, so their order inside the stage does not matter.
 6. `Stage::End`: `advance_clock` increments `SimClock.tick`.
 
