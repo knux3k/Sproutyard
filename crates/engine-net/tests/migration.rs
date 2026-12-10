@@ -3,8 +3,8 @@
 //! These cases need a peer to miss frames on purpose, which `simulate` does not script.
 
 use engine_net::{
-    Client, Delivery, Endpoint, Frame, Host, LinkConditions, LockstepConfig, LoopbackNet, LoopbackSocket, PeerId,
-    RosterEvent, SessionEvent, Transport,
+    Client, Delivery, Endpoint, Frame, Host, LinkConditions, LockstepConfig, LoopbackNet, LoopbackSocket,
+    PeerId, RosterEvent, SessionEvent, Transport,
 };
 use std::collections::BTreeMap;
 
@@ -133,7 +133,8 @@ impl Session {
         }
         if let Some(i) = promote {
             let p = &mut self.peers[i];
-            let Role::Client(c) = std::mem::replace(&mut p.role, Role::Client(Box::new(Client::new(cfg(), PeerId(0)))))
+            let Role::Client(c) =
+                std::mem::replace(&mut p.role, Role::Client(Box::new(Client::new(cfg(), PeerId(0)))))
             else {
                 unreachable!()
             };
@@ -203,7 +204,10 @@ fn a_player_ahead_of_the_new_host_is_resynced() {
     assert!(s.peers[2].resynced, "slot 2 was ahead and got a snapshot");
     s.assert_same(0, 300);
     // The new host's first own frame lets the old host go.
-    let leave = s.peers[1].log.values().find(|f| f.roster.contains(&RosterEvent::Leave { slot: 0 }));
+    let leave = s.peers[1]
+        .log
+        .values()
+        .find(|f| f.roster.contains(&RosterEvent::Leave { slot: 0 }));
     assert!(leave.is_some_and(|f| f.tick >= 45 && f.tick < 60), "{leave:?}");
 }
 
@@ -236,7 +240,9 @@ fn held_actions_survive_a_migration() {
     for slot in [1u8, 2] {
         for action in [0u16, 1] {
             assert!(
-                after.iter().any(|f| f.inputs.iter().any(|&(s, a, _)| s == slot && a == action)),
+                after
+                    .iter()
+                    .any(|f| f.inputs.iter().any(|&(s, a, _)| s == slot && a == action)),
                 "slot {slot} action {action} sent again"
             );
         }
@@ -252,14 +258,20 @@ fn hostile_bytes_never_panic() {
     let client = s.id(1);
     let mut z = 0x1234_5678_u64;
     for round in 0..3000u64 {
-        z = z.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        z = z
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         let len = (z >> 40) as usize % 40;
         let mut bytes: Vec<u8> = (0..len).map(|i| (z >> (i % 56)) as u8).collect();
         if let Some(b) = bytes.first_mut() {
             *b = (z >> 8) as u8 % 10; // mostly real kinds
         }
         let to = if round % 2 == 0 { host } else { client };
-        let delivery = if round % 3 == 0 { Delivery::Reliable } else { Delivery::Unreliable };
+        let delivery = if round % 3 == 0 {
+            Delivery::Reliable
+        } else {
+            Delivery::Unreliable
+        };
         let _ = stranger.send(to, delivery, (round % 2) as u8, &bytes);
         let _ = s.peers[1].t.send(host, delivery, (round % 2) as u8, &bytes);
         stranger.poll(s.net.now());

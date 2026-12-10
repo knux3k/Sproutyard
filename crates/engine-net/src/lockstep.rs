@@ -415,7 +415,9 @@ impl Host {
     /// A fresh rejoin token (never 0). Not a secret: it tells slots apart.
     fn new_token(&mut self, slot: u8) -> u64 {
         self.tokens_made += 1;
-        let t = mix(self.local.0 ^ mix(self.tokens_made ^ (u64::from(slot) << 56) ^ self.next_tick.rotate_left(17)));
+        let t =
+            mix(self.local.0
+                ^ mix(self.tokens_made ^ (u64::from(slot) << 56) ^ self.next_tick.rotate_left(17)));
         t.max(1)
     }
 
@@ -426,7 +428,8 @@ impl Host {
             _ => self.new_token(slot),
         };
         self.slots.insert(slot, peer);
-        self.remotes.insert(peer, Remote::new(slot, false, needed, None, token));
+        self.remotes
+            .insert(peer, Remote::new(slot, false, needed, None, token));
     }
 
     /// Queues a welcome for `peer` at [`Host::next_tick`]. With a snapshot it carries the
@@ -573,7 +576,8 @@ impl Host {
             (CH_FAST, Some(INPUTS)) => self.inputs(from, &mut r),
             (CH_CONTROL, Some(HELLO)) => match r.u8() {
                 Some(1) => {
-                    let watchers = self.remotes.values().filter(|r| r.watching).count() + self.watch_joins.len();
+                    let watchers =
+                        self.remotes.values().filter(|r| r.watching).count() + self.watch_joins.len();
                     if !self.remotes.contains_key(&from)
                         && from != self.local
                         && watchers < MAX_WATCHERS
@@ -789,10 +793,8 @@ impl Host {
             if self.remotes.contains_key(&peer) {
                 continue;
             }
-            self.remotes.insert(
-                peer,
-                Remote::new(WATCHER_SLOT, true, tick + 1, Some(self.now), 0),
-            );
+            self.remotes
+                .insert(peer, Remote::new(WATCHER_SLOT, true, tick + 1, Some(self.now), 0));
             self.awaiting_snapshot.push(peer);
         }
         stamp(&mut self.local_batches, self.local_slot, &mut f.inputs);
@@ -1076,9 +1078,8 @@ impl Client {
         match next_host(&self.roster, &self.lost) {
             Some((slot, _)) if Some(slot) == self.slot && !self.watching => {
                 self.promoted = true;
-                self.events.push_back(SessionEvent::Promoted {
-                    tick: self.next_tick,
-                });
+                self.events
+                    .push_back(SessionEvent::Promoted { tick: self.next_tick });
             }
             Some((slot, peer)) => {
                 self.host = peer;
@@ -1100,8 +1101,7 @@ impl Client {
                 } else {
                     self.outbox.push(vec![HELLO]);
                 }
-                self.events
-                    .push_back(SessionEvent::HostMigrated { slot, peer });
+                self.events.push_back(SessionEvent::HostMigrated { slot, peer });
             }
             None => {
                 self.host_lost = true;

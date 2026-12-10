@@ -21,14 +21,13 @@ pub(crate) fn ops() -> Vec<Op> {
         op(
             "net_simulate",
             "Run a co-op lockstep session in one process: a host and `players`-1 clients, each with \
-             its own copy of `scene`, over a simulated network (`link`: latency_ms, jitter_ms, \
-             loss, duplicate), seeded random input on the scene's actions, optional `late_join_at` \
-             `drop_slot`/`drop_at` and `watchers` (peers that only watch: no slot, no input, joined with \
-             a snapshot at `watch_join_at`), `host_drop_at` (the lowest slot left takes over), \
-             `rejoin_at` (the dropped slot comes back within `rejoin_grace_ms`). Reports `all_equal` (every peer ended in the host's \
-             state), desyncs the session caught by hash checks, stalls, lag in ticks and bytes. \
-             `desync_reports` (`desync_dir` also writes bundles) names the first tick, component \
-             and field of each peer's first desync.",
+             its own copy of `scene`, over a simulated `link` (latency_ms, jitter_ms, loss, \
+             duplicate), seeded random input; optional `late_join_at`, `drop_slot`/`drop_at`, \
+             `watchers` (no slot, no input, at `watch_join_at`), `host_drop_at` (lowest slot takes \
+             over), `rejoin_at` (dropped slot back within `rejoin_grace_ms`). Reports `all_equal` \
+             (every peer ended in the host's state), caught desyncs, stalls, lag and bytes. \
+             `desync_reports` (`desync_dir` writes bundles) names the first tick, component and \
+             field of each peer's first desync.",
             false,
             simulate,
         ),

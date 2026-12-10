@@ -301,7 +301,12 @@ pub fn simulate_each(
         }
     };
     for i in 1..opts.players {
-        peers.push(new_peer(&net, usize::from(i), i, Client::new(cfg.clone(), host_id)));
+        peers.push(new_peer(
+            &net,
+            usize::from(i),
+            i,
+            Client::new(cfg.clone(), host_id),
+        ));
     }
     let ids: Vec<_> = peers.iter().map(|p| p.t.local()).collect();
     let start = host_sim.tick();
@@ -363,13 +368,23 @@ pub fn simulate_each(
             if !late_joined && opts.late_join_at == Some(tick - start) {
                 late_joined = true;
                 let index = peers.len() + 1;
-                peers.push(new_peer(&net, index, 100 + peers.len() as u8, Client::new(cfg.clone(), host_id)));
+                peers.push(new_peer(
+                    &net,
+                    index,
+                    100 + peers.len() as u8,
+                    Client::new(cfg.clone(), host_id),
+                ));
             }
             if !watchers_joined && tick - start == opts.watch_join_at.unwrap_or(0) {
                 watchers_joined = true;
                 for i in 0..opts.watchers {
                     let index = peers.len() + 1;
-                    peers.push(new_peer(&net, index, WATCHER_SLOT, Client::watching(cfg.clone(), host_id)));
+                    peers.push(new_peer(
+                        &net,
+                        index,
+                        WATCHER_SLOT,
+                        Client::watching(cfg.clone(), host_id),
+                    ));
                     if let Some(p) = peers.last_mut() {
                         p.rng = Mix(opts.seed ^ (0x2000 + i as u64));
                     }
@@ -508,7 +523,10 @@ pub fn simulate_each(
             // The player with the lowest slot left takes over with its own sim and transport.
             let p = peers.remove(i);
             let sim = p.sim.ok_or("a promoted peer has no sim")?;
-            let h = p.client.into_host(now).ok_or("a promoted peer could not become host")?;
+            let h = p
+                .client
+                .into_host(now)
+                .ok_or("a promoted peer could not become host")?;
             migrations.push((h.local_slot(), h.next_tick()));
             host_slot = h.local_slot();
             host = h;

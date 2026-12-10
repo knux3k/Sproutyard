@@ -65,7 +65,10 @@ pub trait Lobbies {
     /// 0576) the new host takes the lobby this way, so lobby data that names the host (and
     /// players who rejoin by it) follow the session. Backends without it refuse.
     fn set_owner(&mut self, _lobby: LobbyId, _owner: PeerId) -> Result<(), NetError> {
-        Err(NetError::new(codes::LOBBY, "this platform cannot hand a lobby over"))
+        Err(NetError::new(
+            codes::LOBBY,
+            "this platform cannot hand a lobby over",
+        ))
     }
     /// Opens the platform's own invite dialog for a lobby (the Steam overlay's friend list).
     /// Backends without one refuse; the game then shows the lobby id or its address instead.

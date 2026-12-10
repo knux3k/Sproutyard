@@ -1,3 +1,4 @@
 # Listing bytes of the `net_*` tools per preset (decision 0725). A `#` line per raise says why.
-all 6000
-all_lean 4000
+# NET-9: net_simulate gains host_drop_at, rejoin_at and rejoin_grace_ms (host migration, rejoining).
+all 7500
+all_lean 4500

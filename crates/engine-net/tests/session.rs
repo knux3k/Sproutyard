@@ -260,9 +260,17 @@ fn the_host_leaves_and_the_lowest_slot_takes_over() {
     assert_eq!(r.migrations.len(), 1, "{r:#?}");
     let (slot, at) = r.migrations[0];
     assert_eq!(slot, 1, "the lowest slot left");
-    assert!(at <= 300 && at > 250, "carries on from the last frame it had: {at}");
+    assert!(
+        at <= 300 && at > 250,
+        "carries on from the last frame it had: {at}"
+    );
     // Slots 2 and 3 finish in the new host's state, the old host is listed without a hash.
-    let finished: Vec<u8> = r.peers.iter().filter(|p| p.final_hash.is_some()).map(|p| p.slot).collect();
+    let finished: Vec<u8> = r
+        .peers
+        .iter()
+        .filter(|p| p.final_hash.is_some())
+        .map(|p| p.slot)
+        .collect();
     assert_eq!(finished, vec![2, 3]);
     assert!(r.peers.iter().any(|p| p.slot == 0 && p.final_hash.is_none()));
     assert!(r.desyncs.is_empty());
@@ -287,7 +295,10 @@ fn a_dropped_player_rejoins_its_slot_within_the_grace_time() {
     assert!(r.all_equal, "{r:#?}");
     assert_eq!(r.rejoined_slot, Some(1), "{r:#?}");
     // The late joiner did not take the kept slot.
-    let late = r.peers.iter().find(|p| p.slot != 1 && p.slot != 2 && p.final_hash.is_some());
+    let late = r
+        .peers
+        .iter()
+        .find(|p| p.slot != 1 && p.slot != 2 && p.final_hash.is_some());
     assert!(late.is_some_and(|p| p.slot == 3), "{r:#?}");
 }
 
@@ -325,7 +336,16 @@ fn the_host_and_the_next_in_line_both_leave() {
     };
     let r = simulate(&opts, &make).unwrap();
     assert!(r.all_equal, "{r:#?}");
-    assert_eq!(r.migrations.iter().map(|m| m.0).collect::<Vec<_>>(), vec![2], "{r:#?}");
-    let finished: Vec<u8> = r.peers.iter().filter(|p| p.final_hash.is_some()).map(|p| p.slot).collect();
+    assert_eq!(
+        r.migrations.iter().map(|m| m.0).collect::<Vec<_>>(),
+        vec![2],
+        "{r:#?}"
+    );
+    let finished: Vec<u8> = r
+        .peers
+        .iter()
+        .filter(|p| p.final_hash.is_some())
+        .map(|p| p.slot)
+        .collect();
     assert_eq!(finished, vec![3]);
 }
