@@ -438,7 +438,13 @@ fn fluid_read(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Errors>
                         ground: p.ground,
                         surface: p.surface,
                         depth: p.depth,
-                        layers: p.layers.into_iter().map(|l| (l.kind, l.depth)).collect(),
+                        // Gases follow the layers as (gas, m3 per m2 of column).
+                        layers: p
+                            .layers
+                            .into_iter()
+                            .map(|l| (l.kind, l.depth))
+                            .chain(p.gases)
+                            .collect(),
                         flow: p.flow,
                         dissolved,
                     }

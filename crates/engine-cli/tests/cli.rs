@@ -115,6 +115,7 @@ fn every_example_is_valid_and_canonical() {
         "fluid-fine",
         "fluid-surfaces",
         "fluid-terrain",
+        "fluid-gases",
         "weather-front",
         "primitives",
         "particles",

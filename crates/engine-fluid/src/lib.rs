@@ -25,6 +25,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
+pub mod air;
 pub mod bodies;
 pub mod codec;
 pub mod draw;
@@ -298,6 +299,13 @@ struct FieldRt {
     /// Flat or image ground as made, before blocks raised it; empty until a block is over
     /// the field (seam ground is read again instead).
     base: Vec<i64>,
+    /// Gases, when the entity has `FluidAir` (PHY-12), and their constants for a step.
+    air: Option<air::Air>,
+    air_consts: Vec<air::GasConsts>,
+    /// Scratch for the gas step: wind (m/s, X and Z) and height (um) per cell, and what left.
+    air_wind: Vec<[f32; 2]>,
+    air_height: Vec<i64>,
+    air_left: Vec<u64>,
 }
 
 impl FieldRt {
@@ -554,6 +562,104 @@ impl FieldRt {
 
     /// Cubic centimetres of a type in the field, in its own layers and dissolved. A coarse
     /// cell under a fine tile counts what the tile holds there, not its shadow.
+    /// Every type's name and amount stored: the liquids, then the gases the air holds.
+    fn totals(&self) -> Vec<(String, u64)> {
+        let mut v: Vec<(String, u64)> = (0..self.types.list.len())
+            .map(|k| (self.types.name(k as u8).to_string(), self.stored(k as u8)))
+            .collect();
+        if let Some(a) = self.air.as_ref() {
+            for (g, &k) in a.kinds.iter().enumerate() {
+                v.push((self.types.gases[k].name.clone(), a.stored(g)));
+            }
+        }
+        v
+    }
+
+    /// The air's columns with their gas names.
+    fn gas_names(&self) -> Vec<(usize, String)> {
+        self.air.as_ref().map_or(Vec::new(), |a| {
+            a.kinds
+                .iter()
+                .enumerate()
+                .map(|(g, &k)| (g, self.types.gases[k].name.clone()))
+                .collect()
+        })
+    }
+
+    /// One gas step: the wind and the height under every cell that holds gas, then
+    /// [`air::Air::step`]; what leaves at open edges is counted removed.
+    fn step_air(&mut self, world: &World, id: u64, ledger: &mut FluidLedger, jobs: &Jobs) {
+        let Some(a) = self.air.as_mut() else {
+            return;
+        };
+        if !a.any() {
+            return;
+        }
+        let cells = a.cells();
+        let l = self.grid.cell_mm as f32 / 1000.0;
+        self.air_wind.resize(cells, [0.0; 2]);
+        self.air_height.resize(cells, 0);
+        let weather = world
+            .get_resource::<engine_core::weather::WeatherAccess>()
+            .map(|w| w.wind);
+        // The wind is read once per block of cells about `WIND_BLOCK_M` wide (at its first
+        // cell): gusts and weather cells are far wider than a cell, and reading the wind is
+        // most of a step's cost when every cell is read.
+        let b = ((WIND_BLOCK_M / l) as usize).clamp(1, 8);
+        let grid = &self.grid;
+        jobs.for_each_chunk_mut(&mut self.air_height, 4096, |bi, hs| {
+            for (i, h) in hs.iter_mut().enumerate() {
+                *h = grid.surface_um(bi * 4096 + i);
+            }
+        });
+        for c in 0..cells {
+            let (cx, cz) = (c % a.nx, c / a.nx);
+            if cx % b != 0 || cz % b != 0 {
+                continue;
+            }
+            let x = self.origin[0] + (cx as f32 + 0.5) * l;
+            let z = self.origin[2] + (cz as f32 + 0.5) * l;
+            // The weather's own wind where it covers the point, else the global wind.
+            self.air_wind[c] = match weather.and_then(|f| f(world, f64::from(x), f64::from(z))) {
+                Some(w) => w,
+                None => {
+                    let y = self.origin[1] + self.air_height[c].min(grid::WALL_UM - 1) as f32 / 1e6;
+                    let w = engine_core::wind::wind_at(world, [x, y, z]);
+                    [w[0], w[2]]
+                }
+            };
+        }
+        if b > 1 {
+            for c in 0..cells {
+                let (cx, cz) = (c % a.nx, c / a.nx);
+                self.air_wind[c] = self.air_wind[(cz - cz % b) * a.nx + cx - cx % b];
+            }
+        }
+        self.air_left.clear();
+        self.air_left.resize(a.kinds.len(), 0);
+        let open = self.grid.open;
+        a.step(
+            &self.air_wind,
+            &self.air_height,
+            &self.air_consts,
+            self.dt,
+            open,
+            &mut self.air_left,
+            jobs,
+        );
+        for (g, &k) in a.kinds.iter().enumerate() {
+            if self.air_left[g] > 0 {
+                ledger.entry(id, &self.types.gases[k].name).removed += self.air_left[g];
+            }
+        }
+    }
+
+    /// The air's column of gas `kind`, when the field carries it.
+    fn gas(&self, kind: &str) -> Option<usize> {
+        let a = self.air.as_ref()?;
+        a.slot(self.types.gas(kind)?)
+    }
+
     fn stored(&self, kind: u8) -> u64 {
         let g = &self.grid;
         let mut v = self.fine.as_ref().map_or(0, |f| f.stored(kind));
@@ -590,6 +696,7 @@ impl Module for FluidModule {
         r.register_component::<bodies::FluidIgnore>();
         r.register_component::<bodies::FluidVolume>();
         r.register_component::<FluidBlock>();
+        r.register_component::<air::FluidAir>();
         r.register_component::<bodies::FluidSwim>();
         r.register_resource::<FluidLedger>();
     }
@@ -709,6 +816,11 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                     fine_stepped: 0,
                     draw: draw::FieldDraw::default(),
                     base: Vec::new(),
+                    air: None,
+                    air_consts: Vec::new(),
+                    air_wind: Vec::new(),
+                    air_height: Vec::new(),
+                    air_left: Vec::new(),
                     detail: match field.ground {
                         FluidGround::Ground { detail } => Some(detail),
                         _ => None,
@@ -751,14 +863,32 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                         }
                     }
                 }
+                if let Some(fa) = world.get::<air::FluidAir>(entity) {
+                    match make_air(fa, &rt) {
+                        Ok(a) => {
+                            rt.air_consts = air::consts(&rt.types, &a.kinds, rt.dt, a.cell_mm);
+                            rt.air = Some(a);
+                        }
+                        Err(m) => {
+                            errors.push(
+                                Diagnostic::error(codes::FIELD, format!("air: {m}"))
+                                    .entity(id)
+                                    .component("FluidAir"),
+                            );
+                            continue;
+                        }
+                    }
+                }
                 rt.met = rt.grid.meets(&rt.meets, &rt.consts, usize::MAX);
                 // Cells written by a scene in a non-canonical form are written again.
                 rt.grid.dirty.fill(true);
                 rt.encode_dirty();
+                if let Some(a) = rt.air.as_mut() {
+                    a.dirty.fill(true);
+                    a.encode_dirty();
+                }
                 let known = ledger.fields.iter().any(|f| f.field == id);
-                for k in 0..rt.types.list.len() {
-                    let name = rt.types.name(k as u8).to_string();
-                    let stored = rt.stored(k as u8);
+                for (name, stored) in rt.totals() {
                     let has = ledger
                         .fields
                         .iter()
@@ -870,6 +1000,36 @@ fn make_field(
     Ok((g, types))
 }
 
+/// The gases of a field from its `FluidAir`, the saved columns read in.
+fn make_air(fa: &air::FluidAir, rt: &FieldRt) -> std::result::Result<air::Air, String> {
+    let kinds: Vec<usize> = if fa.gases.is_empty() {
+        (0..rt.types.gases.len()).collect()
+    } else {
+        let mut v = Vec::with_capacity(fa.gases.len());
+        for n in &fa.gases {
+            let k = rt
+                .types
+                .gas(n)
+                .ok_or_else(|| format!("no gas `{n}` in the types file (gases have `\"phase\": \"gas\"`)"))?;
+            if v.contains(&k) {
+                return Err(format!("gas `{n}` is named twice"));
+            }
+            v.push(k);
+        }
+        v
+    };
+    if kinds.is_empty() || kinds.len() > types::MAX_GASES {
+        return Err(format!(
+            "it carries {} gases; 1 to {} are allowed (gases have `\"phase\": \"gas\"`)",
+            kinds.len(),
+            types::MAX_GASES
+        ));
+    }
+    let mut a = air::Air::new(rt.grid.nx, rt.grid.nz, rt.grid.cell_mm, kinds);
+    a.decode(&fa.chunks)?;
+    Ok(a)
+}
+
 /// The fine tiles of a field from its `FluidFine`: the ground at fine resolution, the saved
 /// tiles read in.
 fn make_fine(
@@ -908,6 +1068,9 @@ fn seam_of(world: &World) -> Option<(&World, engine_core::ground::GroundHeightsF
         .get_resource::<engine_core::ground::GroundAccess>()
         .map(|a| (world, a.heights))
 }
+
+/// Metres of field one wind reading serves in the gas step.
+const WIND_BLOCK_M: f32 = 8.0;
 
 /// Ground spread under one coarse cell within which it counts as flat (no table): 2 cm.
 const FLAT_UM: i64 = 20_000;
@@ -1059,6 +1222,15 @@ fn write_back(world: &mut World, fw: &mut FluidWorld, all: bool) {
         {
             c.tiles.clone_from(&f.encoded);
         }
+        if let Some(a) = rt.air.as_mut()
+            && (a.encode_dirty() || all)
+            && let Some(mut c) = world.get_mut::<air::FluidAir>(rt.entity)
+        {
+            let strings = a.strings();
+            if c.chunks != strings {
+                c.chunks = strings;
+            }
+        }
         let changed = rt.encode_dirty();
         if !changed && !all {
             continue;
@@ -1200,10 +1372,21 @@ fn fluid_tick(
             continue;
         }
         for s in sources.iter().filter(|s| s.field == id) {
+            let vol = libm::round(f64::from(s.rate.max(0.0)) * f64::from(rt.dt) * 1e6) as u64;
+            if let Some(g) = rt.gas(&s.kind) {
+                let cells = rt.cells_in(Region::Circle {
+                    x: s.at[0],
+                    z: s.at[1],
+                    r: s.radius,
+                });
+                if let Some(a) = rt.air.as_mut() {
+                    ledger.entry(id, &s.kind).added += a.add(g, &cells, vol);
+                }
+                continue;
+            }
             let Some(kind) = rt.types.id(&s.kind) else {
                 continue;
             };
-            let vol = libm::round(f64::from(s.rate.max(0.0)) * f64::from(rt.dt) * 1e6) as u64;
             let cells = rt.places_in(Region::Circle {
                 x: s.at[0],
                 z: s.at[1],
@@ -1213,6 +1396,28 @@ fn fluid_tick(
             ledger.entry(id, &s.kind).added += put;
         }
         for s in sinks.iter().filter(|s| s.field == id) {
+            if rt.air.is_some() {
+                let vol =
+                    (s.rate > 0.0).then(|| libm::round(f64::from(s.rate) * f64::from(rt.dt) * 1e6) as u64);
+                let cells = rt.cells_in(Region::Circle {
+                    x: s.at[0],
+                    z: s.at[1],
+                    r: s.radius,
+                });
+                let names: Vec<(usize, String)> = match rt.gas(&s.kind) {
+                    Some(g) => vec![(g, s.kind.clone())],
+                    None if s.kind.is_empty() => rt.gas_names(),
+                    None => Vec::new(),
+                };
+                if let Some(a) = rt.air.as_mut() {
+                    for (g, name) in names {
+                        ledger.entry(id, &name).removed += a.take(g, &cells, vol);
+                    }
+                }
+                if rt.gas(&s.kind).is_some() {
+                    continue;
+                }
+            }
             let kind = if s.kind.is_empty() {
                 None
             } else {
@@ -1255,6 +1460,7 @@ fn fluid_tick(
             let name = rt.types.name(k).to_string();
             ledger.entry(id, &name).removed += got;
         }
+        rt.step_air(world, id, &mut ledger, &jobs);
         // No chunk stepped: nothing changed, so no meeting began (still fields stay free).
         if !rt.meets.is_empty() && report.chunks > 0 {
             let now = rt.grid.meets(&rt.meets, &rt.consts, usize::MAX);
@@ -1388,6 +1594,8 @@ pub struct Sample {
     pub layers: Vec<LayerSample>,
     /// Velocity of the top layer in m/s along X and Z.
     pub flow: [f32; 2],
+    /// Gases over the point (PHY-12): cubic metres in the column per square metre.
+    pub gases: Vec<(String, f32)>,
 }
 
 /// Fluid at world (`x`, `z`) in a field (`None`: the field with the lowest id).
@@ -1434,6 +1642,14 @@ pub fn sample(world: &World, field: Option<u64>, x: f32, z: f32) -> Option<Sampl
             flow = [(q(o[0], o[1]) / area) as f32, (q(o[2], o[3]) / area) as f32];
         }
     }
+    // Gases are on the coarse grid only.
+    let mut gases = Vec::new();
+    if let (Some(a), Some(c)) = (rt.air.as_ref(), rt.cell_at(x, z)) {
+        let area = (f64::from(rt.grid.cell_mm) / 1000.0).powi(2);
+        for (gi, name) in rt.gas_names() {
+            gases.push((name, (a.amt[gi][c] as f64 / 1e6 / area) as f32));
+        }
+    }
     Some(Sample {
         field: id,
         ground: rt.origin[1] + um(g.ground[cell]),
@@ -1441,6 +1657,7 @@ pub fn sample(world: &World, field: Option<u64>, x: f32, z: f32) -> Option<Sampl
         depth: layers.iter().map(|l| l.depth).sum(),
         layers,
         flow,
+        gases,
     })
 }
 
@@ -1454,6 +1671,22 @@ pub fn volume(
 ) -> Option<Vec<(String, u64)>> {
     let fw = world.get_resource::<FluidWorld>()?;
     let (_, rt) = pick(fw, field)?;
+    // Gases: the named one alone, or after the liquids when no type is named.
+    let mut gas_sums: Vec<(String, u64)> = Vec::new();
+    if let Some(a) = rt.air.as_ref() {
+        let cells = rt.cells_in(region);
+        for (g, name) in rt.gas_names() {
+            if kind.is_none_or(|k| k == name) {
+                let v: u64 = cells.iter().map(|c| a.amt[g][*c]).sum();
+                if v > 0 || kind.is_some() {
+                    gas_sums.push((name, v));
+                }
+            }
+        }
+        if kind.is_some() && !gas_sums.is_empty() {
+            return Some(gas_sums);
+        }
+    }
     let want = match kind {
         Some(k) => Some(rt.types.id(k)?),
         None => None,
@@ -1480,6 +1713,7 @@ pub fn volume(
             .enumerate()
             .filter(|(i, v)| want.map_or(*v > 0, |w| w as usize == *i))
             .map(|(i, v)| (rt.types.name(i as u8).to_string(), v))
+            .chain(gas_sums)
             .collect(),
     )
 }
@@ -1520,6 +1754,15 @@ pub fn add(
     cm3: u64,
 ) -> std::result::Result<u64, String> {
     edit(world, field, |id, rt, ledger| {
+        if let Some(g) = rt.gas(kind) {
+            let cells = rt.cells_in(region);
+            if cells.is_empty() {
+                return Err("the area holds no cell of the field".into());
+            }
+            let put = rt.air.as_mut().map_or(0, |a| a.add(g, &cells, cm3));
+            ledger.entry(id, kind).added += put;
+            return Ok(put);
+        }
         let k = rt.types.id(kind).ok_or_else(|| unknown(kind, &rt.types))?;
         let cells = rt.places_in(region);
         if cells.is_empty() {
@@ -1541,12 +1784,30 @@ pub fn remove(
     cm3: Option<u64>,
 ) -> std::result::Result<Vec<(String, u64)>, String> {
     edit(world, field, |id, rt, ledger| {
+        let mut out = Vec::new();
+        // Gases: the named one, or every one when no type is named.
+        let gases: Vec<(usize, String)> = match kind {
+            Some(n) => rt.gas(n).map(|g| (g, n.to_string())).into_iter().collect(),
+            None => rt.gas_names(),
+        };
+        if !gases.is_empty() {
+            let cells = rt.cells_in(region);
+            if let Some(a) = rt.air.as_mut() {
+                for (g, name) in gases {
+                    let got = a.take(g, &cells, cm3);
+                    ledger.entry(id, &name).removed += got;
+                    out.push((name, got));
+                }
+            }
+            if kind.is_some() {
+                return Ok(out);
+            }
+        }
         let k = match kind {
             Some(n) => Some(rt.types.id(n).ok_or_else(|| unknown(n, &rt.types))?),
             None => None,
         };
         let cells = rt.places_in(region);
-        let mut out = Vec::new();
         for (t, got) in rt.drain(&cells, k, cm3) {
             let name = rt.types.name(t).to_string();
             ledger.entry(id, &name).removed += got;
@@ -1585,7 +1846,7 @@ pub fn fill_level(
 }
 
 fn unknown(kind: &str, t: &Types) -> String {
-    let names: Vec<&str> = t.list.iter().map(|x| x.name.as_str()).collect();
+    let names: Vec<&str> = t.list.iter().chain(&t.gases).map(|x| x.name.as_str()).collect();
     format!("no fluid type `{kind}` (the field has {})", names.join(", "))
 }
 
@@ -1627,12 +1888,13 @@ pub fn summary(world: &World, field: Option<u64>) -> Option<Summary> {
     let ledger = world.get_resource::<FluidLedger>();
     let (id, rt) = pick(fw, field)?;
     let g = &rt.grid;
-    let types: Vec<TypeTotal> = (0..rt.types.list.len())
-        .map(|k| {
-            let name = rt.types.name(k as u8).to_string();
+    let types: Vec<TypeTotal> = rt
+        .totals()
+        .into_iter()
+        .map(|(name, stored)| {
             let (added, removed) = ledger.map_or((0, 0), |l| l.get(id, &name));
             TypeTotal {
-                stored: rt.stored(k as u8),
+                stored,
                 kind: name,
                 added,
                 removed,

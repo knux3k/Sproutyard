@@ -338,6 +338,9 @@ component ExternalForce: fields
 component ExternalImpulse.angular: object {x, y, z}
 component ExternalImpulse.linear: object {x, y, z}
 component ExternalImpulse: fields
+component FluidAir.chunks: array of string
+component FluidAir.gases: array of string
+component FluidAir: fields
 component FluidBlock.size: object {x, y, z}
 component FluidBlock: fields
 component FluidField.cell_mm: integer
