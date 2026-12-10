@@ -1,0 +1,54 @@
+{
+  "scene": "scenes/kit-grid.scene.json",
+  "seed": 1,
+  "ticks": 40,
+  "input": "tests/kit-grid-pointer.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "grid.select",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "grid.move",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "field": {
+        "entity": 57,
+        "path": "Inactive",
+        "op": "exists"
+      }
+    },
+    {
+      "field": {
+        "entity": 56,
+        "path": "Material.base_color.g",
+        "op": "gt",
+        "value": 0.575
+      }
+    },
+    {
+      "field": {
+        "entity": 56,
+        "path": "Material.base_color.g",
+        "op": "lt",
+        "value": 0.585
+      }
+    },
+    {
+      "state_hash": "ad9cc3c830331e707ed6285e5262073edb12c3465742b87db96581777cbeb366"
+    }
+  ]
+}
