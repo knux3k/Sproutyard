@@ -188,6 +188,6 @@ Numbers (decision 0330):
 | 0728 | Windows VR packages carry `<game>.vrmanifest` so SteamVR can list and launch the game from the headset | accepted |
 | 0727 | Native Steam Frame controller profile (`valve/frame_controller_valve`, enabled by name when the runtime offers it); existing profiles stay as fallback | accepted |
 | 0725 | The tool and resource listings are pinned per group (`crates/engine-agent/tests/budgets/<kind>/<group>.txt`, measured size rounded up to 500, `SPROUTYARD_BLESS=1` writes them) so parallel packages stop colliding on one number; core, core lean and `resources/list` keep whole ceilings that need a decision to raise | accepted |
-| 0731 | Cameras kit (KIT-6): one script for follow, side-scroll, top-down, orbit and first person, moved once a tick and drawn smoothly by `FrameInterpolation`; shake and cuts by message; the kits area had no spare number left | accepted |
 | 0729 | `UiRay` makes any entity a pointer for world panels (ray along its -Z, pressed by an input action), so controller lasers need no glue code | accepted |
 | 0730 | `xr --create`: a panel of preset prompts pressed with controller lasers sends a prompt to the Studio agent bridge; the running world follows the edited scene file in place (`live_edit::follow`), reloading only when a change needs it | accepted |
+| 0731 | Cameras kit (KIT-6): one script for follow, side-scroll, top-down, orbit and first person, moved once a tick and drawn smoothly by `FrameInterpolation`; shake and cuts by message; the kits area had no spare number left | accepted |
