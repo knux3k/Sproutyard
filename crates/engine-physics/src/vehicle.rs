@@ -230,6 +230,16 @@ pub(crate) fn drive(
     dt: f32,
     gravity: [f32; 3],
 ) {
+    // A scene without vehicles returns before building the query: a query state allocates
+    // each time it is made, and this runs every step of every 3D scene (allocation budget,
+    // decision 0363).
+    let any = world
+        .components()
+        .component_id::<Vehicle>()
+        .is_some_and(|id| world.archetypes().iter().any(|a| !a.is_empty() && a.contains(id)));
+    if !any {
+        return;
+    }
     let mut q = world.query_filtered::<(&SceneId, Entity), With<Vehicle>>();
     let mut list: Vec<(u64, Entity)> = q.iter(world).map(|(id, e)| (id.0, e)).collect();
     if list.is_empty() {

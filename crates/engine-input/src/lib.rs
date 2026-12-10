@@ -729,24 +729,28 @@ fn timed_input(map: &ActionMap, input: &str) -> bool {
 /// (`p1:`) a pad input is read from that local player's pad; keys and the rest are read as
 /// they are.
 fn binding_value(b: &Binding, dev: &DeviceState, tick: u64, prefix: &str) -> f32 {
-    let name = |i: &str| -> String {
-        if !prefix.is_empty() && is_pad(i) {
-            format!("{prefix}{i}")
-        } else {
-            i.to_string()
-        }
-    };
-    let own = name(&b.input);
-    let raw = dev.devices.get(&own).copied().unwrap_or(0.0);
+    let own = device_name(prefix, &b.input);
+    let raw = dev.devices.get(own.as_ref()).copied().unwrap_or(0.0);
     if raw == 0.0 {
         return 0.0;
     }
-    let held = |i: &String| dev.devices.get(&name(i)).copied().unwrap_or(0.0) > PRESSED;
+    let held = |i: &String| {
+        dev.devices
+            .get(device_name(prefix, i).as_ref())
+            .copied()
+            .unwrap_or(0.0)
+            > PRESSED
+    };
     if !b.modifiers.iter().all(held) {
         return 0.0;
     }
     if b.timed() {
-        let Some(start) = dev.pressed_at.get(&own).copied().filter(|_| raw > PRESSED) else {
+        let Some(start) = dev
+            .pressed_at
+            .get(own.as_ref())
+            .copied()
+            .filter(|_| raw > PRESSED)
+        else {
             return 0.0;
         };
         if b.hold_ticks > 0 && tick.saturating_sub(start) < u64::from(b.hold_ticks) {
@@ -755,7 +759,7 @@ fn binding_value(b: &Binding, dev: &DeviceState, tick: u64, prefix: &str) -> f32
         if b.double_tap_ticks > 0 {
             let tapped = dev
                 .previous_press
-                .get(&own)
+                .get(own.as_ref())
                 .is_some_and(|p| start.saturating_sub(*p) <= u64::from(b.double_tap_ticks));
             if !tapped {
                 return 0.0;
@@ -769,6 +773,17 @@ fn binding_value(b: &Binding, dev: &DeviceState, tick: u64, prefix: &str) -> f32
         raw
     };
     value * b.scale
+}
+
+/// The device input a binding reads: the input itself, or a local player's copy of a pad
+/// input (`p<slot>:` prefix). Borrowed unless prefixed, so the shared path allocates nothing
+/// per binding per tick (allocation budget, decision 0363).
+fn device_name<'a>(prefix: &str, input: &'a str) -> std::borrow::Cow<'a, str> {
+    if !prefix.is_empty() && is_pad(input) {
+        std::borrow::Cow::Owned(format!("{prefix}{input}"))
+    } else {
+        std::borrow::Cow::Borrowed(input)
+    }
 }
 
 /// Whether a device input comes from a pad (not the mouse, whose axes are not sticks).
