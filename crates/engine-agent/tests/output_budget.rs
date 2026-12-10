@@ -279,9 +279,11 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// `observe_profile` and the `trace` field of `scene_run` (decision 0634): 4,161 and 1,713
 /// bytes for the operation (its output fields are explained in a skill instead); 437,450,
 /// 227,644, 118,754 and 65,655 with all four packages on main 55e5db5 (`--all-features`).
+/// Then the three `asset_*` operations (decision 0551), field notes cut to the bone: all to
+/// 442,500 and all lean to 233,000 (about 4.7 KB); they stay out of the core preset.
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 438_000),
-    ("all lean", 228_000),
+    ("all", 442_500),
+    ("all lean", 233_000),
     ("core", 119_500),
     ("core lean", 66_000),
 ];
