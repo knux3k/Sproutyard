@@ -211,7 +211,13 @@ field draws exactly as before; headset cost unchecked until OWN-1.
 
 ## PHY-14 Wind on water
 
-- Status (PHY-14): open
+- Status (PHY-14): done 2026-12-10, PR 0, level usable
+- Proof (PHY-14): decision 0372 (as built); `cargo test -p engine-fluid --test wind` (closed
+  basin setup 7.25 mm against the textbook 7.65 mm, with fine tiles 6.96 against 7.40;
+  volume exact with oil over water in a gusty gale; still air gives the same bytes; same
+  hash on 1 and 4 threads and after save and load); example and stability `fluid-wind`;
+  256 x 256 windy lake 5.8-7.2 ms a step, the moving-field cost (`--release -- --ignored`).
+- Unchecked (PHY-14): no ripple strength for the shader and no spray (drawing only).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: PHY-5, PHY-7 (`Wind` in core); PHY-12 first in the fluid thread's order. Lives on this
   page because the physics page is full.

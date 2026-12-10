@@ -929,6 +929,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "fluid-wind",
+      "description": "Wind on water (package PHY-14): a gusty 18 m/s wind over a lake with an oil slick and fine tiles at the downwind jetty; the slick drifts and the water piles up downwind; headless, every volume checked by the ledger, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/fluid-wind.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "weather-front",
       "description": "Weather field (package WLD-14): a 256 km map of 1 km cells moved 16 rows a tick; a painted rain front and six seeded pressure centres cross it while a farm and a pass watch rain and warmth; headless, saved and restored mid-pass by the suite.",
       "kind": "sim",
