@@ -1,4 +1,4 @@
-# 0729: Packaged games always carry the `ui3d` feature
+# 0732: Packaged games always carry the `ui3d` feature
 
 Status: accepted
 
