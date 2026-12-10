@@ -1414,6 +1414,17 @@ Rust type: `engine_audio::voices::SoundField`.
 | `sound` | string | yes | A file, `builtin:` or `bank:` sound, played as a loop. |
 | `volume` | number | yes | Gain at `full` and above. |
 
+### `SoundHead`
+
+On the `AudioListener`'s entity: the scene wants sound placed round a head of this size when the player's settings allow it (decision 0508). Without it, sound is panned.
+
+Rust type: `engine_audio::head::SoundHead`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `near_field` | number | yes | 0..1: how much louder a source inside 1 m is at the near ear (1 = up to twice, at the side of the head). |
+| `radius` | number | yes | Head radius in metres (0.0875 is an adult's average; 0.05 to 0.15 are used). A larger head hears a longer delay between the ears and its shadow starts at lower pitches. |
+
 ### `SoundPitch`
 
 Playback rate of the `AudioSource` on the same entity (1 = as recorded, 2 = an octave up), multiplied with any Doppler shift. Changed every tick, a looping sound follows it.

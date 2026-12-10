@@ -22,6 +22,10 @@
 //! Decisions 0506 and 0507 (roadmap AUD-8): the player plays only the loudest voices and
 //! keeps time for the rest; [`SoundField`] is one emitter for many sources, its level from
 //! counts per cell in [`SoundCounts`].
+//!
+//! Decision 0508 (roadmap AUD-9): [`SoundHead`] on the listener places sound round a model
+//! head (delay between the ears, head shadow, elevation notch, near field) when the player's
+//! [`SoundDirection`] allows: by default while a headset reports the head.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
@@ -40,6 +44,7 @@ use std::path::Path;
 
 mod bank;
 mod fx;
+mod head;
 mod mixdown;
 pub mod mixer;
 pub mod music;
@@ -50,6 +55,7 @@ mod voices;
 
 pub use bank::{BANK_SAMPLES, BankSound, OUTBOX, SoundBank, SynthOutbox};
 pub use engine_synth as synth;
+pub use head::{Cues, SoundDirection, SoundHead, cues as head_cues};
 pub use mixdown::{
     Band, Channel, MAX_RENDER_SECONDS, MemoryBackend, MixReport, Mixdown, Onset, analyze_mix, render,
     render_with,
@@ -183,7 +189,7 @@ pub const OPEN_HZ: f32 = 20_000.0;
 /// Speed of sound, meters per second.
 pub const SPEED_OF_SOUND: f32 = 343.0;
 
-fn rotate(q: [f32; 4], v: [f32; 3]) -> [f32; 3] {
+pub(crate) fn rotate(q: [f32; 4], v: [f32; 3]) -> [f32; 3] {
     let [x, y, z, w] = q;
     let [vx, vy, vz] = v;
     // v + 2w(q×v) + 2 q×(q×v), with + - * only.
@@ -199,7 +205,7 @@ fn rotate(q: [f32; 4], v: [f32; 3]) -> [f32; 3] {
     ]
 }
 
-fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+pub(crate) fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
@@ -296,6 +302,7 @@ impl Module for AudioModule {
         r.register_component::<SoundVariants>();
         r.register_component::<SoundCues>();
         r.register_component::<SoundField>();
+        r.register_component::<SoundHead>();
         r.register_resource::<AudioMix>();
         r.register_resource::<SoundCounts>();
     }
@@ -360,6 +367,15 @@ pub fn spatialize(listener: Option<Listener>, source: [f32; 3], volume: f32) -> 
     });
     let h = hear(ear.as_ref(), source, [0.0; 3], volume, None);
     (h.gain, h.pan)
+}
+
+/// The `SoundHead` of the listener of `world` (the same entity [`listener_ear`] picks).
+pub fn listener_head(world: &mut World) -> Option<SoundHead> {
+    let mut lq =
+        world.query_filtered::<(&SceneId, Option<&SoundHead>), (With<AudioListener>, Without<Off>)>();
+    lq.iter(world)
+        .min_by_key(|(id, _)| id.0)
+        .and_then(|(_, h)| h.copied())
 }
 
 /// The listener of `world` (lowest scene id with an `AudioListener`), from its entity pose.

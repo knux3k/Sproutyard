@@ -403,6 +403,10 @@ impl WindowHooks for Live {
                 for (bus, volume) in self.settings.volumes() {
                     p.set_bus_volume(&bus, volume);
                 }
+                #[cfg(feature = "audio")]
+                p.set_direction(
+                    engine::SoundDirection::from_name(self.settings.sound_direction()).unwrap_or_default(),
+                );
             }
             let now = std::time::Instant::now();
             let dt = self.last_audio.map_or(0.0, |t| (now - t).as_secs_f32());

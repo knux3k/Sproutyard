@@ -2903,7 +2903,7 @@ Input:
 | `scene` | string \| null |  |  |
 | `seed` | integer |  |  |
 | `session` | string \| null |  |  |
-| `settings` | string \| null |  | A player's settings file: its `volume.<bus>` values apply, as in a window. |
+| `settings` | string \| null |  | A player's settings file: its `volume.<bus>` values and `audio.direction` apply, as in a window. |
 | `ticks` | integer |  |  |
 | `wav` | string \| null |  | Write the render here as a 16-bit stereo WAV (relative to the project). |
 

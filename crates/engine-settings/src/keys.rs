@@ -162,6 +162,8 @@ pub fn builtin() -> Vec<Key> {
         Key::new("language", Kind::Text, s("")),
         Key::new("a11y.subtitles", Kind::Bool, Value::Bool(false)),
         Key::new("a11y.reduce_motion", Kind::Bool, Value::Bool(false)),
+        // Panning, or sound round the head (decision 0508): auto = round the head in a headset.
+        Key::new("audio.direction", words(&["auto", "pan", "head"]), s("auto")),
     ];
     for bus in ["master", "music", "effects", "voice"] {
         keys.push(volume(bus));
