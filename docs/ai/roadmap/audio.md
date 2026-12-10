@@ -129,7 +129,14 @@ typings, reference docs and the script skill updated.
 
 ## AUD-4 Space: reverb zones and occlusion
 
-- Status (AUD-4): open
+- Status (AUD-4): done 2026-12-10, PR 341, level usable, OWN-2 pending
+- Proof (AUD-4): `cargo test -p engine-audio --test space`: a burst in a hall rings 0.3-1 s
+  after it ends within 25 dB of the burst, dry and a zone the listener is outside of give the
+  same bytes; decay 0.8 s measured 0.78 s, 2.5 s measured 1.92 s; behind a wall the high band
+  -42 dB, low -12.6 dB; 64 occluded sources, at most 16 rays a tick. `engine-cli --test
+  audio_space` (real colliders, listener in its capsule): high band -40 dB against low.
+  Release `sound_space_budget`: frame 0.05 ms, reverb 0.005 core. Linux cloud x86.
+- Unchecked (AUD-4): nobody has listened (OWN-2); one ray per source, so no partial walls.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: AUD-2.
 - Decisions: 0499, 0500.
