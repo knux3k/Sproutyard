@@ -9,6 +9,7 @@ rust-version.workspace = true
 [dependencies]
 engine-core.workspace = true
 engine-jobs.workspace = true
+engine-host.workspace = true
 bevy_ecs.workspace = true
 bevy_reflect.workspace = true
 serde.workspace = true

@@ -9,6 +9,7 @@
 //! the grid it is given.
 
 use crate::grid::{BLOCK, Grid};
+use std::collections::BTreeMap;
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -99,6 +100,36 @@ pub fn encode(g: &Grid, b: usize) -> Option<String> {
         });
     }
     any.then(|| format!("{b}:{}", base64(&bytes)))
+}
+
+/// Writes the strings of `blocks` (re-encoded from the grid) into `list`, which is kept in
+/// block order, and into the module's `mirror` of it: a block back at its source leaves
+/// both. Only touched blocks are encoded, so an edit costs what it touched.
+pub fn sync(g: &Grid, blocks: &[usize], list: &mut Vec<String>, mirror: &mut BTreeMap<usize, String>) {
+    for &b in blocks {
+        let text = encode(g, b);
+        let prefix = format!("{b}:");
+        let at = list.iter().position(|x| x.starts_with(&prefix));
+        match (text, at) {
+            (Some(text), Some(i)) => {
+                if list[i] != text {
+                    list[i].clone_from(&text);
+                }
+                mirror.insert(b, text);
+            }
+            (Some(text), None) => {
+                // Kept in block order, as the mirror is.
+                let i = mirror.range(..b).count();
+                list.insert(i, text.clone()); // one copy in the scene, one in the mirror
+                mirror.insert(b, text);
+            }
+            (None, Some(i)) => {
+                list.remove(i);
+                mirror.remove(&b);
+            }
+            (None, None) => {}
+        }
+    }
 }
 
 /// Reads one block string into the grid, on top of the source already in it.

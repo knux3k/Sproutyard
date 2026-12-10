@@ -1941,6 +1941,7 @@ dependencies = [
  "bevy_reflect",
  "engine-assets",
  "engine-core",
+ "engine-host",
  "engine-input",
  "engine-jobs",
  "engine-physics",
