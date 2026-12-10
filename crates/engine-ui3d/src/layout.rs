@@ -46,6 +46,13 @@ pub struct PanelState {
     pub pressed: Option<usize>,
     /// The item a player's focus is on (decision 0526): drawn with a ring.
     pub focus: Option<usize>,
+    /// The slot a pointer is on, as (item, slot) (decision 0536).
+    pub hover_slot: Option<(usize, usize)>,
+    /// The slot being dragged, as (item, slot): drawn lifted.
+    pub drag: Option<(usize, usize)>,
+    /// Hash of the tooltip or drag ghost drawn over the panel (0: none), so a changed one
+    /// builds a new mesh (decision 0537).
+    pub overlay: u64,
 }
 
 fn default_height(w: &UiWidget, s: f32, font: &FontData, width: f32) -> f32 {
@@ -59,8 +66,48 @@ fn default_height(w: &UiWidget, s: f32, font: &FontData, width: f32) -> f32 {
         UiWidget::Slider { .. } => 2.4 * s,
         UiWidget::Progress { .. } => 1.6 * s,
         UiWidget::List { visible, .. } => (*visible).max(1) as f32 * row_height(s),
+        UiWidget::Slots { slots, columns, .. } => {
+            let (cell, gap) = slot_grid(width, s, *columns);
+            let rows = slots.len().div_ceil((*columns).max(1) as usize);
+            if rows == 0 {
+                s
+            } else {
+                rows as f32 * cell + (rows - 1) as f32 * gap
+            }
+        }
         UiWidget::Spacer => s,
     }
+}
+
+/// Cell size and gap of a slot grid `width` wide with `columns` across, for text size `s`.
+pub fn slot_grid(width: f32, s: f32, columns: u32) -> (f32, f32) {
+    let c = columns.max(1) as f32;
+    let gap = 0.2 * s;
+    (((width - gap * (c - 1.0)) / c).max(0.0), gap)
+}
+
+/// The rectangle of slot `i` of a grid inside item rectangle `r`.
+pub fn slot_rect(r: Rect, s: f32, columns: u32, i: usize) -> Rect {
+    let (cell, gap) = slot_grid(r.w, s, columns);
+    let c = columns.max(1) as usize;
+    Rect {
+        x: r.x + (i % c) as f32 * (cell + gap),
+        y: r.y + (i / c) as f32 * (cell + gap),
+        w: cell,
+        h: cell,
+    }
+}
+
+/// The slot of an `n`-slot grid at panel point (`x`, `y`); None in a gap or outside.
+pub fn slot_at(r: Rect, s: f32, columns: u32, n: usize, x: f32, y: f32) -> Option<usize> {
+    let (cell, gap) = slot_grid(r.w, s, columns);
+    let step = cell + gap;
+    if step <= 0.0 || x < r.x || y < r.y {
+        return None;
+    }
+    let (col, row) = (((x - r.x) / step) as usize, ((y - r.y) / step) as usize);
+    let i = row * columns.max(1) as usize + col;
+    (col < columns.max(1) as usize && i < n && slot_rect(r, s, columns, i).contains(x, y)).then_some(i)
 }
 
 /// Height of one list row for text size `s`.
@@ -439,9 +486,85 @@ pub fn mesh(
                     b.aligned(row, s0, tr, UiAlign::Left, text, 2);
                 }
             }
+            UiWidget::Slots {
+                slots,
+                columns,
+                selected,
+            } => {
+                for (n, name) in slots.iter().enumerate() {
+                    let cr = slot_rect(r, s0, *columns, n);
+                    let lifted = state.drag == Some((i, n));
+                    let color = if lifted {
+                        [widget[0] * 0.5, widget[1] * 0.5, widget[2] * 0.5, widget[3]]
+                    } else if *selected == n as i32 {
+                        accent
+                    } else if state.hover_slot == Some((i, n)) {
+                        hover
+                    } else {
+                        widget
+                    };
+                    b.rect(cr, color, 1);
+                    if !name.is_empty() && !lifted {
+                        // The name must fit its cell: smaller text for a narrow one.
+                        let w = b.width(name, s0);
+                        let s = if w > cr.w * 0.9 { s0 * cr.w * 0.9 / w } else { s0 };
+                        b.aligned(name, s, cr, UiAlign::Center, text, 2);
+                    }
+                }
+            }
             UiWidget::Spacer => {}
         }
     }
+    b.out
+}
+
+/// What is drawn over a panel besides its items (decision 0537).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Overlay {
+    /// A dragged slot's name at the pointer, else a tooltip.
+    pub ghost: bool,
+    pub text: String,
+    /// The pointer for a ghost; the left edge and the top of a tooltip.
+    pub x: f32,
+    pub y: f32,
+}
+
+impl Overlay {
+    /// A number that changes with what is drawn (positions to a tenth of a millimetre), never 0.
+    pub fn key(&self) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ u64::from(self.ghost);
+        let mut feed = |b: u8| {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        };
+        self.text.bytes().for_each(&mut feed);
+        for v in [(self.x * 10_000.0) as i32, (self.y * 10_000.0) as i32] {
+            v.to_le_bytes().into_iter().for_each(&mut feed);
+        }
+        h | 1
+    }
+}
+
+/// The quads of an [`Overlay`], layers above every widget.
+pub fn overlay_quads(panel: &UiPanel, font: &FontData, o: &Overlay) -> Vec<Quad> {
+    let s = panel.text_size * 0.8;
+    let mut b = Builder {
+        font,
+        out: Vec::new(),
+    };
+    let pad = 0.4 * s;
+    let w = b.width(&o.text, s) + 2.0 * pad;
+    let h = font.line_height * s + 2.0 * pad;
+    let (x, y, fill) = if o.ghost {
+        (o.x - w / 2.0, o.y - h / 2.0, rgba(panel.accent))
+    } else {
+        // Inside the panel's width, so a tip at the right edge does not leave it.
+        let x = o.x.min(panel.size.x - w).max(0.0);
+        (x, o.y, rgba(panel.hover))
+    };
+    let r = Rect { x, y, w, h };
+    b.rect(r, fill, 4);
+    b.aligned(&o.text, s, r, UiAlign::Center, rgba(panel.text_color), 5);
     b.out
 }
 

@@ -175,6 +175,7 @@ pub fn apply(
             clip: None,
             rotate: None,
             view: None,
+            follow: None,
         });
         frame.ui.push(UiDraw {
             entity: base + n + 1,
@@ -183,6 +184,7 @@ pub fn apply(
             clip: None,
             rotate: None,
             view: None,
+            follow: None,
         });
     }
     // The frame's UI order is by layer then entity (the extractor sorted it): keep that.

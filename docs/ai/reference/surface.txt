@@ -803,11 +803,18 @@ component UiClip.size: object {x, y}
 component UiClip: fields
 component UiContent.items: array of object {height, id, span, widget}
 component UiContent: fields
+component UiFaceAxis.axis: object {x, y, z}
+component UiFaceAxis.from: integer
+component UiFaceAxis: fields
 component UiFocusLinks.first: string
 component UiFocusLinks.links: array of object {down, item, left, right, up}
 component UiFocusLinks: fields
 component UiFocusTrap.cancel_action: string
 component UiFocusTrap: fields
+component UiFollow.offset: object {x, y}
+component UiFollow.target: integer
+component UiFollow.world_offset: object {x, y, z}
+component UiFollow: fields
 component UiImage.color: object {a, b, g, r}
 component UiImage.image: string
 component UiImage: fields
@@ -852,6 +859,20 @@ component UiTextStyle.outline: object {color, width}
 component UiTextStyle.shadow: object {color, offset}
 component UiTextStyle.wrap: boolean
 component UiTextStyle: fields
+component UiTooltips.delay: integer
+component UiTooltips.tips: array of object {item, slot, text}
+component UiTooltips: fields
+component UiTransition.easing: "Linear" | "QuadIn" | "QuadOut" | "QuadInOut" | "CubicIn" | "CubicOut" | "CubicInOut" | "BackIn" | "BackOut" | "BackInOut" | "BounceIn" | "BounceOut" | "BounceInOut" | "ElasticIn" | "ElasticOut" | "ElasticInOut"
+component UiTransition.fade: boolean
+component UiTransition.from: number
+component UiTransition.heading: boolean
+component UiTransition.inactive_when_hidden: boolean
+component UiTransition.scale: number
+component UiTransition.shown: boolean
+component UiTransition.since: integer
+component UiTransition.slide: object {x, y}
+component UiTransition.ticks: integer
+component UiTransition: fields
 component UiView.camera: integer
 component UiView: fields
 component Vehicle.brake: string
@@ -3590,6 +3611,10 @@ resource UiNavigation.repeat_delay: number
 resource UiNavigation.repeat_interval: number
 resource UiNavigation.slider_steps: integer
 resource UiNavigation: fields
+resource UiScrollStick.action: string
+resource UiScrollStick.deadzone: number
+resource UiScrollStick.rows_per_second: number
+resource UiScrollStick: fields
 resource Vignette.intensity: number
 resource Vignette.smoothness: number
 resource Vignette: fields

@@ -163,7 +163,17 @@ pub(super) fn prepare<'a>(
             let Some(Ok(tex)) = textures.get(image) else {
                 continue;
             };
-            let (x, y, w, h) = engine_core::ui::layout_scaled(&u.node, sw, sh, k);
+            let (mut x, mut y, w, h) = engine_core::ui::layout_scaled(&u.node, sw, sh, k);
+            // A followed node (decision 0531) is centred on its target's point in this view.
+            if let Some(f) = &u.follow {
+                match project(&views[vi].0, f.world, sw, sh) {
+                    Some((px, py)) => {
+                        x = px + f.offset[0] * k - w / 2.0;
+                        y = py + f.offset[1] * k - h / 2.0;
+                    }
+                    None => continue,
+                }
+            }
             let clip = u.clip.map(|c| c.rect_scaled(sw, sh, k));
             // A turned node (decision 0523) is built unturned, clipped in its own frame,
             // then its vertices are turned about its pivot.
@@ -312,6 +322,17 @@ pub(super) fn prepare<'a>(
     ui.text.upload(&shared.device, &shared.queue);
     ui.quads.upload(&shared.device, &shared.queue);
     ui_batches
+}
+
+/// Window pixel of world point `p` seen by `view` in a `w` x `h` target, or None behind the
+/// camera (decision 0531). Plain matrix math on `f32`: the same on every machine.
+fn project(view: &crate::extract::View, p: [f32; 3], w: f32, h: f32) -> Option<(f32, f32)> {
+    let clip = view.proj * view.view * glam::Vec4::new(p[0], p[1], p[2], 1.0);
+    if clip.w.is_nan() || clip.w <= 0.0 {
+        return None;
+    }
+    let (nx, ny) = (clip.x / clip.w, clip.y / clip.w);
+    Some(((nx * 0.5 + 0.5) * w, (0.5 - ny * 0.5) * h))
 }
 
 /// The UI of view `i` over everything in its output; `output` is the single-sampled output

@@ -218,6 +218,8 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<ui::UiButton>();
     registry.register_component::<ui::UiClip>();
     registry.register_component::<ui::UiRotate>();
+    registry.register_component::<crate::ui_motion::UiTransition>();
+    registry.register_component::<crate::ui_motion::UiFollow>();
     registry.register_component::<ui::UiOnCanvas>();
     registry.register_component::<ui::UiView>();
     registry.register_resource::<ui::WindowControl>();
@@ -250,6 +252,13 @@ pub fn add_builtin_systems(schedule: &mut Schedule) {
     schedule.add_systems((random_impulse, follow, integrate).chain().in_set(Stage::Logic));
     // Tweens write last, so an easing wins over the integration of the same tick (0352).
     schedule.add_systems(crate::tween::run.in_set(Stage::Logic).after(integrate));
+    // Screen UI transitions count every tick, paused or not (decision 0531): after scripts set
+    // `shown`, before the `Off` update that follows them.
+    schedule.add_systems(
+        crate::ui_motion::run
+            .after(Stage::Script)
+            .before(crate::active::OffUpdate::AfterScripts),
+    );
     // Sprite frames follow game time, after tweens (decision 0442).
     crate::sprite::add_systems(schedule);
     // Race ghosts (decision 0573).

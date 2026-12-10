@@ -130,6 +130,15 @@ pub enum UiWidget {
         scroll: f32,
         selected: i32,
     },
+    /// A grid of inventory slots (decision 0536): `slots[i]` is the name of what slot `i` holds,
+    /// empty for an empty slot, laid out `columns` across in square cells. Dragging a held
+    /// slot onto another slot of any panel moves it there, or swaps the two when the target
+    /// holds something; a click selects (`selected`, -1 for none).
+    Slots {
+        slots: Vec<String>,
+        columns: u32,
+        selected: i32,
+    },
     /// Empty space.
     Spacer,
 }
@@ -162,7 +171,7 @@ impl UiItem {
 pub struct UiContent {
     /// Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`,
     /// `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`,
-    /// `List {rows, visible, scroll, selected}`, `Spacer`.
+    /// `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `Spacer`.
     pub items: Vec<UiItem>,
 }
 
@@ -216,6 +225,60 @@ pub struct UiRay {
     pub pointer: u32,
     pub press: String,
     pub scroll: String,
+}
+
+/// Tooltips of a panel's items and slots (decision 0537): the text shows next to an item once
+/// a pointer has rested on it for `delay` ticks, and goes when the pointer moves to another
+/// item or presses. Drawn by the panel, over everything of it.
+#[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct UiTooltips {
+    /// Ticks the pointer rests on an item before its tip shows.
+    pub delay: u32,
+    pub tips: Vec<UiTip>,
+}
+
+/// One tooltip of [`UiTooltips`].
+#[derive(Reflect, Debug, Clone, PartialEq, Default)]
+pub struct UiTip {
+    /// The item's `id`.
+    pub item: String,
+    /// For a `Slots` item, the slot the tip belongs to; -1 for the whole item (a slot with no
+    /// tip of its own shows the item's).
+    pub slot: i32,
+    pub text: String,
+}
+
+/// Scrolling a list with a stick or any axis action (decision 0537), beside the pointer's
+/// wheel: the list player 0's focus is on, else the list a pointer is over, moves `rows_per_second`
+/// rows a second at full deflection. The action is recorded input like every action.
+#[derive(Resource, Reflect, Debug, Clone, PartialEq)]
+pub struct UiScrollStick {
+    /// The axis action, -1 to 1 (positive scrolls down).
+    pub action: String,
+    pub rows_per_second: f32,
+    /// Deflection below this does nothing; above it the rate grows from zero.
+    pub deadzone: f32,
+}
+
+impl Default for UiScrollStick {
+    fn default() -> Self {
+        Self {
+            action: "ui.scroll".into(),
+            rows_per_second: 12.0,
+            deadzone: 0.2,
+        }
+    }
+}
+
+/// Turns a `Yaw` or `Camera` panel about another up axis than the world's (decision 0538): a
+/// panel on a round world faces the viewer upright by its local up. `axis` is the up
+/// direction in world axes, or, when `from` names an entity, in that entity's own axes (a
+/// character whose up follows its place on the planet). Without it the world's +Y is up.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct UiFaceAxis {
+    pub axis: Vec3,
+    /// Scene id of the entity `axis` is relative to; 0 for the world.
+    pub from: u64,
 }
 
 /// Names of the input actions that move one player's focus (decision 0526). Bind them in the
@@ -380,6 +443,7 @@ mod tests {
             UiWidget::Slider { .. } => "Slider",
             UiWidget::Progress { .. } => "Progress",
             UiWidget::List { .. } => "List",
+            UiWidget::Slots { .. } => "Slots",
             UiWidget::Spacer => "Spacer",
         };
         let source = include_str!("components.rs");
@@ -413,6 +477,11 @@ mod tests {
                 rows: Vec::new(),
                 visible: 1,
                 scroll: 0.0,
+                selected: -1,
+            },
+            UiWidget::Slots {
+                slots: Vec::new(),
+                columns: 1,
                 selected: -1,
             },
             UiWidget::Spacer,

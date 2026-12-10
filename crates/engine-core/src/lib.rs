@@ -60,6 +60,7 @@ pub mod time;
 pub mod tokens;
 pub mod tween;
 pub mod ui;
+pub mod ui_motion;
 pub mod ui_screen;
 pub mod vmath;
 pub mod weather;

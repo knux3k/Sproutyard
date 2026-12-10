@@ -170,6 +170,7 @@ fn draw(n: u64, anchor: Anchor, offset: (f32, f32), size: (f32, f32), layer: i32
         clip: None,
         rotate: None,
         view: None,
+        follow: None,
     }
 }
 

@@ -241,6 +241,8 @@ fn button_top(
         let k = engine_core::ui::screen_factor(scale.as_ref(), player.as_ref(), w, h);
         ((x - ox) / k, (y - oy) / k, w / k, h / k)
     };
+    // A node in a transition is hit where it is drawn (decision 0531).
+    let motions = engine_core::ui_motion::motions(world);
     // Off buttons take no clicks (decision 0342).
     let mut q = world.query_filtered::<(
         &SceneId,
@@ -255,9 +257,10 @@ fn button_top(
     )>();
     q.iter(world)
         .filter(|(_, n, ..)| engine_core::ui::ScreenUiCutoff::shows(cutoff.as_ref(), n.layer))
-        .filter(|(_, n, _, clip, rotate, view)| {
+        .filter(|(id, n, _, clip, rotate, view)| {
             let (x, y, w, h) = space(*view);
-            hit_turned(n, *clip, *rotate, x, y, w, h)
+            let n = engine_core::ui_motion::motion_of(&motions, id.0).node(n);
+            hit_turned(&n, *clip, *rotate, x, y, w, h)
         })
         .max_by_key(|(id, n, ..)| (n.layer, id.0))
         .map(|(id, n, b, ..)| (b.action.clone(), n.layer, id.0))
