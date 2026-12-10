@@ -1,0 +1,3 @@
+# Listing bytes of the `nav_*` tools per preset (decision 0725). Raises below.
+all 3500
+all_lean 2500

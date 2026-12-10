@@ -1,0 +1,2 @@
+# resources/list bytes of `sproutyard-find-slowdown` and its pages (decision 0725). Raises below.
+resources 500

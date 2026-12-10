@@ -1,0 +1,3 @@
+# Listing bytes of the `prefab_*` tools per preset (decision 0725). Raises below.
+all 10000
+all_lean 5000

@@ -1,0 +1,3 @@
+# Listing bytes of the `library_*` tools per preset (decision 0725). Raises below.
+all 11500
+all_lean 3500

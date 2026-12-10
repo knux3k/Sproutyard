@@ -1,0 +1,3 @@
+# Listing bytes of the `script_*` tools per preset (decision 0725). Raises below.
+all 4000
+all_lean 2000

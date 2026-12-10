@@ -1,0 +1,3 @@
+# Listing bytes of the `sprite_*` tools per preset (decision 0725). Raises below.
+all 1500
+all_lean 1000

@@ -1,0 +1,3 @@
+# Listing bytes of the `ghost_*` tools per preset (decision 0725). Raises below.
+all 2500
+all_lean 1500

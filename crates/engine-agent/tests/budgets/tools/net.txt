@@ -1,0 +1,3 @@
+# Listing bytes of the `net_*` tools per preset (decision 0725). Raises below.
+all 6000
+all_lean 4000

@@ -17,13 +17,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{Notify, mpsc};
 
-/// Bytes of `resources/list` and `prompts/list`. Measured 2026-12-06: resources 10,121 (the game
-/// skills with their descriptions, their pages, the schema), prompts 1,453. Like the tool listing
-/// limits (decision 0657), raising one needs a decision record. Resources went to 12,500 with
-/// the crowd skill page (decision 0492): 12,081 with it on top of the pages added since, and
-/// stays there with the multiplayer skill's page `desync.md` (decision 0575): 12,213 with both
-/// on main 9f72500.
-const RESOURCES_LIMIT: usize = 12_500;
+/// Bytes of `prompts/list` (1,453 measured 2026-12-06); raising it needs a decision record.
+/// `resources/list` is pinned per skill in `output_budget.rs` (decision 0725).
 const PROMPTS_LIMIT: usize = 2_000;
 /// Longest prompt text: one skill section and its checks (longest measured: 1,971).
 const PROMPT_TEXT_LIMIT: usize = 3_000;
@@ -89,11 +84,7 @@ async fn the_sdk_client_reads_a_resource_and_runs_a_prompt() {
     let c = connect(server).await;
 
     let resources = c.client.list_resources(None).await.unwrap();
-    let bytes = serde_json::to_string(&resources).unwrap().len();
-    assert!(
-        bytes <= RESOURCES_LIMIT,
-        "resources/list is {bytes} bytes, limit {RESOURCES_LIMIT}"
-    );
+    // Its size is pinned per skill in `output_budget.rs` (decision 0725).
     let uris: Vec<&str> = resources.resources.iter().map(|r| r.uri.as_str()).collect();
     let skill = format!("{SKILL_URI}sproutyard-build-scene");
     let page = format!("{SKILL_URI}sproutyard-build-scene/prefabs.md");

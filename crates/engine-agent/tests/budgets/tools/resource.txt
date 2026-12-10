@@ -1,0 +1,5 @@
+# Listing bytes of the `resource_*` tools per preset (decision 0725). Raises below.
+all 2500
+all_lean 2000
+core 2500
+core_lean 2000

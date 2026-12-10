@@ -1,0 +1,5 @@
+# Listing bytes of the `skills_*` tools per preset (decision 0725). Raises below.
+all 4000
+all_lean 2500
+core 4000
+core_lean 2500

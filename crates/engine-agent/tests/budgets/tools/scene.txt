@@ -1,0 +1,5 @@
+# Listing bytes of the `scene_*` tools per preset (decision 0725). Raises below.
+all 16000
+all_lean 8500
+core 16000
+core_lean 8500

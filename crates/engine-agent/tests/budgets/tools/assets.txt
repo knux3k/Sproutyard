@@ -1,0 +1,3 @@
+# Listing bytes of the `assets_*` tools per preset (decision 0725). Raises below.
+all 2000
+all_lean 1500

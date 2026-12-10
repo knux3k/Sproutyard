@@ -1,0 +1,5 @@
+# Listing bytes of the `project_*` tools per preset (decision 0725). Raises below.
+all 9500
+all_lean 4500
+core 9500
+core_lean 4500

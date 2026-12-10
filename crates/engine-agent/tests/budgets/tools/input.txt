@@ -1,0 +1,3 @@
+# Listing bytes of the `input_*` tools per preset (decision 0725). Raises below.
+all 6500
+all_lean 4000
