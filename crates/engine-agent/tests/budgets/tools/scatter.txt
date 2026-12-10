@@ -1,0 +1,4 @@
+# Listing bytes of the `scatter_*` tools per preset (decision 0725). A `#` line per raise says why.
+# WLD-4 (decision 0431): new group, `scatter_preview` only.
+all 3000
+all_lean 1500

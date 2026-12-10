@@ -1221,6 +1221,142 @@ fn terrain_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package WLD-4 (decisions 0431, 0432): the meadow example with every grass copy drawn
+/// (`far_m` and `thin_m` 0): about 106,000 tufts, 159 shrubs and 256 stones on a 160 m terrain.
+/// Loading places every copy and adds the stones' colliders (measured 55 to 61 ms on
+/// four cloud cores).
+const SCATTER_LOAD_MS: f64 = 300.0;
+/// A tick with nothing changed: one comparison per scatter (measured 0.03 ms).
+const SCATTER_TICK_MS: f64 = 0.1;
+/// The example as written, thinning from 45 m to 110 m: about 58,000 tufts in the view cone
+/// drawn (measured 7.9 ms). Held to the 90 Hz frame, 11.1 ms.
+const SCATTER_THINNED_CPU_MS: f64 = 11.1;
+/// Extract alone: the scatter hook copying the drawn slices (measured 1.5 ms; the rest of the
+/// render CPU is the renderer culling each copy against both eyes).
+const SCATTER_EXTRACT_MS: f64 = 4.0;
+/// Render CPU (extract with the scatter hook, and record) of all 106,000 copies swaying in the
+/// wind, both eyes, p50: cells outside the camera's view cone are skipped first, leaving about
+/// 84,000 (measured 10.1 ms on four cloud cores with the software renderer, 12.8 ms before the
+/// cone; a desktop is unmeasured).
+const SCATTER_RENDER_CPU_MS: f64 = 20.0;
+
+fn meadow(all_drawn: bool) -> String {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/scatter-meadow.scene.json");
+    let mut scene: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    for e in scene["entities"].as_array_mut().unwrap() {
+        if !all_drawn {
+            break;
+        }
+        if let Some(s) = e["components"].get_mut("Scatter") {
+            s["far_m"] = json!(0.0);
+            s["thin_m"] = json!(0.0);
+        }
+    }
+    scene.to_string()
+}
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn scatter_budgets() {
+    let d = dir().join("scatter");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("meadow.scene.json"), meadow(true)).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": "meadow.scene.json", "ticks": 300, "warmup": 30 }),
+    );
+    check(
+        "loading a meadow of 106,000 scattered copies (placement, colliders)",
+        r["load_ms"].as_f64().unwrap(),
+        SCATTER_LOAD_MS,
+    );
+    check(
+        "a tick of a still meadow of 106,000 copies",
+        r["avg_ms"].as_f64().unwrap(),
+        SCATTER_TICK_MS,
+    );
+    let gpu = match engine_render::Gpu::headless() {
+        Ok(g) => g,
+        Err(e) if std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1") => {
+            eprintln!("skipping the scatter render budget: {e}");
+            let _ = std::fs::remove_dir_all(&d);
+            return;
+        }
+        Err(e) => panic!("GPU required but unavailable: {e}"),
+    };
+    let engine = engine_agent::engine::Engine::standard();
+    let mut sim = engine
+        .load_text(&meadow(true), None, 1, &d)
+        .unwrap_or_else(|e| panic!("{e}"));
+    sim.run(2);
+    // A small target keeps GPU time out of the way: this budget is the CPU's part.
+    let mut off = engine_render::Offscreen::new(&gpu, 64, 64, 1, d.clone());
+    let (mut cpu, mut ext) = (Vec::new(), Vec::new());
+    let mut drawn = 0;
+    for i in 0..40 {
+        let t = Instant::now();
+        let frame = engine_render::extract::extract(&sim.world);
+        let extract_ms = t.elapsed().as_secs_f64() * 1000.0;
+        off.render_eyes(&gpu, &frame, None, 2, 0.064).unwrap();
+        if i >= 5 {
+            cpu.push(extract_ms + off.last_timing.record_ms);
+            ext.push(extract_ms);
+        }
+        drawn = frame
+            .bulk
+            .iter()
+            .filter(|b| b.asset == "mesh:scatter/grass")
+            .map(|b| b.transforms.len())
+            .sum::<usize>();
+    }
+    cpu.sort_by(f64::total_cmp);
+    ext.sort_by(f64::total_cmp);
+    println!("unthinned meadow draws {drawn} tufts in the view cone");
+    check(
+        "extract of 106,000 scattered copies (the scatter hook's share), p50",
+        ext[ext.len() / 2],
+        SCATTER_EXTRACT_MS,
+    );
+    check(
+        "render CPU of 106,000 scattered copies swaying, two eyes, p50",
+        cpu[cpu.len() / 2],
+        SCATTER_RENDER_CPU_MS,
+    );
+    // The example as written: cells thin from 45 m and stop at 110 m.
+    let mut sim = engine
+        .load_text(&meadow(false), None, 1, &d)
+        .unwrap_or_else(|e| panic!("{e}"));
+    sim.run(2);
+    let mut cpu = Vec::new();
+    for i in 0..40 {
+        let t = Instant::now();
+        let frame = engine_render::extract::extract(&sim.world);
+        let extract_ms = t.elapsed().as_secs_f64() * 1000.0;
+        off.render_eyes(&gpu, &frame, None, 2, 0.064).unwrap();
+        if i >= 5 {
+            cpu.push(extract_ms + off.last_timing.record_ms);
+        }
+    }
+    cpu.sort_by(f64::total_cmp);
+    let frame = engine_render::extract::extract(&sim.world);
+    let thinned: usize = frame
+        .bulk
+        .iter()
+        .filter(|b| b.asset == "mesh:scatter/grass")
+        .map(|b| b.transforms.len())
+        .sum();
+    println!("thinned meadow draws {thinned} tufts");
+    check(
+        "render CPU of the meadow as written (thinning 45 to 110 m), two eyes, p50",
+        cpu[cpu.len() / 2],
+        SCATTER_THINNED_CPU_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Package WLD-2 (decisions 0426, 0427): a smooth path 2 km long through 201 points. Building
 /// its arc-length table, then 10,000 points along it (each a binary search and two Newton
 /// steps), then a 6 m road swept along it every metre. Measured 0.17, 1.05 and 0.6 ms on 4

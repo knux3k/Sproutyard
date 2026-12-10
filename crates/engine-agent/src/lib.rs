@@ -83,6 +83,8 @@ pub mod replay_seek;
 #[cfg(feature = "save")]
 pub mod save;
 mod save_host;
+#[cfg(feature = "scatter")]
+pub mod scatter;
 pub mod scenario;
 #[cfg(feature = "script")]
 pub mod script;
@@ -259,6 +261,8 @@ pub const FEATURES: &[&str] = &[
     "tilemap",
     #[cfg(feature = "terrain")]
     "terrain",
+    #[cfg(feature = "scatter")]
+    "scatter",
     #[cfg(feature = "fluid")]
     "fluid",
     #[cfg(feature = "cells")]
@@ -326,6 +330,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         tilemap::ops(),
         #[cfg(feature = "terrain")]
         terrain::ops(),
+        #[cfg(feature = "scatter")]
+        scatter::ops(),
         #[cfg(feature = "physics")]
         blast::ops(),
         #[cfg(feature = "fluid")]
