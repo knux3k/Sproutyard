@@ -1,0 +1,180 @@
+{
+  "entities": [
+    {
+      "components": {
+        "FluidAir": {
+          "chunks": [],
+          "gases": []
+        },
+        "FluidField": {
+          "cell_mm": 2000,
+          "cells": {
+            "x": 16,
+            "z": 32
+          },
+          "chunks": [
+            "0:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEApKEWAAAAAAAAAAABAJjtYgAAAAAAAAAAAQC0xFMAAAAAAAAAAAAAAAAAAAAAAAAAAAEA5L6BAQAAAAAAAAAAAQC42YMCAAAAAAAAAAABAKyl0AIAAAAAAAAAAAEAyPzAAgAAAAAAAAAAAQDwh+UBAAAAAAAAAAABAOiYWwAAAAAAAAAAAAAAAAAAAAAAAQDomFsAAAAAAAAAAAEA5NOxAgAAAAAAAAAAAQC87rMDAAAAAAAAAAABAJi96QMAAAAAAAAAAAEA6OjhAwAAAAAAAAAAAQCk8ZwDAAAAAAAAAAABAISF/AEAAAAAAAAAAAEA2PUdAAAAAAAAAAAAAAAAAAAAAAEAwI23AQAAAAAAAAAAAQDwnJUDAAAAAAAAAAABAMi3lwQAAAAAAAAAAAEA9LHFBAAAAAAAAAAAAQD0scUEAAAAAAAAAAABALC6gAQAAAAAAAAAAAEAlM7fAgAAAAAAAAAAAQCw6nkAAAAAAAAAAAAAAAAAAAAAAQC8s90BAAAAAAAAAAABANjFpAMAAAAAAAAAAAEA3LSuBAAAAAAAAAAAAQDw1+sEAAAAAAAAAAABALyD5AQAAAAAAAAAAAEAlOOPBAAAAAAAAAAAAQDcn/4CAAAAAAAAAAABAKyQoAEAAAAAAAAAAAAAAAAAAAAAAQD04b4BAAAAAAAAAAABAKjL9gIAAAAAAAAAAAEAgOb4AwAAAAAAAAAAAQD0scUEAAAAAAAAAAABAJCJtgQAAAAAAAAAAAEAtJTaAwAAAAAAAAAAAQCspdACAAAAAAAAAAABAOS+gQEAAAAAAAAAAAAAAAAAAAAAAQDQm0QAAAAAAAAAAAEAuNmDAgAAAAAAAAAAAQDAyI0DAAAAAAAAAAABANDrygMAAAAAAAAAAAEAoJfDAwAAAAAAAAAAAQD49u4CAAAAAAAAAAABALyz3QEAAAAAAAAAAAEAwPgGAAAAAAAAAAAAAAAAAAAAAAABAOiYWwAAAAAAAAAAAQC8s90BAAAAAAAAAAABAOytiwIAAAAAAAAAAAEA7K2LAgAAAAAAAAAAAQCotsYBAAAAAAAAAAABAIjKJQAAAAAAAAAAAAAAAAAAAAAAAAAAAQCkoRYAAAAAAAAAAAEAhPBLAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAKDHPAAAAAAAAAAAAQDA+AYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+          ],
+          "edges": "Open",
+          "every": 4,
+          "ground": {
+            "Image": {
+              "high": 8.0,
+              "image": "assets/fluid-basin.png",
+              "low": 0.0
+            }
+          },
+          "layers": 1,
+          "types": "fluid-gases.fluids.json"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "valley"
+    },
+    {
+      "components": {
+        "FluidSource": {
+          "field": 10,
+          "kind": "smoke",
+          "radius": 2.0,
+          "rate": 2.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 8.0,
+            "y": 0.0,
+            "z": 6.0
+          }
+        }
+      },
+      "id": 11,
+      "name": "chimney"
+    },
+    {
+      "components": {
+        "FluidSource": {
+          "field": 10,
+          "kind": "chlorine",
+          "radius": 2.0,
+          "rate": 0.3
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 24.0,
+            "y": 0.0,
+            "z": 30.0
+          }
+        }
+      },
+      "id": 12,
+      "name": "leak"
+    },
+    {
+      "components": {
+        "FluidSink": {
+          "field": 10,
+          "kind": "chlorine",
+          "radius": 4.0,
+          "rate": 0.2
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 0.0,
+            "z": 50.0
+          }
+        }
+      },
+      "id": 13,
+      "name": "scrubber"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "FluidLedger": {
+      "fields": [
+        {
+          "field": 10,
+          "types": [
+            {
+              "added": 286427568,
+              "kind": "water",
+              "removed": 0
+            },
+            {
+              "added": 0,
+              "kind": "smoke",
+              "removed": 0
+            },
+            {
+              "added": 0,
+              "kind": "chlorine",
+              "removed": 0
+            }
+          ]
+        }
+      ]
+    },
+    "Wind": {
+      "direction": {
+        "x": 0.28734788,
+        "y": 0.0,
+        "z": 0.95782626
+      },
+      "gustiness": 0.4,
+      "strength": 3.0
+    }
+  },
+  "version": 1
+}

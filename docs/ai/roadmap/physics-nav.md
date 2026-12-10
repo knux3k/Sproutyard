@@ -314,7 +314,13 @@ variant scene, a stability mode and a budget for 200 bodies.
 
 ## PHY-12 Airborne quantities
 
-- Status (PHY-12): open
+- Status (PHY-12): done 2026-12-10, PR 312, level usable
+- Proof (PHY-12): decision 0484; `cargo test -p engine-fluid --test air` (ledger exact with
+  sources, sinks and edits; a plume's centre moves 59.89 m in 30 s of a 2 m/s wind; a heavy
+  gas 97% in a valley that is a quarter of the area, smoke 25%; same bytes on 1 and 4
+  threads and after save, load and continue); example and stability `fluid-gases`; 256 x
+  256 with two gases 1.8 ms a step, 0.46 ms a tick every 4 ticks (`--release -- --ignored`).
+- Unchecked (PHY-12): gases in fine tiles; headset budget (OWN-1).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: PHY-5, PHY-7 (`Wind` in core).
 - Decisions: 0484.

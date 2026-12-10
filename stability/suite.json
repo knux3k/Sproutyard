@@ -920,6 +920,15 @@
       "tick_budget_ms": 4.0
     },
     {
+      "name": "fluid-gases",
+      "description": "Gases on a fluid field (package PHY-12): chimney smoke carried by a gusty wind over a valley and out of its open edges, a heavy gas leaking upland that drains downhill toward a scrubber, beside a lake; headless, every volume checked by the ledger, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/fluid-gases.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "weather-front",
       "description": "Weather field (package WLD-14): a 256 km map of 1 km cells moved 16 rows a tick; a painted rain front and six seeded pressure centres cross it while a farm and a pass watch rain and warmth; headless, saved and restored mid-pass by the suite.",
       "kind": "sim",

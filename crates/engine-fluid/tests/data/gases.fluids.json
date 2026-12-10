@@ -1,0 +1,5 @@
+{"format": 1, "types": [
+  {"name": "water", "density": 1000},
+  {"name": "smoke", "density": 1.2, "phase": "gas", "diffusion": 0.05},
+  {"name": "chlorine", "density": 3.2, "phase": "gas", "diffusion": 0.02, "settle": 0.5}
+]}
