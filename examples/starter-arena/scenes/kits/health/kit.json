@@ -1,0 +1,24 @@
+{
+  "format": "marionette.kit",
+  "name": "health",
+  "version": 1,
+  "purpose": "Hit points, damage with a short safe time after a hit, healing, death and an optional health bar.",
+  "parameters": {
+    "health": { "max": 3, "safe_seconds": 0.5, "bar_width": 1 },
+    "on_death": "destroy | disable | keep (health_body.ts)",
+    "hazard": { "damage": 1, "every_seconds": 0.5, "tag": "" }
+  },
+  "set_parameters": "starting state in the entity's ScriptInit, e.g. {\"data\":\"{\\\"health\\\":{\\\"max\\\":5}}\"}",
+  "files": {
+    "health.ts": "import into your own script: init, onMessage, damage, heal, revive, hurt(target), hpOf",
+    "health_body.ts": "whole script for a thing that only has health",
+    "hazard.ts": "whole script: damages scripted entities touching it",
+    "target.prefab.json": "a box with health and a bar (child tagged health_bar)",
+    "hazard.prefab.json": "a lava slab"
+  },
+  "messages": { "in": ["damage {amount}", "heal {amount}"], "out": ["died {from}, to the entity itself"] },
+  "events": ["health.hurt", "health.healed", "health.died"],
+  "needs": { "components": ["Script", "ScriptInit", "Collider"], "actions": [], "kits": [] },
+  "example": "prefab_instantiate {scene, file: kits/health/hazard.prefab.json, at}; a player script imports ../kits/health/health and calls health.onMessage first in onMessage",
+  "cost": "100 boxes on 100 hazards: 1.4 ms p50, 8.4 ms p99 tick (all hit in one tick; bar patch about 50 us a hit), 4-core cloud CPU"
+}
