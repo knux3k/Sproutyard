@@ -32,7 +32,7 @@ fn the_walker_crosses_the_level_and_runs_repeat() {
 fn drawn(png: &[u8], clear: [u8; 3]) -> (usize, f32) {
     let img = engine_render::assets::decode_png(png).unwrap();
     let (mut n, mut x_sum) = (0usize, 0f32);
-    for (i, px) in img.rgba.chunks_exact(4).enumerate() {
+    for (i, px) in img.rgba.as_chunks::<4>().0.iter().enumerate() {
         let d: i32 = (0..3).map(|c| (px[c] as i32 - clear[c] as i32).abs()).sum();
         if d > 24 {
             n += 1;
