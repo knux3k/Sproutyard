@@ -46,6 +46,15 @@ pub struct SimulateOptions {
     /// on the first desync of each peer, it and the host make bundles and the report compares
     /// them (`desync_reports`).
     pub desync_reports: bool,
+    /// The host's game vanishes at this host tick. Host migration is on for the run, so the
+    /// player with the lowest slot takes over (decision 0576). Needs 2 players or more.
+    pub host_drop_at: Option<u64>,
+    /// The player dropped by `drop_slot` and `drop_at` comes back at this host tick, from a
+    /// new address with its rejoin token (decision 0577).
+    pub rejoin_at: Option<u64>,
+    /// How long a dropped player's slot is kept, in milliseconds. 0: none, or 30,000 when
+    /// `rejoin_at` is set.
+    pub rejoin_grace_ms: u64,
 }
 
 impl Default for SimulateOptions {
@@ -69,6 +78,9 @@ impl Default for SimulateOptions {
             watchers: 0,
             watch_join_at: None,
             desync_reports: false,
+            host_drop_at: None,
+            rejoin_at: None,
+            rejoin_grace_ms: 0,
         }
     }
 }
@@ -114,6 +126,15 @@ pub struct SimulateReport {
     /// Bundle files written (`desync_dir`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub bundles: Vec<String>,
+    /// Host migrations (`host_drop_at`): the new host's slot and the tick it took over at.
+    /// `host_hash` is then the last host's, and a former host is listed in `peers` without a
+    /// final hash.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub migrations: Vec<(u8, u64)>,
+    /// The slot the player of `rejoin_at` was welcomed into (the dropped slot when the rejoin
+    /// came within the grace time).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rejoined_slot: Option<u8>,
 }
 
 struct Peer {
@@ -181,6 +202,7 @@ fn host_bundles(
     rec: &DesyncRecorder,
     sim: &mut Sim,
     cfg: &LockstepConfig,
+    slot: u8,
     wanted: &[(u8, u64)],
     out: &mut Bundles,
 ) {
@@ -188,7 +210,7 @@ fn host_bundles(
         if out.made.contains_key(&tick) {
             continue;
         }
-        match rec.bundle(sim, cfg, 0, tick) {
+        match rec.bundle(sim, cfg, slot, tick) {
             Ok(b) => {
                 out.made.insert(tick, out.bundles.len());
                 out.bundles.push(b);
@@ -219,6 +241,12 @@ pub fn simulate_each(
     if !(1..=8).contains(&opts.players) {
         return Err("players must be 1 to 8".into());
     }
+    if opts.host_drop_at.is_some() && opts.players < 2 {
+        return Err("host_drop_at needs 2 players or more".into());
+    }
+    if opts.rejoin_at.is_some() && (opts.drop_slot.is_none() || opts.drop_at.is_none()) {
+        return Err("rejoin_at needs drop_slot and drop_at".into());
+    }
     if usize::from(opts.watchers) > crate::lockstep::MAX_WATCHERS {
         return Err(format!("watchers must be 0 to {}", crate::lockstep::MAX_WATCHERS));
     }
@@ -239,25 +267,27 @@ pub fn simulate_each(
         timeout_us: 3_000_000,
         max_players: 8,
         late_join: true,
+        host_migration: opts.host_drop_at.is_some(),
+        rejoin_grace_us: match (opts.rejoin_grace_ms, opts.rejoin_at) {
+            (0, Some(_)) => 30_000_000,
+            (ms, _) => ms.saturating_mul(1000),
+        },
     };
     let net = LoopbackNet::new(opts.seed ^ 0x6e65_7473_696d, opts.link);
     let mut host_t = Endpoint::new(net.endpoint());
-    let host_id = host_t.local();
+    let mut host_id = host_t.local();
     let mut peers: Vec<Peer> = Vec::new();
     let recorder = || {
         opts.desync_reports
             .then(|| DesyncRecorder::new(desync::DEFAULT_KEEP))
     };
-    let new_peer = |net: &LoopbackNet, index: usize, slot_hint: u8, watch: bool| {
+    // `client` is made for the peer's transport by `make_client` (it needs the host's id).
+    let new_peer = |net: &LoopbackNet, index: usize, slot_hint: u8, client: Client| {
         let t = Endpoint::new(net.endpoint());
         Peer {
             index,
             t,
-            client: if watch {
-                Client::watching(cfg.clone(), host_id)
-            } else {
-                Client::new(cfg.clone(), host_id)
-            },
+            client,
             sim: None,
             slot: slot_hint,
             rng: Mix(opts.seed ^ (0x1000 + slot_hint as u64)),
@@ -271,7 +301,12 @@ pub fn simulate_each(
         }
     };
     for i in 1..opts.players {
-        peers.push(new_peer(&net, usize::from(i), i, false));
+        peers.push(new_peer(
+            &net,
+            usize::from(i),
+            i,
+            Client::new(cfg.clone(), host_id),
+        ));
     }
     let ids: Vec<_> = peers.iter().map(|p| p.t.local()).collect();
     let start = host_sim.tick();
@@ -291,6 +326,13 @@ pub fn simulate_each(
     let mut host_bundled: BTreeMap<u64, usize> = BTreeMap::new();
     // (slot, tick) pairs whose host bundle is wanted: the first desync of each slot.
     let mut wanted: Vec<(u8, u64)> = Vec::new();
+    // Each scripted happening runs once, though a new host may pass the same ticks again.
+    let (mut late_joined, mut watchers_joined, mut dropped, mut host_dropped) = (false, false, false, false);
+    let mut rejoin_index: Option<usize> = None;
+    let mut host_alive = true;
+    let mut host_slot = 0u8;
+    let mut migrations: Vec<(u8, u64)> = Vec::new();
+    let mut former_hosts: Vec<PeerReport> = Vec::new();
     let mut iterations = 0u64;
     let limit = opts.ticks + 20_000;
     loop {
@@ -303,25 +345,72 @@ pub fn simulate_each(
         }
         net.advance(STEP);
         let now = net.now();
-        host.poll(&mut host_t, now);
-        if host.next_tick() < end {
-            let tick = host.next_tick();
-            if opts.late_join_at == Some(tick - start) {
-                peers.push(new_peer(&net, peers.len() + 1, 100 + peers.len() as u8, false));
+        if host_alive {
+            host.poll(&mut host_t, now);
+            if !host_dropped && opts.host_drop_at.is_some_and(|at| host.next_tick() >= start + at) {
+                host_dropped = true;
+                host_alive = false;
+                net.set_down(host_id, true);
+                let s = host_t.stats();
+                former_hosts.push(PeerReport {
+                    slot: host_slot,
+                    stalls: 0,
+                    max_behind: 0,
+                    bytes_sent: s.bytes_sent,
+                    bytes_received: s.bytes_received,
+                    resends: s.resends,
+                    final_hash: None,
+                });
             }
-            if tick - start == opts.watch_join_at.unwrap_or(0) {
+        }
+        if host_alive && host.next_tick() < end {
+            let tick = host.next_tick();
+            if !late_joined && opts.late_join_at == Some(tick - start) {
+                late_joined = true;
+                let index = peers.len() + 1;
+                peers.push(new_peer(
+                    &net,
+                    index,
+                    100 + peers.len() as u8,
+                    Client::new(cfg.clone(), host_id),
+                ));
+            }
+            if !watchers_joined && tick - start == opts.watch_join_at.unwrap_or(0) {
+                watchers_joined = true;
                 for i in 0..opts.watchers {
-                    peers.push(new_peer(&net, peers.len() + 1, WATCHER_SLOT, true));
+                    let index = peers.len() + 1;
+                    peers.push(new_peer(
+                        &net,
+                        index,
+                        WATCHER_SLOT,
+                        Client::watching(cfg.clone(), host_id),
+                    ));
                     if let Some(p) = peers.last_mut() {
                         p.rng = Mix(opts.seed ^ (0x2000 + i as u64));
                     }
                 }
             }
-            if opts.drop_at == Some(tick - start)
+            if !dropped
+                && opts.drop_at == Some(tick - start)
                 && let Some(p) = peers.iter_mut().find(|p| Some(p.slot) == opts.drop_slot)
             {
+                dropped = true;
                 p.gone = true;
                 net.set_down(p.t.local(), true);
+            }
+            if rejoin_index.is_none()
+                && dropped
+                && opts.rejoin_at.is_some_and(|at| tick - start >= at)
+                && let Some(gone) = peers.iter().find(|p| p.gone && Some(p.slot) == opts.drop_slot)
+            {
+                // A new run of the game: a new address, the token of its last welcome.
+                let client = Client::rejoin(cfg.clone(), host_id, gone.client.rejoin_token().unwrap_or(0));
+                let (index, hint) = (peers.len() + 1, gone.slot);
+                peers.push(new_peer(&net, index, hint, client));
+                if let Some(p) = peers.last_mut() {
+                    p.rng = Mix(opts.seed ^ 0x3000);
+                }
+                rejoin_index = Some(peers.len() - 1);
             }
             random_values(&mut host_rng, &actions, opts.input_change, &mut host_values);
             host.set_local(&host_values);
@@ -343,26 +432,29 @@ pub fn simulate_each(
                 host.provide_snapshot(&s);
             }
         }
-        host.flush(&mut host_t);
-        while let Some(e) = host.event() {
-            if let SessionEvent::Desync { slot, tick } = e {
-                desyncs.push((slot, tick));
-                if !wanted.iter().any(|(s, _)| *s == slot) {
-                    wanted.push((slot, tick));
+        if host_alive {
+            host.flush(&mut host_t);
+            while let Some(e) = host.event() {
+                if let SessionEvent::Desync { slot, tick } = e {
+                    desyncs.push((slot, tick));
+                    if !wanted.iter().any(|(s, _)| *s == slot) {
+                        wanted.push((slot, tick));
+                    }
                 }
             }
-        }
-        if let Some(rec) = host_rec.as_ref() {
-            let mut out = Bundles {
-                made: &mut host_bundled,
-                bundles: &mut bundles,
-                errors: &mut desync_errors,
-            };
-            host_bundles(rec, &mut host_sim, &cfg, &wanted, &mut out);
+            if let Some(rec) = host_rec.as_ref() {
+                let mut out = Bundles {
+                    made: &mut host_bundled,
+                    bundles: &mut bundles,
+                    errors: &mut desync_errors,
+                };
+                host_bundles(rec, &mut host_sim, &cfg, host_slot, &wanted, &mut out);
+            }
         }
         let host_tick = host.next_tick();
-        let mut done = host_tick >= end;
-        for p in peers.iter_mut().filter(|p| !p.gone) {
+        let mut done = host_alive && host_tick >= end;
+        let mut promoted: Option<usize> = None;
+        for (i, p) in peers.iter_mut().enumerate().filter(|(_, p)| !p.gone) {
             p.client.poll(&mut p.t, now);
             while let Some(e) = p.client.event() {
                 if let SessionEvent::Welcomed {
@@ -390,6 +482,8 @@ pub fn simulate_each(
                     p.sim = Some(sim);
                 } else if let SessionEvent::Desynced { tick } = e {
                     p.desynced.push(tick);
+                } else if let SessionEvent::Promoted { .. } = e {
+                    promoted = Some(i);
                 }
             }
             take_desyncs(p, &cfg, &mut bundles, &mut desync_errors);
@@ -425,6 +519,31 @@ pub fn simulate_each(
                 done = false;
             }
         }
+        if let Some(i) = promoted {
+            // The player with the lowest slot left takes over with its own sim and transport.
+            let p = peers.remove(i);
+            let sim = p.sim.ok_or("a promoted peer has no sim")?;
+            let h = p
+                .client
+                .into_host(now)
+                .ok_or("a promoted peer could not become host")?;
+            migrations.push((h.local_slot(), h.next_tick()));
+            host_slot = h.local_slot();
+            host = h;
+            host_t = p.t;
+            host_id = host_t.local();
+            host_sim = sim;
+            host_rng = p.rng;
+            host_values = p.values;
+            host_rec = p.recorder;
+            host_alive = true;
+            if let Some(r) = rejoin_index.as_mut()
+                && *r > i
+            {
+                *r -= 1;
+            }
+            continue;
+        }
         if done {
             // A few more steps so the last hashes reach the host.
             for _ in 0..60 {
@@ -457,7 +576,7 @@ pub fn simulate_each(
                     bundles: &mut bundles,
                     errors: &mut desync_errors,
                 };
-                host_bundles(rec, &mut host_sim, &cfg, &wanted, &mut out);
+                host_bundles(rec, &mut host_sim, &cfg, host_slot, &wanted, &mut out);
             }
             break;
         }
@@ -485,10 +604,15 @@ pub fn simulate_each(
             final_hash,
         });
     }
+    reports.extend(former_hosts);
     all_equal &= desyncs.is_empty();
+    let rejoined_slot = rejoin_index
+        .and_then(|i| peers.get(i))
+        .and_then(|p| p.client.slot());
     // Each peer's bundle against the host's of the same tick.
     let mut desync_reports = Vec::new();
-    for b in bundles.iter().filter(|b| b.slot != 0) {
+    let host_made: std::collections::BTreeSet<usize> = host_bundled.values().copied().collect();
+    for (_, b) in bundles.iter().enumerate().filter(|(i, _)| !host_made.contains(i)) {
         let Some(h) = host_bundled.get(&b.tick).and_then(|i| bundles.get(*i)) else {
             desync_errors.push(format!(
                 "slot {} at tick {}: the host kept no bundle",
@@ -514,6 +638,8 @@ pub fn simulate_each(
         desync_reports,
         desync_errors,
         bundles: Vec::new(),
+        migrations,
+        rejoined_slot,
     };
     Ok((report, bundles))
 }

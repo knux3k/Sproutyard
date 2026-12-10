@@ -1,2 +1,3 @@
 # resources/list bytes of `sproutyard-round-worlds` and its pages (decision 0725). A `#` line per raise says why.
-resources 500
+# NAV-2: page links.md (links, costs, floors, sizes, script routes; decision 0487).
+resources 1000

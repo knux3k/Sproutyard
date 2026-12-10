@@ -413,7 +413,8 @@ pub(super) fn decode_model(asset: &str, base: &std::path::Path, want: Want) -> R
     };
     let mips = texture_mips(&model);
     // A sidecar `compression: none` keeps the model's textures as they are (decision 0551).
-    let keep = assets::import_settings::load_or_default(&base.join(asset)).compression
+    let keep = assets::import_settings::load_or_default(&base.join(assets::piece::file_of(asset)))
+        .compression
         == Some(assets::import_settings::Compression::None);
     let packed = want
         .compress

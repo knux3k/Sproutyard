@@ -17,6 +17,13 @@
 //!   are moved along the ground by navigation (cheapest, for crowds); `Intent` agents write a
 //!   `MoveIntent` for a character controller (`PlanetCharacter`) or a game system.
 //!
+//! - [`NavLink`] joins two points an agent cannot walk between (a jump, a drop, a ladder), at a
+//!   cost; a door link closes a doorway. [`NavCost`] makes the cells in a box dearer or cheaper
+//!   (mud, road). [`NavFloors`] lets a flat area hold several floors per cell (bridges, storeys).
+//!   [`NavSize`] keeps a larger agent further from walls. Scripts ask for routes with
+//!   `engine.navPath` and `engine.navReachable`, capped per tick by [`NavSettings`] (decisions
+//!   0487, 0488).
+//!
 //! The grid and routes are plain integers and `+ - * / sqrt` floats, searched in a fixed
 //! order, so a run is the same on every platform and thread count. Routes live in the module
 //! state (saved in snapshots); [`NavAgentState`] is in the scene and the state hash.
@@ -106,6 +113,94 @@ pub struct NavObstacle {
     pub radius: f32,
 }
 
+/// Several floors per cell on a flat 3D area (decision 0488), beside its [`NavArea`]: the
+/// ground probe looks below each floor it finds for another, up to `count`, so agents walk on a
+/// bridge and under it, or on each storey of a building. Floors are joined where they meet
+/// within a step (ramps, stairs) or by a [`NavLink`] (ladders). Without it an area has one
+/// height per cell. Ignored in 2D.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct NavFloors {
+    /// Floors per cell at most, 1 to 8.
+    pub count: u32,
+    /// Least free height over a floor, in metres: a floor with less room above it (under a
+    /// table, in a crawl space) is not walkable. At least two steps.
+    pub headroom: f32,
+}
+
+impl Default for NavFloors {
+    fn default() -> Self {
+        Self {
+            count: 2,
+            headroom: 2.0,
+        }
+    }
+}
+
+/// What a [`NavLink`] is (decision 0487).
+#[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NavLinkKind {
+    /// Across a gap; agents move in a straight line from `from` to `to`.
+    #[default]
+    Jump,
+    /// Down a ledge (usually one way).
+    Drop,
+    /// Up or down; agents move in a straight line, at their speed.
+    Ladder,
+    /// A doorway from one side post (`from`) to the other (`to`), walked as ground. While
+    /// closed, the cells along it are blocked (with the area's clearance). No edge is added.
+    Door,
+}
+
+/// A way between two points of one surface or area that the ground does not give (decision
+/// 0487): routes may take it, and agents cross it in a straight line at their own speed.
+/// Points are in world space on the ground; each end joins the open cell nearest to it.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct NavLink {
+    /// The entity with the `NavSurface` or `NavArea`.
+    pub surface: SceneRef,
+    pub from: Vec3,
+    pub to: Vec3,
+    pub kind: NavLinkKind,
+    /// Metres added to the straight length when routes weigh it (a slow ladder: more).
+    pub cost: f32,
+    /// Also from `to` to `from`.
+    pub both_ways: bool,
+    /// False closes it: routes stop using it, and agents whose route took it plan again (a
+    /// closed door blocks its doorway).
+    pub open: bool,
+}
+
+/// Makes the cells inside a box dearer or cheaper to walk (decision 0487): mud, sand, a
+/// road. The box is centred on the entity's `Transform` translation and aligned with the
+/// area (on a round surface: a ball of radius `size.x / 2`). Where boxes overlap, the one with
+/// the larger entity id wins. Blocked cells stay blocked.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct NavCost {
+    /// The entity with the `NavSurface` or `NavArea`.
+    pub surface: SceneRef,
+    /// Metres: width (x), height (y) and depth (z) in 3D; in 2D width (x) and height (y).
+    pub size: Vec3,
+    /// Times the normal cost of walking a metre, 0.1 to 50 (2: twice as dear; 0.5: a road).
+    pub cost: f32,
+}
+
+/// A size class for an agent (decision 0487), beside its [`NavAgent`]: it keeps `clearance`
+/// metres more from blocked cells than the area's clearance, so a large agent does not plan
+/// through a gap only a small one fits. Agents of one clearance share searches.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct NavSize {
+    pub clearance: f32,
+}
+
+/// Written while an agent crosses a [`NavLink`] (decision 0487), removed after: a game plays
+/// its climb or jump from it.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct NavCrossing {
+    /// The entity with the `NavLink`.
+    pub link: SceneRef,
+    pub kind: NavLinkKind,
+}
+
 #[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NavDrive {
     /// Navigation moves the `Transform` along the ground (no physics body needed).
@@ -189,9 +284,12 @@ pub struct NavAgentState {
 /// Navigation tunables (optional resource; these defaults apply without it).
 #[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct NavSettings {
-    /// Route searches started per tick at most (agents beyond wait in order).
+    /// Route searches started per tick at most (agents beyond wait in order). Scripts'
+    /// `engine.navPath` and `engine.navReachable` calls have the same number per tick of their
+    /// own (beyond: `null`).
     pub searches_per_tick: u32,
-    /// Cells one search may expand before it settles for the closest place.
+    /// Cells one search may expand before it settles for the closest place (also each
+    /// script query).
     pub search_budget: u32,
     /// Agents closer than this (metres) are considered for avoidance.
     pub neighbour_distance: f32,
@@ -220,7 +318,19 @@ enum Kind {
     Flat {
         area: NavArea,
         two_d: bool,
+        /// Several floors per cell (3D only).
+        floors: Option<NavFloors>,
     },
+}
+
+/// Where a link edge starts and ends (surface-local points on the ground), for agents that
+/// cross it and for drawn routes.
+#[derive(Clone, Copy, Debug)]
+struct LinkEnds {
+    from: [f32; 3],
+    to: [f32; 3],
+    id: u64,
+    kind: NavLinkKind,
 }
 
 /// One surface's grid and placement.
@@ -242,6 +352,8 @@ struct Surface {
     /// the first physics step, so the probe runs after it (`nav_bake`, Stage::Effects).
     /// Agents on it wait.
     pending: bool,
+    /// Link edges by (from cell, to cell) (decision 0487). Empty without links.
+    link_ends: BTreeMap<(u32, u32), LinkEnds>,
 }
 
 /// A quarter turn about -X: local +Z to world +Y, local +Y to world -Z.
@@ -333,6 +445,15 @@ pub struct NavWorld {
     queue: VecDeque<u64>,
     /// After a restore, obstacles are stamped again without counting as a change.
     quiet_restamp: bool,
+    /// Links and cost boxes as last applied: id and the bits of their values (decision 0487).
+    links: Vec<(u64, [u32; 12])>,
+    costs: Vec<(u64, [u32; 9])>,
+    /// Cells each closed door blocks, by link id.
+    doors: BTreeMap<u64, (u64, Vec<u32>)>,
+    /// A surface was (re)probed: links and costs are placed again next tick.
+    stale: bool,
+    /// Scripts' route queries this tick (decision 0488): the tick and the count.
+    queries: (u64, u32),
 }
 
 impl NavWorld {
@@ -355,6 +476,11 @@ impl Module for NavModule {
         r.register_component::<NavAgent>();
         r.register_component::<NavAgentState>();
         r.register_component::<NavPassing>();
+        r.register_component::<NavLink>();
+        r.register_component::<NavCost>();
+        r.register_component::<NavSize>();
+        r.register_component::<NavFloors>();
+        r.register_component::<NavCrossing>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -387,6 +513,8 @@ impl Module for NavModule {
         if !world.contains_resource::<Jobs>() {
             world.insert_resource(Jobs::shared());
         }
+        // Scripts ask for routes through core (decision 0488).
+        world.insert_resource(engine_core::module::NavAccess { path: script_path });
         let mut nav = NavWorld::default();
         sync_surfaces(world, &mut nav);
         world.insert_resource(nav);
@@ -430,6 +558,8 @@ impl Module for NavModule {
                 surf.grid.base = s.base;
                 surf.grid.height = s.height;
                 surf.grid.blocks.fill(0);
+                surf.grid.wall_mm.clear();
+                surf.grid.relink_floors(None);
                 surf.pending = false;
                 if !surf.ledge.is_empty() {
                     surf.ledge.fill(false);
@@ -443,6 +573,11 @@ impl Module for NavModule {
             surf.dirty = false;
         }
         nav.obstacles.clear();
+        // Links, doors and cost boxes are placed again from their components, quietly.
+        nav.links.clear();
+        nav.costs.clear();
+        nav.doors.clear();
+        nav.stale = true;
         nav.ids = saved.agents.keys().copied().collect();
         nav.rts = saved.agents.into_values().collect();
         nav.queue = saved.queue;
@@ -462,12 +597,16 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
         .collect();
     let two_d = world.get_resource::<PhysicsPlane>().is_some_and(|p| p.two_d);
     let mut areas: Vec<(u64, Kind, Transform)> = world
-        .query::<(&SceneId, &NavArea, Option<&Transform>)>()
+        .query::<(&SceneId, &NavArea, Option<&Transform>, Option<&NavFloors>)>()
         .iter(world)
-        .map(|(id, a, t)| {
+        .map(|(id, a, t, f)| {
             (
                 id.0,
-                Kind::Flat { area: *a, two_d },
+                Kind::Flat {
+                    area: *a,
+                    two_d,
+                    floors: f.copied().filter(|f| !two_d && f.count > 1),
+                },
                 t.copied().unwrap_or_default(),
             )
         })
@@ -498,10 +637,14 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
         }
         let grid = match kind {
             Kind::Round(spec) => Grid::new(spec.resolution, spec.radius),
-            Kind::Flat { area, two_d } => {
+            Kind::Flat { area, two_d, floors } => {
                 let depth = if two_d { area.size.y } else { area.size.z };
                 let cells = |m: f32| (m / area.cell.max(1e-3)).ceil().max(1.0) as u32;
-                Grid::flat(cells(area.size.x), cells(depth), area.cell, area.step_height)
+                let (w, h) = (cells(area.size.x), cells(depth));
+                match floors {
+                    Some(f) => Grid::flat_floors(w, h, area.cell, area.step_height, f.count),
+                    None => Grid::flat(w, h, area.cell, area.step_height),
+                }
             }
         };
         let ledge = match kind {
@@ -520,6 +663,7 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
             dirty: true,
             ledge,
             pending: false,
+            link_ends: BTreeMap::new(),
         };
         match kind {
             // With physics, the ray casts see colliders only after the first physics step
@@ -540,8 +684,11 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
                 update_ledges(&mut s, None);
             }
         }
-        // Obstacles of a rebuilt surface are stamped again.
+        // Obstacles, doors, links and costs of a rebuilt surface are placed again.
         nav.obstacles.retain(|_, o| o.surface != id);
+        nav.doors.retain(|_, d| d.0 != id);
+        nav.links.clear();
+        nav.costs.clear();
         nav.surfaces.insert(id, s);
     }
 }
@@ -619,9 +766,15 @@ fn grade_weight(max_grade: f32, cos: f32) -> u8 {
 /// of the cell grown by the clearance; any collider touching it blocks the cell. Without
 /// physics every cell is open at height 0.
 fn probe_flat(world: &World, s: &mut Surface, cells: &[u32]) {
-    let Kind::Flat { area, two_d } = s.kind else {
+    let Kind::Flat { area, two_d, floors } = s.kind else {
         return;
     };
+    if let Some(f) = floors {
+        let cols: BTreeSet<u32> = cells.iter().map(|&c| s.grid.column(c)).collect();
+        let cols: Vec<u32> = cols.into_iter().collect();
+        probe_floors(world, s, &cols, area, f);
+        return;
+    }
     s.dirty = true;
     let queries = (
         world.get_resource::<PhysicsPlane>(),
@@ -692,6 +845,128 @@ fn probe_flat(world: &World, s: &mut Surface, cells: &[u32]) {
     }
 }
 
+/// Probes the floors of a layered flat area's columns `cols` (decision 0488), top first: a thin
+/// box falls from the top of the area; where it lands is a floor; it is then moved down through
+/// what it landed on until it is free, and falls again. A floor with less than `headroom`
+/// under the one above is skipped. Then the columns' floors are linked to their neighbours'.
+fn probe_floors(world: &World, s: &mut Surface, cols: &[u32], area: NavArea, floors: NavFloors) {
+    let grid::Shape::Flat {
+        w, h, step, layers, ..
+    } = s.grid.shape
+    else {
+        return;
+    };
+    s.dirty = true;
+    let wh = w * h;
+    let queries = (
+        world.get_resource::<PhysicsPlane>(),
+        world.get_resource::<ShapeCastQuery>().map(|q| q.0),
+        world.get_resource::<OverlapQuery>().map(|q| q.0),
+    );
+    let jobs = world.get_resource::<Jobs>().cloned().unwrap_or_default();
+    let grid = &s.grid;
+    let cell = grid.min_step;
+    let (pos, rot) = (s.pos, s.rot);
+    let filter = QueryFilter {
+        exclude: None,
+        skip_sensors: true,
+        layers: 0,
+    };
+    let top = area.size.y * 0.5;
+    let bottom = -top;
+    let hy = (cell * 0.05).min(0.05);
+    let up = qrot(rot, [0.0, 1.0, 0.0]);
+    let headroom = floors.headroom.max(2.0 * step + 0.01);
+    // How far the box moves down per try while it is inside what it landed on.
+    let stride = (cell * 0.5).clamp(0.05, 0.25);
+    let tries = ((area.size.y / stride) as u32 + 1).min(4096);
+    let shape = QueryShape::Cuboid {
+        half_extents: [cell * 0.49, hy, cell * 0.49],
+    };
+    let results: Vec<Vec<Vec<(f32, u8)>>> = jobs.map_chunks_heavy(cols.len(), 64, |range| {
+        cols[range]
+            .iter()
+            .map(|&col| {
+                let p = grid.centre[col as usize];
+                let (Some(_), Some(cast), Some(overlap)) = queries else {
+                    return vec![(0.0, 1)];
+                };
+                let at = |y: f32| Pose {
+                    position: add(pos, qrot(rot, [p[0], y, p[2]])),
+                    rotation: rot,
+                };
+                let mut out: Vec<(f32, u8)> = Vec::new();
+                // Box centre height, and the underside of the floor above (none at the top).
+                let mut y = top - hy;
+                let mut ceiling: Option<f32> = None;
+                while out.len() < layers as usize {
+                    let reach = (y - hy - bottom).max(0.0);
+                    let hit = cast(world, shape, at(y), scale(up, -1.0), reach, filter)
+                        .ok()
+                        .flatten();
+                    let ground = match hit {
+                        None => {
+                            // No collider below: ground at the entity's height, if below.
+                            if y - hy > 0.0 && ceiling.is_none_or(|c| c >= headroom) {
+                                out.push((0.0, 1));
+                            }
+                            break;
+                        }
+                        Some(h) if h.distance <= 0.0 && ceiling.is_none() => {
+                            out.push((top, 0));
+                            break;
+                        }
+                        Some(h) => y - hy - h.distance.max(0.0),
+                    };
+                    let room = ceiling.is_none_or(|c| c - ground >= headroom);
+                    if room && let Some(h) = hit {
+                        out.push((ground, grade_weight(area.max_grade, dot(h.normal, up))));
+                    }
+                    // Down through what it landed on until the box is free.
+                    y = ground - hy - 0.01;
+                    let mut free = false;
+                    for _ in 0..tries {
+                        if y - hy <= bottom {
+                            break;
+                        }
+                        if overlap(world, shape, at(y), filter).is_ok_and(|v| v.is_empty()) {
+                            free = true;
+                            break;
+                        }
+                        y -= stride;
+                    }
+                    if !free {
+                        break;
+                    }
+                    ceiling = Some(y + hy);
+                }
+                if out.is_empty() {
+                    out.push((0.0, 1));
+                }
+                out
+            })
+            .collect()
+    });
+    for (&col, found) in cols.iter().zip(results.into_iter().flatten()) {
+        for l in 0..layers {
+            let c = (l * wh + col) as usize;
+            let (hgt, wt) = found.get(l as usize).copied().unwrap_or((grid::ABSENT, 0));
+            s.grid.height[c] = hgt;
+            s.grid.base[c] = wt;
+        }
+    }
+    // Link the probed columns and the ring round them.
+    let (mut i0, mut j0, mut i1, mut j1) = (u32::MAX, u32::MAX, 0, 0);
+    for &col in cols {
+        let (i, j) = (col % w, col / w);
+        (i0, j0, i1, j1) = (i0.min(i), j0.min(j), i1.max(i), j1.max(j));
+    }
+    if i0 <= i1 {
+        s.grid
+            .relink_floors(Some([i0.saturating_sub(1), j0.saturating_sub(1), i1 + 1, j1 + 1]));
+    }
+}
+
 /// Probes surfaces built this tick (flat areas, and round ones that probe in a physics scene),
 /// after the physics step (Stage::Effects): only then do physics queries see the scene's
 /// colliders.
@@ -704,7 +979,17 @@ fn nav_bake(world: &mut World) {
         probe_cells(world, s, &all);
         update_ledges(s, None);
         update_walls(s, None);
+        s.grid.wall_mm.clear();
         s.pending = false;
+        // Link ends and cost boxes depend on the probed floors.
+        nav.stale = true;
+    }
+    // Placed now, so the first routes planned next tick (and scripts' queries before them)
+    // already have them.
+    if nav.stale {
+        sync_links(world, &mut nav, false);
+        sync_costs(world, &mut nav, false);
+        nav.stale = false;
     }
     world.insert_resource(nav);
 }
@@ -713,9 +998,16 @@ fn nav_bake(world: &mut World) {
 /// (walls, ledges, both sides), in a cell rectangle (`None`: all). Changes go into
 /// `grid.blocks` as one stamp per cell, so obstacles keep their own counts.
 fn update_ledges(s: &mut Surface, rect: Option<[u32; 4]>) {
-    let Kind::Flat { area, two_d: false } = s.kind else {
+    let Kind::Flat {
+        area, two_d: false, ..
+    } = s.kind
+    else {
         return;
     };
+    if s.grid.layers() > 1 {
+        update_ledges_floors(s, area, rect);
+        return;
+    }
     let grid::Shape::Flat { w, h, cell, step, .. } = s.grid.shape else {
         return;
     };
@@ -752,6 +1044,53 @@ fn update_ledges(s: &mut Surface, rect: Option<[u32; 4]>) {
             let c = j * w + i;
             if near != s.ledge[c as usize] {
                 changes.push((c, near));
+            }
+        }
+    }
+    for (c, near) in changes {
+        let b = &mut s.grid.blocks[c as usize];
+        *b = if near {
+            b.saturating_add(1)
+        } else {
+            b.saturating_sub(1)
+        };
+        s.ledge[c as usize] = near;
+        s.dirty = true;
+    }
+}
+
+/// [`update_ledges`] on a layered area (decision 0488): a floor cell is a ledge when a
+/// neighbouring column inside the area has no floor within a step of it (a wall, a drop, the
+/// edge of a storey); cells within the clearance of a ledge along their floor are blocked.
+fn update_ledges_floors(s: &mut Surface, area: NavArea, rect: Option<[u32; 4]>) {
+    let grid::Shape::Flat { w, h, layers, .. } = s.grid.shape else {
+        return;
+    };
+    let [i0, j0, i1, j1] = rect.unwrap_or([0, 0, w - 1, h - 1]);
+    let g = &s.grid;
+    let is_ledge = |c: u32| {
+        if !g.present(c) {
+            return false;
+        }
+        let (_, i, j) = g.coords(c);
+        grid::OFFSETS.iter().enumerate().any(|(k, (di, dj))| {
+            let (ni, nj) = (i as i64 + *di as i64, j as i64 + *dj as i64);
+            ni >= 0 && nj >= 0 && ni < w as i64 && nj < h as i64 && g.nbr[c as usize][k] == grid::NONE
+        })
+    };
+    let mut changes: Vec<(u32, bool)> = Vec::new();
+    for l in 0..layers {
+        for j in j0..=j1.min(h - 1) {
+            for i in i0..=i1.min(w - 1) {
+                let c = g.index(l, i, j);
+                let near = g.present(c)
+                    && (is_ledge(c)
+                        || g.cells_within(g.centre[c as usize], area.clearance)
+                            .into_iter()
+                            .any(is_ledge));
+                if near != s.ledge[c as usize] {
+                    changes.push((c, near));
+                }
             }
         }
     }
@@ -831,6 +1170,7 @@ pub fn rebake(world: &mut World, surface: u64, centre: [f32; 3], radius: f32) ->
         Some(s) if s.pending => Ok(()),
         Some(s) if s.grid.is_flat() => {
             rebake_flat(world, s, s.to_local(centre), radius);
+            s.grid.wall_mm.clear();
             Ok(())
         }
         Some(s) => {
@@ -838,10 +1178,13 @@ pub fn rebake(world: &mut World, surface: u64, centre: [f32; 3], radius: f32) ->
             let cells = s.grid.cells_within(local, radius);
             probe_cells(world, s, &cells);
             update_walls(s, Some((local, radius)));
+            s.grid.wall_mm.clear();
             Ok(())
         }
         None => Err(no_surface(surface)),
     };
+    // Link ends and cost boxes are placed again on the new ground.
+    nav.stale = true;
     world.insert_resource(nav);
     out
 }
@@ -862,8 +1205,10 @@ fn rebake_flat(world: &World, s: &mut Surface, p: [f32; 3], radius: f32) {
     let t = grid::TILE;
     let (i0, j0) = (i0 / t * t, j0 / t * t);
     let (i1, j1) = (((i1 / t + 1) * t).min(w) - 1, ((j1 / t + 1) * t).min(h) - 1);
-    let cells: Vec<u32> = (j0..=j1)
-        .flat_map(|j| (i0..=i1).map(move |i| j * w + i))
+    // Every floor of the columns (one floor: the cells themselves).
+    let layers = s.grid.layers();
+    let cells: Vec<u32> = (0..layers)
+        .flat_map(|l| (j0..=j1).flat_map(move |j| (i0..=i1).map(move |i| l * w * h + j * w + i)))
         .collect();
     probe_flat(world, s, &cells);
     let k = (s.clearance() / cell).ceil() as u32 + 1;
@@ -885,12 +1230,25 @@ pub fn bake_with(world: &mut World, surface: u64, f: impl Fn([f32; 3]) -> (f32, 
     let out = match nav.surfaces.get_mut(&surface) {
         Some(s) => {
             let grid = &s.grid;
-            let vals: Vec<Vec<(f32, u8)>> =
-                jobs.map_chunks_heavy(grid.cells(), 4096, |r| r.map(|c| f(grid.centre[c])).collect());
+            // A layered area takes the function as its only floor (layer 0).
+            let one = grid.cells() / grid.layers() as usize;
+            let vals: Vec<Vec<(f32, u8)>> = jobs.map_chunks_heavy(one, 4096, |r| {
+                r.map(|c| {
+                    let p = grid.centre[c];
+                    f(if grid.is_flat() { [p[0], 0.0, p[2]] } else { p })
+                })
+                .collect()
+            });
             for (c, (h, w)) in vals.into_iter().flatten().enumerate() {
                 s.grid.height[c] = h;
                 s.grid.base[c] = w;
             }
+            for c in one..s.grid.cells() {
+                s.grid.height[c] = grid::ABSENT;
+                s.grid.base[c] = 0;
+            }
+            s.grid.relink_floors(None);
+            s.grid.wall_mm.clear();
             s.dirty = true;
             // The game's own terrain wins over a probe still waiting for the physics step.
             s.pending = false;
@@ -899,31 +1257,370 @@ pub fn bake_with(world: &mut World, surface: u64, f: impl Fn([f32; 3]) -> (f32, 
         }
         None => Err(no_surface(surface)),
     };
+    nav.stale = true;
     world.insert_resource(nav);
     out
 }
 
 /// A route between two world points on a surface (corner points in world space, on the
 /// ground), and whether it reaches `to`. For tools and scripts; agents plan by themselves.
+/// The ends of each link the route takes are corners.
 pub fn find_path(world: &World, surface: u64, from: [f32; 3], to: [f32; 3]) -> Option<(Vec<[f32; 3]>, bool)> {
     let nav = world.get_resource::<NavWorld>()?;
     let s = nav.surfaces.get(&surface).filter(|s| !s.pending)?;
     let settings = world.get_resource::<NavSettings>().copied().unwrap_or_default();
+    route_between(s, settings.search_budget, from, to, 0)
+}
+
+/// [`find_path`] for an agent that keeps `clearance` metres more from blocked cells
+/// (`NavSize`, decision 0487). Measures the distance to walls first when it is not known
+/// that far.
+pub fn find_path_for(
+    world: &mut World,
+    surface: u64,
+    from: [f32; 3],
+    to: [f32; 3],
+    clearance: f32,
+) -> Option<(Vec<[f32; 3]>, bool)> {
+    let clear = clear_mm(clearance);
+    let budget = world
+        .get_resource::<NavSettings>()
+        .copied()
+        .unwrap_or_default()
+        .search_budget;
+    let mut nav = world.get_resource_mut::<NavWorld>()?;
+    let s = nav.surfaces.get_mut(&surface).filter(|s| !s.pending)?;
+    ensure_walls(s, clear);
+    route_between(s, budget, from, to, clear)
+}
+
+/// Millimetres of extra clearance (the searches' unit).
+fn clear_mm(metres: f32) -> u32 {
+    (metres.max(0.0) * 1000.0) as u32
+}
+
+/// Makes sure a surface knows each cell's distance to walls at least `clear` millimetres out.
+fn ensure_walls(s: &mut Surface, clear: u32) {
+    if clear > 0 && (s.grid.wall_mm.is_empty() || s.grid.wall_cap < clear) {
+        let cap = clear.max(s.grid.wall_cap);
+        s.grid.update_wall_mm(cap);
+    }
+}
+
+fn route_between(
+    s: &Surface,
+    budget: u32,
+    from: [f32; 3],
+    to: [f32; 3],
+    clear: u32,
+) -> Option<(Vec<[f32; 3]>, bool)> {
     let a = s.grid.cell_of(s.to_local(from));
     let goal_local = s.to_local(to);
-    let b = search::nearest_open(&s.grid, s.grid.cell_of(goal_local), 256)?;
-    let r = search::astar(&s.grid, a, b, settings.search_budget);
-    let cells = search::smooth(&s.grid, &r.cells);
-    let mut pts: Vec<[f32; 3]> = cells
-        .iter()
-        .map(|c| s.to_world(s.on_ground(s.grid.centre[*c as usize], 0.0)))
-        .collect();
-    if r.complete
-        && let Some(last) = pts.last_mut()
-    {
-        *last = s.to_world(s.on_ground(goal_local, 0.0));
+    let b = search::nearest_open_for(&s.grid, s.grid.cell_of(goal_local), 256, clear)?;
+    let r = search::astar_for(&s.grid, a, b, budget, &[], 0, clear);
+    let cells = search::smooth_for(&s.grid, &r.cells, clear);
+    Some((route_points(s, &cells, goal_local, r.complete), r.complete))
+}
+
+/// World points of a route's corners on the ground: cell centres, the goal last when the
+/// route reaches it, and each link's own two ends where the route takes one.
+fn route_points(s: &Surface, cells: &[u32], goal_local: [f32; 3], complete: bool) -> Vec<[f32; 3]> {
+    let ground = |p: [f32; 3]| s.to_world(s.on_ground(p, 0.0));
+    if s.link_ends.is_empty() {
+        let mut pts: Vec<[f32; 3]> = cells.iter().map(|c| ground(s.grid.centre[*c as usize])).collect();
+        if complete && let Some(last) = pts.last_mut() {
+            *last = ground(goal_local);
+        }
+        return pts;
     }
-    Some((pts, r.complete))
+    let mut pts = Vec::with_capacity(cells.len() + 2);
+    for (k, &c) in cells.iter().enumerate() {
+        let came = k
+            .checked_sub(1)
+            .and_then(|p| s.link_ends.get(&(cells[p], c)))
+            .map(|l| l.to);
+        let goes = cells
+            .get(k + 1)
+            .and_then(|&n| s.link_ends.get(&(c, n)))
+            .map(|l| l.from);
+        match (came, goes) {
+            (None, None) if complete && k + 1 == cells.len() => pts.push(ground(goal_local)),
+            (None, None) => pts.push(ground(s.grid.centre[c as usize])),
+            (a, b) => pts.extend(a.into_iter().chain(b).map(ground)),
+        }
+    }
+    pts
+}
+
+/// `NavAccess::path` (decision 0488): a script's route query, at most
+/// `NavSettings::searches_per_tick` a tick, each expanding up to `search_budget` cells.
+fn script_path(
+    world: &mut World,
+    surface: u64,
+    from: [f32; 3],
+    to: [f32; 3],
+    clearance: f32,
+) -> std::result::Result<Option<engine_core::module::NavRoute>, String> {
+    let tick = world
+        .get_resource::<engine_core::builtin::SimClock>()
+        .map_or(0, |c| c.tick);
+    let cap = world
+        .get_resource::<NavSettings>()
+        .copied()
+        .unwrap_or_default()
+        .searches_per_tick;
+    {
+        let Some(mut nav) = world.get_resource_mut::<NavWorld>() else {
+            return Err(format!("entity {surface} has no NavSurface or NavArea"));
+        };
+        let Some(s) = nav.surfaces.get(&surface) else {
+            return Err(format!("entity {surface} has no NavSurface or NavArea"));
+        };
+        if s.pending {
+            return Ok(None);
+        }
+        if nav.queries.0 != tick {
+            nav.queries = (tick, 0);
+        }
+        if nav.queries.1 >= cap {
+            return Ok(None);
+        }
+        nav.queries.1 += 1;
+    }
+    Ok(find_path_for(world, surface, from, to, clearance)
+        .map(|(corners, complete)| engine_core::module::NavRoute { corners, complete }))
+}
+
+/// Places links (decision 0487) on their surfaces: link edges and their ends, and the cells
+/// each closed door blocks. Done again when any link changed or a surface was probed; a link
+/// whose surface is not built yet waits.
+fn sync_links(world: &mut World, nav: &mut NavWorld, quiet: bool) {
+    let mut found: Vec<(u64, NavLink)> = world
+        // An off link is not there (decision 0342).
+        .query_filtered::<(&SceneId, &NavLink), Without<Off>>()
+        .iter(world)
+        .map(|(id, l)| (id.0, *l))
+        .collect();
+    found.sort_by_key(|f| f.0);
+    let bits = |v: Vec3| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()];
+    let keys: Vec<(u64, [u32; 12])> = found
+        .iter()
+        .map(|(id, l)| {
+            let [a, b, c] = bits(l.from);
+            let [d, e, f] = bits(l.to);
+            let kind = l.kind as u32;
+            let flags = u32::from(l.both_ways) | u32::from(l.open) << 1;
+            let sf = l.surface.0;
+            (
+                *id,
+                [
+                    a,
+                    b,
+                    c,
+                    d,
+                    e,
+                    f,
+                    kind,
+                    l.cost.to_bits(),
+                    flags,
+                    sf as u32,
+                    (sf >> 32) as u32,
+                    0,
+                ],
+            )
+        })
+        .collect();
+    if keys == nav.links && !nav.stale {
+        return;
+    }
+    // Every surface that had or has a link changes.
+    let mut touched: BTreeSet<u64> = nav.doors.values().map(|d| d.0).collect();
+    for (id, (sf, cells)) in std::mem::take(&mut nav.doors) {
+        let _ = id;
+        if let Some(s) = nav.surfaces.get_mut(&sf) {
+            for &c in &cells {
+                s.grid.blocks[c as usize] = s.grid.blocks[c as usize].saturating_sub(1);
+            }
+        }
+    }
+    let mut edges: BTreeMap<u64, Vec<grid::Edge>> = BTreeMap::new();
+    for s in nav.surfaces.values_mut() {
+        if !s.link_ends.is_empty() {
+            s.link_ends.clear();
+        }
+    }
+    for id in nav
+        .surfaces
+        .iter()
+        .filter(|(_, s)| !s.grid.links.is_empty())
+        .map(|(id, _)| *id)
+    {
+        touched.insert(id);
+        edges.entry(id).or_default();
+    }
+    let mut all_placed = true;
+    for (id, l) in &found {
+        let Some(s) = nav.surfaces.get_mut(&l.surface.0) else {
+            continue;
+        };
+        if s.pending {
+            all_placed = false;
+            continue;
+        }
+        touched.insert(l.surface.0);
+        let from = s.to_local([l.from.x, l.from.y, l.from.z]);
+        let to = s.to_local([l.to.x, l.to.y, l.to.z]);
+        if l.kind == NavLinkKind::Door {
+            if l.open {
+                continue;
+            }
+            // The doorway: cells within the clearance and half a cell of the line.
+            let cell_m = s.grid.min_step * s.grid.radius;
+            let r = s.clearance() + 0.5 * cell_m;
+            let gap = sub(to, from);
+            let steps = (len(gap) / (0.5 * cell_m).max(1e-3)) as u32 + 1;
+            let mut cells: BTreeSet<u32> = BTreeSet::new();
+            for k in 0..=steps {
+                let p = add(from, scale(gap, k as f32 / steps as f32));
+                let p = if s.grid.is_flat() { p } else { norm(p).unwrap_or(p) };
+                cells.extend(s.grid.cells_within(p, r));
+            }
+            let cells: Vec<u32> = cells.into_iter().collect();
+            for &c in &cells {
+                s.grid.blocks[c as usize] = s.grid.blocks[c as usize].saturating_add(1);
+            }
+            nav.doors.insert(*id, (l.surface.0, cells));
+            continue;
+        }
+        if !l.open {
+            continue;
+        }
+        let dir = |p: [f32; 3]| if s.grid.is_flat() { p } else { norm(p).unwrap_or(p) };
+        let (Some(a), Some(b)) = (
+            search::nearest_open(&s.grid, s.grid.cell_of(dir(from)), 256),
+            search::nearest_open(&s.grid, s.grid.cell_of(dir(to)), 256),
+        ) else {
+            continue;
+        };
+        if a == b {
+            continue;
+        }
+        let (gf, gt) = (s.on_ground(from, 0.0), s.on_ground(to, 0.0));
+        let length = (len(sub(gt, gf)) * 1000.0) as u64;
+        let cost = length.max(s.grid.estimate(a, b)) + (l.cost.max(0.0) * 1000.0) as u64;
+        let list = edges.entry(l.surface.0).or_default();
+        let ends = LinkEnds {
+            from,
+            to,
+            id: *id,
+            kind: l.kind,
+        };
+        list.push((a, b, cost));
+        s.link_ends.entry((a, b)).or_insert(ends);
+        if l.both_ways {
+            list.push((b, a, cost));
+            s.link_ends.entry((b, a)).or_insert(LinkEnds {
+                from: to,
+                to: from,
+                ..ends
+            });
+        }
+    }
+    for (id, list) in edges {
+        if let Some(s) = nav.surfaces.get_mut(&id) {
+            s.grid.set_links(list);
+        }
+    }
+    for id in touched {
+        if let Some(s) = nav.surfaces.get_mut(&id)
+            && !quiet
+        {
+            s.dirty = true;
+        }
+    }
+    // A link waiting for its surface's probe is placed when the probe is done (`stale`).
+    nav.links = if all_placed { keys } else { Vec::new() };
+}
+
+/// Paints cost boxes (decision 0487) on their surfaces' cells; again when any box changed or
+/// a surface was probed. A surface without boxes has no cost table.
+fn sync_costs(world: &mut World, nav: &mut NavWorld, quiet: bool) {
+    let mut found: Vec<(u64, NavCost, [f32; 3])> = world
+        .query_filtered::<(&SceneId, &NavCost, Option<&Transform>), Without<Off>>()
+        .iter(world)
+        .map(|(id, c, t)| {
+            let t = t.copied().unwrap_or_default().translation;
+            (id.0, *c, [t.x, t.y, t.z])
+        })
+        .collect();
+    found.sort_by_key(|f| f.0);
+    let keys: Vec<(u64, [u32; 9])> = found
+        .iter()
+        .map(|(id, c, p)| {
+            let sf = c.surface.0;
+            (
+                *id,
+                [
+                    p[0].to_bits(),
+                    p[1].to_bits(),
+                    p[2].to_bits(),
+                    c.size.x.to_bits(),
+                    c.size.y.to_bits(),
+                    c.size.z.to_bits(),
+                    c.cost.to_bits(),
+                    sf as u32,
+                    (sf >> 32) as u32,
+                ],
+            )
+        })
+        .collect();
+    if keys == nav.costs && !nav.stale {
+        return;
+    }
+    let mut all_placed = true;
+    for (sid, s) in nav.surfaces.iter_mut() {
+        let mine: Vec<&(u64, NavCost, [f32; 3])> = found.iter().filter(|f| f.1.surface.0 == *sid).collect();
+        if mine.is_empty() {
+            if !s.grid.cost_pct.is_empty() {
+                s.grid.set_cost_pct(Vec::new());
+                s.dirty |= !quiet;
+            }
+            continue;
+        }
+        if s.pending {
+            all_placed = false;
+            continue;
+        }
+        let mut pct = vec![100u16; s.grid.cells()];
+        for (_, c, p) in mine {
+            let value = (c.cost.clamp(0.1, 50.0) * 100.0).round() as u16;
+            let local = s.to_local(*p);
+            if !s.grid.is_flat() {
+                for cell in s.grid.cells_within(local, 0.5 * c.size.x) {
+                    pct[cell as usize] = value;
+                }
+                continue;
+            }
+            // Local half extents: across (x), up (y) and along (z); a 2D area's z is world y.
+            let half = if s.two_d() {
+                [0.5 * c.size.x, f32::MAX, 0.5 * c.size.y]
+            } else {
+                [0.5 * c.size.x, 0.5 * c.size.y, 0.5 * c.size.z]
+            };
+            for (k, centre) in s.grid.centre.iter().enumerate() {
+                let y = s.grid.height[k];
+                if (centre[0] - local[0]).abs() <= half[0]
+                    && (centre[2] - local[2]).abs() <= half[2]
+                    && (s.two_d() || (y - local[1]).abs() <= half[1])
+                {
+                    pct[k] = value;
+                }
+            }
+        }
+        s.grid.set_cost_pct(pct);
+        s.dirty |= !quiet;
+    }
+    nav.costs = if all_placed { keys } else { Vec::new() };
 }
 
 fn no_surface(id: u64) -> Errors {
@@ -937,7 +1634,7 @@ fn no_surface(id: u64) -> Errors {
 }
 
 /// Updates obstacle stamps; returns nothing, marks surfaces dirty.
-fn sync_obstacles(world: &mut World, nav: &mut NavWorld) {
+fn sync_obstacles(world: &mut World, nav: &mut NavWorld, quiet: bool) {
     let mut found: Vec<(u64, NavObstacle, [f32; 3])> = world
         // An off obstacle stops blocking (decision 0342).
         .query_filtered::<(&SceneId, &NavObstacle, Option<&Transform>), Without<Off>>()
@@ -948,7 +1645,6 @@ fn sync_obstacles(world: &mut World, nav: &mut NavWorld) {
         })
         .collect();
     found.sort_by_key(|f| f.0);
-    let quiet = std::mem::take(&mut nav.quiet_restamp);
     let ids: BTreeSet<u64> = found.iter().map(|f| f.0).collect();
     let gone: Vec<u64> = nav
         .obstacles
@@ -1014,6 +1710,8 @@ struct AgentIn {
     entity: Entity,
     agent: NavAgent,
     pass: Option<NavPassing>,
+    /// Extra clearance in millimetres (`NavSize`; 0 without).
+    clear: u32,
     /// In the frame of its surface's cell (decision 0379; the agent's own frame without cell
     /// positions).
     pos: [f32; 3],
@@ -1032,6 +1730,8 @@ struct Job {
     /// stepping into one, in millimetres at weight 1 (decision 0491).
     avoid: Vec<u32>,
     penalty: u64,
+    /// Extra clearance of the agents (size class), millimetres.
+    clear: u32,
 }
 
 /// The cells a jammed agent `i` should route round (decision 0491), sorted: those under and
@@ -1087,6 +1787,33 @@ struct Aim {
     last: bool,
     next: u32,
     recentre: Option<u32>,
+    /// Crossing a link toward `target` (decision 0487): its id and kind.
+    link: Option<(u64, NavLinkKind)>,
+}
+
+/// Whether the rest of an agent's route is still open from cell `at`: each walked stretch
+/// in sight, each link still there (decision 0487). An agent crossing a link resumes the check
+/// at its far end.
+fn route_open(s: &Surface, rt: &AgentRt, at: u32, clear: u32) -> bool {
+    let route = &rt.route;
+    let mut from = rt.next as usize;
+    let mut prev = at;
+    if from >= 1 && from < route.len() && s.link_ends.contains_key(&(route[from - 1], route[from])) {
+        prev = route[from];
+        from += 1;
+    }
+    for &c in route.iter().skip(from) {
+        let open = if s.link_ends.contains_key(&(prev, c)) {
+            s.grid.open_for(c, clear)
+        } else {
+            s.grid.line_open_for(prev, c, clear)
+        };
+        if !open {
+            return false;
+        }
+        prev = c;
+    }
+    true
 }
 
 /// Per-agent result of the move phase.
@@ -1124,7 +1851,19 @@ fn nav_tick(world: &mut World) {
     let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt);
     let jobs = world.get_resource::<Jobs>().cloned().unwrap_or_default();
     sync_surfaces(world, &mut nav);
-    sync_obstacles(world, &mut nav);
+    let quiet = std::mem::take(&mut nav.quiet_restamp);
+    sync_obstacles(world, &mut nav, quiet);
+    sync_links(world, &mut nav, quiet);
+    sync_costs(world, &mut nav, quiet);
+    nav.stale = false;
+    // Distances to walls (size classes) are measured again where cells changed.
+    for s in nav.surfaces.values_mut() {
+        if s.dirty && !s.grid.wall_mm.is_empty() {
+            s.grid.wall_mm.clear();
+            s.grid.wall_cap = 0;
+        }
+    }
+    let any_links = nav.surfaces.values().any(|s| !s.link_ends.is_empty());
 
     // Cells of surfaces (decision 0379): an agent moves in its surface's cell's frame.
     let cell_m = engine_core::frame::cell_m(world);
@@ -1146,9 +1885,10 @@ fn nav_tick(world: &mut World) {
             Option<&Transform>,
             Option<&NavAgentState>,
             Option<&NavPassing>,
+            Option<&NavSize>,
         ), Without<Off>>()
         .iter(world)
-        .map(|(e, id, a, t, st, pass)| {
+        .map(|(e, id, a, t, st, pass, size)| {
             let t = t.copied().unwrap_or_default().translation;
             let v = st.copied().unwrap_or_default().velocity;
             AgentIn {
@@ -1156,6 +1896,7 @@ fn nav_tick(world: &mut World) {
                 entity: e,
                 agent: *a,
                 pass: pass.copied(),
+                clear: size.map_or(0, |s| clear_mm(s.clearance)),
                 pos: [t.x, t.y, t.z],
                 vel: [v.x, v.y, v.z],
                 cells: None,
@@ -1176,6 +1917,18 @@ fn nav_tick(world: &mut World) {
     agents.sort_unstable_by_key(|a| a.id);
     let ids: Vec<u64> = agents.iter().map(|a| a.id).collect();
     align(&mut nav, &ids);
+    // Size classes (decision 0487): each surface knows how far its cells are from walls, as
+    // far out as its largest agent needs.
+    let mut caps: BTreeMap<u64, u32> = BTreeMap::new();
+    for a in agents.iter().filter(|a| a.clear > 0) {
+        let c = caps.entry(a.agent.surface.0).or_default();
+        *c = (*c).max(a.clear);
+    }
+    for (id, cap) in caps {
+        if let Some(s) = nav.surfaces.get_mut(&id).filter(|s| !s.pending) {
+            ensure_walls(s, cap);
+        }
+    }
     // Agents as steering sees them (surface-local), and their neighbour buckets: made before
     // the route phase, which reads them to find jams (decision 0491).
     let bodies: Vec<steer::Body> = agents
@@ -1242,14 +1995,7 @@ fn nav_tick(world: &mut World) {
                 if rt.partial {
                     replan = true;
                 } else {
-                    let mut prev = s.grid.cell_of(s.to_local(a.pos));
-                    for &c in rt.route.iter().skip(rt.next as usize) {
-                        if !s.grid.line_open(prev, c) {
-                            replan = true;
-                            break;
-                        }
-                        prev = c;
-                    }
+                    replan = !route_open(s, rt, s.grid.cell_of(s.to_local(a.pos)), a.clear);
                 }
             }
             if replan
@@ -1290,8 +2036,8 @@ fn nav_tick(world: &mut World) {
         index
     };
     let take = (settings.searches_per_tick as usize).min(nav.queue.len());
-    // Keyed by surface, goal and, for a jammed agent's own search, its index.
-    let mut groups: BTreeMap<(u64, u32, usize), Job> = BTreeMap::new();
+    // Keyed by surface, goal, size class and, for a jammed agent's own search, its index.
+    let mut groups: BTreeMap<(u64, u32, u32, usize), Job> = BTreeMap::new();
     let taken: Vec<u64> = nav.queue.drain(..take).collect();
     for id in taken {
         let i = index[&id];
@@ -1303,7 +2049,7 @@ fn nav_tick(world: &mut World) {
         };
         let start = s.grid.cell_of(s.to_local(a.pos));
         let goal_cell = s.grid.cell_of(rt.goal_local);
-        let Some(goal) = search::nearest_open(&s.grid, goal_cell, 256) else {
+        let Some(goal) = search::nearest_open_for(&s.grid, goal_cell, 256, a.clear) else {
             rt.partial = true;
             continue;
         };
@@ -1312,14 +2058,17 @@ fn nav_tick(world: &mut World) {
         // Millimetres at weight 1, the searches' unit.
         let penalty = a.pass.map_or(0, |p| (p.jam_cost.max(0.0) * 1000.0) as u64);
         let solo = if avoid.is_empty() { usize::MAX } else { i };
-        let job = groups.entry((rt.surface, goal, solo)).or_insert_with(|| Job {
-            surface: rt.surface,
-            goal,
-            starts: Vec::new(),
-            agents: Vec::new(),
-            avoid,
-            penalty,
-        });
+        let job = groups
+            .entry((rt.surface, goal, a.clear, solo))
+            .or_insert_with(|| Job {
+                surface: rt.surface,
+                goal,
+                starts: Vec::new(),
+                agents: Vec::new(),
+                avoid,
+                penalty,
+                clear: a.clear,
+            });
         job.starts.push(start);
         job.agents.push(i);
     }
@@ -1333,15 +2082,16 @@ fn nav_tick(world: &mut World) {
                     let job = &job_list[j];
                     let g = &surfaces[&job.surface].grid;
                     if !job.avoid.is_empty() {
-                        let r = search::astar_avoiding(
+                        let r = search::astar_for(
                             g,
                             job.starts[0],
                             job.goal,
                             budget,
                             &job.avoid,
                             job.penalty,
+                            job.clear,
                         );
-                        let cells = search::smooth(g, &r.cells);
+                        let cells = search::smooth_for(g, &r.cells, job.clear);
                         return vec![(
                             job.agents[0],
                             search::Route {
@@ -1351,7 +2101,7 @@ fn nav_tick(world: &mut World) {
                         )];
                     }
                     let shared = if job.starts.len() > 1 {
-                        search::shared(g, job.goal, &job.starts, budget)
+                        search::shared_for(g, job.goal, &job.starts, budget, job.clear)
                     } else {
                         vec![None]
                     };
@@ -1360,8 +2110,10 @@ fn nav_tick(world: &mut World) {
                         .zip(&job.starts)
                         .zip(shared)
                         .map(|((&i, &st), r)| {
-                            let r = r.unwrap_or_else(|| search::astar(g, st, job.goal, budget));
-                            let cells = search::smooth(g, &r.cells);
+                            let r = r.unwrap_or_else(|| {
+                                search::astar_for(g, st, job.goal, budget, &[], 0, job.clear)
+                            });
+                            let cells = search::smooth_for(g, &r.cells, job.clear);
                             (
                                 i,
                                 search::Route {
@@ -1425,7 +2177,7 @@ fn nav_tick(world: &mut World) {
     };
     let moved: Vec<Moved> = {
         let surfaces = &nav.surfaces;
-        let (agents, bodies, wants) = (&agents, &bodies, &wants);
+        let (agents, bodies, wants, aims) = (&agents, &bodies, &wants, &aims);
         jobs.map_chunks_heavy(agents.len(), 256, |r| {
             r.map(|i| {
                 let a = &agents[i];
@@ -1434,6 +2186,10 @@ fn nav_tick(world: &mut World) {
                         vel: [0.0; 3],
                         place: None,
                         blocked: None,
+                    },
+                    Some(s) if a.agent.active && aims[i].link.is_some() => match wants[i].target {
+                        Some(t) => cross_link(s, a, bodies[i].pos, t, dt),
+                        None => move_agent(s, a, bodies[i].pos, [0.0; 3], dt),
                     },
                     Some(s) if a.agent.active && wants[i].target.is_some() => {
                         let v = steer::velocity(i, bodies, wants, &buckets, &params);
@@ -1543,6 +2299,25 @@ fn nav_tick(world: &mut World) {
                 world.entity_mut(a.entity).insert(state);
             }
         }
+        if any_links {
+            let crossing = aims[i].link.map(|(id, kind)| NavCrossing {
+                link: SceneRef(id),
+                kind,
+            });
+            let had = world.get::<NavCrossing>(a.entity).copied();
+            if had != crossing {
+                match crossing {
+                    Some(c) => {
+                        world.entity_mut(a.entity).insert(c);
+                    }
+                    None => {
+                        world.entity_mut(a.entity).remove::<NavCrossing>();
+                    }
+                }
+            }
+        } else if world.get::<NavCrossing>(a.entity).is_some() {
+            world.entity_mut(a.entity).remove::<NavCrossing>();
+        }
     }
     // Crowds (decision 0492) repair their flow fields over the surfaces that changed this tick.
     if let Some(mut crowds) = world.get_resource_mut::<crowd::CrowdWorld>() {
@@ -1562,6 +2337,7 @@ fn aim(a: &AgentIn, rt: &AgentRt, s: Option<&Surface>) -> Aim {
         last: false,
         next: rt.next,
         recentre: rt.recentre,
+        link: None,
     };
     let Some(s) = s else {
         return out;
@@ -1609,13 +2385,34 @@ fn aim(a: &AgentIn, rt: &AgentRt, s: Option<&Surface>) -> Aim {
     loop {
         let n = out.next as usize;
         let is_last = n + 1 >= rt.route.len();
-        let point = if is_last && !rt.partial && rt.exact {
+        let at = rt.route[n.min(rt.route.len() - 1)];
+        // Links (decision 0487): this corner is the far end of a link being crossed, or the
+        // near end of one about to be taken. Both are the link's own points.
+        let (crossing, taking) = if s.link_ends.is_empty() {
+            (None, None)
+        } else {
+            (
+                n.checked_sub(1).and_then(|p| s.link_ends.get(&(rt.route[p], at))),
+                rt.route.get(n + 1).and_then(|&b| s.link_ends.get(&(at, b))),
+            )
+        };
+        let point = if let Some(l) = crossing {
+            l.to
+        } else if let Some(l) = taking {
+            l.from
+        } else if is_last && !rt.partial && rt.exact {
             rt.goal_local
         } else {
-            s.grid.centre[rt.route[n.min(rt.route.len() - 1)] as usize]
+            s.grid.centre[at as usize]
         };
         let point = s.on_ground(point, a.agent.height);
-        let d = flat(point);
+        // Across a link the whole distance counts (a ladder's top is above its foot).
+        let d = if crossing.is_some() {
+            len(sub(point, pos))
+        } else {
+            flat(point)
+        };
+        out.link = crossing.map(|l| (l.id, l.kind));
         if is_last {
             if d <= a.agent.arrive_distance.max(1e-3) {
                 out.status = if rt.partial {
@@ -1623,10 +2420,21 @@ fn aim(a: &AgentIn, rt: &AgentRt, s: Option<&Surface>) -> Aim {
                 } else {
                     NavStatus::Arrived
                 };
+                out.link = None;
             } else {
                 out.target = Some(point);
-                out.last = true;
+                out.last = crossing.is_none();
             }
+            return out;
+        }
+        if crossing.is_some() || taking.is_some() {
+            // A link's ends are reached, never cut.
+            if d <= reach {
+                out.next += 1;
+                out.link = None;
+                continue;
+            }
+            out.target = Some(point);
             return out;
         }
         // A corner within reach counts as passed. On a flat grid, whose cells can be smaller
@@ -1710,6 +2518,40 @@ fn move_agent(s: &Surface, a: &AgentIn, pos: [f32; 3], v: [f32; 3], dt: f32) -> 
         vel: qrot(s.rot, v),
         place: Some((s.to_world(np), rot)),
         blocked: stopped,
+    }
+}
+
+/// Moves an agent crossing a link (decision 0487) straight toward `target` (surface-local) at
+/// its speed, off the grid: no sliding, no avoidance. 2D agents keep their z.
+fn cross_link(s: &Surface, a: &AgentIn, pos: [f32; 3], target: [f32; 3], dt: f32) -> Moved {
+    let gap = sub(target, pos);
+    let d = len(gap);
+    let stride = a.agent.speed.max(0.0) * dt;
+    let v = if d > 1e-6 {
+        scale(gap, a.agent.speed / d)
+    } else {
+        [0.0; 3]
+    };
+    if a.agent.drive != NavDrive::Direct {
+        return Moved {
+            vel: qrot(s.rot, v),
+            place: None,
+            blocked: None,
+        };
+    }
+    let np = if d <= stride || d <= 1e-6 {
+        target
+    } else {
+        add(pos, scale(gap, stride / d))
+    };
+    let mut at = s.to_world(np);
+    if s.two_d() {
+        at[2] = a.pos[2];
+    }
+    Moved {
+        vel: qrot(s.rot, v),
+        place: Some((at, None)),
+        blocked: None,
     }
 }
 

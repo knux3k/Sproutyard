@@ -59,7 +59,9 @@ written against `Grid`'s functions (`can_step`, `step_cost`, `estimate`, `line_o
 
 ## NAV-2 Links, costs, levels and script queries
 
-- Status (NAV-2): open
+- Status (NAV-2): done 2026-12-10, PR 342, level usable
+- Proof (NAV-2): `cargo test -p engine-nav --test links` (two floors: ladder up and down, walk under, door shut then open, `NavSize` too big for the doorway; mud and road bend routes; same hash on 1 and 4 threads and after a snapshot); `--test nav_links`: five scenario files, hashes pinned (`examples/nav-floors*`, `nav-costs`), script queries capped at `searches_per_tick`; `navigation_budgets`: two-floor bake 12 ms, door scene 0.03 ms a tick; mode nav-floors; older nav hashes unchanged. Cloud Linux, 4 cores.
+- Unchecked (NAV-2): Windows hashes (CI); crowd rows on floors or links; links between two areas.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: NAV-1.
 - Decisions: 0487, 0488.
@@ -73,6 +75,9 @@ height per cell for bridges and floors; agent size classes; scripts:
 **Done when.** A two-floor scene with a ladder and a closing door passes scenario tests;
 costs change the chosen route in a pinned example; script queries are deterministic and
 capped by `NavSettings`.
+
+Built (decisions 0487, 0488): floors are `NavFloors` beside a `NavArea`; size classes are
+`NavSize { clearance }` on agents; a door link blocks its doorway while closed.
 
 **Later.** Flying and swimming agents in a volume.
 

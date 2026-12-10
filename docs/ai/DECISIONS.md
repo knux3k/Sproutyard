@@ -195,3 +195,4 @@ Numbers (decision 0330):
 | 0733 | A script turn parses its own `self.state` on first use (an untouched state keeps its text, no parse or stringify); other entities' state is one shared read-only view per text | accepted |
 | 0734 | Reference images made mostly of texture and alpha-test edges (`edges-*`, `surfaces`) are compared softened, same 1% limit | accepted |
 | 0735 | Quests kit (KIT-13): quests are plain data in the log's `ScriptInit`, progress is one `report(key, n)` call or `quest` message, ordered quests ignore early progress, all state in script state so a save keeps it | accepted |
+| 0736 | Mechanisms kit (KIT-4): switches, combiners and movers talk on named level channels sent as `signal` messages to entities tagged `mech`; a mover's pose is a pure function of its saved progress so riders are carried and saves continue | accepted |

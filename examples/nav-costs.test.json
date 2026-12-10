@@ -1,0 +1,11 @@
+{
+  "scene": "examples/nav-costs.scene.json",
+  "seed": 1,
+  "ticks": 2,
+  "assertions": [
+    { "field": { "entity": 100, "path": "NavAgentState.corners", "op": "ge", "value": 2 } },
+    { "field": { "entity": 101, "path": "NavAgentState.corners", "op": "ge", "value": 2 } },
+    { "field": { "entity": 102, "path": "NavAgentState.corners", "op": "eq", "value": 1 } },
+    { "state_hash": "d7b552901310bc3ce8c8503e18e7a67e27a300f8ecd0118ae09283f0d3a2314f" }
+  ]
+}

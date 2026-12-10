@@ -19,11 +19,32 @@
 //! compares its hashes like a player's. It never appears in a roster, so the simulation
 //! cannot tell it is there.
 //!
+//! Host migration (decision 0576, opt-in with [`LockstepConfig::host_migration`]): every
+//! client keeps the roster (slot and peer of each player) and its last frames. When the host
+//! falls silent, the player with the lowest slot still in the roster becomes host
+//! ([`SessionEvent::Promoted`], then [`Client::into_host`]) and carries on from the last
+//! frame it received from the old host; the others switch to it and say where they are
+//! (`RESUME`). One that is behind gets the frames it lacks, one that is ahead (it got frames
+//! the new host never did) is resynced by snapshot. A candidate that is silent too is passed
+//! over after one more time-out. Held actions are sent again in full, so a change the old
+//! host never stamped is not lost; a press and release it never stamped is.
+//!
+//! Rejoining (decision 0577, [`LockstepConfig::rejoin_grace_us`]): a player who drops keeps
+//! its slot for the grace time. Saying hello again from the same address, or with the token
+//! of its welcome from a new one ([`Client::rejoin`]), gives it the same slot back, resynced
+//! by snapshot. The token tells slots apart; it is not a password (nothing in lockstep is
+//! authenticated).
+//!
 //! Wire messages (first byte is the kind):
-//! - channel 0, unreliable: `FRAMES` host to client, `INPUTS` client to host;
-//! - channel 1, reliable: `HELLO` (a second byte of 1: a watcher), `WELCOME`, `HASH`, `BYE`,
-//!   `DESYNC` host to client (the tick whose hash differed, decision 0575). A peer of an
-//!   older build ignores a kind it does not know, so `DESYNC` needs no version bump.
+//! - channel 0, unreliable: `FRAMES` host to client, `INPUTS` client to host (a welcome
+//!   number at the end: the host reads a client's progress only from the welcome it last
+//!   sent, so a stale packet cannot move it past a resync);
+//! - channel 1, reliable: `HELLO` (a second byte of 1: a watcher; 2 and a token: a rejoin),
+//!   `WELCOME` (rejoin token, welcome number and, with a snapshot, the roster at the end),
+//!   `HASH`, `BYE`, `DESYNC` host to client (the tick whose hash differed, decision 0575),
+//!   `RESUME` client to its new host (slot, next tick, token). A peer of an older build
+//!   ignores a kind it does not know and bytes after the fields it reads, so none of this
+//!   needs a version bump; an older host takes a rejoin for a plain join.
 
 use crate::transport::{Delivery, MAX_UNRELIABLE, Micros, PeerId, Transport};
 use crate::wire::{Reader, Writer};
@@ -37,6 +58,7 @@ const WELCOME: u8 = 4;
 const HASH: u8 = 5;
 const BYE: u8 = 6;
 const DESYNC: u8 = 7;
+const RESUME: u8 = 8;
 
 const CH_FAST: u8 = 0;
 const CH_CONTROL: u8 = 1;
@@ -47,6 +69,12 @@ const MAX_HISTORY: u64 = 65_536;
 pub const WATCHER_SLOT: u8 = u8::MAX;
 /// Watchers one host serves at a time; more are ignored (each costs a snapshot and a stream).
 pub const MAX_WATCHERS: usize = 32;
+/// Frames a client keeps after running them, so it can serve players behind it if it becomes
+/// host (about 10 seconds at 60 ticks per second). A player further behind gets a snapshot.
+pub const KEEP_RAN: usize = 600;
+/// Control messages a client keeps from peers other than its host while it may be about to
+/// become host (`RESUME` and `HELLO` that arrive before it has taken over).
+const MAX_EARLY_CONTROL: usize = 64;
 
 /// Session settings. Host and clients must use the same `actions` list (same order).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -62,6 +90,13 @@ pub struct LockstepConfig {
     pub max_players: u8,
     /// Let peers that were not in the starting list join a running session.
     pub late_join: bool,
+    /// When the host falls silent, the player with the lowest slot takes over (decision
+    /// 0576). Off by default: the game must then turn its [`Client`] into a [`Host`] on
+    /// [`SessionEvent::Promoted`].
+    pub host_migration: bool,
+    /// A player who drops may take its slot back within this time (microseconds); 0 frees
+    /// the slot at once (decision 0577).
+    pub rejoin_grace_us: Micros,
 }
 
 impl Default for LockstepConfig {
@@ -72,6 +107,8 @@ impl Default for LockstepConfig {
             timeout_us: 10_000_000,
             max_players: 8,
             late_join: true,
+            host_migration: false,
+            rejoin_grace_us: 0,
         }
     }
 }
@@ -109,8 +146,18 @@ pub enum SessionEvent {
     Desynced { tick: u64 },
     /// Host: a peer stopped answering or said goodbye (its `Leave` is in the next frame).
     PeerLost { slot: u8, peer: PeerId },
-    /// Client: the host stopped answering.
+    /// Client: the host stopped answering (with [`LockstepConfig::host_migration`]: and no
+    /// player is left to take over).
     HostLost,
+    /// Client: the host stopped answering and this player has the lowest slot left. Call
+    /// [`Client::into_host`] and run the session as its host from here on.
+    Promoted { tick: u64 },
+    /// Client: the host stopped answering; the session goes on with `peer` (slot `slot`) as
+    /// host. Nothing to do: a snapshot follows in a `Welcomed` if this peer was ahead of it.
+    HostMigrated { slot: u8, peer: PeerId },
+    /// Host: a player who dropped took its slot back within the grace time (its `Join` is in
+    /// the frame just made; it gets a snapshot).
+    Rejoined { slot: u8, peer: PeerId },
 }
 
 pub(crate) fn encode_frame(w: &mut Writer, f: &Frame) {
@@ -187,6 +234,46 @@ fn stamp(batches: &mut VecDeque<Vec<(u16, f32)>>, slot: u8, out: &mut Vec<(u8, u
     }
 }
 
+/// Applies roster changes to a slot-to-peer map.
+fn apply_roster(roster: &mut BTreeMap<u8, PeerId>, events: &[RosterEvent]) {
+    for e in events {
+        match *e {
+            RosterEvent::Join { slot, peer } => {
+                roster.insert(slot, peer);
+            }
+            RosterEvent::Leave { slot } => {
+                roster.remove(&slot);
+            }
+        }
+    }
+}
+
+/// The player who takes over from a silent host: the lowest slot whose peer has not been
+/// given up on (decision 0576). Every survivor works it out from its own roster, so they
+/// agree unless one has not run a roster change yet; such a one tries the next after a
+/// time-out.
+fn next_host(roster: &BTreeMap<u8, PeerId>, lost: &BTreeSet<PeerId>) -> Option<(u8, PeerId)> {
+    roster
+        .iter()
+        .find(|(_, p)| !lost.contains(p))
+        .map(|(s, p)| (*s, *p))
+}
+
+/// Every action marked unknown (NaN never equals a value's bits), so the next
+/// [`diff`] sends all of them: after a migration the new host may lack changes the old one
+/// had stamped.
+fn unknown_actions(cfg: &LockstepConfig) -> BTreeMap<u16, f32> {
+    (0..cfg.actions.len()).map(|i| (i as u16, f32::NAN)).collect()
+}
+
+/// SplitMix64 finaliser, for rejoin tokens.
+fn mix(v: u64) -> u64 {
+    let mut z = v.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
 struct Remote {
     slot: u8,
     /// A watcher: no slot in `slots`, no inputs, no roster entry.
@@ -198,12 +285,46 @@ struct Remote {
     early: BTreeMap<u32, Vec<(u16, f32)>>,
     ready: VecDeque<Vec<(u16, f32)>>,
     last_heard: Option<Micros>,
+    /// False for a player carried over from the old host until its `RESUME` says which tick
+    /// it is at: no frames go to it before (it may be ahead of this host).
+    resumed: bool,
+    /// Welcomes sent to it. Its `INPUTS` carry the number of the last one it got; progress
+    /// from an older one is not read (it may predate a resync).
+    epoch: u32,
+    /// The token its welcome carried (0: none known), to rejoin from another address.
+    token: u64,
 }
 
-/// The host side. Slot 0 is the host's own player.
+impl Remote {
+    fn new(slot: u8, watching: bool, needed: u64, last_heard: Option<Micros>, token: u64) -> Self {
+        Self {
+            slot,
+            watching,
+            needed,
+            next_seq: 0,
+            early: BTreeMap::new(),
+            ready: VecDeque::new(),
+            last_heard,
+            resumed: true,
+            epoch: 0,
+            token,
+        }
+    }
+}
+
+/// A slot kept for a player who dropped, until `until` (decision 0577).
+struct Reserved {
+    peer: PeerId,
+    token: u64,
+    until: Micros,
+}
+
+/// The host side. Slot 0 is the host's own player, except after a migration: then the new
+/// host keeps the slot it played in.
 pub struct Host {
     cfg: LockstepConfig,
     local: PeerId,
+    local_slot: u8,
     next_tick: u64,
     local_last: BTreeMap<u16, f32>,
     local_batches: VecDeque<Vec<(u16, f32)>>,
@@ -214,6 +335,19 @@ pub struct Host {
     /// Watchers that said hello since the last frame.
     watch_joins: Vec<PeerId>,
     leaves: Vec<u8>,
+    /// Slots kept for players who dropped (decision 0577).
+    reserved: BTreeMap<u8, Reserved>,
+    /// Players taking a slot back at the next frame: (peer, slot).
+    rejoins: Vec<(PeerId, u8)>,
+    /// Frames of the old host this host runs first, unchanged (decision 0576).
+    replay: VecDeque<Frame>,
+    /// Control messages that reached this peer before it took over; read at the first poll.
+    early_control: Vec<(PeerId, Vec<u8>)>,
+    /// After a migration: the tick of this host's first own frame. Frames before it are the
+    /// old host's, so a player that ran up to it is in step; one past it ran the old host's
+    /// frames where this host made its own, whatever the tick numbers say.
+    own_from: Option<u64>,
+    tokens_made: u64,
     awaiting_snapshot: Vec<PeerId>,
     own_hashes: BTreeMap<u64, Vec<u8>>,
     /// (tick, peer) to (slot, hash): a watcher's slot is [`WATCHER_SLOT`].
@@ -228,26 +362,7 @@ impl Host {
     /// A session starting at `start_tick` with `clients` (for example the lobby members),
     /// who all load the same scene and seed. They get slots 1, 2, ... in the order given.
     pub fn new(cfg: LockstepConfig, local: PeerId, start_tick: u64, clients: &[PeerId]) -> Self {
-        let mut h = Self {
-            cfg,
-            local,
-            next_tick: start_tick,
-            local_last: BTreeMap::new(),
-            local_batches: VecDeque::new(),
-            remotes: BTreeMap::new(),
-            slots: BTreeMap::from([(0, local)]),
-            frames: BTreeMap::new(),
-            joins: Vec::new(),
-            watch_joins: Vec::new(),
-            leaves: Vec::new(),
-            awaiting_snapshot: Vec::new(),
-            own_hashes: BTreeMap::new(),
-            their_hashes: BTreeMap::new(),
-            events: VecDeque::new(),
-            outbox: Vec::new(),
-            now: 0,
-            pending_first: None,
-        };
+        let mut h = Self::empty(cfg, local, 0, start_tick);
         let mut first = Vec::new();
         first.push(RosterEvent::Join { slot: 0, peer: local });
         for &c in clients {
@@ -255,38 +370,78 @@ impl Host {
                 continue;
             }
             let Some(slot) = h.free_slot() else { break };
-            h.add_remote(c, slot, start_tick);
+            h.add_remote(c, slot, start_tick, None);
             first.push(RosterEvent::Join { slot, peer: c });
-            let w = h.welcome(slot, start_tick, None);
-            h.outbox.push((c, w));
+            h.send_welcome(c, None);
         }
         h.pending_first = Some(first);
         h
     }
 
+    fn empty(cfg: LockstepConfig, local: PeerId, local_slot: u8, next_tick: u64) -> Self {
+        Self {
+            cfg,
+            local,
+            local_slot,
+            next_tick,
+            local_last: BTreeMap::new(),
+            local_batches: VecDeque::new(),
+            remotes: BTreeMap::new(),
+            slots: BTreeMap::from([(local_slot, local)]),
+            frames: BTreeMap::new(),
+            joins: Vec::new(),
+            watch_joins: Vec::new(),
+            leaves: Vec::new(),
+            reserved: BTreeMap::new(),
+            rejoins: Vec::new(),
+            replay: VecDeque::new(),
+            early_control: Vec::new(),
+            own_from: None,
+            tokens_made: 0,
+            awaiting_snapshot: Vec::new(),
+            own_hashes: BTreeMap::new(),
+            their_hashes: BTreeMap::new(),
+            events: VecDeque::new(),
+            outbox: Vec::new(),
+            now: 0,
+            pending_first: None,
+        }
+    }
+
     fn free_slot(&self) -> Option<u8> {
-        (0..self.cfg.max_players).find(|s| !self.slots.contains_key(s))
+        (0..self.cfg.max_players).find(|s| !self.slots.contains_key(s) && !self.reserved.contains_key(s))
     }
 
-    fn add_remote(&mut self, peer: PeerId, slot: u8, needed: u64) {
+    /// A fresh rejoin token (never 0). Not a secret: it tells slots apart.
+    fn new_token(&mut self, slot: u8) -> u64 {
+        self.tokens_made += 1;
+        let t =
+            mix(self.local.0
+                ^ mix(self.tokens_made ^ (u64::from(slot) << 56) ^ self.next_tick.rotate_left(17)));
+        t.max(1)
+    }
+
+    /// Adds a player; `token` keeps the one of a rejoining player.
+    fn add_remote(&mut self, peer: PeerId, slot: u8, needed: u64, token: Option<u64>) {
+        let token = match token {
+            Some(t) if t != 0 => t,
+            _ => self.new_token(slot),
+        };
         self.slots.insert(slot, peer);
-        self.remotes.insert(
-            peer,
-            Remote {
-                slot,
-                watching: false,
-                needed,
-                next_seq: 0,
-                early: BTreeMap::new(),
-                ready: VecDeque::new(),
-                last_heard: None,
-            },
-        );
+        self.remotes
+            .insert(peer, Remote::new(slot, false, needed, None, token));
     }
 
-    fn welcome(&self, slot: u8, start_tick: u64, snapshot: Option<&[u8]>) -> Vec<u8> {
+    /// Queues a welcome for `peer` at [`Host::next_tick`]. With a snapshot it carries the
+    /// roster, so a peer that joins late knows every player's address (it needs them if the
+    /// host leaves).
+    fn send_welcome(&mut self, peer: PeerId, snapshot: Option<&[u8]>) {
+        let Some(r) = self.remotes.get_mut(&peer) else {
+            return;
+        };
+        r.epoch = r.epoch.wrapping_add(1);
         let mut w = Writer::with(WELCOME);
-        w.u8(slot).u64(start_tick);
+        w.u8(r.slot).u64(self.next_tick);
         match snapshot {
             Some(s) => {
                 w.u8(1).bytes(s);
@@ -295,12 +450,26 @@ impl Host {
                 w.u8(0);
             }
         }
-        w.buf
+        w.u64(r.token).u32(r.epoch);
+        if snapshot.is_some() {
+            w.u8(self.slots.len() as u8);
+            for (&slot, p) in &self.slots {
+                w.u8(slot).u64(p.0);
+            }
+        } else {
+            w.u8(0);
+        }
+        self.outbox.push((peer, w.buf));
     }
 
     /// The tick the next [`Host::next_frame`] will be for.
     pub fn next_tick(&self) -> u64 {
         self.next_tick
+    }
+
+    /// The host player's own slot: 0, or the slot it played in before a migration.
+    pub fn local_slot(&self) -> u8 {
+        self.local_slot
     }
 
     /// Players who said hello and get a slot (with a snapshot) at the next frame. A host that
@@ -315,9 +484,14 @@ impl Host {
         self.remotes.values().map(|r| r.needed).min()
     }
 
-    /// Occupied slots and their peers (slot 0 is the host).
+    /// Occupied slots and their peers.
     pub fn slots(&self) -> &BTreeMap<u8, PeerId> {
         &self.slots
+    }
+
+    /// Slots kept for players who dropped, with the peer each was.
+    pub fn reserved_slots(&self) -> impl Iterator<Item = (u8, PeerId)> + '_ {
+        self.reserved.iter().map(|(s, r)| (*s, r.peer))
     }
 
     /// The host player's current action values; changes go into the next frame.
@@ -331,6 +505,10 @@ impl Host {
     /// Reads the network: client inputs, hellos, hashes, goodbyes; notices silent clients.
     pub fn poll(&mut self, t: &mut dyn Transport, now: Micros) {
         self.now = now;
+        self.reserved.retain(|_, r| now <= r.until);
+        for (from, data) in std::mem::take(&mut self.early_control) {
+            self.handle(from, CH_CONTROL, &data);
+        }
         t.poll(now);
         while let Some(p) = t.receive() {
             self.handle(p.from, p.channel, &p.data);
@@ -347,6 +525,7 @@ impl Host {
             .collect();
         for p in silent {
             self.drop_peer(p);
+            t.forget(p);
         }
         // Clients from the starting list that never speak are timed from the first poll.
         for r in self.remotes.values_mut() {
@@ -362,9 +541,28 @@ impl Host {
             }
             self.slots.remove(&r.slot);
             self.leaves.push(r.slot);
+            if self.cfg.rejoin_grace_us > 0 {
+                self.reserved.insert(
+                    r.slot,
+                    Reserved {
+                        peer,
+                        token: r.token,
+                        until: self.now.saturating_add(self.cfg.rejoin_grace_us),
+                    },
+                );
+            }
             self.events
                 .push_back(SessionEvent::PeerLost { slot: r.slot, peer });
         }
+    }
+
+    /// The reserved slot `from` may take back: its own address, or the token it was given.
+    fn reserved_for(&self, from: PeerId, token: Option<u64>) -> Option<u8> {
+        self.reserved
+            .iter()
+            .find(|(_, r)| r.peer == from || (token.is_some_and(|t| t != 0 && t == r.token)))
+            .map(|(s, _)| *s)
+            .filter(|s| !self.rejoins.iter().any(|(_, taken)| taken == s))
     }
 
     fn handle(&mut self, from: PeerId, channel: u8, data: &[u8]) {
@@ -375,55 +573,33 @@ impl Host {
             rem.last_heard = Some(now);
         }
         match (channel, kind) {
-            (CH_FAST, Some(INPUTS)) => {
-                let Some(rem) = self.remotes.get_mut(&from) else {
-                    return;
-                };
-                let (Some(needed), Some(first), Some(count)) = (r.u64(), r.u32(), r.u16()) else {
-                    return;
-                };
-                rem.needed = rem.needed.max(needed);
-                if rem.watching {
-                    return; // a watcher only confirms frames; its input batches are not read
-                }
-                for i in 0..count as u32 {
-                    let Some(n) = r.u16() else { return };
-                    let mut batch = Vec::with_capacity(n as usize);
-                    for _ in 0..n {
-                        let (Some(a), Some(v)) = (r.u16(), r.f32()) else {
-                            return;
-                        };
-                        batch.push((a, v));
-                    }
-                    let seq = first.wrapping_add(i);
-                    if seq.wrapping_sub(rem.next_seq) < u32::MAX / 2 {
-                        rem.early.entry(seq).or_insert(batch);
+            (CH_FAST, Some(INPUTS)) => self.inputs(from, &mut r),
+            (CH_CONTROL, Some(HELLO)) => match r.u8() {
+                Some(1) => {
+                    let watchers =
+                        self.remotes.values().filter(|r| r.watching).count() + self.watch_joins.len();
+                    if !self.remotes.contains_key(&from)
+                        && from != self.local
+                        && watchers < MAX_WATCHERS
+                        && !self.watch_joins.contains(&from)
+                    {
+                        self.watch_joins.push(from);
                     }
                 }
-                while let Some(b) = rem.early.remove(&rem.next_seq) {
-                    rem.ready.push_back(b);
-                    rem.next_seq = rem.next_seq.wrapping_add(1);
+                second => {
+                    if self.remotes.contains_key(&from) || from == self.local {
+                        return;
+                    }
+                    let token = if second == Some(2) { r.u64() } else { None };
+                    if let Some(slot) = self.reserved_for(from, token) {
+                        if !self.rejoins.iter().any(|(p, _)| *p == from) {
+                            self.rejoins.push((from, slot));
+                        }
+                    } else if self.cfg.late_join && !self.joins.contains(&from) {
+                        self.joins.push(from);
+                    }
                 }
-            }
-            (CH_CONTROL, Some(HELLO)) if r.u8() == Some(1) => {
-                let watchers = self.remotes.values().filter(|r| r.watching).count() + self.watch_joins.len();
-                if !self.remotes.contains_key(&from)
-                    && from != self.local
-                    && watchers < MAX_WATCHERS
-                    && !self.watch_joins.contains(&from)
-                {
-                    self.watch_joins.push(from);
-                }
-            }
-            (CH_CONTROL, Some(HELLO)) => {
-                if !self.remotes.contains_key(&from)
-                    && from != self.local
-                    && self.cfg.late_join
-                    && !self.joins.contains(&from)
-                {
-                    self.joins.push(from);
-                }
-            }
+            },
             (CH_CONTROL, Some(HASH)) => {
                 let Some(slot) = self.remotes.get(&from).map(|r| r.slot) else {
                     return;
@@ -435,7 +611,95 @@ impl Host {
                 self.compare_hashes();
             }
             (CH_CONTROL, Some(BYE)) => self.drop_peer(from),
+            (CH_CONTROL, Some(RESUME)) => {
+                let (Some(slot), Some(tick), Some(token)) = (r.u8(), r.u64(), r.u64()) else {
+                    return;
+                };
+                self.resume(from, slot, tick, token);
+            }
             _ => {}
+        }
+    }
+
+    /// A client's input batches and progress (`INPUTS`).
+    fn inputs(&mut self, from: PeerId, r: &mut Reader) {
+        let next_tick = self.next_tick;
+        let Some(rem) = self.remotes.get_mut(&from) else {
+            return;
+        };
+        let (Some(needed), Some(first), Some(count)) = (r.u64(), r.u32(), r.u16()) else {
+            return;
+        };
+        let mut batches = Vec::with_capacity(usize::from(count).min(64));
+        for _ in 0..count {
+            let Some(n) = r.u16() else { return };
+            let mut batch = Vec::with_capacity(usize::from(n).min(64));
+            for _ in 0..n {
+                let (Some(a), Some(v)) = (r.u16(), r.f32()) else {
+                    return;
+                };
+                batch.push((a, v));
+            }
+            batches.push(batch);
+        }
+        // An older peer sends no welcome number: its progress is read as before.
+        let epoch = r.u32();
+        if rem.resumed && epoch.is_none_or(|e| e == rem.epoch) {
+            // No client can need a frame this host has not made.
+            rem.needed = rem.needed.max(needed.min(next_tick));
+        }
+        if rem.watching {
+            return; // a watcher only confirms frames; its input batches are not read
+        }
+        for (i, batch) in batches.into_iter().enumerate() {
+            let seq = first.wrapping_add(i as u32);
+            if seq.wrapping_sub(rem.next_seq) < u32::MAX / 2 {
+                rem.early.entry(seq).or_insert(batch);
+            }
+        }
+        while let Some(b) = rem.early.remove(&rem.next_seq) {
+            rem.ready.push_back(b);
+            rem.next_seq = rem.next_seq.wrapping_add(1);
+        }
+    }
+
+    /// A player carried over from the old host says it is at `tick` (decision 0576). Behind
+    /// this host's first own frame and within the frames kept: it gets those frames. Past it
+    /// (it ran old host frames this host never got) or too far behind: a snapshot. Unknown to this host (dropped already,
+    /// or its join never reached this host): it takes its slot back if it may.
+    fn resume(&mut self, from: PeerId, slot: u8, tick: u64, token: u64) {
+        let next = self.next_tick;
+        let first = self.frames.keys().next().copied().unwrap_or(next);
+        let last = self.own_from.map_or(next, |own| own.min(next));
+        match self.remotes.get_mut(&from) {
+            Some(rem) if !rem.resumed && !rem.watching => {
+                if token != 0 {
+                    rem.token = token;
+                }
+                if first <= tick && tick <= last {
+                    rem.needed = tick;
+                    rem.resumed = true;
+                } else if !self.awaiting_snapshot.contains(&from) {
+                    self.awaiting_snapshot.push(from);
+                }
+            }
+            Some(_) => {} // a repeat, or a watcher
+            None => {
+                if from == self.local || self.rejoins.iter().any(|(p, _)| *p == from) {
+                    return;
+                }
+                if let Some(s) = self.reserved_for(from, Some(token)) {
+                    self.rejoins.push((from, s));
+                } else if slot < self.cfg.max_players
+                    && !self.slots.contains_key(&slot)
+                    && !self.reserved.contains_key(&slot)
+                    && !self.rejoins.iter().any(|(_, s)| *s == slot)
+                {
+                    self.rejoins.push((from, slot));
+                } else if self.cfg.late_join && !self.joins.contains(&from) {
+                    self.joins.push(from);
+                }
+            }
         }
     }
 
@@ -475,7 +739,14 @@ impl Host {
     /// Builds the frame for [`Host::next_tick`]. Run it on the host's sim like any other
     /// frame, then call [`Host::flush`]. If [`Host::needs_snapshot`] is true afterwards,
     /// pass a snapshot of the sim (now at the next tick) to [`Host::provide_snapshot`].
+    /// A host that took over first hands out the old host's frames it had not run yet.
     pub fn next_frame(&mut self) -> Frame {
+        if let Some(f) = self.replay.pop_front() {
+            // Already in `frames`: players behind get it as the old host made it.
+            self.next_tick += 1;
+            self.trim();
+            return f;
+        }
         let tick = self.next_tick;
         let mut f = Frame {
             tick,
@@ -487,9 +758,30 @@ impl Host {
         for slot in std::mem::take(&mut self.leaves) {
             f.roster.push(RosterEvent::Leave { slot });
         }
+        for (peer, wanted) in std::mem::take(&mut self.rejoins) {
+            let slot = if self.slots.contains_key(&wanted) {
+                match self.free_slot() {
+                    Some(s) => s,
+                    None => continue,
+                }
+            } else {
+                wanted
+            };
+            let token = self.reserved.remove(&slot).map(|r| r.token);
+            self.add_remote(peer, slot, tick + 1, token);
+            if let Some(r) = self.remotes.get_mut(&peer) {
+                r.last_heard = Some(self.now);
+            }
+            f.roster.push(RosterEvent::Join { slot, peer });
+            self.awaiting_snapshot.push(peer);
+            self.events.push_back(SessionEvent::Rejoined { slot, peer });
+        }
         for peer in std::mem::take(&mut self.joins) {
+            if self.remotes.contains_key(&peer) {
+                continue;
+            }
             if let Some(slot) = self.free_slot() {
-                self.add_remote(peer, slot, tick + 1);
+                self.add_remote(peer, slot, tick + 1, None);
                 if let Some(r) = self.remotes.get_mut(&peer) {
                     r.last_heard = Some(self.now);
                 }
@@ -498,21 +790,14 @@ impl Host {
             }
         }
         for peer in std::mem::take(&mut self.watch_joins) {
-            self.remotes.insert(
-                peer,
-                Remote {
-                    slot: WATCHER_SLOT,
-                    watching: true,
-                    needed: tick + 1,
-                    next_seq: 0,
-                    early: BTreeMap::new(),
-                    ready: VecDeque::new(),
-                    last_heard: Some(self.now),
-                },
-            );
+            if self.remotes.contains_key(&peer) {
+                continue;
+            }
+            self.remotes
+                .insert(peer, Remote::new(WATCHER_SLOT, true, tick + 1, Some(self.now), 0));
             self.awaiting_snapshot.push(peer);
         }
-        stamp(&mut self.local_batches, 0, &mut f.inputs);
+        stamp(&mut self.local_batches, self.local_slot, &mut f.inputs);
         for r in self.remotes.values_mut().filter(|r| !r.watching) {
             stamp(&mut r.ready, r.slot, &mut f.inputs);
         }
@@ -520,6 +805,12 @@ impl Host {
         encode_frame(&mut w, &f);
         self.frames.insert(tick, w.buf);
         self.next_tick += 1;
+        self.trim();
+        f
+    }
+
+    /// Drops clients too far behind and the frames every client has confirmed.
+    fn trim(&mut self) {
         let oldest = self
             .remotes
             .values()
@@ -536,7 +827,6 @@ impl Host {
             self.drop_peer(p);
         }
         self.frames = self.frames.split_off(&oldest.min(self.next_tick));
-        f
     }
 
     pub fn needs_snapshot(&self) -> bool {
@@ -544,13 +834,15 @@ impl Host {
     }
 
     /// Sends `snapshot` (the sim's state at [`Host::next_tick`]) to every peer that joined
-    /// in the last frame.
+    /// in the last frame, or that a migration left ahead of this host.
     pub fn provide_snapshot(&mut self, snapshot: &[u8]) {
         for peer in std::mem::take(&mut self.awaiting_snapshot) {
-            if let Some(slot) = self.remotes.get(&peer).map(|r| r.slot) {
-                let w = self.welcome(slot, self.next_tick, Some(snapshot));
-                self.outbox.push((peer, w));
+            let next = self.next_tick;
+            if let Some(r) = self.remotes.get_mut(&peer) {
+                r.needed = next;
+                r.resumed = true;
             }
+            self.send_welcome(peer, Some(snapshot));
         }
     }
 
@@ -560,10 +852,11 @@ impl Host {
         let Some(&peer) = self.slots.get(&slot) else {
             return;
         };
+        let next = self.next_tick;
         if let Some(r) = self.remotes.get_mut(&peer) {
-            r.needed = self.next_tick;
-            let w = self.welcome(slot, self.next_tick, Some(snapshot));
-            self.outbox.push((peer, w));
+            r.needed = next;
+            r.resumed = true;
+            self.send_welcome(peer, Some(snapshot));
         }
     }
 
@@ -572,7 +865,7 @@ impl Host {
         for (peer, msg) in std::mem::take(&mut self.outbox) {
             let _ = t.send(peer, Delivery::Reliable, CH_CONTROL, &msg);
         }
-        for (peer, r) in &self.remotes {
+        for (peer, r) in self.remotes.iter().filter(|(_, r)| r.resumed) {
             let mut w = Writer::with(FRAMES);
             w.u32(r.next_seq).u64(r.needed);
             let count_at = w.len();
@@ -613,6 +906,21 @@ pub struct Client {
     host_lost: bool,
     /// A watcher: runs the frames, sends no inputs (decision 0573).
     watching: bool,
+    /// Every player's slot and peer, as of the last frame run.
+    roster: BTreeMap<u8, PeerId>,
+    /// The last frames run, encoded, oldest first (with host migration only): what this
+    /// client serves to players behind it if it becomes host.
+    ran: VecDeque<(u64, Vec<u8>)>,
+    /// Hosts given up on (decision 0576).
+    lost: BTreeSet<PeerId>,
+    /// This client has the lowest slot left and waits for [`Client::into_host`].
+    promoted: bool,
+    /// `RESUME` and `HELLO` from other peers, kept for when this client takes over.
+    early_control: Vec<(PeerId, Vec<u8>)>,
+    /// The number of the last welcome (sent back in `INPUTS`).
+    epoch: u32,
+    /// The rejoin token of the last welcome (0: none).
+    token: u64,
 }
 
 impl Client {
@@ -634,6 +942,13 @@ impl Client {
             last_heard: None,
             host_lost: false,
             watching: false,
+            roster: BTreeMap::new(),
+            ran: VecDeque::new(),
+            lost: BTreeSet::new(),
+            promoted: false,
+            early_control: Vec::new(),
+            epoch: 0,
+            token: 0,
         }
     }
 
@@ -646,6 +961,17 @@ impl Client {
         c
     }
 
+    /// A player coming back after a drop, from a new address or a new run of the game, with
+    /// the token of its last welcome ([`Client::rejoin_token`]). Within the host's grace time
+    /// it gets its slot back with a snapshot (decision 0577); after it, a plain join.
+    pub fn rejoin(cfg: LockstepConfig, host: PeerId, token: u64) -> Self {
+        let mut c = Self::new(cfg, host);
+        let mut w = Writer::with(HELLO);
+        w.u8(2).u64(token);
+        c.outbox = vec![w.buf];
+        c
+    }
+
     /// Whether this client was made with [`Client::watching`].
     pub fn is_watching(&self) -> bool {
         self.watching
@@ -653,6 +979,22 @@ impl Client {
 
     pub fn slot(&self) -> Option<u8> {
         self.slot
+    }
+
+    /// The peer this client follows (changes when the host migrates).
+    pub fn host(&self) -> PeerId {
+        self.host
+    }
+
+    /// Every player's slot and peer as of the last frame run.
+    pub fn roster(&self) -> &BTreeMap<u8, PeerId> {
+        &self.roster
+    }
+
+    /// The token to rejoin this slot with from another address ([`Client::rejoin`]); keep it
+    /// with the session's address. `None` before a welcome or from a host of an older build.
+    pub fn rejoin_token(&self) -> Option<u64> {
+        (self.token != 0).then_some(self.token)
     }
 
     /// The tick the next frame will be for.
@@ -675,6 +1017,9 @@ impl Client {
     /// How many frames to run this fixed step: none when empty, one normally, more to catch
     /// up when the buffer grew (after a stall or a join).
     pub fn frames_due(&self) -> usize {
+        if self.promoted {
+            return 0; // the frames left are the new host's to hand out
+        }
         match self.buffered() {
             0 => 0,
             n if n > 4 => n - 2,
@@ -698,15 +1043,70 @@ impl Client {
         t.poll(now);
         while let Some(p) = t.receive() {
             if p.from != self.host {
+                // A survivor may reach this peer before it notices the host is gone.
+                if self.cfg.host_migration
+                    && p.channel == CH_CONTROL
+                    && matches!(p.data.first(), Some(&RESUME | &HELLO))
+                    && self.early_control.len() < MAX_EARLY_CONTROL
+                {
+                    self.early_control.push((p.from, p.data));
+                }
                 continue;
             }
             self.last_heard = Some(now);
             self.handle(p.channel, &p.data);
         }
+        if self.promoted {
+            return;
+        }
         let heard = *self.last_heard.get_or_insert(now);
         if !self.host_lost && now.saturating_sub(heard) > self.cfg.timeout_us {
-            self.host_lost = true;
-            self.events.push_back(SessionEvent::HostLost);
+            if self.cfg.host_migration {
+                self.migrate(t, now);
+            } else {
+                self.host_lost = true;
+                self.events.push_back(SessionEvent::HostLost);
+            }
+        }
+    }
+
+    /// The host fell silent: give it up and follow the lowest slot left, or take over.
+    fn migrate(&mut self, t: &mut dyn Transport, now: Micros) {
+        let old = self.host;
+        self.lost.insert(old);
+        t.forget(old);
+        match next_host(&self.roster, &self.lost) {
+            Some((slot, _)) if Some(slot) == self.slot && !self.watching => {
+                self.promoted = true;
+                self.events
+                    .push_back(SessionEvent::Promoted { tick: self.next_tick });
+            }
+            Some((slot, peer)) => {
+                self.host = peer;
+                self.last_heard = Some(now);
+                // Frames of the old host not run yet may differ from the new host's.
+                self.frames.clear();
+                self.unacked.clear();
+                self.next_seq = 0;
+                self.epoch = 0;
+                self.last = unknown_actions(&self.cfg);
+                self.outbox.clear();
+                if self.watching {
+                    self.start = None;
+                    self.outbox.push(vec![HELLO, 1]);
+                } else if let Some(s) = self.slot {
+                    let mut w = Writer::with(RESUME);
+                    w.u8(s).u64(self.next_tick).u64(self.token);
+                    self.outbox.push(w.buf);
+                } else {
+                    self.outbox.push(vec![HELLO]);
+                }
+                self.events.push_back(SessionEvent::HostMigrated { slot, peer });
+            }
+            None => {
+                self.host_lost = true;
+                self.events.push_back(SessionEvent::HostLost);
+            }
         }
     }
 
@@ -739,6 +1139,25 @@ impl Client {
                 } else {
                     None
                 };
+                // Fields a host of an older build does not send.
+                if let (Some(token), Some(epoch)) = (r.u64(), r.u32()) {
+                    self.token = token;
+                    self.epoch = epoch;
+                    let mut roster = BTreeMap::new();
+                    for _ in 0..r.u8().unwrap_or(0) {
+                        let (Some(s), Some(p)) = (r.u8(), r.u64()) else {
+                            return;
+                        };
+                        roster.insert(s, PeerId(p));
+                    }
+                    if snapshot.is_some() {
+                        self.roster = roster;
+                    }
+                }
+                if snapshot.is_some() {
+                    // Frames run before a snapshot do not lead up to it.
+                    self.ran.clear();
+                }
                 self.slot = Some(slot);
                 self.start = Some(start);
                 self.next_tick = start;
@@ -761,9 +1180,91 @@ impl Client {
     /// The next frame to run, in order.
     pub fn next_frame(&mut self) -> Option<Frame> {
         self.start?;
+        if self.promoted {
+            return None;
+        }
         let f = self.frames.remove(&self.next_tick)?;
         self.next_tick += 1;
+        apply_roster(&mut self.roster, &f.roster);
+        if self.cfg.host_migration {
+            let mut w = Writer::new();
+            encode_frame(&mut w, &f);
+            self.ran.push_back((f.tick, w.buf));
+            if self.ran.len() > KEEP_RAN {
+                self.ran.pop_front();
+            }
+        }
         Some(f)
+    }
+
+    /// After [`SessionEvent::Promoted`]: this player becomes the session's host, at the
+    /// tick its sim is at (decision 0576). It first hands out the old host's frames it had
+    /// received but not run ([`Host::next_frame`] returns them unchanged), then its own with
+    /// the old host's `Leave`. The other players come back with `RESUME`; one that stays
+    /// silent is dropped after the time-out like any player. `None` for a watcher or a
+    /// client that was never welcomed.
+    pub fn into_host(self, now: Micros) -> Option<Host> {
+        let Client {
+            cfg,
+            slot,
+            next_tick,
+            mut frames,
+            roster,
+            ran,
+            lost,
+            early_control,
+            watching,
+            ..
+        } = self;
+        if watching {
+            return None;
+        }
+        let slot = slot?;
+        let local = *roster.get(&slot)?;
+        let grace = cfg.rejoin_grace_us;
+        let local_last = unknown_actions(&cfg);
+        let mut h = Host::empty(cfg, local, slot, next_tick);
+        h.now = now;
+        h.local_last = local_last;
+        h.frames = ran.into_iter().collect();
+        let mut roster = roster;
+        let mut tick = next_tick;
+        while let Some(f) = frames.remove(&tick) {
+            apply_roster(&mut roster, &f.roster);
+            let mut w = Writer::new();
+            encode_frame(&mut w, &f);
+            h.frames.insert(tick, w.buf);
+            h.replay.push_back(f);
+            tick += 1;
+        }
+        h.own_from = Some(tick);
+        let first = h.frames.keys().next().copied().unwrap_or(next_tick);
+        for (&s, &p) in &roster {
+            if s == slot || p == local {
+                continue;
+            }
+            if lost.contains(&p) {
+                h.leaves.push(s);
+                h.events.push_back(SessionEvent::PeerLost { slot: s, peer: p });
+                if grace > 0 {
+                    h.reserved.insert(
+                        s,
+                        Reserved {
+                            peer: p,
+                            token: 0,
+                            until: now.saturating_add(grace),
+                        },
+                    );
+                }
+                continue;
+            }
+            h.slots.insert(s, p);
+            let mut r = Remote::new(s, false, first, None, 0);
+            r.resumed = false;
+            h.remotes.insert(p, r);
+        }
+        h.early_control = early_control;
+        Some(h)
     }
 
     pub fn should_hash(&self, tick: u64) -> bool {
@@ -784,6 +1285,9 @@ impl Client {
 
     /// Sends unacknowledged input batches and what we have received.
     pub fn flush(&mut self, t: &mut dyn Transport) {
+        if self.promoted {
+            return;
+        }
         for msg in std::mem::take(&mut self.outbox) {
             let _ = t.send(self.host, Delivery::Reliable, CH_CONTROL, &msg);
         }
@@ -796,7 +1300,8 @@ impl Client {
         w.u16(0);
         let mut count = 0u16;
         for b in self.unacked.values() {
-            if w.len() + 2 + b.len() * 6 > MAX_UNRELIABLE {
+            // 4 bytes stay free for the welcome number.
+            if w.len() + 2 + b.len() * 6 + 4 > MAX_UNRELIABLE {
                 break;
             }
             w.u16(b.len() as u16);
@@ -806,6 +1311,7 @@ impl Client {
             count += 1;
         }
         w.buf[count_at..count_at + 2].copy_from_slice(&count.to_le_bytes());
+        w.u32(self.epoch);
         let _ = t.send(self.host, Delivery::Unreliable, CH_FAST, &w.buf);
     }
 

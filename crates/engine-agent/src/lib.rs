@@ -37,6 +37,7 @@ pub mod explain;
 pub mod fluid;
 #[cfg(feature = "generate")]
 pub mod generate;
+pub mod gltf_scene;
 pub mod handoff;
 #[cfg(feature = "hands")]
 pub mod hands;
@@ -360,6 +361,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         #[cfg(feature = "save")]
         crash::ops(),
         prefab::ops(),
+        gltf_scene::ops(),
         #[cfg(feature = "script")]
         kits::ops(),
         #[cfg(feature = "package")]

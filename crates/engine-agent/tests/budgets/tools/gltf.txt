@@ -1,0 +1,4 @@
+# Listing bytes of the `gltf_*` tools per preset (decision 0725). A `#` line per raise says why.
+all 4500
+all_lean 2000
+# AST-5: gltf_instantiate (a glTF file's nodes as a prefab copy, decision 0549).

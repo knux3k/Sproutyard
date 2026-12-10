@@ -555,12 +555,32 @@ component NavArea.max_grade: number
 component NavArea.size: object {x, y, z}
 component NavArea.step_height: number
 component NavArea: fields
+component NavCost.cost: number
+component NavCost.size: object {x, y, z}
+component NavCost.surface: integer
+component NavCost: fields
+component NavCrossing.kind: "Jump" | "Drop" | "Ladder" | "Door"
+component NavCrossing.link: integer
+component NavCrossing: fields
+component NavFloors.count: integer
+component NavFloors.headroom: number
+component NavFloors: fields
+component NavLink.both_ways: boolean
+component NavLink.cost: number
+component NavLink.from: object {x, y, z}
+component NavLink.kind: "Jump" | "Drop" | "Ladder" | "Door"
+component NavLink.open: boolean
+component NavLink.surface: integer
+component NavLink.to: object {x, y, z}
+component NavLink: fields
 component NavObstacle.radius: number
 component NavObstacle.surface: integer
 component NavObstacle: fields
 component NavPassing.corner_sight: number
 component NavPassing.jam_cost: number
 component NavPassing: fields
+component NavSize.clearance: number
+component NavSize: fields
 component NavSurface.clearance: number
 component NavSurface.max_grade: number
 component NavSurface.probe: number
@@ -1941,6 +1961,23 @@ op ghost_save out.bytes: integer
 op ghost_save out.file: string
 op ghost_save out.frames: integer
 op ghost_save: mutating
+op gltf_instantiate in.at?: any
+op gltf_instantiate in.entities?: boolean
+op gltf_instantiate in.file: string
+op gltf_instantiate in.light_scale?: number | null
+op gltf_instantiate in.name?: string | null
+op gltf_instantiate in.prefab?: string | null
+op gltf_instantiate in.scene: string
+op gltf_instantiate out.action: string
+op gltf_instantiate out.count: integer
+op gltf_instantiate out.diff: Diff | null
+op gltf_instantiate out.made: Counts
+op gltf_instantiate out.notes: array of string
+op gltf_instantiate out.prefab: string | null
+op gltf_instantiate out.root: integer | null
+op gltf_instantiate out.scene: string
+op gltf_instantiate out.synced: array | null
+op gltf_instantiate: mutating
 op hand_grab in.entity: integer
 op hand_grab in.hand: integer
 op hand_grab in.session: string
@@ -2166,6 +2203,7 @@ op nav_agents out.counts: object
 op nav_agents out.more: integer
 op nav_agents out.tick: integer
 op nav_agents: read-only
+op nav_path in.clearance?: number | null
 op nav_path in.from: array of number
 op nav_path in.input?: string | null
 op nav_path in.scene?: string | null
@@ -2184,10 +2222,13 @@ op net_simulate in.desync_reports?: boolean | null
 op net_simulate in.drop_at?: integer | null
 op net_simulate in.drop_slot?: integer | null
 op net_simulate in.hash_interval?: integer | null
+op net_simulate in.host_drop_at?: integer | null
 op net_simulate in.input_change?: number | null
 op net_simulate in.late_join_at?: integer | null
 op net_simulate in.link?: LinkConditions | null
 op net_simulate in.players?: integer | null
+op net_simulate in.rejoin_at?: integer | null
+op net_simulate in.rejoin_grace_ms?: integer | null
 op net_simulate in.scene: string
 op net_simulate in.seed?: integer | null
 op net_simulate in.ticks?: integer | null
@@ -2203,7 +2244,9 @@ op net_simulate out.final_tick: integer
 op net_simulate out.hash_checks: integer
 op net_simulate out.host_bytes_per_tick: number
 op net_simulate out.host_hash: string
+op net_simulate out.migrations: array of array of any
 op net_simulate out.peers: array of PeerReport
+op net_simulate out.rejoined_slot: integer | null
 op net_simulate out.seconds: number
 op net_simulate: read-only
 op observe_describe in.camera?: integer | null
@@ -3908,6 +3951,8 @@ script engine.justPressed: justPressed(name: string): boolean
 script engine.listen: listen(kind: string): void
 script engine.load: load(slot?: string): void
 script engine.log: log(...parts: unknown[]): void
+script engine.navPath: navPath(surface: Entity | number, from: Vec3, to: Vec3, clearance?: number): { corners: Vec3[]; length: number; complete: boolean } | null
+script engine.navReachable: navReachable(surface: Entity | number, from: Vec3, to: Vec3, clearance?: number): boolean | null
 script engine.noise2: noise2(x: number, y: number, seed?: number, kind?: number): number
 script engine.noise3: noise3(x: number, y: number, z: number, seed?: number, kind?: number): number
 script engine.overlap: overlap(shape: QueryShape, at: Vec3, options?: QueryOptions): Entity[]

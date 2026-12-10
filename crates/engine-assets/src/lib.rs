@@ -9,12 +9,14 @@ pub use glam;
 #[cfg(feature = "compress")]
 pub mod compress;
 pub mod crowd;
+pub mod file_scene;
 pub mod font;
 mod gltf_file;
 pub mod hdr;
 pub mod import_settings;
 pub mod inspect;
 pub mod mips;
+pub mod piece;
 pub mod rig;
 #[cfg(feature = "text")]
 pub mod sdf;
@@ -215,14 +217,18 @@ impl ModelData {
     }
 }
 
-/// Loads a model by its scene `asset` string (see `engine_core::spatial::Model`).
+/// Loads a model by its scene `asset` string (see `engine_core::spatial::Model`). A glTF
+/// path may name one piece of the file after `#` ([`piece`], decision 0548).
 pub fn load_model(asset: &str, base_dir: &Path) -> Result<ModelData, String> {
     if let Some(shape) = asset.strip_prefix("primitive:") {
         return primitive(shape).ok_or_else(|| {
             format!("unknown primitive `{shape}`; built-in shapes are cube, sphere, plane, grid, cylinder, cone, capsule and capsule:<radius>:<half_height>")
         });
     }
-    load_gltf(&base_dir.join(asset))
+    match piece::split(asset) {
+        (file, Some(p)) => piece::pick(load_gltf(&base_dir.join(file))?, p, file),
+        (_, None) => load_gltf(&base_dir.join(asset)),
+    }
 }
 
 /// The matrix a model's sidecar asks for (scale, then Z up turned to Y up), or `None` when it
@@ -259,6 +265,8 @@ pub fn load_bounds(asset: &str, base_dir: &Path) -> Result<(Vec3, Vec3), String>
         for part in &model.parts {
             part.mesh.positions.iter().for_each(|p| grow(part.transform, *p));
         }
+    } else if let (file, Some(p)) = piece::split(asset) {
+        return piece::bounds(&base_dir.join(file), p, file);
     } else {
         let path = base_dir.join(asset);
         let (document, buffers) = gltf_file::open(&path)?;
