@@ -1,0 +1,21 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {"op": "scene_create", "input": {"scene": "examples/fluid-wind.scene.json"}},
+  {"op": "resource_set", "input": {"scene": "examples/fluid-wind.scene.json", "resource": "Wind",
+   "value": {"direction": {"x": 1.0, "y": 0.0, "z": 0.2}, "strength": 18.0, "gustiness": 0.4}}},
+  {"op": "fluid_create", "input": {"scene": "examples/fluid-wind.scene.json", "id": 1, "name": "lake",
+   "types": "fluid-surfaces.fluids.json", "cells": [48, 24], "cell_mm": 2000, "layers": 2, "every": 2,
+   "image": "assets/fluid-basin.png", "low": 0.0, "high": 4.0}},
+  {"op": "component_set", "input": {"scene": "examples/fluid-wind.scene.json", "id": 1, "component": "FluidFine",
+   "value": {"ratio": 4, "tile_cells": 16, "radius": 6.0, "keep_ticks": 600, "tiles": []}}},
+  {"op": "fluid_edit", "input": {"mode": "fill", "scene": "examples/fluid-wind.scene.json", "kind": "water",
+   "level": 2.2, "rect": [0, 0, 96, 48]}},
+  {"op": "fluid_edit", "input": {"mode": "add", "scene": "examples/fluid-wind.scene.json", "kind": "oil",
+   "volume": 6.0, "rect": [16, 16, 32, 32]}},
+  {"op": "entity_create", "input": {"scene": "examples/fluid-wind.scene.json", "name": "jetty", "components": {
+   "Transform": {"translation": {"x": 80.0, "y": 0.0, "z": 24.0}, "rotation": {"x": 0, "y": 0, "z": 0, "w": 1}, "scale": {"x": 1, "y": 1, "z": 1}},
+   "FluidFocus": {"field": 1, "radius": 4.0}}}}
+ ]
+}
