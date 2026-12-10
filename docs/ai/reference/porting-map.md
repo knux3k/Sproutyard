@@ -78,7 +78,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Image` | `UiNode + UiImage (or UiRect for a plain color)` | ready |  |
 | `Joint` | `Joint` | ready | `kind` Fixed, Ball, Hinge, Slider, Rope or Spring; `anchor` and `other` name the second body. |
 | `Light` | `DirectionalLight, PointLight, SpotLight (shadows: CastShadows)` | ready | Type Directional -> DirectionalLight, Point -> PointLight, Spot -> SpotLight (inner and outer angle). More than 16 lights: REN-1. |
-| `LineRenderer` |  | gap | Lines and trails: FRM-4. Until then draw thin stretched boxes. |
+| `LineRenderer` | `Line` | rewrite | `points` in the entity's space, `width` in meters, `color` to `end_color` by distance, `closed` for loop. Camera-facing ribbon, no texture or corner rounding; `LineBetween` follows two entities. |
 | `MeshCollider` | `Collider { shape: TriMesh } (or ConvexHull when convex)` | ready |  |
 | `MeshFilter` | `Model` | ready |  |
 | `MeshRenderer` | `Model + Material` | ready | Model.asset is a glTF file (import FBX models through library_import first). |
@@ -96,7 +96,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Terrain` | `Terrain` | ready | Heights in whole millimetre steps from an image or noise, four layers; `terrain_edit` sculpts and paints (WLD-3). Holes and tiles are not in it. |
 | `Text` | `UiNode + UiText` | ready | Built-in bitmap font only, upper case. |
 | `TextMeshProUGUI` | `UiNode + UiText` | ready | Built-in bitmap font only, upper case. |
-| `TrailRenderer` |  | gap | Lines and trails: FRM-4. |
+| `TrailRenderer` | `Trail` | rewrite | `time` -> `seconds`; `startWidth` -> `width` (one width, no taper); `startColor`/`endColor` -> `color`/`end_color` (newest to oldest). The points are kept in the component and saved with the scene. |
 | `Transform` | `Transform` | ready | translation / rotation (quaternion x,y,z,w) / scale. A child holds a `ChildOf` component (parent id plus local placement); `entity_attach` keeps the world placement. |
 | `TwoBoneIKConstraint` | `AnimIk (a two-bone chain; a foot chain for legs on the ground)` | rewrite | Root, mid and tip become `bones`; the hint becomes `pole`; the target is `target` (an entity) or `point`. |
 

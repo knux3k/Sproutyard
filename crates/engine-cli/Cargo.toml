@@ -26,6 +26,7 @@ default = [
     "hands",
     "import",
     "jobs-ts",
+    "line",
     "nav",
     "netplay",
     "package",
@@ -71,6 +72,8 @@ editor = ["engine-agent/editor", "dep:engine-editor"]
 # Sproutyard Studio (`sproutyard studio`), the chat-first window (decision 0131). Games never
 # link it: game binaries depend on the CLI with default features off.
 studio = ["editor", "dep:engine-studio"]
+# Lines and trails (decision 0415).
+line = ["engine-agent/line"]
 nav = ["engine-agent/nav"]
 # Paths and swept meshes (decision 0426).
 path = ["engine-agent/path"]
@@ -118,6 +121,7 @@ engine-audio = { path = "../engine-audio" }
 engine-cells = { path = "../engine-cells" }
 engine-xr = { path = "../engine-xr" }
 engine-net = { path = "../engine-net" }
+engine-line = { path = "../engine-line" }
 engine-path = { path = "../engine-path" }
 engine-physics = { path = "../engine-physics" }
 engine-providers = { path = "../engine-providers" }

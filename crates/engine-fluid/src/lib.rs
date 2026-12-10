@@ -586,9 +586,109 @@ impl FieldRt {
         })
     }
 
+    /// Fills `air_wind` with the wind over every cell (m/s along X and Z): the weather's own
+    /// wind where it covers the point, else the global `Wind` with its gusts. Read once per
+    /// block of cells about `WIND_BLOCK_M` wide (at its first cell): gusts and weather cells
+    /// are far wider than a cell, and reading the wind at every cell cost more than a gas
+    /// step. Returns false, with every cell still, when the world has no wind at all.
+    fn read_wind(&mut self, world: &World) -> bool {
+        let cells = self.grid.cells();
+        self.air_wind.clear();
+        self.air_wind.resize(cells, [0.0; 2]);
+        let Some(src) = WindSrc::of(world) else {
+            return false;
+        };
+        let (nx, nz) = (self.grid.nx, self.grid.nz);
+        let b = self.wind_block();
+        let mut any = false;
+        for cz in (0..nz).step_by(b) {
+            for cx in (0..nx).step_by(b) {
+                let w = self.wind_reading(world, &src, cx, cz);
+                any |= w != [0.0; 2];
+                // The block's every cell takes its first cell's reading.
+                for z in cz..(cz + b).min(nz) {
+                    self.air_wind[z * nx + cx..z * nx + (cx + b).min(nx)].fill(w);
+                }
+            }
+        }
+        any
+    }
+
+    /// Cells along a side of one wind reading's block.
+    fn wind_block(&self) -> usize {
+        ((WIND_BLOCK_M / (self.grid.cell_mm as f32 / 1000.0)) as usize).clamp(1, 8)
+    }
+
+    /// The wind over block-aligned coarse cell (`cx`, `cz`): the weather's where it covers
+    /// the point, else the global wind at the ground there.
+    fn wind_reading(&self, world: &World, src: &WindSrc, cx: usize, cz: usize) -> [f32; 2] {
+        let l = self.grid.cell_mm as f32 / 1000.0;
+        let x = self.origin[0] + (cx as f32 + 0.5) * l;
+        let z = self.origin[2] + (cz as f32 + 0.5) * l;
+        if let Some(w) = src.weather.and_then(|f| f(world, f64::from(x), f64::from(z))) {
+            return w;
+        }
+        match &src.wind {
+            Some(g) => {
+                let c = cz * self.grid.nx + cx;
+                let y = self.origin[1] + self.grid.ground[c].min(grid::WALL_UM - 1) as f32 / 1e6;
+                let w = g.at(src.tick, src.dt, [x, y, z]);
+                [w[0], w[2]]
+            }
+            None => [0.0; 2],
+        }
+    }
+
+    /// Fills `air_wind` over the coarse cells of every open fine tile with this tick's wind
+    /// (the same block readings as [`Self::read_wind`]). Returns false in still air.
+    fn read_tile_wind(&mut self, world: &World) -> bool {
+        let Some(src) = WindSrc::of(world) else {
+            return false;
+        };
+        let Some(f) = self.fine.as_ref() else {
+            return false;
+        };
+        let (nx, nz, b, k) = (self.grid.nx, self.grid.nz, self.wind_block(), f.k);
+        self.air_wind.resize(self.grid.cells(), [0.0; 2]);
+        let mut any = false;
+        for &(tx, tz) in f.tiles.keys() {
+            let (x0, z0) = (tx as usize * k, tz as usize * k);
+            for cz in z0..(z0 + k).min(nz) {
+                for cx in x0..(x0 + k).min(nx) {
+                    let w = self.wind_reading(world, &src, cx - cx % b, cz - cz % b);
+                    any |= w != [0.0; 2];
+                    self.air_wind[cz * nx + cx] = w;
+                }
+            }
+        }
+        any
+    }
+
+    /// Sets the wind's push on the water of every wet cell from `air_wind` (PHY-14,
+    /// decision 0372) and wakes the chunks it blows over; clears it in still air, so a
+    /// field without wind steps exactly as before.
+    fn set_water_wind(&mut self, windy: bool) {
+        let g = &mut self.grid;
+        if !windy {
+            g.wind.clear();
+            return;
+        }
+        g.wind.resize(g.cells(), [0; 2]);
+        // The wind comes in blocks of equal readings: one push per reading. Dry cells take it
+        // too (only a cell's fluid reads it).
+        let mut last = ([f32::NAN; 2], [0i64; 2]);
+        for (p, w) in g.wind.iter_mut().zip(&self.air_wind) {
+            if *w != last.0 {
+                last = (*w, grid::water_push(*w, g.cell_mm));
+            }
+            *p = last.1;
+        }
+        g.stir_wet();
+    }
+
     /// One gas step: the wind and the height under every cell that holds gas, then
     /// [`air::Air::step`]; what leaves at open edges is counted removed.
-    fn step_air(&mut self, world: &World, id: u64, ledger: &mut FluidLedger, jobs: &Jobs) {
+    fn step_air(&mut self, id: u64, ledger: &mut FluidLedger, jobs: &Jobs) {
         let Some(a) = self.air.as_mut() else {
             return;
         };
@@ -596,45 +696,13 @@ impl FieldRt {
             return;
         }
         let cells = a.cells();
-        let l = self.grid.cell_mm as f32 / 1000.0;
-        self.air_wind.resize(cells, [0.0; 2]);
         self.air_height.resize(cells, 0);
-        let weather = world
-            .get_resource::<engine_core::weather::WeatherAccess>()
-            .map(|w| w.wind);
-        // The wind is read once per block of cells about `WIND_BLOCK_M` wide (at its first
-        // cell): gusts and weather cells are far wider than a cell, and reading the wind is
-        // most of a step's cost when every cell is read.
-        let b = ((WIND_BLOCK_M / l) as usize).clamp(1, 8);
         let grid = &self.grid;
         jobs.for_each_chunk_mut(&mut self.air_height, 4096, |bi, hs| {
             for (i, h) in hs.iter_mut().enumerate() {
                 *h = grid.surface_um(bi * 4096 + i);
             }
         });
-        for c in 0..cells {
-            let (cx, cz) = (c % a.nx, c / a.nx);
-            if cx % b != 0 || cz % b != 0 {
-                continue;
-            }
-            let x = self.origin[0] + (cx as f32 + 0.5) * l;
-            let z = self.origin[2] + (cz as f32 + 0.5) * l;
-            // The weather's own wind where it covers the point, else the global wind.
-            self.air_wind[c] = match weather.and_then(|f| f(world, f64::from(x), f64::from(z))) {
-                Some(w) => w,
-                None => {
-                    let y = self.origin[1] + self.air_height[c].min(grid::WALL_UM - 1) as f32 / 1e6;
-                    let w = engine_core::wind::wind_at(world, [x, y, z]);
-                    [w[0], w[2]]
-                }
-            };
-        }
-        if b > 1 {
-            for c in 0..cells {
-                let (cx, cz) = (c % a.nx, c / a.nx);
-                self.air_wind[c] = self.air_wind[(cz - cz % b) * a.nx + cx - cx % b];
-            }
-        }
         self.air_left.clear();
         self.air_left.resize(a.kinds.len(), 0);
         let open = self.grid.open;
@@ -1069,7 +1137,39 @@ fn seam_of(world: &World) -> Option<(&World, engine_core::ground::GroundHeightsF
         .map(|a| (world, a.heights))
 }
 
-/// Metres of field one wind reading serves in the gas step.
+/// Where the wind is read, looked up once per field step.
+struct WindSrc {
+    weather: Option<engine_core::weather::WeatherWindFn>,
+    wind: Option<engine_core::wind::Wind>,
+    tick: u64,
+    dt: f32,
+}
+
+impl WindSrc {
+    /// `None` when the world has no weather and no global wind that blows.
+    fn of(world: &World) -> Option<WindSrc> {
+        let weather = world
+            .get_resource::<engine_core::weather::WeatherAccess>()
+            .map(|w| w.wind);
+        let wind = world
+            .get_resource::<engine_core::wind::Wind>()
+            .copied()
+            .filter(|w| w.strength > 0.0);
+        if weather.is_none() && wind.is_none() {
+            return None;
+        }
+        Some(WindSrc {
+            weather,
+            wind,
+            tick: world.get_resource::<SimClock>().map_or(0, |c| c.tick),
+            dt: world
+                .get_resource::<FixedStep>()
+                .map_or(engine_core::builtin::DEFAULT_DT, |s| s.dt),
+        })
+    }
+}
+
+/// Metres of field one wind reading serves.
 const WIND_BLOCK_M: f32 = 8.0;
 
 /// Ground spread under one coarse cell within which it counts as flat (no table): 2 cm.
@@ -1365,6 +1465,12 @@ fn fluid_tick(
                 .map(|x| (x.2, x.3, x.4))
                 .collect();
             f.place(&here, &mut rt.grid, &rt.consts, tick_dt, seam);
+        }
+        // The tiles take this tick's wind over their coarse cells (read afresh every tick, so
+        // nothing about it has to be saved).
+        let windy = rt.fine.is_some() && rt.read_tile_wind(world);
+        if let Some(f) = rt.fine.as_mut() {
+            f.set_wind(if windy { &rt.air_wind } else { &[] });
             rt.fine_stepped = f.step(&jobs);
             f.sync_all(&mut rt.grid, &rt.consts);
         }
@@ -1437,6 +1543,8 @@ fn fluid_tick(
                 ledger.entry(id, &name).removed += got;
             }
         }
+        let windy = rt.read_wind(world);
+        rt.set_water_wind(windy);
         let report = match rt.fine.as_mut() {
             Some(f) => {
                 // The seams of the coarse step go into the tiles' edge cells; what is dissolved
@@ -1460,7 +1568,7 @@ fn fluid_tick(
             let name = rt.types.name(k).to_string();
             ledger.entry(id, &name).removed += got;
         }
-        rt.step_air(world, id, &mut ledger, &jobs);
+        rt.step_air(id, &mut ledger, &jobs);
         // No chunk stepped: nothing changed, so no meeting began (still fields stay free).
         if !rt.meets.is_empty() && report.chunks > 0 {
             let now = rt.grid.meets(&rt.meets, &rt.consts, usize::MAX);

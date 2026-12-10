@@ -301,6 +301,10 @@ impl Types {
                 rest_um: libm::round(f64::from(t.rest_depth) * 1e6) as i64,
                 solutes: [EMPTY; MAX_SOLUTES],
                 carriers,
+                wind_k: libm::round(
+                    f64::from(1.0 - t.viscosity) * 65536.0 * 1000.0 / f64::from(t.density.max(1.0)),
+                )
+                .min(f64::from(1u32 << 26)) as i64,
             };
         }
         // Each carrier's dissolving types, in file order: their places in its layer.
@@ -332,6 +336,9 @@ pub struct Consts {
     pub solutes: [u8; MAX_SOLUTES],
     /// Carriers this type dissolves in, first choice first (`EMPTY`: none).
     pub carriers: [u8; MAX_CARRIERS],
+    /// Share of the wind's push this type's surface takes, out of 65536: `1 - viscosity`,
+    /// times water's density over its own (a light oil leans further), under 2^26.
+    pub wind_k: i64,
 }
 
 impl Default for Consts {
@@ -343,6 +350,7 @@ impl Default for Consts {
             rest_um: 0,
             solutes: [EMPTY; MAX_SOLUTES],
             carriers: [EMPTY; MAX_CARRIERS],
+            wind_k: 0,
         }
     }
 }

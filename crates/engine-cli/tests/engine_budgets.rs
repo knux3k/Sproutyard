@@ -1714,3 +1714,69 @@ fn frame_interpolation_budgets() {
         INTERP_EXTRA_10K_MS,
     );
 }
+
+/// Package FRM-4 (decision 0415): 1,000 lines of 16 points and 1,000 trails of about 60 points
+/// turned into camera-facing ribbons by the quad draw hook (about 75,000 quads), and a tick that
+/// records the places of those 1,000 trails. Measured 1.04 and 0.04 ms on 4 cloud cores.
+const LINES_1000_DRAW_MS: f64 = 2.0;
+const TRAILS_1000_TICK_MS: f64 = 0.2;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn line_budgets() {
+    let d = dir().join("line");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let scene = "lines.scene.json";
+    let white = json!({ "r": 1, "g": 1, "b": 1, "a": 1 });
+    let mut ops = vec![json!({ "op": "scene_create", "input": { "scene": scene, "template": "empty" } })];
+    for i in 0..1000u32 {
+        let points: Vec<Value> = (0..16u32)
+            .map(|k| {
+                let a = f64::from(k) * 0.4;
+                json!({ "x": a.cos() * (1.0 + f64::from(k) * 0.1), "y": f64::from(k) * 0.05, "z": a.sin() })
+            })
+            .collect();
+        ops.push(json!({ "op": "entity_create", "input": { "scene": scene, "components": {
+            "Transform": { "translation": { "x": f64::from(i % 50), "y": 0, "z": f64::from(i / 50) },
+                "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } },
+            "Line": { "points": points, "width": 0.05, "color": white, "end_color": white, "closed": false },
+            "Trail": { "seconds": 1.0, "width": 0.05, "color": white, "end_color": white, "points": [] } } } }));
+    }
+    call(&mut agent, "batch_run", json!({ "ops": ops }));
+    // The tick that records 1,000 trails, once full.
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": scene, "ticks": 300, "warmup": 120 }),
+    );
+    let tick = r["avg_ms"].as_f64().unwrap();
+    // The draw of the 1,000 lines and 1,000 trails: each trail is a line of up to 61 points.
+    let mut sim = engine_agent::engine::load_file(&d.join(scene), scene, 1).unwrap();
+    sim.run(90);
+    let ctx = engine_core::spatial::QuadContext {
+        alpha: 1.0,
+        eye: [25.0, 10.0, 30.0],
+    };
+    let mut times = Vec::new();
+    for _ in 0..20 {
+        let mut out = Vec::new();
+        let t = Instant::now();
+        engine_line::line_hook(&sim.world, &ctx, &mut out);
+        times.push(t.elapsed().as_secs_f64() * 1000.0);
+        assert!(
+            out[0].vertices.len() >= 4 * 15 * 1000,
+            "{}",
+            out[0].vertices.len()
+        );
+        std::hint::black_box(out);
+    }
+    times.sort_by(f64::total_cmp);
+    check(
+        "drawing 1,000 lines and 1,000 trails",
+        times[times.len() / 2],
+        LINES_1000_DRAW_MS,
+    );
+    check("a tick that records 1,000 trails", tick, TRAILS_1000_TICK_MS);
+    let _ = std::fs::remove_dir_all(&d);
+}

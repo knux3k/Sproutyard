@@ -71,6 +71,8 @@ impl EngineBuilder {
                 Part::Module(Box::new(engine_jobs_ts::JobsModule)),
                 #[cfg(feature = "save")]
                 Part::Module(Box::new(engine_save::SaveModule::default())),
+                #[cfg(feature = "line")]
+                Part::Module(Box::new(engine_line::LineModule)),
                 #[cfg(feature = "nav")]
                 Part::Module(Box::new(engine_nav::NavModule)),
                 #[cfg(feature = "nav")]

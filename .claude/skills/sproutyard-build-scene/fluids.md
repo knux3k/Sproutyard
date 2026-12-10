@@ -22,12 +22,12 @@ the `sproutyard` tool; a game adds it to its engine features).
   `volume`, default all, of `kind`, default every type) or `fill` (to world height
   `level`), in `at` [x, z] with `radius`, `rect` [x0, z0, x1, z1] or the whole field.
 - Read with `fluid_read`: wet cells, chunks, per type m3 stored, added, removed and
-  `conserved`; m3 per type in an area (`kind` for one); with `points` [x, z]
-  the ground, surface, depth per type, flow in m/s and dissolved shares at each; `meets`
-  lists cells where `meet` types are together now.
+  `conserved`; m3 per type in an area (`kind` for one); `points` [x, z] give ground,
+  surface, depth per type, flow m/s and dissolved shares; `meets`: cells where `meet`
+  types are together now.
 - Springs and drains: `FluidSource` (`field`, `kind`, `rate` m3/s, `radius`) and
-  `FluidSink` (`kind` "" for every type, `rate` 0 for all) on entities with a
-  `Transform`. `FluidLedger` counts every change.
+  `FluidSink` (`kind` "" every type, `rate` 0 all) on entities with a `Transform`.
+  `FluidLedger` counts every change.
 - Scripts: `engine.fluidDepth(x, z)`, `fluidSurface(x, z)`, `fluidVolume(kind, x, z,
   radius)`, `fluidAdd(kind, x, z, radius, m3)`, `fluidRemove(kind, x, z, radius, m3?)`.
 - Bodies: dynamic 3D bodies float, drift with the flow and raise the level (cells of 1 m
@@ -37,15 +37,15 @@ the `sproutyard` tool; a game adds it to its engine features).
 - Two scales: a big coarse field (`every` 4) plus `FluidFine` on its entity (`ratio`,
   `tile_cells`, `radius`, `keep_ticks`, `tiles` []) opens fine tiles around entities with
   `FluidFocus` (`field`, `radius`): a player or dig site, not the camera. Edits, reads and
-  bodies use the finest cells there; `fluid_read` lists `tiles`. 16 moving tiles: ~2 ms.
+  bodies use the finest cells there; `fluid_read` lists `tiles`. 16 busy tiles: ~2 ms.
 - Drawing: `FluidSurface` on the field's entity (`roughness`, `waves` 0 to 1, `fade_m`
   depth through which a type shows its colour's alpha, `min_depth_mm`, `chunks_per_tick`)
-  draws see-through surfaces coloured by the top type, with ripples along the flow.
-  Nothing is drawn without it; it never changes the state.
+  draws see-through surfaces coloured by the top type, rippled along the flow.
 - Gases: types with `"phase": "gas"` (`diffusion` m2/s; `settle` m/s downhill: a heavy
   gas) and `FluidAir` `{"gases": [], "chunks": []}` on the field: column totals the wind
   (the weather's, else `Wind`) carries. Same sources, sinks, edits and ledger; `points`
-  list them after the layers in m3 per m2.
+  list them after the layers in m3 per m2. That wind also pushes the top liquid layer:
+  lakes tilt, slicks drift, windy lakes never sleep.
 - Cost: still water sleeps; a moving 256 x 256 field takes about 3 ms a tick on four
   cores, its surface 0.5 ms more, two gases every 4 ticks 0.5 ms.
 - Errors: `fluid.field`, `fluid.types`, `fluid.ground`, `fluid.state`. At run time a

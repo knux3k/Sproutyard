@@ -28,6 +28,7 @@ engine-pool = { path = "../engine-pool", optional = true }
 engine-jobs.workspace = true
 engine-jobs-ts = { path = "../engine-jobs-ts", optional = true }
 engine-save = { workspace = true, optional = true }
+engine-line = { path = "../engine-line", optional = true }
 engine-nav = { path = "../engine-nav", optional = true }
 engine-path = { path = "../engine-path", optional = true }
 engine-terrain = { path = "../engine-terrain", optional = true }
@@ -70,6 +71,7 @@ default = [
     "hands",
     "import",
     "jobs-ts",
+    "line",
     "nav",
     "netplay",
     "package",
@@ -126,6 +128,8 @@ starter = ["script", "pool", "generate", "dep:engine-starter", "dep:engine-synth
 ui3d = ["dep:engine-ui3d"]
 # Scene editor view: the `editor_view` operation (decision 0130).
 editor = ["dep:engine-editor", "dep:glam"]
+# Lines, lines between entities and trails drawn as ribbons (Line, LineBetween, Trail; decision 0415).
+line = ["dep:engine-line"]
 # Navigation on round, changing worlds (NavSurface, NavAgent; decision 0231).
 nav = ["physics", "dep:engine-nav"]
 # Paths: curves sampled by distance, meshes swept along them, entities moved along them

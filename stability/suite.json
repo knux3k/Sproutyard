@@ -309,6 +309,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "lines",
+      "description": "Lines, a line between two entities and a trail behind a ball moving along a path (package FRM-4): the lines are camera-facing ribbons through the quad draw hook, the trail's points are simulation state saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/lines.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 1.0
+    },
+    {
       "name": "time-control",
       "description": "Pause, menu scripts that run while paused and resume, from seeded random presses of the pause key: a falling body, game and menu timers (decision 0340).",
       "kind": "sim",
@@ -924,6 +933,15 @@
       "description": "Gases on a fluid field (package PHY-12): chimney smoke carried by a gusty wind over a valley and out of its open edges, a heavy gas leaking upland that drains downhill toward a scrubber, beside a lake; headless, every volume checked by the ledger, saved and restored by the suite.",
       "kind": "sim",
       "scene": "examples/fluid-gases.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "fluid-wind",
+      "description": "Wind on water (package PHY-14): a gusty 18 m/s wind over a lake with an oil slick and fine tiles at the downwind jetty; the slick drifts and the water piles up downwind; headless, every volume checked by the ledger, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/fluid-wind.scene.json",
       "fast_ticks": 600,
       "long_ticks": 216000,
       "tick_budget_ms": 2.0
