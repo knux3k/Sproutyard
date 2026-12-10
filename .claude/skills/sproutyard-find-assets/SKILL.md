@@ -25,6 +25,16 @@ include step 4. `kind` is texture, model, material, sound, font, icon (UI icon s
 | CC0 pool | `pool_fetch` with the id copies it into the project and returns the main file path |
 | online | `pool_ingest` downloads it into the pool with source and proof, then `pool_fetch` |
 
+## What the project has, and what is wrong with it
+
+`asset_list` pages the project's textures, models, sounds and fonts (size on disk, pixel size
+or triangles, how many files use each; `kind`, `unused`); `asset_info` goes deep on one path;
+`asset_check` reports `asset.missing`, `asset.unused`, `asset.texture_large`,
+`asset.texture_block`, `asset.mesh_no_normals`, `asset.sound_clips`, `asset.no_provenance` and
+`asset.bad_import`. `project_validate` runs the cheap ones. A file `<asset>.import.json` sets
+`colour_space`, `max_size`, `filter`, `compression`, `scale`, `up_axis` or `streaming` for
+that asset (docs/ai/ASSETS-AND-LICENSES.md has the table).
+
 ## Importing what the user owns
 
 `library_import` takes a Unity package, a Unity or Unreal project folder, or plain files.

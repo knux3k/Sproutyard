@@ -279,12 +279,13 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// `observe_profile` and the `trace` field of `scene_run` (decision 0634): 4,161 and 1,713
 /// bytes for the operation (its output fields are explained in a skill instead); 437,450,
 /// 227,644, 118,754 and 65,655 with all four packages on main 55e5db5 (`--all-features`).
-/// All went to 439,500 and all lean to 229,000 with `time_info` and `TimeLimits` (decision
-/// 0357; the output fields are explained in the skill page `time.md`): 438,861 and 228,507
-/// on main 21acec2; core and core lean unchanged.
+/// Then the three `asset_*` operations (decision 0551), field notes cut to the bone: all to
+/// 442,500 and all lean to 233,000 (about 4.7 KB); they stay out of the core preset.
+/// Then `time_info` and `TimeLimits` (decision 0357; output fields in the skill page
+/// `time.md`): 443,432 and 230,925 with both on main 2341604; all to 444,000.
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 439_500),
-    ("all lean", 229_000),
+    ("all", 444_000),
+    ("all lean", 233_000),
     ("core", 119_500),
     ("core lean", 66_000),
 ];
