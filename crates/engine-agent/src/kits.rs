@@ -153,6 +153,22 @@ pub const ALL: &[Kit] = &[
         ]
     ),
     kit!(
+        "mechanisms",
+        [
+            "scenes/kit-mechanisms-two.scene.json",
+            "scenes/kit-mechanisms.scene.json",
+            "scenes/kits/mechanisms/combine.ts",
+            "scenes/kits/mechanisms/demo.ts",
+            "scenes/kits/mechanisms/mech.ts",
+            "scenes/kits/mechanisms/mover.ts",
+            "scenes/kits/mechanisms/switch.ts",
+            "tests/kit-mechanisms-look.test.json",
+            "tests/kit-mechanisms-two.test.json",
+            "tests/kit-mechanisms.png",
+            "tests/kit-mechanisms.test.json",
+        ]
+    ),
+    kit!(
         "menus",
         [
             "scenes/kit-menus.scene.json",
