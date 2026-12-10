@@ -1940,6 +1940,7 @@ dependencies = [
  "bevy_ecs",
  "bevy_reflect",
  "engine-assets",
+ "engine-cells",
  "engine-core",
  "engine-host",
  "engine-input",

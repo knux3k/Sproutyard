@@ -1,4 +1,6 @@
-//! Terrain operations (decision 0428): make a terrain, edit it with strokes, sample it.
+//! Terrain operations (decision 0428): make a terrain, edit it with strokes, sample it; and
+//! the tiled terrain of WLD-9 (decision 0375): make one, read its tiles. Strokes and samples
+//! take either kind.
 //!
 //! Every edit goes through the terrain module's own [`engine_terrain::edit`], so a file, a
 //! live session, a script and a Rust module make the same bytes. A scene file is edited by
@@ -13,11 +15,12 @@ use crate::edit::{EditTarget, apply, load_pending};
 use crate::observe::{WorldTarget, with_world};
 use crate::{Agent, Op, codes, op};
 use bevy_ecs::entity::Entity;
+use bevy_ecs::query::Has;
 use bevy_ecs::world::World;
 use engine_core::ground::{GroundEdit, GroundEditMode};
 use engine_core::scene::{SceneEntity, SceneId};
 use engine_core::{Diagnostic, Errors};
-use engine_terrain::Terrain;
+use engine_terrain::{Terrain, TerrainTiles, tiles};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -45,11 +48,28 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "terrain_sample",
-            "Read a Terrain: its size, chunks, edited blocks and height range, and for up to 64 \
-             world points (`points`: [[x, z], ...]) the height, the surface normal and the four \
-             layer weights. Use it to place things on the ground.",
+            "Read a Terrain or TerrainTiles: its size, chunks, edited blocks and height range, \
+             and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface \
+             normal and the four layer weights. Use it to place things on the ground.",
             false,
             terrain_sample,
+        ),
+        op(
+            "terrain_tiles_create",
+            "Add a TerrainTiles entity: a world of `tiles` [x, z] tiles, each `tile_cells` cells \
+             (multiple of 64, default 256) of `cell_mm` mm (default 1000); a tile side is a \
+             multiple of 8 m. Tiles come from `folder` files or the `noise` recipe; `heights` (a \
+             greyscale PNG) is cut into tile files in `folder`. `follow_cells` (default true) loads \
+             tiles with WorldCells. Strokes and samples use terrain_edit and terrain_sample.",
+            true,
+            terrain_tiles_create,
+        ),
+        op(
+            "terrain_tiles_info",
+            "Read a TerrainTiles: tiles loaded, edited, bodies, meshes waiting, and each loaded \
+             tile's edit count and content hash (64 at most).",
+            false,
+            terrain_tiles_info,
         ),
     ]
 }
@@ -232,23 +252,57 @@ fn no_terrain(id: u64, target: &str) -> Errors {
     .into()
 }
 
-fn find(world: &mut World, id: u64) -> Option<Entity> {
-    let mut q = world.query::<(Entity, &SceneId, &Terrain)>();
-    q.iter(world).find(|(_, s, _)| s.0 == id).map(|(e, _, _)| e)
+/// The entity with scene id `id` and whether its ground is tiled; `None` without either kind.
+fn find(world: &mut World, id: u64) -> Option<(Entity, bool)> {
+    let mut q = world.query::<(Entity, &SceneId, Has<Terrain>, Has<TerrainTiles>)>();
+    q.iter(world)
+        .find(|(_, s, one, tiled)| s.0 == id && (*one || *tiled))
+        .map(|(e, _, _, tiled)| (e, tiled))
 }
 
-/// Applies the strokes in order to the terrain on `e`; the vertices changed.
-fn strokes(world: &mut World, e: Entity, list: &[Stroke]) -> Result<usize, Errors> {
+/// Applies the strokes in order to the ground on `e`; the vertices changed. `load` (a
+/// scene file) first loads the tiles a stroke reaches, as a tool may; a session's tiles are
+/// the ones its cells loaded.
+fn strokes(
+    world: &mut World,
+    (e, tiled): (Entity, bool),
+    list: &[Stroke],
+    load: bool,
+) -> Result<usize, Errors> {
     let mut changed = 0;
     for (i, s) in list.iter().enumerate() {
-        changed += engine_terrain::edit(world, e, &stroke(s)).map_err(|m| {
-            bad(
-                format!("stroke {i}: {m}"),
-                "see `terrain_edit` for each mode's amount",
+        let g = stroke(s);
+        let r = if tiled {
+            if load {
+                tiles::load_around(world, e, g.x, g.z, g.radius + 1.0)
+                    .map_err(|m| bad(format!("stroke {i}: {m}"), "check the tile files"))?;
+            }
+            tiles::edit(world, e, &g)
+        } else {
+            engine_terrain::edit(world, e, &g)
+        };
+        changed += r.map_err(|m| {
+            let code = if m.starts_with(engine_terrain::codes::TILE_UNLOADED) {
+                engine_terrain::codes::TILE_UNLOADED
+            } else {
+                codes::BAD_INPUT
+            };
+            Errors::from(
+                Diagnostic::error(code, format!("stroke {i}: {m}"))
+                    .fix("see `terrain_edit` for each mode's amount; a tiled stroke needs its tiles loaded"),
             )
         })?;
     }
     Ok(changed)
+}
+
+/// Edited blocks of the ground on `e` (one terrain's strings, or every tile's).
+fn edited_blocks(world: &World, e: Entity) -> usize {
+    match (world.get::<Terrain>(e), world.get::<TerrainTiles>(e)) {
+        (Some(t), _) => t.edits.len(),
+        (None, Some(t)) => t.edited.iter().map(|x| x.blocks.len()).sum(),
+        _ => 0,
+    }
 }
 
 fn terrain_edit(agent: &mut Agent, input: EditInput) -> Result<EditOutput, Errors> {
@@ -265,13 +319,13 @@ fn terrain_edit(agent: &mut Agent, input: EditInput) -> Result<EditOutput, Error
             let session = crate::session::get_mut(agent, sid)?;
             let shown = format!("session {sid}");
             let world = &mut session.sim.world;
-            let e = find(world, id).ok_or_else(|| no_terrain(id, &shown))?;
-            let changed = strokes(world, e, &input.strokes)?;
+            let found = find(world, id).ok_or_else(|| no_terrain(id, &shown))?;
+            let changed = strokes(world, found, &input.strokes, false)?;
             let errors = engine_terrain::refresh(world);
             if let Some(d) = errors.into_iter().next() {
                 return Err(d.into());
             }
-            let edited_blocks = world.get::<Terrain>(e).map_or(0, |t| t.edits.len());
+            let edited_blocks = edited_blocks(world, found.0);
             session.log("edit", format!("terrain entity {id}: {changed} vertices"));
             Ok(EditOutput {
                 target: shown,
@@ -289,17 +343,28 @@ fn terrain_edit(agent: &mut Agent, input: EditInput) -> Result<EditOutput, Error
                 ticks: 0,
                 input: None,
             };
-            let (changed, edits) = with_world(agent, &target, |_, sim, shown| {
+            let (changed, edits, edited_blocks) = with_world(agent, &target, |_, sim, shown| {
                 let world = &mut sim.world;
-                let e = find(world, id).ok_or_else(|| no_terrain(id, shown))?;
-                let changed = strokes(world, e, &input.strokes)?;
-                let edits = world
-                    .get::<Terrain>(e)
-                    .map(|t| t.edits.clone())
-                    .unwrap_or_default();
-                Ok((changed, edits))
+                let found = find(world, id).ok_or_else(|| no_terrain(id, shown))?;
+                let changed = strokes(world, found, &input.strokes, true)?;
+                // Only the edit strings go back into the file: one terrain's, or every tile's.
+                let edits = match (world.get::<Terrain>(found.0), world.get::<TerrainTiles>(found.0)) {
+                    (Some(t), _) => ("Terrain", "edits", Value::from(t.edits.clone())),
+                    (None, Some(t)) => (
+                        "TerrainTiles",
+                        "edited",
+                        Value::Array(
+                            t.edited
+                                .iter()
+                                .map(|x| json!({"x": x.x, "z": x.z, "blocks": x.blocks}))
+                                .collect(),
+                        ),
+                    ),
+                    _ => return Err(no_terrain(id, shown)),
+                };
+                Ok((changed, edits, edited_blocks(world, found.0)))
             })?;
-            let edited_blocks = edits.len();
+            let (kind, field, value) = edits;
             let (shown, _) = apply(agent, &input.target, |s, shown| {
                 let ent = s
                     .entities
@@ -308,10 +373,10 @@ fn terrain_edit(agent: &mut Agent, input: EditInput) -> Result<EditOutput, Error
                     .ok_or_else(|| no_terrain(id, shown))?;
                 let t = ent
                     .components
-                    .get_mut("Terrain")
+                    .get_mut(kind)
                     .ok_or_else(|| no_terrain(id, shown))?;
                 if let Some(obj) = t.as_object_mut() {
-                    obj.insert("edits".into(), Value::from(edits));
+                    obj.insert(field.into(), value);
                 }
                 Ok(())
             })?;
@@ -371,9 +436,13 @@ fn terrain_sample(agent: &mut Agent, input: SampleInput) -> Result<SampleOutput,
             "split the points into several calls",
         ));
     }
+    let file = input.target.session.is_none();
     with_world(agent, &input.target, |_, sim, shown| {
         let world = &mut sim.world;
-        let e = find(world, input.entity).ok_or_else(|| no_terrain(input.entity, shown))?;
+        let (e, tiled) = find(world, input.entity).ok_or_else(|| no_terrain(input.entity, shown))?;
+        if tiled {
+            return sample_tiles(world, e, input.entity, &input.points, file);
+        }
         let errors = engine_terrain::refresh(world);
         if let Some(d) = errors.into_iter().find(|d| d.entity == Some(input.entity)) {
             return Err(d.into());
@@ -403,6 +472,331 @@ fn terrain_sample(agent: &mut Agent, input: SampleInput) -> Result<SampleOutput,
             low_m: round3(info.low_m),
             high_m: round3(info.high_m),
             samples,
+        })
+    })
+}
+
+/// `terrain_sample` on a tiled terrain. A scene file loads the tiles under the points first;
+/// a session answers from the tiles its cells loaded (`null` elsewhere).
+fn sample_tiles(
+    world: &mut World,
+    e: Entity,
+    id: u64,
+    points: &[[f64; 2]],
+    file: bool,
+) -> Result<SampleOutput, Errors> {
+    let errors = engine_terrain::refresh(world);
+    if let Some(d) = errors.into_iter().find(|d| d.entity == Some(id)) {
+        return Err(d.into());
+    }
+    if file {
+        for &[x, z] in points {
+            tiles::load_around(world, e, x, z, 0.5).map_err(|m| bad(m, "check the tile files"))?;
+        }
+    }
+    let info = tiles::info(world, id).ok_or_else(|| no_terrain(id, "the world"))?;
+    let access = world.get_resource::<engine_core::ground::GroundAccess>().copied();
+    let samples = points
+        .iter()
+        .map(|&[x, z]| {
+            let hit = access.and_then(|a| (a.height_at)(world, x, z));
+            let w = engine_core::ground::to_mm;
+            let weights = access.and_then(|a| {
+                let read = engine_core::ground::GroundRead {
+                    x_mm: w(x) - 1,
+                    z_mm: w(z) - 1,
+                    cell_mm: 2,
+                    columns: 1,
+                    rows: 1,
+                };
+                let mut out = [[0u8; 4]];
+                ((a.weights)(world, &read, &mut out) == 1).then_some(out[0])
+            });
+            Sample {
+                x,
+                z,
+                height: hit.map(|h| round3(h.0)),
+                normal: hit.map(|h| h.1.map(round3)),
+                weights,
+            }
+        })
+        .collect();
+    let cells = |n: u32| n as usize * (info.tile_m * 1000.0) as usize / 1000;
+    Ok(SampleOutput {
+        columns: cells(info.tiles_x),
+        rows: cells(info.tiles_z),
+        chunks: info.loaded,
+        edited_blocks: edited_blocks(world, e),
+        bodies: info.bodies,
+        low_m: round3(info.low_m),
+        high_m: round3(info.high_m),
+        samples,
+    })
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct TilesCreateInput {
+    #[serde(flatten)]
+    pub target: EditTarget,
+    pub name: Option<String>,
+    /// Corner of tile (0, 0), metres.
+    #[serde(default)]
+    pub position: [f32; 3],
+    /// Tiles along X and Z.
+    pub tiles: [u32; 2],
+    /// Default 256.
+    pub tile_cells: Option<u32>,
+    /// Default 1000.
+    pub cell_mm: Option<u32>,
+    /// Default 10.
+    pub step_mm: Option<u32>,
+    #[serde(default)]
+    pub folder: String,
+    /// Greyscale PNG cut into tile files in `folder` (one pixel per vertex, nearest).
+    #[serde(default)]
+    pub heights: String,
+    pub noise: Option<Value>,
+    #[serde(default)]
+    pub layers: Vec<Value>,
+    /// Default true.
+    pub follow_cells: Option<bool>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct TilesCreateOutput {
+    pub target: String,
+    pub entity: u64,
+    pub size_m: [f64; 2],
+    /// Tile files written from `heights`.
+    pub files: usize,
+}
+
+/// Most tile files one `terrain_tiles_create` cuts from an image.
+const MAX_CUT: u64 = 4096;
+
+fn terrain_tiles_create(agent: &mut Agent, input: TilesCreateInput) -> Result<TilesCreateOutput, Errors> {
+    let tile_cells = input.tile_cells.unwrap_or(256);
+    let cell_mm = input.cell_mm.unwrap_or(1000);
+    let step_mm = input.step_mm.unwrap_or(10);
+    let [tx, tz] = input.tiles;
+    let mut noise = json!({"kind": 1, "seed": 0, "wavelength_m": 0.0, "amplitude_m": 0.0, "octaves": 5});
+    if let (Some(Value::Object(given)), Some(n)) = (&input.noise, noise.as_object_mut()) {
+        for (k, v) in given {
+            n.insert(k.clone(), v.clone()); // the recipe's own fields win over the defaults
+        }
+    }
+    let mut layers = Vec::with_capacity(input.layers.len());
+    for l in &input.layers {
+        let mut layer = json!({"texture": "", "color": {"r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0},
+            "roughness": 0.9, "tiling_m": 4.0, "numbers": []});
+        if let (Value::Object(given), Some(out)) = (l, layer.as_object_mut()) {
+            for (k, v) in given {
+                let v = match (k.as_str(), v.as_array()) {
+                    ("color", Some(c)) if c.len() == 3 => json!({"r": c[0], "g": c[1], "b": c[2], "a": 1.0}),
+                    _ => v.clone(), // copied into the new component
+                };
+                out.insert(k.clone(), v);
+            }
+        } else {
+            return Err(bad(
+                "each layer is an object",
+                "give e.g. {\"color\": [0.3, 0.5, 0.2]}",
+            ));
+        }
+        layers.push(layer);
+    }
+    let mut files = 0;
+    if !input.heights.is_empty() {
+        if input.folder.is_empty() {
+            return Err(bad(
+                "`heights` needs a `folder` to write tiles into",
+                "give e.g. \"folder\": \"tiles\"",
+            ));
+        }
+        if u64::from(tx) * u64::from(tz) > MAX_CUT {
+            return Err(bad(
+                format!(
+                    "{} tiles; at most {MAX_CUT} are cut from one image",
+                    u64::from(tx) * u64::from(tz)
+                ),
+                "cut a smaller world, or write tile files with your own tool",
+            ));
+        }
+        let dir = target_dir(agent, &input.target)?;
+        files = cut_tiles(&dir, &input.heights, &input.folder, [tx, tz], tile_cells)?;
+    }
+    let p = input.position;
+    let components = json!({
+        "TerrainTiles": {
+            "folder": input.folder,
+            "tiles_x": tx,
+            "tiles_z": tz,
+            "tile_cells": tile_cells,
+            "cell_mm": cell_mm,
+            "step_mm": step_mm,
+            "noise": noise,
+            "layers": layers,
+            "follow_cells": input.follow_cells.unwrap_or(true),
+            "loaded": [],
+            "edited": [],
+        },
+        "Transform": {
+            "translation": {"x": p[0], "y": p[1], "z": p[2]},
+            "rotation": {"x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0},
+            "scale": {"x": 1.0, "y": 1.0, "z": 1.0},
+        },
+    });
+    let Value::Object(map) = components else {
+        return Err(Diagnostic::error(codes::INTERNAL, "terrain components are not an object").into());
+    };
+    let mut id = 0;
+    let (shown, _) = apply(agent, &input.target, |scene, _| {
+        id = scene.entities.iter().map(|e| e.id).max().unwrap_or(0) + 1;
+        scene.entities.push(SceneEntity {
+            id,
+            name: input.name.clone(),
+            components: map.into_iter().collect(),
+        });
+        Ok(())
+    })?;
+    let side = f64::from(tile_cells) * f64::from(cell_mm) / 1000.0;
+    Ok(TilesCreateOutput {
+        target: shown,
+        entity: id,
+        size_m: [f64::from(tx) * side, f64::from(tz) * side],
+        files,
+    })
+}
+
+/// The folder of the edit target's scene (relative files resolve against it).
+fn target_dir(agent: &mut Agent, target: &EditTarget) -> Result<std::path::PathBuf, Errors> {
+    let scene = match (&target.scene, &target.session) {
+        (Some(file), None) => file.clone(),
+        (None, Some(id)) => crate::session::get_mut(agent, id)?.scene.clone(),
+        _ => {
+            return Err(Diagnostic::error(
+                codes::TARGET,
+                "an edit needs exactly one of `scene` and `session`",
+            )
+            .into());
+        }
+    };
+    let path = agent.resolve(&scene)?;
+    Ok(path
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_default())
+}
+
+/// Cuts a greyscale image into tile files: the image is resampled (nearest pixel) to the
+/// world's vertex grid; each tile takes its square, borders shared with its neighbours.
+fn cut_tiles(
+    dir: &std::path::Path,
+    image: &str,
+    folder: &str,
+    [tx, tz]: [u32; 2],
+    tile_cells: u32,
+) -> Result<usize, Errors> {
+    let img = engine_assets::load_heights(image, dir)
+        .map_err(|e| bad(format!("heights: {e}"), "give a PNG relative to the scene"))?;
+    let (w, h) = (img.width as usize, img.height as usize);
+    if w == 0 || h == 0 {
+        return Err(bad(
+            format!("heights: `{image}` is empty"),
+            "give a PNG with pixels",
+        ));
+    }
+    let tc = tile_cells as usize;
+    let (vx, vz) = (tx as usize * tc + 1, tz as usize * tc + 1);
+    let out = dir.join(folder);
+    std::fs::create_dir_all(&out).map_err(|e| bad(format!("{}: {e}", out.display()), "check the folder"))?;
+    let side = tc + 1;
+    let mut heights = Vec::with_capacity(side * side);
+    let weights = vec![[255u8, 0, 0, 0]; side * side];
+    let mut files = 0;
+    for z in 0..tz as usize {
+        for x in 0..tx as usize {
+            heights.clear();
+            for j in 0..side {
+                let pz = (z * tc + j) * h / vz;
+                for i in 0..side {
+                    let px = (x * tc + i) * w / vx;
+                    let v = img.values[pz * w + px];
+                    heights.push((v * 65535.0).round().clamp(0.0, 65535.0) as u16);
+                }
+            }
+            let path = tiles::tile_path(&out, x as u32, z as u32);
+            std::fs::write(&path, tiles::encode_tile(side, &heights, &weights))
+                .map_err(|e| bad(format!("{}: {e}", path.display()), "check the folder"))?;
+            files += 1;
+        }
+    }
+    Ok(files)
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct TilesInfoInput {
+    #[serde(flatten)]
+    pub target: WorldTarget,
+    pub entity: u64,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct TileRow {
+    pub x: u32,
+    pub z: u32,
+    /// Edits since the tile loaded.
+    pub version: u64,
+    pub hash: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct TilesInfoOutput {
+    pub tiles_x: u32,
+    pub tiles_z: u32,
+    pub tile_m: f64,
+    pub loaded: usize,
+    pub edited_tiles: usize,
+    pub bodies: usize,
+    pub waiting_meshes: usize,
+    pub low_m: f64,
+    pub high_m: f64,
+    /// Loaded tiles, 64 at most.
+    pub tiles: Vec<TileRow>,
+}
+
+fn terrain_tiles_info(agent: &mut Agent, input: TilesInfoInput) -> Result<TilesInfoOutput, Errors> {
+    with_world(agent, &input.target, |_, sim, shown| {
+        let world = &mut sim.world;
+        match find(world, input.entity) {
+            Some((_, true)) => {}
+            _ => return Err(no_terrain(input.entity, shown)),
+        }
+        let errors = engine_terrain::refresh(world);
+        if let Some(d) = errors.into_iter().find(|d| d.entity == Some(input.entity)) {
+            return Err(d.into());
+        }
+        let i = tiles::info(world, input.entity).ok_or_else(|| no_terrain(input.entity, shown))?;
+        Ok(TilesInfoOutput {
+            tiles_x: i.tiles_x,
+            tiles_z: i.tiles_z,
+            tile_m: i.tile_m,
+            loaded: i.loaded,
+            edited_tiles: i.edited_tiles,
+            bodies: i.bodies,
+            waiting_meshes: i.waiting_meshes,
+            low_m: round3(i.low_m),
+            high_m: round3(i.high_m),
+            tiles: i
+                .tiles
+                .into_iter()
+                .map(|t| TileRow {
+                    x: t.x,
+                    z: t.z,
+                    version: t.version,
+                    hash: t.hash,
+                })
+                .collect(),
         })
     })
 }

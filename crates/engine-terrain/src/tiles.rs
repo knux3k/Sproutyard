@@ -58,6 +58,10 @@ pub const MAX_ALL_TILES: u64 = 64;
 /// Most tiles loaded at once: 64 cells' worth of a large anchor. Bounds memory whatever the
 /// cells ask for.
 pub const MAX_LOADED: usize = 1024;
+/// Tiles one tiled terrain loads per tick while following cells; the rest load in the next
+/// ticks (cells arrive `lead` ticks before they go live, so the ground is there in time).
+/// Keeps an anchor crossing a border from loading a whole row of tiles in one tick.
+pub const LOAD_CAP: usize = 2;
 /// Chunk meshes (all four levels of one chunk) built per tick across all tiled terrains.
 pub const MESH_CAP: usize = 32;
 /// Most cells along one tile side.
@@ -133,6 +137,8 @@ pub(crate) struct TileSet {
     seen_cell_m: f32,
     /// A missing `WorldCells` was reported.
     warned: bool,
+    /// Wanted tiles were left for the next tick by [`LOAD_CAP`].
+    behind: bool,
 }
 
 /// The fields of the component that shape the grids, checked.
@@ -190,6 +196,9 @@ pub struct TilesInfo {
     pub bodies: usize,
     /// Chunk meshes waiting to be built.
     pub waiting_meshes: usize,
+    /// Lowest and highest ground of the loaded tiles in metres (world); 0 with none loaded.
+    pub low_m: f64,
+    pub high_m: f64,
     /// Loaded tiles in (x, z) order, at most 64: column, row, edits since load, content hash.
     pub tiles: Vec<TileInfo>,
 }
@@ -506,6 +515,7 @@ fn new_set(
         seen: Vec::new(),
         seen_cell_m: 0.0,
         warned: false,
+        behind: false,
     })
 }
 
@@ -743,7 +753,7 @@ pub(crate) fn refresh(
             match made {
                 Ok((set, first)) => {
                     tw.tiles.insert(id, set);
-                    load_unload(world, tw, id, &first, false, report);
+                    load_unload(world, tw, id, &first, false, usize::MAX, report);
                 }
                 Err(msg) => {
                     report.errors.push(
@@ -780,7 +790,7 @@ pub(crate) fn refresh(
                 }
             }
             if !stale.is_empty() {
-                load_unload(world, tw, id, &keep, true, report);
+                load_unload(world, tw, id, &keep, true, usize::MAX, report);
             }
         }
         let follows = tw.tiles.get(&id).is_some_and(|s| s.spec.follow);
@@ -827,7 +837,7 @@ fn follow_cells(world: &mut World, tw: &mut TerrainWorld, id: u64, report: &mut 
     let same = tw
         .tiles
         .get(&id)
-        .is_some_and(|s| s.seen == cells && s.seen_cell_m == cell_m);
+        .is_some_and(|s| !s.behind && s.seen == cells && s.seen_cell_m == cell_m);
     if !same {
         let wanted = tw.tiles.get(&id).map(|s| tiles_of_cells(s, &cells, cell_m));
         if let Some(set) = tw.tiles.get_mut(&id) {
@@ -835,7 +845,7 @@ fn follow_cells(world: &mut World, tw: &mut TerrainWorld, id: u64, report: &mut 
             set.seen_cell_m = cell_m;
         }
         if let Some(wanted) = wanted {
-            load_unload(world, tw, id, &wanted, true, report);
+            load_unload(world, tw, id, &wanted, true, LOAD_CAP, report);
         }
     }
     tw.scratch = cells;
@@ -850,6 +860,7 @@ fn load_unload(
     id: u64,
     wanted: &BTreeSet<(u32, u32)>,
     log: bool,
+    cap: usize,
     report: &mut Report,
 ) {
     let Some(mut set) = tw.tiles.remove(&id) else {
@@ -889,6 +900,8 @@ fn load_unload(
         );
         coming.truncate(room);
     }
+    set.behind = coming.len() > cap;
+    coming.truncate(cap);
     if !coming.is_empty() {
         let edited = world
             .get::<TerrainTiles>(set.entity)
@@ -1336,7 +1349,7 @@ pub fn load_around(world: &mut World, entity: Entity, x: f64, z: f64, radius: f6
     let before = tw.tiles.get(&id).map_or(0, |s| s.tiles.len());
     let mut report = Report::default();
     if let Some(wanted) = wanted {
-        load_unload(world, &mut tw, id, &wanted, false, &mut report);
+        load_unload(world, &mut tw, id, &wanted, false, usize::MAX, &mut report);
     }
     let after = tw.tiles.get(&id).map_or(0, |s| s.tiles.len());
     world.insert_resource(tw);
@@ -1353,7 +1366,26 @@ pub fn info(world: &World, id: u64) -> Option<TilesInfo> {
     let edited = world
         .get::<TerrainTiles>(set.entity)
         .map_or(0, |t| t.edited.len());
+    let lo = set
+        .tiles
+        .values()
+        .filter_map(|t| t.grid.heights.iter().min())
+        .min()
+        .copied();
+    let hi = set
+        .tiles
+        .values()
+        .filter_map(|t| t.grid.heights.iter().max())
+        .max()
+        .copied();
+    let m = |h: Option<u16>| {
+        h.map_or(0.0, |h| {
+            (i64::from(h) * set.spec.step_mm + set.origin_mm[1]) as f64 / 1000.0
+        })
+    };
     Some(TilesInfo {
+        low_m: m(lo),
+        high_m: m(hi),
         tiles_x: set.spec.tiles_x,
         tiles_z: set.spec.tiles_z,
         tile_m: set.spec.tile_mm() as f64 / 1000.0,
