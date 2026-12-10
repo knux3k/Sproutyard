@@ -555,12 +555,32 @@ component NavArea.max_grade: number
 component NavArea.size: object {x, y, z}
 component NavArea.step_height: number
 component NavArea: fields
+component NavCost.cost: number
+component NavCost.size: object {x, y, z}
+component NavCost.surface: integer
+component NavCost: fields
+component NavCrossing.kind: "Jump" | "Drop" | "Ladder" | "Door"
+component NavCrossing.link: integer
+component NavCrossing: fields
+component NavFloors.count: integer
+component NavFloors.headroom: number
+component NavFloors: fields
+component NavLink.both_ways: boolean
+component NavLink.cost: number
+component NavLink.from: object {x, y, z}
+component NavLink.kind: "Jump" | "Drop" | "Ladder" | "Door"
+component NavLink.open: boolean
+component NavLink.surface: integer
+component NavLink.to: object {x, y, z}
+component NavLink: fields
 component NavObstacle.radius: number
 component NavObstacle.surface: integer
 component NavObstacle: fields
 component NavPassing.corner_sight: number
 component NavPassing.jam_cost: number
 component NavPassing: fields
+component NavSize.clearance: number
+component NavSize: fields
 component NavSurface.clearance: number
 component NavSurface.max_grade: number
 component NavSurface.probe: number
@@ -2151,6 +2171,7 @@ op nav_agents out.counts: object
 op nav_agents out.more: integer
 op nav_agents out.tick: integer
 op nav_agents: read-only
+op nav_path in.clearance?: number | null
 op nav_path in.from: array of number
 op nav_path in.input?: string | null
 op nav_path in.scene?: string | null
@@ -3858,6 +3879,8 @@ script engine.justPressed: justPressed(name: string): boolean
 script engine.listen: listen(kind: string): void
 script engine.load: load(slot?: string): void
 script engine.log: log(...parts: unknown[]): void
+script engine.navPath: navPath(surface: Entity | number, from: Vec3, to: Vec3, clearance?: number): { corners: Vec3[]; length: number; complete: boolean } | null
+script engine.navReachable: navReachable(surface: Entity | number, from: Vec3, to: Vec3, clearance?: number): boolean | null
 script engine.noise2: noise2(x: number, y: number, seed?: number, kind?: number): number
 script engine.noise3: noise3(x: number, y: number, z: number, seed?: number, kind?: number): number
 script engine.overlap: overlap(shape: QueryShape, at: Vec3, options?: QueryOptions): Entity[]

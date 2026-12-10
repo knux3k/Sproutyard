@@ -85,6 +85,9 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `MeshRenderer` | `Model + Material` | ready | Model.asset is a glTF file (import FBX models through library_import first). |
 | `MultiAimConstraint` | `AnimIk (a look chain)` | rewrite | The aim axis becomes `axis`, limits become `max_angle`; several bones share the turn, the last taking the rest. |
 | `NavMeshAgent` | `NavAgent` | ready | surface = the entity with a NavArea (flat level or 2D map; the baked NavMesh becomes ground probed from colliders) or NavSurface (planet); destination -> goal, stoppingDistance -> arrive_distance, isStopped -> active false; read NavAgentState. |
+| `NavMeshLink` | `NavLink` | ready | startPoint/endPoint -> from/to in world space, bidirectional -> both_ways, costModifier -> cost (metres added), activated -> open; kind Jump, Drop or Ladder; agents cross in a straight line and carry NavCrossing meanwhile. |
+| `NavMeshModifierVolume` | `NavCost` | ready | size -> size (box centred on the Transform), area cost -> cost (times normal, 0.1 to 50); a not-walkable area is a NavObstacle or a collider instead. |
+| `OffMeshLink` | `NavLink` | ready | As NavMeshLink: startTransform/endTransform positions -> from/to, activated -> open. |
 | `ParticleSystem` | `ParticleEmitter` | rewrite | GPU particles drawn from game time alone: no collision, no per-particle script access. Rate, lifetime, size, color and gravity are fields of the component. |
 | `PlayerInput` | `an action map file (*.actions.json)` | ready |  |
 | `RectTransform` | `UiNode` | ready | anchor + offset (pixels, +y down) + size. |
@@ -249,6 +252,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `NativeQueue` | `VecDeque<T>` | rewrite |  |
 | `NativeReference` | `a plain field of the resource` | rewrite |  |
 | `NativeSlice` | `&[T] / &mut [T]` | rewrite |  |
+| `NavMesh.CalculatePath` | `engine.navPath(area, from, to)` | script | Returns { corners, length, complete } or null when this tick's queries (NavSettings.searches_per_tick) are used up; engine.navReachable gives only whether it reaches. |
 | `NavMeshAgent.SetDestination` | `const a = self.get("NavAgent"); a.goal = {...}; self.set("NavAgent", a)` | script | A new goal plans a new route; NavAgentState.status says Arrived or Unreachable. |
 | `NoAlias` |  | ready | Not needed: Rust release builds are optimized ahead of time; read-only is `&[T]`, written is `&mut [T]`. |
 | `Physics.OverlapSphere` | `engine.overlap` | script | `engine.overlap(shape, at, options)`: solid entities in id order. A sensor Collider with onTriggerEnter/Exit also works. |

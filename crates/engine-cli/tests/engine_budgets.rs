@@ -402,6 +402,13 @@ fn platform_rider_budgets() {
 /// that bakes the area's 65,536 cells with box casts (measured 15 to 36 ms).
 const NAV_FLAT_CROWD_MS: f64 = 3.0;
 const NAV_FLAT_BAKE_MS: f64 = 120.0;
+/// Package NAV-2 (decision 0488): baking the two-floor area of `examples/nav-floors.scene.json`
+/// (80 by 80 cells, two floors: a box cast per floor and overlap tests between them, then
+/// links and cost boxes placed). Measured on 4 cloud cores: 12 ms.
+const NAV_FLOORS_BAKE_MS: f64 = 40.0;
+/// The door scene's mean tick over 30 s (a climber, a ladder link, a door shut and reopened
+/// by a script). Measured on 4 cloud cores: 0.03 ms.
+const NAV_FLOORS_MS: f64 = 1.0;
 
 #[test]
 #[ignore = "timing: release builds only, see the file header"]
@@ -450,6 +457,32 @@ fn navigation_budgets() {
         "1,000 passing agents meeting in gaps",
         r["avg_ms"].as_f64().unwrap(),
         NAV_FLAT_CROWD_MS,
+    );
+    let floors = |name: &str| {
+        PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples"))
+            .join(name)
+            .to_string_lossy()
+            .into_owned()
+    };
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": floors("nav-floors.scene.json"), "ticks": 1, "warmup": 0 }),
+    );
+    check(
+        "baking a two-floor 80 by 80 cell area",
+        r["max_ms"].as_f64().unwrap(),
+        NAV_FLOORS_BAKE_MS,
+    );
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": floors("nav-floors-door.scene.json"), "ticks": 1800, "warmup": 0 }),
+    );
+    check(
+        "a ladder link and a door link over 30 s",
+        r["avg_ms"].as_f64().unwrap(),
+        NAV_FLOORS_MS,
     );
     let _ = std::fs::remove_dir_all(&d);
 }

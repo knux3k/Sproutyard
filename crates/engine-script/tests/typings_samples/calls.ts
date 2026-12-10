@@ -91,6 +91,9 @@ export function update(self: Entity): void {
   const sent: number = engine.crowdGoal(5, 1, { goal: 0, kind: 1, near: [0, 0, 0, 10] }) + engine.crowdCount(5);
   const taken: Entity = engine.crowdTake(5, row);
   engine.log(crowdRow, sent, engine.crowdPut(taken), engine.crowdRemove(5, row));
+  const route: { corners: Vec3[]; length: number; complete: boolean } | null = engine.navPath(10, { x: 6, y: 0, z: 4 }, { x: -8, y: 3, z: 0 }, 0.5);
+  const reaches: boolean | null = engine.navReachable(10, { x: 6, y: 0, z: 4 }, { x: -8, y: 3, z: 0 });
+  engine.log(route?.length ?? 0, reaches);
   engine.send(self, "ping", { n: 1 });
   engine.listen("pickup_taken");
   engine.unlisten("pickup_taken");

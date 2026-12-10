@@ -421,6 +421,25 @@
     },
     crowdTake: (crowd, row) => new Entity(h.crowd_take(idOf(crowd), row)),
     crowdPut: (entity) => h.crowd_put(idOf(entity)),
+    // Routes (decision 0488): over a NavArea or NavSurface; null when this tick's queries are
+    // used up or the area is not baked yet.
+    navPath: (surface, from, to, clearance) => {
+      const v = h.nav_path(idOf(surface), vec(from).map(Number), vec(to).map(Number), clearance ?? 0);
+      if (v.length === 0) return null;
+      const corners = [];
+      let length = 0;
+      for (let i = 1; i + 2 < v.length; i += 3) {
+        const c = { x: v[i], y: v[i + 1], z: v[i + 2] };
+        const p = corners[corners.length - 1];
+        if (p) length += Math.sqrt((c.x - p.x) ** 2 + (c.y - p.y) ** 2 + (c.z - p.z) ** 2);
+        corners.push(c);
+      }
+      return { corners, length, complete: v[0] === 1 };
+    },
+    navReachable: (surface, from, to, clearance) => {
+      const v = h.nav_path(idOf(surface), vec(from).map(Number), vec(to).map(Number), clearance ?? 0);
+      return v.length === 0 ? null : v[0] === 1;
+    },
     // Weather (decision 0424): world x, z; a sample in m/s, 0-1, mm/h, C; reads in grid units.
     weatherSample: (x, z) => {
       const v = h.weather_sample(x, z);

@@ -1009,6 +1009,56 @@ Rust type: `engine_nav::NavArea`.
 | `size` | object {x, y, z} | yes | Metres, centred on the entity. 3D: width (x), height of the box searched for ground (y, half above and half below the entity), depth (z). 2D: width (x) and height (y). |
 | `step_height` | number | yes | Highest ground step between neighbouring cells that agents walk up or down. Cells next to a higher step (walls, ledges) are blocked. 3D only. |
 
+### `NavCost`
+
+Makes the cells inside a box dearer or cheaper to walk (decision 0487): mud, sand, a road. The box is centred on the entity's `Transform` translation and aligned with the area (on a round surface: a ball of radius `size.x / 2`). Where boxes overlap, the one with the larger entity id wins. Blocked cells stay blocked.
+
+Rust type: `engine_nav::NavCost`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cost` | number | yes | Times the normal cost of walking a metre, 0.1 to 50 (2: twice as dear; 0.5: a road). |
+| `size` | object {x, y, z} | yes | Metres: width (x), height (y) and depth (z) in 3D; in 2D width (x) and height (y). |
+| `surface` | integer | yes | The entity with the `NavSurface` or `NavArea`. |
+
+### `NavCrossing`
+
+Written while an agent crosses a [`NavLink`] (decision 0487), removed after: a game plays its climb or jump from it.
+
+Rust type: `engine_nav::NavCrossing`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `kind` | "Jump" \| "Drop" \| "Ladder" \| "Door" | yes | What a [`NavLink`] is (decision 0487). |
+| `link` | integer | yes | The entity with the `NavLink`. |
+
+### `NavFloors`
+
+Several floors per cell on a flat 3D area (decision 0488), beside its [`NavArea`]: the ground probe looks below each floor it finds for another, up to `count`, so agents walk on a bridge and under it, or on each storey of a building. Floors are joined where they meet within a step (ramps, stairs) or by a [`NavLink`] (ladders). Without it an area has one height per cell. Ignored in 2D.
+
+Rust type: `engine_nav::NavFloors`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `count` | integer | yes | Floors per cell at most, 1 to 8. |
+| `headroom` | number | yes | Least free height over a floor, in metres: a floor with less room above it (under a table, in a crawl space) is not walkable. At least two steps. |
+
+### `NavLink`
+
+A way between two points of one surface or area that the ground does not give (decision 0487): routes may take it, and agents cross it in a straight line at their own speed. Points are in world space on the ground; each end joins the open cell nearest to it.
+
+Rust type: `engine_nav::NavLink`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `both_ways` | boolean | yes | Also from `to` to `from`. |
+| `cost` | number | yes | Metres added to the straight length when routes weigh it (a slow ladder: more). |
+| `from` | object {x, y, z} | yes |  |
+| `kind` | "Jump" \| "Drop" \| "Ladder" \| "Door" | yes | What a [`NavLink`] is (decision 0487). |
+| `open` | boolean | yes | False closes it: routes stop using it, and agents whose route took it plan again (a closed door blocks its doorway). |
+| `surface` | integer | yes | The entity with the `NavSurface` or `NavArea`. |
+| `to` | object {x, y, z} | yes |  |
+
 ### `NavObstacle`
 
 Blocks the surface cells within `radius` (plus the surface's clearance) of this entity's `Transform` translation, while the entity exists.
@@ -1030,6 +1080,16 @@ Rust type: `engine_nav::NavPassing`.
 | --- | --- | --- | --- |
 | `corner_sight` | number | yes | Metres from a route corner within which the agent takes it as passed once the corner after it is in sight for its whole body (0: only within its radius, as without passing). |
 | `jam_cost` | number | yes | Metres added to a route for each cell of a jam it crosses, when the agent has made no headway for a while and plans again (0: plans through jams as without passing). |
+
+### `NavSize`
+
+A size class for an agent (decision 0487), beside its [`NavAgent`]: it keeps `clearance` metres more from blocked cells than the area's clearance, so a large agent does not plan through a gap only a small one fits. Agents of one clearance share searches.
+
+Rust type: `engine_nav::NavSize`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `clearance` | number | yes |  |
 
 ### `NavSurface`
 
@@ -2571,8 +2631,8 @@ Rust type: `engine_nav::NavSettings`.
 | --- | --- | --- | --- |
 | `horizon` | number | yes | Seconds ahead that avoidance looks. |
 | `neighbour_distance` | number | yes | Agents closer than this (metres) are considered for avoidance. |
-| `search_budget` | integer | yes | Cells one search may expand before it settles for the closest place. |
-| `searches_per_tick` | integer | yes | Route searches started per tick at most (agents beyond wait in order). |
+| `search_budget` | integer | yes | Cells one search may expand before it settles for the closest place (also each script query). |
+| `searches_per_tick` | integer | yes | Route searches started per tick at most (agents beyond wait in order). Scripts' `engine.navPath` and `engine.navReachable` calls have the same number per tick of their own (beyond: `null`). |
 
 ### `NetPlayers`
 
