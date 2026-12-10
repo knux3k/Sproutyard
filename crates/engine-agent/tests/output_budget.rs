@@ -274,11 +274,13 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// Then with the fourth starter template (decision 0679): its name and one line in the
 /// `Template` choices of `game_interview`, `game_brief` and `game_make` (input and answer
 /// schemas): all to 432,000, 431,915 with it (all lean 224,833 stays inside).
-/// All went to 436,500 and all lean to 228,000 with the path operations `mesh_sweep` and
-/// `path_sample` (decision 0427): 435,788 and 227,331 with them on main 26f3b8b.
+/// All went to 433,500 and all lean to 226,500 with `physics_blast` (decision 0479): about
+/// 1,100 bytes.
+/// All went to 437,500 and all lean to 229,000 with the path operations `mesh_sweep` and
+/// `path_sample` (decision 0427): 436,872 and 228,139 with them on main 55e5db5.
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 436_500),
-    ("all lean", 228_000),
+    ("all", 437_500),
+    ("all lean", 229_000),
     ("core", 115_000),
     ("core lean", 64_500),
 ];

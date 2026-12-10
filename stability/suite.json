@@ -857,6 +857,15 @@
       "tick_budget_ms": 4.0
     },
     {
+      "name": "wind",
+      "description": "Wind and blasts (package PHY-7): a gusty steady wind pushes light boxes and flat plates across the ground, a wind tunnel box adds a crosswind, and a script sets off a blast under them every four seconds; headless.",
+      "kind": "sim",
+      "scene": "examples/wind.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "fluid-spill",
       "description": "Fluid mixing (package PHY-8): silt dissolved in a reservoir rides the flood down the valley, thinning as it goes, into a hollow holding lava, where the two meet and report lava_cools events; headless, both volumes checked by the ledger, saved and restored mid-flood by the suite.",
       "kind": "sim",
@@ -873,6 +882,24 @@
       "fast_ticks": 600,
       "long_ticks": 216000,
       "tick_budget_ms": 6.0
+    },
+    {
+      "name": "fluid-surfaces",
+      "description": "Fluid surfaces (package WLD-10): a lake with mud dissolved in it spills down a channel onto a plain, and an oil film lies on a pond inside fine tiles; surface meshes rebuilt for changed chunks and stepped tiles every tick; headless, saved and restored mid-spill by the suite.",
+      "kind": "sim",
+      "scene": "examples/fluid-surfaces.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 6.0
+    },
+    {
+      "name": "fluid-surfaces-render",
+      "description": "The fluid surfaces drawn every frame: chunk meshes at three detail levels, tile meshes with skirts toward coarse cells, heights eased between ticks, the see-through surface shader over a terrain.",
+      "kind": "render",
+      "scene": "examples/fluid-surfaces.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
     },
     {
       "name": "fluid-floats",

@@ -489,6 +489,20 @@ Rust type: `engine_fluid::FluidSource`.
 | `radius` | number | yes |  |
 | `rate` | number | yes | Cubic metres per second. |
 
+### `FluidSurface`
+
+Draws a field's surface (on the field's entity). Without it a field draws nothing.
+
+Rust type: `engine_fluid::draw::FluidSurface`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `chunks_per_tick` | integer | yes | Most changed coarse chunks rebuilt per tick; the rest wait their turn. |
+| `fade_m` | number | yes | Depth in metres through which a type lets through what its colour's alpha leaves; shallower is clearer, deeper is darker. |
+| `min_depth_mm` | integer | yes | Cells holding less than this many millimetres are drawn dry. |
+| `roughness` | number | yes | Surface roughness, 0 (mirror) to 1. |
+| `waves` | number | yes | Strength of the moving ripples in the normals, 0 (flat) to 1. |
+
 ### `FluidSwim`
 
 How deep an entity is in fluid, written every tick (characters use it to swim). `depth` is how far the surface is above the entity's translation (0 out of fluid); `swimming` is `depth >= swim_depth`, with `swim_depth` set by the game (0: never swims).
@@ -1812,6 +1826,18 @@ Rust type: `engine_core::time::WhilePaused`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 
+### `WindZone`
+
+A box where the wind is different (PHY-7): a wind tunnel, a fan, a gap between two buildings. The box is axis aligned in world space, centred on the entity's translation. Bodies whose centre of mass is inside feel `velocity` (m/s) added to the scene's wind, or instead of it with `replace`. Where several zones with `replace` overlap, the lowest scene id wins; zones that add all count.
+
+Rust type: `engine_physics::wind::WindZone`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `half_extents` | object {x, y, z} | yes | Half the size of the box in metres. |
+| `replace` | boolean | yes | Use `velocity` alone inside, instead of adding it to the scene's wind. |
+| `velocity` | object {x, y, z} | yes | The air's velocity in the zone in m/s, world space. |
+
 ### `WorldTiling`
 
 Textures repeat by world size instead of the mesh's texture coordinates: one repeat every `metres` along the surface, projected along the world axis the surface faces most (decision 0401). A stretched blockout box keeps square bricks. Works with the model's own textures and with `MaterialTextures` (whose `tiling` and `offset` apply on top).
@@ -1985,6 +2011,16 @@ Rust type: `engine_core::post::AutoExposure`.
 | `min` | number | yes | Lowest change in stops (-2 lets a bright view get four times darker). |
 | `speed_down` | number | yes | Stops per second when it gets darker (0 = at once; eyes adapt to dark more slowly). |
 | `speed_up` | number | yes | Stops per second when the view gets brighter than the eye is used to (0 = at once). |
+
+### `Blasts`
+
+Blasts waiting for the next physics step, in the order they were asked for (`engine.blast`, the `physics_blast` operation). Physics applies them, in that order, to the bodies in scene id order, then empties the list.
+
+Rust type: `engine_core::wind::Blasts`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `list` | array of object {at, falloff, impulse, lift, radius} | yes |  |
 
 ### `Bloom`
 
@@ -2585,6 +2621,18 @@ Rust type: `engine_weather::WeatherState`.
 | `rows` | array of string | yes | The finished grid, one string per 16 rows ([`codec`]); empty while `pass` is 0. |
 | `spawned` | integer | yes | Centres made so far (draws the next one from the seed). |
 | `start` | array of object {area, mask, shape, values} | yes | Paints made before the first pass ended, in order. While `pass` is 0 the grid is not saved: a load builds it from the seed and these, so an authored scene stays small. |
+
+### `Wind`
+
+The wind of the whole scene (PHY-7, decision 0479). Zero `strength` is still air. Physics pushes dynamic bodies by it (a `WindZone` changes it in a box), and other modules (grass, weather, gases) read it with [`Wind::at`]; a weather module writes it.
+
+Rust type: `engine_core::wind::Wind`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `direction` | object {x, y, z} | yes | The way the air moves, world space; scaled to length 1 when set (a zero vector is refused unless `strength` is 0). |
+| `gustiness` | number | yes | How much the speed swells and drops, 0 (steady) to 1 (from none to twice `strength`). |
+| `strength` | number | yes | Wind speed in m/s (a breeze 5, a gale 20, a storm 30). |
 
 ### `WindowControl`
 

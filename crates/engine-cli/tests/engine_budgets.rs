@@ -1260,6 +1260,52 @@ fn fluid_fine_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package WLD-10 (decision 0439): what drawing adds to a tick (building the surface meshes of
+/// changed chunks, at most 32 chunks a tick at three levels each) on a 256 x 256 field of 2 m
+/// cells stepped every 4 ticks with a dam break running through it: the tick with
+/// `FluidSurface` minus the same tick without it.
+#[cfg(feature = "fluid")]
+const FLUID_SURFACE_MS: f64 = 1.0;
+
+#[cfg(feature = "fluid")]
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn fluid_surface_budgets() {
+    let d = dir().join("fluid-surface");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let mut tick = |name: &str, surface: bool| {
+        let scene = format!("{name}.scene.json");
+        let mut ops = vec![
+            json!({ "op": "scene_create", "input": { "scene": scene } }),
+            json!({ "op": "fluid_create", "input": { "scene": scene, "id": 1, "cells": [256, 256], "cell_mm": 2000, "every": 4 } }),
+            json!({ "op": "fluid_edit", "input": { "scene": scene, "mode": "fill", "kind": "water", "level": 1.0 } }),
+            json!({ "op": "fluid_edit", "input": { "scene": scene, "mode": "fill", "kind": "water", "level": 3.0,
+                "rect": [0.0, 0.0, 160.0, 512.0] } }),
+        ];
+        if surface {
+            ops.push(json!({ "op": "component_set", "input": { "scene": scene, "id": 1, "component": "FluidSurface",
+                "value": { "roughness": 0.06, "waves": 0.35, "fade_m": 0.8, "min_depth_mm": 2, "chunks_per_tick": 32 } } }));
+        }
+        call(&mut agent, "batch_run", json!({ "ops": ops }));
+        let r = call(
+            &mut agent,
+            "perf_sim",
+            json!({ "scene": scene, "ticks": 400, "warmup": 1 }),
+        );
+        r["avg_ms"].as_f64().unwrap()
+    };
+    let plain = tick("plain", false);
+    let drawn = tick("drawn", true);
+    println!("dam break on 256 x 256 cells: {plain:.3} ms a tick without a surface, {drawn:.3} ms with");
+    check(
+        "surface meshes of a 256 x 256 field in a dam break (tick with minus without)",
+        (drawn - plain).max(0.0),
+        FLUID_SURFACE_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Package PHY-11 (decision 0483): a whole tick (physics, the fluid and the body pass) with 200
 /// dynamic crates afloat in a 64 by 64 field of 0.25 m cells, waves still running from their
 /// drop (measured 1.4 to 2.1 ms on 4 cores). The same crates marked `FluidIgnore` are printed
