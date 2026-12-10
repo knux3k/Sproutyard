@@ -1225,7 +1225,11 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `camera` | integer \| null |  | Camera entity id (default: the lowest-id camera). |
+| `debug` | array of string |  | Debug layers to draw (decision 0631): `colliders`, `triggers`, `contacts`, `joints`, `velocity`, `nav`, `lights`, `cameras`, `bounds`, `names`, `ids`, `sounds`, `script`. An unknown name is refused with the list of known ones. |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `labels` | boolean |  | Write the entity id at each visible entity and return the first page of `labels` (decision 0632). |
+| `labels_cursor` | integer |  | Labels to skip (`next_cursor` of the last page; default 0). |
+| `labels_limit` | integer \| null |  | Labels per page (default 12, at most 100). |
 | `msaa` | integer \| null |  | MSAA samples, 1 or 4 (default 4). |
 | `out` | string \| null |  | Output PNG path (default `.sproutyard/screenshots/<name>-t<tick>.png`). |
 | `scene` | string \| null |  |  |
@@ -1240,8 +1244,10 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `debug` | DebugInfo \| null |  | What the debug layers drew (only with `debug`). |
 | `gpu` | string | yes |  |
 | `height` | integer | yes |  |
+| `labels` | LabelPage \| null |  | The entity labels drawn, one page (only with `labels: true`). |
 | `path` | string | yes | PNG path as given (relative to the project root unless absolute). |
 | `render_ms` | number | yes |  |
 | `sha256` | string | yes |  |
@@ -1808,11 +1814,15 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `debug` | array of string |  | Debug layers to draw, as in `observe_screenshot` (decision 0631). |
 | `eye` | array \| null |  | Editor camera position. |
 | `frame` | boolean |  | Move the camera so the selection (or the whole scene) fills the view. |
 | `grid` | boolean \| null |  | Show the ground grid (default true). |
 | `image` | boolean \| null |  | Write the image (default true). With false only picks and the inspector come back. |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `labels` | boolean |  | Write the entity id at each visible entity and return a page of `labels` (decision 0632). |
+| `labels_cursor` | integer |  | Labels to skip (`next_cursor` of the last page). |
+| `labels_limit` | integer \| null |  | Labels per page (default 12, at most 100). |
 | `look_at` | array \| null |  | Point the editor camera looks at (with `eye`; default: 1 m ahead along -Z). |
 | `msaa` | integer \| null |  | MSAA samples, 1 or 4 (default 4). |
 | `out` | string \| null |  | Output PNG path (default `.sproutyard/screenshots/<name>-editor.png`). |
@@ -1832,6 +1842,7 @@ Output:
 | `camera` | array of array of number | yes | Where the editor camera ended up (useful after `frame`): position and look direction. |
 | `entities` | integer | yes |  |
 | `height` | integer | yes |  |
+| `labels` | LabelPage \| null |  | The entity labels drawn, one page (only with `labels: true`). |
 | `path` | string \| null |  | PNG path, when an image was written. |
 | `picks` | array of Pick | yes |  |
 | `selected` | Selected \| null |  |  |

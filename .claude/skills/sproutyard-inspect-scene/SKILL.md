@@ -35,6 +35,15 @@ Both need the `editor` cargo feature (on by default).
 5. A live session works too: pass `session` instead of `scene` (the editor views a copy; the
    session is not changed).
 
+6. Which box is entity 41, where is a collider, what path is an agent walking: add `debug`
+   and `labels` to `observe_screenshot` (or `editor_view`). `"debug": ["colliders", "nav"]`
+   draws layers (`colliders`, `triggers`, `contacts`, `joints`, `velocity`, `nav`, `lights`,
+   `cameras`, `bounds`, `names`, `ids`, `sounds`, `script`; an unknown name lists the known
+   ones). `"labels": true` writes each visible entity's id and returns `labels` `{id, name,
+   rect}` a page at a time (`labels_cursor`, `labels_limit`; overlapping labels are skipped
+   and counted). A shape inside a solid model is hidden by it. Scripts add their own with `engine.debug.line`, `box`,
+   `sphere`, `text`, shown by layer `script`.
+
 ## Traps
 
 - Models are picked by their bounding box, so a pick near a model's edge can hit it in empty

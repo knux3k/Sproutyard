@@ -56,6 +56,17 @@ pub struct EditorViewInput {
     pub image: Option<bool>,
     /// Output PNG path (default `.sproutyard/screenshots/<name>-editor.png`).
     pub out: Option<String>,
+    /// Debug layers to draw, as in `observe_screenshot` (decision 0631).
+    #[serde(default)]
+    pub debug: Vec<String>,
+    /// Write the entity id at each visible entity and return a page of `labels` (decision 0632).
+    #[serde(default)]
+    pub labels: bool,
+    /// Labels to skip (`next_cursor` of the last page).
+    #[serde(default)]
+    pub labels_cursor: usize,
+    /// Labels per page (default 12, at most 100).
+    pub labels_limit: Option<usize>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -98,6 +109,9 @@ pub struct EditorViewOutput {
     pub selected: Option<Selected>,
     /// Where the editor camera ended up (useful after `frame`): position and look direction.
     pub camera: [[f64; 3]; 2],
+    /// The entity labels drawn, one page (only with `labels: true`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub labels: Option<crate::observe::LabelPage>,
 }
 
 fn round3(v: Vec3) -> [f64; 3] {
@@ -160,6 +174,10 @@ fn editor_view(agent: &mut Agent, input: EditorViewInput) -> Result<EditorViewOu
             grid: input.grid.unwrap_or(true),
             picks: input.pick.iter().map(|p| (p[0], p[1])).collect(),
             image,
+            debug: engine_render::debug_draw::DebugRequest {
+                layers: input.debug.clone(),
+                labels: input.labels,
+            },
         };
         let gpu = agent.gpu()?;
         let result = view::render(gpu, scene, copy, base, &req).map_err(|e| e.with_file(scene))?;
@@ -208,6 +226,15 @@ fn editor_view(agent: &mut Agent, input: EditorViewInput) -> Result<EditorViewOu
                 components: e.components.into_iter().collect(),
             }),
             camera: [round3(result.camera.position), round3(result.camera.forward())],
+            labels: input
+                .labels
+                .then(|| {
+                    result
+                        .debug
+                        .as_ref()
+                        .map(|r| crate::observe::label_page(r, input.labels_cursor, input.labels_limit))
+                })
+                .flatten(),
         })
     })
 }

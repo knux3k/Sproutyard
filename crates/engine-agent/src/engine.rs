@@ -241,7 +241,12 @@ impl Engine {
 
     /// Loads scene text. Relative asset paths resolve against `dir`.
     pub fn load_text(&self, text: &str, shown: Option<&str>, seed: u64, dir: &Path) -> Result<Sim, Errors> {
-        Sim::with_modules(text, shown, seed, self.modules(), dir.to_path_buf())
+        let mut sim = Sim::with_modules(text, shown, seed, self.modules(), dir.to_path_buf())?;
+        // Observing hosts keep debug layers and script shapes (decision 0631); a packaged
+        // game builds its worlds elsewhere and has neither.
+        engine_core::debug::install(&mut sim.world);
+        sim.world.init_resource::<engine_core::debug::DebugShapes>();
+        Ok(sim)
     }
 
     /// Loads a scene file. Relative asset paths resolve against its directory.

@@ -16,6 +16,7 @@ pub mod cells;
 pub mod compat;
 pub mod compose;
 pub mod copy;
+pub mod debug;
 pub mod error;
 pub mod frame;
 pub mod ghost;
