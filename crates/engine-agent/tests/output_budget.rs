@@ -271,9 +271,11 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// after cutting the report schema's notes (the skill page `desync.md` explains the fields)
 /// and listing `net_simulate`'s reports without a schema: all to 431,500 and all lean to
 /// 225,000, 430,955 and 224,250 with both on main 9f72500 (`--all-features`).
+/// Then with the three `asset_*` operations (decision 0551), field notes cut to the bone: all
+/// to 436,500 and all lean to 230,500 (about 4.7 KB); they stay out of the core preset.
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 431_500),
-    ("all lean", 225_000),
+    ("all", 436_500),
+    ("all lean", 230_500),
     ("core", 115_000),
     ("core lean", 64_500),
 ];

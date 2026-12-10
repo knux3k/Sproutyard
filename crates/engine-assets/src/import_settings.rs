@@ -140,8 +140,8 @@ pub fn limit_size(img: &mut crate::Image, max: u32) {
                     for dx in 0..2 {
                         let (sx, sy) = ((x * 2 + dx).min(w - 1), (y * 2 + dy).min(h - 1));
                         let i = ((sy * w + sx) * 4) as usize;
-                        for c in 0..4 {
-                            sum[c] += u32::from(img.rgba[i + c]);
+                        for (acc, &b) in sum.iter_mut().zip(&img.rgba[i..i + 4]) {
+                            *acc += u32::from(b);
                         }
                         n += 1;
                     }

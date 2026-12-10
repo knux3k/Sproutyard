@@ -59,7 +59,7 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "asset_list",
-            "The project's textures, models, sounds and fonts, paged: path, kind, bytes on disk, pixel size or triangle count, how many files use it. `kind` narrows it, `unused` keeps those nothing refers to. `asset_info` for one in depth, `asset_check` for problems. Read-only.",
+            "The project's textures, models, sounds and fonts, paged: size on disk, pixels or triangles, files using it. Read-only.",
             false,
             list,
         ),
@@ -71,7 +71,7 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "asset_check",
-            "Checks the project's art under stable codes: asset.missing (a file a scene names is not there), asset.unused, asset.texture_large (over `max_texture`, default 2048), asset.texture_block (a side not a multiple of 4, so no block compression), asset.mesh_no_normals, asset.sound_clips (WAV samples at full scale), asset.no_provenance (no licence or provenance record), asset.bad_import (a broken `.import.json`). Counts per code, then a page of findings. Read-only.",
+            "Problems in the project's art under stable `asset.*` codes (skill sproutyard-find-assets): counts, then a page of findings. Read-only.",
             false,
             check,
         ),
@@ -362,12 +362,16 @@ pub struct WavFacts {
     pub clipped: u64,
 }
 
+/// Format tag, channels, rate and bits of a WAV `fmt ` chunk.
+type WavFormat = (u16, u16, u32, u16);
+
 /// Reads PCM (8, 16, 24, 32 bit) and float32 WAV. `None` for any other file.
 pub fn wav_facts(bytes: &[u8]) -> Option<WavFacts> {
     if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return None;
     }
-    let (mut fmt, mut data): (Option<(u16, u16, u32, u16)>, Option<&[u8]>) = (None, None);
+    let mut fmt: Option<WavFormat> = None;
+    let mut data: Option<&[u8]> = None;
     let mut at = 12usize;
     while at + 8 <= bytes.len() {
         let id = &bytes[at..at + 4];
@@ -595,24 +599,19 @@ pub struct Row {
     pub path: String,
     pub kind: AssetKind,
     pub bytes: u64,
-    /// Pixels (`WxH`) of a PNG, or triangles of a model (`<n> tris`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<String>,
-    /// Files that name it.
     pub uses: usize,
 }
 
 #[derive(Serialize, JsonSchema)]
 pub struct ListOutput {
-    /// Rows matching, over all pages.
     pub total: usize,
-    /// Files per kind in the whole project (first page only).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub kinds: BTreeMap<String, usize>,
     pub assets: Vec<Row>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_offset: Option<usize>,
-    /// The scan stopped at its file limit.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub capped: bool,
 }
@@ -678,16 +677,12 @@ pub struct InfoOutput {
     pub kind: AssetKind,
     pub bytes: u64,
     /// Facts by kind: width and height, or meshes, triangles, materials, images, skins, clips,
-    /// or channels, rate, frames, clipped samples.
     pub facts: BTreeMap<String, u64>,
-    /// Files that name it (the first few).
     pub used_by: Vec<String>,
     pub uses: usize,
-    /// Its `.import.json`, when it has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub import: Option<Value>,
     pub provenance: bool,
-    /// Checks that failed for this file only.
     #[schemars(with = "Vec<Value>")]
     pub findings: Errors,
 }
@@ -785,11 +780,8 @@ pub struct CheckInput {
 
 #[derive(Serialize, JsonSchema)]
 pub struct CheckOutput {
-    /// No finding at all.
     pub ok: bool,
-    /// Findings over all pages.
     pub total: usize,
-    /// Findings per code.
     pub by_code: BTreeMap<String, usize>,
     #[schemars(with = "Vec<Value>")]
     pub findings: Errors,
