@@ -165,6 +165,18 @@ Rust type: `engine_cells::CellArriving`.
 | --- | --- | --- | --- |
 | `switched_off` | boolean | yes | True when the module put `Inactive` on it (and takes it off at go-live); false when the entity was authored inactive and stays so. |
 
+### `CellPosition`
+
+Whole cells of the world cells module (`WorldCells.cell_m` on each axis) an entity is placed in. Its `Transform` (or `Position`) holds the offset from the cell's low corner. Without it an entity is in cell zero. The engine moves an entity to the next cell when its offset leaves the band from half a cell below the cell to half a cell above it, by an exact whole-cell subtraction; children take their parent's cell. Needs `WorldCells`.
+
+Rust type: `engine_core::frame::CellPosition`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `x` | integer | yes |  |
+| `y` | integer | yes |  |
+| `z` | integer | yes |  |
+
 ### `CharacterController`
 
 Walks a kinematic body with input actions: slides along walls, climbs small slopes, stands on ground, jumps, and pushes dynamic bodies. 3D moves in X/Z relative to the entity's facing (`Transform.rotation`; a script turns the character by setting it), 2D in X.
@@ -1810,6 +1822,18 @@ Rust type: `engine_ui3d::components::UiPanel`.
 | `text_size` | number | yes | Text height (the "em") in meters for labels that give no size. 0.04 is readable at arm's length (0.6 m), about 3.8 degrees. |
 | `widget` | object {a, b, g, r} | yes | Fill of widgets (buttons, slider tracks, list rows) and their highlight colors. |
 
+### `UiRay`
+
+Makes this entity a pointing ray for panels and canvases (decision 0729): from its place along its local -Z axis (the way an OpenXR aim pose and a camera look), pressed while the input action `press` is held, scrolled by the action `scroll` (rows per tick; empty: none). Put it on a tracked aim entity (`XrTracked` with `LeftAim` or `RightAim`) for controller lasers. The module writes it into `UiPointers` under id `pointer` each tick, before the panels read them; other pointer ids there (a test, an operation) are left alone.
+
+Rust type: `engine_ui3d::components::UiRay`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `pointer` | integer | yes |  |
+| `press` | string | yes |  |
+| `scroll` | string | yes |  |
+
 ### `UiRect`
 
 A filled rectangle.
@@ -1879,6 +1903,16 @@ Rust type: `engine_core::builtin::Velocity`.
 | `x` | number | yes |  |
 | `y` | number | yes |  |
 | `z` | number | yes |  |
+
+### `ViewScale`
+
+The viewer's size against the world (decision 0447), on a camera, a headset rig or an entity under one: at `scale` 10 a hand spans ten times as much of the world. Pointer rays, grab reach, sound distances, eye distance and the camera's near and far planes are multiplied by it. A missing component, or a value that is not above 0, is 1.
+
+Rust type: `engine_core::frame::ViewScale`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `scale` | number | yes |  |
 
 ### `WeatherWatch`
 

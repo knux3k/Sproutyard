@@ -137,6 +137,9 @@ impl Default for XrOptions {
 
 /// What the headset loop hands back to its caller each frame. Defaults do nothing.
 pub trait XrHooks {
+    /// After each fixed tick, before the next: per-tick outputs (`UiEvents`, a tick's
+    /// events) are read here, since a frame may run several ticks or none.
+    fn tick(&mut self, _sim: &mut Sim) {}
     /// After the simulation caught up, before rendering (play sounds here).
     fn after_ticks(&mut self, _sim: &mut Sim) {}
     /// Tracked hand joints this frame (play space), for drawing hands. `None` per hand
@@ -446,7 +449,14 @@ fn play_space(sim: &mut Sim, camera: u64, pace: &Pacer) -> glam::Mat4 {
         && let Some(&rig) = ids.get(&t.rig.0)
     {
         let h = world.get::<XrRig>(rig).map_or(0.0, |r| r.height_offset);
-        return placed(world, rig, t.rig.0) * glam::Mat4::from_translation(glam::Vec3::new(0.0, h, 0.0));
+        // The rig's `ViewScale` (decision 0447) scales the tracked space: eye distance and
+        // height grow with it. A rig without one is placed exactly as before.
+        let space = placed(world, rig, t.rig.0);
+        let space = match world.get::<engine_core::frame::ViewScale>(rig).map(|v| v.get()) {
+            Some(s) if s != 1.0 => space * glam::Mat4::from_scale(glam::Vec3::splat(s)),
+            _ => space,
+        };
+        return space * glam::Mat4::from_translation(glam::Vec3::new(0.0, h, 0.0));
     }
     placed(world, cam, camera)
 }
@@ -671,6 +681,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         last_display = Some(t.as_nanos());
         while pace.due(&sim.world) && !opts.max_ticks.is_some_and(|m| sim.tick() >= m) {
             pace.step(&mut sim);
+            hooks.tick(&mut sim);
         }
         hooks.after_ticks(&mut sim);
         if let Some(mut h) = sim.world.get_resource_mut::<XrHaptics>() {

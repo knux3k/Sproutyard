@@ -198,12 +198,15 @@ cli studio: command
 cli validate <scene>: value
 cli validate: command
 cli xr --camera?: value
+cli xr --create-pick?: value
+cli xr --create?: switch
 cli xr --frame-list?: switch
 cli xr --frames?: value
 cli xr --input?: value
 cli xr --msaa?: value
 cli xr --mute?: switch
 cli xr --probe?: switch
+cli xr --prompts?: value
 cli xr --record?: value
 cli xr --scale?: value
 cli xr --seed?: value
@@ -251,6 +254,10 @@ component CastShadows.softness: number
 component CastShadows: fields
 component CellArriving.switched_off: boolean
 component CellArriving: fields
+component CellPosition.x: integer
+component CellPosition.y: integer
+component CellPosition.z: integer
+component CellPosition: fields
 component CharacterController.gravity: number
 component CharacterController.jump: string
 component CharacterController.jump_speed: number
@@ -824,6 +831,10 @@ component UiPanel.text_color: object {a, b, g, r}
 component UiPanel.text_size: number
 component UiPanel.widget: object {a, b, g, r}
 component UiPanel: fields
+component UiRay.pointer: integer
+component UiRay.press: string
+component UiRay.scroll: string
+component UiRay: fields
 component UiRect.color: object {a, b, g, r}
 component UiRect: fields
 component UiRotate.degrees: number
@@ -846,6 +857,8 @@ component Velocity.x: number
 component Velocity.y: number
 component Velocity.z: number
 component Velocity: fields
+component ViewScale.scale: number
+component ViewScale: fields
 component WeatherWatch.above: integer
 component WeatherWatch.quantity: string
 component WeatherWatch: fields
@@ -935,6 +948,7 @@ error camera.none
 error camera.sees_nothing
 error cells.anchor
 error cells.cell_file
+error cells.position_without_cells
 error cells.settings
 error cli.bad_eyes
 error cli.bad_frames
@@ -1174,6 +1188,7 @@ error weather.recipe
 error weather.settings
 error weather.state
 error weather.watch
+error xr.create
 error xr.no_headset
 error xr.no_runtime
 error xr.runtime_refused
@@ -2212,6 +2227,7 @@ op observe_query out.next_offset: integer | null
 op observe_query out.tick: integer
 op observe_query out.total: integer
 op observe_query: read-only
+op observe_raycast in.cell?: array | null
 op observe_raycast in.direction: array of number
 op observe_raycast in.input?: string | null
 op observe_raycast in.max_distance?: number | null

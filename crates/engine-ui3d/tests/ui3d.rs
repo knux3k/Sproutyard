@@ -666,3 +666,59 @@ fn screen_ui_on_a_world_canvas_is_drawn_there_and_a_ray_presses_its_button() {
             .just_pressed("go")
     );
 }
+
+/// Decision 0729: an entity with `UiRay` points along its -Z axis and presses with its action,
+/// so a tracked controller clicks a panel with no code in between. Its pointer goes away with it.
+#[test]
+fn a_ray_entity_points_along_its_minus_z_and_presses_with_its_action() {
+    let mut s = sim();
+    let e = spawn_panel(&mut s, 10, 0.0, UiFace::Fixed);
+    let r = rect_of(&mut s, e, 1);
+    let aim = ray_at(&mut s, e, r.x + r.w / 2.0, r.y + r.h / 2.0, false);
+    let dir = glam::Vec3::from(aim.direction).normalize();
+    let q = glam::Quat::from_rotation_arc(glam::Vec3::NEG_Z, dir);
+    let laser = s
+        .world
+        .spawn((
+            SceneId(20),
+            UiRay {
+                pointer: 7,
+                press: "trigger".into(),
+                scroll: String::new(),
+            },
+            Transform {
+                translation: CVec3::new(aim.origin[0], aim.origin[1], aim.origin[2]),
+                rotation: CQuat {
+                    x: q.x,
+                    y: q.y,
+                    z: q.z,
+                    w: q.w,
+                },
+                scale: CVec3::new(1.0, 1.0, 1.0),
+            },
+        ))
+        .id();
+    let press = |tick: u64, value: f32| engine_input::InputEvent {
+        tick,
+        input: None,
+        action: Some("trigger".into()),
+        value,
+    };
+    let t = s.tick();
+    engine_input::feed(&mut s.world, &[press(t, 1.0), press(t + 1, 0.0)]).unwrap();
+    let mut events = Vec::new();
+    for _ in 0..2 {
+        s.step();
+        events.extend(s.world.resource::<UiEvents>().0.clone());
+    }
+    let clicks: Vec<_> = events
+        .iter()
+        .filter(|e| e.item == "go" && e.kind == UiEventKind::Click)
+        .collect();
+    assert_eq!(clicks.len(), 1, "{events:?}");
+    assert_eq!(clicks[0].pointer, 7);
+    assert!(s.world.resource::<UiPointers>().0.iter().any(|p| p.id == 7));
+    s.world.despawn(laser);
+    s.step();
+    assert!(s.world.resource::<UiPointers>().0.is_empty());
+}

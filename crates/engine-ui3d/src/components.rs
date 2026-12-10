@@ -205,6 +205,19 @@ pub struct UiAnchor {
     pub smoothing: f32,
 }
 
+/// Makes this entity a pointing ray for panels and canvases (decision 0729): from its place
+/// along its local -Z axis (the way an OpenXR aim pose and a camera look), pressed while the
+/// input action `press` is held, scrolled by the action `scroll` (rows per tick; empty: none).
+/// Put it on a tracked aim entity (`XrTracked` with `LeftAim` or `RightAim`) for controller
+/// lasers. The module writes it into `UiPointers` under id `pointer` each tick, before the
+/// panels read them; other pointer ids there (a test, an operation) are left alone.
+#[derive(Component, Reflect, Debug, Clone, PartialEq)]
+pub struct UiRay {
+    pub pointer: u32,
+    pub press: String,
+    pub scroll: String,
+}
+
 /// Names of the input actions that move one player's focus (decision 0526). Bind them in the
 /// action map like any action (pad and keys); empty names are never pressed.
 #[derive(Reflect, Debug, Clone, PartialEq)]

@@ -35,3 +35,14 @@ world (`sproutyard-test-game`).
 
 Until background loading lands, a cell's file is read in the tick that asks for it: keep cell
 files small.
+
+## Far from the origin (worlds past about 8 km; decisions 0379, 0447)
+
+Give each root entity `CellPosition { x, y, z }` (whole cells, cubes of `cell_m`): its
+`Transform` is then the offset in that cell, exact anywhere. The engine moves it into the next
+cell itself; children take the parent's cell. Physics runs one world per group of anchors
+whose cells touch; bodies outside every anchor's `radius` sleep. Drawing, sound, hands and nav
+are relative to the cell.
+Scripts: `engine.cells.relative(a, b)` (vector a to b), `split(abs)` / `join(cell, offset)`,
+`size()`. `observe_raycast` takes `cell`. `ViewScale { scale }` on a camera or headset rig
+scales its near and far planes, hand reach, hearing and eye distance: a giant over a map.

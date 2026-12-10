@@ -269,11 +269,19 @@ declare const engine: {
   /** World cells (`WorldCells`, `StreamAnchor`): `state(x, z)` is "unloaded", "arriving"
    *  or "live" for cell column `x`, row `z`; `at(point)` is the cell holding a point (null
    *  without `WorldCells`); `band(point)` is its detail band from the nearest anchor (0 is
-   *  full detail; null without anchors). Answers are as of the end of the last tick. */
+   *  full detail; null without anchors). Answers are as of the end of the last tick.
+   *  Cell positions (`CellPosition`, decision 0379), for worlds where an entity has one:
+   *  `size()` is the cell side in metres (null when off); `relative(from, to)` the exact
+   *  vector between two entities however far out (null when one is missing); `split` turns
+   *  metres from the origin into a cell and an offset, `join` back (null when off). */
   readonly cells: {
     state(x: number, z: number): "unloaded" | "arriving" | "live";
     at(point: Vec3): { x: number; z: number } | null;
     band(point: Vec3): number | null;
+    size(): number | null;
+    relative(from: Entity | number, to: Entity | number): Vec3 | null;
+    split(point: Vec3): { cell: { x: number; y: number; z: number }; offset: Vec3 } | null;
+    join(cell: { x: number; y: number; z: number }, offset: Vec3): Vec3 | null;
   };
   /** Adds the entities of another scene file after this tick (Unity
    *  `LoadScene(name, Additive)`): new ids, references moved, each marked `FromScene` with
@@ -811,6 +819,13 @@ type CastShadows = {
 type CellArriving = {
   /** True when the module put `Inactive` on it (and takes it off at go-live); false when the entity was authored inactive and stays so. */
   switched_off: boolean;
+};
+
+/** Whole cells of the world cells module (`WorldCells.cell_m` on each axis) an entity is placed in. Its `Transform` (or `Position`) holds the offset from the cell's low corner. Without it an entity is in cell zero. The engine moves an entity to the next cell when its offset leaves the band from half a cell below the cell to half a cell above it, by an exact whole-cell subtraction; children take their parent's cell. Needs `WorldCells`. */
+type CellPosition = {
+  x: number;
+  y: number;
+  z: number;
 };
 
 /** Walks a kinematic body with input actions: slides along walls, climbs small slopes, stands on ground, jumps, and pushes dynamic bodies. 3D moves in X/Z relative to the entity's facing (`Transform.rotation`; a script turns the character by setting it), 2D in X. */
@@ -3308,6 +3323,13 @@ type UiPanel = {
   };
 };
 
+/** Makes this entity a pointing ray for panels and canvases (decision 0729): from its place along its local -Z axis (the way an OpenXR aim pose and a camera look), pressed while the input action `press` is held, scrolled by the action `scroll` (rows per tick; empty: none). Put it on a tracked aim entity (`XrTracked` with `LeftAim` or `RightAim`) for controller lasers. The module writes it into `UiPointers` under id `pointer` each tick, before the panels read them; other pointer ids there (a test, an operation) are left alone. */
+type UiRay = {
+  pointer: number;
+  press: string;
+  scroll: string;
+};
+
 /** A filled rectangle. */
 type UiRect = {
   /** Linear RGBA color, each channel 0..1. */
@@ -3385,6 +3407,11 @@ type Velocity = {
   x: number;
   y: number;
   z: number;
+};
+
+/** The viewer's size against the world (decision 0447), on a camera, a headset rig or an entity under one: at `scale` 10 a hand spans ten times as much of the world. Pointer rays, grab reach, sound distances, eye distance and the camera's near and far planes are multiplied by it. A missing component, or a value that is not above 0, is 1. */
+type ViewScale = {
+  scale: number;
 };
 
 /** Darkens the picture toward its corners. Neutral: `intensity` 0. */
@@ -3699,6 +3726,7 @@ interface Components {
   CameraView: CameraView;
   CastShadows: CastShadows;
   CellArriving: CellArriving;
+  CellPosition: CellPosition;
   CharacterController: CharacterController;
   CharacterGround: CharacterGround;
   CharacterInput: CharacterInput;
@@ -3833,12 +3861,14 @@ interface Components {
   UiNode: UiNode;
   UiOnCanvas: UiOnCanvas;
   UiPanel: UiPanel;
+  UiRay: UiRay;
   UiRect: UiRect;
   UiRotate: UiRotate;
   UiText: UiText;
   UiTextStyle: UiTextStyle;
   UiView: UiView;
   Velocity: Velocity;
+  ViewScale: ViewScale;
   WeatherWatch: WeatherWatch;
   WhilePaused: WhilePaused;
   WindZone: WindZone;

@@ -103,6 +103,8 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<spatial::Camera>();
     registry.register_component::<spatial::CameraView>();
     registry.register_component::<spatial::CameraTarget>();
+    // The viewer's size against the world (decision 0447).
+    registry.register_component::<crate::frame::ViewScale>();
     registry.register_component::<spatial::RenderLayers>();
     registry.register_component::<spatial::Model>();
     registry.register_component::<spatial::Material>();
@@ -256,7 +258,15 @@ pub fn add_builtin_systems(schedule: &mut Schedule) {
     // are where they belong, and after it, so the finished tick is consistent.
     use crate::hierarchy::place;
     schedule.add_systems(place.after(Stage::Logic).before(Stage::Physics));
-    schedule.add_systems(place.after(Stage::Physics).before(Stage::Effects));
+    // Cell positions (decision 0379): roots move into the cell they reached after physics,
+    // and their children are then placed from them in the same tick.
+    schedule.add_systems(crate::frame::rehome.after(Stage::Physics).before(Stage::Effects));
+    schedule.add_systems(
+        place
+            .after(Stage::Physics)
+            .after(crate::frame::rehome)
+            .before(Stage::Effects),
+    );
     // Time control (decision 0340): a paused tick is counted before the clock advances.
     schedule.add_systems((crate::time::count, advance_clock).chain().in_set(Stage::End));
     crate::time::add_systems(schedule);
