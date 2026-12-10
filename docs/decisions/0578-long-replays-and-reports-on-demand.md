@@ -73,7 +73,7 @@ and `input-bindings.json` (at most 64 KiB each, scrubbed like everything else).
 
 Modularity: opt-in parameters, one new resource, no changed component or pinned hash.
 Context: two operations with small answers; the full tool listing's limits go up by
-about 3.3 KB for them, to 434,500 and lean 226,500 bytes (433,889 and 225,943 with every
-feature on main after the weather, project upgrade, crowd and desync operations, after cutting field notes). Performance: a recording without
+about 3.3 KB for them, to 435,000 and lean 227,000 bytes (434,659 and 226,405 with every
+feature on main after the weather, project upgrade, crowd and desync operations and the fourth template, after cutting field notes). Performance: a recording without
 `snapshot_every` costs nothing more; seeking costs one restore plus the ticks after the
 snapshot (measured in the package's proof). Graphics: not touched.

@@ -510,8 +510,9 @@ pub fn readme(brief: &Brief, map: &[String]) -> String {
             .count()
     };
     let enemy_mark = brief.template.def().enemy_mark;
-    // A template without enemies does not count them.
-    let enemies = if has_enemies(brief) {
+    // A template without enemies does not count them, nor one whose enemies are not on the
+    // map (`'\0'`: they come in waves, and its own README section says how many).
+    let enemies = if has_enemies(brief) && enemy_mark != '\0' {
         let n = count(&[enemy_mark]);
         format!(", {n} {}", if n == 1 { "enemy" } else { "enemies" })
     } else {

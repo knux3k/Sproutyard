@@ -40,6 +40,8 @@ pub struct FrameData {
     /// Fonts to have loaded before text needs them (`UiFontsReady` and the `UiFontDefault`
     /// font, decision 0713).
     pub fonts_ready: Vec<String>,
+    /// Images and pipelines to make ready before they are drawn (`RenderReady`, decision 0724).
+    pub render_ready: engine_core::ready::RenderReady,
     /// Copies drawn from modules' arrays (see `BulkDrawHooks`), in hook order.
     pub bulk: Vec<engine_core::spatial::BulkDraw>,
     /// Crowds drawn from baked poses (`CrowdDraw`, decision 0466), by entity.
@@ -962,6 +964,9 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
     }
     font_text(world, &mut frame.ui);
     frame.fonts_ready = fonts_ready(world);
+    if let Some(r) = world.get_resource::<engine_core::ready::RenderReady>() {
+        frame.render_ready = r.clone();
+    }
     // Screen drawings of modules (widget panels, decision 0524), already cut by the cutoff.
     for d in engine_core::ui_screen::ScreenDrawHooks::collect(world, true) {
         frame.ui.push(UiDraw {
