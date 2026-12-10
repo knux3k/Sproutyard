@@ -20,6 +20,9 @@ pub struct WriteResult {
     pub slot: String,
     pub tick: u64,
     pub bytes: u64,
+    /// Parts written (a save in parts writes only parts not on disk yet, decision 0623).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub parts: u32,
     /// Time on the writer thread (scene text, checksum, file), in milliseconds.
     pub ms: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -159,11 +162,14 @@ fn run(shared: &Shared, store: &SaveStore, registry: &Registry) {
         let t = Instant::now();
         let result = pending
             .into_file(registry, unix_now())
-            .and_then(|file| store.write(&slot, &file));
+            .and_then(|file| store.write_counted(&slot, &file));
         let ms = t.elapsed().as_secs_f64() * 1000.0;
-        let (bytes, error) = match result {
-            Ok(b) => (b, None),
-            Err(e) => (0, e.0.first().map(|d| format!("{}: {}", d.code, d.message))),
+        let (written, error) = match result {
+            Ok(w) => (w, None),
+            Err(e) => (
+                crate::store::Written::default(),
+                e.0.first().map(|d| format!("{}: {}", d.code, d.message)),
+            ),
         };
         let mut st = shared.lock();
         if st.results.len() >= SaveWriter::RESULTS {
@@ -172,13 +178,18 @@ fn run(shared: &Shared, store: &SaveStore, registry: &Registry) {
         st.results.push_back(WriteResult {
             slot,
             tick,
-            bytes,
+            bytes: written.bytes,
+            parts: written.parts,
             ms,
             error,
         });
         st.busy = false;
         shared.cv.notify_all();
     }
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// Seconds since 1970, for headers (slot menus); 0 if the clock is before 1970.

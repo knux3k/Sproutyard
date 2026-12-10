@@ -17,6 +17,7 @@ cli bench --msaa?: value
 cli bench --no-cull?: switch
 cli bench --seed?: value
 cli bench --size?: value
+cli bench --trace?: value
 cli bench --warmup?: value
 cli bench <scene>: value
 cli bench: command
@@ -131,6 +132,7 @@ cli run --headless?: switch
 cli run --input?: value
 cli run --keep-escape?: switch
 cli run --mute?: switch
+cli run --overlay?: switch
 cli run --present?: value
 cli run --record?: value
 cli run --run-in-background?: switch
@@ -141,6 +143,7 @@ cli run --settings?: value
 cli run --size?: value
 cli run --ticks?: value
 cli run --title?: value
+cli run --trace?: value
 cli run --ui-scale?: value
 cli run --watch?: switch
 cli run <scene>: value
@@ -1032,6 +1035,7 @@ error provider.network_disabled
 error provider.refused
 error provider.spend_cap
 error provider.unknown
+error registry.bad_name
 error registry.duplicate
 error render.asset
 error render.device
@@ -1119,6 +1123,7 @@ error xr.runtime_refused
 error xr.session
 error xr.vulkan
 format save.magic: MARIONETTE-SAVE
+format save.parts: 2
 format save: 1
 format scene: 1
 jobs i32: type i32 = number
@@ -2052,6 +2057,33 @@ op observe_overlap in.ticks?: integer
 op observe_overlap out.hits: array of QueryTarget
 op observe_overlap out.tick: integer
 op observe_overlap: read-only
+op observe_profile in.budget_ms?: number | null
+op observe_profile in.from_tick?: integer | null
+op observe_profile in.input?: string | null
+op observe_profile in.ring?: integer | null
+op observe_profile in.scene?: string | null
+op observe_profile in.seed?: integer
+op observe_profile in.session?: string | null
+op observe_profile in.start?: boolean | null
+op observe_profile in.ticks?: integer
+op observe_profile in.to_tick?: integer | null
+op observe_profile in.top?: integer | null
+op observe_profile in.trace?: string | null
+op observe_profile out.allocs_per_tick: AllocsOut | null
+op observe_profile out.from_tick: integer
+op observe_profile out.hitches: array of HitchOut
+op observe_profile out.recording: boolean
+op observe_profile out.render_passes: array of Cost
+op observe_profile out.stages: array of StageOut
+op observe_profile out.tick_budget_ms: number
+op observe_profile out.tick_ms_avg: number
+op observe_profile out.tick_ms_max: number
+op observe_profile out.ticks: integer
+op observe_profile out.to_tick: integer
+op observe_profile out.top_systems: array of SystemOut
+op observe_profile out.trace: string | null
+op observe_profile out.worst_ticks: array of WorstOut
+op observe_profile: read-only
 op observe_query in.input?: string | null
 op observe_query in.limit?: integer | null
 op observe_query in.offset?: integer
@@ -2271,6 +2303,7 @@ op perf_suite in.min_idle_s?: integer
 op perf_suite in.no_gpu?: boolean
 op perf_suite in.only?: array of string
 op perf_suite in.out?: string | null
+op perf_suite in.profile?: boolean
 op perf_suite in.render_extra?: boolean
 op perf_suite in.repeats?: integer | null
 op perf_suite in.seed?: integer
@@ -2723,6 +2756,7 @@ op scene_run in.scene: string
 op scene_run in.seed?: integer
 op scene_run in.settings?: string | null
 op scene_run in.ticks?: integer
+op scene_run in.trace?: string | null
 op scene_run out.content_hash: string
 op scene_run out.problems: array of string
 op scene_run out.rebind: RebindOutput | null

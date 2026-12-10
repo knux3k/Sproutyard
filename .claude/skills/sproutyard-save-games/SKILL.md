@@ -69,3 +69,6 @@ never stopped. Anything not in a component or resource is not saved.
 
 Saving copies state on the tick (about 1 ms for a large factory) and writes on another
 thread. Keep `meta` small (slot menu data only, at most 16 KB).
+
+Large worlds save in parts (decision 0623), nothing for the game to do: world cells' kept
+cells go to `<slot>.parts/`, only changed ones are written. Copy a slot with that folder.
