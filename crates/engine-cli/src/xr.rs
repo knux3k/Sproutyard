@@ -179,8 +179,17 @@ fn start_create(hooks: &mut Sound, sim: &mut Sim, path: &str, c: &Create) -> Res
 }
 
 #[cfg(not(feature = "studio"))]
-fn start_create(_: &mut Sound, _: &mut Sim, _: &str, _: &Create) -> Result<(), Errors> {
-    Err(engine_core::Diagnostic::error("xr.create", "this build has no agent bridge (feature studio)").into())
+fn start_create(_: &mut Sound, _: &mut Sim, _: &str, c: &Create) -> Result<(), Errors> {
+    let asked = if c.prompts.is_some() || c.pick.is_some() {
+        " (--prompts and --create-pick too)"
+    } else {
+        ""
+    };
+    Err(engine_core::Diagnostic::error(
+        "xr.create",
+        format!("this build has no agent bridge for --create{asked}: build with feature studio"),
+    )
+    .into())
 }
 
 /// Starts the coding agent the way Sproutyard Studio does (decision 0131).
