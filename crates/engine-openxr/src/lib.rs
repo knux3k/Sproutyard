@@ -215,7 +215,7 @@ struct Base {
     instance: xr::Instance,
     system: xr::SystemId,
     hand_tracking: bool,
-    /// The runtime offers the Steam Frame controller profile (decision 0725).
+    /// The runtime offers the Steam Frame controller profile (decision 0727).
     frame_profile: bool,
 }
 
