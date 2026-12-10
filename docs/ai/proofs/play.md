@@ -123,5 +123,6 @@ Physics behaviour (decision 0273): `cargo test -p engine-physics --test behaviou
   second bit for bit as on a fixed floor (3.93 m and 3.75 m; it stopped at 0.13 m before), and
   a rider walks 3.5 m or more across a child floor whose parent moves at 2 m/s while carried 2 m.
 - Changed on purpose: the state hash of `examples/moving-platforms.test.json` (riders rest 0.05 mm
-  higher, at the fixed-floor gap). The drift hash, the frozen format runs and every other game,
+  higher, at the fixed-floor gap) and the three `kits/mechanisms/tests/` scenarios (characters on
+its kinematic platforms; image and other assertions pass). The drift hash, the frozen format runs and every other game,
   kit and example scenario are unchanged (checked in the cloud with lavapipe).

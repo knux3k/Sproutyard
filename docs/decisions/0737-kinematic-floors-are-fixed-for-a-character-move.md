@@ -38,7 +38,12 @@ Cost: one box query per character per step, and two body type changes per body f
 
 `examples/moving-platforms.test.json` (`7951b24e...` to `ac60864f...`): its riders now rest at the
 same gap as on a fixed floor, 0.05 mm higher than before; every assertion of the scenario
-(no slips, ground per rider) passes as before. The drift hash, the frozen format runs and
+(no slips, ground per rider) passes as before. The mechanisms kit (decision 0736, merged
+first) moves its characters on kinematic platforms, so its three scenarios were re-pinned:
+`kits/mechanisms/tests/kit-mechanisms.test.json` and `kit-mechanisms-look.test.json`
+(`19b4336d...` to `1e5a2cd6...`, reference image still within its limit) and
+`kit-mechanisms-two.test.json` (`a691a4d5...` to `fbe4d943...`); their other assertions pass
+as before. The drift hash, the frozen format runs and
 every other game, kit and example scenario are unchanged.
 
 Test: `crates/engine-physics/tests/kinematic_floor.rs` (stopped after 0.13 m before, both
