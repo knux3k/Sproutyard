@@ -844,6 +844,26 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             },
         )?,
     )?;
+    // Another entity's `self.state` text as it is, without the component's JSON wrapper: the
+    // script side keeps one parse per text and reuses it while the text stays the same.
+    let b = Arc::clone(bridge);
+    h.set(
+        "state",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, id: f64| -> rquickjs::Result<Option<rquickjs::String<'js>>> {
+                try_world(&ctx, &b, |world, br| {
+                    let Some(&e) = br.ids.get(&(id as u64)) else {
+                        return Ok(None);
+                    };
+                    match world.get::<ScriptState>(e) {
+                        Some(s) => rquickjs::String::from_str(ctx.clone(), &s.data).map(Some),
+                        None => Ok(None),
+                    }
+                })
+            },
+        )?,
+    )?;
     // Plans (decision 0271): a component type made of numbers and booleans is read as leaves
     // in a shared `Float64Array`, and an object literal made for its shape builds the script
     // value. `plan` gives [index, make body]; `read` writes the leaves.

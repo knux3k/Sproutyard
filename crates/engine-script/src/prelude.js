@@ -56,6 +56,22 @@
     return p;
   };
   const others = new WeakMap();
+  // Read-only views of other entities' state by id, with the text each was parsed from: 200
+  // enemies looking at the same four players parse each player's state once, not 200 times,
+  // and a changed text is parsed again. Cleared when it grows past `SHARED_MAX` (ids of
+  // removed entities would otherwise stay).
+  const SHARED_MAX = 4096;
+  const shared = new Map();
+  const stateOf = (id) => {
+    const text = h.state(id);
+    if (!text) return readOnly({});
+    const kept = shared.get(id);
+    if (kept !== undefined && kept.text === text) return kept.view;
+    if (shared.size >= SHARED_MAX) shared.clear();
+    const view = readOnly(JSON.parse(text));
+    shared.set(id, { text, view });
+    return view;
+  };
   // The writable state of the entity whose turn it is.
   const own = (self, value) => Object.defineProperty(self, "state", { value, writable: true, enumerable: true, configurable: true });
 
@@ -68,8 +84,7 @@
     get state() {
       let v = others.get(this);
       if (v === undefined) {
-        const comp = parse(h.get(this.id, "ScriptState"));
-        v = readOnly(comp && comp.data ? JSON.parse(comp.data) : {});
+        v = stateOf(this.id);
         others.set(this, v);
       }
       return v;
@@ -603,9 +618,25 @@
     turn = { mod, id, used: hadTimers, timers: hadTimers ? (timersText ? JSON.parse(timersText) : { next: 1, list: [] }) : null };
     let state = null;
     let error = null;
+    let touched = false;
     try {
       const self = new Entity(id);
-      own(self, stateText === "{}" ? {} : JSON.parse(stateText));
+      // Parsed on first use: a turn that never reads or sets `self.state` (a script that
+      // thinks every few ticks, say) leaves its text as it was, with no parse and no
+      // stringify. The first turn always goes through, so the saved text is the stringified one.
+      Object.defineProperty(self, "state", {
+        get() {
+          touched = true;
+          return own(self, stateText === "{}" ? {} : JSON.parse(stateText)).state;
+        },
+        set(value) {
+          touched = true;
+          own(self, value);
+        },
+        enumerable: true,
+        configurable: true,
+      });
+      if (isNew) touched = true;
       if (isNew && typeof mod.start === "function") mod.start(self);
       if (c) {
         each(mod.onCollisionEnter, self, c.collisionEnter);
@@ -629,7 +660,7 @@
         h.slow_end(call);
       }
       mod.update(self);
-      state = JSON.stringify(self.state ?? {});
+      state = touched ? JSON.stringify(self.state ?? {}) : stateText;
     } catch (e) {
       error = errorText(e);
     }

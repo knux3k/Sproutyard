@@ -62,6 +62,12 @@ export interface Enemy {
   goal: { x: number; z: number } | null;
 }
 
+// Ticks between thinking turns, by entity id, so a turn off the beat returns before it reads
+// `self.state` (the engine then skips that state's parse and stringify). Only a copy of
+// `think_every`, refreshed whenever the state is read: a loaded save starts it empty and the
+// turns come out the same.
+const beat = new Map<number, number>();
+
 /** Fills the missing fields of `self.state.enemy` with the defaults. */
 export function init(self: Entity): Enemy {
   const p = self.state.enemy ?? {};
@@ -95,12 +101,15 @@ export function init(self: Entity): Enemy {
     goal: p.goal ?? null,
   };
   self.state.enemy = e;
+  beat.set(self.id, Math.max(1, e.think_every));
   return e;
 }
 
 function get(self: Entity): Enemy {
   const e = self.state.enemy;
-  return e && typeof e.state === "string" && e.home ? e : init(self);
+  if (!(e && typeof e.state === "string" && e.home)) return init(self);
+  beat.set(self.id, Math.max(1, e.think_every));
+  return e;
 }
 
 function enter(self: Entity, e: Enemy, to: State): void {
@@ -199,9 +208,12 @@ export function onMessage(self: Entity, m: Message): boolean {
 
 /** Call once a tick. */
 export function update(self: Entity): void {
+  // A thinking turn every `think_every` ticks, shifted by the id: 200 enemies cost a fifth.
+  // Off the beat it returns without touching the state, so the turn costs next to nothing.
+  const known = beat.get(self.id);
+  if (known !== undefined && (engine.tick + self.id) % known !== 0) return;
   const e = get(self);
   if (e.state === "dead") return;
-  // A thinking turn every `think_every` ticks, shifted by the id: 200 enemies cost a fifth.
   const every = Math.max(1, e.think_every);
   if ((engine.tick + self.id) % every !== 0) return;
   const me = self.get("Transform")?.translation;

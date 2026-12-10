@@ -36,6 +36,7 @@ Read p99 and max, not only the average: one stalled frame is a hitch.
 | --- | --- | --- |
 | High tick time, grows with entity count | a script looping over many items | move the loop to a job (skill `sproutyard-write-job`) |
 | High tick time in one script (`scripts: true` names it) | repeated `engine.query` or `engine.find` every tick | keep ids in `self.state` |
+| Many entities, one script acting every few ticks | `self.state` parsed each turn | return before touching it (0733) |
 | Tick time rises over a run | entities or events never removed | compare entity counts at start and end |
 | Draw calls grow with object count | many different models or materials | reuse one model and material so copies batch into one instanced draw; many copies of one thing: `JobDraw` |
 | GPU wait dominates | resolution, shadows, bloom, shadow-casting local lights, far detail | skill `sproutyard-light-scene`, section Cost; skill `sproutyard-tune-render-cost` |
