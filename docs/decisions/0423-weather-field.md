@@ -54,8 +54,12 @@ Option 3, in the optional crate `engine-weather` (agent feature `weather`, not d
   grid, which gives the same bits because the finished grid does not change during a pass
   (paints wait for its end, `pending`).
 - The module adds no water and harms nothing. The global `Wind` of PHY-7 is written at the
-  main anchor once PHY-7 is on main (pending part of WLD-14); until then other modules ask per
-  cell through `WeatherAccess::wind`.
+  main anchor (PR 306): once per pass, from the cell under the lowest-id enabled camera (the
+  middle of the grid without one), and only in a scene that has a `Wind` resource, so weather
+  never adds wind to a scene on its own. `strength` is the cell's speed in m/s and
+  `direction` its heading (kept in dead calm); the game's `gustiness` is kept. A camera off
+  the map leaves `Wind` as it is. Other modules may still ask per cell through
+  `WeatherAccess::wind`.
 
 ## Consequences
 
