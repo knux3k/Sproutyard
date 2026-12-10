@@ -19,6 +19,7 @@ pub mod extract;
 pub mod frame_stats;
 mod fxaa;
 pub mod gpu;
+pub mod loading;
 pub mod pace;
 pub mod particles;
 mod pass_timer;

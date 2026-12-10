@@ -2239,6 +2239,7 @@ op observe_stats in.limit?: integer | null
 op observe_stats in.offset?: integer
 op observe_stats in.scripts?: boolean
 op observe_stats in.session: string
+op observe_stats out.asset_bytes: integer | null
 op observe_stats out.entities: integer
 op observe_stats out.events_held: integer
 op observe_stats out.late_pipelines: integer | null
@@ -3347,6 +3348,11 @@ resource LevelOfDetail.hide_below: number
 resource LevelOfDetail.low_below: number
 resource LevelOfDetail.medium_below: number
 resource LevelOfDetail: fields
+resource LoadingCard.background: object {a, b, g, r}
+resource LoadingCard.bar: object {a, b, g, r}
+resource LoadingCard.image: string
+resource LoadingCard.tips: array of string
+resource LoadingCard: fields
 resource NavSettings.horizon: number
 resource NavSettings.neighbour_distance: number
 resource NavSettings.search_budget: integer

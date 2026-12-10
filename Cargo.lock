@@ -1799,6 +1799,7 @@ dependencies = [
  "engine-assets",
  "engine-core",
  "engine-host",
+ "engine-jobs",
  "glam 0.34.3",
  "libm",
  "meshopt",

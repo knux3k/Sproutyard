@@ -147,7 +147,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `AddExplosionForce` | `engine.blast(at, radius, impulse, options)` | rewrite | Pushes every dynamic body in `radius` away from `at` with a fall-off; `lift` tilts it upward (Unity's upwards modifier). Impulse is in N s, not a force. |
 | `AddForce` | `ExternalForce, ExternalImpulse` | rewrite | Set `ExternalForce` (held) or `ExternalImpulse` (one push) with `self.set(...)`. Dynamic bodies only. |
 | `AddTorque` | `ExternalForce, ExternalImpulse` | rewrite | `ExternalForce.torque`, or `ExternalImpulse.angular` for one push. |
-| `Addressables` |  | gap | Loading without freezing: AST-8. Assets are named by path in scene data. |
+| `Addressables` | `SceneChange resource, LoadingCard resource` | rewrite | Assets are named by path in scene data. Set `SceneChange` to load the next scene; a window loads it off the frame, shows the scene's `LoadingCard` and drops models the new scene does not draw. |
 | `Allocator.Persistent` |  | ready | Not needed: Rust frees memory when the owner is dropped. |
 | `Allocator.Temp` |  | ready | Not needed: Rust frees memory when the owner is dropped. |
 | `Allocator.TempJob` |  | ready | Not needed: Rust frees memory when the owner is dropped. |
