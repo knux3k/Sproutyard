@@ -1736,6 +1736,34 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             },
         )?,
     )?;
+    // Cell positions (decision 0379): the cell size, and the exact vector between two
+    // entities however far out they are. Splitting and joining places is done in the prelude
+    // (JavaScript numbers are 64-bit, exact for any place in a world of cells).
+    let b = Arc::clone(bridge);
+    h.set(
+        "cell_size",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>| -> rquickjs::Result<f64> {
+            in_world(&ctx, &b, |world, _| {
+                engine_core::frame::cell_m(world).map_or(0.0, f64::from)
+            })
+        })?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "cell_relative",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, from: f64, to: f64| -> rquickjs::Result<Vec<f64>> {
+                in_world(&ctx, &b, |world, br| {
+                    let (Some(&a), Some(&b)) = (br.ids.get(&(from as u64)), br.ids.get(&(to as u64))) else {
+                        return Vec::new();
+                    };
+                    engine_core::frame::relative(world, a, b)
+                        .map_or_else(Vec::new, |v| v.iter().map(|c| f64::from(*c)).collect())
+                })
+            },
+        )?,
+    )?;
     // `engine.fluid*` (decision 0719): offered by the fluid module through `FluidAccess`, so
     // scripts do not depend on it. Reads give nothing without a field; edits throw.
     let b = Arc::clone(bridge);

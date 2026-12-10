@@ -286,6 +286,7 @@ mod tests {
             rotation: [0.0, 0.0, 0.0, 1.0],
             velocity: [0.0; 3],
             volume: 1.0,
+            scale: 1.0,
         };
         // Inside: all round (no pan), level by the square root of the share.
         let inside = field_heard(Some(&ear), &field, 25, [3.0, 0.0, 0.0], None);

@@ -29,6 +29,9 @@ pub struct Placement {
     pub snap: Option<u32>,
     /// Animated node matrices of a model (decision 0411), when it has a `Pose`.
     pub pose: Option<Pose>,
+    /// The entity's `CellPosition` (zero without one): a record from another cell is moved
+    /// into the entity's new cell before blending (decision 0379).
+    pub cell: [i32; 3],
 }
 
 /// The placements of every placed, switched-on entity at one tick, keyed by scene id.
@@ -101,6 +104,7 @@ impl MotionHistory {
                         None
                     },
                     pose,
+                    cell: engine_core::frame::cell_of(world, e),
                 },
             );
         }
@@ -219,7 +223,7 @@ impl Pacer {
         let blend = crate::extract::Blend::new(world, alpha, &self.history);
         match blend.record(world, e, id, translation) {
             Some(prev) => (
-                prev.translation.lerp(translation, alpha),
+                blend.prev_translation(world, e, prev).lerp(translation, alpha),
                 prev.rotation.slerp(rotation.normalize(), alpha),
             ),
             None => (translation, rotation),
