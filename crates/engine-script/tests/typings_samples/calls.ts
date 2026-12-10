@@ -57,6 +57,8 @@ export function update(self: Entity): void {
   if (map) {
     const cell: string = engine.tile(map, 1, 2, 0);
     engine.setTile(map, 1, 2, cell, 0);
+    const on = engine.pathAt(map, 12.5);
+    if (on) engine.log(on.x + on.tangent.z + on.length);
     const ground: number = engine.groundHeight(3, 4);
     const changed: number = engine.groundEdit({ mode: "raise", x: 3, z: 4, radius: 2, amount: ground > 0 ? 10 : 5, layer: 0 });
     engine.log(changed);

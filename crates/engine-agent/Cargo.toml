@@ -29,6 +29,7 @@ engine-jobs.workspace = true
 engine-jobs-ts = { path = "../engine-jobs-ts", optional = true }
 engine-save = { workspace = true, optional = true }
 engine-nav = { path = "../engine-nav", optional = true }
+engine-path = { path = "../engine-path", optional = true }
 engine-terrain = { path = "../engine-terrain", optional = true }
 engine-tilemap = { path = "../engine-tilemap", optional = true }
 engine-fluid = { path = "../engine-fluid", optional = true }
@@ -72,6 +73,7 @@ default = [
     "nav",
     "netplay",
     "package",
+    "path",
     "physics",
     "pool",
     "port",
@@ -126,6 +128,9 @@ ui3d = ["dep:engine-ui3d"]
 editor = ["dep:engine-editor", "dep:glam"]
 # Navigation on round, changing worlds (NavSurface, NavAgent; decision 0231).
 nav = ["physics", "dep:engine-nav"]
+# Paths: curves sampled by distance, meshes swept along them, entities moved along them
+# (Path, PathSweep, OnPath; mesh_sweep and path_sample operations; decision 0426).
+path = ["dep:engine-path"]
 # Tile maps: a grid level as one entity, drawn per chunk, solid cells as merged boxes
 # (TileMap; tilemap_* operations; decision 0440).
 tilemap = ["physics", "dep:engine-tilemap"]

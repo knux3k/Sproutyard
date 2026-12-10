@@ -1016,6 +1016,127 @@ fn terrain_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package WLD-2 (decisions 0426, 0427): a smooth path 2 km long through 201 points. Building
+/// its arc-length table, then 10,000 points along it (each a binary search and two Newton
+/// steps), then a 6 m road swept along it every metre. Measured 0.17, 1.05 and 0.6 ms on 4
+/// cloud cores.
+const PATH_2KM_BUILD_MS: f64 = 2.0;
+const PATH_2KM_10K_SAMPLES_MS: f64 = 3.0;
+const PATH_2KM_SWEEP_MS: f64 = 4.0;
+/// A tick of 1,000 entities moved along that path, facing along it.
+const PATH_RIDERS_1000_MS: f64 = 1.5;
+
+fn path_2km() -> Vec<Value> {
+    // 10 m apart along X, swinging 3 m either side: about 2.1 km.
+    (0..=200)
+        .map(|i| {
+            let z = if i % 2 == 0 {
+                0.0
+            } else if i % 4 == 1 {
+                3.0
+            } else {
+                -3.0
+            };
+            json!({ "x": f64::from(i) * 10.0, "y": 0.0, "z": z })
+        })
+        .collect()
+}
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn path_budgets() {
+    let path = engine_path::Path {
+        points: path_2km()
+            .iter()
+            .map(|p| {
+                engine_core::spatial::Vec3::new(
+                    p["x"].as_f64().unwrap() as f32,
+                    0.0,
+                    p["z"].as_f64().unwrap() as f32,
+                )
+            })
+            .collect(),
+        closed: false,
+        kind: engine_path::PathKind::Smooth,
+    };
+    let median = |mut v: Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    let (mut build, mut sample, mut sweep) = (Vec::new(), Vec::new(), Vec::new());
+    let recipe = engine_path::PathSweep {
+        mesh: "road".into(),
+        outline: vec![
+            engine_core::spatial::Vec2 { x: -3.0, y: 0.0 },
+            engine_core::spatial::Vec2 { x: 3.0, y: 0.0 },
+        ],
+        u: vec![],
+        closed: false,
+        smooth: false,
+        caps: false,
+        banks: vec![],
+        step: 1.0,
+        uv_length: 6.0,
+    };
+    for _ in 0..20 {
+        let t = Instant::now();
+        let curve = engine_path::build(&path).unwrap();
+        build.push(t.elapsed().as_secs_f64() * 1000.0);
+        assert!((2000.0..2200.0).contains(&curve.length()), "{}", curve.length());
+        let t = Instant::now();
+        let step = curve.length() / 10_000.0;
+        let mut sum = 0.0f32;
+        for i in 0..10_000 {
+            sum += curve.sample(f64::from(i) * step).position[2];
+        }
+        sample.push(t.elapsed().as_secs_f64() * 1000.0);
+        std::hint::black_box(sum);
+        let t = Instant::now();
+        let (mesh, stats) = engine_path::sweep_path(&path, &recipe).unwrap();
+        sweep.push(t.elapsed().as_secs_f64() * 1000.0);
+        assert!(stats.rings > 2000, "{stats:?}");
+        std::hint::black_box(mesh);
+    }
+    check("building a 2 km path", median(build), PATH_2KM_BUILD_MS);
+    check(
+        "10,000 points along a 2 km path",
+        median(sample),
+        PATH_2KM_10K_SAMPLES_MS,
+    );
+    check(
+        "sweeping a road along a 2 km path",
+        median(sweep),
+        PATH_2KM_SWEEP_MS,
+    );
+    let d = dir().join("path");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let scene = "riders.scene.json";
+    let mut ops = vec![
+        json!({ "op": "scene_create", "input": { "scene": scene, "template": "empty" } }),
+        json!({ "op": "entity_create", "input": { "scene": scene, "id": 1, "components": {
+            "Path": { "points": path_2km(), "closed": false, "kind": "Smooth" } } } }),
+    ];
+    for i in 0..1000u32 {
+        ops.push(json!({ "op": "entity_create", "input": { "scene": scene, "components": {
+            "Transform": { "translation": { "x": 0, "y": 0, "z": 0 }, "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+                "scale": { "x": 1, "y": 1, "z": 1 } },
+            "OnPath": { "path": 1, "distance": f64::from(i) * 2.0, "speed": 20.0, "mode": "Loop", "face": true } } } }));
+    }
+    call(&mut agent, "batch_run", json!({ "ops": ops }));
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": scene, "ticks": 300, "warmup": 60 }),
+    );
+    check(
+        "a tick of 1,000 entities moving along a 2 km path",
+        r["avg_ms"].as_f64().unwrap(),
+        PATH_RIDERS_1000_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Package PHY-5 (decision 0477): a 256 by 256 cell fluid field (one layer, 0.5 m cells,
 /// 64 chunks) half a metre deep with eight raised stripes a metre deep, so every chunk flows;
 /// and the same field as a still lake, whose chunks sleep. Measured on 4 cloud cores: moving

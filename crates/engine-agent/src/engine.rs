@@ -75,6 +75,8 @@ impl EngineBuilder {
                 Part::Module(Box::new(engine_nav::NavModule)),
                 #[cfg(feature = "nav")]
                 Part::Module(Box::new(engine_nav::crowd::CrowdModule)),
+                #[cfg(feature = "path")]
+                Part::Module(Box::new(engine_path::PathModule)),
                 #[cfg(feature = "tilemap")]
                 Part::Module(Box::new(engine_tilemap::TileMapModule)),
                 #[cfg(feature = "terrain")]

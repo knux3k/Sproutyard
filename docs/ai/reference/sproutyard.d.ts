@@ -319,6 +319,10 @@ declare const engine: {
    *  colliders follow before this tick's physics step; only the cell's chunk is rebuilt.
    *  Throws `script.bad_value` outside the map. */
   setTile(map: Entity | number, x: number, y: number, symbol: string, layer?: number): void;
+  /** The world point `distance` along a `Path` entity from its start (wrapped round a
+   *  closed path, held to the ends of an open one), the way it runs there (unit length) and
+   *  its whole length; null without a path or one that cannot be built. */
+  pathAt(path: Entity | number, distance: number): (Vec3 & { tangent: Vec3; length: number }) | null;
   /** Ground height in metres at world `x`, `z` (a `Terrain`), or NaN off the ground or
    *  without one. */
   groundHeight(x: number, z: number): number;
@@ -1937,6 +1941,20 @@ type NetPlayers = {
   slots: Array<number>;
 };
 
+/** Moves this entity along a path each tick (Logic stage, before physics): its `Transform.translation` (and `Position`, if it has one) is set to the point `distance` from the path's start, and `distance` grows by `speed` per second. A kinematic body moved this way carries what stands on it. */
+type OnPath = {
+  /** Path units from the start. */
+  distance: number;
+  /** Turn to face along the path (local -Z forward, up as the path's +Y). */
+  face: boolean;
+  /** How an [`OnPath`] entity behaves at the ends of an open path. */
+  mode: "Once" | "Loop" | "BackAndForth";
+  /** The entity with the `Path`. */
+  path: number;
+  /** Path units per second; negative runs backwards. */
+  speed: number;
+};
+
 /** Makes the entity's collider one-way (decision 0472; Unity's `PlatformEffector2D`, a jump-through platform): characters and dynamic bodies pass through it from behind and land on it from the front. `direction` points out of the front, in the entity's own space (it turns with the entity; 2D uses x and y), usually up: x 0, y 1, z 0. A character meets the platform only while all of it is in front of the platform's front face; a dynamic body only through contacts whose normal is within 60 degrees of `direction`. Read when the body is built, like `CollisionLayers`. Queries and rays still hit it. */
 type OneWay = {
   direction: {
@@ -2089,6 +2107,44 @@ type ParticleTrail = {
   end_width: number;
   seconds: number;
   segments: number;
+};
+
+/** A curve on this entity: roads, walls, rails, rivers, patrol routes, camera paths. Points are in the entity's own space (its `Transform`, not its parents'); distances along it are in the same units, so keep its scale 1 for metres. */
+type Path = {
+  /** The end joins the start. */
+  closed: boolean;
+  /** How a [`Path`] runs between its points. */
+  kind: "Straight" | "Smooth" | "Handles";
+  points: Array<{
+    x: number;
+    y: number;
+    z: number;
+  }>;
+};
+
+/** A recipe beside a [`Path`]: a 2D outline swept along the path into the game mesh `mesh` (draw it with `Model { asset: "mesh:<mesh>" }`, collide with a `TriMesh` collider of the same name). Built in the path's own space; rebuilt when the path or this changes. */
+type PathSweep = {
+  /** Roll in degrees at each path point (each anchor of a path with handles), positive turning the right side down; interpolated by distance. Empty: no roll. */
+  banks: Array<number>;
+  /** Close the two ends of an open path with flat caps (closed outlines only). */
+  caps: boolean;
+  /** The outline's last point joins its first (a tube, a wall with a top). */
+  closed: boolean;
+  /** Name of the game mesh made. */
+  mesh: string;
+  /** The cross-section in path units, as seen looking along the path: `x` to the right, `y` up. Each edge faces to its left walking from one point to the next: list a road left to right, and a closed outline clockwise to face out. 2 to 256 points. */
+  outline: Array<{
+    x: number;
+    y: number;
+  }>;
+  /** Shared normals across outline points (round tubes); otherwise each edge is flat. */
+  smooth: boolean;
+  /** Path units between cross-sections on curves (0: 1). */
+  step: number;
+  /** Texture u of each outline point (and of the first point again at the end of a closed outline). Empty: length along the outline over `uv_length`. */
+  u: Array<number>;
+  /** Path units per texture repeat, along the path (v) and the outline (0: 1). */
+  uv_length: number;
 };
 
 /** Turns physics on for the scene and picks 3D or 2D. */
@@ -3568,6 +3624,7 @@ interface Components {
   NavObstacle: NavObstacle;
   NavPassing: NavPassing;
   NavSurface: NavSurface;
+  OnPath: OnPath;
   OneWay: OneWay;
   OneWayDrop: OneWayDrop;
   ParticleBursts: ParticleBursts;
@@ -3581,6 +3638,8 @@ interface Components {
   ParticleSizeRange: ParticleSizeRange;
   ParticleStretch: ParticleStretch;
   ParticleTrail: ParticleTrail;
+  Path: Path;
+  PathSweep: PathSweep;
   PlanetCharacter: PlanetCharacter;
   PlanetState: PlanetState;
   PointLight: PointLight;

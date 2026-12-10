@@ -55,11 +55,18 @@ proof games validate without new errors; reference docs regenerated.
 
 ## WLD-2 Paths and swept meshes
 
-- Status (WLD-2): open
+- Status (WLD-2): done 2026-12-10, PR 302, level usable
+- Proof (WLD-2): `cargo test -p engine-path` (arc-length table within 0.1 mm of a million-step
+  walk); `engine-cli --test path`; `path-track` drive hash 5cc9736a, idle hash 3d7987ea and
+  image `path-track.png` (lavapipe); stability `path-track`. Release, 4-core container: a
+  2.1 km path builds in 0.17 ms, 10,000 samples 1.05 ms, a road swept along it 0.6 ms
+  (`engine_budgets path_budgets`).
+- Unchecked (WLD-2): frame time on a hardware GPU (OWN-1); the long soak; the 1,000-rider tick
+  budget in release (CI's perf job runs it).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: none. Unlocks: PHY-1 examples (platforms on rails), ANI-7, WLD-5 (rivers).
 - Decisions: 0426, 0427.
-- Touches: a new crate `sproutyard-path` (module), agent operations.
+- Touches: a new crate `engine-path` (module), agent operations.
 
 **Why.** Roads, walls, rails, rivers and patrol routes are curves. Today a curve is many
 straight boxes (48 wall segments in one proof game, gap G15).

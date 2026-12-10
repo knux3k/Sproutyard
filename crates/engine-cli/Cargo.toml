@@ -29,6 +29,7 @@ default = [
     "nav",
     "netplay",
     "package",
+    "path",
     "physics",
     "pool",
     "port",
@@ -71,6 +72,8 @@ editor = ["engine-agent/editor", "dep:engine-editor"]
 # link it: game binaries depend on the CLI with default features off.
 studio = ["editor", "dep:engine-studio"]
 nav = ["engine-agent/nav"]
+# Paths and swept meshes (decision 0426).
+path = ["engine-agent/path"]
 # Tile maps (decision 0440).
 tilemap = ["engine-agent/tilemap"]
 # Terrain (decision 0428): on in the CLI and Studio; a game opts in.
@@ -115,6 +118,7 @@ engine-audio = { path = "../engine-audio" }
 engine-cells = { path = "../engine-cells" }
 engine-xr = { path = "../engine-xr" }
 engine-net = { path = "../engine-net" }
+engine-path = { path = "../engine-path" }
 engine-physics = { path = "../engine-physics" }
 engine-providers = { path = "../engine-providers" }
 

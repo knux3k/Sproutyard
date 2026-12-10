@@ -48,8 +48,8 @@ use engine_core::cells::{CellAccess, CellState};
 use engine_core::hierarchy::ChildOf;
 use engine_core::jobdata::{JobArgMode, JobCall, JobCallArg, JobData, JobRunner, JobValues};
 use engine_core::module::{
-    CrowdAccess, CrowdFilter, DestroyHooks, EventLog, FluidAccess, Module, OverlapQuery, Pose, QueryFilter,
-    QueryShape, RayAllQuery, RayCaster, RayFilter, SceneDir, ShapeCastQuery, Stage, TileAccess,
+    CrowdAccess, CrowdFilter, DestroyHooks, EventLog, FluidAccess, Module, OverlapQuery, PathAccess, Pose,
+    QueryFilter, QueryShape, RayAllQuery, RayCaster, RayFilter, SceneDir, ShapeCastQuery, Stage, TileAccess,
 };
 use engine_core::noise;
 use engine_core::pointer;
@@ -1648,6 +1648,34 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                     };
                     (access.set)(world, e, layer as usize, x.floor() as i64, y.floor() as i64, ch)
                         .map_err(|m| throw(&ctx, format!("script.bad_value: setTile: {m}")))
+                })
+            },
+        )?,
+    )?;
+    // `engine.pathAt` (decision 0426): offered by the path module through `PathAccess`, so
+    // scripts do not depend on it. Empty: no such path. Position, direction, length.
+    let b = Arc::clone(bridge);
+    h.set(
+        "path_at",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, path: f64, distance: f64| -> rquickjs::Result<Vec<f64>> {
+                in_world(&ctx, &b, |world, br| {
+                    let access = world.get_resource::<PathAccess>().copied();
+                    let point = match (access, br.ids.get(&(path as u64))) {
+                        (Some(a), Some(&e)) => (a.at)(world, e, distance),
+                        _ => None,
+                    };
+                    point.map_or_else(Vec::new, |p| {
+                        let mut out: Vec<f64> = p
+                            .position
+                            .iter()
+                            .chain(&p.tangent)
+                            .map(|x| f64::from(*x))
+                            .collect();
+                        out.push(p.length);
+                        out
+                    })
                 })
             },
         )?,
