@@ -40,7 +40,7 @@ things and geometry that is a pure function of scene data and a seed.
   physics snapshot keeps them, as for terrain bodies.
 - **`scatter_preview`** answers with counts, not positions: copies per item, candidates
   dropped by reason (no surface, height, slope, mask), colliders, and copies per block of
-  cells (at most 256 blocks), from a scene file or a session.
+  cells (at most 64 blocks), from a scene file or a session.
 
 ## Consequences
 

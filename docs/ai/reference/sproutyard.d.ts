@@ -2468,6 +2468,61 @@ type SaveFormat = {
   version: number;
 };
 
+/** Many copies on a surface, placed from a seed (decision 0431). The area is `size_x` by `size_z` metres centred on the entity's position; only the position of the `Transform` is used. */
+type Scatter = {
+  /** Side of a drawing cell in metres (rounded to whole grid steps), 1 to 256. */
+  cell_m: number;
+  /** Copies per square metre before limits (capped at `1 / spacing^2`). */
+  density: number;
+  /** Cells farther than this from the camera are not drawn; 0 draws all. */
+  far_m: number;
+  /** Up to 16 items. */
+  items: Array<{
+    /** Model asset (`primitive:...`, a glTF path relative to the scene, `mesh:<name>`), or `mesh:scatter/grass` for the built-in grass tuft (0.5 m tall). */
+    asset: string;
+    /** Above 0: each copy gets a fixed cylinder of this radius (times its scale). */
+    collider_radius: number;
+    /** Linear colour for every copy (roughness 0.85, not metallic), replacing the model's own material. White keeps the model's own look, textures included. */
+    color: {
+      a: number;
+      b: number;
+      g: number;
+      r: number;
+    };
+    /** Height of the model at scale 1 in metres: how tall a collider is and where sway is strongest. */
+    height_m: number;
+    /** 0: still. Above 0 (up to 1): the share of its height the tip bends in a 10 m/s wind. */
+    sway: number;
+    /** Share of the copies, relative to the other items' weights (0 or more). */
+    weight: number;
+  }>;
+  /** Copies stand where the mask (-1 to 1) is above this; 0 covers about half the area. */
+  mask_cut: number;
+  /** Size of the noise mask's patches in metres; 0 is no mask. */
+  mask_m: number;
+  max_height: number;
+  /** Steepest ground a copy stands on, degrees (90: any). */
+  max_slope_degrees: number;
+  /** World heights a copy may stand at, metres. */
+  min_height: number;
+  /** For `Colliders`: how far above and below the entity the ray looks, metres. */
+  reach: number;
+  scale_max: number;
+  /** Random size, uniform between these. */
+  scale_min: number;
+  seed: number;
+  size_x: number;
+  size_z: number;
+  /** Least distance between two copies in metres. */
+  spacing: number;
+  /** What the copies stand on. */
+  surface: "Ground" | "Colliders";
+  /** From this distance a cell draws a falling share of its copies, none at `far_m`; 0 never thins. */
+  thin_m: number;
+  /** Random turn about +Y, 0 to 360 degrees. */
+  turn_degrees: number;
+};
+
 /** A game's request to add scenes to the running one (decision 0349), honoured in order right after the tick that leaves it, then emptied. Resources in an added file are ignored (one `scene_add_resources_ignored` event names them). Scripts: `engine.addScene(path, tag)`. */
 type SceneAdd = {
   list: Array<{
@@ -3999,6 +4054,7 @@ interface Components {
   ReflectionProbe: ReflectionProbe;
   RenderLayers: RenderLayers;
   RigidBody: RigidBody;
+  Scatter: Scatter;
   Script: Script;
   ScriptInbox: ScriptInbox;
   ScriptInit: ScriptInit;

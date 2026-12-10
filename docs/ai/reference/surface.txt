@@ -661,6 +661,26 @@ component RigidBody.kind: "Dynamic" | "Fixed" | "Kinematic"
 component RigidBody.linear_damping: number
 component RigidBody.lock_rotations: boolean
 component RigidBody: fields
+component Scatter.cell_m: number
+component Scatter.density: number
+component Scatter.far_m: number
+component Scatter.items: array of object {asset, collider_radius, color, height_m, sway, weight}
+component Scatter.mask_cut: number
+component Scatter.mask_m: number
+component Scatter.max_height: number
+component Scatter.max_slope_degrees: number
+component Scatter.min_height: number
+component Scatter.reach: number
+component Scatter.scale_max: number
+component Scatter.scale_min: number
+component Scatter.seed: integer
+component Scatter.size_x: number
+component Scatter.size_z: number
+component Scatter.spacing: number
+component Scatter.surface: "Ground" | "Colliders"
+component Scatter.thin_m: number
+component Scatter.turn_degrees: number
+component Scatter: fields
 component Script.path: string
 component Script: fields
 component ScriptInbox.data: string
@@ -1172,6 +1192,7 @@ error save.migration
 error save.newer
 error save.not_found
 error save.other_game
+error scatter.scatter
 error scene.dangling_ref
 error scene.duplicate_id
 error scene.far_coordinates
@@ -2930,6 +2951,15 @@ op save_write out.tick: integer
 op save_write out.version: integer
 op save_write out.write_ms: number
 op save_write: mutating
+op scatter_preview in.entity?: integer | null
+op scatter_preview in.input?: string | null
+op scatter_preview in.scene?: string | null
+op scatter_preview in.seed?: integer
+op scatter_preview in.session?: string | null
+op scatter_preview in.ticks?: integer
+op scatter_preview out.more: boolean
+op scatter_preview out.scatters: array of Preview
+op scatter_preview: read-only
 op scene_create in.scene: string
 op scene_create in.template?: string | null
 op scene_create out.entities: integer
