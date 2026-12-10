@@ -82,6 +82,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `license_check_text` | no | Checks license text a person pasted in for phrases that limit use to one engine. Finding none never grants permission; a declaration is still required. |
 | `pool_admission_check` | no | The owned-asset gate the CC0 pool must pass: refuses anything inside the owned library, carrying an owned record or declaration, or with the same content as an owned file. |
 | `perf_sim` | no | Time the simulation tick of a scene: run `warmup` ticks, then `ticks` timed ticks; returns per-tick milliseconds (avg, p50, p99, max), the worker thread count, the state hash and, when the binary counts them, heap allocations per timed tick. |
+| `perf_history` | yes | Add a `perf_suite` report to a bounded history file (200 points per machine class) and name the cases that moved and the commit range (decision 0645). Counts are judged tightly, times beyond their noise. Without `report` it only reads. |
 | `perf_realistic_scene` | yes | (experimental) Write the realistic render benchmark: 32 models with 8 materials each and their own 2K texture set, a textured ground, about 380 large static models and 3,200 moving ones (about 18 million triangles at scale 1), sun with cascaded shadows, BC7 textures. Also writes a manifest and plain mesh files so another engine can build the same scene. |
 | `perf_suite` | yes | Run the shared performance suite (decision 0100): fixed sim, render and startup cases; per case load time, tick and frame percentiles (CPU phases and GPU wait), heap, allocations per tick, state hash and image hash. Writes the full report as JSON (default .sproutyard/perf/<label>.json) and returns a one-line summary per case. Compare two reports with `perf_compare`. |
 | `perf_compare` | no | (experimental) Compare two `perf_suite` reports: first whether outputs are identical (state hashes; image hashes when the GPU is the same), then the timing and memory changes beyond `threshold_pct`, largest first. |
@@ -2168,6 +2169,36 @@ Output:
 | `state_hash` | string | yes |  |
 | `threads` | integer | yes |  |
 | `ticks` | integer | yes |  |
+
+## `perf_history`
+
+Add a `perf_suite` report to a bounded history file (200 points per machine class) and name the cases that moved and the commit range (decision 0645). Counts are judged tightly, times beyond their noise. Without `report` it only reads.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `class` | string \| null |  |  |
+| `commit` | string \| null |  | Commit of the report (default: the report's). |
+| `count_pct` | number \| null |  |  |
+| `history` | string | yes | History file, created when missing. |
+| `report` | string \| null |  | `perf_suite` report to add as the newest point. |
+| `time_pct` | number \| null |  |  |
+| `window` | integer \| null |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `class` | string | yes |  |
+| `drift` | array of any | yes |  |
+| `more` | integer | yes |  |
+| `moved` | array of any | yes |  |
+| `noise_pct` | array of number | yes |  |
+| `note` | string | yes |  |
+| `points` | array of any | yes |  |
 
 ## `perf_realistic_scene`
 
