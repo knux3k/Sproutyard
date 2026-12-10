@@ -103,10 +103,13 @@ impl Sim {
         modules: Modules,
         scene_dir: PathBuf,
     ) -> Result<Self> {
-        let registry = registry_with(&modules);
+        let mut registry = registry_with(&modules);
         if !registry.problems().is_empty() {
             return Err(Errors(registry.problems().to_vec()));
         }
+        // The game's declared components (decision 0365), from its `components.json`.
+        let game = crate::game_data::GameTypes::for_dir(&scene_dir, |n| registry.get(n).is_some())?;
+        registry.set_game(game);
         let mut sim = Self {
             world: World::new(),
             schedule: Schedule::default(),
@@ -157,6 +160,11 @@ impl Sim {
     ) -> Result<World> {
         let mut world = World::new();
         self.registry.init_world(&mut world);
+        // Script hosts read the declarations from here (decision 0365). Not registered, so not
+        // part of scene text or the state hash; absent when the game declares none.
+        if !self.registry.game().is_empty() {
+            world.insert_resource(self.registry.game().clone());
+        }
         load(&mut world)?;
         crate::hierarchy::place_loaded(&mut world).map_err(|e| match file {
             Some(f) => e.with_file(f),

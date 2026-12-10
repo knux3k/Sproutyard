@@ -276,8 +276,14 @@ pub fn validate<'r>(scene: &Scene, registry: &'r Registry, text: Option<&str>) -
     let mut entities = Vec::new();
     for (i, e) in scene.entities.iter().enumerate() {
         let mut comps = Vec::new();
+        // The entity's declared components, gathered into one store (decision 0365).
+        let mut game = crate::game_data::GameData::default();
         for (name, value) in &e.components {
             let ptr = pointer(["entities", &i.to_string(), "components", name]);
+            if let Some(decl) = registry.game().get(name) {
+                game_part(decl, value, e.id, &ids, &ptr, pos(&ptr), &mut game, &mut errs);
+                continue;
+            }
             let Some((entry, concrete)) = typed(
                 registry,
                 Kind::Component,
@@ -311,6 +317,11 @@ pub fn validate<'r>(scene: &Scene, registry: &'r Registry, text: Option<&str>) -
             }
             comps.push((entry, concrete));
         }
+        if !game.parts.is_empty()
+            && let Some(entry) = registry.get(crate::game_data::STORE)
+        {
+            comps.push((entry, Box::new(game)));
+        }
         entities.push((e.id, e.name.clone(), comps));
     }
     entities.sort_by_key(|(id, _, _)| *id);
@@ -342,6 +353,76 @@ pub fn validate<'r>(scene: &Scene, registry: &'r Registry, text: Option<&str>) -
         Ok(ValidScene { resources, entities })
     } else {
         Err(Errors(errs))
+    }
+}
+
+/// Checks one declared component's value and adds it to `store` (decision 0365). Problems
+/// carry the same codes as a built-in type's.
+#[allow(clippy::too_many_arguments)]
+fn game_part(
+    decl: &crate::game_data::ComponentDecl,
+    value: &Value,
+    entity: u64,
+    ids: &BTreeSet<u64>,
+    ptr: &str,
+    at: Option<(usize, usize)>,
+    store: &mut crate::game_data::GameData,
+    errs: &mut Vec<Diagnostic>,
+) {
+    let base = |code, msg: String| {
+        Diagnostic::error(code, msg)
+            .at_pos(at)
+            .pointer(ptr)
+            .entity(entity)
+            .component(decl.name.clone())
+    };
+    match decl.read(value) {
+        Ok(part) => {
+            let mut refs = Vec::new();
+            crate::game_data::part_refs(&part, &mut refs);
+            for target in refs.into_iter().filter(|t| !ids.contains(t)) {
+                errs.push(
+                    base(
+                        codes::SCENE_DANGLING_REF,
+                        format!("`{}` refers to entity {target}, which does not exist", decl.name),
+                    )
+                    .fix(format!(
+                        "point it at an existing id ({}) or add entity {target}",
+                        ids_hint(ids)
+                    )),
+                );
+            }
+            store.set(part);
+        }
+        Err(problems) => {
+            for p in problems {
+                let mut d = base(p.code, p.message).fix(p.fix);
+                if let Some(f) = p.field {
+                    d = d.field(f);
+                }
+                errs.push(d);
+            }
+        }
+    }
+}
+
+/// Writes a component's JSON into an entity's map. The store of declared components is
+/// written as its parts, each under its own name (decision 0365).
+fn put_component(
+    components: &mut BTreeMap<String, Value>,
+    name: &str,
+    value: &dyn PartialReflect,
+    registry: &Registry,
+) {
+    match value.try_downcast_ref::<crate::game_data::GameData>() {
+        Some(store) => {
+            for part in &store.parts {
+                components.insert(part.name.clone(), crate::game_data::part_to_json(part));
+            }
+        }
+        None => {
+            components.insert(name.to_string(), registry.to_json(value));
+        }
     }
 }
 
@@ -404,6 +485,16 @@ pub(crate) fn typed<'r>(
         }
         d
     };
+    if name == crate::game_data::STORE {
+        errs.push(
+            base(
+                codes::SCENE_UNKNOWN_COMPONENT,
+                format!("`{name}` is not written in scene files"),
+            )
+            .fix("write each declared component under its own name (components.json)"),
+        );
+        return None;
+    }
     let entry = match registry.get(name) {
         Some(entry) if entry.kind == kind => entry,
         other => {
@@ -411,7 +502,14 @@ pub(crate) fn typed<'r>(
                 Kind::Component => (codes::SCENE_UNKNOWN_COMPONENT, "component"),
                 Kind::Resource => (codes::SCENE_UNKNOWN_RESOURCE, "resource"),
             };
-            let candidates: Vec<&str> = registry.of_kind(kind).map(|e| e.name).collect();
+            let mut candidates: Vec<&str> = registry
+                .of_kind(kind)
+                .map(|e| e.name)
+                .filter(|n| *n != crate::game_data::STORE)
+                .collect();
+            if kind == Kind::Component {
+                candidates.extend(registry.game().iter().map(|d| d.name.as_str()));
+            }
             let fix = if other.is_some() {
                 format!("`{name}` is not a {what}; move it to the right section")
             } else if let Some(best) = closest(name, &candidates) {
@@ -614,10 +712,7 @@ pub fn extract(world: &mut World, registry: &Registry) -> Scene {
         let mut components = BTreeMap::new();
         for entry in registry.of_kind(Kind::Component) {
             if let Some(value) = entry.get(world, Some(entity)) {
-                components.insert(
-                    entry.name.to_string(),
-                    registry.to_json(value.as_partial_reflect()),
-                );
+                put_component(&mut components, entry.name, value.as_partial_reflect(), registry);
             }
         }
         scene.entities.push(SceneEntity { id, name, components });
@@ -693,10 +788,10 @@ impl Capture {
                 .insert(name.to_string(), registry.to_json(value.as_partial_reflect()));
         }
         for (id, name, list) in self.entities {
-            let components = list
-                .into_iter()
-                .map(|(n, v)| (n.to_string(), registry.to_json(v.as_partial_reflect())))
-                .collect();
+            let mut components = BTreeMap::new();
+            for (n, v) in list {
+                put_component(&mut components, n, v.as_partial_reflect(), registry);
+            }
             scene.entities.push(SceneEntity { id, name, components });
         }
         scene
