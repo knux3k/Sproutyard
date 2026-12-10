@@ -571,6 +571,10 @@ impl Renderer {
     pub fn prepare(&mut self, frame: &FrameData) -> Vec<Diagnostic> {
         self.receive_models();
         self.ui.fonts_ready(&frame.fonts_ready, &self.base_dir);
+        for image in &frame.render_ready.images {
+            // Loaded once; a failure shows where the image is first drawn.
+            let _ = self.ensure_texture(image);
+        }
         let mut errors = self.follow_reloads(frame);
         if frame.lod.is_some() && !self.lod_wanted {
             // Reduced levels are built at upload: upload loaded models again (once).

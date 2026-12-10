@@ -12,6 +12,7 @@
 //! - for every particle emitter in the frame, its blend mode;
 //! - into the final target, the floating-point target while the frame has bloom or probes,
 //!   and the stereo target once a frame was drawn with both eyes in one pass;
+//! - with `RenderReady.skinned`, the deforming forms of the plain material (decision 0724);
 //! - every game shader stored in `GameShaders`, drawn or not, with its stereo and coverage
 //!   forms where those targets are in use (decision 0722): game shaders were built the first
 //!   time something drew with them, which in play was a frame stopped for a few compiles.
@@ -100,6 +101,10 @@ impl Renderer {
                     }
                 }
             }
+        }
+        if frame.render_ready.skinned {
+            // Skinned game meshes draw with the plain material (decision 0724).
+            w.wanted[1] |= part_variants(0, false);
         }
         if frame.anti_aliasing.cutouts && self.sample_count > 1 {
             w.wanted[0] |= w.cutouts[0];
