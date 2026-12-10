@@ -24,6 +24,7 @@
 #![deny(clippy::clone_on_ref_ptr)]
 
 pub mod crowd;
+mod debug;
 pub mod grid;
 pub mod search;
 pub mod steer;
@@ -368,6 +369,7 @@ impl Module for NavModule {
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
+        debug::install(world);
         // A hand pointing at an agent says so (decision 0517).
         engine_core::module::HitKinds::add(world, |w, e| {
             w.get::<NavAgent>(e).map(|_| engine_core::module::HitKind::Agent)

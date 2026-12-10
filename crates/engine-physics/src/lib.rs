@@ -11,6 +11,7 @@
 
 mod backend;
 pub mod components;
+mod debug;
 mod dims;
 pub mod game;
 pub mod groups;
@@ -215,6 +216,7 @@ impl Module for PhysicsModule {
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
+        debug::install(world);
         world.remove_resource::<BodyTracking>();
         // Groups of a world with cell positions start again from the components.
         world.remove_resource::<groups::PhysicsGroups>();

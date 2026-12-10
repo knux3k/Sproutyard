@@ -648,21 +648,18 @@
     },
     {
       "pattern": "DrawDebugLine",
-      "sproutyard": "",
-      "status": "gap",
-      "note": "Debug shapes in a running game: TLS-2."
+      "sproutyard": "engine.debug.line(a, b)",
+      "status": "script"
     },
     {
       "pattern": "DrawDebugSphere",
-      "sproutyard": "",
-      "status": "gap",
-      "note": "Debug shapes in a running game: TLS-2."
+      "sproutyard": "engine.debug.sphere(center, radius)",
+      "status": "script"
     },
     {
       "pattern": "DrawDebugBox",
-      "sproutyard": "",
-      "status": "gap",
-      "note": "Debug shapes in a running game: TLS-2."
+      "sproutyard": "engine.debug.box(center, half)",
+      "status": "script"
     },
     {
       "pattern": "UKismetSystemLibrary.PrintString",

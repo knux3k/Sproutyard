@@ -170,8 +170,8 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Cursor.lockState` | `engine.setResource` | script | `engine.setResource("WindowControl", { close: false, lock_cursor: true })`. |
 | `DateTime.Now` | `engine.tick` | hazard | Wall clock breaks determinism and replays. |
 | `DateTime.UtcNow` | `engine.tick` | hazard | Wall clock breaks determinism and replays. |
-| `Debug.DrawLine` |  | gap | Debug shapes in a running game: TLS-2. |
-| `Debug.DrawRay` |  | gap | Debug shapes in a running game: TLS-2. |
+| `Debug.DrawLine` | `engine.debug.line(a, b)` | script |  |
+| `Debug.DrawRay` | `engine.debug.line(origin, origin + direction)` | script |  |
 | `Debug.Log` | `engine.log(message)` | script |  |
 | `Debug.LogError` | `engine.log(message)` | script |  |
 | `Debug.LogWarning` | `engine.log(message)` | script |  |
@@ -546,9 +546,9 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `DeprojectMousePositionToWorld` | `engine.screenRay(engine.pointer.x, engine.pointer.y, camera)` | rewrite | Returns { origin, direction } for `engine.raycast`. |
 | `DeprojectScreenPositionToWorld` | `engine.screenRay(x, y, camera)` | rewrite | Takes the pointer's 0 to 1 units, not pixels. |
 | `Destroy` | `engine.destroy(entity)` | script | Removed at the end of the script stage, after onDestroy. |
-| `DrawDebugBox` |  | gap | Debug shapes in a running game: TLS-2. |
-| `DrawDebugLine` |  | gap | Debug shapes in a running game: TLS-2. |
-| `DrawDebugSphere` |  | gap | Debug shapes in a running game: TLS-2. |
+| `DrawDebugBox` | `engine.debug.box(center, half)` | script |  |
+| `DrawDebugLine` | `engine.debug.line(a, b)` | script |  |
+| `DrawDebugSphere` | `engine.debug.sphere(center, radius)` | script |  |
 | `EnhancedInputComponent.BindAction` | `action in the action map` | rewrite | ETriggerEvent::Triggered -> engine.pressed / engine.action; Started -> engine.justPressed. |
 | `FDateTime.Now` |  | hazard | Wall clock. |
 | `FDateTime.UtcNow` |  | hazard | Wall clock. |

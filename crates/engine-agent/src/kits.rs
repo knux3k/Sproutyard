@@ -54,6 +54,29 @@ macro_rules! kit {
 /// Every kit, sorted by name. A test checks that each list matches the files on disk.
 pub const ALL: &[Kit] = &[
     kit!(
+        "cameras",
+        [
+            "scenes/kit-cameras.scene.json",
+            "scenes/kits/cameras/camera.prefab.json",
+            "scenes/kits/cameras/camera.ts",
+            "scenes/kits/cameras/cameras.actions.json",
+            "scenes/kits/cameras/runner.ts",
+            "tests/kit-cameras-cuts.png",
+            "tests/kit-cameras-cuts.test.json",
+            "tests/kit-cameras-first.png",
+            "tests/kit-cameras-first.test.json",
+            "tests/kit-cameras-follow.png",
+            "tests/kit-cameras-follow.test.json",
+            "tests/kit-cameras-orbit.png",
+            "tests/kit-cameras-orbit.test.json",
+            "tests/kit-cameras-side.png",
+            "tests/kit-cameras-side.test.json",
+            "tests/kit-cameras-top.png",
+            "tests/kit-cameras-top.test.json",
+            "tests/kit-cameras.inputs.json",
+        ]
+    ),
+    kit!(
         "checkpoints",
         [
             "scenes/kit-checkpoints.scene.json",

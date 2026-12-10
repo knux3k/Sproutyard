@@ -85,7 +85,9 @@ Spawn a prefab on a timer, in waves or on a message, with a cap; reuse entities 
 making new ones. Done when: 10,000 spawns over a long run grow neither memory nor ids.
 
 ### KIT-6 Cameras
-- Status (KIT-6): open
+- Status (KIT-6): done 2026-12-10, PR 324, level usable, OWN-4 pending
+- Proof (KIT-6): `kits/cameras/tests/kit-cameras-{follow,side,top,orbit,first,cuts}.test.json`: one reference image per mode, camera place to 2 mm, cuts on ticks 120 and 180, hash pinned; `--test kits`: `camera_paths_are_pinned` (every camera every 30 ticks to 1.5 mm), `cameras_do_not_judder_at_144_frames_over_60_ticks`, `a_hard_cut_is_drawn_at_once`; stability mode `kit-cameras`; 100 cameras 5.7 ms p50 (`kit.json`). Cloud Linux, 4 cores; images on llvmpipe. Decision 0731.
+- Unchecked (KIT-6): watched in a real window at high refresh, felt with a pad and mouse (OWN-4); Windows hashes (CI).
 - Tier: Opus. Size: M. Wave: 2. Needs: AI-5, FRM-1 (smooth motion), CORE-7.
 Follow with dead zone and look-ahead, side-scroll with room limits, top-down, orbit with
 collision so walls do not hide the player, first person, shake and short cuts between

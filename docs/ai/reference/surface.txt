@@ -1082,6 +1082,7 @@ error net.lobby
 error net.protocol
 error net.too_large
 error net.unknown_peer
+error observe.debug_layer
 error observe.shape
 error package.build
 error package.game
@@ -1608,11 +1609,15 @@ op desync_compare out.slots: array of any
 op desync_compare out.tick: integer
 op desync_compare out.total: integer
 op desync_compare: read-only
+op editor_view in.debug?: array of string
 op editor_view in.eye?: array | null
 op editor_view in.frame?: boolean
 op editor_view in.grid?: boolean | null
 op editor_view in.image?: boolean | null
 op editor_view in.input?: string | null
+op editor_view in.labels?: boolean
+op editor_view in.labels_cursor?: integer
+op editor_view in.labels_limit?: integer | null
 op editor_view in.look_at?: array | null
 op editor_view in.msaa?: integer | null
 op editor_view in.out?: string | null
@@ -1627,6 +1632,7 @@ op editor_view in.ticks?: integer
 op editor_view out.camera: array of array of number
 op editor_view out.entities: integer
 op editor_view out.height: integer
+op editor_view out.labels: LabelPage | null
 op editor_view out.path: string | null
 op editor_view out.picks: array of Pick
 op editor_view out.selected: Selected | null
@@ -2286,7 +2292,11 @@ op observe_raycast out.hit: RaycastHit | null
 op observe_raycast out.tick: integer
 op observe_raycast: read-only
 op observe_screenshot in.camera?: integer | null
+op observe_screenshot in.debug?: array of string
 op observe_screenshot in.input?: string | null
+op observe_screenshot in.labels?: boolean
+op observe_screenshot in.labels_cursor?: integer
+op observe_screenshot in.labels_limit?: integer | null
 op observe_screenshot in.msaa?: integer | null
 op observe_screenshot in.out?: string | null
 op observe_screenshot in.scene?: string | null
@@ -2296,8 +2306,10 @@ op observe_screenshot in.size?: string | null
 op observe_screenshot in.ticks?: integer
 op observe_screenshot in.ui_scale?: number | null
 op observe_screenshot in.view?: ScreenshotView
+op observe_screenshot out.debug: DebugInfo | null
 op observe_screenshot out.gpu: string
 op observe_screenshot out.height: integer
+op observe_screenshot out.labels: LabelPage | null
 op observe_screenshot out.path: string
 op observe_screenshot out.render_ms: number
 op observe_screenshot out.sha256: string
@@ -3648,6 +3660,8 @@ script CrowdRow.position: position: Vec3
 script CrowdRow.status: status: "waiting" | "moving" | "arrived" | "blocked" | "out"
 script CrowdRow.tag: tag: number
 script CrowdRow.velocity: velocity: Vec3
+script DebugOptions.color: color?: [number, number, number, number?]
+script DebugOptions.frames: frames?: number
 script DeepPartial: type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T
 script Easing: type Easing =
 script Entity.active: readonly active: boolean
@@ -3735,6 +3749,7 @@ script engine.crowdRemove: crowdRemove(crowd: Entity | number, row: number): num
 script engine.crowdRow: crowdRow(crowd: Entity | number, row: number): CrowdRow | null
 script engine.crowdTake: crowdTake(crowd: Entity | number, row: number): Entity
 script engine.curve: curve(keys: { t: number; v: number; mode?: "step" | "linear" | "cubic" }[]): { at(t: number): number }
+script engine.debug: readonly debug: {
 script engine.destroy: destroy(entity: Entity | number, seconds?: number): void
 script engine.dt: readonly dt: number
 script engine.ease: ease(name: Easing, t: number): number

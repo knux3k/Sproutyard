@@ -1316,6 +1316,15 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             },
         )?,
     )?;
+    // `engine.debug.*` (TLS-2, decision 0631): write-only shapes for `observe_screenshot`
+    // `debug: ["script"]`. Without the `DebugShapes` resource (a packaged game) it does nothing.
+    let b = Arc::clone(bridge);
+    h.set(
+        "debug_shape",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>, kind: String, json: String| {
+            in_world(&ctx, &b, |world, _| debug_shape(world, &kind, &json))
+        })?,
+    )?;
     let b = Arc::clone(bridge);
     h.set(
         "log",
@@ -2912,6 +2921,78 @@ fn event(ctx: &Ctx<'_>, bridge: &Shared, kind: &str, detail: serde_json::Value) 
             log.push(tick, kind, Some(br.current), None, detail);
         }
     })
+}
+
+/// Records one `engine.debug.*` shape (`kind`: line, box, sphere, text; `json`: its numbers).
+/// Bad input is ignored: a debug call must never throw or change the simulation.
+fn debug_shape(world: &mut World, kind: &str, json: &str) {
+    use engine_core::debug::{DebugShape, DebugShapes, MAX_TEXT, Shape, colors};
+    let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+    let Some(mut shapes) = world.get_resource_mut::<DebugShapes>() else {
+        return;
+    };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else {
+        return;
+    };
+    let vec3 = |k: &str| -> Option<[f32; 3]> {
+        let a = v.get(k)?.as_array()?;
+        let n = |i: usize| {
+            a.get(i)
+                .and_then(serde_json::Value::as_f64)
+                .filter(|x| x.is_finite())
+        };
+        Some([n(0)? as f32, n(1)? as f32, n(2)? as f32])
+    };
+    let num = |k: &str| {
+        v.get(k)
+            .and_then(serde_json::Value::as_f64)
+            .filter(|x| x.is_finite())
+            .map(|x| x as f32)
+    };
+    let color = v
+        .get("color")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|a| {
+            let n = |i: usize, d: f64| {
+                a.get(i)
+                    .and_then(serde_json::Value::as_f64)
+                    .filter(|x| x.is_finite())
+                    .unwrap_or(d) as f32
+            };
+            (a.len() >= 3).then(|| [n(0, 1.0), n(1, 1.0), n(2, 1.0), n(3, 1.0)])
+        })
+        .unwrap_or(colors::WHITE);
+    let frames = v
+        .get("frames")
+        .and_then(serde_json::Value::as_f64)
+        .map_or(1, |f| f.max(1.0) as u64);
+    let shape = match kind {
+        "line" => match (vec3("a"), vec3("b")) {
+            (Some(a), Some(b)) => Shape::Line { a, b },
+            _ => return,
+        },
+        "box" => match (vec3("center"), vec3("half")) {
+            (Some(center), Some(half)) => Shape::Box {
+                center,
+                half,
+                rot: [0.0, 0.0, 0.0, 1.0],
+            },
+            _ => return,
+        },
+        "sphere" => match (vec3("center"), num("radius")) {
+            (Some(center), Some(radius)) => Shape::Sphere { center, radius },
+            _ => return,
+        },
+        "text" => match (vec3("at"), v.get("text").and_then(serde_json::Value::as_str)) {
+            (Some(at), Some(t)) => Shape::Text {
+                at,
+                text: t.chars().take(MAX_TEXT).collect(),
+            },
+            _ => return,
+        },
+        _ => return,
+    };
+    shapes.push(tick, frames, DebugShape { shape, color });
 }
 
 fn component<'r>(

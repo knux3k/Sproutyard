@@ -150,6 +150,7 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     let game = root.join("game");
     let mut agent = Agent::new(&game, false);
     for name in [
+        "cameras",
         "checkpoints",
         "enemies",
         "grid",
@@ -170,8 +171,8 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     let results = run_tests(&mut agent, &game);
     assert_eq!(
         results.len(),
-        1 + 25 + 9,
-        "the project's own test, twenty-five of the other kits and nine of the platformer kit"
+        1 + 31 + 9,
+        "the project's own test, thirty-one of the other kits and nine of the platformer kit"
     );
     let valid = call(&mut agent, "project_validate", json!({}));
     assert_eq!(valid["ok"], true, "{valid}");
@@ -327,5 +328,209 @@ fn grid_undo_returns_the_hash_of_each_earlier_position() {
         let (ha, hb) = (run(&mut agent, a), run(&mut agent, b));
         assert_eq!(ha, hb, "after undoing back to move {k}");
         assert!(seen.insert(ha), "position {k} looks like an earlier one");
+    }
+}
+
+/// The camera kit's test scene with its input, as `test_run` plays it.
+fn camera_sim() -> engine_core::Sim {
+    let root = repo().join("kits/cameras");
+    let agent = Agent::new(&root, true);
+    let mut sim = agent.load_sim("scenes/kit-cameras.scene.json", 1).unwrap();
+    engine_agent::engine::feed_file(
+        &mut sim,
+        &root.join("tests/kit-cameras.inputs.json"),
+        "tests/kit-cameras.inputs.json",
+    )
+    .unwrap();
+    sim
+}
+
+/// Where each camera of the kit's scene is and looks: (scene id, eye, look point).
+fn camera_places(sim: &mut engine_core::Sim) -> Vec<(u64, [f32; 3], [f32; 3])> {
+    use engine_core::scene::SceneId;
+    use engine_core::spatial::{Camera, LookAt, Transform};
+    let mut q = sim.world.query::<(&SceneId, &Transform, &LookAt, &Camera)>();
+    let mut out: Vec<_> = q
+        .iter(&sim.world)
+        .map(|(id, t, l, _)| {
+            let e = t.translation;
+            (id.0, [e.x, e.y, e.z], [l.target.x, l.target.y, l.target.z])
+        })
+        .collect();
+    out.sort_by_key(|c| c.0);
+    out
+}
+
+/// Each camera of the kit's scene every 30 ticks (KIT-6 "a pinned path"): follow 40,
+/// side-scroll 41, top-down 42, orbit 43, first person 44, and 45 cut between modes with a
+/// shake. Metres, to 1 mm (the run is deterministic; the slack is for printing).
+const CAMERA_PATHS: &[(u64, u64, [f32; 3], [f32; 3])] = &[
+    (30, 40, [-3.693, 4.681, 6.250], [-3.693, 1.300, -1.000]),
+    (30, 41, [-3.917, 6.251, 8.945], [-3.917, 5.206, -1.000]),
+    (30, 42, [-4.614, 15.427, 6.512], [-4.614, 1.300, -1.000]),
+    (30, 43, [-3.760, 3.352, 4.638], [-3.760, 1.300, -1.000]),
+    (30, 44, [-3.500, 1.400, -1.000], [-3.500, 1.400, -11.000]),
+    (30, 45, [-3.693, 4.681, 6.250], [-3.693, 1.300, -1.000]),
+    (60, 40, [-0.875, 4.681, 6.250], [-0.875, 1.300, -1.000]),
+    (60, 41, [-1.291, 6.251, 8.945], [-1.291, 5.206, -1.000]),
+    (60, 42, [-2.009, 15.427, 6.512], [-2.009, 1.300, -1.000]),
+    (60, 43, [-4.693, 3.352, 3.473], [-1.260, 1.300, -1.000]),
+    (60, 44, [-1.000, 1.400, -1.000], [5.088, 1.400, -8.934]),
+    (60, 45, [-0.875, 4.681, 6.250], [-0.875, 1.300, -1.000]),
+    (90, 40, [1.681, 2.116, 0.750], [1.681, 1.300, -1.000]),
+    (90, 41, [1.276, 6.251, 8.945], [1.276, 5.206, -1.000]),
+    (90, 42, [0.532, 15.427, 6.512], [0.532, 1.300, -1.000]),
+    (90, 43, [-1.609, 5.056, 2.712], [1.240, 1.300, -1.000]),
+    (90, 44, [1.500, 1.400, -1.000], [7.265, -1.814, -8.513]),
+    (90, 45, [1.681, 2.116, 0.750], [1.681, 1.300, -1.000]),
+    (120, 40, [4.190, 2.116, 0.750], [4.190, 1.300, -1.000]),
+    (120, 41, [3.789, 6.251, 8.945], [3.789, 5.206, -1.000]),
+    (120, 42, [3.040, 15.427, 6.512], [3.040, 1.300, -1.000]),
+    (120, 43, [1.228, 4.295, 1.761], [3.740, 1.300, -1.000]),
+    (120, 44, [4.000, 1.400, -1.000], [10.373, -1.814, -8.004]),
+    (120, 45, [4.188, 2.115, 0.749], [4.190, 1.300, -1.000]),
+    (150, 40, [6.375, 2.755, 2.050], [6.375, 1.300, -1.071]),
+    (150, 41, [4.745, 6.251, 8.823], [4.745, 5.206, -1.123]),
+    (150, 42, [5.333, 15.427, 6.512], [5.333, 1.300, -1.000]),
+    (150, 43, [2.954, 4.873, 2.004], [5.951, 1.300, -1.289]),
+    (150, 44, [6.000, 1.400, -1.500], [12.373, -1.814, -8.504]),
+    (150, 45, [6.372, 2.755, 2.050], [6.375, 1.300, -1.071]),
+    (180, 40, [6.375, 4.219, 2.334], [6.375, 1.300, -3.926]),
+    (180, 41, [4.745, 6.251, 6.856], [4.745, 5.206, -3.089]),
+    (180, 42, [5.410, 15.427, 4.605], [5.410, 1.300, -2.906]),
+    (180, 43, [3.480, 5.295, -0.154], [6.000, 1.300, -3.740]),
+    (180, 44, [6.000, 1.400, -4.000], [11.318, -2.403, -11.567]),
+    (180, 45, [7.129, 4.606, 2.092], [6.375, 1.300, -3.926]),
+    (210, 40, [6.375, 4.570, 0.365], [6.375, 1.300, -6.649]),
+    (210, 41, [4.745, 6.251, 4.400], [4.745, 5.206, -5.545]),
+    (210, 42, [5.410, 15.427, 2.005], [5.410, 1.300, -5.507]),
+    (210, 43, [3.457, 5.331, -2.622], [6.000, 1.300, -6.240]),
+    (210, 44, [6.000, 1.400, -6.500], [11.318, -2.403, -14.067]),
+    (210, 45, [6.000, 15.427, 2.125], [6.000, 1.300, -5.386]),
+    (240, 40, [5.633, 4.654, -1.173], [5.633, 1.300, -8.367]),
+    (240, 41, [4.745, 6.251, 2.298], [4.745, 5.206, -7.648]),
+    (240, 42, [5.410, 15.427, 0.108], [5.410, 1.300, -7.403]),
+    (240, 43, [2.703, 5.339, -4.365], [5.251, 1.300, -7.991]),
+    (240, 44, [5.000, 1.400, -8.000], [10.318, -2.403, -15.567]),
+    (240, 45, [5.885, 15.427, 0.152], [5.885, 1.300, -7.359]),
+];
+
+#[test]
+fn camera_paths_are_pinned() {
+    let mut sim = camera_sim();
+    let mut row = 0;
+    let print = std::env::var("SPROUTYARD_PRINT_PATHS").is_ok();
+    for tick in 1..=240 {
+        sim.step();
+        if tick % 30 != 0 {
+            continue;
+        }
+        for (id, e, l) in camera_places(&mut sim) {
+            if print {
+                eprintln!(
+                    "    ({tick}, {id}, [{:.3}, {:.3}, {:.3}], [{:.3}, {:.3}, {:.3}]),",
+                    e[0], e[1], e[2], l[0], l[1], l[2]
+                );
+                continue;
+            }
+            let (t, i, pe, pl) = CAMERA_PATHS[row];
+            assert_eq!((t, i), (tick, id), "row {row}");
+            let near = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1.5e-3);
+            assert!(
+                near(e, pe) && near(l, pl),
+                "camera {id} at tick {tick}: eye {e:?} looks at {l:?}, pinned {pe:?} {pl:?}"
+            );
+            row += 1;
+        }
+    }
+    assert!(print || row == CAMERA_PATHS.len());
+}
+
+/// The window loop at 144 frames a second over 60 ticks (FRM-1's test): while the runner
+/// goes straight at 5 m/s, the side-scroll and top-down cameras (the follow camera's code with
+/// other numbers; it meets the wall then) are drawn at evenly spaced places and the runner
+/// stays still in their view; the latest tick alone repeats places.
+#[test]
+fn cameras_do_not_judder_at_144_frames_over_60_ticks() {
+    use engine_core::spatial::FrameInterpolation;
+    let run = |smooth: bool| {
+        let mut sim = camera_sim();
+        sim.world.resource_mut::<FrameInterpolation>().on = smooth;
+        let mut pace = engine_render::Pacer::new();
+        let mut frames = Vec::new();
+        while sim.tick() < 122 {
+            pace.add(1.0 / 144.0, &sim.world);
+            while pace.due(&sim.world) {
+                pace.step(&mut sim);
+            }
+            let f = pace.extract(&sim.world);
+            if sim.tick() < 80 {
+                continue;
+            }
+            let runner = f.meshes.iter().find(|m| m.entity == 30).unwrap().world;
+            let at = runner.w_axis.truncate();
+            let row: Vec<(f32, [f32; 3])> = [41u64, 42]
+                .iter()
+                .map(|id| {
+                    let c = f.cameras.iter().find(|c| c.entity == *id).unwrap().world;
+                    (c.w_axis.x, c.inverse().transform_point3(at).to_array())
+                })
+                .collect();
+            frames.push(row);
+        }
+        frames
+    };
+    let latest = run(false);
+    let repeats = latest.windows(2).filter(|w| w[1][0].0 == w[0][0].0).count();
+    assert!(repeats > 30, "the latest tick alone repeats: {repeats}");
+
+    let frames = run(true);
+    assert!(frames.len() > 90, "{} frames", frames.len());
+    for cam in 0..2 {
+        let steps: Vec<f32> = frames.windows(2).map(|w| w[1][cam].0 - w[0][cam].0).collect();
+        let step = 5.0 / 144.0;
+        for (i, d) in steps.iter().enumerate() {
+            assert!(
+                ((d - step) / step).abs() < 0.02,
+                "camera {cam}, frame {i}: moved {d}, expected {step} within 2%"
+            );
+        }
+        for (i, w) in frames.windows(2).enumerate() {
+            let (a, b) = (w[0][cam].1, w[1][cam].1);
+            let moved = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt();
+            assert!(
+                moved < 1e-3,
+                "camera {cam}, frame {i}: the runner moved {moved} m in view"
+            );
+        }
+    }
+}
+
+/// A hard cut (`camera.cut` with 0 seconds, tick 180 in the kit's scene) bumps `MotionSnap`,
+/// so the window draws the camera at its new place at once instead of sliding there, even
+/// where the distance alone would not snap it.
+#[test]
+fn a_hard_cut_is_drawn_at_once() {
+    use engine_core::scene::SceneId;
+    use engine_core::spatial::{FrameInterpolation, Transform};
+    let mut sim = camera_sim();
+    sim.world.resource_mut::<FrameInterpolation>().snap_distance = 0.0;
+    let mut pace = engine_render::Pacer::new();
+    while sim.tick() < 183 {
+        pace.add(1.0 / 144.0, &sim.world);
+        while pace.due(&sim.world) {
+            pace.step(&mut sim);
+        }
+        let f = pace.extract(&sim.world);
+        if sim.tick() < 181 {
+            continue;
+        }
+        let drawn = f.cameras.iter().find(|c| c.entity == 45).unwrap().world.w_axis;
+        let mut q = sim.world.query::<(&SceneId, &Transform)>();
+        let at = q.iter(&sim.world).find(|(i, _)| i.0 == 45).unwrap().1.translation;
+        if sim.tick() == 181 {
+            // The tick of the cut's first placement: 15 m up at once, not part way.
+            assert!(drawn.y > 15.0, "drawn at {drawn:?}, placed at {at:?}");
+        }
     }
 }
