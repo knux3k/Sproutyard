@@ -301,6 +301,25 @@ pub(crate) fn validate_all(agent: &mut Agent, _: Empty) -> Result<ValidateAllOut
             diagnostics,
         });
     }
+    // The cheap asset checks (decision 0551): large textures, sizes that cannot be block
+    // compressed, broken `.import.json` files. A warning never fails validation.
+    {
+        let mut by_file: std::collections::BTreeMap<String, Vec<Diagnostic>> = Default::default();
+        for d in crate::asset_list::cheap_findings(agent) {
+            by_file
+                .entry(d.file.clone().unwrap_or_default())
+                .or_default()
+                .push(d);
+        }
+        for (path, found) in by_file {
+            let diagnostics = Errors(found);
+            files.push(FileReport {
+                ok: !diagnostics.has_errors(),
+                path,
+                diagnostics,
+            });
+        }
+    }
     // The cheap script checks (decision 0368): one report per script file with something to say.
     #[cfg(feature = "script")]
     {
