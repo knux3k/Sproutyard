@@ -11,6 +11,7 @@ measuring: [PERFORMANCE.md](PERFORMANCE.md).
 | 4x MSAA (`--msaa 4`, window always) | on | anti-aliasing | 0005 |
 | `AntiAliasing` resource | off | softer cut-out edges, calmer highlights, FXAA at 1x | 0383, 0384 |
 | `AmbientOcclusion` resource | off | darker corners and contact (adds cost) | 0386, 0387 |
+| `DepthOfField` resource | off | blur nearer and farther than the focus (adds cost) | 0390 |
 | `RenderScale` resource | off | softer below 1, cleaner above 1 | 0081 |
 | `Foveation` resource (headsets) | off | edges of the view only | 0082 |
 | DLSS | not available | | 0083 |
@@ -72,6 +73,25 @@ Cost at 1920x1080 (software GPU, 4 cores, `sproutyard bench --msaa 4`, p50 of 60
 twice) on `examples/ambient-occlusion.scene.json`: 100 to 103 ms without; `Low` 149 to 150,
 `Medium` 166 to 172, `High` 180 to 190. The software GPU makes every full-screen pass slow;
 expect a small fraction of that on a desktop GPU. Measure on the target.
+
+## Depth of field
+
+```bash
+sproutyard op resource_set '{"scene":"s.scene.json","resource":"DepthOfField","value":{"focus_distance":6.0,"aperture":8.0,"max_blur":16.0}}'
+```
+
+Adds cost (REN-6, decision 0390): per view, a pass at half size that averages colour and
+works out each texel's blur from depth, a 48-sample gather at half size into a near and a
+far field, and a full-size pass that blends them over the sharp image. The cost does not
+depend on the settings, only on the image size. Off (or `aperture` or `max_blur` 0) it costs
+nothing. It takes the HDR path, so headset frames draw each eye in its own pass.
+
+Cost at 1920x1080 (software GPU, 4 cores, `sproutyard bench --msaa 4`, p50 of 60 frames,
+twice) on `examples/depth-of-field.scene.json`: 80 to 88 ms without, 192 to 197 with. By
+pass (`--gpu-passes`): prepare 6, gather 58, blend 16 ms; the rest is the HDR path (the
+world into a floating-point image, then a full-size composite), which bloom takes too. The
+software GPU makes every full-screen pass slow; expect a small fraction of that on a
+desktop GPU. Measure on the target.
 
 ## Decals
 

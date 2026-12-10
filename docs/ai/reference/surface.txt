@@ -3525,6 +3525,10 @@ resource ColorGrading: fields
 resource CrowdSettings.events_per_tick: integer
 resource CrowdSettings.field_cells_per_tick: integer
 resource CrowdSettings: fields
+resource DepthOfField.aperture: number
+resource DepthOfField.focus_distance: number
+resource DepthOfField.max_blur: number
+resource DepthOfField: fields
 resource Environment.background: boolean
 resource Environment.image: string
 resource Environment.intensity: number
