@@ -42,6 +42,7 @@ impl Module for Ui3dModule {
         r.register_component::<UiPanel>();
         r.register_component::<UiContent>();
         r.register_component::<UiAnchor>();
+        r.register_component::<UiRay>();
         r.register_component::<UiCanvas>();
         r.register_resource::<UiFontConfig>();
         r.register_resource::<UiNavigation>();
@@ -58,7 +59,7 @@ impl Module for Ui3dModule {
         // `Stage::Logic` is stopped (decision 0535). Chained so the order of the two
         // `ActionState` writers is fixed.
         schedule.add_systems(
-            (canvas_taps, ui_step)
+            (ui_rays, canvas_taps, ui_step)
                 .chain()
                 .in_set(Stage::Input)
                 .after(engine_input::InputApplied),
@@ -447,6 +448,52 @@ fn ui_place(world: &mut World) {
     }
     let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |f| f.dt);
     anchors_and_facing(world, dt);
+}
+
+/// `UiRay` entities into `UiPointers` (decision 0729): each ray replaces the pointer with its
+/// id; ids a ray wrote last tick and no ray writes now are taken out. Scenes without rays
+/// return before any query (no allocation).
+fn ui_rays(world: &mut World) {
+    let had = world
+        .get_resource::<UiRuntime>()
+        .is_some_and(|rt| !rt.rays.is_empty());
+    let present = world
+        .components()
+        .component_id::<UiRay>()
+        .is_some_and(|id| world.archetypes().iter().any(|a| !a.is_empty() && a.contains(id)));
+    if !had && !present {
+        return;
+    }
+    let mut rays: Vec<UiPointer> = Vec::new();
+    if present {
+        let mut q = world.query_filtered::<(&UiRay, Option<&Transform>, Option<&Position>), Without<Off>>();
+        let actions = world.get_resource::<ActionState>();
+        let value = |name: &str| match actions {
+            Some(a) if !name.is_empty() => a.value(name),
+            _ => 0.0,
+        };
+        for (ray, t, p) in q.iter(world) {
+            let (origin, rot) = pose(t, p);
+            rays.push(UiPointer {
+                id: ray.pointer,
+                kind: PointerKind::Ray,
+                origin: origin.to_array(),
+                direction: (rot * Vec3::NEG_Z).to_array(),
+                pressed: value(&ray.press) > engine_core::actions::PRESSED,
+                scroll: value(&ray.scroll),
+            });
+        }
+    }
+    let ids: Vec<u32> = rays.iter().map(|r| r.id).collect();
+    let stale = world
+        .get_resource_mut::<UiRuntime>()
+        .map(|mut rt| std::mem::replace(&mut rt.rays, ids))
+        .unwrap_or_default();
+    let mut pointers = world.get_resource_or_insert_with(UiPointers::default);
+    pointers
+        .0
+        .retain(|p| !stale.contains(&p.id) && !rays.iter().any(|r| r.id == p.id));
+    pointers.0.extend(rays);
 }
 
 /// Pointers, clicks and focus, in `Stage::Input` after `InputApplied` (decision 0535). Panels

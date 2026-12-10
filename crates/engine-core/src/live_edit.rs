@@ -24,7 +24,7 @@
 use crate::active::{self, OffChanges};
 use crate::hierarchy::{self, ChildOf};
 use crate::registry::Kind;
-use crate::scene::{SceneEntity, SceneId, SceneName, collect_refs, parent_of, typed};
+use crate::scene::{Scene, SceneEntity, SceneId, SceneName, collect_refs, parent_of, typed};
 use crate::scene_index::Changed;
 use crate::sim::Sim;
 use bevy_ecs::prelude::*;
@@ -347,6 +347,78 @@ pub(crate) fn settle_world(
         m.edited(world, ids)?;
     }
     Ok(())
+}
+
+/// How a running world took a newer version of its scene (decision 0730).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Followed {
+    /// Nothing differs.
+    Same,
+    /// This many entities and resources were changed in place; everything else kept its
+    /// runtime state.
+    InPlace(usize),
+    /// Some change needed the whole world built again ([`Sim::reload_scene`]: tick, RNG and
+    /// event log kept).
+    Reloaded,
+}
+
+/// Brings a running world from scene `old` to scene `new`, for a scene file that someone else
+/// (an agent, an editor) changes while the game runs. Each entity and resource that differs
+/// between the two goes in through [`LiveWorld`], so entities nobody touched keep their
+/// runtime state (a moved player, a body in flight). When any change cannot be made in place
+/// the world is reloaded from `new` instead. `new` is checked whole first, so a scene that does
+/// not load leaves the world exactly as it was and returns the error.
+pub fn follow(sim: &mut Sim, old: &Scene, new: &Scene) -> crate::Result<Followed> {
+    if old == new {
+        return Ok(Followed::Same);
+    }
+    crate::scene::validate(new, &sim.registry, None)?;
+    let mut ids = LiveIds::of(&mut sim.world);
+    let taken = in_place(&mut LiveWorld::new(sim, &mut ids), old, new);
+    match taken {
+        Some(n) => Ok(Followed::InPlace(n)),
+        None => {
+            sim.reload_scene(new)?;
+            Ok(Followed::Reloaded)
+        }
+    }
+}
+
+/// Every difference from `old` to `new` through `live`; the count, or `None` at the first one
+/// it does not take (earlier ones stay; the caller reloads).
+fn in_place(live: &mut LiveWorld, old: &Scene, new: &Scene) -> Option<usize> {
+    let mut n = 0;
+    for (name, value) in &new.resources {
+        if old.resources.get(name) != Some(value) {
+            live.set_resource(name, value)?;
+            n += 1;
+        }
+    }
+    for name in old.resources.keys().filter(|k| !new.resources.contains_key(*k)) {
+        live.remove_resource(name)?;
+        n += 1;
+    }
+    let before: BTreeMap<u64, &SceneEntity> = old.entities.iter().map(|e| (e.id, e)).collect();
+    let after: BTreeMap<u64, &SceneEntity> = new.entities.iter().map(|e| (e.id, e)).collect();
+    // Highest ids first: children are usually made after their parents, and a parent that
+    // goes with its child is refused while the child still refers to it.
+    for id in before.keys().rev().filter(|id| !after.contains_key(*id)) {
+        live.delete(*id)?;
+        n += 1;
+    }
+    for (id, e) in &after {
+        match before.get(id) {
+            None => {
+                live.create(e)?;
+            }
+            Some(b) if b != e => {
+                live.replace(e)?;
+            }
+            Some(_) => continue,
+        }
+        n += 1;
+    }
+    Some(n)
 }
 
 /// Sets or takes away an entity's name.

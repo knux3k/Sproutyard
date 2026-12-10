@@ -375,6 +375,7 @@ fn play_vr(engine: &Engine, game: &Packaged, scene: &str) -> Option<ExitCode> {
         record: None,
         mute: false,
         frame_list: false,
+        create: None,
     });
     match result {
         Ok(_) => Some(ExitCode::SUCCESS),

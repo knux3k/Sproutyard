@@ -1822,6 +1822,18 @@ Rust type: `engine_ui3d::components::UiPanel`.
 | `text_size` | number | yes | Text height (the "em") in meters for labels that give no size. 0.04 is readable at arm's length (0.6 m), about 3.8 degrees. |
 | `widget` | object {a, b, g, r} | yes | Fill of widgets (buttons, slider tracks, list rows) and their highlight colors. |
 
+### `UiRay`
+
+Makes this entity a pointing ray for panels and canvases (decision 0729): from its place along its local -Z axis (the way an OpenXR aim pose and a camera look), pressed while the input action `press` is held, scrolled by the action `scroll` (rows per tick; empty: none). Put it on a tracked aim entity (`XrTracked` with `LeftAim` or `RightAim`) for controller lasers. The module writes it into `UiPointers` under id `pointer` each tick, before the panels read them; other pointer ids there (a test, an operation) are left alone.
+
+Rust type: `engine_ui3d::components::UiRay`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `pointer` | integer | yes |  |
+| `press` | string | yes |  |
+| `scroll` | string | yes |  |
+
 ### `UiRect`
 
 A filled rectangle.
