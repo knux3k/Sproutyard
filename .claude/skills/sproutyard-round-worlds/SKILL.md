@@ -37,7 +37,7 @@ All opt-in components; set the scene's `PhysicsSettings` gravity to zero when we
      smooth; `sea_level`, `clearance`);
    - flat level or 2D map (Unity's NavMesh): `NavArea` (`size`, `cell` m, `max_grade`,
      `step_height`, `clearance`) on an entity whose `Transform` centres it. 3D: XZ plane,
-     ground from colliders; 2D physics: XY plane, colliders block. One height per cell.
+     ground from colliders; 2D physics: XY plane, colliders block.
 2. `NavObstacle` (`surface`, `radius`): walk round it; moving it re-plans only those crossing.
 3. `NavAgent` (`surface`, `goal`, `speed`, `acceleration`, `radius`, `height`,
    `arrive_distance`, `drive`): Direct moves it on the ground (crowds; 2D keeps z), Intent
@@ -48,6 +48,8 @@ All opt-in components; set the scene's `PhysicsSettings` gravity to zero when we
    `jam_cost` 4) beside each `NavAgent`; they take corners by sight and plan round jams.
 7. Thousands (a city, an army): one `Crowd` whose agents are rows, not entities; see
    `crowds.md`.
+8. Ladders, jumps, doors, mud and roads, storeys and bridges, big agents, routes asked
+   from scripts: `links.md`.
 
 Surfaces with physics bake after the first physics step: agents report Waiting for one tick.
 A round wall must be taller than `probe` to block (a lower one is ground); its cells get a

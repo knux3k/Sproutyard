@@ -116,6 +116,15 @@
       "tick_budget_ms": 4.0
     },
     {
+      "name": "nav-floors",
+      "description": "Two floors: agents climb a ladder link, pass a doorway whose door link a script shuts and reopens, and walk under the upper floor.",
+      "kind": "sim",
+      "scene": "examples/nav-floors-door.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "nav-crowd-10k",
       "description": "Crowd as rows: 10,000 agents in four streams cross a 1 km area round pillars and walls to four goals, by flow fields, in three bands round an anchor.",
       "kind": "sim",

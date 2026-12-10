@@ -1,0 +1,11 @@
+{
+  "scene": "examples/nav-floors-query.scene.json",
+  "seed": 1,
+  "ticks": 10,
+  "assertions": [
+    { "event": { "kind": "nav_climbs", "tick": 9, "at_least": 4, "at_most": 4 } },
+    { "event": { "kind": "nav_none", "tick": 9, "at_least": 3, "at_most": 3 } },
+    { "event": { "kind": "nav_short", "at_most": 0 } },
+    { "state_hash": "f2d57882f7914b324fc9b7c75e0493bcecf13ef04bdae08d8987fcdf0e1a6d8a" }
+  ]
+}

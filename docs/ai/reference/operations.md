@@ -110,7 +110,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `audio_music` | yes | Steer an entity's layered Music: set `intensity` (layers whose `at` is at most it fade in), `playing`, `volume` or `fade` seconds. Target: `scene` or `session`. |
 | `audio_mix` | no | What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is behind; per Music layer its level and gain; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. `voices`: how many would sound (real), keep time silently, and the SoundField counts. |
 | `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, voice limit counts (started, stolen, dropped) and a hash; optionally a WAV. |
-| `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners, length, and whether it reaches `to`. |
+| `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners (link ends among them), length, and whether it reaches `to`; `clearance` as a NavSize. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
 | `crowd_add` | yes | Add `count` rows to a Crowd in a session, scattered over `spread` m round `at`, heading for goal index `goal`, of kind `kind`. |
 | `crowd_remove` | yes | Remove crowd rows in a session: those in `rows`, or every row that passes the filter (`goal`, `kind`, `tag`, `near` [x, y, z, r]). |
@@ -2933,7 +2933,7 @@ Output:
 
 ## `nav_path`
 
-Route over a NavSurface or NavArea between two world points: ground corners, length, and whether it reaches `to`.
+Route over a NavSurface or NavArea between two world points: ground corners (link ends among them), length, and whether it reaches `to`; `clearance` as a NavSize.
 
 Mutating: no.
 
@@ -2941,6 +2941,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `clearance` | number \| null |  | Metres kept from walls beyond the area's clearance, as a `NavSize` agent (default 0). |
 | `from` | array of number | yes |  |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
 | `scene` | string \| null |  |  |

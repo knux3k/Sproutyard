@@ -984,6 +984,13 @@ fn nav_bake(world: &mut World) {
         // Link ends and cost boxes depend on the probed floors.
         nav.stale = true;
     }
+    // Placed now, so the first routes planned next tick (and scripts' queries before them)
+    // already have them.
+    if nav.stale {
+        sync_links(world, &mut nav, false);
+        sync_costs(world, &mut nav, false);
+        nav.stale = false;
+    }
     world.insert_resource(nav);
 }
 
