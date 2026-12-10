@@ -1,0 +1,73 @@
+{
+  "engine": "0.1.0",
+  "format": "marionette.project",
+  "kits": {
+    "enemies": {
+      "files": {
+        "scenes/kits/enemies/bait.ts": "9ba0f17f4de59371ef4364476cacd90e5f7ed687b8451df306d2db788476e465",
+        "scenes/kits/enemies/enemy.ts": "1bc2ba686d8e00d05d6a13c74733cb97ae04d20314aabe4de1c6e195b1d2d9aa",
+        "scenes/kits/enemies/enemy_body.ts": "1ed6081ccad4b1694ad01f715a8579f78b6856d8c15b23d2cc64d5d9edd45e39",
+        "scenes/kits/enemies/kit.json": "3d98011d382eb5141d62f0b365090bd9020d6ef1122b216a3802d02ebe8f015b"
+      },
+      "version": 1
+    },
+    "health": {
+      "files": {
+        "scenes/kits/health/hazard.prefab.json": "42af58ed0498ad817d2ded9ac967140fb1b8e818e19a83a5dae04e5a81f62b4a",
+        "scenes/kits/health/hazard.ts": "2dcd2896a7b1ce30595f4e91aaae9ac4e70cd577ee6a6fee5df5fc578b3e342c",
+        "scenes/kits/health/health.ts": "92909083e82609a6883a4e042c698289a70aed436e707c25cee4509076aaf35a",
+        "scenes/kits/health/health_body.ts": "5cc09087d5f46139cfdcf52e0bf7078f8acc8742e1d8f1677a0c0ae4b5a02e77",
+        "scenes/kits/health/kit.json": "cc7c5d93fc4ea86ff9b62381567d755897cd2d74f3055c20268df73e16e30cdf",
+        "scenes/kits/health/target.prefab.json": "d57b14307b309b78cd16630def9a8dfbf75ea2f9862fbb84e4487bfd9f16eef2"
+      },
+      "version": 1
+    },
+    "menus": {
+      "files": {
+        "scenes/kits/menus/access.prefab.json": "1d2d726e4ff74ec23ab99cfb315cc42b705d5d52c8c7cb6e7de186bf6725f432",
+        "scenes/kits/menus/confirm.prefab.json": "e45bf1dc06bed1ab0817c34eea6c9443f0bf0c87f896259cc5ecd8ff388bb9e0",
+        "scenes/kits/menus/controls.prefab.json": "4c54f75ac6058c286567c89fc514cf3cc04e3e2ac10c66a3580fa1ff624b38b3",
+        "scenes/kits/menus/credits.prefab.json": "fbd3018086362384d9b6741b8ca280207d2b8d3a5d7bff418e4ec08393bf7130",
+        "scenes/kits/menus/kit.json": "3ab80045e25e2d71c856b5a943ea31af14d0eb038629125ac06fe8d9936a265e",
+        "scenes/kits/menus/language.prefab.json": "f4ecb415b7a8dc68bd71520a66995e517b6fac6ee0c7304bd9e2511d18ebaf2f",
+        "scenes/kits/menus/loading.prefab.json": "ab2b1126fd385486cefabab56a10fbca8317cabedcda4025e0179cf1aace0125",
+        "scenes/kits/menus/menus.actions.json": "07ab9a3bc8a411b4f4329b0bcd01d0618ae879bfb1eb171dc1e964a368c9edc0",
+        "scenes/kits/menus/menus.prefab.json": "73fd1981928aa912f083b1d1e7ef45ec1b38b9a7dbf3acb13337dd6b9ea433ec",
+        "scenes/kits/menus/menus.ts": "a2b8471fca1816b2ea75c50624924f1621bc368375e939f0d7d50959d7effd09",
+        "scenes/kits/menus/pause.prefab.json": "0c3037838005d77326175bb7e8057a51aac287caf52a6bb71353d23f7e541875",
+        "scenes/kits/menus/settings.prefab.json": "19020f25eeb307150bc17ef180ac30eaa2f5d2a54eda9ec31f33c9bc7c55fa04",
+        "scenes/kits/menus/slots.prefab.json": "dd9b2df6dd0a52647d169869c23ae7bf06b840d4f4649f4d924cb67474b98022",
+        "scenes/kits/menus/sound.prefab.json": "de75b4dd1be7cf5d99145e341a366aea68534b783e70f706d73fb6a8ffc963c6",
+        "scenes/kits/menus/theme.ts": "1a0889eb8284f9d22de8859799df243cf86cf31c160ef7488c3812adebe55b14",
+        "scenes/kits/menus/title.prefab.json": "411b2859ebabafa81946fa3bd1c0fe1a379f4e975c0c0746c294f6920006241c",
+        "scenes/kits/menus/video.prefab.json": "67a984c0cb6eaafea9e6d5a0cf41bb1e07cc83ee274dcc13f3f6e8f259164ead"
+      },
+      "version": 1
+    },
+    "topdown": {
+      "files": {
+        "scenes/kits/topdown/kit.json": "25c7623d3c10b8ee1e263dcdca6ece72837994be7b3b1d89611ab3436491e7c5",
+        "scenes/kits/topdown/player.prefab.json": "54e85bff9c4b137923da064c30015faef14c40fabad7246dfedfa4f6e2fcb7c8",
+        "scenes/kits/topdown/topdown.actions.json": "662b10a270ea903e8d98130e15a84af0ecdb28bf6bbf1233dedbe50190adb72a",
+        "scenes/kits/topdown/topdown.ts": "9548388752121aa3d350b64957d3918d6e020f220be974469c4e82a8658dd2bb"
+      },
+      "version": 1
+    },
+    "weapons": {
+      "files": {
+        "scenes/kits/weapons/dummy.ts": "5c2d4112a1b54ec054e7fdeaf6c4a0b5b509c5f2ef64b01c71b3d57ca741a85d",
+        "scenes/kits/weapons/kit.json": "45a4af1c05bd6d22b901bf0057d1449d06001f1ac83fc9327eac4f1439db862f",
+        "scenes/kits/weapons/trigger.ts": "1422af0c529ebd2db25f887dbde7204972062462daad12c948aaf1efbbf0c513",
+        "scenes/kits/weapons/weapon.ts": "0f3010d5c51e8dbef435afdadb8e5d209690960753e0a0463ea185d2ac1ca6d0",
+        "scenes/kits/weapons/weapon_body.ts": "28d4933029f461759bb7c554ca3e91fe17a40d55a49638225963a87fcf418a8a",
+        "scenes/kits/weapons/weapons.actions.json": "491f53c1f21d2bf3cb489cb0bdabed76d33575010d31e8e73c324b9035bdac57"
+      },
+      "version": 1
+    }
+  },
+  "name": "starter-arena",
+  "package": {
+    "entry": "scenes/title.scene.json"
+  },
+  "version": 1
+}

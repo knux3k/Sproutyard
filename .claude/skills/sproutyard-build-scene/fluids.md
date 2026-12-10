@@ -35,16 +35,17 @@ part `fluid` (on in the `sproutyard` tool; a game adds it to its engine features
   level up by what it displaces (cells of 1 m or less); `FluidIgnore` `{}` opts one out.
   `FluidVolume` (`size`, `density`, `drag`, `flow`) is a still box of fluid at the
   entity's translation, no field needed. `FluidSwim` (`swim_depth`) gets `depth` and
-  `swimming` each tick. Continuing a floating body exactly needs a full save (snapshot).
+  `swimming` each tick.
 - Two scales: a big coarse field (`every` 4) plus `FluidFine` on its entity (`ratio`,
   `tile_cells`, `radius`, `keep_ticks`, `tiles` []) opens fine tiles around entities with
   `FluidFocus` (`field`, `radius`): a player, a dig site, never the camera. Edits, reads and
-  bodies use the finest cells there; `fluid_read` lists `tiles`. 16 moving tiles cost
-  about 2 ms a tick; still ones nothing.
+  bodies use the finest cells there; `fluid_read` lists `tiles`. 16 moving tiles: ~2 ms.
+- Drawing: `FluidSurface` on the field's entity (`roughness`, `waves` 0 to 1, `fade_m`
+  depth through which a type shows its colour's alpha, `min_depth_mm`, `chunks_per_tick`)
+  draws see-through surfaces coloured by the top type, tinted by what is dissolved, with
+  ripples that follow the flow. Nothing is drawn without it; it never changes the state.
 - Cost: still water sleeps in chunks of 32 x 32 cells and costs nothing; a moving
-  256 x 256 field takes about 3 ms a tick on four cores. Keep fine fields small.
-- Limits: a front onto a dry bed runs as a short wave a little slower than real water; the
-  field is not drawn yet.
+  256 x 256 field takes about 3 ms a tick on four cores, its surface 0.5 ms more.
 - Errors: `fluid.field` (size, cell, layers), `fluid.types` (the types file, unknown keys
   refused), `fluid.ground` (the height image), `fluid.state` (saved chunk strings). At run
   time a broken field does not step and an event of kind fluid_error says why.

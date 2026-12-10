@@ -1,0 +1,117 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Inactive": {},
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "title",
+              "span": 1,
+              "widget": {
+                "Label": {
+                  "align": "Center",
+                  "size": 0.04,
+                  "text": "CREDITS"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "lines",
+              "span": 1,
+              "widget": {
+                "List": {
+                  "rows": [
+                    "MADE WITH SPROUTYARD",
+                    "ART: POOL ASSETS (CC0)",
+                    "SEE CREDITS.TXT",
+                    "THANKS FOR PLAYING"
+                  ],
+                  "scroll": 0.0,
+                  "selected": -1,
+                  "visible": 4
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "back",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.back",
+                  "text": "BACK"
+                }
+              }
+            }
+          ]
+        },
+        "UiFocusLinks": {
+          "first": "back",
+          "links": []
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 0,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 270,
+            "y": 251
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.72,
+            "r": 1
+          },
+          "background": {
+            "a": 0.92,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 1,
+          "face": "Fixed",
+          "gap": 0.012,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.5,
+            "y": 0.465
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 1,
+      "name": "menu credits"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}

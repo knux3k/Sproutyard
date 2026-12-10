@@ -1,0 +1,340 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/fluid-surfaces.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/fluid-surfaces.scene.json",
+    "resource": "SkyLight",
+    "value": {
+     "sky": {
+      "r": 0.5,
+      "g": 0.62,
+      "b": 0.85,
+      "a": 1.0
+     },
+     "ground": {
+      "r": 0.16,
+      "g": 0.14,
+      "b": 0.1,
+      "a": 1.0
+     },
+     "intensity": 0.35
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/fluid-surfaces.scene.json",
+    "resource": "ToneMapping",
+    "value": {
+     "exposure": 0.9
+    }
+   }
+  },
+  {
+   "op": "fluid_create",
+   "input": {
+    "scene": "examples/fluid-surfaces.scene.json",
+    "id": 10,
+    "name": "valley",
+    "types": "fluid-surfaces.fluids.json",
+    "cells": [
+     64,
+     128
+    ],
+    "cell_mm": 500,
+    "layers": 2,
+    "image": "assets/fluid-basin.png",
+    "low": 0.0,
+    "high": 8.0
+   }
+  },
+  {
+   "op": "component_set",
+   "input": {
+    "scene": "examples/fluid-surfaces.scene.json",
+    "id": 10,
+    "component": "FluidSurface",
+    "value": {
+     "roughness": 0.06,
+     "waves": 0.35,
+     "fade_m": 0.5,
+     "min_depth_mm": 2,
+     "chunks_per_tick": 32
+    }
+   }
+  },
+  {
+   "op": "component_set",
+   "input": {
+    "scene": "examples/fluid-surfaces.scene.json",
+    "id": 10,
+    "component": "FluidFine",
+    "value": {
+     "ratio": 2,
+     "tile_cells": 16,
+     "radius": 3.0,
+     "keep_ticks": 600,
+     "tiles": []
+    }
+   }
+  },
+  {
+   "op": "fluid_edit",
+   "input": {
+    "mode": "fill",
+    "scene": "examples/fluid-surfaces.scene.json",
+    "kind": "water",
+    "level": 3.95,
+    "rect": [
+     4,
+     1,
+     28,
+     21
+    ]
+   }
+  },
+  {
+   "op": "fluid_edit",
+   "input": {
+    "mode": "fill",
+    "scene": "examples/fluid-surfaces.scene.json",
+    "kind": "water",
+    "level": 0.42,
+    "rect": [
+     3,
+     44,
+     15,
+     56
+    ]
+   }
+  },
+  {
+   "op": "fluid_edit",
+   "input": {
+    "mode": "fill",
+    "scene": "examples/fluid-surfaces.scene.json",
+    "kind": "oil",
+    "level": 0.5,
+    "rect": [
+     3,
+     44,
+     15,
+     56
+    ]
+   }
+  },
+  {
+   "op": "fluid_edit",
+   "input": {
+    "mode": "add",
+    "scene": "examples/fluid-surfaces.scene.json",
+    "kind": "mud",
+    "volume": 4.0,
+    "at": [
+     16.0,
+     11.0
+    ],
+    "radius": 5.0
+   }
+  },
+  {
+   "op": "terrain_create",
+   "input": {
+    "scene": "examples/fluid-surfaces.scene.json",
+    "name": "ground",
+    "columns": 64,
+    "rows": 128,
+    "cell_mm": 500,
+    "step_mm": 1,
+    "heights": "assets/fluid-basin-corners16.png",
+    "layers": [
+     {
+      "color": [
+       0.42,
+       0.36,
+       0.26
+      ],
+      "texture": "builtin:soft",
+      "tiling_m": 3.0,
+      "roughness": 0.95
+     }
+    ]
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/fluid-surfaces.scene.json",
+    "name": "oil_watch",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 9.0,
+       "y": 0.0,
+       "z": 50.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "FluidFocus": {
+      "field": 10,
+      "radius": 0.0
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/fluid-surfaces.scene.json",
+    "id": 1,
+    "name": "camera",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 30.0,
+       "y": 13.0,
+       "z": 62.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 14.0,
+       "y": 1.5,
+       "z": 26.0
+      },
+      "up": {
+       "x": 0,
+       "y": 1,
+       "z": 0
+      }
+     },
+     "Camera": {
+      "clear_color": {
+       "r": 0.55,
+       "g": 0.68,
+       "b": 0.85,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "fov_y_degrees": 55.0,
+        "near": 0.2,
+        "far": 400.0
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/fluid-surfaces.scene.json",
+    "id": 2,
+    "name": "oil_camera",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 15.0,
+       "y": 4.5,
+       "z": 58.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 9.0,
+       "y": 0.3,
+       "z": 49.0
+      },
+      "up": {
+       "x": 0,
+       "y": 1,
+       "z": 0
+      }
+     },
+     "Camera": {
+      "clear_color": {
+       "r": 0.55,
+       "g": 0.68,
+       "b": 0.85,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "fov_y_degrees": 55.0,
+        "near": 0.2,
+        "far": 400.0
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/fluid-surfaces.scene.json",
+    "id": 3,
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 1.0,
+       "g": 0.94,
+       "b": 0.82,
+       "a": 1.0
+      },
+      "direction": {
+       "x": -0.45,
+       "y": -0.6,
+       "z": -0.66
+      },
+      "illuminance": 1.3
+     }
+    }
+   }
+  }
+ ]
+}
