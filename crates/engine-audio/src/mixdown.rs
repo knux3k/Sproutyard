@@ -94,6 +94,8 @@ pub struct Mixdown {
     pub buses: Vec<crate::BusLevel>,
     /// How the voice limits acted: voices started, stolen and dropped (decision 0498).
     pub voices: crate::VoiceStats,
+    /// The listener's space at the end (`None` without a `ReverbZone`; decision 0499).
+    pub space: Option<crate::Space>,
 }
 
 /// Steps `sim` for `ticks` and renders what the player plays, one tick of audio after each
@@ -155,6 +157,7 @@ pub fn render_with(
         problems,
         buses: player.buses(),
         voices: player.voice_stats(),
+        space: player.space(),
     })
 }
 

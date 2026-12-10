@@ -26,6 +26,10 @@
 //! Decision 0508 (roadmap AUD-9): [`SoundHead`] on the listener places sound round a model
 //! head (delay between the ears, head shadow, elevation notch, near field) when the player's
 //! [`SoundDirection`] allows: by default while a headset reports the head.
+//!
+//! Decisions 0499 and 0500 (roadmap AUD-4): [`ReverbZone`] boxes blend into one reverb for
+//! the listener's space, and [`SoundOcclusion`] on a spatial source lowers and darkens it
+//! while a wall stands between it and the listener (rays through the core's ray hook).
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
@@ -51,6 +55,7 @@ pub mod mixer;
 pub mod music;
 mod oneshot;
 mod player;
+mod space;
 mod synth_host;
 mod voices;
 
@@ -68,6 +73,10 @@ pub use oneshot::{
     stop_sound,
 };
 pub use player::{MAX_KEPT, MAX_VOICES, Player, SoundSteal, VoiceLimits, VoiceStats};
+pub use space::{
+    DECAY_RANGE, MAX_OCCLUSION_RAYS, OCCLUSION_GLIDE, ReverbZone, SoundOcclusion, Space, blocked,
+    feedback_for, occlude, space_at, zone_weight,
+};
 pub use synth_host::SynthHost;
 pub use voices::{CountCell, CountLayer, SoundCounts, SoundField, field_count, field_heard};
 
@@ -304,6 +313,8 @@ impl Module for AudioModule {
         r.register_component::<SoundCues>();
         r.register_component::<SoundField>();
         r.register_component::<SoundHead>();
+        r.register_component::<ReverbZone>();
+        r.register_component::<SoundOcclusion>();
         r.register_resource::<AudioMix>();
         r.register_resource::<SoundCounts>();
     }
