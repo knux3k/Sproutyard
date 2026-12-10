@@ -196,10 +196,19 @@ fn place_with(world: &mut World, children: &mut Children, order: &mut Order) -> 
     } else {
         order.rebuild(world, children)
     };
+    // Children take their parent's cell (decision 0379); looked up only once a world has
+    // cell positions at all.
+    let cells = world
+        .components()
+        .component_id::<crate::frame::CellPosition>()
+        .is_some();
     for l in &order.links {
         let Some(c) = world.get::<ChildOf>(l.child).copied() else {
             continue;
         };
+        if cells {
+            follow_cell(world, l);
+        }
         let t = compose(&placement(world, l.parent), &c);
         match world.get_mut::<Transform>(l.child) {
             Some(mut now) => {
@@ -213,6 +222,24 @@ fn place_with(world: &mut World, children: &mut Children, order: &mut Order) -> 
         }
     }
     left_out
+}
+
+/// Gives a child its parent's `CellPosition` (or takes it away when the parent has none).
+fn follow_cell(world: &mut World, l: &Link) {
+    use crate::frame::CellPosition;
+    let want = world.get::<CellPosition>(l.parent).copied();
+    let have = world.get::<CellPosition>(l.child).copied();
+    if want == have {
+        return;
+    }
+    match want {
+        Some(c) => {
+            world.entity_mut(l.child).insert(c);
+        }
+        None => {
+            world.entity_mut(l.child).remove::<CellPosition>();
+        }
+    }
 }
 
 /// The system: writes every child's `Transform`. Costs nothing in a world without `ChildOf`.

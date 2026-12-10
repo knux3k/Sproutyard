@@ -403,6 +403,24 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "far-walk",
+      "description": "A walker 5,000 km out crossing 20 m cells back and forth (decision 0379): exact cell moves, one physics world per group of live cells; entities, bodies and memory stay flat.",
+      "kind": "sim",
+      "scene": "examples/far-walk.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "render-far-scale",
+      "description": "One world 5,000 km out drawn relative to the view's cell from a table (scale 1) and from 85 km away (ViewScale 10,000, decision 0447).",
+      "kind": "render",
+      "scene": "examples/far-scale.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d",
       "description": "3D rendering: PBR models, lights, offscreen frame every tick.",
       "kind": "render",

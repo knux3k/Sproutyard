@@ -446,7 +446,14 @@ fn play_space(sim: &mut Sim, camera: u64, pace: &Pacer) -> glam::Mat4 {
         && let Some(&rig) = ids.get(&t.rig.0)
     {
         let h = world.get::<XrRig>(rig).map_or(0.0, |r| r.height_offset);
-        return placed(world, rig, t.rig.0) * glam::Mat4::from_translation(glam::Vec3::new(0.0, h, 0.0));
+        // The rig's `ViewScale` (decision 0447) scales the tracked space: eye distance and
+        // height grow with it. A rig without one is placed exactly as before.
+        let space = placed(world, rig, t.rig.0);
+        let space = match world.get::<engine_core::frame::ViewScale>(rig).map(|v| v.get()) {
+            Some(s) if s != 1.0 => space * glam::Mat4::from_scale(glam::Vec3::splat(s)),
+            _ => space,
+        };
+        return space * glam::Mat4::from_translation(glam::Vec3::new(0.0, h, 0.0));
     }
     placed(world, cam, camera)
 }
