@@ -183,7 +183,7 @@ A clock in game state that drives sun, sky and light colour, with events at set 
 Done when: reference images at four hours; the clock survives a save.
 
 ### KIT-18 Grid games: boards, turns and selection
-- Status (KIT-18): done 2026-12-10, PR 999, level usable, OWN-4 pending
+- Status (KIT-18): done 2026-12-10, PR 329, level usable, OWN-4 pending
 - Proof (KIT-18): `kits/grid/tests`: `kit-grid.test.json` plays a recorded 13-move Breakthrough match by keys to a win on tick 279 (hash pinned; the same match played by an independent Python copy of the rules ends on the same 16 empty cells); `--test kits` `grid_undo_returns_the_hash_of_each_earlier_position`: after each of the 13 moves, undoing back gives the hash of a run that stopped there (14 distinct hashes); pointer test picks and moves by the mouse; reference image of a picked piece; stability modes `kit-grid`, `kit-grid-crowd`; 100 idle boards 3.3 ms p50 (`kit.json`). Cloud Linux, 4 cores; image on llvmpipe.
 - Unchecked (KIT-18): played by hand with mouse and pad (OWN-4); Windows hashes (CI); only a game with other rules tests the `Rules` shape (extra turns are not expressible). Decision 0684.
 - Decisions: 0684.
