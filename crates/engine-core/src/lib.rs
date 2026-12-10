@@ -39,6 +39,7 @@ pub mod quality;
 pub mod ready;
 pub mod registry;
 pub mod reload;
+pub mod ribbon;
 pub mod rng;
 pub mod scene;
 pub mod scene_index;
