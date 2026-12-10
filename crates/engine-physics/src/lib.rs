@@ -13,6 +13,7 @@ mod backend;
 pub mod components;
 mod dims;
 pub mod game;
+pub mod groups;
 pub mod planet;
 mod shapes;
 pub mod wind;
@@ -90,7 +91,7 @@ fn v3(v: engine_core::spatial::Vec3) -> [f32; 3] {
 
 /// Joints, forces and impulses of the scene, each in scene id order. Impulses are set back
 /// to zero here: they apply once.
-fn gather(world: &mut World) -> (Vec<(u64, Joint)>, Pushes) {
+pub(crate) fn gather(world: &mut World) -> (Vec<(u64, Joint)>, Pushes) {
     let mut joints: Vec<(u64, Joint)> = world
         .query::<(&SceneId, &Joint)>()
         .iter(world)
@@ -137,7 +138,7 @@ fn probe_bodies(world: &World, out: &mut Vec<engine_core::bodies::BodyProbe>) {
 /// The entities physics sees: every scene entity that is not off (decision 0342). An entity
 /// that goes off leaves this map, so `sync` removes its body like a despawned one's, and puts
 /// it back when the entity comes on again.
-fn scene_ids(world: &mut World) -> BTreeMap<u64, Entity> {
+pub(crate) fn scene_ids(world: &mut World) -> BTreeMap<u64, Entity> {
     let mut q = world.query_filtered::<(Entity, &SceneId), Without<Off>>();
     q.iter(world).map(|(e, id)| (id.0, e)).collect()
 }
@@ -207,7 +208,10 @@ impl Module for PhysicsModule {
 
     fn init(&self, world: &mut World) -> Result<()> {
         world.remove_resource::<BodyTracking>();
+        // Groups of a world with cell positions start again from the components.
+        world.remove_resource::<groups::PhysicsGroups>();
         world.insert_resource(RayCaster(raycast));
+        world.insert_resource(engine_core::frame::CellRayCaster(groups::raycast));
         world.insert_resource(engine_core::module::OverlapQuery(game::script_overlap));
         world.insert_resource(engine_core::module::ShapeCastQuery(game::script_shape_cast));
         world.insert_resource(engine_core::module::RayAllQuery(game::script_ray_all));
@@ -289,19 +293,22 @@ impl Module for PhysicsModule {
         };
         world.insert_resource(physics);
         world.insert_resource(track);
+        // A world with cell positions builds its groups again from the components at the
+        // next step (decision 0379); the rebuild above has refused what a load refuses.
+        if let Some(mut g) = world.get_resource_mut::<groups::PhysicsGroups>() {
+            g.ready = false;
+        }
         result
     }
 
     fn save(&self, world: &World) -> Option<Vec<u8>> {
         let p = world.get_resource::<Physics>()?;
-        // The world first, then joints and game bodies: a snapshot from before they existed
-        // is the first part alone and still loads.
-        let mut bytes = postcard::to_allocvec(p).ok()?;
-        let extra = match p {
-            Physics::D3(s) => postcard::to_allocvec(&s.extra),
-            Physics::D2(s) => postcard::to_allocvec(&s.extra),
-        };
-        bytes.extend(extra.ok()?);
+        let mut bytes = physics_bytes(p)?;
+        // The groups of a world with cell positions (decision 0379) come last, so a snapshot
+        // without them is the part before and still loads.
+        if let Some(g) = world.get_resource::<groups::PhysicsGroups>() {
+            bytes.extend(groups::save(g)?);
+        }
         Some(bytes)
     }
 
@@ -312,12 +319,10 @@ impl Module for PhysicsModule {
                 format!("cannot restore physics state: {e}"),
             ))
         };
-        let (mut p, rest): (Physics, &[u8]) = postcard::take_from_bytes(bytes).map_err(bad)?;
+        let (p, rest) = physics_take(bytes).map_err(bad)?;
+        world.remove_resource::<groups::PhysicsGroups>();
         if !rest.is_empty() {
-            match &mut p {
-                Physics::D3(s) => s.extra = postcard::from_bytes(rest).map_err(bad)?,
-                Physics::D2(s) => s.extra = postcard::from_bytes(rest).map_err(bad)?,
-            }
+            world.insert_resource(groups::load(rest).map_err(bad)?);
         }
         world.insert_resource(p);
         world.insert_resource(BodyTracking {
@@ -329,51 +334,92 @@ impl Module for PhysicsModule {
     }
 }
 
-/// The physics step, as one exclusive system so the order of every write is fixed.
+/// The physics step, as one exclusive system so the order of every write is fixed. A world
+/// with cell positions (decision 0379) steps one physics world per group of cells instead
+/// ([`groups`]).
 fn physics_tick(world: &mut World) {
+    if let Some(frame) = world.get_resource::<engine_core::frame::CellFrame>()
+        && frame.cell_m.is_finite()
+        && frame.cell_m > 0.0
+    {
+        let frame = frame.clone(); // a few words per anchor: the world is borrowed mutably below
+        groups::tick(world, &frame);
+        return;
+    }
     let Some(mut physics) = world.remove_resource::<Physics>() else {
         return;
     };
-    let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt);
-    let g = world
-        .get_resource::<PhysicsSettings>()
-        .map_or([0.0, -9.81, 0.0], |s| [s.gravity.x, s.gravity.y, s.gravity.z]);
-    let tick = world.resource::<SimClock>().tick;
-    let actions = world.get_resource::<ActionState>().cloned().unwrap_or_default();
-    let ids = scene_ids(world);
-    // Entities spawned or despawned since the last step (by scripts) gain or lose bodies.
-    let dir = world
-        .get_resource::<SceneDir>()
-        .map(|d| d.0.clone())
-        .unwrap_or_default();
     let mut track = world.remove_resource::<BodyTracking>().unwrap_or_default();
-    match &physics {
-        Physics::D3(s) => rest_switched_off(world, s.entities.keys().copied(), &ids),
-        Physics::D2(s) => rest_switched_off(world, s.entities.keys().copied(), &ids),
-    }
-    let errors = match &mut physics {
-        Physics::D3(s) => dims::d3::sync(s, world, &ids, &dir, &mut track),
-        Physics::D2(s) => dims::d2::sync(s, world, &ids, &dir, &mut track),
-    };
+    let ids = scene_ids(world);
     let (joints, pushes) = gather(world);
-    match &mut physics {
+    let step = StepInput::read(world);
+    run_step(world, &mut physics, &mut track, &ids, (&joints, pushes), &step);
+    world.insert_resource(track);
+    world.insert_resource(physics);
+}
+
+/// What every physics world's step this tick shares.
+pub(crate) struct StepInput {
+    dt: f32,
+    gravity: [f32; 3],
+    tick: u64,
+    actions: ActionState,
+    dir: std::path::PathBuf,
+}
+
+impl StepInput {
+    pub(crate) fn read(world: &World) -> Self {
+        Self {
+            dt: world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt),
+            gravity: world
+                .get_resource::<PhysicsSettings>()
+                .map_or([0.0, -9.81, 0.0], |s| [s.gravity.x, s.gravity.y, s.gravity.z]),
+            tick: world.resource::<SimClock>().tick,
+            // Copied: the step borrows the world mutably while it reads the actions.
+            actions: world.get_resource::<ActionState>().cloned().unwrap_or_default(),
+            dir: world
+                .get_resource::<SceneDir>()
+                .map(|d| d.0.clone())
+                .unwrap_or_default(),
+        }
+    }
+}
+
+/// One physics world's step over the entities `ids`: bodies follow spawns and despawns,
+/// joints and pushes are applied, Rapier steps, results are written back.
+pub(crate) fn run_step(
+    world: &mut World,
+    physics: &mut Physics,
+    track: &mut BodyTracking,
+    ids: &BTreeMap<u64, Entity>,
+    (joints, pushes): (&[(u64, Joint)], Pushes),
+    step: &StepInput,
+) {
+    match &*physics {
+        Physics::D3(s) => rest_switched_off(world, s.entities.keys().copied(), ids),
+        Physics::D2(s) => rest_switched_off(world, s.entities.keys().copied(), ids),
+    }
+    let errors = match physics {
+        Physics::D3(s) => dims::d3::sync(s, world, ids, &step.dir, track),
+        Physics::D2(s) => dims::d2::sync(s, world, ids, &step.dir, track),
+    };
+    match physics {
         Physics::D3(s) => {
-            dims::d3::sync_joints(s, &joints, &mut track);
+            dims::d3::sync_joints(s, joints, track);
             s.extra.pushes = pushes;
         }
         Physics::D2(s) => {
-            dims::d2::sync_joints(s, &joints, &mut track);
+            dims::d2::sync_joints(s, joints, track);
             s.extra.pushes = pushes;
         }
     }
-    world.insert_resource(track);
     if !errors.is_empty()
         && let Some(mut log) = world.get_resource_mut::<EventLog>()
     {
         for errs in errors {
             for d in errs.0 {
                 log.push(
-                    tick,
+                    step.tick,
                     "physics_error",
                     d.entity,
                     None,
@@ -382,11 +428,49 @@ fn physics_tick(world: &mut World) {
             }
         }
     }
-    match &mut physics {
-        Physics::D3(s) => dims::d3::tick(s, world, &ids, &actions, dt, g, tick),
-        Physics::D2(s) => dims::d2::tick(s, world, &ids, &actions, dt, g, tick),
+    let (dt, g, tick) = (step.dt, step.gravity, step.tick);
+    match physics {
+        Physics::D3(s) => dims::d3::tick(s, world, ids, &step.actions, dt, g, tick),
+        Physics::D2(s) => dims::d2::tick(s, world, ids, &step.actions, dt, g, tick),
     }
-    world.insert_resource(physics);
+}
+
+/// A physics world's snapshot bytes: the world first, then joints and game bodies (a
+/// snapshot from before they existed is the first part alone and still loads).
+pub(crate) fn physics_bytes(p: &Physics) -> Option<Vec<u8>> {
+    let mut bytes = postcard::to_allocvec(p).ok()?;
+    let extra = match p {
+        Physics::D3(s) => postcard::to_allocvec(&s.extra),
+        Physics::D2(s) => postcard::to_allocvec(&s.extra),
+    };
+    bytes.extend(extra.ok()?);
+    Some(bytes)
+}
+
+/// Reads [`physics_bytes`] from the front of `bytes`; returns the world and what follows it.
+pub(crate) fn physics_take(bytes: &[u8]) -> std::result::Result<(Physics, &[u8]), postcard::Error> {
+    let (mut p, rest): (Physics, &[u8]) = postcard::take_from_bytes(bytes)?;
+    if rest.is_empty() {
+        return Ok((p, rest));
+    }
+    let rest = match &mut p {
+        Physics::D3(s) => {
+            let (extra, rest) = postcard::take_from_bytes(rest)?;
+            s.extra = extra;
+            rest
+        }
+        Physics::D2(s) => {
+            let (extra, rest) = postcard::take_from_bytes(rest)?;
+            s.extra = extra;
+            rest
+        }
+    };
+    Ok((p, rest))
+}
+
+/// Reads a whole [`physics_bytes`].
+pub(crate) fn physics_from(bytes: &[u8]) -> std::result::Result<Physics, postcard::Error> {
+    physics_take(bytes).map(|(p, _)| p)
 }
 
 /// Bodies in the physics world (scene entities, game bodies and the fixed anchor of world
@@ -409,7 +493,24 @@ pub fn raycast(
     max_distance: f32,
     filter: RayFilter,
 ) -> Option<RayHit> {
-    let hit = match world.get_resource::<Physics>()? {
+    raycast_in(
+        world.get_resource::<Physics>()?,
+        origin,
+        direction,
+        max_distance,
+        filter,
+    )
+}
+
+/// [`raycast`] in one physics world.
+pub(crate) fn raycast_in(
+    physics: &Physics,
+    origin: [f32; 3],
+    direction: [f32; 3],
+    max_distance: f32,
+    filter: RayFilter,
+) -> Option<RayHit> {
+    let hit = match physics {
         Physics::D3(s) => dims::d3::raycast(s, origin, direction, max_distance, filter),
         Physics::D2(s) => dims::d2::raycast(s, origin, direction, max_distance, filter),
     }?;

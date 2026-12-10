@@ -8,12 +8,13 @@
 
 use crate::{
     ArrivingCell, CellArriving, CellCache, CellReader, CellView, InCell, LiveCell, StoredCell,
-    WorldCellState, WorldCells, anchors, cell_dist2, cell_of,
+    WorldCellState, WorldCells, anchors, cell_dist2, cell_of_f64,
 };
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::active::Inactive;
 use engine_core::builtin::{Position, SimClock};
+use engine_core::frame::CellPosition;
 use engine_core::hierarchy::ChildOf;
 use engine_core::module::{EventLog, Modules};
 use engine_core::registry::{Kind, Registry};
@@ -85,16 +86,16 @@ fn log(world: &mut World, kind: &str, detail: Value) {
 type CellSet = BTreeSet<(i32, i32)>;
 
 /// Cells within `radius` of some anchor (wanted) and within `radius + keep` (kept).
-fn reach(anchors: &[(u64, [f32; 2], crate::StreamAnchor)], cell_m: f32) -> (CellSet, CellSet) {
+fn reach(anchors: &[(u64, [f64; 3], crate::StreamAnchor)], cell_m: f32) -> (CellSet, CellSet) {
     let cm = f64::from(cell_m);
     let mut want = BTreeSet::new();
     let mut keep = BTreeSet::new();
     for (_, p, a) in anchors {
-        let (x, z) = (f64::from(p[0]), f64::from(p[1]));
+        let (x, z) = (p[0], p[2]);
         let r = f64::from(a.radius);
         let k = r + f64::from(a.keep);
-        let lo = cell_of((x - k) as f32, (z - k) as f32, cell_m);
-        let hi = cell_of((x + k) as f32, (z + k) as f32, cell_m);
+        let lo = cell_of_f64(x - k, z - k, cell_m);
+        let hi = cell_of_f64(x + k, z + k, cell_m);
         for cx in lo.0..=hi.0 {
             for cz in lo.1..=hi.1 {
                 let d2 = cell_dist2(x, z, (cx, cz), cm);
@@ -112,7 +113,19 @@ fn reach(anchors: &[(u64, [f32; 2], crate::StreamAnchor)], cell_m: f32) -> (Cell
 
 /// Rebuilds [`CellView`] from the state and the anchors.
 pub(crate) fn refresh_view(world: &mut World, cells: &WorldCells) {
-    let anchors: Vec<[f32; 2]> = anchors(world).into_iter().map(|a| a.1).collect();
+    let all = anchors(world, cells.cell_m);
+    // Cell positions are on once an entity has one (decision 0379): a world of cells whose
+    // entities are all in cell zero keeps one physics world and draws as before.
+    let mut q = world.query_filtered::<(), With<CellPosition>>();
+    if q.iter(world).next().is_some() {
+        world.insert_resource(engine_core::frame::CellFrame {
+            cell_m: cells.cell_m,
+            anchors: crate::frame_anchors(&all, cells.cell_m),
+        });
+    } else {
+        world.remove_resource::<engine_core::frame::CellFrame>();
+    }
+    let anchors: Vec<[f64; 2]> = all.iter().map(|a| [a.1[0], a.1[2]]).collect();
     let (live, arriving) = world
         .get_resource::<WorldCellState>()
         .map(|s| {
@@ -143,7 +156,7 @@ pub(crate) fn run(world: &mut World, registry: &Registry, modules: &Modules, dir
     let mut state = world.remove_resource::<WorldCellState>().unwrap_or_default();
     let mut cache = world.remove_resource::<CellCache>().unwrap_or_default();
     let reader = world.get_resource::<CellReader>().copied().unwrap_or_default();
-    let anchors = anchors(world);
+    let anchors = anchors(world, cells.cell_m);
     let (want, keep) = reach(&anchors, cells.cell_m);
 
     let mut s = Step {
@@ -240,15 +253,18 @@ impl Step<'_> {
     /// that is not loaded they go to its store, with everything under them.
     fn crossings(&mut self) {
         let cell_m = self.cells.cell_m;
-        let mut q = self.world.query_filtered::<
-            (&SceneId, &InCell, Option<&Position>, Option<&Transform>),
-            (Without<ChildOf>, Without<CellArriving>),
-        >();
+        let mut q = self.world.query_filtered::<(
+            &SceneId,
+            &InCell,
+            Option<&Position>,
+            Option<&Transform>,
+            Option<&CellPosition>,
+        ), (Without<ChildOf>, Without<CellArriving>)>();
         let mut moving: Vec<(u64, (i32, i32))> = q
             .iter(self.world)
-            .filter_map(|(id, ic, p, t)| {
-                let at = crate::place(p, t)?;
-                let target = cell_of(at[0], at[2], cell_m);
+            .filter_map(|(id, ic, p, t, c)| {
+                let at = crate::place(p, t, c, cell_m)?;
+                let target = cell_of_f64(at[0], at[2], cell_m);
                 let here = (ic.x, ic.z);
                 (target != here || !self.is_loaded(here)).then_some((id.0, target))
             })

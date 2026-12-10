@@ -251,6 +251,10 @@ component CastShadows.softness: number
 component CastShadows: fields
 component CellArriving.switched_off: boolean
 component CellArriving: fields
+component CellPosition.x: integer
+component CellPosition.y: integer
+component CellPosition.z: integer
+component CellPosition: fields
 component CharacterController.gravity: number
 component CharacterController.jump: string
 component CharacterController.jump_speed: number
@@ -825,6 +829,8 @@ component Velocity.x: number
 component Velocity.y: number
 component Velocity.z: number
 component Velocity: fields
+component ViewScale.scale: number
+component ViewScale: fields
 component WeatherWatch.above: integer
 component WeatherWatch.quantity: string
 component WeatherWatch: fields
@@ -914,6 +920,7 @@ error camera.none
 error camera.sees_nothing
 error cells.anchor
 error cells.cell_file
+error cells.position_without_cells
 error cells.settings
 error cli.bad_eyes
 error cli.bad_frames
@@ -2190,6 +2197,7 @@ op observe_query out.next_offset: integer | null
 op observe_query out.tick: integer
 op observe_query out.total: integer
 op observe_query: read-only
+op observe_raycast in.cell?: array | null
 op observe_raycast in.direction: array of number
 op observe_raycast in.input?: string | null
 op observe_raycast in.max_distance?: number | null

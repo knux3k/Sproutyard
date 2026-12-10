@@ -468,6 +468,26 @@
         const b = h.cell_band(p.x, p.y ?? 0, p.z ?? 0);
         return b < 0 ? null : b;
       },
+      // Cell positions (decision 0379).
+      size: () => {
+        const m = h.cell_size();
+        return m > 0 ? m : null;
+      },
+      relative: (from, to) => {
+        const v = h.cell_relative(idOf(from), idOf(to));
+        return v.length === 3 ? { x: v[0], y: v[1], z: v[2] } : null;
+      },
+      split: (p) => {
+        const m = h.cell_size();
+        if (!(m > 0)) return null;
+        const c = { x: Math.floor(p.x / m), y: Math.floor((p.y ?? 0) / m), z: Math.floor(p.z / m) };
+        return { cell: c, offset: { x: p.x - c.x * m, y: (p.y ?? 0) - c.y * m, z: p.z - c.z * m } };
+      },
+      join: (cell, offset) => {
+        const m = h.cell_size();
+        if (!(m > 0)) return null;
+        return { x: cell.x * m + offset.x, y: cell.y * m + offset.y, z: cell.z * m + offset.z };
+      },
     }),
     // Requests honoured after the tick, appended so several in one tick all run.
     addScene: (path, tag) => {

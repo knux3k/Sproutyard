@@ -389,7 +389,9 @@ renderer; stability mode; a skill page.
 
 ## WLD-12 Far from the origin: positions that stay exact, and views at any scale
 
-- Status (WLD-12): open
+- Status (WLD-12): done 2026-12-10, PR 317, level usable
+- Proof (WLD-12): cli `far_origin` (drop 5,000 km out bit-equal with the origin; walker across four 20 m cell borders bit-equal with the same cells near the origin, within 0.1 mm of a walk without cells, drawn gap to its camera under 1e-6 m; `far-walk.png`, `far-scale-hand.png`, `far-scale-orbit.png` at scale 10,000); rehome 10,000 entities 0.066 ms release; stability `far-walk` long (heap +3.6 MiB = the bounded event log of 874 crossings), `render-far-scale`; drift hash kept; Linux cloud container, lavapipe.
+- Unchecked (WLD-12): two-range depth composite; a headset at ViewScale other than 1; crowds, sprite hooks and height fog are not shifted to the view cell; a body carried across groups; Windows.
 - Tier: Opus. Size: L. Wave: 2. Escalate before changing what `Transform` holds.
 - Needs: WLD-11. Unlocks: worlds past about 8 km, one world seen from hand height and
   from orbit.
@@ -411,7 +413,8 @@ steps of about 1 mm; at 1,000 km, of 6 cm; a planet's surface cannot be stood on
    relative vector. Bodies outside every anchor's physics radius are asleep and keep their
    state.
 3. Drawing is relative to the view's cell, so there is no shimmer far out; depth holds
-   from 5 cm to 1,000 km in one view (say how: reversed depth, or two ranges).
+   from 5 cm to 1,000 km in one view (as built: two ranges, a far camera and a near camera
+   over it, decision 0379; `ViewScale` scales both planes).
 4. `ViewScale` on a camera or headset rig: the viewer's size against the world, so a hand
    can span a field or a continent. Pointer rays, grab reach (INP-6), sound distance and
    eye distance follow it.

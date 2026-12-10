@@ -1395,6 +1395,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `cell` | array \| null |  | The cell `origin` is in, for a world with `CellPosition` (decision 0379); the hit point is then in that cell too. Default cell zero. |
 | `direction` | array of number | yes |  |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
 | `max_distance` | number \| null |  | Default 1000. |

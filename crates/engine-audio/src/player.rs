@@ -792,11 +792,13 @@ impl<B: Backend> Player<B> {
         let mut ear = listener_ear(world);
         if let Some((position, rotation)) = self.head {
             let volume = ear.map_or(1.0, |e| e.volume);
+            let scale = ear.map_or(1.0, |e| e.scale);
             ear = Some(Ear {
                 position,
                 rotation,
                 velocity: [0.0; 3],
                 volume,
+                scale,
             });
         }
         if let Some(e) = ear.as_mut() {

@@ -160,6 +160,10 @@ pub struct Ear {
     pub velocity: [f32; 3],
     /// Master gain.
     pub volume: f32,
+    /// The listener's `ViewScale` (decision 0447): distances are heard divided by it, so a
+    /// viewer ten times larger hears a sound 10 m away as if it were 1 m away. 1 is as
+    /// before.
+    pub scale: f32,
 }
 
 /// How one source sounds to the listener.
@@ -217,11 +221,14 @@ pub fn hear(
     let Some(ear) = ear else {
         return open;
     };
-    let d = [
+    let mut d = [
         source[0] - ear.position[0],
         source[1] - ear.position[1],
         source[2] - ear.position[2],
     ];
+    if ear.scale != 1.0 && ear.scale.is_finite() && ear.scale > 0.0 {
+        d = d.map(|v| v / ear.scale);
+    }
     let dist = dot(d, d).sqrt();
     let Some(sp) = spatial else {
         let gain = volume * ear.volume / (1.0 + dist);
@@ -309,7 +316,24 @@ pub(crate) fn place(world: &World, e: Entity) -> ([f32; 3], [f32; 4]) {
         .map_or([t.translation.x, t.translation.y, t.translation.z], |p| {
             [p.x, p.y, p.z]
         });
+    // With cell positions every place is heard in the listener's cell (decision 0379).
+    let p = match world.get_resource::<HearingCell>() {
+        Some(h) => {
+            use engine_core::frame::{CellPoint, cell_of};
+            CellPoint::new(cell_of(world, e), p).minus(&CellPoint::new(h.cell, [0.0; 3]), h.cell_m)
+        }
+        None => p,
+    };
     (p, [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w])
+}
+
+/// The listener's cell, when the world has cell positions (decision 0379): every place is
+/// heard relative to it, so sounds next to a listener 5,000 km out are placed exactly. Put in
+/// the world by [`listener_ear`]; not simulation state.
+#[derive(Resource, Debug, Clone, Copy, PartialEq)]
+pub struct HearingCell {
+    pub cell: [i32; 3],
+    pub cell_m: f32,
 }
 
 /// Rotates (1, 0, 0) by quaternion q (x, y, z, w), using only + - *.
@@ -332,6 +356,7 @@ pub fn spatialize(listener: Option<Listener>, source: [f32; 3], volume: f32) -> 
         rotation,
         velocity: [0.0; 3],
         volume,
+        scale: 1.0,
     });
     let h = hear(ear.as_ref(), source, [0.0; 3], volume, None);
     (h.gain, h.pan)
@@ -344,12 +369,29 @@ pub fn listener_ear(world: &mut World) -> Option<Ear> {
         .iter(world)
         .min_by_key(|(_, id, _)| id.0)
         .map(|(e, _, l)| (e, l.volume))?;
+    match engine_core::frame::cell_m(world) {
+        Some(cell_m) => {
+            let cell = engine_core::frame::cell_of(world, e);
+            if world
+                .get_resource::<HearingCell>()
+                .is_none_or(|h| h.cell != cell || h.cell_m != cell_m)
+            {
+                world.insert_resource(HearingCell { cell, cell_m });
+            }
+        }
+        None => {
+            if world.contains_resource::<HearingCell>() {
+                world.remove_resource::<HearingCell>();
+            }
+        }
+    }
     let (position, rotation) = place(world, e);
     Some(Ear {
         position,
         rotation,
         velocity: [0.0; 3],
         volume: l,
+        scale: engine_core::frame::view_scale(world, e),
     })
 }
 
@@ -612,7 +654,23 @@ mod tests {
             rotation,
             velocity: [0.0; 3],
             volume: 1.0,
+            scale: 1.0,
         }
+    }
+
+    #[test]
+    fn a_larger_listener_hears_distances_shorter() {
+        let mut big = ear([0.0, 0.0, 0.0, 1.0]);
+        big.scale = 10.0;
+        let near = hear(
+            Some(&ear([0.0, 0.0, 0.0, 1.0])),
+            [1.0, 0.0, 0.0],
+            [0.0; 3],
+            1.0,
+            None,
+        );
+        let far = hear(Some(&big), [10.0, 0.0, 0.0], [0.0; 3], 1.0, None);
+        assert_eq!(near, far);
     }
 
     #[test]

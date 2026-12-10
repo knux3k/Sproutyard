@@ -36,6 +36,7 @@ use bevy_reflect::Reflect;
 use engine_core::builtin::Position;
 use engine_core::cells::{CellAccess, CellState, CellStreamer};
 use engine_core::error::{Diagnostic, Errors, Result};
+use engine_core::frame::{CellFrame, CellPosition, FrameAnchor};
 use engine_core::module::Module;
 use engine_core::registry::Registry;
 use engine_core::scene::SceneId;
@@ -57,6 +58,8 @@ pub mod codes {
     pub const ANCHOR: &str = "cells.anchor";
     /// A cell file cannot be read or holds entities that cannot be loaded.
     pub const CELL_FILE: &str = "cells.cell_file";
+    /// An entity has a `CellPosition` in a scene without `WorldCells` (decision 0379).
+    pub const NO_CELLS: &str = "cells.position_without_cells";
 }
 
 /// Most cells one anchor may keep loaded (a square of 64 by 64). Memory is bounded by anchors,
@@ -170,6 +173,13 @@ pub fn cell_of(x: f32, z: f32, cell_m: f32) -> (i32, i32) {
     )
 }
 
+/// The cell holding point (x, z) given in metres from the origin as `f64` (a place with a
+/// `CellPosition`, decision 0379).
+pub fn cell_of_f64(x: f64, z: f64, cell_m: f32) -> (i32, i32) {
+    let c = f64::from(cell_m);
+    (clamp_i32((x / c).floor()), clamp_i32((z / c).floor()))
+}
+
 fn clamp_i32(v: f64) -> i32 {
     // `as` saturates; NaN becomes 0.
     v as i32
@@ -199,8 +209,8 @@ pub fn cell_dist2(x: f64, z: f64, c: (i32, i32), cell_m: f64) -> f64 {
 pub struct CellView {
     pub cell_m: f32,
     pub bands: Vec<f32>,
-    /// Anchor positions on the XZ plane, in id order.
-    pub anchors: Vec<[f32; 2]>,
+    /// Anchor positions on the XZ plane in metres from the origin, in id order.
+    pub anchors: Vec<[f64; 2]>,
     pub live: BTreeSet<(i32, i32)>,
     pub arriving: BTreeSet<(i32, i32)>,
 }
@@ -224,8 +234,8 @@ impl CellView {
             .anchors
             .iter()
             .map(|a| {
-                let dx = x - f64::from(a[0]);
-                let dz = z - f64::from(a[1]);
+                let dx = x - a[0];
+                let dz = z - a[1];
                 dx * dx + dz * dz
             })
             .reduce(f64::min)?;
@@ -307,6 +317,8 @@ impl Module for CellsModule {
         r.register_component::<StreamAnchor>();
         r.register_component::<InCell>();
         r.register_component::<CellArriving>();
+        // Whole cells of this module (decision 0379): a scene without the module refuses it.
+        r.register_component::<CellPosition>();
         r.register_resource::<WorldCells>();
         r.register_resource::<WorldCellState>();
         // Kept cells are written as save parts (decision 0624).
@@ -322,8 +334,9 @@ impl Module for CellsModule {
         world.remove_resource::<CellView>();
         world.remove_resource::<CellStreamer>();
         world.remove_resource::<CellAccess>();
+        world.remove_resource::<CellFrame>();
         let Some(cells) = world.get_resource::<WorldCells>().cloned() else {
-            return Ok(());
+            return check_no_positions(world);
         };
         check_settings(&cells)?;
         check_anchors(world, &cells)?;
@@ -447,28 +460,73 @@ pub fn check_anchors(world: &mut World, c: &WorldCells) -> Result<()> {
     }
 }
 
-/// Where an entity is: its `Position`, else its `Transform`'s translation (physics bodies
-/// and models are placed by `Transform`).
-pub fn place(p: Option<&Position>, t: Option<&Transform>) -> Option<[f32; 3]> {
-    match (p, t) {
-        (Some(p), _) => Some([p.x, p.y, p.z]),
-        (None, Some(t)) => Some([t.translation.x, t.translation.y, t.translation.z]),
-        (None, None) => None,
+/// A `CellPosition` without `WorldCells` has no cell size: refused at load.
+fn check_no_positions(world: &mut World) -> Result<()> {
+    let mut q = world.query_filtered::<&SceneId, With<CellPosition>>();
+    match q.iter(world).map(|id| id.0).min() {
+        None => Ok(()),
+        Some(id) => Err(Diagnostic::error(
+            codes::NO_CELLS,
+            "CellPosition counts whole cells of WorldCells, and the scene has no WorldCells".to_string(),
+        )
+        .entity(id)
+        .component("CellPosition")
+        .fix("add the WorldCells resource (its cell_m is the cell size), or remove CellPosition")
+        .into()),
     }
 }
 
-/// Anchor positions on the XZ plane with their reach, in id order; off entities do not count.
-pub(crate) fn anchors(world: &mut World) -> Vec<(u64, [f32; 2], StreamAnchor)> {
-    let mut q = world.query_filtered::<
-        (&SceneId, Option<&Position>, Option<&Transform>, &StreamAnchor),
-        Without<engine_core::active::Off>,
-    >();
-    let mut out: Vec<(u64, [f32; 2], StreamAnchor)> = q
+/// Where an entity is, in metres from the origin: its `Position`, else its `Transform`'s
+/// translation (physics bodies and models are placed by `Transform`), plus its whole cells
+/// when it has a `CellPosition` (decision 0379).
+pub fn place(
+    p: Option<&Position>,
+    t: Option<&Transform>,
+    c: Option<&CellPosition>,
+    cell_m: f32,
+) -> Option<[f64; 3]> {
+    let off = match (p, t) {
+        (Some(p), _) => [p.x, p.y, p.z],
+        (None, Some(t)) => [t.translation.x, t.translation.y, t.translation.z],
+        (None, None) => return None,
+    };
+    let cell = c.map_or([0; 3], |c| c.cell());
+    Some(engine_core::frame::CellPoint::new(cell, off).absolute(cell_m))
+}
+
+/// Anchor positions on the XZ plane (metres from the origin) with their reach, in id order;
+/// off entities do not count.
+pub(crate) fn anchors(world: &mut World, cell_m: f32) -> Vec<(u64, [f64; 3], StreamAnchor)> {
+    let mut q = world.query_filtered::<(
+        &SceneId,
+        Option<&Position>,
+        Option<&Transform>,
+        Option<&CellPosition>,
+        &StreamAnchor,
+    ), Without<engine_core::active::Off>>();
+    let mut out: Vec<(u64, [f64; 3], StreamAnchor)> = q
         .iter(world)
-        .filter_map(|(id, p, t, a)| place(p, t).map(|at| (id.0, [at[0], at[2]], *a)))
+        .filter_map(|(id, p, t, c, a)| place(p, t, c, cell_m).map(|at| (id.0, at, *a)))
         .collect();
     out.sort_by_key(|a| a.0);
     out
+}
+
+/// The anchors as other modules see them ([`CellFrame`]): each anchor's cell and its load
+/// radius in whole cells (at least 1), so physics runs around it (decision 0379).
+pub(crate) fn frame_anchors(anchors: &[(u64, [f64; 3], StreamAnchor)], cell_m: f32) -> Vec<FrameAnchor> {
+    anchors
+        .iter()
+        .map(|(id, at, a)| {
+            let p = engine_core::frame::CellPoint::from_absolute(*at, cell_m);
+            let reach = (f64::from(a.radius) / f64::from(cell_m)).ceil().clamp(1.0, 64.0) as i32;
+            FrameAnchor {
+                id: *id,
+                cell: p.cell,
+                reach,
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]

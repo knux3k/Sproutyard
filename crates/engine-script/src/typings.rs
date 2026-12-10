@@ -356,11 +356,19 @@ declare const engine: {
   /** World cells (`WorldCells`, `StreamAnchor`): `state(x, z)` is "unloaded", "arriving"
    *  or "live" for cell column `x`, row `z`; `at(point)` is the cell holding a point (null
    *  without `WorldCells`); `band(point)` is its detail band from the nearest anchor (0 is
-   *  full detail; null without anchors). Answers are as of the end of the last tick. */
+   *  full detail; null without anchors). Answers are as of the end of the last tick.
+   *  Cell positions (`CellPosition`, decision 0379), for worlds where an entity has one:
+   *  `size()` is the cell side in metres (null when off); `relative(from, to)` the exact
+   *  vector between two entities however far out (null when one is missing); `split` turns
+   *  metres from the origin into a cell and an offset, `join` back (null when off). */
   readonly cells: {
     state(x: number, z: number): "unloaded" | "arriving" | "live";
     at(point: Vec3): { x: number; z: number } | null;
     band(point: Vec3): number | null;
+    size(): number | null;
+    relative(from: Entity | number, to: Entity | number): Vec3 | null;
+    split(point: Vec3): { cell: { x: number; y: number; z: number }; offset: Vec3 } | null;
+    join(cell: { x: number; y: number; z: number }, offset: Vec3): Vec3 | null;
   };
   /** Adds the entities of another scene file after this tick (Unity
    *  `LoadScene(name, Additive)`): new ids, references moved, each marked `FromScene` with
