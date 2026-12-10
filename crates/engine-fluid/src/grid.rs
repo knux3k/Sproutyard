@@ -55,6 +55,11 @@ const G: f64 = 9.81;
 /// Ground of a wall cell, micrometres (1,000 km: above any head, small enough to add to).
 pub const WALL_UM: i64 = 1_000_000_000_000;
 
+/// Ground heights kept per cell for its volume-to-level table (PHY-10, decision 0482).
+pub const HYPS: usize = 8;
+/// No table for this cell (`Grid::hyp_of`).
+pub const NO_HYPS: u32 = u32::MAX;
+
 /// Face directions: +x, -x, +z, -z.
 pub const DIRS: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 /// The face of the neighbour that looks back.
@@ -106,6 +111,13 @@ pub struct Grid {
     /// Per chunk: changed since its surface was last drawn (WLD-10, decision 0439). Set with
     /// `dirty`, cleared by the drawing, so saves and drawing do not clear each other's marks.
     pub redraw: Vec<bool>,
+    /// Per cell, the index of its volume-to-level table in `hyps`, or [`NO_HYPS`]: a cell
+    /// whose ground is uneven inside (a pond smaller than the cell) fills from its lowest
+    /// part (PHY-10, decision 0482). Empty: no cell has one.
+    pub hyp_of: Vec<u32>,
+    /// Tables: `HYPS` ground heights inside the cell (micrometres, lowest first), each for
+    /// an equal share of its area. `ground[cell]` is the lowest of them.
+    pub hyps: Vec<[i64; HYPS]>,
     /// Tests only: step every chunk.
     pub always_awake: bool,
     /// A fine tile (PHY-9, decision 0481): the outer ring of cells is a halo holding copies
@@ -171,6 +183,8 @@ impl Grid {
             awake: vec![false; chunks],
             dirty: vec![false; chunks],
             redraw: vec![true; chunks],
+            hyp_of: Vec::new(),
+            hyps: Vec::new(),
             always_awake: false,
             halo: false,
             owned: Vec::new(),
@@ -250,8 +264,18 @@ impl Grid {
         }
     }
 
-    /// Ground plus every layer, micrometres.
+    /// Ground plus every layer, micrometres (for a cell with a table, the level its volume
+    /// fills to).
     pub fn surface_um(&self, cell: usize) -> i64 {
+        let total: u64 = self
+            .cell_slots(cell)
+            .iter()
+            .filter(|s| s.kind != EMPTY)
+            .map(|s| s.vol)
+            .sum();
+        if let Some(t) = self.table(cell) {
+            return level_in(t, self.depth_um(total)) + self.disp[cell];
+        }
         self.ground[cell]
             + self.disp[cell]
             + self
@@ -260,6 +284,62 @@ impl Grid {
                 .filter(|s| s.kind != EMPTY)
                 .map(|s| self.depth_um(s.vol))
                 .sum::<i64>()
+    }
+
+    /// Volume (cm3) that would raise the surface of `cell` to `target` micrometres, 0 when
+    /// it is there already (with a table, the lowest parts fill first).
+    pub fn vol_to_reach(&self, cell: usize, target: i64) -> u64 {
+        let Some(t) = self.table(cell) else {
+            return self.vol_of_um((target - self.surface_um(cell)).max(0));
+        };
+        let total: u64 = self
+            .cell_slots(cell)
+            .iter()
+            .filter(|s| s.kind != EMPTY)
+            .map(|s| s.vol)
+            .sum();
+        let need = depth_in(t, target - self.disp[cell]) - self.depth_um(total);
+        self.vol_of_um(need.max(0))
+    }
+
+    /// The volume-to-level table of `cell`, when it has one and is not under a fine tile
+    /// (a shadow's ground is the tile's mean level, set each sync).
+    #[inline]
+    pub fn table(&self, cell: usize) -> Option<&[i64; HYPS]> {
+        let i = *self.hyp_of.get(cell)?;
+        if i == NO_HYPS || (!self.owned.is_empty() && self.owned[cell]) {
+            return None;
+        }
+        self.hyps.get(i as usize)
+    }
+
+    /// Sets the ground of `cell` from `HYPS` or more samples inside it (any order): a table
+    /// when they differ by more than `flat_um`, else their mean as flat ground.
+    pub fn set_ground_samples(&mut self, cell: usize, samples: &mut [i64], flat_um: i64) {
+        samples.sort_unstable();
+        let (lo, hi) = (samples[0], samples[samples.len() - 1]);
+        if samples.len() < HYPS || hi - lo <= flat_um {
+            let n = samples.len().max(1) as i64;
+            self.ground[cell] = samples.iter().sum::<i64>() / n;
+            if let Some(i) = self.hyp_of.get_mut(cell) {
+                *i = NO_HYPS;
+            }
+            return;
+        }
+        // Quantiles at the middle of each of HYPS equal shares.
+        let n = samples.len();
+        let t: [i64; HYPS] = std::array::from_fn(|k| samples[(2 * k + 1) * n / (2 * HYPS)]);
+        if self.hyp_of.is_empty() {
+            self.hyp_of = vec![NO_HYPS; self.cells()];
+        }
+        match self.hyp_of[cell] {
+            NO_HYPS => {
+                self.hyp_of[cell] = self.hyps.len() as u32;
+                self.hyps.push(t);
+            }
+            i => self.hyps[i as usize] = t,
+        }
+        self.ground[cell] = t[0];
     }
 
     /// Sets what bodies push aside: `cells` sorted by cell, each `(cell, micrometres)`;
@@ -290,6 +370,13 @@ impl Grid {
         self.awake[c] = true;
         self.dirty[c] = true;
         self.redraw[c] = true;
+    }
+
+    /// Wakes and marks every chunk (after its ground changed under it).
+    pub fn wake_all(&mut self) {
+        self.awake.fill(true);
+        self.dirty.fill(true);
+        self.redraw.fill(true);
     }
 
     /// Wakes and marks every chunk that holds fluid (after a load or a ground change).
@@ -574,6 +661,9 @@ impl Grid {
     /// lie) plus the lighter layers above weighted by their density over its own.
     fn head(&self, cell: usize, kind: u8, consts: &[Consts]) -> i64 {
         let me = consts[kind as usize];
+        if let Some(t) = self.table(cell) {
+            return self.head_in(t, cell, me, consts);
+        }
         let mut h = self.ground[cell] + self.disp[cell];
         for s in self.cell_slots(cell) {
             if s.kind == EMPTY {
@@ -588,6 +678,36 @@ impl Grid {
             }
         }
         h
+    }
+
+    /// [`Grid::head`] in a cell with a table: layers stack from the bottom in density order,
+    /// each layer's top is the level the volume up to it fills to, and the lighter layers
+    /// above weigh by their density over `me`'s.
+    fn head_in(&self, t: &[i64; HYPS], cell: usize, me: Consts, consts: &[Consts]) -> i64 {
+        let mut order = [(0u8, 0u64, 0i64); MAX_LAYERS];
+        let mut n = 0;
+        for s in self.cell_slots(cell) {
+            if s.kind != EMPTY {
+                let c = consts[s.kind as usize];
+                order[n] = (c.rank, s.vol, c.rho);
+                n += 1;
+            }
+        }
+        order[..n].sort_unstable_by_key(|o| o.0);
+        let (mut cum, mut prev) = (0u64, t[0]);
+        let mut own = t[0];
+        let mut above = 0i64;
+        for &(rank, vol, rho) in &order[..n] {
+            cum += vol;
+            let top = level_in(t, self.depth_um(cum));
+            if rank <= me.rank {
+                own = top;
+            } else {
+                above += (top - prev).saturating_mul(rho) / me.rho;
+            }
+            prev = top;
+        }
+        own.max(level_in(t, 0)) + above + self.disp[cell]
     }
 
     /// Whether `cell` can take `kind` this step: it holds it, or has a free slot (then `true`
@@ -1137,9 +1257,70 @@ fn dilate(set: &[bool], ncx: usize, ncz: usize) -> Vec<bool> {
     out
 }
 
+/// The level (micrometres) that `depth` micrometres of fluid spread over the whole cell
+/// fills to in a cell whose ground is `t` (lowest first, each an equal share of the area):
+/// the lowest shares fill first. Integers only, so every machine gets the same level.
+pub fn level_in(t: &[i64; HYPS], depth: i64) -> i64 {
+    let k = HYPS as i64;
+    // `filled` is the depth over the whole cell that fills up to `t[i]`.
+    let mut filled = 0i64;
+    for i in 0..HYPS - 1 {
+        let wet = i as i64 + 1;
+        let next = filled + wet * (t[i + 1] - t[i]) / k;
+        if depth <= next {
+            return t[i] + (depth - filled) * k / wet;
+        }
+        filled = next;
+    }
+    t[HYPS - 1] + (depth - filled)
+}
+
+/// The depth (micrometres over the whole cell) that fills a cell whose ground is `t` up to
+/// `level`: the inverse of [`level_in`].
+pub fn depth_in(t: &[i64; HYPS], level: i64) -> i64 {
+    let k = HYPS as i64;
+    if level <= t[0] {
+        return 0;
+    }
+    let mut filled = 0i64;
+    for i in 0..HYPS - 1 {
+        let wet = i as i64 + 1;
+        if level <= t[i + 1] {
+            return filled + wet * (level - t[i]) / k;
+        }
+        filled += wet * (t[i + 1] - t[i]) / k;
+    }
+    filled + (level - t[HYPS - 1])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tables_fill_the_lowest_share_first_and_invert() {
+        // A quarter of the cell 2 m down, the rest flat at 0.
+        let t = [-2_000_000, -2_000_000, 0, 0, 0, 0, 0, 0];
+        assert_eq!(level_in(&t, 0), -2_000_000);
+        // Half a metre over the whole cell fills the quarter 2 m deep.
+        assert_eq!(level_in(&t, 500_000), 0);
+        assert_eq!(level_in(&t, 250_000), -1_000_000);
+        assert_eq!(level_in(&t, 600_000), 100_000);
+        for level in [-2_000_000, -1_234_567, 0, 42, 3_000_000] {
+            // Within the micrometres the integer divisions drop.
+            let back = level_in(&t, depth_in(&t, level));
+            assert!((back - level).abs() <= HYPS as i64, "{level} -> {back}");
+        }
+        let mut g = Grid::new(2, 2, 1, 2000, 1.0 / 60.0, false);
+        let mut flat = [5i64; 16];
+        g.set_ground_samples(0, &mut flat, 20_000);
+        assert!(g.table(0).is_none());
+        assert_eq!(g.ground[0], 5);
+        let mut pit: Vec<i64> = (0..16).map(|k| if k < 4 { -2_000_000 } else { 0 }).collect();
+        g.set_ground_samples(1, &mut pit, 20_000);
+        assert_eq!(g.table(1), Some(&t));
+        assert_eq!(g.vol_to_reach(1, 0), g.vol_of_um(500_000));
+    }
     use crate::types::Types;
 
     fn water() -> Vec<Consts> {

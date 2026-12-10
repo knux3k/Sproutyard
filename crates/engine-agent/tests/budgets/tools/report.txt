@@ -1,0 +1,4 @@
+# Listing bytes of the `report_*` tools per preset (decision 0725). A `#` line per raise says why.
+all 1000
+all_lean 1000
+# New group: report_capture (NET-10, decision 0578).

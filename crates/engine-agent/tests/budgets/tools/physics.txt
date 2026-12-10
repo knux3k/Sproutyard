@@ -1,0 +1,3 @@
+# Listing bytes of the `physics_*` tools per preset (decision 0725). A `#` line per raise says why.
+all 1500
+all_lean 1000

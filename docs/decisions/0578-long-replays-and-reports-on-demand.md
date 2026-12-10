@@ -72,9 +72,8 @@ and `input-bindings.json` (at most 64 KiB each, scrubbed like everything else).
 ## Focuses
 
 Modularity: opt-in parameters, one new resource, no changed component or pinned hash.
-Context: two operations with small answers; the full tool listing's limit goes up by
-about 3.3 KB for them, to 445,500 bytes (444,765 with every feature on main after the
-packages that landed beside this one, after cutting field notes; the lean listing stays
-inside its limit). Performance: a recording without
+Context: two operations with small answers; their listing budgets (decision 0725) are
+`replay` raised to 4,500 and 3,000 bytes (all, all lean), `crash` to 3,000, and a new `report`
+group of 1,000, after cutting field notes. Performance: a recording without
 `snapshot_every` costs nothing more; seeking costs one restore plus the ticks after the
 snapshot (measured in the package's proof). Graphics: not touched.

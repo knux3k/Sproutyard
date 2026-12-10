@@ -1,0 +1,4 @@
+# Listing bytes of the `crash_*` tools per preset (decision 0725). A `#` line per raise says why.
+all 3000
+all_lean 1000
+# Raised for crash_replay's report fields (NET-10, decision 0578).

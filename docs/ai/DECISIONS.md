@@ -184,3 +184,4 @@ Numbers (decision 0330):
 | 0722 | Stored game shaders (`GameShaders`) are built with their stereo, skinned and coverage forms when the store or targets change (inside warm-up for those stored before the first frame), not on first draw; coverage pipeline asked for only by cut-out parts | accepted |
 | 0723 | Late pipelines are named (label, samples, formats, view mask; the first 32): `Renderer::late_pipeline_names` beside the count | accepted |
 | 0724 | `RenderReady` (images, skinned): images loaded and the plain material's deforming pipelines made with the first frame, not on first draw | accepted |
+| 0725 | The tool and resource listings are pinned per group (`crates/engine-agent/tests/budgets/<kind>/<group>.txt`, measured size rounded up to 500, `SPROUTYARD_BLESS=1` writes them) so parallel packages stop colliding on one number; core, core lean and `resources/list` keep whole ceilings that need a decision to raise | accepted |
