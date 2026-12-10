@@ -116,6 +116,42 @@
       "tick_budget_ms": 4.0
     },
     {
+      "name": "nav-floors-door",
+      "description": "Two floors: a climber takes a ladder link to a doorway whose door link a script shuts and reopens.",
+      "kind": "sim",
+      "scene": "examples/nav-floors-door.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "nav-floors",
+      "description": "Two floors: agents climb and come down a ladder link, pass a doorway, walk under the upper floor; one too big for the doorway stays Unreachable.",
+      "kind": "sim",
+      "scene": "examples/nav-floors.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "nav-floors-query",
+      "description": "Scripts ask for routes over two floors every tick, past the per-tick cap of NavSettings.",
+      "kind": "sim",
+      "scene": "examples/nav-floors-query.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 8.0
+    },
+    {
+      "name": "nav-costs",
+      "description": "Cost boxes: routes bend round mud and along a road; one agent with a NavSize class.",
+      "kind": "sim",
+      "scene": "examples/nav-costs.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "nav-crowd-10k",
       "description": "Crowd as rows: 10,000 agents in four streams cross a 1 km area round pillars and walls to four goals, by flow fields, in three bands round an anchor.",
       "kind": "sim",
@@ -239,6 +275,24 @@
       "description": "Health kit: a box with health and a bar falls on a hazard, takes three hits and is removed.",
       "kind": "sim",
       "scene": "kits/health/scenes/kit-health.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-mechanisms",
+      "description": "Mechanisms kit: three plates and boxes dropped on them open a door, a button raises a lift with a character on it, a platform patrols.",
+      "kind": "sim",
+      "scene": "kits/mechanisms/scenes/kit-mechanisms.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-mechanisms-two",
+      "description": "Mechanisms kit with the third plate left empty: the door must stay shut under random input and falling boxes.",
+      "kind": "sim",
+      "scene": "kits/mechanisms/scenes/kit-mechanisms-two.scene.json",
       "fast_ticks": 600,
       "long_ticks": 216000,
       "tick_budget_ms": 2.0

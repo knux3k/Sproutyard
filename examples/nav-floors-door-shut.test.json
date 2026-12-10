@@ -1,0 +1,11 @@
+{
+  "scene": "examples/nav-floors-door.scene.json",
+  "seed": 1,
+  "ticks": 880,
+  "assertions": [
+    { "event": { "kind": "door_closed", "tick": 30 } },
+    { "event": { "kind": "door_opened", "at_most": 0 } },
+    { "field": { "entity": 100, "path": "NavAgentState.status", "op": "eq", "value": "Unreachable" } },
+    { "state_hash": "be24a43fdfdd271bf958b1ac7f598c8dc923c5e0369879c7a8bc3bd22ba5acb0" }
+  ]
+}

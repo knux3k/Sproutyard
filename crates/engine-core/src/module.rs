@@ -307,6 +307,28 @@ pub struct CrowdAccess {
     pub put: fn(&mut World, u64) -> std::result::Result<u32, String>,
 }
 
+/// Route queries offered by the navigation module (package NAV-2, decision 0488) to code that
+/// must not depend on it (scripts' `engine.navPath` and `engine.navReachable`). The module
+/// inserts it in its `init`; not simulation state.
+#[derive(Resource, Clone, Copy)]
+pub struct NavAccess {
+    pub path: NavPathFn,
+}
+
+/// [`NavAccess::path`]: world, surface or area entity id, world `from` and `to`, metres of
+/// clearance beyond the area's. `Ok(None)`: this tick's queries are used up, or the surface is
+/// not baked yet; ask again next tick. `Err`: no such surface.
+pub type NavPathFn =
+    fn(&mut World, u64, [f32; 3], [f32; 3], f32) -> std::result::Result<Option<NavRoute>, String>;
+
+/// A route as [`NavAccess::path`] gives it: corners in world space on the ground, the goal
+/// last when `complete`; otherwise the route ends as close as it gets.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NavRoute {
+    pub corners: Vec<[f32; 3]>,
+    pub complete: bool,
+}
+
 /// [`CrowdAccess::add`]: world, crowd, point, goal, kind, tag.
 pub type CrowdAddFn = fn(&mut World, u64, [f32; 3], u32, u32, u32) -> std::result::Result<u32, String>;
 
