@@ -26,6 +26,10 @@ pub fn schema_with(registry: &Registry, experimental: &[&str]) -> Value {
     let mut resource_names = Vec::new();
 
     for entry in registry.entries() {
+        // The store of declared components is never written in scene files (decision 0365).
+        if entry.name == crate::game_data::STORE {
+            continue;
+        }
         let mut def = type_schema(entry.info);
         if let Value::Object(obj) = &mut def {
             obj.insert("title".into(), json!(entry.name));
@@ -59,6 +63,21 @@ pub fn schema_with(registry: &Registry, experimental: &[&str]) -> Value {
                 resource_names.push(entry.name);
             }
         }
+    }
+
+    // The game's declared components, beside the registered ones (decision 0366).
+    for decl in registry.game().iter() {
+        let mut def = decl.schema();
+        if let Value::Object(obj) = &mut def {
+            obj.insert("title".into(), json!(decl.name));
+            obj.insert("x-sproutyard-kind".into(), json!("component"));
+            obj.insert("x-sproutyard-game".into(), json!(true));
+        }
+        defs.insert(decl.name.clone(), def);
+        component_props.insert(
+            decl.name.clone(),
+            json!({ "$ref": format!("#/$defs/{}", decl.name) }),
+        );
     }
 
     defs.insert(

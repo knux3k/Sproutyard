@@ -142,6 +142,15 @@ interface Message {
   kind: string;
   detail: any;
 }
+/** An event of the engine's log, as `onEvent` hears it (decision 0367). */
+interface EngineEvent {
+  kind: string;
+  tick: number;
+  /** The entity that emitted it (a script's own id for `engine.emit`), if any. */
+  entity: number | null;
+  other: number | null;
+  detail: any;
+}
 /** A clip event: playback passed mark `name` at `time` s of `clip` on the previous tick.
  *  Marks live in the model's `*.animevents.json`. `entity` is the animated entity. */
 interface AnimEvent {
@@ -155,7 +164,7 @@ interface AnimEvent {
 /** What a script module exports. Only `update` is required. Hooks for one entity run in
  *  this order each tick: `start` (first tick only), `onCollisionEnter`, `onCollisionExit`,
  *  `onTriggerEnter`, `onTriggerExit`, `onAnimEvent`, `onMessage` (once per waiting message, in the order
- *  sent), due timers, `update`. Entities run in id order.
+ *  sent), `onEvent` (once per event heard), due timers, `update`. Entities run in id order.
  *  After every entity's turn, entities marked by `engine.destroy` and their children get
  *  `onDestroy` (id order) and are removed. */
 interface ScriptHooks {
@@ -175,6 +184,9 @@ interface ScriptHooks {
   onAnimEvent?(self: Entity, event: AnimEvent): void;
   /** A message sent with `engine.send` to this entity. */
   onMessage?(self: Entity, message: Message): void;
+  /** An event of a kind this entity listens to (`engine.listen`), one tick after it was
+   *  recorded; listeners hear it in id order. */
+  onEvent?(self: Entity, event: EngineEvent): void;
   /** Just before the entity is removed by `engine.destroy` (Unity `OnDestroy`, Unreal
    *  `EndPlay`). It may change, spawn or destroy other entities. */
   onDestroy?(self: Entity): void;
@@ -235,8 +247,15 @@ declare const engine: {
     sphere(center: Vec3, radius: number, options?: DebugOptions): void;
     text(at: Vec3, text: string, options?: DebugOptions): void;
   };
-  /** Records an event (`observe_events`, test assertions) for the current entity. */
+  /** Records an event (`observe_events`, test assertions) for the current entity.
+   *  Entities that listen to `kind` hear it next tick (`onEvent`). */
   emit(kind: string, detail?: unknown): void;
+  /** This entity hears events of `kind` from now on (`onEvent`), a script's or the
+   *  engine's (`collision_started`, `sound`...). Kept on the entity (`EventListen`); call it
+   *  in `start`. */
+  listen(kind: string): void;
+  /** Stops hearing `kind`. */
+  unlisten(kind: string): void;
   /** Asks the host to save after this tick (`save_request`); no slot: an autosave. */
   save(slot?: string, label?: string): void;
   /** Asks the host to load a slot after this tick (`load_request`); no slot: the newest
@@ -1236,6 +1255,11 @@ type Environment = {
   image: string;
   /** Strength of the light and reflections from the environment. */
   intensity: number;
+};
+
+/** Kinds one entity listens to, sorted with no repeats (made so on every value read). */
+type EventListen = {
+  kinds: Array<string>;
 };
 
 /** A force and torque applied to a dynamic body every tick while the component is there (Unity's `AddForce` in `FixedUpdate`, `ForceMode.Force`). World space, newtons and newton-metres (2D uses x and y for the force and z for the torque). */
@@ -2539,6 +2563,61 @@ type SaveFormat = {
   migrations: string;
   /** Save version, starting at 1. Raise it when saved data changes shape and add a migration step from the old version. */
   version: number;
+};
+
+/** Many copies on a surface, placed from a seed (decision 0431). The area is `size_x` by `size_z` metres centred on the entity's position; only the position of the `Transform` is used. */
+type Scatter = {
+  /** Side of a drawing cell in metres (rounded to whole grid steps), 1 to 256. */
+  cell_m: number;
+  /** Copies per square metre before limits (capped at `1 / spacing^2`). */
+  density: number;
+  /** Cells farther than this from the camera are not drawn; 0 draws all. */
+  far_m: number;
+  /** Up to 16 items. */
+  items: Array<{
+    /** Model asset (`primitive:...`, a glTF path relative to the scene, `mesh:<name>`), or `mesh:scatter/grass` for the built-in grass tuft (0.5 m tall). */
+    asset: string;
+    /** Above 0: each copy gets a fixed cylinder of this radius (times its scale). */
+    collider_radius: number;
+    /** Linear colour for every copy (roughness 0.85, not metallic), replacing the model's own material. White keeps the model's own look, textures included. */
+    color: {
+      a: number;
+      b: number;
+      g: number;
+      r: number;
+    };
+    /** Height of the model at scale 1 in metres: how tall a collider is and where sway is strongest. */
+    height_m: number;
+    /** 0: still. Above 0 (up to 1): the share of its height the tip bends in a 10 m/s wind. */
+    sway: number;
+    /** Share of the copies, relative to the other items' weights (0 or more). */
+    weight: number;
+  }>;
+  /** Copies stand where the mask (-1 to 1) is above this; 0 covers about half the area. */
+  mask_cut: number;
+  /** Size of the noise mask's patches in metres; 0 is no mask. */
+  mask_m: number;
+  max_height: number;
+  /** Steepest ground a copy stands on, degrees (90: any). */
+  max_slope_degrees: number;
+  /** World heights a copy may stand at, metres. */
+  min_height: number;
+  /** For `Colliders`: how far above and below the entity the ray looks, metres. */
+  reach: number;
+  scale_max: number;
+  /** Random size, uniform between these. */
+  scale_min: number;
+  seed: number;
+  size_x: number;
+  size_z: number;
+  /** Least distance between two copies in metres. */
+  spacing: number;
+  /** What the copies stand on. */
+  surface: "Ground" | "Colliders";
+  /** From this distance a cell draws a falling share of its copies, none at `far_m`; 0 never thins. */
+  thin_m: number;
+  /** Random turn about +Y, 0 to 360 degrees. */
+  turn_degrees: number;
 };
 
 /** A game's request to add scenes to the running one (decision 0349), honoured in order right after the tick that leaves it, then emptied. Resources in an added file are ignored (one `scene_add_resources_ignored` event names them). Scripts: `engine.addScene(path, tag)`. */
@@ -4010,6 +4089,7 @@ interface Components {
   DestroyAt: DestroyAt;
   DirectionalLight: DirectionalLight;
   Emissive: Emissive;
+  EventListen: EventListen;
   ExternalForce: ExternalForce;
   ExternalImpulse: ExternalImpulse;
   FluidAir: FluidAir;
@@ -4086,6 +4166,7 @@ interface Components {
   ReverbZone: ReverbZone;
   RigidBody: RigidBody;
   RootMotion: RootMotion;
+  Scatter: Scatter;
   Script: Script;
   ScriptInbox: ScriptInbox;
   ScriptInit: ScriptInit;

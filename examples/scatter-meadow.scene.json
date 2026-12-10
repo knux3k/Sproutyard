@@ -1,0 +1,383 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.68,
+            "r": 0.55
+          },
+          "projection": {
+            "Perspective": {
+              "far": 400.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.2
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 5.5,
+            "z": 38.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.82,
+            "g": 0.94,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.45,
+            "y": -0.6,
+            "z": -0.66
+          },
+          "illuminance": 1.3
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Terrain": {
+          "cell_mm": 1000,
+          "columns": 160,
+          "edits": [],
+          "heights": "",
+          "layers": [
+            {
+              "color": {
+                "a": 1.0,
+                "b": 0.06,
+                "g": 0.2,
+                "r": 0.17
+              },
+              "numbers": [
+                2
+              ],
+              "roughness": 0.95,
+              "texture": "builtin:soft",
+              "tiling_m": 3.0
+            },
+            {
+              "color": {
+                "a": 1.0,
+                "b": 0.38,
+                "g": 0.4,
+                "r": 0.42
+              },
+              "numbers": [
+                0
+              ],
+              "roughness": 0.7,
+              "texture": "builtin:checker",
+              "tiling_m": 6.0
+            }
+          ],
+          "noise": {
+            "amplitude_m": 6.0,
+            "kind": 1,
+            "octaves": 4,
+            "seed": 21,
+            "wavelength_m": 70.0
+          },
+          "rows": 160,
+          "splat": "",
+          "step_mm": 5
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -80.0,
+            "y": -2.0,
+            "z": -80.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "ground"
+    },
+    {
+      "components": {
+        "Scatter": {
+          "cell_m": 16.0,
+          "density": 6.0,
+          "far_m": 110.0,
+          "items": [
+            {
+              "asset": "mesh:scatter/grass",
+              "collider_radius": 0.0,
+              "color": {
+                "a": 1.0,
+                "b": 1.0,
+                "g": 1.0,
+                "r": 1.0
+              },
+              "height_m": 0.5,
+              "sway": 0.45,
+              "weight": 1.0
+            }
+          ],
+          "mask_cut": -0.15,
+          "mask_m": 18.0,
+          "max_height": 50.0,
+          "max_slope_degrees": 40.0,
+          "min_height": -50.0,
+          "reach": 30.0,
+          "scale_max": 1.5,
+          "scale_min": 0.8,
+          "seed": 7,
+          "size_x": 150.0,
+          "size_z": 150.0,
+          "spacing": 0.15,
+          "surface": "Ground",
+          "thin_m": 45.0,
+          "turn_degrees": 360.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "grass"
+    },
+    {
+      "components": {
+        "Scatter": {
+          "cell_m": 16.0,
+          "density": 0.03,
+          "far_m": 0.0,
+          "items": [
+            {
+              "asset": "primitive:cone",
+              "collider_radius": 0.0,
+              "color": {
+                "a": 1.0,
+                "b": 0.08,
+                "g": 0.3,
+                "r": 0.12
+              },
+              "height_m": 1.0,
+              "sway": 0.12,
+              "weight": 1.0
+            }
+          ],
+          "mask_cut": 0.1,
+          "mask_m": 25.0,
+          "max_height": 50.0,
+          "max_slope_degrees": 30.0,
+          "min_height": -50.0,
+          "reach": 30.0,
+          "scale_max": 1.6,
+          "scale_min": 0.7,
+          "seed": 8,
+          "size_x": 150.0,
+          "size_z": 150.0,
+          "spacing": 2.0,
+          "surface": "Ground",
+          "thin_m": 0.0,
+          "turn_degrees": 360.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 5,
+      "name": "shrubs"
+    },
+    {
+      "components": {
+        "Scatter": {
+          "cell_m": 16.0,
+          "density": 0.012,
+          "far_m": 0.0,
+          "items": [
+            {
+              "asset": "primitive:sphere",
+              "collider_radius": 0.45,
+              "color": {
+                "a": 1.0,
+                "b": 0.15,
+                "g": 0.17,
+                "r": 0.19
+              },
+              "height_m": 1.0,
+              "sway": 0.0,
+              "weight": 1.0
+            }
+          ],
+          "mask_cut": 0.0,
+          "mask_m": 0.0,
+          "max_height": 50.0,
+          "max_slope_degrees": 35.0,
+          "min_height": -50.0,
+          "reach": 30.0,
+          "scale_max": 1.4,
+          "scale_min": 0.6,
+          "seed": 9,
+          "size_x": 150.0,
+          "size_z": 150.0,
+          "spacing": 3.0,
+          "surface": "Ground",
+          "thin_m": 0.0,
+          "turn_degrees": 360.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "rocks"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "Fog": {
+      "color": {
+        "a": 1.0,
+        "b": 0.82,
+        "g": 0.7,
+        "r": 0.62
+      },
+      "density": 0.004
+    },
+    "LevelOfDetail": {
+      "hide_below": 0.0,
+      "low_below": 0.02,
+      "medium_below": 0.05
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    },
+    "Shadows": {
+      "distance": 160.0,
+      "resolution": 2048,
+      "softness": 1.5
+    },
+    "SkyLight": {
+      "ground": {
+        "a": 1.0,
+        "b": 0.1,
+        "g": 0.14,
+        "r": 0.16
+      },
+      "intensity": 0.3,
+      "sky": {
+        "a": 1.0,
+        "b": 0.85,
+        "g": 0.62,
+        "r": 0.5
+      }
+    },
+    "ToneMapping": {
+      "exposure": 0.9
+    },
+    "Wind": {
+      "direction": {
+        "x": 0.8,
+        "y": 0.0,
+        "z": -0.6
+      },
+      "gustiness": 0.5,
+      "strength": 7.0
+    }
+  },
+  "version": 1
+}

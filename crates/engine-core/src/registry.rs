@@ -105,6 +105,8 @@ pub struct Registry {
     migrations: Vec<crate::migrate::Step>,
     /// Save part functions of the modules that split their state (decision 0623).
     parts: Vec<crate::parts::PartFns>,
+    /// Components the game declares as data (decision 0365); empty for most scenes.
+    game: crate::game_data::GameTypes,
 }
 
 fn boxed_from_reflect<T: FromReflect>(v: &dyn PartialReflect) -> Option<Box<dyn Reflect>> {
@@ -134,7 +136,25 @@ impl Registry {
             problems: Vec::new(),
             migrations: Vec::new(),
             parts: Vec::new(),
+            game: crate::game_data::GameTypes::default(),
         }
+    }
+
+    /// The components a game declares as data (decision 0365), checked by scene validation
+    /// beside the registered types.
+    pub fn game(&self) -> &crate::game_data::GameTypes {
+        &self.game
+    }
+
+    /// Sets the game's declared components (read with
+    /// [`crate::game_data::GameTypes::for_dir`], which refuses names that are registered).
+    pub fn set_game(&mut self, game: crate::game_data::GameTypes) {
+        self.game = game;
+    }
+
+    /// True when `name` is a component scenes may hold: a registered one or a declared one.
+    pub fn has_component(&self, name: &str) -> bool {
+        self.get(name).is_some_and(|e| e.kind == Kind::Component) || self.game.get(name).is_some()
     }
 
     /// Adds a migration step for a type this module renamed (decision 0696): loaders read

@@ -1396,6 +1396,7 @@ dependencies = [
  "engine-providers",
  "engine-render",
  "engine-save",
+ "engine-scatter",
  "engine-script",
  "engine-settings",
  "engine-starter",
@@ -1835,6 +1836,21 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
+]
+
+[[package]]
+name = "engine-scatter"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-core",
+ "engine-input",
+ "engine-physics",
+ "engine-terrain",
+ "libm",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

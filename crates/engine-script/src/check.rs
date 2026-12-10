@@ -37,8 +37,11 @@ impl Names {
     pub fn of(registry: &engine_core::Registry) -> Self {
         use engine_core::Kind;
         let names = |k| registry.of_kind(k).map(|e| e.name.to_string()).collect();
+        let mut components: BTreeSet<String> = names(Kind::Component);
+        // The game's declared components count as components (decision 0366).
+        components.extend(registry.game().iter().map(|d| d.name.clone()));
         Self {
-            components: names(Kind::Component),
+            components,
             resources: names(Kind::Resource),
             engine: crate::typings::engine_members()
                 .into_iter()

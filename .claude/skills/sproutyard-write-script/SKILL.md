@@ -30,10 +30,11 @@ body, sound or drawing; timers wait) after the script stage; `e.active` reads it
 ## Pages
 
 Imports: `shared-code.md`. Curves: `tweens.md`. Noise: `noise.md`. Slices: `slow-systems.md`.
+A game's own components (`components.json`) and events (`engine.listen`): `game-data.md`.
 
 ## Rules
 
-- State lives in `self.state` or components, never in module-level variables (not saved).
+- State lives in `self.state` or components, never in module-level variables.
 - `self.get(...)` returns a copy: change it, then `self.set(...)`, or change a few fields
   with `self.patch("Transform", { translation: { y: 2 } })`.
 - Resources: `engine.resource(n)` reads, `engine.setResource(n, v)` writes (quit with
@@ -43,11 +44,11 @@ Imports: `shared-code.md`. Curves: `tweens.md`. Noise: `noise.md`. Slices: `slow
 - Time: `engine.dt`, `engine.tick`. No wall clock.
 - Pause: set `paused` in the scene's `TimeControl` (keep the other fields); from the next
   tick only `WhilePaused` entities' scripts run. `scale: 0.5` is half speed.
-- Random numbers: `engine.rand()` (no `Math.random`).
+- Random: `engine.rand()` (no `Math.random`).
 - Input: `engine.action(name)`, `engine.pressed(name)`, `engine.justPressed(name)`.
 - Pointer (recorded, 0 to 1 from the top-left): `engine.pointer` (`x`, `y`, `inside`, `hover`).
-  Click the world: `const r = engine.screenRay(p.x, p.y)` then `engine.raycast(r.origin,
-  r.direction)`; `engine.worldToScreen(pos)` places a marker. Never pixels.
+  Click: `const r = engine.screenRay(p.x, p.y)`, then `engine.raycast(r.origin,
+  r.direction)`; `engine.worldToScreen(pos)` places a marker.
 - Timers: `engine.after(seconds, fn, arg)`, `engine.every(...)`, `engine.cancel(...)`; `fn` is
   an exported function of the same script. No generators or async.
 - Other entities: `engine.find(name)`, `engine.entity(id)`, `engine.query("Collider")`,
@@ -66,13 +67,13 @@ Imports: `shared-code.md`. Curves: `tweens.md`. Noise: `noise.md`. Slices: `slow
 ## Loop
 
 1. Edit the file. In a live session `script_reload` swaps it in and keeps state.
-2. Load errors come back as `script.*` diagnostics with line and column. Runtime throws are
-   events of kind script error: read them with `observe_events`, logs with `observe_logs`.
+2. Load errors are `script.*` diagnostics with line and column. Runtime throws are events
+   (`observe_events`); logs: `observe_logs`.
 3. Before `scene_run`, `script_check` finds misspelled component or resource names, unknown
    `engine` members, a missing `update` and syntax errors without running. `types: true`
    adds `tsc` errors when `tsc` is installed.
 
 ## Checks
 
-Run the scene twice with the same seed (`scene_run`): the hashes match. Add a scenario
+Run the scene twice with one seed (`scene_run`): the hashes match. Add a scenario
 (skill `sproutyard-test-game`).
