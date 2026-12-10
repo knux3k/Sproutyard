@@ -172,8 +172,8 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     let results = run_tests(&mut agent, &game);
     assert_eq!(
         results.len(),
-        1 + 32 + 9,
-        "the project's own test, thirty-two of the other kits and nine of the platformer kit"
+        1 + 33 + 9,
+        "the project's own test, thirty-three of the other kits and nine of the platformer kit"
     );
     let valid = call(&mut agent, "project_validate", json!({}));
     assert_eq!(valid["ok"], true, "{valid}");
@@ -573,9 +573,17 @@ fn a_quest_saved_in_the_middle_finishes_the_same_after_a_load() {
     let mid = quests(&mut agent, &a);
     assert_eq!(mid["herbs"], json!({ "done": false, "n": [1, 2, 0] }), "{mid}");
     assert_eq!(mid["tidy"], json!({ "done": false, "n": [0, 1] }), "{mid}");
-    call(&mut agent, "save_write", json!({ "session": a, "slot": "kit", "dir": saves }));
+    call(
+        &mut agent,
+        "save_write",
+        json!({ "session": a, "slot": "kit", "dir": saves }),
+    );
     let b = start(&mut agent, None);
-    let l = call(&mut agent, "save_load", json!({ "session": b, "slot": "kit", "dir": saves }));
+    let l = call(
+        &mut agent,
+        "save_load",
+        json!({ "session": b, "slot": "kit", "dir": saves }),
+    );
     assert_eq!(l["exact"], true, "{l}");
     assert_eq!(quests(&mut agent, &b), mid);
     assert_eq!(tracker(&mut agent, &b), tracker(&mut agent, &a));

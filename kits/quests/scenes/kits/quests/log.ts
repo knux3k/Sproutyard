@@ -9,3 +9,5 @@ export function start(self: Entity): void {
 export function onMessage(self: Entity, m: Message): void {
   quests.onMessage(self, m);
 }
+
+export function update(_self: Entity): void {}

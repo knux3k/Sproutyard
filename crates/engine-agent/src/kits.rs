@@ -236,7 +236,8 @@ pub const ALL: &[Kit] = &[
             "scenes/kits/quests/quests.ts",
             "scenes/kits/quests/tracker.prefab.json",
             "scenes/kits/quests/tracker.ts",
-            "tests/kit-quests.png",
+            "tests/kit-quests-mid.png",
+            "tests/kit-quests-mid.test.json",
             "tests/kit-quests.test.json",
         ]
     ),

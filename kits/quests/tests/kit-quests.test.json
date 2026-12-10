@@ -1,0 +1,75 @@
+{
+  "scene": "scenes/kit-quests.scene.json",
+  "seed": 1,
+  "ticks": 150,
+  "assertions": [
+    {
+      "event": {
+        "kind": "quest.started",
+        "at_least": 2,
+        "at_most": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "quest.progress",
+        "at_least": 7,
+        "at_most": 7
+      }
+    },
+    {
+      "event": {
+        "kind": "quest.step",
+        "at_least": 5,
+        "at_most": 5
+      }
+    },
+    {
+      "event": {
+        "kind": "quest.done",
+        "at_least": 2,
+        "at_most": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "quest.done",
+        "entity": 10,
+        "tick": 111
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "field": {
+        "entity": 10,
+        "path": "ScriptState.data.quests.run.herbs.done",
+        "op": "eq",
+        "value": true
+      }
+    },
+    {
+      "field": {
+        "entity": 10,
+        "path": "ScriptState.data.quests.run.tidy.done",
+        "op": "eq",
+        "value": true
+      }
+    },
+    {
+      "field": {
+        "entity": 11,
+        "path": "UiText.text",
+        "op": "eq",
+        "value": "Herbs for the elder - done\nTidy the hut - done"
+      }
+    },
+    {
+      "state_hash": "72525cfbf46c73c754309116fe898650b090c5917d3a2535c2291fc2c7ad9548"
+    }
+  ]
+}

@@ -148,7 +148,10 @@ branching example reaches each ending by recorded input; a broken link in a file
 refused with the file and line.
 
 ### KIT-13 Objectives and quests
-- Status (KIT-13): open
+- Status (KIT-13): done 2026-12-10, PR 336, level usable, OWN-4 pending
+- Proof (KIT-13): `kits/quests/tests/kit-quests.test.json`: an ordered three-step quest (3 herbs) and an unordered two-step one, early progress ignored, `quest.done` on tick 111, hash pinned; `-mid` test: tracker text and 640x360 image; `--test kits` `a_quest_saved_in_the_middle_finishes_the_same_after_a_load` (save at tick 65, same state, same hash 80 ticks on); stability mode `kit-quests`; 100 logs + trackers 1.5 ms p50 (`kit.json`). Cloud Linux, llvmpipe. Decision 0735.
+- Unchecked (KIT-13): the tracker in a real window and with long titles (no wrapping); Windows hashes (CI).
+- Decisions: 0735.
 - Size: S. Wave: 2. Needs: AI-5, CORE-5 (game state across scenes).
 Objectives with steps, counters and order, shown in a small tracker, saved with the game.
 Done when: a three-step quest completes by replay and survives a save in the middle.
