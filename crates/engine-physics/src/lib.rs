@@ -16,6 +16,7 @@ pub mod game;
 pub mod groups;
 pub mod planet;
 mod shapes;
+pub mod vehicle;
 pub mod wind;
 
 use bevy_ecs::prelude::*;
@@ -35,6 +36,7 @@ pub use game::{
 pub use planet::{GravityWell, GravityZone, PlanetCharacter, PlanetState, SphereFluid};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+pub use vehicle::{Vehicle, VehicleInput, VehicleState, VehicleWheel, VehicleWheelPose, WheelState};
 pub use wind::WindZone;
 
 pub mod codes {
@@ -196,6 +198,12 @@ impl Module for PhysicsModule {
         r.register_component::<planet::GravityZone>();
         r.register_component::<planet::PlanetCharacter>();
         r.register_component::<planet::PlanetState>();
+        r.register_component::<vehicle::Vehicle>();
+        r.set_check("Vehicle", vehicle::check_vehicle);
+        r.register_component::<vehicle::VehicleInput>();
+        r.register_component::<vehicle::VehicleState>();
+        r.register_component::<vehicle::VehicleWheelPose>();
+        r.set_check("VehicleWheelPose", vehicle::check_wheel_pose);
         r.register_component::<wind::WindZone>();
         r.set_check("WindZone", wind::check_wind_zone);
     }
