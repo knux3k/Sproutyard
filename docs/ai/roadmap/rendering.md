@@ -147,7 +147,15 @@ one. Each with a pixel test on a small model made for the test (decision 0273 st
 
 ## REN-4 Ambient occlusion on screen
 
-- Status (REN-4): claimed 2026-12-10 (draft pull request)
+- Status (REN-4): done 2026-12-10, PR 323, level usable, OWN-1 pending
+- Proof (REN-4): `tests/ambient_occlusion.rs` (references ao-room-corner, ao-contact; off and
+  intensity 0 same pixels at 1x and 4x; test pattern: no change on the wall behind a block at
+  every quality, foot of the block 36 to 43 levels darker, open floor unchanged; two eyes, 1x,
+  render scale) and `ambient-occlusion` in `render.rs`; stability `render-3d-ambient-occlusion`;
+  old references unchanged; drift hash unchanged. 1080p p50, lavapipe, 4 cores, 4x: 100-103
+  ms off, Low +48, Medium +67, High +83.
+- Unchecked (REN-4): hardware GPU and headset cost; one-pass stereo (steps aside); crowds and
+  moving game-shader vertices neither cast nor receive it.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: none.
 - Decisions: 0386, 0387.

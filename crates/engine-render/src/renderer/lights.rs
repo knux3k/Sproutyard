@@ -32,6 +32,8 @@ pub(super) const FLAG_FOG_HEIGHT: u32 = 1024;
 /// Roughness raised from the normal's change across a pixel (REN-2, decision 0384); the
 /// strength is `env[2]`.
 const FLAG_SPECULAR_AA: u32 = 2048;
+/// Ambient occlusion on screen (REN-4, decision 0386): the lit shader reads `ao_screen`.
+pub(super) const FLAG_AO: u32 = 4096;
 /// Bits from here hold the debug view's code (decision 0420; `DEBUG_SHIFT` in `pbr.wgsl`).
 pub(super) const DEBUG_SHIFT: u32 = 16;
 
@@ -97,10 +99,19 @@ pub(super) struct Lighting {
     pub rebuild: Option<crate::environment::Rebuild>,
     /// Re-filter steps the last prepared frame ran (at most `STEPS_PER_FRAME`).
     pub steps: u32,
+    /// What binding 13 holds: the screen's ambient occlusion image (REN-4), or the 1x1
+    /// stand-in of `ambient_occlusion::Occlusion` while it is off. A handle (wgpu counts
+    /// references), so the pass that owns the image can resize it and the group follows.
+    pub occlusion_view: wgpu::TextureView,
 }
 
 impl Lighting {
-    pub fn new(shared: &Shared, shadows: &super::shadows::Shadows, probes: &wgpu::TextureView) -> Self {
+    pub fn new(
+        shared: &Shared,
+        shadows: &super::shadows::Shadows,
+        probes: &wgpu::TextureView,
+        occlusion_view: wgpu::TextureView,
+    ) -> Self {
         let env_sampler = shared.device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("environment"),
             address_mode_u: wgpu::AddressMode::Repeat,
@@ -122,7 +133,13 @@ impl Lighting {
         let lists = super::light_lists::LightBuffers::new(&shared.device);
         let group = lights_bind_group(
             shared,
-            [&shadows.sun.array, &shadows.local.array, &no_environment, probes],
+            [
+                &shadows.sun.array,
+                &shadows.local.array,
+                &no_environment,
+                probes,
+                &occlusion_view,
+            ],
             [&shadows.sampler, &env_sampler],
             &lists,
         );
@@ -134,6 +151,7 @@ impl Lighting {
             lists,
             rebuild: None,
             steps: 0,
+            occlusion_view,
         }
     }
 
@@ -340,6 +358,7 @@ impl Renderer {
                 &self.shadows.local.array,
                 self.lighting.environment_view(),
                 &self.probes.view,
+                &self.lighting.occlusion_view,
             ],
             [&self.shadows.sampler, &self.lighting.env_sampler],
             &self.lighting.lists,
@@ -400,6 +419,8 @@ pub(crate) fn lights_layout_entries() -> Vec<wgpu::BindGroupLayoutEntry> {
         },
         storage_entry(11),
         storage_entry(12),
+        // The screen's ambient occlusion (REN-4); read with `textureLoad` only.
+        texture_entry(13),
     ]
 }
 
@@ -421,7 +442,7 @@ fn storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
 /// environment texture and its sampler, probe pictures, light lists.
 fn lights_bind_group(
     shared: &Shared,
-    [shadow, local, env, probes]: [&wgpu::TextureView; 4],
+    [shadow, local, env, probes, occlusion]: [&wgpu::TextureView; 5],
     [compare, env_sampler]: [&wgpu::Sampler; 2],
     lists: &super::light_lists::LightBuffers,
 ) -> wgpu::BindGroup {
@@ -455,6 +476,7 @@ fn lights_bind_group(
                 binding: 12,
                 resource: lists.words.as_entire_binding(),
             },
+            view(13, occlusion),
         ],
     })
 }

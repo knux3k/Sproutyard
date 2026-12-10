@@ -495,7 +495,8 @@ impl RayTracer {
 pub(crate) struct LightsResources<'a> {
     pub uniform: &'a wgpu::Buffer,
     pub uniform_size: u64,
-    pub views: [&'a wgpu::TextureView; 4],
+    /// Sun and local shadow maps, environment, probe pictures, screen occlusion (REN-4).
+    pub views: [&'a wgpu::TextureView; 5],
     pub samplers: [&'a wgpu::Sampler; 2],
     pub instances: &'a wgpu::Buffer,
     /// The light lists (decision 0380): lights, then cells and indices.
@@ -535,6 +536,7 @@ impl<'a> LightsResources<'a> {
                 binding: 12,
                 resource: self.lists[1].as_entire_binding(),
             },
+            view(13, self.views[4]),
         ]
     }
 }

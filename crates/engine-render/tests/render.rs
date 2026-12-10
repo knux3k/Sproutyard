@@ -60,6 +60,7 @@ fn same_inputs_give_identical_images() {
         "game-shader.scene.json",
         "materials.scene.json",
         "edges.scene.json",
+        "ambient-occlusion.scene.json",
         "primitives.scene.json",
         "particles.scene.json",
         "particles-weather.scene.json",
@@ -108,6 +109,8 @@ fn matches_reference_images() {
         ("game-shader", "game-shader"),
         ("materials", "materials"),
         ("edges", "edges"),
+        // The room corner (REN-4); tests/ambient_occlusion.rs draws it the same way.
+        ("ambient-occlusion", "ao-room-corner"),
         ("primitives", "primitives"),
         ("particles", "particles"),
         ("surfaces", "surfaces"),

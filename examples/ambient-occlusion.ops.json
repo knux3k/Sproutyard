@@ -1,0 +1,465 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/ambient-occlusion.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/ambient-occlusion.scene.json",
+    "resource": "SkyLight",
+    "value": {
+     "sky": {
+      "r": 0.75,
+      "g": 0.82,
+      "b": 0.95,
+      "a": 1.0
+     },
+     "ground": {
+      "r": 0.45,
+      "g": 0.42,
+      "b": 0.38,
+      "a": 1.0
+     },
+     "intensity": 0.9
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/ambient-occlusion.scene.json",
+    "resource": "ToneMapping",
+    "value": {
+     "exposure": 1.0
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/ambient-occlusion.scene.json",
+    "resource": "Shadows",
+    "value": {
+     "distance": 8.0,
+     "resolution": 2048,
+     "softness": 1.5
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/ambient-occlusion.scene.json",
+    "resource": "AmbientOcclusion",
+    "value": {
+     "radius": 0.6,
+     "intensity": 1.0,
+     "quality": "Medium"
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ambient-occlusion.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.62,
+       "g": 0.74,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 60.0,
+        "fov_y_degrees": 50.0,
+        "near": 0.1
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": -0.6,
+       "y": 0.6,
+       "z": -0.6
+      },
+      "up": {
+       "x": 0,
+       "y": 1,
+       "z": 0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 2.6,
+       "y": 2.1,
+       "z": 3.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ambient-occlusion.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 1.0,
+       "g": 0.95,
+       "b": 0.88,
+       "a": 1.0
+      },
+      "direction": {
+       "x": -0.3,
+       "y": -0.8,
+       "z": -0.5
+      },
+      "illuminance": 1.2
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ambient-occlusion.scene.json",
+    "name": "floor",
+    "components": {
+     "Model": {
+      "asset": "primitive:plane"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.62,
+       "g": 0.6,
+       "b": 0.56,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.85
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 12,
+       "y": 1,
+       "z": 12
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ambient-occlusion.scene.json",
+    "name": "back wall",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.7,
+       "g": 0.68,
+       "b": 0.64,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.85
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 1.5,
+       "z": -2.05
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 6,
+       "y": 3,
+       "z": 0.1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ambient-occlusion.scene.json",
+    "name": "left wall",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.66,
+       "g": 0.7,
+       "b": 0.68,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.85
+     },
+     "Transform": {
+      "translation": {
+       "x": -2.05,
+       "y": 1.5,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 0.1,
+       "y": 3,
+       "z": 6
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ambient-occlusion.scene.json",
+    "name": "crate",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.55,
+       "g": 0.42,
+       "b": 0.3,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.85
+     },
+     "Transform": {
+      "translation": {
+       "x": -1.2,
+       "y": 0.4,
+       "z": -1.2
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.1736,
+       "z": 0,
+       "w": 0.9848
+      },
+      "scale": {
+       "x": 0.8,
+       "y": 0.8,
+       "z": 0.8
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ambient-occlusion.scene.json",
+    "name": "small crate",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.5,
+       "g": 0.5,
+       "b": 0.55,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.85
+     },
+     "Transform": {
+      "translation": {
+       "x": -0.35,
+       "y": 0.2,
+       "z": -1.55
+      },
+      "rotation": {
+       "x": 0,
+       "y": -0.1305,
+       "z": 0,
+       "w": 0.9914
+      },
+      "scale": {
+       "x": 0.4,
+       "y": 0.4,
+       "z": 0.4
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ambient-occlusion.scene.json",
+    "name": "ball",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.75,
+       "g": 0.3,
+       "b": 0.25,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.5
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.6,
+       "y": 0.35,
+       "z": -0.2
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 0.7,
+       "y": 0.7,
+       "z": 0.7
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ambient-occlusion.scene.json",
+    "name": "pillar",
+    "components": {
+     "Model": {
+      "asset": "primitive:cylinder"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.6,
+       "g": 0.6,
+       "b": 0.6,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.85
+     },
+     "Transform": {
+      "translation": {
+       "x": -1.6,
+       "y": 1.0,
+       "z": 0.9
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 0.35,
+       "y": 2.0,
+       "z": 0.35
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ambient-occlusion.scene.json",
+    "name": "step",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.5,
+       "g": 0.55,
+       "b": 0.5,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.85
+     },
+     "Transform": {
+      "translation": {
+       "x": 1.0,
+       "y": 0.1,
+       "z": -1.4
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.2,
+       "y": 0.2,
+       "z": 0.9
+      }
+     }
+    }
+   }
+  }
+ ]
+}

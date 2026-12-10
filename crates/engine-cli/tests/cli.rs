@@ -101,6 +101,7 @@ fn every_example_is_valid_and_canonical() {
         "game-shader",
         "materials",
         "edges",
+        "ambient-occlusion",
         "nav-room",
         "nav-topdown2d",
         "nav-flat-crowd",

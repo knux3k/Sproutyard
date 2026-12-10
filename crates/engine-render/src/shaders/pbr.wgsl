@@ -37,6 +37,8 @@ const FLAG_FOG_HEIGHT: u32 = 1024u;
 // Roughness raised where the normal changes within a pixel (REN-2, decision 0384);
 // strength in `env.z`.
 const FLAG_SPECULAR_AA: u32 = 2048u;
+// Ambient occlusion on screen (REN-4, decision 0386): `ao_screen` holds this view's.
+const FLAG_AO: u32 = 4096u;
 // Light grid per view: tiles across, tiles down (slices are in `ViewU::cluster`).
 const TILES_X: u32 = 16u;
 const TILES_Y: u32 = 9u;
@@ -105,6 +107,8 @@ const SURFACE_UNLIT: u32 = 4u;     // no lighting: base color plus emissive (dec
 // word per grid cell (first index << 8 | count) followed by the index lists.
 @group(1) @binding(11) var<storage, read> cluster_lights: array<LocalLight>;
 @group(1) @binding(12) var<storage, read> cluster_words: array<u32>;
+// Ambient occlusion on screen (REN-4): light left and depth key per texel, at half size.
+@group(1) @binding(13) var ao_screen: texture_2d<f32>;
 @group(2) @binding(0) var<uniform> material: MaterialU;
 @group(2) @binding(1) var base_tex: texture_2d<f32>;
 @group(2) @binding(2) var mr_tex: texture_2d<f32>;
@@ -898,9 +902,13 @@ fn lit_pixel(in: VsOut, front: bool, coverage: bool) -> vec4<f32> {
     if ((flags & FLAG_SKY) != 0u) {
         ambient_light = mix(lights.ground.rgb, lights.ambient.rgb, n.y * 0.5 + 0.5);
     }
-    // Ambient occlusion (decision 0401) darkens sky, ambient and environment light only.
+    // Ambient occlusion (decision 0401) darkens sky, ambient and environment light only; the
+    // screen's (REN-4, decision 0386) multiplies the material's.
     var env_strength = lights.env.x;
-    if ((surface_bits & SURFACE_OCCLUSION) != 0u) {
+    if ((flags & FLAG_AO) != 0u) {
+        ao = ao * screen_occlusion(in.world_pos);
+    }
+    if ((surface_bits & SURFACE_OCCLUSION) != 0u || (flags & FLAG_AO) != 0u) {
         ambient_light = ambient_light * ao;
         env_strength = env_strength * ao;
     }
@@ -925,6 +933,37 @@ fn lit_pixel(in: VsOut, front: bool, coverage: bool) -> vec4<f32> {
     }
     color += s.emissive;
     return finish(color, in.world_pos - view.eye.xyz, GAME_FOG * length(view.eye.xyz - in.world_pos), base.a);
+}
+
+// The screen's ambient occlusion at a surface point (REN-4, decision 0386): the four texels
+// of the half-size image around it, each counted by its bilinear weight and only as far as
+// its depth key matches the point's, so the occlusion of one surface never spills onto
+// another at an edge. A point that matches none (a see-through surface, a crowd) is open.
+fn screen_occlusion(world_pos: vec3<f32>) -> f32 {
+    let h = view.view_proj * vec4<f32>(world_pos, 1.0);
+    let uv = vec2<f32>(h.x / h.w * 0.5 + 0.5, 0.5 - h.y / h.w * 0.5);
+    let dims = textureDimensions(ao_screen);
+    let t = uv * vec2<f32>(dims) - 0.5;
+    let base = floor(t);
+    let f = t - base;
+    let fwd = normalize(vec3<f32>(view.view_proj[0].z, view.view_proj[1].z, view.view_proj[2].z));
+    let key = dot(world_pos - view.eye.xyz, fwd);
+    let hi = vec2<i32>(dims) - vec2<i32>(1);
+    var sum = 0.0;
+    var weight = 0.0;
+    for (var k = 0; k < 4; k = k + 1) {
+        let o = vec2<i32>(k & 1, k >> 1u);
+        let s = textureLoad(ao_screen, clamp(vec2<i32>(base) + o, vec2<i32>(0), hi), 0).rg;
+        let wx = select(1.0 - f.x, f.x, o.x == 1);
+        let wy = select(1.0 - f.y, f.y, o.y == 1);
+        let w = wx * wy * max(1.0 - abs(s.y - key) / (0.1 * key + 0.02), 0.0);
+        sum += s.x * w;
+        weight += w;
+    }
+    if (weight < 1e-4) {
+        return 1.0;
+    }
+    return sum / weight;
 }
 
 // Fog column above `base` up to relative height `h`, in meters of full-density fog per meter
