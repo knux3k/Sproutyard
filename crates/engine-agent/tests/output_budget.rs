@@ -276,9 +276,11 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// schemas): all to 432,000, 431,915 with it (all lean 224,833 stays inside).
 /// All went to 433,500 and all lean to 226,500 with `physics_blast` (decision 0479): about
 /// 1,100 bytes.
+/// Then with the three `asset_*` operations (decision 0551), field notes cut to the bone: all
+/// to 438,500 and all lean to 231,500 (about 4.7 KB); they stay out of the core preset.
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 433_500),
-    ("all lean", 226_500),
+    ("all", 438_500),
+    ("all lean", 231_500),
     ("core", 115_000),
     ("core lean", 64_500),
 ];
