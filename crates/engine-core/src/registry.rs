@@ -103,6 +103,8 @@ pub struct Registry {
     problems: Vec<Diagnostic>,
     /// Migration steps a game module added for its own renamed types (decision 0696).
     migrations: Vec<crate::migrate::Step>,
+    /// Save part functions of the modules that split their state (decision 0623).
+    parts: Vec<crate::parts::PartFns>,
 }
 
 fn boxed_from_reflect<T: FromReflect>(v: &dyn PartialReflect) -> Option<Box<dyn Reflect>> {
@@ -131,6 +133,7 @@ impl Registry {
             entries: BTreeMap::new(),
             problems: Vec::new(),
             migrations: Vec::new(),
+            parts: Vec::new(),
         }
     }
 
@@ -138,6 +141,30 @@ impl Registry {
     /// the old name as the new one with a warning, and `project_upgrade` rewrites it.
     pub fn add_migration(&mut self, step: crate::migrate::Step) {
         self.migrations.push(step);
+    }
+
+    /// Adds a module's save part functions (decision 0623). A name already present is
+    /// ignored, so a module registered twice splits once; a name that is not 1 to 32 of
+    /// `a-z 0-9 _ -` is a registration problem.
+    pub fn add_parts(&mut self, fns: crate::parts::PartFns) {
+        if !crate::parts::valid_name(fns.name, 32) {
+            self.problems.push(Diagnostic::error(
+                codes::REGISTRY_BAD_NAME,
+                format!(
+                    "save part name `{}` is not 1 to 32 of a-z, 0-9, `_`, `-`",
+                    fns.name
+                ),
+            ));
+            return;
+        }
+        if self.parts.iter().all(|p| p.name != fns.name) {
+            self.parts.push(fns);
+        }
+    }
+
+    /// Save part functions, in the order modules added them.
+    pub fn parts(&self) -> &[crate::parts::PartFns] {
+        &self.parts
     }
 
     /// The engine's migration steps, then the ones modules added, in table order.

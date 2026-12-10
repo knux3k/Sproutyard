@@ -29,6 +29,7 @@ pub mod migrate;
 pub mod module;
 pub mod noise;
 pub mod particles;
+pub mod parts;
 pub mod person_only;
 pub mod pointer;
 pub mod post;

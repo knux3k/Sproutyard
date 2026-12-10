@@ -9,16 +9,29 @@
 //!
 //! Temporary files sit next to the save, not in the engine's run folder, because a rename
 //! is atomic only inside one volume; [`SaveStore::open`] removes ones left by a crash.
+//!
+//! A save in parts (decision 0623) is the same `<slot>.msave` file, now a manifest, plus the
+//! folder `<slot>.parts/` holding one file per part, named by its content
+//! ([`crate::format::PartRef::file_name`]) and never overwritten. Writing is a list of
+//! steps ([`WritePlan`]): each part not on disk yet (temporary file, flush, rename), the
+//! folder flush, the manifest as above, then removing the parts that neither the new
+//! manifest nor its backup names. A crash before the manifest's rename leaves the old
+//! manifest and all its parts; after it, the new one and all of its parts. Reading checks
+//! every part a manifest names against its size and checksum, and falls back to the backup
+//! (with its own parts) when one is missing or damaged.
 
 use crate::codes;
 use crate::format::{HEADER_MAX, SaveFile, SaveHeader, parse_header};
 use engine_core::{Diagnostic, Errors};
 use serde::Serialize;
+use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 pub const EXT: &str = "msave";
+/// Extension of a slot's parts folder (`<slot>.parts`).
+pub const PARTS_EXT: &str = "parts";
 /// Temporary files older than this are left over from a crash and are removed.
 const STALE_TMP: Duration = Duration::from_secs(60);
 
@@ -85,26 +98,21 @@ impl SaveStore {
         self.dir.join(format!("{slot}.{EXT}.bak"))
     }
 
-    /// Removes temporary files older than `age`. Returns how many.
+    /// The folder of a save in parts (absent for single-file saves).
+    pub fn parts_path(&self, slot: &str) -> PathBuf {
+        self.dir.join(format!("{slot}.{PARTS_EXT}"))
+    }
+
+    /// Removes temporary files older than `age`, in the folder and in its parts folders.
+    /// Returns how many.
     pub fn sweep(&self, age: Duration) -> usize {
-        let Ok(entries) = std::fs::read_dir(&self.dir) else {
-            return 0;
-        };
-        let now = SystemTime::now();
-        let mut removed = 0;
-        for e in entries.flatten() {
-            let name = e.file_name().to_string_lossy().into_owned();
-            if !(name.starts_with('.') && name.ends_with(".tmp")) {
-                continue;
-            }
-            let old = e
-                .metadata()
-                .and_then(|m| m.modified())
-                .ok()
-                .and_then(|t| now.duration_since(t).ok())
-                .is_none_or(|d| d >= age);
-            if old && std::fs::remove_file(e.path()).is_ok() {
-                removed += 1;
+        let mut removed = sweep_dir(&self.dir, age);
+        if let Ok(entries) = std::fs::read_dir(&self.dir) {
+            for e in entries.flatten() {
+                let name = e.file_name().to_string_lossy().into_owned();
+                if name.ends_with(&format!(".{PARTS_EXT}")) && e.path().is_dir() {
+                    removed += sweep_dir(&e.path(), age);
+                }
             }
         }
         removed
@@ -112,25 +120,123 @@ impl SaveStore {
 
     /// Writes `file` to `slot` crash-safely (see the module docs). Returns bytes written.
     pub fn write(&self, slot: &str, file: &SaveFile) -> Result<u64, Errors> {
+        self.write_counted(slot, file).map(|w| w.bytes)
+    }
+
+    /// [`SaveStore::write`], saying how many parts it wrote.
+    pub fn write_counted(&self, slot: &str, file: &SaveFile) -> Result<Written, Errors> {
+        let plan = self.plan_write(slot, file)?;
+        self.run_plan(&plan, plan.steps.len())?;
+        Ok(plan.written)
+    }
+
+    /// The steps that write `file` to `slot`, in order, without doing any of them. Parts
+    /// already on disk under their name are not written again.
+    pub fn plan_write(&self, slot: &str, file: &SaveFile) -> Result<WritePlan, Errors> {
         check_slot(slot)?;
-        let bytes = file.to_bytes()?;
+        // Each step owns its paths and bytes, so a plan can be run whole, in part (a test
+        // standing for a crash) or later; the path copies are a few short strings.
+        let manifest = file.to_bytes()?;
         let target = self.path(slot);
-        let shown = target.display().to_string();
-        engine_host::write_replacing(&target, &bytes, Some(&self.backup_path(slot)))
-            .map_err(io(format!("cannot write save {shown}")))?;
-        Ok(bytes.len() as u64)
+        let parts_dir = self.parts_path(slot);
+        let on_disk = part_files(&parts_dir);
+        let mut steps = Vec::new();
+        let mut written = Written {
+            bytes: manifest.len() as u64,
+            parts: 0,
+            part_bytes: 0,
+        };
+        let make_dir = !file.parts.is_empty() && !parts_dir.is_dir();
+        if make_dir {
+            steps.push(WriteStep::MakeDir(parts_dir.clone()));
+        }
+        let mut new_names = BTreeSet::new();
+        for p in &file.parts {
+            let name = p.info.file_name();
+            let path = parts_dir.join(&name);
+            let size = on_disk.get(&name).copied();
+            if size != Some(p.info.bytes) && !new_names.contains(&name) {
+                written.parts += 1;
+                written.part_bytes += p.bytes.len() as u64;
+                steps.push(WriteStep::Part {
+                    tmp: tmp_beside(&path),
+                    path,
+                    // The plan owns the bytes it writes; a part is copied once here, off the
+                    // tick, and only when it is not on disk yet.
+                    bytes: p.bytes.clone(),
+                });
+            }
+            new_names.insert(name);
+        }
+        if written.parts > 0 {
+            steps.push(WriteStep::SyncDir(parts_dir.clone()));
+        }
+        if make_dir {
+            // The new folder's own entry must be on disk before a manifest names it.
+            steps.push(WriteStep::SyncDir(self.dir.clone()));
+        }
+        let tmp = tmp_beside(&target);
+        steps.push(WriteStep::ManifestTmp {
+            tmp: tmp.clone(),
+            bytes: manifest,
+        });
+        let backup = self.backup_path(slot);
+        if target.exists() {
+            steps.push(WriteStep::Rename {
+                from: target.clone(),
+                to: backup.clone(),
+            });
+        }
+        steps.push(WriteStep::Rename {
+            from: tmp,
+            to: target.clone(),
+        });
+        steps.push(WriteStep::SyncDir(self.dir.clone()));
+        // After the renames the backup is the current manifest (or, with none, stays the
+        // backup there is). Parts neither names are no longer needed. A manifest that cannot
+        // be read keeps every part, since what it names is unknown.
+        let keep_old = if target.exists() {
+            manifest_parts(&target)
+        } else {
+            manifest_parts(&backup)
+        };
+        if let Some(old) = keep_old {
+            for name in on_disk.keys() {
+                if !new_names.contains(name) && !old.contains(name) {
+                    steps.push(WriteStep::Remove(parts_dir.join(name)));
+                }
+            }
+        }
+        Ok(WritePlan { steps, written })
+    }
+
+    /// Runs the first `count` steps of `plan` (all of them: `plan.steps.len()`). A test
+    /// runs fewer to stand for a crash after that step.
+    pub fn run_plan(&self, plan: &WritePlan, count: usize) -> Result<(), Errors> {
+        for step in plan.steps.iter().take(count) {
+            if let Err(e) = step.run() {
+                // A failed write leaves its temporary file; take it away now, not at the next
+                // sweep. Everything already done is safe to leave (see the module docs).
+                if let WriteStep::Part { tmp, .. } | WriteStep::ManifestTmp { tmp, .. } = step {
+                    let _ = std::fs::remove_file(tmp);
+                }
+                return Err(io(format!("cannot write save step {step}"))(e));
+            }
+        }
+        Ok(())
     }
 
     /// Reads `slot`, falling back to its backup. The second value says why the backup was
     /// used, if it was.
     pub fn read(&self, slot: &str) -> Result<(SaveFile, Option<String>), Errors> {
         check_slot(slot)?;
-        let main = read_file(&self.path(slot));
+        let parts = self.parts_path(slot);
+        let main = read_file(&self.path(slot), &parts);
         let main_problem = match main {
             Ok(f) => return Ok((f, None)),
             Err(e) => e,
         };
-        match read_file(&self.backup_path(slot)) {
+        match read_file(&self.backup_path(slot), &parts) {
             Ok(f) => Ok((f, Some(main_problem.message))),
             Err(bak) if main_problem.code == codes::NOT_FOUND && bak.code == codes::NOT_FOUND => Err(
                 Diagnostic::error(codes::NOT_FOUND, format!("no save in slot `{slot}`"))
@@ -184,10 +290,16 @@ impl SaveStore {
         }
     }
 
-    /// Removes a slot and its backup. Returns whether anything was there.
+    /// Removes a slot, its backup and its parts. Returns whether anything was there.
     pub fn delete(&self, slot: &str) -> Result<bool, Errors> {
         check_slot(slot)?;
         let mut any = false;
+        let parts = self.parts_path(slot);
+        match std::fs::remove_dir_all(&parts) {
+            Ok(()) => any = true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(io(format!("cannot delete {}", parts.display()))(e)),
+        }
         for p in [self.path(slot), self.backup_path(slot)] {
             match std::fs::remove_file(&p) {
                 Ok(()) => any = true,
@@ -204,7 +316,8 @@ struct Problem {
     message: String,
 }
 
-fn read_file(path: &Path) -> Result<SaveFile, Problem> {
+/// Reads a save file and, for a manifest, every part it names from `parts_dir`.
+fn read_file(path: &Path, parts_dir: &Path) -> Result<SaveFile, Problem> {
     let bytes = std::fs::read(path).map_err(|e| Problem {
         code: if e.kind() == std::io::ErrorKind::NotFound {
             codes::NOT_FOUND
@@ -213,13 +326,177 @@ fn read_file(path: &Path) -> Result<SaveFile, Problem> {
         },
         message: format!("{}: {e}", path.display()),
     })?;
-    SaveFile::from_bytes(&bytes).map_err(|e| {
+    let mut file = SaveFile::from_bytes(&bytes).map_err(|e| {
         let first = e.0.into_iter().next();
         Problem {
             code: first.as_ref().map_or(codes::CORRUPT, |d| d.code),
             message: first.map_or_else(String::new, |d| d.message),
         }
-    })
+    })?;
+    for part in &mut file.parts {
+        let name = part.info.file_name();
+        part.bytes = std::fs::read(parts_dir.join(&name)).map_err(|e| Problem {
+            code: codes::CORRUPT,
+            message: format!("{}: part {name}: {e}", path.display()),
+        })?;
+        if !part.check() {
+            return Err(Problem {
+                code: codes::CORRUPT,
+                message: format!("{}: part {name} does not match its checksum", path.display()),
+            });
+        }
+    }
+    Ok(file)
+}
+
+/// What a write put on disk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+pub struct Written {
+    /// Bytes of the save file (the manifest, for a save in parts).
+    pub bytes: u64,
+    /// Parts written (parts already on disk are not).
+    pub parts: u32,
+    pub part_bytes: u64,
+}
+
+/// One step of writing a save. Each is atomic on its own: a crash between two steps leaves
+/// a slot that loads as the old save or the new one.
+#[derive(Debug)]
+pub enum WriteStep {
+    /// Creates the slot's parts folder.
+    MakeDir(PathBuf),
+    /// Writes a part to a temporary file, flushes it, renames it to its name.
+    Part {
+        path: PathBuf,
+        tmp: PathBuf,
+        bytes: Vec<u8>,
+    },
+    /// Flushes a folder's entries (the renames) to disk.
+    SyncDir(PathBuf),
+    /// Writes the manifest (or single file) to a temporary file and flushes it.
+    ManifestTmp {
+        tmp: PathBuf,
+        bytes: Vec<u8>,
+    },
+    Rename {
+        from: PathBuf,
+        to: PathBuf,
+    },
+    /// Removes a part no manifest names any more.
+    Remove(PathBuf),
+}
+
+impl std::fmt::Display for WriteStep {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name = |p: &Path| {
+            p.file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+        };
+        match self {
+            Self::MakeDir(p) => write!(f, "make folder {}", name(p)),
+            Self::Part { path, .. } => write!(f, "write part {}", name(path)),
+            Self::SyncDir(p) => write!(f, "flush folder {}", name(p)),
+            Self::ManifestTmp { tmp, .. } => write!(f, "write {}", name(tmp)),
+            Self::Rename { from, to } => write!(f, "rename {} to {}", name(from), name(to)),
+            Self::Remove(p) => write!(f, "remove part {}", name(p)),
+        }
+    }
+}
+
+impl WriteStep {
+    fn run(&self) -> std::io::Result<()> {
+        match self {
+            Self::MakeDir(p) => std::fs::create_dir_all(p),
+            Self::Part { path, tmp, bytes } => {
+                write_synced(tmp, bytes)?;
+                std::fs::rename(tmp, path)
+            }
+            Self::SyncDir(p) => {
+                engine_host::sync_dir(p);
+                Ok(())
+            }
+            Self::ManifestTmp { tmp, bytes } => write_synced(tmp, bytes),
+            Self::Rename { from, to } => std::fs::rename(from, to),
+            Self::Remove(p) => match std::fs::remove_file(p) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                other => other,
+            },
+        }
+    }
+}
+
+/// The steps of one write, and what they put on disk.
+#[derive(Debug)]
+pub struct WritePlan {
+    pub steps: Vec<WriteStep>,
+    pub written: Written,
+}
+
+fn write_synced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut f = std::fs::File::create(path)?;
+    f.write_all(bytes)?;
+    f.sync_all()
+}
+
+/// `.<name>.<pid>.tmp` beside `path`, as `engine_host::write_replacing` names it.
+fn tmp_beside(path: &Path) -> PathBuf {
+    let name = path
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    path.with_file_name(format!(".{name}.{}.tmp", std::process::id()))
+}
+
+/// Part files in a parts folder and their sizes (none when it does not exist).
+fn part_files(dir: &Path) -> std::collections::BTreeMap<String, u64> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return std::collections::BTreeMap::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let len = e.metadata().ok()?.len();
+            (name.ends_with(".part") && !name.starts_with('.')).then_some((name, len))
+        })
+        .collect()
+}
+
+/// The part file names a manifest names: empty for a single-file save or none on disk,
+/// `None` when the file is there but cannot be read.
+fn manifest_parts(path: &Path) -> Option<BTreeSet<String>> {
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(BTreeSet::new()),
+        Err(_) => return None,
+    };
+    let file = SaveFile::from_bytes(&bytes).ok()?;
+    Some(file.parts.iter().map(|p| p.info.file_name()).collect())
+}
+
+/// Removes temporary files (`.<name>.tmp`) older than `age` in one folder.
+fn sweep_dir(dir: &Path, age: Duration) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let now = SystemTime::now();
+    let mut removed = 0;
+    for e in entries.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if !(name.starts_with('.') && name.ends_with(".tmp")) {
+            continue;
+        }
+        let old = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| now.duration_since(t).ok())
+            .is_none_or(|d| d >= age);
+        if old && std::fs::remove_file(e.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
 }
 
 fn read_header(path: &Path) -> Result<SaveHeader, Problem> {
