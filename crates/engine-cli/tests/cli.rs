@@ -91,6 +91,7 @@ fn every_example_is_valid_and_canonical() {
         "wind",
         "one-way-platforms",
         "compound-shapes",
+        "gltf-level",
         "lighting",
         "many-lights",
         "looks",

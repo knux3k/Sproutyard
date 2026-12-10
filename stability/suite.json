@@ -52,6 +52,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "gltf-level",
+      "description": "A level made from one glTF file (gltf_instantiate): mesh, convex, box and sensor colliders from node names, lights and a camera from the file, and a walker that climbs its ramp.",
+      "kind": "sim",
+      "scene": "examples/gltf-level.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "planet-3d",
       "description": "Round world: point gravity, planet character with jetpack, falling crates, navigation agents and physics walkers, random player input.",
       "kind": "sim",

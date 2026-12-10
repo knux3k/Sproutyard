@@ -1,0 +1,46 @@
+{
+  "scene": "examples/gltf-level.scene.json",
+  "seed": 1,
+  "ticks": 360,
+  "assertions": [
+    {
+      "event": {
+        "kind": "physics_error",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "collision_started",
+        "entity": 5
+      }
+    },
+    {
+      "field": {
+        "entity": 17,
+        "path": "Transform.translation.z",
+        "op": "lt",
+        "value": -15
+      }
+    },
+    {
+      "field": {
+        "entity": 17,
+        "path": "Transform.translation.y",
+        "op": "gt",
+        "value": 1.5
+      }
+    },
+    {
+      "field": {
+        "entity": 17,
+        "path": "Transform.translation.x",
+        "op": "lt",
+        "value": 0.1
+      }
+    },
+    {
+      "state_hash": "2ce6c7e000d30bdd67c61f0b7754194192175bac5a78fc50bb836583aeb8f626"
+    }
+  ]
+}
