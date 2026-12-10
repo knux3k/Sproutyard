@@ -296,8 +296,11 @@ impl GameTypes {
     /// The declarations file of the game a scene in `dir` belongs to: `components.json` in the
     /// nearest folder at or above `dir` that holds `marionette.json`, when it has one.
     pub fn file_for(dir: &Path) -> Option<PathBuf> {
-        let game = dir.ancestors().take(MAX_UP).find(|d| d.join(PROJECT).is_file())?;
-        Some(game.join(FILE)).filter(|f| f.is_file())
+        let game = dir
+            .ancestors()
+            .take(MAX_UP)
+            .find(|d| engine_host::files::exists(&d.join(PROJECT)))?;
+        Some(game.join(FILE)).filter(|f| engine_host::files::exists(f))
     }
 
     /// The declarations for a scene in `dir` (none when its game has no file). `builtin`
