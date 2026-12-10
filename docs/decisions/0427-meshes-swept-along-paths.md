@@ -49,8 +49,8 @@ when the scene loads.
   holds the recipe, never the vertices.
 - Performance: a 6 m road along a 2.1 km path (2,299 rings) builds in 0.6 ms (release);
   meshes are rebuilt only when their input changes. The two operations add 3.9 KB to the full
-  tool listing and 2.6 KB to the lean one: the listing limits go to 442,000 and 231,000
-  (441,323 and 230,142 measured on main 8444ca6 with them).
+  tool listing and 2.6 KB to the lean one: the listing limits go to 446,500 and 233,500
+  (445,894 and 232,560 measured on main 2341604 with them).
 - Graphics: one material per sweep (no vertex colours from the recipe); texture coordinates
   run along the path, so a tiling texture follows curves.
 - Proof: `examples/path-track.scene.json`, the proof game's oval with its 52 wall boxes

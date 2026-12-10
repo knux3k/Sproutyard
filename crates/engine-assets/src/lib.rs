@@ -12,6 +12,8 @@ pub mod crowd;
 pub mod font;
 mod gltf_file;
 pub mod hdr;
+pub mod import_settings;
+pub mod inspect;
 pub mod mips;
 pub mod rig;
 #[cfg(feature = "text")]
@@ -223,6 +225,23 @@ pub fn load_model(asset: &str, base_dir: &Path) -> Result<ModelData, String> {
     load_gltf(&base_dir.join(asset))
 }
 
+/// The matrix a model's sidecar asks for (scale, then Z up turned to Y up), or `None` when it
+/// asks for nothing (decision 0551).
+fn import_root(path: &Path) -> Result<Option<Mat4>, String> {
+    let s = import_settings::load_for(path)?;
+    if s.scale.is_none() && s.up_axis != Some(import_settings::UpAxis::Z) {
+        return Ok(None);
+    }
+    let scale = Mat4::from_scale(Vec3::splat(s.scale.unwrap_or(1.0)));
+    // Z up to Y up: (x, y, z) -> (x, z, -y), a quarter turn about X.
+    let up = if s.up_axis == Some(import_settings::UpAxis::Z) {
+        Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2)
+    } else {
+        Mat4::IDENTITY
+    };
+    Ok(Some(up * scale))
+}
+
 /// The box (min, max) around every triangle mesh of a model at rest, in the model's own
 /// space (each part's node transform applied). Reads the file's structure and vertex
 /// buffers only: no image is decoded, so it is cheap beside `load_model`. A skinned part
@@ -247,6 +266,7 @@ pub fn load_bounds(asset: &str, base_dir: &Path) -> Result<(Vec3, Vec3), String>
             .default_scene()
             .or_else(|| document.scenes().next())
             .ok_or("glTF file has no scene")?;
+        let root = import_root(&path)?.unwrap_or(Mat4::IDENTITY);
         let mut stack: Vec<(gltf::Node, Mat4)> = scene.nodes().map(|n| (n, Mat4::IDENTITY)).collect();
         while let Some((node, parent)) = stack.pop() {
             let world = parent * Mat4::from_cols_array_2d(&node.transform().matrix());
@@ -258,7 +278,7 @@ pub fn load_bounds(asset: &str, base_dir: &Path) -> Result<(Vec3, Vec3), String>
                 reader
                     .read_positions()
                     .ok_or("primitive has no positions")?
-                    .for_each(|p| grow(world, p));
+                    .for_each(|p| grow(world * root, p));
             }
             stack.extend(node.children().map(|c| (c, world)));
         }
@@ -508,6 +528,35 @@ fn uv_sphere(segments: u32, rings: u32) -> MeshData {
 
 /// Loads every mesh of the default scene of a glTF 2.0 file (`.gltf` or `.glb`).
 pub fn load_gltf(path: &Path) -> Result<ModelData, String> {
+    let mut model = load_gltf_plain(path)?;
+    if let Some(root) = import_root(path)? {
+        // Baked into the vertices. A skin, a clip or a morph target moves vertices by
+        // matrices of the file's own, which this would not follow: refused, not half done.
+        if !model.rig.skins.is_empty()
+            || !model.rig.clips.is_empty()
+            || model.parts.iter().any(|p| !p.mesh.morph_targets.is_empty())
+        {
+            return Err(format!(
+                "{}: scale and up_axis in the import settings do not work on a model with skins, clips or morph targets; set them on the instance's Transform",
+                path.display()
+            ));
+        }
+        let turn = glam::Mat3::from_mat4(root);
+        for part in &mut model.parts {
+            // Part transforms are applied after this, so the matrix goes on the vertices
+            // before them, in the file's own space.
+            for p in &mut part.mesh.positions {
+                *p = root.transform_point3(Vec3::from(*p)).to_array();
+            }
+            for n in &mut part.mesh.normals {
+                *n = (turn * Vec3::from(*n)).normalize_or_zero().to_array();
+            }
+        }
+    }
+    Ok(model)
+}
+
+fn load_gltf_plain(path: &Path) -> Result<ModelData, String> {
     let (doc, buffers, images) = gltf_file::import(path)?;
 
     // An image can be used as color (sRGB) or as data (linear); record which.
@@ -859,7 +908,16 @@ pub fn load_image(name: &str, base_dir: &Path) -> Result<Image, String> {
     let path = base_dir.join(name);
     let bytes =
         engine_host::files::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    decode_png(&bytes).map_err(|e| format!("cannot decode {}: {e}", path.display()))
+    let mut img = decode_png(&bytes).map_err(|e| format!("cannot decode {}: {e}", path.display()))?;
+    // The sidecar `<file>.import.json` (decision 0551).
+    let settings = import_settings::load_for(&path)?;
+    if let Some(space) = settings.colour_space {
+        img.srgb = space == import_settings::ColourSpace::Srgb;
+    }
+    if let Some(max) = settings.max_size {
+        import_settings::limit_size(&mut img, max);
+    }
+    Ok(img)
 }
 
 /// A grid of heights from 0 to 1, row after row (decision 0475, height field colliders).

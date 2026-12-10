@@ -397,8 +397,12 @@ pub(super) fn decode_model(asset: &str, base: &std::path::Path, want: Want) -> R
         Vec::new()
     };
     let mips = texture_mips(&model);
+    // A sidecar `compression: none` keeps the model's textures as they are (decision 0551).
+    let keep = assets::import_settings::load_or_default(&base.join(asset)).compression
+        == Some(assets::import_settings::Compression::None);
     let packed = want
         .compress
+        .filter(|_| !keep)
         .map_or_else(Vec::new, |normals| pack_images(&model, &mips, normals));
     Ok(Decoded {
         model,

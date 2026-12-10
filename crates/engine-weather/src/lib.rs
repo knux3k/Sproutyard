@@ -33,16 +33,18 @@ pub mod step;
 
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
+use engine_core::active::Off;
 use engine_core::builtin::{FixedStep, Position, SimClock};
 use engine_core::module::{BeforeExtract, EventLog, SceneDir};
 use engine_core::noise;
 use engine_core::scene::SceneId;
 use engine_core::sky::TimeOfDay;
 use engine_core::slow::{SlowRegistry, SlowSystem};
-use engine_core::spatial::Transform;
+use engine_core::spatial::{Camera, Transform, Vec3};
 use engine_core::weather::{
     MAX_READ, WeatherAccess, WeatherArea, WeatherQuantity, WeatherRect, WeatherSample, WeatherValues,
 };
+use engine_core::wind::Wind;
 use engine_core::{Diagnostic, Errors, Module, Registry, Result};
 use engine_jobs::Jobs;
 use recipe::Recipe;
@@ -559,6 +561,43 @@ fn finish(world: &mut World, grid: &mut WeatherGrid, state: &mut WeatherState) {
         }
     }
     grid.dirty = true;
+    drive_wind(world, grid);
+}
+
+/// Writes the scene's global `Wind` (PHY-7, decision 0479) from the wind of the cell under the
+/// main anchor: the lowest-id enabled camera, or the middle of the grid without one. Only when
+/// the scene has a `Wind` resource (it is how a game says "weather drives my wind"): the
+/// resource's `gustiness` is the game's and is kept, `direction` follows the cell and
+/// `strength` is its speed in m/s; in dead calm the direction stays as it was. Runs once per
+/// pass, so its query is built once per pass, never per tick. Only `sqrt` and `/` are used.
+fn drive_wind(world: &mut World, grid: &WeatherGrid) {
+    if !world.contains_resource::<Wind>() {
+        return;
+    }
+    let anchor = world
+        .query_filtered::<(&SceneId, &Transform), (With<Camera>, Without<Off>)>()
+        .iter(world)
+        .min_by_key(|(id, _)| id.0)
+        .map(|(_, t)| [f64::from(t.translation.x), f64::from(t.translation.z)]);
+    let [x, z] = anchor.unwrap_or_else(|| {
+        let c = f64::from(grid.cell_m);
+        [
+            grid.origin[0] as f64 + c * grid.nx as f64 * 0.5,
+            grid.origin[1] as f64 + c * grid.nz as f64 * 0.5,
+        ]
+    });
+    // A camera off the map has no weather: the wind stays as it is.
+    let Some(i) = grid.index(x, z) else {
+        return;
+    };
+    let (wx, wz) = (grid.cur[i][WX] as f32 / 1000.0, grid.cur[i][WZ] as f32 / 1000.0);
+    let speed = (wx * wx + wz * wz).sqrt();
+    if let Some(mut w) = world.get_resource_mut::<Wind>() {
+        w.strength = speed;
+        if speed > 1e-3 {
+            w.direction = Vec3::new(wx / speed, 0.0, wz / speed);
+        }
+    }
 }
 
 fn move_centres(grid: &WeatherGrid, state: &mut WeatherState) {
