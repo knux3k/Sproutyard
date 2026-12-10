@@ -170,7 +170,7 @@ fn render(gpu: &engine_render::Gpu, s: &Sim) -> Vec<u8> {
 /// Centre of the magenta pixels, the health bar's colour, and how many there are.
 fn bar_centre(pixels: &[u8]) -> (f32, f32, usize) {
     let (mut sx, mut sy, mut n) = (0.0f64, 0.0f64, 0usize);
-    for (i, px) in pixels.chunks_exact(4).enumerate() {
+    for (i, px) in pixels.as_chunks::<4>().0.iter().enumerate() {
         if px[0] > 200 && px[1] < 60 && px[2] > 200 {
             sx += (i as u32 % SIZE.0) as f64 + 0.5;
             sy += (i as u32 / SIZE.0) as f64 + 0.5;
