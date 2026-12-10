@@ -1,0 +1,22 @@
+{
+  "format": "marionette.kit",
+  "name": "quests",
+  "version": 1,
+  "purpose": "Objectives with steps, counters and order, a small tracker, all in script state so a save keeps them.",
+  "parameters": {
+    "quests": { "list": [{ "id": "herbs", "title": "Herbs", "ordered": true, "steps": [{ "key": "talk", "text": "Talk" }, { "key": "herb", "text": "Gather", "need": 3 }] }], "start": ["herbs"] },
+    "tracker": { "tag": "quests" }
+  },
+  "set_parameters": "in the log entity's ScriptInit, e.g. {\"data\":\"{\\\"quests\\\":{\\\"list\\\":[...],\\\"start\\\":[\\\"herbs\\\"]}}\"}",
+  "files": {
+    "quests.ts": "import into your log script: init, onMessage, begin, progress, report, lines",
+    "log.ts": "whole script for the quest log entity (tag it `quests`)",
+    "tracker.ts": "whole script on a UiText: lists started quests",
+    "tracker.prefab.json": "a ready corner text"
+  },
+  "messages": { "in": ["quest {key, n}", "quest_start {id}"], "out": [] },
+  "events": ["quest.started", "quest.progress", "quest.step", "quest.done"],
+  "needs": { "components": ["Script", "ScriptInit", "Tags", "UiNode", "UiText"], "actions": [], "kits": [] },
+  "example": "tag the log `quests`; prefab_instantiate the tracker; any script calls report(\"herb\") from ../kits/quests/quests",
+  "cost": "COST"
+}
