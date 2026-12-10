@@ -244,6 +244,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-mechanisms-two",
+      "description": "Mechanisms kit with the third plate left empty: the door must stay shut under random input and falling boxes.",
+      "kind": "sim",
+      "scene": "kits/mechanisms/scenes/kit-mechanisms-two.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "kit-menus",
       "description": "Menus kit: random pad input over the title, pause, save slots, settings, confirm and credits screens, with pauses and resumes.",
       "kind": "sim",
