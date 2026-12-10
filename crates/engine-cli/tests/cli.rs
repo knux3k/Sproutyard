@@ -112,6 +112,7 @@ fn every_example_is_valid_and_canonical() {
         "fluid-spill",
         "fluid-floats",
         "fluid-fine",
+        "fluid-surfaces",
         "weather-front",
         "primitives",
         "particles",

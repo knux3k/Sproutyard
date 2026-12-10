@@ -27,6 +27,7 @@
 
 pub mod bodies;
 pub mod codec;
+pub mod draw;
 pub mod fine;
 pub mod grid;
 pub mod types;
@@ -35,9 +36,11 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::active::Off;
 use engine_core::builtin::{FixedStep, SimClock};
+use engine_core::mesh::{GameMesh, GameMeshes};
 use engine_core::module::{BeforeExtract, FluidAccess, SceneDir, Stage};
 use engine_core::scene::SceneId;
-use engine_core::spatial::Transform;
+use engine_core::shader::GameShaders;
+use engine_core::spatial::{BulkDraw, BulkDrawContext, BulkDrawHooks, Hidden, Transform};
 use engine_core::{Diagnostic, Errors, Module, Registry, Result};
 use engine_jobs::Jobs;
 use grid::{EMPTY, Grid, OUT_SHIFT};
@@ -258,6 +261,8 @@ struct FieldRt {
     fine: Option<fine::Fine>,
     /// Fine cells stepped last tick.
     fine_stepped: usize,
+    /// Surface meshes, when the entity has `FluidSurface` (WLD-10). Presentation only.
+    draw: draw::FieldDraw,
 }
 
 impl FieldRt {
@@ -530,6 +535,7 @@ impl Module for FluidModule {
         r.register_component::<FluidSink>();
         r.register_component::<fine::FluidFine>();
         r.register_component::<fine::FluidFocus>();
+        r.register_component::<draw::FluidSurface>();
         r.register_component::<bodies::FluidIgnore>();
         r.register_component::<bodies::FluidVolume>();
         r.register_component::<bodies::FluidSwim>();
@@ -541,7 +547,7 @@ impl Module for FluidModule {
         // Bodies first: what they push aside counts in this step, and their forces go to
         // this tick's physics step (decision 0483). Swimmers read the stepped fluid.
         schedule.add_systems(
-            (bodies::body_tick, fluid_tick, bodies::swim_tick)
+            (bodies::body_tick, fluid_tick, bodies::swim_tick, surface_tick)
                 .chain()
                 .in_set(Stage::Logic),
         );
@@ -561,6 +567,8 @@ impl Module for FluidModule {
             remove: access_remove,
         });
         BeforeExtract::add(world, "fluid", flush);
+        BulkDrawHooks::add(world, draw_hook);
+        GameShaders::set_in(world, draw::SHADER, draw::SHADER_SOURCE);
         if !any_field(world) {
             return Ok(());
         }
@@ -643,6 +651,7 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                     met: Vec::new(),
                     fine: None,
                     fine_stepped: 0,
+                    draw: draw::FieldDraw::default(),
                     types,
                 };
                 if let Some(ff) = world.get::<fine::FluidFine>(entity).cloned() {
@@ -1426,4 +1435,267 @@ fn access_remove(world: &mut World, kind: &str, a: [f32; 3], m3: f64) -> std::re
     let want = (m3 > 0.0).then(|| m3_to_cm3(m3));
     remove(world, None, kind_opt(kind), area(a), want)
         .map(|v| v.iter().map(|x| x.1 as f64).sum::<f64>() / 1e6)
+}
+
+/// Rebuilds the surface meshes of fields with `FluidSurface` whose cells changed (WLD-10,
+/// decision 0439). Presentation only: it reads the fields and writes `GameMeshes`, never
+/// the simulation. Meshes to store or drop are gathered first, then written in one go.
+fn surface_tick(world: &mut World, looks_q: &mut QueryState<(&SceneId, &draw::FluidSurface)>) {
+    let Some(mut fw) = world.remove_resource::<FluidWorld>() else {
+        return;
+    };
+    let jobs = world.get_resource::<Jobs>().cloned().unwrap_or_default();
+    let mut out: Vec<(String, Option<GameMesh>)> = Vec::new();
+    for (&id, rt) in fw.fields.iter_mut() {
+        let look = looks_q.iter(world).find(|(s, _)| s.0 == id).map(|(_, l)| l);
+        surface_field(id, rt, look, &jobs, &mut out);
+    }
+    world.insert_resource(fw);
+    if out.is_empty() {
+        return;
+    }
+    let mut meshes = world.get_resource_or_insert_with(GameMeshes::default);
+    for (name, mesh) in out {
+        match mesh {
+            // A built mesh always has a triangle and matching arrays, so `set` takes it;
+            // a refusal would only leave the old mesh drawn.
+            Some(m) => drop(meshes.set(&name, m)),
+            None => drop(meshes.remove(&name)),
+        }
+    }
+}
+
+/// One field's part of [`surface_tick`].
+fn surface_field(
+    id: u64,
+    rt: &mut FieldRt,
+    look: Option<&draw::FluidSurface>,
+    jobs: &Jobs,
+    out: &mut Vec<(String, Option<GameMesh>)>,
+) {
+    let fd = &mut rt.draw;
+    fd.built = 0;
+    fd.vertices = 0;
+    if fd.look.as_ref() != look {
+        // Turned on, off or changed: drop every mesh and start again.
+        for (c, p) in fd.chunks.iter().enumerate() {
+            if p.live {
+                out.extend((0..draw::LEVELS).map(|l| (draw::chunk_name(id, c, l), None)));
+            }
+        }
+        for (k, p) in &fd.tiles {
+            if p.live {
+                out.push((draw::tile_name(id, *k), None));
+            }
+        }
+        *fd = draw::FieldDraw::default();
+        let Some(l) = look else {
+            return;
+        };
+        fd.look = Some(l.clone()); // the field keeps its own copy to compare next tick
+        fd.shader = Some(draw::shader_of(l));
+        fd.chunks = (0..rt.grid.redraw.len())
+            .map(|_| draw::Piece::default())
+            .collect();
+        rt.grid.redraw.fill(true);
+    }
+    let Some(l) = fd.look.as_ref() else {
+        return;
+    };
+    let min_um = i64::from(l.min_depth_mm) * 1000;
+    let cell_m = rt.grid.cell_mm as f32 / 1000.0;
+    // Chunks that changed, and those built with easing last tick, join the queue.
+    for c in 0..rt.grid.redraw.len() {
+        let p = &mut fd.chunks[c];
+        if (rt.grid.redraw[c] || p.settle) && !p.queued {
+            p.queued = true;
+            fd.queue.push_back(c);
+        }
+        rt.grid.redraw[c] = false;
+    }
+    let look_c = draw::Look {
+        types: &rt.types,
+        consts: &rt.consts,
+        min_um,
+        fade_m: l.fade_m,
+        dt: rt.dt,
+    };
+    // This tick's chunks, built on the job pool (each a pure function of the grid and its
+    // last heights), then stored in queue order.
+    let mut take: Vec<usize> = Vec::new();
+    while take.len() < l.chunks_per_tick.max(1) as usize {
+        let Some(c) = fd.queue.pop_front() else {
+            break;
+        };
+        take.push(c);
+    }
+    let grid = &rt.grid;
+    let pieces = &fd.chunks;
+    type Built = Option<(Vec<f32>, bool, Vec<Option<GameMesh>>)>;
+    let built: Vec<Built> = jobs.map_chunks_heavy(take.len(), 1, |r| {
+        let c = take[r.start];
+        let cs = draw::corners(&draw::chunk_patch(grid, c), &look_c)?;
+        let old = &pieces[c].heights;
+        let prev = (old.len() == cs.height.len()).then_some(old.as_slice());
+        let eased = prev.is_some_and(|h| h != cs.height.as_slice());
+        let meshes = (0..draw::LEVELS)
+            .map(|level| draw::mesh(&cs, level, cell_m, prev, [0.0; 4]))
+            .collect();
+        Some((cs.height, eased, meshes))
+    });
+    for (c, b) in take.into_iter().zip(built) {
+        let p = &mut fd.chunks[c];
+        p.queued = false;
+        p.settle = false;
+        let Some((heights, eased, meshes)) = b else {
+            if p.live {
+                out.extend((0..draw::LEVELS).map(|l| (draw::chunk_name(id, c, l), None)));
+            }
+            p.live = false;
+            p.heights.clear();
+            continue;
+        };
+        for (level, m) in meshes.into_iter().enumerate() {
+            fd.vertices += m.as_ref().map_or(0, |m| m.positions.len());
+            fd.built += 1;
+            out.push((draw::chunk_name(id, c, level), m));
+        }
+        p.live = true;
+        p.settle = eased;
+        p.heights = heights;
+    }
+    let Some(f) = rt.fine.as_mut() else {
+        return;
+    };
+    let look_f = draw::Look {
+        types: &rt.types,
+        consts: &f.consts,
+        min_um,
+        fade_m: l.fade_m,
+        dt: rt.dt / rt.every.max(1) as f32,
+    };
+    let fine_m = f.cell_mm as f32 / 1000.0;
+    // Tiles closed since last tick.
+    fd.tiles.retain(|k, p| {
+        let open = f.tiles.contains_key(k);
+        if !open && p.live {
+            out.push((draw::tile_name(id, *k), None));
+        }
+        open
+    });
+    let t = f.t;
+    let open: Vec<(u32, u32)> = f.tiles.keys().copied().collect();
+    for (k, tile) in f.tiles.iter_mut() {
+        let p = fd.tiles.entry(*k).or_default();
+        let changed = tile.grid.redraw.iter().any(|r| *r);
+        tile.grid.redraw.fill(false);
+        if !changed && !p.settle {
+            continue;
+        }
+        let patch = draw::Patch {
+            g: &tile.grid,
+            x0: 1,
+            z0: 1,
+            w: t,
+            d: t,
+            lim: [1, t + 1, 1, t + 1],
+        };
+        let built = draw::corners(&patch, &look_f).and_then(|cs| {
+            let prev = (p.heights.len() == cs.height.len()).then_some(p.heights.as_slice());
+            p.settle = prev.is_some_and(|h| h != cs.height.as_slice());
+            // Skirts only toward coarse cells: two tiles meet at one height.
+            let neighbour = |dx: i64, dz: i64| {
+                let n = (i64::from(k.0) + dx, i64::from(k.1) + dz);
+                n.0 >= 0 && n.1 >= 0 && open.binary_search(&(n.0 as u32, n.1 as u32)).is_ok()
+            };
+            let skirt = [(0, -1), (0, 1), (-1, 0), (1, 0)]
+                .map(|(dx, dz)| if neighbour(dx, dz) { 0.0 } else { cell_m * 0.5 });
+            let m = draw::mesh(&cs, 0, fine_m, prev, skirt)?;
+            p.heights = cs.height;
+            Some(m)
+        });
+        fd.built += 1;
+        match built {
+            Some(m) => {
+                fd.vertices += m.positions.len();
+                p.live = true;
+                out.push((draw::tile_name(id, *k), Some(m)));
+            }
+            None => {
+                if p.live {
+                    out.push((draw::tile_name(id, *k), None));
+                }
+                p.live = false;
+                p.settle = false;
+                p.heights.clear();
+            }
+        }
+    }
+}
+
+/// The bulk draw hook of fluid surfaces: each live chunk at the level its distance from
+/// the eye asks for, and each live tile. The frame's place between ticks goes to the shader
+/// as the copy value, for the easing.
+fn draw_hook(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
+    let Some(fw) = world.get_resource::<FluidWorld>() else {
+        return;
+    };
+    for (&id, rt) in &fw.fields {
+        let fd = &rt.draw;
+        let Some(shader) = fd.shader.as_ref() else {
+            continue;
+        };
+        if world.get::<Hidden>(rt.entity).is_some() || world.get::<Off>(rt.entity).is_some() {
+            continue;
+        }
+        let cell_m = rt.grid.cell_mm as f32 / 1000.0;
+        let side = cell_m * grid::CHUNK as f32;
+        let ncx = rt.grid.chunks_x();
+        let o = rt.origin;
+        let mut push = |asset: String, at: [f32; 3]| {
+            out.push(BulkDraw {
+                asset,
+                material: None,
+                transforms: vec![[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, at[0], at[1], at[2]]],
+                shader: Some(shader.clone()), // the frame owns its draws
+                palettes: Vec::new(),
+                values: vec![[ctx.alpha, 0.0, 0.0, 0.0]],
+            });
+        };
+        for (c, p) in fd.chunks.iter().enumerate() {
+            if !p.live {
+                continue;
+            }
+            let at = [
+                o[0] + ((c % ncx) * grid::CHUNK) as f32 * cell_m,
+                o[1],
+                o[2] + ((c / ncx) * grid::CHUNK) as f32 * cell_m,
+            ];
+            let level = ctx.eye.map_or(0, |e| {
+                let (dx, dz) = (e[0] - (at[0] + side * 0.5), e[2] - (at[2] + side * 0.5));
+                draw::level_for((dx * dx + dz * dz).sqrt(), side)
+            });
+            push(format!("mesh:{}", draw::chunk_name(id, c, level)), at);
+        }
+        let Some(f) = rt.fine.as_ref() else {
+            continue;
+        };
+        let tile_m = (f.t as u32 * f.cell_mm) as f32 / 1000.0;
+        for (k, p) in &fd.tiles {
+            if p.live {
+                let at = [o[0] + k.0 as f32 * tile_m, o[1], o[2] + k.1 as f32 * tile_m];
+                push(format!("mesh:{}", draw::tile_name(id, *k)), at);
+            }
+        }
+    }
+}
+
+/// Surface meshes built last tick and the vertices in them, summed over fields (for cost
+/// checks: each vertex is 48 bytes uploaded).
+pub fn surface_stats(world: &World) -> (usize, usize) {
+    world.get_resource::<FluidWorld>().map_or((0, 0), |fw| {
+        fw.fields
+            .values()
+            .fold((0, 0), |a, rt| (a.0 + rt.draw.built, a.1 + rt.draw.vertices))
+    })
 }

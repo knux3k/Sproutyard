@@ -176,7 +176,15 @@ a floating-crate scene passes a scenario test; absent component changes nothing.
 
 ## WLD-10 Fluid surfaces
 
-- Status (WLD-10): open
+- Status (WLD-10): done 2026-12-09, PR 301, level usable
+- Proof (WLD-10): decision 0439; component `FluidSurface`; example `fluid-surfaces` with
+  reference images `fluid-surfaces-wide` and `fluid-surfaces-oil` (`cargo test -p engine-cli
+  --test fluid_surfaces`); `cargo test -p engine-fluid --test draw` (no surface builds
+  nothing and the state is the same, a dry field draws nothing, easing once then settled,
+  levels by distance, upload peak 666 KB a tick); stability modes `fluid-surfaces` and
+  `fluid-surfaces-render`; budget `fluid_surface_budgets` (0.54 ms a tick, budget 1.0).
+- Unchecked (WLD-10): GPU cost per megapixel and headset cost (OWN-1); no refraction or shore
+  foam (WLD-5); chunks at different levels have no skirts, so a narrow crack can show.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: PHY-5; PHY-9 for fine tiles. Unlocks: simulated water for WLD-5.
 - Decisions: 0439.
@@ -193,6 +201,30 @@ drawn effects with no volume.
 **Done when.** Reference images of a lake, oil on water and a flood front; GPU cost per
 megapixel and upload bytes per tick recorded; a dry field draws nothing; a scene without a
 field draws exactly as before; headset cost unchecked until OWN-1.
+
+## PHY-14 Wind on water
+
+- Status (PHY-14): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: PHY-5, PHY-7 (`Wind` in core); PHY-12 first in the fluid thread's order. Lives on this
+  page because the physics page is full.
+- Decisions: 0372.
+- Touches: the `engine-fluid` crate (a new file), its surface drawing (WLD-10).
+
+**Why.** A god game's storm should push its lakes: water piles up on the downwind shore,
+the surface drifts, waves rise with the wind and spray leaves the crests. Today wind moves
+bodies (PHY-7) and gases (PHY-12) but not liquid.
+
+**Build.** Wind stress on each wet cell's top layer from the global `Wind` or a weather
+field's per-cell wind (WLD-14): an integer push added to the face flows in the step,
+growing with the wind speed squared and fading with depth and the type's viscosity, so a
+steady wind tilts a lake (setup) and drives a slow surface drift that the flow attribute
+already draws. A wind-driven ripple strength per chunk for the surface shader (drawing only).
+Optional spray: drawn effects at crests over a wind speed, carrying no volume.
+
+**Done when.** Volume stays exact; a steady wind across a closed basin sets up a tilt within
+20% of the textbook wind setup; no wind changes nothing (every pinned hash stays); one hash
+on 1 and 4 threads and after save and load; cost per tick measured; a stability mode.
 
 ## WLD-6 Blockout and placement operations
 

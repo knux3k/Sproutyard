@@ -364,6 +364,12 @@ component FluidSource.kind: string
 component FluidSource.radius: number
 component FluidSource.rate: number
 component FluidSource: fields
+component FluidSurface.chunks_per_tick: integer
+component FluidSurface.fade_m: number
+component FluidSurface.min_depth_mm: integer
+component FluidSurface.roughness: number
+component FluidSurface.waves: number
+component FluidSurface: fields
 component FluidSwim.depth: number
 component FluidSwim.swim_depth: number
 component FluidSwim.swimming: boolean
