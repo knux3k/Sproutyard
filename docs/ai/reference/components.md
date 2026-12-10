@@ -2433,6 +2433,20 @@ Rust type: `engine_core::ui::ReportRequest`.
 | `note` | string | yes | What the player or the game said about the problem (cut at 200 characters). |
 | `serial` | integer | yes | Raised by one for every request (`engine.reportProblem`). |
 
+### `RumbleRequest`
+
+A game asks the host to shake a pad (decision 0515): each new value of `serial` is one request, as with `ReportRequest`. The input stage logs it as an `EventLog` event of kind [`RUMBLE_EVENT`] (so headless runs and replays show it); the window host reads that event and drives the pad's motors. It is never an input, so it changes nothing a tick computes.
+
+Rust type: `engine_input::RumbleRequest`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `high` | number | yes | Strength of the light, high-frequency motor, 0 to 1. |
+| `low` | number | yes | Strength of the heavy, low-frequency motor, 0 to 1. |
+| `player` | integer | yes | The local player's slot; with players off, any value shakes every pad. |
+| `seconds` | number | yes | How long it lasts, in seconds (at most [`RumbleRequest::MAX_SECONDS`]). |
+| `serial` | integer | yes | Raised by one for every request. |
+
 ### `SaveFormat`
 
 How a game's saves are named and versioned. Put it in the game's scene; a world without it saves as game `""`, version 1, with autosave off.
