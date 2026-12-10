@@ -1,0 +1,14 @@
+{
+  "format": "marionette.kit",
+  "name": "enemies",
+  "version": 1,
+  "purpose": "Enemies that patrol, see and chase, keep distance and shoot, flee when hurt, give up and return, walking with a NavAgent.",
+  "parameters": {"enemy": {"behaviour": "chase | shoot", "target": "player", "sight": 8, "fov": 120, "think_every": 5, "lose_seconds": 3, "points": "[{x,z}]", "wait_seconds": 1, "touch": {"range": 1.5, "damage": 1, "every": 1}, "keep": {"min": 4, "max": 6}, "shoot": {"range": 7, "damage": 1, "every": 1}, "hp": 3, "flee_below": 0, "flee_seconds": 4, "face": {"x": 0, "z": 1}}},
+  "set_parameters": "starting state in the entity's ScriptInit, e.g. {\"data\":\"{\\\"enemy\\\":{\\\"behaviour\\\":\\\"shoot\\\"}}\"}",
+  "files": {"enemy.ts": "import into your script: init, onMessage, update, look", "enemy_body.ts": "whole script", "bait.ts": "test stand-in for a player"},
+  "messages": {"in": ["damage {amount}", "heal {amount}"], "out": ["damage {amount}, to the target", "died {from}, to the entity itself"]},
+  "events": ["enemy.state", "enemy.patrol_point", "enemy.touch", "enemy.shot", "enemy.hurt", "enemy.died"],
+  "needs": {"components": ["Script", "ScriptInit", "NavAgent", "NavArea"], "actions": [], "kits": []},
+  "example": "NavAgent {drive: Direct, surface: <NavArea id>} + Script {path: kits/enemies/enemy_body.ts} + ScriptInit {enemy: {points: [...]}}; tag the player `player`",
+  "cost": "200 enemies, 4 players, 400 ticks: 8 ms a tick mean (a look about 60 us, every 5th tick each), release, 4-core cloud CPU"
+}

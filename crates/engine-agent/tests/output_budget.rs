@@ -271,15 +271,20 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// after cutting the report schema's notes (the skill page `desync.md` explains the fields)
 /// and listing `net_simulate`'s reports without a schema: all to 431,500 and all lean to
 /// 225,000, 430,955 and 224,250 with both on main 9f72500 (`--all-features`).
+/// Then with the fourth starter template (decision 0679): its name and one line in the
+/// `Template` choices of `game_interview`, `game_brief` and `game_make` (input and answer
+/// schemas): all to 432,000, 431,915 with it (all lean 224,833 stays inside).
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 431_500),
+    ("all", 432_000),
     ("all lean", 225_000),
     ("core", 115_000),
     ("core lean", 64_500),
 ];
-/// Longest tool description, and biggest single tool (description and both schemas).
+/// Longest tool description, and biggest single tool (description and both schemas). The
+/// biggest went to 10,750 with the fourth starter template (decision 0679): `game_brief`
+/// lists the templates in its input and its answer, 10,631 bytes with it.
 const DESCRIPTION_LIMIT: usize = 700;
-const TOOL_LIMIT: usize = 10_500;
+const TOOL_LIMIT: usize = 10_750;
 
 #[test]
 fn the_tool_listing_stays_inside_its_pinned_sizes() {
