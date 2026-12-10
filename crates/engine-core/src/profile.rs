@@ -302,6 +302,9 @@ impl Profiler {
         let allocs = engine_host::alloc::stats()
             .total_allocs
             .saturating_sub(self.allocs_start);
+        // Read the clock first: building the name table and the ring on the first recorded
+        // tick is the profiler's own cost, not the Sim's work after the schedule.
+        let end_ns = marks.now_ns();
         if self.want_names {
             self.want_names = false;
             let mut table = names();
@@ -323,7 +326,6 @@ impl Profiler {
             }
             self.order = table.order;
         }
-        let end_ns = marks.now_ns();
         // The marks' clock started with the schedule; the trace counts from `started`.
         let marks_from = marks.base.saturating_duration_since(self.started).as_nanos() as u64;
         let start_us = (marks_from + self.tick_start_ns) / 1000;
@@ -663,7 +665,12 @@ mod tests {
     fn planted_slow_system_is_named_first() {
         let mut s = sim();
         s.run(2);
-        s.profile_start(ProfileSettings::default());
+        // A budget of one second: a slow checker (valgrind) stretches a tick past the default
+        // 16.7 ms, and this test is about ranking, not hitches.
+        s.profile_start(ProfileSettings {
+            tick_budget_ms: Some(1000.0),
+            ..ProfileSettings::default()
+        });
         s.run(10);
         let p = s.profile().unwrap();
         let r = p.report(None, None, 5, 3);
@@ -680,7 +687,7 @@ mod tests {
         assert_eq!(p.names().last().map(String::as_str), Some(AFTER_NAME));
         assert!(p.names().iter().any(|n| n.starts_with("planted:logic#1")));
         assert!(p.stages().iter().all(|s| *s <= STAGE_NONE));
-        // Planted ticks pass twice the 16.7 ms budget only when asked for a smaller one.
+        // No tick passes twice that budget; `ring_and_hitches_stay_bounded` asks for a small one.
         assert_eq!(p.hitches().count(), 0);
     }
 
