@@ -185,3 +185,4 @@ Numbers (decision 0330):
 | 0723 | Late pipelines are named (label, samples, formats, view mask; the first 32): `Renderer::late_pipeline_names` beside the count | accepted |
 | 0724 | `RenderReady` (images, skinned): images loaded and the plain material's deforming pipelines made with the first frame, not on first draw | accepted |
 | 0725 | Native Steam Frame controller profile (`valve/frame_controller_valve`, enabled by name when the runtime offers it); existing profiles stay as fallback | accepted |
+| 0726 | Windows VR packages carry `<game>.vrmanifest` so SteamVR can list and launch the game from the headset | accepted |

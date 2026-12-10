@@ -836,6 +836,10 @@ fn fill(
     credits::write(credits, title, crates, dir)?;
     let readme = files::readme(game, target, &bin_name);
     std::fs::write(dir.join("README.txt"), readme).map_err(|e| io(&dir.join("README.txt"), e))?;
+    if is_vr(game) && target.name == "windows-x64" {
+        let path = dir.join(format!("{}.vrmanifest", game.name));
+        std::fs::write(&path, files::vr_manifest(game, &bin_name)).map_err(|e| io(&path, e))?;
+    }
     let listed = files::list(dir)?;
     let manifest = json!({
         "format": FORMAT,

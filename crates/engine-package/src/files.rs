@@ -202,6 +202,24 @@ pub(crate) fn sweep_partials(out: &Path) {
     }
 }
 
+/// A SteamVR application manifest for a Windows VR package (decision 0726), so the game can be
+/// listed in SteamVR and started from inside the headset with the controllers. Paths are
+/// relative to the manifest, which sits beside the executable.
+pub(crate) fn vr_manifest(game: &Game, bin: &str) -> String {
+    let title = game.settings.title.clone().unwrap_or_else(|| game.name.clone());
+    let v = serde_json::json!({
+        "source": "builtin",
+        "applications": [{
+            "app_key": format!("sproutyard.{}", game.name),
+            "launch_type": "binary",
+            "binary_path_windows": bin,
+            "arguments": "",
+            "strings": { "en_us": { "name": title, "description": title } },
+        }],
+    });
+    serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
+}
+
 /// The player-facing README of a package.
 pub(crate) fn readme(game: &Game, target: &Target, bin: &str) -> String {
     let title = game.settings.title.clone().unwrap_or_else(|| game.name.clone());
@@ -218,7 +236,15 @@ pub(crate) fn readme(game: &Game, target: &Target, bin: &str) -> String {
           ~/.local/share (Linux), in a folder named after the game.\n\n";
     if crate::is_vr(game) {
         s += "VR: with an OpenXR runtime active (SteamVR, Monado) and a headset on, the game starts\n\
-              in the headset; otherwise it opens in a window.\n\n";
+              in the headset; otherwise it opens in a window.\n";
+        if target.name == "windows-x64" {
+            s += &format!(
+                "To start it from inside the headset with the controllers (no keyboard): add {name}.vrmanifest\n\
+                 to SteamVR's application list (SteamVR launches it from its dashboard Library).\n",
+                name = game.name
+            );
+        }
+        s += "\n";
     }
     match target.name {
         "steamdeck" => {
@@ -247,6 +273,26 @@ pub(crate) fn readme(game: &Game, target: &Target, bin: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vr_manifest_names_the_executable_beside_it() {
+        let game = Game {
+            name: "demo".into(),
+            version: None,
+            settings: crate::GameSettings::default(),
+            rust_package: None,
+            files: Vec::new(),
+            left_out: Vec::new(),
+            entry: "scenes/main.scene.json".into(),
+            features: vec!["xr".into()],
+        };
+        let v: serde_json::Value = serde_json::from_str(&vr_manifest(&game, "demo.exe")).expect("valid json");
+        let app = &v["applications"][0];
+        assert_eq!(app["app_key"], "sproutyard.demo");
+        assert_eq!(app["launch_type"], "binary");
+        assert_eq!(app["binary_path_windows"], "demo.exe");
+        assert_eq!(app["strings"]["en_us"]["name"], "demo");
+    }
 
     #[test]
     fn globs_match_parts_and_any_depth() {
