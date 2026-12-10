@@ -188,3 +188,4 @@ Numbers (decision 0330):
 | 0728 | Windows VR packages carry `<game>.vrmanifest` so SteamVR can list and launch the game from the headset | accepted |
 | 0727 | Native Steam Frame controller profile (`valve/frame_controller_valve`, enabled by name when the runtime offers it); existing profiles stay as fallback | accepted |
 | 0725 | The tool and resource listings are pinned per group (`crates/engine-agent/tests/budgets/<kind>/<group>.txt`, measured size rounded up to 500, `SPROUTYARD_BLESS=1` writes them) so parallel packages stop colliding on one number; core, core lean and `resources/list` keep whole ceilings that need a decision to raise | accepted |
+| 0731 | Cameras kit (KIT-6): one script for follow, side-scroll, top-down, orbit and first person, moved once a tick and drawn smoothly by `FrameInterpolation`; shake and cuts by message; the kits area had no spare number left | accepted |

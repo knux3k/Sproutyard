@@ -334,27 +334,6 @@
     },
     {
       "components": {
-        "CharacterController": {
-          "gravity": 20.0,
-          "jump": "",
-          "jump_speed": 0.0,
-          "mass": 70.0,
-          "move_forward": "",
-          "move_x": "",
-          "speed": 20.0
-        },
-        "Collider": {
-          "density": 1.0,
-          "friction": 0.0,
-          "restitution": 0.0,
-          "sensor": false,
-          "shape": {
-            "Capsule": {
-              "half_height": 0.45,
-              "radius": 0.35
-            }
-          }
-        },
         "Material": {
           "base_color": {
             "a": 1.0,
@@ -367,21 +346,6 @@
         },
         "Model": {
           "asset": "primitive:capsule:0.35:0.45"
-        },
-        "MoveIntent": {
-          "jump": false,
-          "velocity": {
-            "x": 0.0,
-            "y": 0.0,
-            "z": 0.0
-          }
-        },
-        "RigidBody": {
-          "angular_damping": 0.0,
-          "gravity_scale": 1.0,
-          "kind": "Kinematic",
-          "linear_damping": 0.0,
-          "lock_rotations": true
         },
         "Script": {
           "path": "kits/cameras/runner.ts"

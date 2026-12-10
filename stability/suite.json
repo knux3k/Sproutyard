@@ -171,6 +171,16 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-cameras",
+      "description": "Cameras kit: follow, side-scroll, top-down, orbit and first-person cameras watch a runner going round a loop past a wall; random look input turns the orbit and first-person ones, and a director camera shakes and cuts.",
+      "kind": "sim",
+      "scene": "kits/cameras/scenes/kit-cameras.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "kit-checkpoints",
       "description": "Checkpoints kit: a falling runner touches two checkpoints, falls out of the world and comes back at the last one, again and again.",
       "kind": "sim",

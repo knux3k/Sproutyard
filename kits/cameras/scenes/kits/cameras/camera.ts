@@ -30,6 +30,9 @@ export interface Params {
   /** The focus leads the target by its speed times this (s), at most `look_ahead_max` m. */
   look_ahead: number;
   look_ahead_max: number;
+  /** Time (s) over which the target's speed is averaged for the lead, so a one-tick stall
+   *  (a character controller's short step) does not jerk the view. */
+  lead_smooth: number;
   /** Time (s) the focus takes to close two thirds of a gap; 0 sticks to it. */
   smooth: number;
   /** Side and top: [min_x, min_y or min_z, max_x, max_y or max_z] the view stays inside;
@@ -70,6 +73,7 @@ export const DEFAULTS: Params = {
   dead_zone: 0.6,
   look_ahead: 0.3,
   look_ahead_max: 2.5,
+  lead_smooth: 0.25,
   smooth: 0.15,
   room: [],
   collide: true,
@@ -116,13 +120,14 @@ export function look(): Look {
   };
 }
 
-/** The camera's memory. Focus `f*`, target last tick `t*`, orbit or eye angles in degrees,
+/** The camera's memory. Focus `f*`, target last tick `t*`, its averaged speed `v*`, orbit or eye angles in degrees,
  *  current wall distance `d`, shake amount and its clock, a running cut's frozen start
  *  (`b*`) and ticks left of it. */
 export interface Cam {
   mode: string;
   fx: number; fy: number; fz: number;
   tx: number; ty: number; tz: number;
+  vx: number; vz: number;
   yaw: number;
   pitch: number;
   d: number;
@@ -146,7 +151,7 @@ export function init(self: Entity): void {
   if (!self.state.cam) {
     const P: Params = self.state.camera;
     self.state.cam = {
-      mode: P.mode, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0, yaw: P.yaw, pitch: P.pitch,
+      mode: P.mode, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0, vx: 0, vz: 0, yaw: P.yaw, pitch: P.pitch,
       d: P.distance, shake: 0, clock: 0, bpx: 0, bpy: 0, bpz: 0, blx: 0, bly: 0, blz: 0,
       left: 0, total: 0, fresh: true,
     };
@@ -252,7 +257,14 @@ export function step(self: Entity, input: Look): void {
   // A teleport (or the first tick) jumps straight there.
   const jx = px - c.tx, jy = py - c.ty, jz = pz - c.tz;
   let snap = c.fresh || jx * jx + jy * jy + jz * jz > P.snap * P.snap;
-  const vx = snap ? 0 : jx / dt, vy = snap ? 0 : jy / dt, vz = snap ? 0 : jz / dt;
+  if (snap) {
+    c.vx = 0;
+    c.vz = 0;
+  } else {
+    const kv = P.lead_smooth > 0 ? 1 - Math.exp(-dt / P.lead_smooth) : 1;
+    c.vx += (jx / dt - c.vx) * kv;
+    c.vz += (jz / dt - c.vz) * kv;
+  }
   c.tx = px; c.ty = py; c.tz = pz;
 
   // Turning by hand (orbit and first person).
@@ -275,7 +287,7 @@ export function step(self: Entity, input: Look): void {
     // The wanted focus: the target, led along its motion on the ground (along x when side
     // on), then held inside the dead zone.
     const side = P.mode === "side";
-    let ax = vx * P.look_ahead, az = side ? 0 : vz * P.look_ahead;
+    let ax = c.vx * P.look_ahead, az = side ? 0 : c.vz * P.look_ahead;
     const al = Math.sqrt(ax * ax + az * az);
     if (al > P.look_ahead_max) { ax *= P.look_ahead_max / al; az *= P.look_ahead_max / al; }
     const wx = px + ax, wy = py, wz = pz + az;
