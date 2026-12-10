@@ -83,7 +83,7 @@ fn power(frames: &[[f32; 2]], ch: usize, hz: &[f64]) -> f64 {
     let mut total = 0.0;
     for &f in hz {
         let c = 2.0 * (std::f64::consts::TAU * f / f64::from(RATE)).cos();
-        for block in frames.chunks_exact(1024) {
+        for block in frames.as_chunks::<1024>().0 {
             let (mut s1, mut s2) = (0.0f64, 0.0f64);
             for x in block {
                 let s = f64::from(x[ch]) + c * s1 - s2;
