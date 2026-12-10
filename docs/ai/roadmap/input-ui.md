@@ -353,7 +353,7 @@ templates use the title and pause menus; a full pass by pad only is a scripted t
 
 ## UI-7 Motion and HUD helpers
 
-- Status (UI-7): open
+- Status (UI-7): in progress (draft PR)
 - Tier: Sonnet. Size: M. Wave: 2.
 - Needs: UI-3, CORE-7.
 - Decisions: 0531.
