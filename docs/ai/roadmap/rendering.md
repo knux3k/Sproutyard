@@ -147,7 +147,7 @@ one. Each with a pixel test on a small model made for the test (decision 0273 st
 
 ## REN-4 Ambient occlusion on screen
 
-- Status (REN-4): open
+- Status (REN-4): claimed 2026-12-10 (draft pull request)
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: none.
 - Decisions: 0386, 0387.
