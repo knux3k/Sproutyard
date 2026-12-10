@@ -133,6 +133,7 @@ cli run --input?: value
 cli run --keep-escape?: switch
 cli run --mute?: switch
 cli run --overlay?: switch
+cli run --pad-players?: value
 cli run --present?: value
 cli run --record?: value
 cli run --run-in-background?: switch
@@ -3457,6 +3458,12 @@ resource RenderScale: fields
 resource ReportRequest.note: string
 resource ReportRequest.serial: integer
 resource ReportRequest: fields
+resource RumbleRequest.high: number
+resource RumbleRequest.low: number
+resource RumbleRequest.player: integer
+resource RumbleRequest.seconds: number
+resource RumbleRequest.serial: integer
+resource RumbleRequest: fields
 resource SaveFormat.autosave_every: integer
 resource SaveFormat.autosave_slots: integer
 resource SaveFormat.game: string

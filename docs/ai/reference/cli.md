@@ -208,6 +208,11 @@ Options:
       --overlay
           Windowed mode: start with the development overlay shown (frame graph, tick time, draw calls, heap; F3 toggles it; decision 0634)
 
+      --pad-players <PAD_PLAYERS>
+          Windowed mode: local players on gamepads (decision 0515), 0 to 4. With 2 or more each pad joins a slot by its first button press and drives the actions `p<slot>.<action>`; 0 (default) feeds every pad into the plain actions
+          
+          [default: 0]
+
   -h, --help
           Print help
 
