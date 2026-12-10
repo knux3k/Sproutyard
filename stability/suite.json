@@ -264,6 +264,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-quests",
+      "description": "Quests kit: an ordered three-step quest and an unordered two-step one driven by reports, shown by the tracker text.",
+      "kind": "sim",
+      "scene": "kits/quests/scenes/kit-quests.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "kit-scoreboard",
       "description": "Scoreboard kit: score, lives and a count-down timer with a pause in the middle, shown by three HUD texts.",
       "kind": "sim",
