@@ -436,6 +436,17 @@ impl Offscreen {
         self.renderer.pipelines_made()
     }
 
+    /// Times each render pass on the GPU from the next render on (decision 0103); the times
+    /// land in `last_passes`. Returns whether the device can (`TIMESTAMP_QUERY`).
+    pub fn set_pass_timing(&mut self, on: bool) -> bool {
+        self.renderer.set_pass_timing(on)
+    }
+
+    /// Whether render passes are timed.
+    pub fn pass_timing(&self) -> bool {
+        self.renderer.pass_timing()
+    }
+
     /// Renders the frame from the camera with stable id `camera` (or the first camera) and
     /// waits for the GPU to finish. Asset problems and a missing camera come back as data.
     pub fn render(

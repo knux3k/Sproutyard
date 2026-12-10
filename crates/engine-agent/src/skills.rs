@@ -82,7 +82,7 @@ pub const ALL: &[Skill] = &[
         ]
     ),
     skill!("sproutyard-find-assets", Some("pool")),
-    skill!("sproutyard-find-slowdown"),
+    skill!("sproutyard-find-slowdown", None, ["profiles.md"]),
     skill!("sproutyard-generate-assets", Some("generate")),
     skill!("sproutyard-handoff"),
     skill!("sproutyard-inspect-scene", Some("editor")),

@@ -26,6 +26,7 @@ const INPUTS: &[(&str, &str)] = &[
     ("observe_text", r#"{"scene":"$scene","id":1}"#),
     ("observe_logs", r#"{"session":"$session"}"#),
     ("observe_stats", r#"{"session":"$session"}"#),
+    ("observe_profile", r#"{"scene":"$scene","ticks":20}"#),
     (
         "observe_raycast",
         r#"{"scene":"$scene","origin":{"x":0,"y":5,"z":0},"direction":{"x":0,"y":-1,"z":0}}"#,
@@ -269,20 +270,22 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
 /// object); 427,080 and 223,135 with them; they stay out of the core preset.
 /// Then with desync reports (decision 0575): `desync_compare` and two `net_simulate` fields,
 /// after cutting the report schema's notes (the skill page `desync.md` explains the fields)
-/// and listing `net_simulate`'s reports without a schema: all to 431,500 and all lean to
-/// 225,000, 430,955 and 224,250 with both on main 9f72500 (`--all-features`).
+/// and listing `net_simulate`'s reports without a schema: 430,955 and 224,250 on main 9f72500.
 /// Then with the fourth starter template (decision 0679): its name and one line in the
 /// `Template` choices of `game_interview`, `game_brief` and `game_make` (input and answer
-/// schemas): all to 432,000, 431,915 with it (all lean 224,833 stays inside).
-/// All went to 433,500 and all lean to 226,500 with `physics_blast` (decision 0479): about
-/// 1,100 bytes.
-/// All went to 437,500 and all lean to 229,000 with the path operations `mesh_sweep` and
-/// `path_sample` (decision 0427): 436,872 and 228,139 with them on main 55e5db5.
+/// schemas): 431,915 with it (all lean 224,833).
+/// Then `physics_blast` (decision 0479): about 1,100 bytes.
+/// All went to 438,000, all lean to 228,000, core to 119,500 and core lean to 66,000 with
+/// `observe_profile` and the `trace` field of `scene_run` (decision 0634): 4,161 and 1,713
+/// bytes for the operation (its output fields are explained in a skill instead); 437,450,
+/// 227,644, 118,754 and 65,655 with all four packages on main 55e5db5 (`--all-features`).
+/// All went to 442,000 and all lean to 231,000 with the path operations `mesh_sweep` and
+/// `path_sample` (decision 0427): 441,323 and 230,142 with them on main 8444ca6.
 const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 437_500),
-    ("all lean", 229_000),
-    ("core", 115_000),
-    ("core lean", 64_500),
+    ("all", 442_000),
+    ("all lean", 231_000),
+    ("core", 119_500),
+    ("core lean", 66_000),
 ];
 /// Longest tool description, and biggest single tool (description and both schemas). The
 /// biggest went to 10,750 with the fourth starter template (decision 0679): `game_brief`

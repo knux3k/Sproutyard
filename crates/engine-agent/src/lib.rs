@@ -69,6 +69,7 @@ pub mod pool;
 #[cfg(feature = "port")]
 pub mod port;
 pub mod prefab;
+pub mod profile;
 pub mod progress;
 pub mod project;
 pub mod project_ci;
