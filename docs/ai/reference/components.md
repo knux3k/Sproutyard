@@ -1744,6 +1744,26 @@ Rust type: `engine_terrain::Terrain`.
 | `splat` | string | yes | RGBA PNG of layer weights (red layer 0 ... alpha layer 3), resampled like `heights`. Empty: layer 0 everywhere. |
 | `step_mm` | integer | yes | One height step in millimetres (1 to 1000): 65535 steps is the tallest ground. |
 
+### `TerrainTiles`
+
+Ground in tiles on one entity. Tile (0, 0) has its corner at the entity's position; tile columns run along +X and rows along +Z. Only the position of the `Transform` is used, as for [`crate::Terrain`].
+
+Rust type: `engine_terrain::tiles::TerrainTiles`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell_mm` | integer | yes | Cell side in millimetres (10 to 100000). `tile_cells * cell_mm` is a multiple of 8000 (8 m). |
+| `edited` | array of object {blocks, x, z} | yes | Edits of every edited tile, in (x, z) order. Written by the module; leave it empty and edit with `terrain_edit`. |
+| `folder` | string | yes | Folder of tile files `<x>_<z>.tile`, relative to the scene (or absolute). A tile without a file is made from `noise` (flat at 0 with no noise). Empty: no files. |
+| `follow_cells` | boolean | yes | True: tiles load with the world cells of WLD-11 (needs the `WorldCells` resource). False: every tile is loaded (at most 64). |
+| `layers` | array of object {color, numbers, roughness, texture, tiling_m} | yes | Up to four layers, as for [`crate::Terrain`]. |
+| `loaded` | array of object {x, z} | yes | The tiles loaded now, in (x, z) order. Written by the module. |
+| `noise` | object {amplitude_m, kind, octaves, seed, wavelength_m} | yes | Noise for tiles without a file, at world positions, so tiles meet. |
+| `step_mm` | integer | yes | One height step in millimetres (1 to 1000). |
+| `tile_cells` | integer | yes | Cells along one tile side: a multiple of 64 (one chunk), at most 1024. |
+| `tiles_x` | integer | yes | Tiles along X and Z: the size of the world. |
+| `tiles_z` | integer | yes |  |
+
 ### `TileMap`
 
 A grid level on one entity. Cell (column 0, row 0) is the top-left corner at the entity's position; columns go along local +X and rows along local -Y, each cell `cell_size` world units. The map lies in the entity's XY plane like a `Sprite` (turn the entity -90 degrees about X for a floor in a 3D world).

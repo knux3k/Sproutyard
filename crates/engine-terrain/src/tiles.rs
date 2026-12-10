@@ -375,12 +375,16 @@ pub fn decode_tile(bytes: &[u8], side: usize) -> Result<(Vec<u16>, Vec<[u8; 4]>)
     }
     let (h, w) = bytes[12..].split_at(n * 2);
     let heights = h
-        .chunks_exact(2)
-        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes(*c))
         .collect();
     let weights = w
-        .chunks_exact(4)
-        .map(|c| crate::grid::normalise([c[0], c[1], c[2], c[3]]))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| crate::grid::normalise(*c))
         .collect();
     Ok((heights, weights))
 }
@@ -676,13 +680,16 @@ fn tiles_of_cells(set: &TileSet, cells: &[(i32, i32)], cell_m: f32) -> BTreeSet<
     out
 }
 
+/// A tile load (true) or unload (false) of the tiled terrain with a scene id.
+pub(crate) type Move = (u64, bool, (u32, u32));
+
 /// What one refresh of the tiled terrains reports to the tick: errors, and tile loads and
 /// unloads for the event log.
 #[derive(Default)]
 pub(crate) struct Report {
     pub errors: Vec<Diagnostic>,
     /// (scene id, loaded or not, tile).
-    pub moves: Vec<(u64, bool, (u32, u32))>,
+    pub moves: Vec<Move>,
 }
 
 /// Brings every tiled terrain up to date: builds a set again when its fields changed, loads
@@ -1488,7 +1495,7 @@ pub(crate) fn draw(world: &World, tw: &TerrainWorld, ctx: &BulkDrawContext, out:
 
 /// Pushes tile loads and unloads into the event log (`terrain_tile_loaded`,
 /// `terrain_tile_unloaded`, with the tile's column and row).
-pub(crate) fn log_moves(world: &mut World, moves: &[(u64, bool, (u32, u32))]) {
+pub(crate) fn log_moves(world: &mut World, moves: &[Move]) {
     if moves.is_empty() {
         return;
     }

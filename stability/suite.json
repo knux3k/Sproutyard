@@ -964,6 +964,24 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "terrain-tiles",
+      "description": "A 512 m world of 64 m terrain tiles (package WLD-9) loaded by world cells around a rover that drives back and forth and digs and fills holes beside its track; tiles load, unload and keep their edits; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/terrain-tiles/world.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "terrain-tiles-render",
+      "description": "The tiled terrain rendered every tick while the rover drives: chunk meshes of the loaded tiles at four detail levels in rings round the view, skirts, the layer shader, shadows.",
+      "kind": "render",
+      "scene": "examples/terrain-tiles/world.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "scatter-meadow",
       "description": "A meadow of about 100,000 grass tufts, shrubs and stones placed by three Scatter components on a noise terrain (package WLD-4), the stones with fixed cylinder colliders, wind blowing; headless, saved and restored by the suite.",
       "kind": "sim",

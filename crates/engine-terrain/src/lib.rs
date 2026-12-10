@@ -272,7 +272,10 @@ fn any_terrain(world: &mut World) -> bool {
 /// `present` is kept by the system between ticks: building a query each tick (as
 /// `any_terrain` does) allocates its archetype lists, about a dozen allocations a tick in a
 /// scene that has no terrain at all.
-fn terrain_tick(world: &mut World, present: &mut QueryState<(), Or<(With<Terrain>, With<TerrainTiles>)>>) {
+/// Entities with either kind of ground.
+type AnyGround = Or<(With<Terrain>, With<TerrainTiles>)>;
+
+fn terrain_tick(world: &mut World, present: &mut QueryState<(), AnyGround>) {
     if !world.contains_resource::<TerrainWorld>() && present.iter(world).next().is_none() {
         return;
     }
@@ -315,7 +318,7 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
 
 /// [`refresh`]; `ticking` also loads and unloads tiles by world cells (only in the fixed
 /// step, so every machine does it in the same tick) and returns the tile moves to log.
-fn refresh_with(world: &mut World, ticking: bool) -> (Vec<Diagnostic>, Vec<(u64, bool, (u32, u32))>) {
+fn refresh_with(world: &mut World, ticking: bool) -> (Vec<Diagnostic>, Vec<tiles::Move>) {
     if !world.contains_resource::<TerrainWorld>() {
         install(world);
     }

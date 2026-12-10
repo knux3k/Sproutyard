@@ -3096,6 +3096,63 @@ type Terrain = {
   step_mm: number;
 };
 
+/** Ground in tiles on one entity. Tile (0, 0) has its corner at the entity's position; tile columns run along +X and rows along +Z. Only the position of the `Transform` is used, as for [`crate::Terrain`]. */
+type TerrainTiles = {
+  /** Cell side in millimetres (10 to 100000). `tile_cells * cell_mm` is a multiple of 8000 (8 m). */
+  cell_mm: number;
+  /** Edits of every edited tile, in (x, z) order. Written by the module; leave it empty and edit with `terrain_edit`. */
+  edited: Array<{
+    blocks: Array<string>;
+    x: number;
+    z: number;
+  }>;
+  /** Folder of tile files `<x>_<z>.tile`, relative to the scene (or absolute). A tile without a file is made from `noise` (flat at 0 with no noise). Empty: no files. */
+  folder: string;
+  /** True: tiles load with the world cells of WLD-11 (needs the `WorldCells` resource). False: every tile is loaded (at most 64). */
+  follow_cells: boolean;
+  /** Up to four layers, as for [`crate::Terrain`]. */
+  layers: Array<{
+    /** Linear colour the texture is multiplied by. */
+    color: {
+      a: number;
+      b: number;
+      g: number;
+      r: number;
+    };
+    /** Numbers the game gives this layer (soaking, friction, worth): stored and handed back through the ground seam, never read by the engine. */
+    numbers: Array<number>;
+    roughness: number;
+    /** PNG relative to the scene, or a `builtin:` image; empty is white. */
+    texture: string;
+    /** Metres one repeat of the texture covers. */
+    tiling_m: number;
+  }>;
+  /** The tiles loaded now, in (x, z) order. Written by the module. */
+  loaded: Array<{
+    x: number;
+    z: number;
+  }>;
+  /** Noise for tiles without a file, at world positions, so tiles meet. */
+  noise: {
+    /** Height from the lowest to the highest point the noise adds, in metres. */
+    amplitude_m: number;
+    /** 0 value, 1 gradient, 2 simplex. */
+    kind: number;
+    /** Octaves, 1 to 16 (0 counts as 1). */
+    octaves: number;
+    seed: number;
+    /** Size of the largest hills in metres. */
+    wavelength_m: number;
+  };
+  /** One height step in millimetres (1 to 1000). */
+  step_mm: number;
+  /** Cells along one tile side: a multiple of 64 (one chunk), at most 1024. */
+  tile_cells: number;
+  /** Tiles along X and Z: the size of the world. */
+  tiles_x: number;
+  tiles_z: number;
+};
+
 /** Stores model textures block-compressed on the GPU (BC7, decision 0283): a quarter of the memory and bandwidth of plain RGBA8, at a small loss of detail (mean error about one level in 255 on photos and normal maps). Each texture is encoded once on first load and kept in a bounded per-user disk cache. GPUs without BC formats, and textures whose size is not a multiple of 4, stay uncompressed. Sprites, UI and fonts are never compressed. */
 type TextureCompression = {
   /** Also compress normal maps (false keeps them exact, for smooth mirror-like surfaces). */
@@ -4205,6 +4262,7 @@ interface Components {
   StreamAnchor: StreamAnchor;
   Tags: Tags;
   Terrain: Terrain;
+  TerrainTiles: TerrainTiles;
   TileMap: TileMap;
   Tint: Tint;
   Trail: Trail;

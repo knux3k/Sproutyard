@@ -315,7 +315,9 @@ dropped on a ramp rests on it without sinking in; answers stay under 2 KB; no ha
 
 ## WLD-9 Terrain in tiles: streamed, dug and painted while the game runs
 
-- Status (WLD-9): open
+- Status (WLD-9): done 2026-12-10, PR 350, level usable, OWN-1 pending
+- Proof (WLD-9): `engine-terrain` tests `tiles` (border strokes, restore, parts, refusal, unload bytes), release `tiles_large` (64 km, 62,500 tiles: peak 486 MiB, 64x64 edit 0.33 ms, idle tick 0.02 ms, draw hook 0.62 ms for 416 chunks); cli `terrain_tiles` (1 and 4 threads, ops, `terrain-tiles.png`); stability `terrain-tiles`; Linux cloud container, lavapipe.
+- Unchecked (WLD-9): 16 km view (WLD-13); a tile load tick up to 34 ms; meshes built in the tick; Windows.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: WLD-3 (one terrain, its edit path and the ground seam), WLD-11 (which tiles are
   loaded). Unlocks: NAV-6 on tiles, WLD-13's ground rings, SHP-10's parts.
@@ -326,7 +328,7 @@ dropped on a ramp rests on it without sinking in; answers stay under 2 KB; no ha
 write the whole image at each save.
 
 **Build.**
-1. Component `TerrainTiles { folder, tile_cells, cell_mm, height_step_mm, layers }`: a
+1. Component `TerrainTiles { folder, tile_cells, cell_mm, step_mm, layers }`: a
    folder of tile files (16-bit heights, layer weights) in a format of its own with a
    version, named by tile column and row. A tile's side is a whole multiple of 8 m, so
    coarse grids of other modules line up with it.
