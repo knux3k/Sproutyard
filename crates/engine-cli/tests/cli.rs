@@ -110,6 +110,7 @@ fn every_example_is_valid_and_canonical() {
         "nav-crowd-10k",
         "tile-keeper",
         "terrain-valley",
+        "scatter-meadow",
         "sprite-walk",
         "fluid-valley",
         "fluid-spill",

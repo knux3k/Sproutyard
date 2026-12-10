@@ -935,6 +935,24 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "scatter-meadow",
+      "description": "A meadow of about 100,000 grass tufts, shrubs and stones placed by three Scatter components on a noise terrain (package WLD-4), the stones with fixed cylinder colliders, wind blowing; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/scatter-meadow.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "scatter-meadow-render",
+      "description": "The meadow rendered every tick: grass copies per cell thinning with distance and swaying in the vertex stage with the wind's gusts, shrubs and stones as bulk copies, shadows.",
+      "kind": "render",
+      "scene": "examples/scatter-meadow.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "sprite-walk",
       "description": "Animated pixel-art walkers (package TWO-2): SpriteAnim clips from a sprite-sheet export, a script switching clips with playSprite, a clip that ends once, a SpriteFrame from an atlas file; headless, saved and restored mid-clip by the suite.",
       "kind": "sim",

@@ -83,6 +83,8 @@ impl EngineBuilder {
                 Part::Module(Box::new(engine_tilemap::TileMapModule)),
                 #[cfg(feature = "terrain")]
                 Part::Module(Box::new(engine_terrain::TerrainModule)),
+                #[cfg(feature = "scatter")]
+                Part::Module(Box::new(engine_scatter::ScatterModule)),
                 #[cfg(feature = "fluid")]
                 Part::Module(Box::new(engine_fluid::FluidModule)),
                 #[cfg(feature = "cells")]
