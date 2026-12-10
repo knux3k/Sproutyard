@@ -1,0 +1,5 @@
+# Listing bytes of the `handoff_*` tools per preset (decision 0725). A `#` line per raise says why.
+all 7500
+all_lean 4000
+core 7500
+core_lean 4000

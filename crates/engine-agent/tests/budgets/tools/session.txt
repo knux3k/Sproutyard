@@ -1,0 +1,5 @@
+# Listing bytes of the `session_*` tools per preset (decision 0725). A `#` line per raise says why.
+all 7000
+all_lean 4500
+core 7000
+core_lean 4500

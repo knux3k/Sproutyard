@@ -227,107 +227,232 @@ fn listing(tools: &[&str], lean: bool) -> Vec<rmcp::model::Tool> {
         .to_vec()
 }
 
-/// Bytes of the whole tool listing per preset (tools/list). Measured 2026-12-03: all 337,120,
-/// all lean 172,470, core 102,337, core lean 58,438. The limits leave room for about two
-/// dozen new operations; raising one needs a decision record (decision 0657), because every
-/// listed byte is read on every request of a client that does not cache it. Core was raised
-/// by 1,000 to 111,000 on 2026-12-06 (decision 0670): main stood at 109,978, and paging
-/// `project_schema` adds 262 bytes of inputs and outputs that keep its answer small. All went
-/// from 360,000 to 375,000 and all lean from 185,000 to 190,000 the same day (decision 0453):
-/// the animation graph's two operations put them at 362,000 and 185,263. Core went to 112,500
-/// with `observe_explain` (decision 0636): 110,379 before it, 112,206 with its 1,827 bytes;
-/// core lean went from 63,000 to 64,500 with it (63,266). All went to 380,000 and all lean to
-/// 194,500 with generated-asset placement (decision 0554): `generate_run`'s `place` and the new
-/// recipe fields add about 5,050 and 2,050 bytes (367,684 and 188,297 before them, measured
-/// with `--all-features`; the workspace build lists about 1,150 more; all lean stood at
-/// 191,963 with `--all-features` when it merged). All went to 382,500 with the hands
-/// operations (decision 0519): 380,133 with them on main 46fddd7. All went to 386,500 and all lean
-/// to 197,500 with the world cell operations (decision 0374): 383,895 and 196,160 with them on
-/// main 1b149f6. All went to 394,000 and all lean to 203,500 with the optional fluid
-/// module's three operations (decision 0477): about 7,600 bytes, 391,490 and 200,930 with
-/// them on main 5787c97 (`--all-features`); seven operations had listed 13,900. All went to
-/// 398,000 and all lean to 207,500 with the replay and ghost operations and the watcher
-/// fields of net_simulate (decision 0573), then to 403,000 and 212,500 together with the three
-/// terrain operations (decision 0428; schemas cut from 8.3 to 6.1 KB first, inputs and
-/// descriptions about 4,200 bytes). All went to 406,000 with `anim_bake_crowd` (decision
-/// 0466): 2,443 bytes, 405,381 with it on main 3036e57. Then to 407,000 with fluid mixing's
-/// answers in `fluid_read` (decision 0480): meetings and dissolved shares, about 600 bytes,
-/// 405,973 with both (`--all-features`). Core went to 113,000 with the `slow_systems` rows of
-/// `observe_stats` (decision 0355): seven fields, 112,824 with them (`--all-features`).
-/// All went to 413,000 and all lean to 214,000 with `playtest_run` (decision 0641): 412,263
-/// and 213,491 with it on main 1fc0b20, about 6.3 KB of schemas after cutting their field
-/// notes (the goal file is explained in a skill page); it stays out of the core preset.
-/// All went to 413,500 with the open fine tiles in `fluid_read` (decision 0481): 413,062.
-/// All went to 418,000 and all lean to 217,000 with the optional weather module's two
-/// operations (decision 0424): about 4,000 bytes after folding samples into `weather_read`,
-/// 417,073 and 216,321 with them (`--all-features`).
-/// Core went to 115,000, all to 421,000 and all lean to 218,500 with `project_upgrade` and
-/// `engine_changes` (decision 0697; only the first is in core, as a `project_` operation):
-/// about 3,100 bytes after cutting their field notes; 114,484 core (`-p engine-agent`),
-/// 420,115 all and 217,617 all lean (`-p engine-agent -p engine-cli`, weather included).
-/// All went to 427,500 and all lean to 223,500 with the five `crowd_*` operations
-/// (decision 0492): about 7 KB and 5.5 KB (the row view of `crowd_info` is listed as a plain
-/// object); 427,080 and 223,135 with them; they stay out of the core preset.
-/// Then with desync reports (decision 0575): `desync_compare` and two `net_simulate` fields,
-/// after cutting the report schema's notes (the skill page `desync.md` explains the fields)
-/// and listing `net_simulate`'s reports without a schema: 430,955 and 224,250 on main 9f72500.
-/// Then with the fourth starter template (decision 0679): its name and one line in the
-/// `Template` choices of `game_interview`, `game_brief` and `game_make` (input and answer
-/// schemas): 431,915 with it (all lean 224,833).
-/// Then `physics_blast` (decision 0479): about 1,100 bytes.
-/// All went to 438,000, all lean to 228,000, core to 119,500 and core lean to 66,000 with
-/// `observe_profile` and the `trace` field of `scene_run` (decision 0634): 4,161 and 1,713
-/// bytes for the operation (its output fields are explained in a skill instead); 437,450,
-/// 227,644, 118,754 and 65,655 with all four packages on main 55e5db5 (`--all-features`).
-/// Then the three `asset_*` operations (decision 0551), field notes cut to the bone: all to
-/// 442,500 and all lean to 233,000 (about 4.7 KB); they stay out of the core preset.
-const LISTING_LIMITS: &[(&str, usize)] = &[
-    ("all", 442_500),
-    ("all lean", 233_000),
-    ("core", 119_500),
-    ("core lean", 66_000),
-];
+/// The listing a client reads is pinned per group in its own file (decision 0725), so
+/// packages that add tools to different groups never edit the same line. Before it, one
+/// number per preset stood here and every merge put every other open pull request into
+/// conflict; its history (decisions 0657 to 0679) is in git and in decision 0725.
+///
+/// `tests/budgets/tools/<group>.txt` holds, for the tools whose name starts with `<group>_`,
+/// one `<preset> <bytes>` line per preset they are listed in (`all`, `all_lean`, `core`,
+/// `core_lean`), and `tests/budgets/resources/<name>.txt` one `resources <bytes>` line for
+/// a skill and its pages in `resources/list`. A budget is the measured size rounded up to the
+/// next 500, and a raise adds a `#` line saying what grew and why. `SPROUTYARD_BLESS=1` writes
+/// the rounded sizes of the groups that are over or have no line yet (it never lowers one);
+/// measure with `cargo test -p engine-agent -p engine-cli --all-features --test
+/// output_budget` so a group of an optional module is not measured without it. A group the
+/// build does not list (its feature is off) is skipped.
+const BUDGETS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/budgets");
+const ROUND: usize = 500;
+const PRESETS: [&str; 4] = ["all", "all_lean", "core", "core_lean"];
+
+/// The default listing as a whole: every client that does not choose reads it on every
+/// request. These stay one number on purpose, and raising one needs a decision record. Core
+/// stood at 118,754 and core lean at 65,655 when the groups took over (decision 0725).
+const CORE_CEILING: usize = 125_000;
+const CORE_LEAN_CEILING: usize = 70_000;
+/// `resources/list` as a whole: 12,296 bytes of entries when the skills took over (decision 0725).
+const RESOURCES_CEILING: usize = 16_000;
+
 /// Longest tool description, and biggest single tool (description and both schemas). The
 /// biggest went to 10,750 with the fourth starter template (decision 0679): `game_brief`
 /// lists the templates in its input and its answer, 10,631 bytes with it.
 const DESCRIPTION_LIMIT: usize = 700;
 const TOOL_LIMIT: usize = 10_750;
 
+/// One budget file: its `#` lines as written, then `<key> <bytes>` lines.
+struct Budget {
+    notes: Vec<String>,
+    limits: Vec<(String, usize)>,
+}
+
+fn read_budget(path: &std::path::Path) -> Result<Option<Budget>, String> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    let mut budget = Budget {
+        notes: Vec::new(),
+        limits: Vec::new(),
+    };
+    for line in text.lines() {
+        let line = line.trim_end();
+        if line.is_empty() || line.starts_with('#') {
+            budget.notes.push(line.to_string());
+            continue;
+        }
+        let parsed = line
+            .split_once(' ')
+            .and_then(|(k, n)| Some((k.to_string(), n.trim().parse::<usize>().ok()?)));
+        match parsed {
+            Some(entry) => budget.limits.push(entry),
+            None => return Err(format!("{}: `{line}` is not `<key> <bytes>`", path.display())),
+        }
+    }
+    Ok(Some(budget))
+}
+
+fn write_budget(path: &std::path::Path, budget: &Budget) {
+    let mut text = String::new();
+    for note in &budget.notes {
+        text.push_str(note);
+        text.push('\n');
+    }
+    for (key, n) in &budget.limits {
+        text.push_str(&format!("{key} {n}\n"));
+    }
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+/// Checks measured bytes per `group -> key` against `budgets/<kind>/<group>.txt`, returns
+/// what is over. `keys` are the keys a file may hold, in the order they are written.
+fn check_budgets(
+    kind: &str,
+    keys: &[&str],
+    header: &dyn Fn(&str) -> String,
+    measured: &std::collections::BTreeMap<String, Vec<(&'static str, usize)>>,
+) -> Vec<String> {
+    let bless = std::env::var_os("SPROUTYARD_BLESS").is_some();
+    let dir = std::path::Path::new(BUDGETS).join(kind);
+    let mut over = Vec::new();
+    for (group, sizes) in measured {
+        let path = dir.join(format!("{group}.txt"));
+        let file = format!("tests/budgets/{kind}/{group}.txt");
+        let mut budget = match read_budget(&path) {
+            Ok(Some(b)) => b,
+            Ok(None) => Budget {
+                notes: vec![header(group)],
+                limits: Vec::new(),
+            },
+            Err(e) => {
+                over.push(e);
+                continue;
+            }
+        };
+        if let Some((key, _)) = budget.limits.iter().find(|(k, _)| !keys.contains(&k.as_str())) {
+            over.push(format!("{file}: unknown key `{key}` (keys: {})", keys.join(", ")));
+        }
+        let mut changed = false;
+        for &(key, bytes) in sizes {
+            let rounded = bytes.div_ceil(ROUND) * ROUND;
+            match budget.limits.iter_mut().find(|(k, _)| k == key) {
+                Some((_, limit)) if bytes <= *limit => {}
+                Some((_, limit)) if bless => {
+                    *limit = rounded;
+                    changed = true;
+                }
+                None if bless => {
+                    budget.limits.push((key.to_string(), rounded));
+                    changed = true;
+                }
+                Some((_, limit)) => over.push(format!(
+                    "{file}: `{key}` is {bytes} bytes, budget {limit}; set it to {rounded} with a \
+                     `#` line saying what grew and why (or run with SPROUTYARD_BLESS=1)"
+                )),
+                None => over.push(format!(
+                    "{file}: no `{key}` line for {bytes} bytes; add `{key} {rounded}` (or run \
+                     with SPROUTYARD_BLESS=1)"
+                )),
+            }
+        }
+        if changed {
+            budget
+                .limits
+                .sort_by_key(|(k, _)| keys.iter().position(|x| x == k).unwrap_or(keys.len()));
+            write_budget(&path, &budget);
+        }
+    }
+    over
+}
+
+/// Serialized bytes of one listed item.
+fn bytes_of<T: serde::Serialize>(item: &T) -> usize {
+    serde_json::to_string(item).map_or(0, |s| s.len())
+}
+
 #[test]
 fn the_tool_listing_stays_inside_its_pinned_sizes() {
-    for (label, tools, lean) in [
+    use std::collections::BTreeMap;
+    let mut measured: BTreeMap<String, Vec<(&'static str, usize)>> = BTreeMap::new();
+    let mut totals = Vec::new();
+    for (preset, tools, lean) in [
         ("all", vec!["all"], false),
-        ("all lean", vec!["all"], true),
+        ("all_lean", vec!["all"], true),
         ("core", vec!["core"], false),
-        ("core lean", vec!["core"], true),
+        ("core_lean", vec!["core"], true),
     ] {
         let list = listing(&tools, lean);
-        let sizes: Vec<(usize, &str)> = list
-            .iter()
-            .map(|t| (serde_json::to_string(t).map_or(0, |s| s.len()), t.name.as_ref()))
-            .collect();
-        let total: usize = sizes.iter().map(|(n, _)| n).sum();
-        let limit = LISTING_LIMITS
-            .iter()
-            .find(|(l, _)| *l == label)
-            .map_or(0, |(_, n)| *n);
-        assert!(total <= limit, "{label} listing is {total} bytes, limit {limit}");
-        let biggest = sizes.iter().max().copied().unwrap_or((0, ""));
-        assert!(
-            biggest.0 <= TOOL_LIMIT,
-            "{label}: tool {} is {} bytes, limit {TOOL_LIMIT}",
-            biggest.1,
-            biggest.0
-        );
+        let mut per_group: BTreeMap<&str, usize> = BTreeMap::new();
         for t in &list {
+            let bytes = bytes_of(t);
+            *per_group.entry(engine_agent::mcp::group_of(&t.name)).or_default() += bytes;
+            assert!(
+                bytes <= TOOL_LIMIT,
+                "{preset}: tool {} is {bytes} bytes, limit {TOOL_LIMIT}",
+                t.name
+            );
             let len = t.description.as_deref().map_or(0, str::len);
             assert!(
                 len <= DESCRIPTION_LIMIT,
-                "{label}: {} has a {len} byte description, limit {DESCRIPTION_LIMIT}",
+                "{preset}: {} has a {len} byte description, limit {DESCRIPTION_LIMIT}",
                 t.name
             );
         }
+        for (group, bytes) in per_group {
+            measured
+                .entry(group.to_string())
+                .or_default()
+                .push((preset, bytes));
+        }
+        let total: usize = list.iter().map(bytes_of).sum();
+        eprintln!("{preset} listing {total} bytes, {} tools", list.len());
+        totals.push((preset, total));
     }
+    let header = |g: &str| {
+        format!(
+            "# Listing bytes of the `{g}_*` tools per preset (decision 0725). A `#` line per raise says why."
+        )
+    };
+    let over = check_budgets("tools", &PRESETS, &header, &measured);
+    assert!(over.is_empty(), "over budget:\n{}", over.join("\n"));
+    for (preset, ceiling) in [("core", CORE_CEILING), ("core_lean", CORE_LEAN_CEILING)] {
+        let total = totals.iter().find(|(p, _)| *p == preset).map_or(0, |(_, n)| *n);
+        assert!(
+            total <= ceiling,
+            "the {preset} listing is {total} bytes, ceiling {ceiling} (a raise needs a decision)"
+        );
+    }
+}
+
+/// `resources/list` per skill (its entry and its pages) and the scene schema's entry, against
+/// `tests/budgets/resources/` (decision 0725).
+#[test]
+fn the_resource_listing_stays_inside_its_pinned_sizes() {
+    use std::collections::BTreeMap;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let server = McpServer::new(Agent::new(root, true));
+    let mut per_skill: BTreeMap<String, Vec<(&'static str, usize)>> = BTreeMap::new();
+    let mut total = 0;
+    for r in server.resources() {
+        let bytes = bytes_of(&r);
+        total += bytes;
+        let skill = r.name.split('/').next().unwrap_or(&r.name).to_string();
+        let row = per_skill.entry(skill).or_insert_with(|| vec![("resources", 0)]);
+        row[0].1 += bytes;
+    }
+    eprintln!("resources {total} bytes");
+    let header = |s: &str| {
+        format!(
+            "# resources/list bytes of `{s}` and its pages (decision 0725). A `#` line per raise says why."
+        )
+    };
+    let over = check_budgets("resources", &["resources"], &header, &per_skill);
+    assert!(over.is_empty(), "over budget:\n{}", over.join("\n"));
+    assert!(
+        total <= RESOURCES_CEILING,
+        "resources/list entries are {total} bytes, ceiling {RESOURCES_CEILING} (a raise needs a decision)"
+    );
 }
 
 #[test]
