@@ -30,6 +30,7 @@ pub mod mesh;
 pub mod migrate;
 pub mod module;
 pub mod noise;
+pub mod occlusion;
 pub mod particles;
 pub mod parts;
 pub mod person_only;

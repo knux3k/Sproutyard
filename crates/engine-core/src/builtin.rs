@@ -186,6 +186,9 @@ pub fn register_builtins(registry: &mut Registry) {
     // Edge quality (REN-2, decisions 0383, 0384).
     registry.register_resource::<crate::post::AntiAliasing>();
     registry.set_check("AntiAliasing", crate::post::check_anti_aliasing);
+    // Ambient occlusion on screen (REN-4, decisions 0386, 0387).
+    registry.register_resource::<crate::occlusion::AmbientOcclusion>();
+    registry.set_check("AmbientOcclusion", crate::occlusion::check_ambient_occlusion);
     registry.register_component::<spatial::CastShadows>();
     registry.register_component::<spatial::Hidden>();
     registry.register_resource::<spatial::Environment>();

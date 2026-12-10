@@ -2140,6 +2140,18 @@ Rust type: `engine_core::spatial::AmbientLight`.
 | `color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
 | `intensity` | number | yes |  |
 
+### `AmbientOcclusion`
+
+Darkens ambient, sky and environment light where nearby surfaces hide the sky: corners, creases, the ground under props (decision 0386). Worked out from the depth of what the camera sees, at half resolution, and blurred without crossing edges. Neutral: `intensity` 0 (draws the same pixels as leaving it out, and costs nothing).
+
+Rust type: `engine_core::occlusion::AmbientOcclusion`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `intensity` | number | yes | How dark full occlusion gets: 0 (none) to 4; 1 is the usual strength. |
+| `quality` | "Low" \| "Medium" \| "High" | yes | How many depth samples each pixel of [`AmbientOcclusion`] takes, and how wide the blur that smooths them is. The cost of each level is in docs/ai/RENDER-COST.md. |
+| `radius` | number | yes | How far a surface may be to darken a point, in meters (0.5 suits rooms and people; 2 suits buildings). 0.05 to 10. |
+
 ### `AntiAliasing`
 
 Smoother edges (REN-2, decisions 0383 and 0384). Each part works only where it can help: `post` on frames drawn without multisampling, `cutouts` on frames drawn with it, so one setting serves every quality preset. Neutral: `post` and `cutouts` false, `specular` 0.

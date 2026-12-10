@@ -88,6 +88,7 @@ pub(super) fn trace(
                 &shadows.local.array,
                 lighting.environment_view(),
                 &probes.view,
+                &lighting.occlusion_view,
             ],
             samplers: [&shadows.sampler, &lighting.env_sampler],
             instances: ib,
