@@ -54,6 +54,10 @@ Use `project_schema` for exact fields of `XrRig`, `XrTracked`, `XrHand`, `Grabba
    runtime's menu. Replay the recording headless to reproduce a bug exactly.
 3. Only a person wearing the headset can judge comfort, bindings and hand tracking; ask them,
    with a short list of what to try.
+4. `sproutyard xr <scene> --create [--prompts list.json]` (decision 0730): a panel of preset
+   prompts (JSON list, up to 8) pressed with the trigger lasers sends one to the Studio agent;
+   the world follows its edits live, with undo and stop. Needs an `XrRig`. Check without a
+   person: `--create-pick 0` and `SPROUTYARD_STUDIO_AI` set to a stand-in command.
 
 ## Shipping
 

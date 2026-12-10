@@ -58,7 +58,8 @@ Any source writes UiPointers each tick: a ray (`origin`, `direction`, `pressed`,
 or a touch (fingertip `origin`; pushing within 1 cm of the panel presses). The module hits
 the nearest interactive panel's front, changes widget values and fills UiEvents
 (Click, Toggle, Slide, Select, Scroll) for the tick. A slider keeps following a held
-pointer after it leaves the panel. Nothing depends on a headset: a mouse ray from the camera,
+pointer after it leaves the panel. Controller lasers: `UiRay` (`pointer` id, `press` and
+`scroll` actions) on an `XrTracked` aim entity points along its -Z (decision 0729). Nothing depends on a headset: a mouse ray from the camera,
 a script or an operation works the same.
 
 ## Check without a screen

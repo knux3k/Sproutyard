@@ -19,21 +19,43 @@ pub struct XrRun<'a> {
     pub record: Option<&'a str>,
     pub mute: bool,
     pub frame_list: bool,
+    /// Make things from prompts in the headset (decision 0730): the prompt list, or `None`.
+    pub create: Option<Create<'a>>,
+}
+
+/// `--create` and its flags.
+pub struct Create<'a> {
+    /// A JSON file with a list of prompt strings (default: the built-in list).
+    pub prompts: Option<&'a str>,
+    /// Pick this prompt by itself at tick 30 (scripted checks without a person).
+    pub pick: Option<usize>,
 }
 
 struct Sound {
     player: Option<engine::SoundPlayer>,
     problems: Vec<String>,
     last: Option<std::time::Instant>,
+    #[cfg(feature = "studio")]
+    create: Option<crate::xr_create::Creator>,
 }
 
 impl XrHooks for Sound {
+    fn tick(&mut self, _sim: &mut Sim) {
+        #[cfg(feature = "studio")]
+        if let Some(c) = self.create.as_mut() {
+            c.tick(_sim);
+        }
+    }
     fn head(&mut self, position: [f32; 3], rotation: [f32; 4]) {
         if let Some(p) = self.player.as_mut() {
             p.set_head(Some((position, rotation)));
         }
     }
     fn after_ticks(&mut self, sim: &mut Sim) {
+        #[cfg(feature = "studio")]
+        if let Some(c) = self.create.as_mut() {
+            c.frame(sim);
+        }
         let Some(p) = self.player.as_mut() else { return };
         let now = std::time::Instant::now();
         let dt = self.last.map_or(0.0, |t| (now - t).as_secs_f32());
@@ -65,7 +87,12 @@ pub fn run(r: XrRun) -> Result<Value, Errors> {
         player: None,
         problems: Vec::new(),
         last: None,
+        #[cfg(feature = "studio")]
+        create: None,
     };
+    if let Some(c) = &r.create {
+        start_create(&mut hooks, &mut sim, r.path, c)?;
+    }
     if !r.mute {
         match engine::SoundPlayer::new(dir.clone()) {
             Ok(p) => hooks.player = Some(p),
@@ -90,6 +117,18 @@ pub fn run(r: XrRun) -> Result<Value, Errors> {
     };
     let (sim, report) = crate::render::while_drawn(|| engine_openxr::run(sim, opts, &mut hooks))
         .map_err(|e| e.with_file(r.path))?;
+    #[cfg(feature = "studio")]
+    let created = hooks.create.as_mut().map(|c| {
+        c.finish();
+        json!({
+            "status": c.status_words(),
+            "turns": c.counts.turns,
+            "followed_in_place": c.counts.in_place,
+            "reloads": c.counts.reloads,
+            "undos": c.counts.undos,
+            "problems": c.problems,
+        })
+    });
     let recorded = match r.record {
         Some(out) => Some(engine::save_recording(&sim, Path::new(out), out)?),
         None => None,
@@ -107,5 +146,61 @@ pub fn run(r: XrRun) -> Result<Value, Errors> {
     if let Some(n) = recorded {
         out["recorded_events"] = json!(n);
     }
+    #[cfg(feature = "studio")]
+    if let Some(c) = created {
+        out["create"] = c;
+    }
     Ok(out)
+}
+
+#[cfg(feature = "studio")]
+fn start_create(hooks: &mut Sound, sim: &mut Sim, path: &str, c: &Create) -> Result<(), Errors> {
+    use crate::xr_create::{AgentSetup, Creator, DEFAULT_PROMPTS};
+    let fail = |m: String| Errors::from(engine_core::Diagnostic::error("xr.create", m));
+    let prompts: Vec<String> = match c.prompts {
+        Some(file) => {
+            let text = std::fs::read_to_string(file).map_err(|e| fail(format!("cannot read {file}: {e}")))?;
+            serde_json::from_str(&text)
+                .map_err(|e| fail(format!("{file}: a list of prompt strings is expected: {e}")))?
+        }
+        None => DEFAULT_PROMPTS.iter().map(|p| p.to_string()).collect(),
+    };
+    let root = std::env::current_dir().map_err(|e| fail(format!("no working folder: {e}")))?;
+    let setup = AgentSetup {
+        scene: path.to_string(),
+        root,
+        mcp: None,
+    };
+    let pick_at = c.pick.map(|i| (30, i));
+    let mut creator = Creator::new(Path::new(path), prompts, setup, start_agent, pick_at).map_err(fail)?;
+    creator.attach(sim).map_err(fail)?;
+    hooks.create = Some(creator);
+    Ok(())
+}
+
+#[cfg(not(feature = "studio"))]
+fn start_create(_: &mut Sound, _: &mut Sim, _: &str, _: &Create) -> Result<(), Errors> {
+    Err(engine_core::Diagnostic::error("xr.create", "this build has no agent bridge (feature studio)").into())
+}
+
+/// Starts the coding agent the way Sproutyard Studio does (decision 0131).
+#[cfg(feature = "studio")]
+fn start_agent(
+    setup: &mut crate::xr_create::AgentSetup,
+    prompt: &str,
+    resume: Option<&str>,
+) -> Result<engine_studio::agent::AgentRun, String> {
+    use engine_studio::agent;
+    if setup.mcp.is_none() {
+        let dir =
+            engine_host::temp_dir("xr-create").map_err(|e| format!("cannot make a temporary folder: {e}"))?;
+        let exe = std::env::current_exe().map_err(|e| format!("cannot find the sproutyard program: {e}"))?;
+        let path = agent::write_mcp_config(dir.path(), &exe)?;
+        setup.mcp = Some((dir, path));
+    }
+    let Some((_, mcp)) = &setup.mcp else {
+        return Err("no MCP config".into());
+    };
+    let (cmd, stdin) = agent::command(prompt, &setup.scene, mcp, resume, &setup.root);
+    agent::AgentRun::start(cmd, stdin)
 }

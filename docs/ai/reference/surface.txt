@@ -198,12 +198,15 @@ cli studio: command
 cli validate <scene>: value
 cli validate: command
 cli xr --camera?: value
+cli xr --create-pick?: value
+cli xr --create?: switch
 cli xr --frame-list?: switch
 cli xr --frames?: value
 cli xr --input?: value
 cli xr --msaa?: value
 cli xr --mute?: switch
 cli xr --probe?: switch
+cli xr --prompts?: value
 cli xr --record?: value
 cli xr --scale?: value
 cli xr --seed?: value
@@ -824,6 +827,10 @@ component UiPanel.text_color: object {a, b, g, r}
 component UiPanel.text_size: number
 component UiPanel.widget: object {a, b, g, r}
 component UiPanel: fields
+component UiRay.pointer: integer
+component UiRay.press: string
+component UiRay.scroll: string
+component UiRay: fields
 component UiRect.color: object {a, b, g, r}
 component UiRect: fields
 component UiRotate.degrees: number
@@ -1174,6 +1181,7 @@ error weather.recipe
 error weather.settings
 error weather.state
 error weather.watch
+error xr.create
 error xr.no_headset
 error xr.no_runtime
 error xr.runtime_refused
