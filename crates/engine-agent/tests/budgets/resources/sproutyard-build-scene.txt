@@ -1,2 +1,3 @@
 # resources/list bytes of `sproutyard-build-scene` and its pages (decision 0725). A `#` line per raise says why.
-resources 2500
+# 2026-12-10 PHY-3: page vehicles.md (Vehicle, VehicleInput, drawn wheels; decision 0473).
+resources 3000

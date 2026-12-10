@@ -12,6 +12,7 @@
     { "field": { "entity": 3, "path": "ScriptState.data.result", "op": "eq", "value": "lost" } },
     { "field": { "entity": 31, "path": "ScriptState.data.laps", "op": "eq", "value": 3 } },
     { "field": { "entity": 30, "path": "ScriptState.data.passed", "op": "eq", "value": 0 } },
-    { "field": { "entity": 30, "path": "VehicleState.on_ground", "op": "eq", "value": 4 } }
+    { "field": { "entity": 30, "path": "VehicleState.on_ground", "op": "eq", "value": 4 } },
+    { "state_hash": "39e6fe4a8cd4383d4fdd8761b9d1d753b70556685108ce0430c8b858e1453451" }
   ]
 }
