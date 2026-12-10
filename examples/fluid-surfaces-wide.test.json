@@ -1,0 +1,11 @@
+{
+  "scene": "examples/fluid-surfaces.scene.json",
+  "seed": 1,
+  "ticks": 900,
+  "assertions": [
+    { "event": { "kind": "fluid_error", "at_most": 0 } },
+    { "count": { "with": ["FluidSurface"], "equals": 1 } },
+    { "state_hash": "8d6021ca2a49365425e91f1dc001e6e5c11d9bfc1d8a104111cd5e84812bf43e" }
+  ],
+  "image": { "reference": "examples/reference/fluid-surfaces-wide.png", "camera": 1, "size": "480x270" }
+}

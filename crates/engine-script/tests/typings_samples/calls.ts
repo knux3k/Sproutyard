@@ -39,6 +39,7 @@ export function update(self: Entity): void {
   engine.stopSound(self, 0.1);
   const at = { x: 0, y: 0, z: 0 };
   const hits: Entity[] = engine.overlap({ Ball: { radius: 1 } }, at, { skipSensors: true });
+  engine.blast(at, 6, 150, { falloff: "sharp", lift: 0.5 });
   const cast = engine.shapeCast({ Cuboid: { half_extents: [1, 1, 1] } }, at, { x: 0, y: -1, z: 0 }, 10, { exclude: self });
   const all = engine.raycastAll(at, { x: 0, y: -1, z: 0 }, 5, { layers: 1 });
   const ray = engine.raycast(at, { x: 0, y: -1, z: 0 }, 5, self);
