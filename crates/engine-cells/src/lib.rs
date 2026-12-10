@@ -356,11 +356,11 @@ impl Module for CellsModule {
         Ok(())
     }
 
-    /// Anchors added by a live edit are checked like a loaded scene's.
+    /// Anchors and cell positions added by a live edit are checked like a loaded scene's.
     fn edited(&self, world: &mut World, _ids: &[u64]) -> Result<()> {
         match world.get_resource::<WorldCells>().cloned() {
             Some(cells) => check_anchors(world, &cells),
-            None => Ok(()),
+            None => check_no_positions(world),
         }
     }
 }
