@@ -59,7 +59,7 @@ proof games validate without new errors; reference docs regenerated.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: none. Unlocks: PHY-1 examples (platforms on rails), ANI-7, WLD-5 (rivers).
 - Decisions: 0426, 0427.
-- Touches: a new crate `sproutyard-path` (module), agent operations.
+- Touches: a new crate `engine-path` (module), agent operations.
 
 **Why.** Roads, walls, rails, rivers and patrol routes are curves. Today a curve is many
 straight boxes (48 wall segments in one proof game, gap G15).
