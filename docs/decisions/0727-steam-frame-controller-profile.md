@@ -1,4 +1,4 @@
-# 0725: Native Steam Frame controller profile, with the existing profiles as fallback
+# 0727: Native Steam Frame controller profile, with the existing profiles as fallback
 
 Status: accepted
 

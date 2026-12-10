@@ -137,7 +137,7 @@ const PROFILES: &[(&str, &[(&str, &str)])] = &[
     ),
 ];
 
-/// The Steam Frame controller (decision 0725). Its profile exists only when the runtime offers
+/// The Steam Frame controller (decision 0727). Its profile exists only when the runtime offers
 /// [`FRAME_EXTENSION`], so it is suggested only then. Left has no face buttons, so primary and
 /// secondary are the d-pad's down and up (as SteamVR remaps Touch), menu is View; right has
 /// A, B and Menu.
