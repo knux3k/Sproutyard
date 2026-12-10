@@ -385,3 +385,74 @@ fn adding_and_removing_a_large_scene_leaves_the_world_flat() {
     fresh.step();
     assert_eq!(all(&mut sim), all(&mut fresh));
 }
+
+// Loading without freezing (AST-8, decision 0552): a held change ends the same way.
+
+/// Runs 12 ticks of a scene that asks for `next` (with an add request and game state) at
+/// tick 3. `hold`: `None` loads inside the step; `Some(frames)` holds the change and lets
+/// `frames` host frames pass before the file's text is handed over (a slow disk).
+fn hashes_with(next: &str, extra: &str, hold: Option<u32>) -> (Vec<String>, Vec<u64>) {
+    let mut sim = Sim::from_text(&scene(&[1]), None, default_registry(), 9).unwrap();
+    sim.hold_scene_changes(hold.is_some());
+    let mut hashes = Vec::new();
+    for t in 0..12 {
+        if t == 3 {
+            change(&mut sim, next);
+            add(&mut sim, extra, "extra");
+            sim.world.insert_resource(GameState { data: "kept".into() });
+        }
+        sim.step();
+        if let (Some(frames), Some(file)) = (hold, sim.held_scene_change().map(std::path::Path::to_path_buf))
+        {
+            // No tick runs while the host loads, however many frames that takes.
+            let text = engine_core::sim::read_scene(&file);
+            for _ in 0..frames {
+                assert!(sim.held_scene_change().is_some());
+            }
+            sim.finish_scene_change(Some(text));
+        }
+        hashes.push(sim.state_hash());
+    }
+    (hashes, ids(&mut sim))
+}
+
+#[test]
+fn a_held_change_gives_the_same_ticks_however_long_loading_takes() {
+    let d = Dir::new("held");
+    let next = d.put("next.scene.json", &scene(&[7, 8]));
+    let extra = d.put("extra.scene.json", &scene(&[20]));
+    let plain = hashes_with(&next, &extra, None);
+    assert_eq!(plain.1.len(), 3, "the new scene and the add: {:?}", plain.1);
+    assert_eq!(plain, hashes_with(&next, &extra, Some(1)));
+    assert_eq!(plain, hashes_with(&next, &extra, Some(100)));
+    // A missing file fails the same way, held or not.
+    let missing = d.0.join("missing.scene.json").to_string_lossy().into_owned();
+    assert_eq!(
+        hashes_with(&missing, &extra, None),
+        hashes_with(&missing, &extra, Some(5))
+    );
+}
+
+#[test]
+fn a_step_over_a_held_change_finishes_it_first() {
+    let d = Dir::new("held-step");
+    let next = d.put("next.scene.json", &scene(&[7]));
+    let mut held = Sim::from_text(&scene(&[1]), None, default_registry(), 3).unwrap();
+    let mut plain = Sim::from_text(&scene(&[1]), None, default_registry(), 3).unwrap();
+    held.hold_scene_changes(true);
+    for sim in [&mut held, &mut plain] {
+        change(sim, &next);
+        sim.step();
+    }
+    assert!(held.held_scene_change().is_some());
+    assert_eq!(
+        ids(&mut held),
+        [1],
+        "the old world stays until the change is finished"
+    );
+    held.step();
+    plain.step();
+    assert!(held.held_scene_change().is_none());
+    assert_eq!(held.state_hash(), plain.state_hash());
+    assert_eq!(ids(&mut held), [7]);
+}
