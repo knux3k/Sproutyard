@@ -412,6 +412,16 @@ Rust type: `engine_physics::components::ExternalImpulse`.
 | `angular` | object {x, y, z} | yes |  |
 | `linear` | object {x, y, z} | yes |  |
 
+### `FluidBlock`
+
+A solid box that fluid flows around and never enters: a house, a wall, a rock. Axis- aligned, `size` metres (full sides) about the entity's translation (its turn is not used). Standing on the ground (its bottom at or below it), it raises the ground under it to its top in every field, at the cells' sample points, so a house smaller than a coarse cell takes its share of that cell and water fills the rest; held above the ground, fluid flows under it. Moving or removing it gives the ground back; fluid volumes never change.
+
+Rust type: `engine_fluid::FluidBlock`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `size` | object {x, y, z} | yes |  |
+
 ### `FluidField`
 
 A fluid grid. Cell (0, 0) has its corner at the entity's position; columns run along +X, rows along +Z, each `cell_mm` millimetres wide.
@@ -425,7 +435,7 @@ Rust type: `engine_fluid::FluidField`.
 | `chunks` | array of string | yes | The state, one string per chunk of 32 x 32 cells that holds fluid. Written by the module; leave it empty when making a field and add fluid with operations. |
 | `edges` | "Closed" \| "Open" | yes | What the field's edges do. |
 | `every` | integer | yes | Ticks per step (1 = every tick). A larger grid can step less often. |
-| `ground` | {Flat: {height: number}} \| {Image: object {high, image, low}} | yes | The floor the fluid lies on, relative to the entity's height. |
+| `ground` | {Flat: {height: number}} \| {Image: object {high, image, low}} \| {Ground: {detail: integer}} | yes | The floor the fluid lies on, relative to the entity's height. |
 | `layers` | integer | yes | Fluid types one cell can hold at once, 1 to 4. |
 | `types` | string | yes | Types file (relative to the scene), or "" for built-in `water`. |
 

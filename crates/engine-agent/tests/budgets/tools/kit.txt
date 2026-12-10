@@ -1,0 +1,3 @@
+# Listing bytes of the `kit_*` tools per preset (decision 0725). A `#` line per raise says why.
+all 5000
+all_lean 2000

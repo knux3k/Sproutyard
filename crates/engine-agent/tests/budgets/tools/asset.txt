@@ -1,0 +1,4 @@
+# Listing bytes of the `asset_*` tools per preset (decision 0725). A `#` line per raise says why.
+# 0551 (AST-7): the three `asset_*` pool operations, about 4.7 KB.
+all 8000
+all_lean 4000

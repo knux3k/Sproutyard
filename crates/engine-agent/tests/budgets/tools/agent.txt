@@ -1,0 +1,3 @@
+# Listing bytes of the `agent_*` tools per preset (decision 0725). A `#` line per raise says why.
+all 3000
+all_lean 1500

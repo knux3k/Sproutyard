@@ -911,6 +911,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "fluid-terrain",
+      "description": "Fluid over changing ground (package PHY-10): a lake and a pond on a terrain read through the ground seam at four samples a cell, a script digging a pit by a house that the water floods around and raising and sinking a bank in the lake and a pit under fine tiles for as long as it runs; headless, volume checked by the ledger, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/fluid-terrain.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 4.0
+    },
+    {
       "name": "weather-front",
       "description": "Weather field (package WLD-14): a 256 km map of 1 km cells moved 16 rows a tick; a painted rain front and six seeded pressure centres cross it while a farm and a pass watch rain and warmth; headless, saved and restored mid-pass by the suite.",
       "kind": "sim",
