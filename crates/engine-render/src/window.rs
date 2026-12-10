@@ -103,6 +103,10 @@ pub struct WindowOptions {
     pub run_in_background: bool,
     /// Close after this much wall time (scripted checks on real screens).
     pub max_seconds: Option<f64>,
+    /// F3 shows and hides the development overlay (decision 0634); off in packaged games.
+    pub dev_overlay: bool,
+    /// Start with the development overlay shown (needs `dev_overlay`).
+    pub overlay_shown: bool,
 }
 
 impl WindowOptions {
@@ -125,6 +129,8 @@ impl WindowOptions {
             grab_cursor: false,
             run_in_background: false,
             max_seconds: None,
+            dev_overlay: false,
+            overlay_shown: false,
         }
     }
 }
@@ -319,6 +325,11 @@ struct App<'h> {
     rebuilds: u32,
     presented: u64,
     stats: FrameStats,
+    /// The development overlay is shown (decision 0634), and whether it started the profile.
+    overlay: bool,
+    overlay_profile: bool,
+    /// Draw calls of the last frame drawn with one camera.
+    draw_calls: u32,
 }
 
 /// Frames at the start of a run left out of the frame numbers (pipeline compiles, first
@@ -359,7 +370,13 @@ pub fn run_windowed(sim: Sim, opts: WindowOptions, hooks: &mut dyn WindowHooks) 
         rebuilds: 0,
         presented: 0,
         stats: FrameStats::default(),
+        overlay: false,
+        overlay_profile: false,
+        draw_calls: 0,
     };
+    if app.opts.dev_overlay && app.opts.overlay_shown {
+        app.toggle_overlay();
+    }
     event_loop
         .run_app(&mut app)
         .map_err(|e| surface_err(format!("event loop failed: {e}")))?;
@@ -577,6 +594,24 @@ impl App<'_> {
         Some(ran)
     }
 
+    /// Shows or hides the development overlay (decision 0634). Showing it starts a profile
+    /// when none records; hiding it stops the profile it started.
+    fn toggle_overlay(&mut self) {
+        self.overlay = !self.overlay;
+        let recording = self
+            .sim
+            .profile()
+            .is_some_and(engine_core::profile::Profiler::is_on);
+        if self.overlay && !recording {
+            self.sim
+                .profile_start(engine_core::profile::ProfileSettings::default());
+            self.overlay_profile = true;
+        } else if !self.overlay && self.overlay_profile {
+            self.sim.profile_stop();
+            self.overlay_profile = false;
+        }
+    }
+
     fn timed_out(&self) -> bool {
         self.opts
             .max_seconds
@@ -606,7 +641,16 @@ impl App<'_> {
         }
 
         // Blended between the last two ticks under `FrameInterpolation` (decision 0410).
-        let frame = self.pace.extract(&self.sim.world);
+        let mut frame = self.pace.extract(&self.sim.world);
+        if self.overlay {
+            let numbers = crate::dev_overlay::OverlayNumbers {
+                draw_calls: self.draw_calls,
+                heap_bytes: engine_host::alloc::stats().live_bytes,
+            };
+            frame
+                .ui
+                .extend(crate::dev_overlay::draws(self.sim.profile(), numbers));
+        }
         let Some(r) = self.running.as_mut() else { return };
         let cam = match pick_camera(&frame, self.opts.camera) {
             Ok(c) => c,
@@ -666,7 +710,10 @@ impl App<'_> {
         } else {
             let mut views = vec![(cam.view(r.config.width as f32 / r.config.height as f32), &target)];
             views.extend(shot_pairs.iter().copied());
-            r.renderer.render_views_ui(&frame, &views, 1, &mut encoder);
+            self.draw_calls = r
+                .renderer
+                .render_views_ui(&frame, &views, 1, &mut encoder)
+                .draw_calls;
         }
         drop(shot_pairs);
         drop(shot_views);
@@ -693,6 +740,11 @@ impl App<'_> {
             self.stats.warmup_ms += ms(done - start);
         }
         self.last_present = Some(done);
+        // Frames go into a recording profile (overlay graph, trace file, frame hitches).
+        let (draw_calls, tick) = (self.draw_calls, self.sim.tick());
+        if let Some(p) = self.sim.profile_mut().filter(|p| p.is_on()) {
+            p.frame(ms(done - start), draw_calls, ran, tick);
+        }
         if let Some(cap) = self.opts.fps_cap.filter(|c| *c > 0.0 && !r.vsync) {
             let period = Duration::from_secs_f64(1.0 / cap);
             // Keep a steady cadence; restart it after a long stall instead of catching up.
@@ -905,6 +957,12 @@ impl ApplicationHandler for App<'_> {
                 if self.opts.fullscreen_keys && toggle {
                     if pressed && !event.repeat {
                         self.toggle_fullscreen();
+                    }
+                    return;
+                }
+                if self.opts.dev_overlay && event.logical_key == Key::Named(NamedKey::F3) {
+                    if pressed && !event.repeat {
+                        self.toggle_overlay();
                     }
                     return;
                 }

@@ -16,6 +16,11 @@
 //!   answered as recorded input, and the slot list as presentation (decision 0370).
 //!
 //! Loading: [`load`] reads a slot, migrates, and restores a [`Sim`].
+//!
+//! Saves in parts (decision 0623): a module that registers `engine_core::parts::PartFns`
+//! has its large state written as separate part files, only those whose content changed,
+//! beside a small manifest; [`Pending::into_file`] splits, [`restore`] joins. Slots,
+//! autosave and the script calls are the same for both kinds of save.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
@@ -27,15 +32,17 @@ pub mod store;
 pub mod writer;
 
 pub use autosave::Autosaver;
-pub use format::{SaveFile, SaveHeader};
+pub use format::{PartRef, SaveFile, SaveHeader, SavePart};
 pub use host::{SaveHost, SaveSlot, SaveSlots};
 pub use migrate::{Change, Migrations, MigrationsFile};
-pub use store::{SaveStore, SlotInfo};
+pub use store::{SaveStore, SlotInfo, WritePlan, WriteStep, Written};
 pub use writer::{SaveWriter, WriteResult};
 
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::module::{Module, SceneDir};
+use engine_core::parts::{Part, PartFns, PartMigrate};
+use engine_core::scene::Scene;
 use engine_core::{Diagnostic, Errors, Registry, Sim, SimSnapshot, StateCapture};
 use std::sync::Arc;
 
@@ -176,11 +183,61 @@ impl Pending {
         }
     }
 
-    /// Builds the file (scene text and checksum): the slow part, any thread.
+    /// Builds the file (scene text, parts and checksums): the slow part, any thread. Each
+    /// of the registry's part functions takes its parts out of the scene first (decision
+    /// 0623); with none, the file is a single-file save as before.
     pub fn into_file(self, registry: &Registry, saved_unix: u64) -> Result<SaveFile, Errors> {
-        let snap = self.state.into_snapshot(registry);
-        SaveFile::new(&snap, &self.format, self.info, saved_unix)
+        if registry.parts().is_empty() {
+            let snap = self.state.into_snapshot(registry);
+            return SaveFile::new(&snap, &self.format, self.info, saved_unix);
+        }
+        let StateCapture {
+            capture,
+            tick,
+            rng,
+            modules,
+        } = self.state;
+        let mut scene = capture.into_scene(registry);
+        let parts = split_parts(registry, &mut scene, self.format.version)?;
+        let snap = SimSnapshot {
+            scene: scene.to_text(),
+            tick,
+            rng,
+            modules,
+        };
+        SaveFile::with_parts(&snap, &self.format, self.info, saved_unix, parts)
     }
+}
+
+/// Runs every part function's `split` on `scene`; parts get save `version`.
+fn split_parts(registry: &Registry, scene: &mut Scene, version: u32) -> Result<Vec<SavePart>, Errors> {
+    let mut parts = Vec::new();
+    let mut out = Vec::new();
+    for fns in registry.parts() {
+        (fns.split)(scene, &mut out);
+        out.sort_by(|a, b| a.key.cmp(&b.key));
+        for (i, part) in out.iter().enumerate() {
+            let twice = i > 0 && out[i - 1].key == part.key;
+            if twice || !engine_core::parts::valid_name(&part.key, 64) {
+                return Err(Diagnostic::error(
+                    codes::FORMAT,
+                    format!(
+                        "module `{}` gave a part key `{}` that is {}",
+                        fns.name,
+                        part.key,
+                        if twice {
+                            "used twice"
+                        } else {
+                            "not 1 to 64 of a-z, 0-9, `_`, `-`"
+                        }
+                    ),
+                )
+                .into());
+            }
+        }
+        parts.extend(out.drain(..).map(|p| SavePart::new(fns.name, p, version)));
+    }
+    Ok(parts)
 }
 
 /// What [`load`] did.
@@ -217,7 +274,8 @@ pub fn restore(sim: &mut Sim, file: SaveFile) -> Result<Loaded, Errors> {
         .map(|m| Arc::clone(&m.0)) // a refcount bump, so `sim` can be borrowed mutably below
         .unwrap_or_default();
     let names: Vec<&'static str> = sim.modules().iter().map(|m| m.name()).collect();
-    let (snap, from, exact) = prepare(file, &current, &migrations, &names)?;
+    let (snap, from, exact) =
+        prepare_with_parts(file, &current, &migrations, &names, sim.registry().parts())?;
     sim.restore(&snap)?;
     Ok(Loaded {
         tick: snap.tick,
@@ -231,11 +289,25 @@ pub fn restore(sim: &mut Sim, file: SaveFile) -> Result<Loaded, Errors> {
 /// Checks game and version, migrates, and gives the snapshot to restore, the version the
 /// file had, and whether module state is kept (`exact`). Module bytes are dropped when a
 /// migration ran or a module is no longer present (`modules`: the running module names).
+/// A save in parts is refused here: [`prepare_with_parts`] needs the part functions.
 pub fn prepare(
     file: SaveFile,
     current: &SaveFormat,
     migrations: &Migrations,
     modules: &[&'static str],
+) -> Result<(SimSnapshot, u32, bool), Errors> {
+    prepare_with_parts(file, current, migrations, modules, &[])
+}
+
+/// [`prepare`] for a save that may be in parts: after the scene is migrated from the save's
+/// version, each module's parts are migrated from their own version and joined back into it
+/// (decision 0623). A part whose module has no part functions here is refused.
+pub fn prepare_with_parts(
+    mut file: SaveFile,
+    current: &SaveFormat,
+    migrations: &Migrations,
+    modules: &[&'static str],
+    part_fns: &[PartFns],
 ) -> Result<(SimSnapshot, u32, bool), Errors> {
     let h = &file.header;
     if h.game != current.game {
@@ -258,6 +330,8 @@ pub fn prepare(
         .fix("update the game; old builds cannot read newer saves")
         .into());
     }
+    // The parts move out of the file before it is consumed: one heap buffer each, no copy.
+    let parts = std::mem::take(&mut file.parts);
     let (mut snap, all_modules) = file.into_snapshot(modules)?;
     let mut exact = all_modules;
     let mut scene = engine_core::scene::parse(&snap.scene)?;
@@ -266,6 +340,7 @@ pub fn prepare(
         snap.modules.clear();
         exact = false;
     }
+    join_parts(&mut scene, parts, current.version, migrations, part_fns)?;
     // The running game's format wins over the one the save carried (its migrations file
     // or autosave settings may have changed since).
     if let Some(saved) = scene.resources.get_mut("SaveFormat") {
@@ -273,4 +348,50 @@ pub fn prepare(
     }
     snap.scene = scene.to_text();
     Ok((snap, from, exact))
+}
+
+/// Gives each module its parts (sorted by key) to put back into `scene`.
+fn join_parts(
+    scene: &mut Scene,
+    parts: Vec<SavePart>,
+    current: u32,
+    migrations: &Migrations,
+    part_fns: &[PartFns],
+) -> Result<(), Errors> {
+    if parts.is_empty() {
+        return Ok(());
+    }
+    let mut by_module: std::collections::BTreeMap<String, Vec<Part>> = std::collections::BTreeMap::new();
+    for p in parts {
+        if p.info.version > current {
+            return Err(Diagnostic::error(
+                codes::NEWER,
+                format!(
+                    "save part `{}.{}` is version {}, newer than this game's version {current}",
+                    p.info.module, p.info.key, p.info.version
+                ),
+            )
+            .fix("update the game; old builds cannot read newer saves")
+            .into());
+        }
+        by_module.entry(p.info.module).or_default().push(Part {
+            key: p.info.key,
+            version: p.info.version,
+            bytes: p.bytes,
+        });
+    }
+    let run = |fragment: &mut Scene, from: u32| migrations.apply(fragment, from, current);
+    let migrate = PartMigrate { current, run: &run };
+    for (module, list) in by_module {
+        let Some(fns) = part_fns.iter().find(|f| f.name == module) else {
+            return Err(Diagnostic::error(
+                codes::FORMAT,
+                format!("save has parts of `{module}`, which no running module reads"),
+            )
+            .fix("load it with the modules that wrote it")
+            .into());
+        };
+        (fns.join)(scene, list, &migrate)?;
+    }
+    Ok(())
 }

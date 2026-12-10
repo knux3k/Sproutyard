@@ -88,6 +88,8 @@ pub(crate) fn play(engine: &Engine, game: &Packaged) -> ExitCode {
     // hook has noted it, the folder is written on this thread after the unwind.
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         crate::render::windowed(crate::render::WindowedRun {
+            trace: None,
+            dev_overlay: false,
             engine,
             path: &scene,
             ticks: None,
@@ -206,6 +208,8 @@ fn replay_run(engine: &Engine, game: &Packaged, file: &str, headless: bool) -> E
     let inputs_path = inputs.display().to_string();
     let scene_path = scene.display().to_string();
     let result = crate::render::windowed(crate::render::WindowedRun {
+        trace: None,
+        dev_overlay: false,
         engine,
         path: &scene_path,
         ticks: Some(replay.ticks),

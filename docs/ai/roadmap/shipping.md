@@ -224,7 +224,9 @@ after the first run and in headless runs.
 
 ## SHP-10 Saves for large worlds: written in parts
 
-- Status (SHP-10): open
+- Status (SHP-10): done 2026-12-10, PR 303, level usable
+- Proof (SHP-10): `cargo test -p engine-save --test parts` (10,000 parts, 10 changed: 10 parts and a manifest; every write-step prefix loads old or new; damaged or missing part loads the backup; no parts, same single file); `-p engine-cells --test save_parts` (kept cells as parts, hash kept, v1 part migrated); frozen `save.v2.msave`. Release, Linux cloud container: capture 0.40 ms main thread, writer 39 ms, manifest 460 KB, load 0.1 to 0.4 s. Decisions 0623, 0624.
+- Unchecked (SHP-10): Windows rename and flush; a real power cut; kept cells stay in memory (0624); terrain, fluids and crowds have no part functions yet.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: none for the part store; WLD-11 for cell parts.
 - Decisions: 0623, 0624.

@@ -138,6 +138,10 @@ enum Command {
         /// volumes and UI scale come from it, and it is written when the game asks for a change.
         #[arg(long)]
         settings: Option<String>,
+        /// Write a trace file of the run's ticks (and frames) for Perfetto or `chrome://tracing`
+        /// (decision 0634): the last 3,600 ticks, at most 8 MB.
+        #[arg(long)]
+        trace: Option<String>,
         #[command(flatten)]
         window: render::WindowFlags,
     },
@@ -231,6 +235,9 @@ enum Command {
         /// Time each render pass on the GPU (needs timestamp queries; forces --in-flight 1).
         #[arg(long)]
         gpu_passes: bool,
+        /// Write a trace file of the measured frames' ticks and frames (decision 0634).
+        #[arg(long)]
+        trace: Option<String>,
     },
     /// Run a scene on a headset through OpenXR (SteamVR, Monado, ...): both eyes rendered,
     /// head, controllers and hands fed in as input (engine-xr). With --probe, only report
@@ -756,13 +763,14 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             bindings,
             settings,
             saves,
+            trace,
             ..
         } => agent
             .call(
                 "scene_run",
                 json!({ "scene": scene, "seed": seed, "ticks": ticks.unwrap_or(1000),
                         "input": input, "record": record, "bindings": bindings,
-                        "settings": settings, "saves": saves }),
+                        "settings": settings, "saves": saves, "trace": trace }),
             )
             .map(|v| merge("run", v)),
         Command::Run {
@@ -778,8 +786,11 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             saves,
             bindings,
             settings,
+            trace,
             window,
         } => render::windowed(render::WindowedRun {
+            trace: trace.as_deref(),
+            dev_overlay: true,
             engine: &engine,
             path: &scene,
             ticks,
@@ -890,8 +901,10 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             no_cull,
             in_flight,
             gpu_passes,
+            trace,
         } => render::bench(render::BenchOptions {
             engine: &engine,
+            trace: trace.as_deref(),
             warmup,
             no_cull,
             in_flight: if gpu_passes { 1 } else { in_flight },

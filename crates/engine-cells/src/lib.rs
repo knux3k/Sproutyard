@@ -44,6 +44,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub mod bake;
+pub mod parts;
 mod stream;
 
 pub use stream::{ReadResult, cell_path, read_file};
@@ -308,6 +309,8 @@ impl Module for CellsModule {
         r.register_component::<CellArriving>();
         r.register_resource::<WorldCells>();
         r.register_resource::<WorldCellState>();
+        // Kept cells are written as save parts (decision 0624).
+        r.add_parts(parts::PARTS);
     }
 
     /// The hook and its checks are set up only by `init`.
