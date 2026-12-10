@@ -31,6 +31,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Awake` | `start` | script | Sproutyard has one start hook, called on the first tick the entity runs. Put Awake code first, then Start code. |
 | `FixedUpdate` | `update` | script | Put FixedUpdate code before Update code in update (Unity's order within a frame). |
 | `LateUpdate` | `update` | rewrite | No hook after physics. Put the code at the end of update; cameras usually work better with the LookAt or Follow component. |
+| `OnAnimatorMove` | `RootMotion` | rewrite | A `RootMotion` component (bone, mode) moves the entity by the root bone's travel each tick, through its Transform or a MoveIntent; no hook runs. |
 | `OnApplicationQuit` |  | gap | Not planned: there is no quit hook. Save with the save operations or autosave (`SaveFormat`); a game closes its window with `WindowControl`. |
 | `OnBecameVisible` |  | gap | Not planned: no visibility hook. Draw culling is automatic (FRM-6 makes it better). |
 | `OnCollisionEnter` | `onCollisionEnter` | script | Receives the other Entity, not a Collision. Contact points and impulse are not available. |
@@ -151,12 +152,14 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Allocator.Persistent` |  | ready | Not needed: Rust frees memory when the owner is dropped. |
 | `Allocator.Temp` |  | ready | Not needed: Rust frees memory when the owner is dropped. |
 | `Allocator.TempJob` |  | ready | Not needed: Rust frees memory when the owner is dropped. |
+| `AnimationEvent` | `onAnimEvent` | rewrite | Marks go in `<model>.animevents.json` beside the model (clip, name, time); the script exports `onAnimEvent(self, event)` and switches on `event.name` instead of one method per event. |
 | `Animator.Play` | `self.playClip` | rewrite | `entity.playClip(clip, { fade, speed, looping })`. |
 | `Animator.SetBool` | `self.setParam` | script | `entity.setParam(name, true)` on an entity with an `AnimGraph`. |
 | `Animator.SetFloat` | `self.setParam` | script | `entity.setParam(name, value)` on an entity with an `AnimGraph`; without a graph, steer a blend space with `entity.setBlend(space, x, y)`. |
 | `Animator.SetIKPosition` | `AnimIk (a two-bone chain)` | rewrite | An `AnimIk` component on the model: a `Reach` chain (upper, lower, end bone) with a `target` entity or `point`; weight and pole are fields. No OnAnimatorIK hook: the chain applies every tick after overlays. |
 | `Animator.SetLookAtPosition` | `AnimIk (a look chain)` | rewrite | A `Look` chain (spine, neck, head, root first) with `axis` the face's forward in the head's own axes and `max_angle` in degrees (Unity's clampWeight). |
 | `Animator.SetTrigger` | `self.trigger` | script | `entity.trigger(name)` on an entity with an `AnimGraph`; a trigger lasts one tick (Unity keeps it until a transition uses it). |
+| `Animator.applyRootMotion` | `RootMotion` | rewrite | Add or remove the `RootMotion` component instead of setting a flag. |
 | `Application.Quit` | `engine.setResource` | script | `engine.setResource("WindowControl", { close: true, lock_cursor: false })`. |
 | `AudioSource.Play` | `AudioSource with trigger OnAction / OnCollision / OnJump` | rewrite | Sounds are triggered by data; playing any sound from script is a gap. |
 | `AudioSource.PlayClipAtPoint` | `engine.playSound` | script | `engine.playSound(sound, { at })` plays a file, `builtin:` or `bank:` sound once at a point. |
@@ -413,6 +416,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `APlayerController` | The action map file plus a script on the player entity. | rewrite |  |
 | `UActorComponent` | A TypeScript script on the owning entity (one script per entity today; merge several components into one script). | script |  |
 | `UAnimInstance` | `AnimGraph, AnimParams` | rewrite | The state machine becomes an `*.animgraph.json` named by `AnimGraph`; the event graph's variable updates become script `setParam` and `trigger` calls. |
+| `UAnimNotify` | `onAnimEvent` | rewrite | Notifies become marks in `<model>.animevents.json` beside the model; the entity's script exports `onAnimEvent(self, event)`. Root motion from montages: the `RootMotion` component. |
 | `UDataAsset` | Constants in the script or a JSON data file. | rewrite |  |
 | `UGameInstance` | `GameState` | rewrite | Values that outlive a level go in the `GameState` resource (`engine.game.get` / `engine.game.set` in scripts); it survives a `SceneChange` and is saved. Level streaming of sublevels is `engine.addScene` / `engine.removeScene`. |
 | `UObject` | Plain TypeScript data or self.state. | rewrite |  |

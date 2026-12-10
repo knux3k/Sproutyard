@@ -62,6 +62,10 @@ lasts one tick. Two states cannot share a clip on one layer.
 A hand on a target, a head that follows something, feet on slopes and steps: `AnimIk`
 chains, page `ik.md`.
 
+## Footsteps and root motion
+
+Events at clip moments (`onAnimEvent`) and walks that move the entity: page `events.md`.
+
 ## Crowds
 
 Thousands of animated copies drawn from a baked pose image (`anim_bake_crowd`, `CrowdDraw`):

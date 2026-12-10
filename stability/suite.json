@@ -776,6 +776,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "puppet-stride",
+      "description": "Clip events and root motion: three puppets walk at speeds 1, 2 and -1 with the hips' travel moving them, footstep marks counted by their scripts through onAnimEvent.",
+      "kind": "sim",
+      "scene": "examples/puppet-stride.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 18000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "knight-crowd",
       "description": "Crowd from baked poses: 51 CC0 knights drawn from a pose image (five near blending walk into run, ten mid, 36 far on reduced meshes), shadows, offscreen frame every tick.",
       "kind": "render",
