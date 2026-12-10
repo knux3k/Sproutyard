@@ -56,16 +56,16 @@ pub struct EditorViewInput {
     pub image: Option<bool>,
     /// Output PNG path (default `.sproutyard/screenshots/<name>-editor.png`).
     pub out: Option<String>,
-    /// Debug layers to draw, as in `observe_screenshot` (decision 0631).
+    /// Debug layers, as in `observe_screenshot`.
     #[serde(default)]
     pub debug: Vec<String>,
-    /// Write the entity id at each visible entity and return a page of `labels` (decision 0632).
+    /// Write each visible entity's id on it and return `labels`.
     #[serde(default)]
     pub labels: bool,
-    /// Labels to skip (`next_cursor` of the last page).
+    /// `labels.next_cursor` of the last page.
     #[serde(default)]
     pub labels_cursor: usize,
-    /// Labels per page (default 12, at most 100).
+    /// Labels per page (default 12).
     pub labels_limit: Option<usize>,
 }
 
@@ -109,7 +109,6 @@ pub struct EditorViewOutput {
     pub selected: Option<Selected>,
     /// Where the editor camera ended up (useful after `frame`): position and look direction.
     pub camera: [[f64; 3]; 2],
-    /// The entity labels drawn, one page (only with `labels: true`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub labels: Option<crate::observe::LabelPage>,
 }

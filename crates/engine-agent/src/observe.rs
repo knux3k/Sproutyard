@@ -705,19 +705,16 @@ pub struct ScreenshotInput {
     /// Debug view (decision 0420; keys in skill `sproutyard-tune-render-cost`).
     #[serde(default)]
     pub view: ScreenshotView,
-    /// Debug layers to draw (decision 0631): `colliders`, `triggers`, `contacts`, `joints`,
-    /// `velocity`, `nav`, `lights`, `cameras`, `bounds`, `names`, `ids`, `sounds`, `script`.
-    /// An unknown name is refused with the list of known ones.
+    /// Debug layers to draw (decision 0631), e.g. `colliders`, `nav`; an unknown name lists the known ones.
     #[serde(default)]
     pub debug: Vec<String>,
-    /// Write the entity id at each visible entity and return the first page of `labels`
-    /// (decision 0632).
+    /// Write each visible entity's id on it and return `labels` (decision 0632).
     #[serde(default)]
     pub labels: bool,
-    /// Labels to skip (`next_cursor` of the last page; default 0).
+    /// `labels.next_cursor` of the last page.
     #[serde(default)]
     pub labels_cursor: usize,
-    /// Labels per page (default 12, at most 100).
+    /// Labels per page (default 12).
     pub labels_limit: Option<usize>,
 }
 
@@ -733,23 +730,18 @@ pub struct ScreenshotOutput {
     pub state_hash: String,
     pub gpu: String,
     pub render_ms: f64,
-    /// The entity labels drawn, one page (only with `labels: true`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub labels: Option<LabelPage>,
-    /// What the debug layers drew (only with `debug`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub debug: Option<DebugInfo>,
 }
 
-/// One page of the labels a screenshot drew.
+/// One page of the labels a screenshot drew (`total` in all; `skipped` texts left out for overlap).
 #[derive(Serialize, JsonSchema)]
 pub struct LabelPage {
-    /// Labels drawn in all.
     pub total: usize,
-    /// Texts not drawn because they would overlap one that was (decision 0632).
     pub skipped: usize,
     pub items: Vec<LabelOut>,
-    /// Pass as `labels_cursor` for the next page; absent on the last.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<usize>,
 }
@@ -759,17 +751,14 @@ pub struct LabelOut {
     pub id: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// The label's pixel rectangle `[x0, y0, x1, y1]`, y down.
+    /// Pixels `[x0, y0, x1, y1]`, y down.
     pub rect: [i32; 4],
 }
 
 #[derive(Serialize, JsonSchema)]
 pub struct DebugInfo {
-    /// Shapes drawn.
     pub shapes: usize,
-    /// Shapes the layers dropped past their limit.
     pub dropped: usize,
-    /// Texts not drawn because they would overlap one that was.
     pub skipped: usize,
 }
 
