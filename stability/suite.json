@@ -180,6 +180,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "game-data",
+      "description": "A game's declared components (Health, Pickup in components.json) read and written by scripts, and events heard by two listeners (decisions 0365 to 0367), going round for the long run.",
+      "kind": "sim",
+      "scene": "examples/game-data/scenes/pickups.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "coop-netplay",
       "description": "Networked co-op scene: per-player actions (p<slot>.*) and the NetPlayers roster read by scripts (decision 0211).",
       "kind": "sim",
@@ -637,6 +646,17 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-decals",
+      "description": "Decals (REN-7, decisions 0391, 0392): bullet holes with bent normals, scorch, paint and road arrows on a wall and a floor, a blob shadow under a ball, a crate and the ball refusing decals, both eyes of an emulated headset in one pass.",
+      "kind": "render",
+      "scene": "examples/decals.scene.json",
+      "views": 2,
+      "size": "640x360",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-primitives",
       "description": "Built-in cylinder, cone and capsule meshes (decision 0425) sized by scale and by capsule radius and half height.",
       "kind": "render",
@@ -821,6 +841,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "puppet-stride",
+      "description": "Clip events and root motion: three puppets walk at speeds 1, 2 and -1 with the hips' travel moving them, footstep marks counted by their scripts through onAnimEvent.",
+      "kind": "sim",
+      "scene": "examples/puppet-stride.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 18000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "knight-crowd",
       "description": "Crowd from baked poses: 51 CC0 knights drawn from a pose image (five near blending walk into run, ten mid, 36 far on reduced meshes), shadows, offscreen frame every tick.",
       "kind": "render",
@@ -955,6 +984,24 @@
       "description": "The sculpted terrain rendered every tick: chunk meshes at four detail levels with skirts, the layer shader, shadows.",
       "kind": "render",
       "scene": "examples/terrain-valley.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "scatter-meadow",
+      "description": "A meadow of about 100,000 grass tufts, shrubs and stones placed by three Scatter components on a noise terrain (package WLD-4), the stones with fixed cylinder colliders, wind blowing; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/scatter-meadow.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "scatter-meadow-render",
+      "description": "The meadow rendered every tick: grass copies per cell thinning with distance and swaying in the vertex stage with the wind's gusts, shrubs and stones as bulk copies, shadows.",
+      "kind": "render",
+      "scene": "examples/scatter-meadow.scene.json",
       "fast_ticks": 120,
       "long_ticks": 18000,
       "frame_budget_ms": 11.1

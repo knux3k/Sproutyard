@@ -422,17 +422,18 @@ pub struct QueryOutput {
 }
 
 fn query(agent: &mut Agent, input: QueryInput) -> Result<QueryOutput, Errors> {
-    for name in input.with.iter().chain(&input.select) {
-        if agent.registry().get(name).is_none() {
-            return Err(
-                Diagnostic::error(codes::NOT_FOUND, format!("unknown component `{name}`"))
-                    .component(name.clone())
-                    .fix("list component names with project_schema")
-                    .into(),
-            );
-        }
-    }
     with_world(agent, &input.target, |_, sim, _| {
+        // The world's own registry, so a game's declared components count (decision 0366).
+        for name in input.with.iter().chain(&input.select) {
+            if sim.registry().get(name).is_none() && sim.registry().game().get(name).is_none() {
+                return Err(
+                    Diagnostic::error(codes::NOT_FOUND, format!("unknown component `{name}`"))
+                        .component(name.clone())
+                        .fix("list component names with project_schema")
+                        .into(),
+                );
+            }
+        }
         let scene = sim.snapshot();
         let off = off_ids(&mut sim.world);
         let all: Vec<QueryItem> = scene

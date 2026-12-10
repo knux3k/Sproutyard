@@ -242,7 +242,11 @@ fn reload_swaps_behavior_fast_and_keeps_state() {
 fn typings_cover_every_component() {
     let r = registry();
     let text = engine_script::typings::typings(&r);
-    for e in r.of_kind(engine_core::Kind::Component) {
+    // The store of a game's declared components is never named (decision 0365).
+    for e in r
+        .of_kind(engine_core::Kind::Component)
+        .filter(|e| e.name != engine_core::game_data::STORE)
+    {
         assert!(
             text.contains(&format!("  {}: {};", e.name, e.name)),
             "{} missing",

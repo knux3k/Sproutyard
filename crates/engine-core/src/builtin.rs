@@ -95,6 +95,8 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<crate::active::Inactive>();
     // Tags (decision 0344): sorted, no repeats, no empty string, on every value read.
     registry.register_component::<crate::tags::Tags>();
+    // A game's declared components, all in one (decision 0365); scene files never name it.
+    registry.register_component::<crate::game_data::GameData>();
     registry.set_check("Tags", crate::tags::check);
     // Curves and tweens (decision 0352): opt-in easing of component fields.
     registry.register_component::<crate::tween::Tweens>();
@@ -189,6 +191,12 @@ pub fn register_builtins(registry: &mut Registry) {
     // Ambient occlusion on screen (REN-4, decisions 0386, 0387).
     registry.register_resource::<crate::occlusion::AmbientOcclusion>();
     registry.set_check("AmbientOcclusion", crate::occlusion::check_ambient_occlusion);
+    // Decals (REN-7, decisions 0391, 0392).
+    registry.register_component::<crate::decal::Decal>();
+    registry.set_check("Decal", crate::decal::check_decal);
+    registry.register_component::<crate::decal::DecalSurface>();
+    registry.set_check("DecalSurface", crate::decal::check_decal_surface);
+    registry.register_component::<crate::decal::RefuseDecals>();
     registry.register_component::<spatial::CastShadows>();
     registry.register_component::<spatial::Hidden>();
     registry.register_resource::<spatial::Environment>();

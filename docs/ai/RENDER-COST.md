@@ -73,6 +73,14 @@ twice) on `examples/ambient-occlusion.scene.json`: 100 to 103 ms without; `Low` 
 `Medium` 166 to 172, `High` 180 to 190. The software GPU makes every full-screen pass slow;
 expect a small fraction of that on a desktop GPU. Measure on the target.
 
+## Decals
+
+Adds cost (REN-7, decisions 0391 and 0392): each lit pixel walks the decals whose boxes
+reach its grid cell (at most 64), so many large boxes over the same pixels cost most. No
+decal: nothing is spent. Cost at 1920x1080 (software GPU, 4 cores, `sproutyard bench`, p50
+of 60 frames, twice) on a wall of overlapping 0.3 to 0.4 m marks: 48 to 50 ms without; 64
+decals 57 to 62; 512 decals 106 to 119. Binning adds about 0.15 ms of CPU at 512.
+
 ## Render scale and upscaling
 
 ```bash

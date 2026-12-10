@@ -31,8 +31,10 @@
 pub mod check;
 pub mod convert;
 mod cost;
+mod game;
 mod hand_mail;
 mod imports;
+pub mod listen;
 pub mod strip;
 mod switch;
 pub mod typings;
@@ -79,6 +81,8 @@ pub mod codes {
     pub const LOAD: &str = "script.load";
     /// A script does not export an `update` function.
     pub const NO_UPDATE: &str = "script.no_update";
+    /// The script module's snapshot bytes (heard events, decision 0367) cannot be read.
+    pub const SNAPSHOT: &str = "script.snapshot";
     /// The JavaScript engine could not be created.
     pub const ENGINE: &str = "script.engine";
     /// One script call ran longer than [`STEP_BUDGET`](super::STEP_BUDGET) allows (an
@@ -204,6 +208,9 @@ impl Module for ScriptModule {
         r.register_component::<ScriptTimers>();
         r.register_component::<ScriptInbox>();
         r.register_component::<DestroyAt>();
+        // Event kinds a script listens to (decision 0367).
+        r.register_component::<listen::EventListen>();
+        r.set_check("EventListen", listen::check);
     }
     fn add_systems(&self, schedule: &mut Schedule) {
         schedule.add_systems(run_scripts.in_set(Stage::Script));
@@ -212,6 +219,15 @@ impl Module for ScriptModule {
                 .after(engine_core::active::OffUpdate::AfterScripts)
                 .before(Stage::Logic),
         );
+    }
+    /// The previous tick's events that listeners hear next (decision 0367): a snapshot
+    /// restored into a fresh simulation has no log to read them from.
+    fn save(&self, world: &World) -> Option<Vec<u8>> {
+        let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+        listen::save(world, previous_tick(world, tick))
+    }
+    fn load(&self, world: &mut World, bytes: &[u8]) -> engine_core::Result<()> {
+        listen::load(world, bytes)
     }
     /// Script files are read, and a bad import refused, when the world is built (decision
     /// 0351).
@@ -834,6 +850,10 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             ctx.clone(),
             move |ctx: Ctx<'js>, id: f64, name: JsStr<'js>| -> rquickjs::Result<Option<String>> {
                 try_world(&ctx, &b, |world, br| {
+                    if game::declared(world, &name) {
+                        let e = br.ids.get(&(id as u64));
+                        return Ok(e.and_then(|&e| game::get(world, e, &name).flatten()));
+                    }
                     let entry = component(&ctx, &br.registry, &name)?;
                     let Some(&e) = br.ids.get(&(id as u64)) else {
                         return Ok(None);
@@ -939,6 +959,17 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             ctx.clone(),
             move |ctx: Ctx<'js>, id: f64, name: JsStr<'js>| -> rquickjs::Result<Value<'js>> {
                 try_world(&ctx, &b, |world, br| {
+                    // A declared component (decision 0366): its JSON, parsed.
+                    if game::declared(world, &name) {
+                        let text = br
+                            .ids
+                            .get(&(id as u64))
+                            .and_then(|&e| game::get(world, e, &name).flatten());
+                        return match text {
+                            Some(t) => ctx.json_parse(t),
+                            None => Ok(Value::new_undefined(ctx.clone())),
+                        };
+                    }
                     let entry = component(&ctx, &br.registry, &name)?;
                     let value = br.ids.get(&(id as u64)).and_then(|&e| entry.get(world, Some(e)));
                     let Some(value) = value else {
@@ -1007,7 +1038,11 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             ctx.clone(),
             move |ctx: Ctx<'_>, id: f64, name: String, json: String| -> rquickjs::Result<()> {
                 try_world(&ctx, &b, |world, br| {
-                    let entry = component(&ctx, &br.registry, &name)?;
+                    let declared = game::declared(world, &name);
+                    let entry = match declared {
+                        true => None,
+                        false => Some(component(&ctx, &br.registry, &name)?),
+                    };
                     let Some(&e) = br.ids.get(&(id as u64)) else {
                         return Err(throw(
                             &ctx,
@@ -1016,6 +1051,12 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                     };
                     let value: serde_json::Value = serde_json::from_str(&json)
                         .map_err(|err| throw(&ctx, format!("script.bad_value: {err}")))?;
+                    let Some(entry) = entry else {
+                        return match game::set(world, e, &name, &value) {
+                            Some(Ok(())) | None => Ok(()),
+                            Some(Err(msg)) => Err(throw(&ctx, msg)),
+                        };
+                    };
                     let boxed = br.registry.from_json(entry, &value).map_err(|err| {
                         throw(
                             &ctx,
@@ -1057,6 +1098,10 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             ctx.clone(),
             move |ctx: Ctx<'js>, id: f64, name: JsStr<'js>| -> rquickjs::Result<bool> {
                 try_world(&ctx, &b, |world, br| {
+                    if game::declared(world, &name) {
+                        let e = br.ids.get(&(id as u64));
+                        return Ok(e.is_some_and(|&e| game::has(world, e, &name) == Some(true)));
+                    }
                     let entry = component(&ctx, &br.registry, &name)?;
                     Ok(br
                         .ids
@@ -1214,6 +1259,14 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             ctx.clone(),
             move |ctx: Ctx<'js>, name: JsStr<'js>| -> rquickjs::Result<Vec<f64>> {
                 try_world(&ctx, &b, |world, br| {
+                    if game::declared(world, &name) {
+                        return Ok(br
+                            .ids
+                            .iter()
+                            .filter(|(_, e)| game::has(world, **e, &name) == Some(true))
+                            .map(|(id, _)| *id as f64)
+                            .collect());
+                    }
                     let entry = component(&ctx, &br.registry, &name)?;
                     Ok(br
                         .ids
@@ -1316,6 +1369,22 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                 )
             },
         )?,
+    )?;
+    // `engine.listen` / `engine.unlisten` (decision 0367): on the entity whose turn it is.
+    let b = Arc::clone(bridge);
+    h.set(
+        "listen",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>, kind: String, on: bool| {
+            try_world(&ctx, &b, |world, br| {
+                let Some(&e) = br.ids.get(&br.current) else {
+                    return Err(throw(
+                        &ctx,
+                        "script.no_entity: listen is called from a script's own turn".into(),
+                    ));
+                };
+                listen::set(world, e, &kind, on).map_err(|msg| throw(&ctx, msg))
+            })
+        })?,
     )?;
     // `engine.debug.*` (TLS-2, decision 0631): write-only shapes for `observe_screenshot`
     // `debug: ["script"]`. Without the `DebugShapes` resource (a packaged game) it does nothing.
@@ -2849,7 +2918,14 @@ fn spawn(
     state: Option<String>,
 ) -> rquickjs::Result<u64> {
     let mut values = Vec::new();
+    // Declared components (decision 0366) go in after the registered ones, so a clone's copied
+    // store takes the overrides.
+    let mut parts = Vec::new();
     for (k, v) in &comps {
+        if let Some(part) = game::read(world, k, v) {
+            parts.push(part.map_err(|msg| throw(ctx, msg))?);
+            continue;
+        }
         let entry = component(ctx, &br.registry, k)?;
         let boxed = br
             .registry
@@ -2870,6 +2946,9 @@ fn spawn(
         entry
             .insert(world, Some(e), boxed)
             .map_err(|err| throw(ctx, format!("script.bad_value: {err}")))?;
+    }
+    for part in parts {
+        game::put(world, e, part).map_err(|msg| throw(ctx, msg))?;
     }
     br.ids.insert(id, e);
     if let Some(n) = name {
@@ -3058,13 +3137,15 @@ fn js_pow(x: f64, y: f64) -> f64 {
     libm::pow(x, y)
 }
 
-/// Contacts of one entity from the previous tick, other entity ids in event order.
+/// Contacts of one entity from the previous tick, other entity ids in event order, and the
+/// clip events its animation fired then (JSON text of a list, for `onAnimEvent`).
 #[derive(Default, Clone)]
 struct Contacts {
     collision_enter: Vec<f64>,
     collision_exit: Vec<f64>,
     trigger_enter: Vec<f64>,
     trigger_exit: Vec<f64>,
+    anim_events: Option<String>,
 }
 
 impl<'js> rquickjs::IntoJs<'js> for Contacts {
@@ -3074,6 +3155,9 @@ impl<'js> rquickjs::IntoJs<'js> for Contacts {
         o.set("collisionExit", self.collision_exit)?;
         o.set("triggerEnter", self.trigger_enter)?;
         o.set("triggerExit", self.trigger_exit)?;
+        if let Some(text) = self.anim_events {
+            o.set("animEvents", text)?;
+        }
         Ok(o.into_value())
     }
 }
@@ -3131,6 +3215,64 @@ fn contacts(
         }
     }
     out
+}
+
+/// Clip events (decision 0454) the animation step of the previous game tick wrote, added to
+/// the deliveries for `onAnimEvent`: to the animated entity's script, or to its parent's
+/// when the model has none (a model under a character capsule). They are read from the
+/// `AnimEvents` component, not the event log, so a save made in between still delivers them.
+fn anim_mail(world: &mut World, tick: u64, out: &mut BTreeMap<u64, Contacts>) {
+    let Some(previous) = previous_tick(world, tick) else {
+        return;
+    };
+    // A scene without clip events returns before building the query: a query state allocates
+    // each time it is made, and this runs every tick (allocation budget, decision 0363).
+    let any = world
+        .components()
+        .component_id::<engine_anim::AnimEvents>()
+        .is_some_and(|id| world.archetypes().iter().any(|a| !a.is_empty() && a.contains(id)));
+    if !any {
+        return;
+    }
+    let mut q = world.query::<(&SceneId, &engine_anim::AnimEvents, Has<Script>, Option<&ChildOf>)>();
+    let mut mail: BTreeMap<u64, Vec<serde_json::Value>> = BTreeMap::new();
+    let mut want_parent = false;
+    // By source id, so a parent hears its children in the same order after a load.
+    let mut found: Vec<(u64, u64, &engine_anim::AnimEvents)> = Vec::new();
+    for (id, fired, scripted, parent) in q.iter(world) {
+        if fired.tick != previous || fired.events.is_empty() {
+            continue;
+        }
+        let to = match (scripted, parent) {
+            (true, _) => id.0,
+            (false, Some(p)) => {
+                want_parent = true;
+                p.parent.0
+            }
+            (false, None) => continue,
+        };
+        found.push((id.0, to, fired));
+    }
+    found.sort_by_key(|f| f.0);
+    for (from, to, fired) in found {
+        mail.entry(to).or_default().extend(fired.events.iter().map(|e| {
+            serde_json::json!({
+                "entity": from, "name": e.name, "clip": e.clip, "time": e.time, "weight": e.weight
+            })
+        }));
+    }
+    if mail.is_empty() {
+        return;
+    }
+    if want_parent {
+        // Only scripted parents take mail.
+        let mut s = world.query_filtered::<&SceneId, With<Script>>();
+        let scripted: BTreeSet<u64> = s.iter(world).map(|id| id.0).collect();
+        mail.retain(|id, _| scripted.contains(id));
+    }
+    for (id, list) in mail {
+        out.entry(id).or_default().anim_events = Some(serde_json::Value::Array(list).to_string());
+    }
 }
 
 /// What one script call returned: state text, timers text and the error text, each only
@@ -3230,6 +3372,8 @@ fn run_scripts(world: &mut World) {
         switch::hooks(world, host, tick);
         turns(world, host, tick);
     }
+    // A restored snapshot's heard events served this tick (decision 0367).
+    world.remove_resource::<listen::HeardCarry>();
     destroy_marked(world, host.as_mut(), tick, engine_core::time::game_tick(world));
     if let Some(mut host) = host.take() {
         host.load_new(world, tick);
@@ -3302,6 +3446,8 @@ struct Turn<'h, 'js> {
     init: Option<rquickjs::String<'js>>,
     /// This tick's slices of its slow systems, `[function, from, to]` each (decision 0355).
     slow: Option<rquickjs::Array<'js>>,
+    /// Events of the previous tick it listens to, as a JSON list (decision 0367).
+    heard: Option<rquickjs::String<'js>>,
     out: Option<Outcome>,
 }
 
@@ -3375,6 +3521,7 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
     // Physics runs after scripts, so contacts reported last tick are delivered now. A
     // contact involving a sensor collider goes to the trigger hooks instead (Unity's split).
     let mut contacts = contacts(world, &stage.index.ids, registry, tick);
+    anim_mail(world, tick, &mut contacts);
     hand_mail::deliver(world, previous_tick(world, tick));
     let paused = engine_core::time::paused_now(world);
     ctx.with(|ctx| {
@@ -3386,6 +3533,9 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
         ) else {
             return;
         };
+        // Events go to listeners only when the previous tick has any (decision 0367).
+        let previous = previous_tick(world, tick);
+        let events = listen::any(world, previous);
         let q = stage.turns.get(world);
         let mut work: Vec<Turn<'_, '_>> = Vec::with_capacity(q.iter(world).count());
         for (pos, (e, id, s, state, timers, init, off, menu)) in q.iter(world).enumerate() {
@@ -3407,6 +3557,11 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
                 timers: js_text(&ctx, timers.map(|t| t.data.as_str())),
                 init: js_text(&ctx, init.map(|i| i.data.as_str())),
                 slow: None,
+                heard: if events {
+                    js_text(&ctx, listen::heard(world, e, previous).as_deref())
+                } else {
+                    None
+                },
                 out: None,
             });
         }
@@ -3431,6 +3586,15 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
                 .clone()
                 .or_else(|| t.init.clone())
                 .unwrap_or_else(|| empty.clone());
+            // Slow slices and heard events share the last argument, made only when either
+            // is there (both are rare): `[slices, events]`.
+            let extra = match (&t.slow, &t.heard) {
+                (None, None) => None,
+                (slow, heard) => rquickjs::Array::new(ctx.clone()).ok().inspect(|a| {
+                    let _ = a.set(0, slow.clone());
+                    let _ = a.set(1, heard.clone());
+                }),
+            };
             fuel.store(0, Ordering::Relaxed);
             let started = std::time::Instant::now();
             let out = outcome(guarded(&ctx, fuel, || {
@@ -3441,7 +3605,7 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
                     is_new,
                     c,
                     t.timers.clone(),
-                    t.slow.clone(),
+                    extra.clone(),
                 ))?;
                 while ctx.execute_pending_job() {}
                 Ok(a)

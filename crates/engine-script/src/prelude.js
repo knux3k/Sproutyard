@@ -298,6 +298,8 @@
       parse(h.world_to_screen(vec(position) ?? [0, 0, 0], camera === undefined || camera === null ? undefined : idOf(camera))) ?? null,
     // A missing detail must not be passed as `undefined` (the native side takes an optional
     // string and refuses an explicit undefined).
+    listen: (kind) => h.listen(String(kind), true),
+    unlisten: (kind) => h.listen(String(kind), false),
     emit: (kind, detail) => (detail === undefined ? h.emit(String(kind)) : h.emit(String(kind), JSON.stringify(detail))),
     // Requests are events the save host reads after the tick (decision 0370); no detail
     // keys are sent for missing arguments, so `save()` stays an autosave.
@@ -614,7 +616,7 @@
     Object.defineProperty(globalThis, name, { value, writable: false, enumerable: false, configurable: false });
   define("engine", engine);
   define("console", Object.freeze({ log: engine.log, warn: engine.log, error: engine.log }));
-  // One entity's turn: start (first time only), contact hooks, then update.
+  // One entity's turn: start (first time only), contact hooks, clip events, then update.
   const each = (fn, self, others) => {
     if (typeof fn === "function") for (const o of others) fn(self, new Entity(o));
   };
@@ -640,7 +642,9 @@
   // the first one), a timers text that differs from the entity's, an error. Nothing at all
   // when none of these. `c` is absent when the entity had no contacts; timers are made on
   // first use (`turn.timers` stays null for an entity that never set one).
-  define("__run", (mod, id, stateText, isNew, c, timersText, slow) => {
+  define("__run", (mod, id, stateText, isNew, c, timersText, extra) => {
+    const slow = extra ? extra[0] : undefined;
+    const heard = extra ? extra[1] : undefined;
     const hadTimers = timersText !== undefined && timersText !== null;
     turn = { mod, id, used: hadTimers, timers: hadTimers ? (timersText ? JSON.parse(timersText) : { next: 1, list: [] }) : null };
     let state = null;
@@ -670,6 +674,7 @@
         each(mod.onCollisionExit, self, c.collisionExit);
         each(mod.onTriggerEnter, self, c.triggerEnter);
         each(mod.onTriggerExit, self, c.triggerExit);
+        if (c.animEvents && typeof mod.onAnimEvent === "function") for (const ev of JSON.parse(c.animEvents)) mod.onAnimEvent(self, ev);
       }
       // Messages: taken out of the inbox first, so a throwing handler does not see them again.
       const mail = h.inbox(id);
@@ -677,6 +682,8 @@
         h.set(id, "ScriptInbox", JSON.stringify({ data: "[]" }));
         if (typeof mod.onMessage === "function") for (const m of JSON.parse(mail)) mod.onMessage(self, m);
       }
+      // Events of the previous tick it listens to (decision 0367), in log order.
+      if (heard && typeof mod.onEvent === "function") for (const ev of JSON.parse(heard)) mod.onEvent(self, ev);
       if (turn.timers && turn.timers.list.length) fire(mod, self);
       // This tick's slices of the entity's slow systems: [function, from, to] each.
       if (slow) for (const [call, from, to] of slow) {

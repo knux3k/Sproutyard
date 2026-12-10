@@ -20,7 +20,7 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "project_validate",
-            "Validate every *.scene.json, *.prefab.json, *.animgraph.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.",
+            "Validate every *.scene.json, *.prefab.json, *.animgraph.json, *.animevents.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.",
             false,
             validate_all,
         ),
@@ -301,6 +301,23 @@ pub(crate) fn validate_all(agent: &mut Agent, _: Empty) -> Result<ValidateAllOut
             diagnostics,
         });
     }
+    // Clip events files (decision 0454): each against the model beside it.
+    #[cfg(feature = "anim")]
+    for p in find_files(&root, engine_anim::events::EXT) {
+        let shown = rel(agent, &p);
+        let dir = p.parent().map(Path::to_path_buf).unwrap_or_default();
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let found = engine_anim::events::check_file(&name, &dir);
+        let diagnostics = Errors(found.into_iter().map(|d| d.file(shown.as_str())).collect());
+        files.push(FileReport {
+            ok: !diagnostics.has_errors(),
+            path: shown,
+            diagnostics,
+        });
+    }
     // The cheap asset checks (decision 0551): large textures, sizes that cannot be block
     // compressed, broken `.import.json` files. A warning never fails validation.
     {
@@ -361,7 +378,8 @@ pub(crate) fn validate_all(agent: &mut Agent, _: Empty) -> Result<ValidateAllOut
 /// Warnings (`lint.rs`) come back beside the result; they never make it an error.
 fn check_scene(agent: &Agent, path: &Path, shown: &str) -> Result<(usize, bool, Vec<Diagnostic>), Errors> {
     let text = read_text(path, shown)?;
-    let formatted = scene::format_text(&text, agent.registry()).map_err(|e| e.with_file(shown))?;
+    let registry = agent.registry_for(path.parent().unwrap_or(Path::new("")))?;
+    let formatted = scene::format_text(&text, &registry).map_err(|e| e.with_file(shown))?;
     let parsed = scene::parse(&formatted).ok();
     let entities = parsed.as_ref().map_or(0, |s| s.entities.len());
     let mut warnings: Vec<Diagnostic> = parsed
@@ -473,7 +491,8 @@ pub struct FormatOutput {
 fn format(agent: &mut Agent, input: SceneInput) -> Result<FormatOutput, Errors> {
     let path = agent.resolve(&input.scene)?;
     let text = read_text(&path, &input.scene)?;
-    let formatted = scene::format_text(&text, agent.registry()).map_err(|e| e.with_file(&input.scene))?;
+    let registry = agent.registry_for(path.parent().unwrap_or(Path::new("")))?;
+    let formatted = scene::format_text(&text, &registry).map_err(|e| e.with_file(&input.scene))?;
     let changed = formatted != text;
     if changed {
         write_atomic(&path, &input.scene, formatted.as_bytes())?;

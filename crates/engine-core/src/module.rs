@@ -450,6 +450,15 @@ impl EventLog {
         self.dropped + self.events.len() as u64
     }
 
+    /// Forgets events of tick `tick` and later, from the back: a world restored to `tick`
+    /// never had them (decision 0367), so a reader of the previous tick does not see a
+    /// future that was left. Positions of the events kept do not change.
+    pub fn rewind(&mut self, tick: u64) {
+        while self.events.back().is_some_and(|e| e.tick >= tick) {
+            self.events.pop_back();
+        }
+    }
+
     /// Events from absolute position `from` on (all held events if `from` was dropped).
     pub fn since(&self, from: u64) -> impl Iterator<Item = &EngineEvent> {
         let skip = from.saturating_sub(self.dropped).min(self.events.len() as u64) as usize;

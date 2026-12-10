@@ -102,6 +102,7 @@ fn every_example_is_valid_and_canonical() {
         "materials",
         "edges",
         "ambient-occlusion",
+        "decals",
         "nav-room",
         "nav-topdown2d",
         "nav-flat-crowd",
@@ -113,6 +114,7 @@ fn every_example_is_valid_and_canonical() {
         "nav-costs",
         "tile-keeper",
         "terrain-valley",
+        "scatter-meadow",
         "sprite-walk",
         "fluid-valley",
         "fluid-spill",
@@ -144,6 +146,7 @@ fn every_example_is_valid_and_canonical() {
         "hands",
         "knight",
         "knight-ik",
+        "puppet-stride",
         "knight-crowd",
         "levels/level1",
         "levels/level2",
@@ -153,6 +156,7 @@ fn every_example_is_valid_and_canonical() {
         "world-cells/world",
         "far-walk",
         "far-scale",
+        "game-data/scenes/pickups",
     ] {
         let path = format!("{EXAMPLES}/{name}.scene.json");
         let (ok, v) = sproutyard(&["scene", "fmt", "--check", &path, "--json"]);

@@ -28,6 +28,7 @@ engine-pool = { path = "../engine-pool", optional = true }
 engine-jobs.workspace = true
 engine-jobs-ts = { path = "../engine-jobs-ts", optional = true }
 engine-save = { workspace = true, optional = true }
+engine-scatter = { path = "../engine-scatter", optional = true }
 engine-line = { path = "../engine-line", optional = true }
 engine-nav = { path = "../engine-nav", optional = true }
 engine-path = { path = "../engine-path", optional = true }
@@ -142,6 +143,10 @@ tilemap = ["physics", "dep:engine-tilemap"]
 # edits at run time as scene state (Terrain; terrain_* operations; decision 0428). Not in
 # the default list: a game opts in.
 terrain = ["physics", "dep:engine-terrain"]
+# Scatter: many props, grass and stones from one component and a seed on terrain or
+# colliders, drawn in cells, grass swayed by `Wind` (Scatter; scatter_preview; decisions 0431
+# and 0432). Not in the default list: a game opts in.
+scatter = ["physics", "dep:engine-scatter"]
 # Fluids as integer columns: water, lava, oil that flow, fill holes and keep their volume
 # (FluidField; fluid_* operations; decision 0719). Not in the default list: a game opts in.
 fluid = ["dep:engine-fluid"]

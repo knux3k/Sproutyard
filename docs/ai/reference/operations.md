@@ -7,7 +7,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | Operation | Mutating | Summary |
 | --- | --- | --- |
 | `project_init` | yes | Create a new project from the template: PROTOCOL.md (the owner's rules; read it first), AGENTS.md, marionette.json, scenes/main.scene.json, tests/main.test.json, the handoff files (docs/ai, docs/decisions) and the game skills (`.claude/skills`, `.agents/skills`). |
-| `project_validate` | no | Validate every *.scene.json, *.prefab.json, *.animgraph.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only. |
+| `project_validate` | no | Validate every *.scene.json, *.prefab.json, *.animgraph.json, *.animevents.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only. |
 | `project_ci` | yes | Write a game repository's checks: `.github/workflows/sproutyard.yml` (build the engine at the pinned `engine_rev`, or the game's own binary; on Linux and Windows run `.github/sproutyard-ci.sh`: project_validate, test_run, fast stability; package on a `v*` tag) and, when missing, `stability/suite.json`. Rerun to move the pin. |
 | `project_schema` | no | Component and resource types: counts per group, then a page of names; `types` for their schemas. |
 | `scene_create` | yes | Create a new scene file (empty, or `basic` with camera, light and ground). |
@@ -95,7 +95,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `provider_status` | no | Shows which provider and model each kind uses in this project (providers.json; mock when unset), whether each can run now, money spent (ledger) and the spend cap set by the project owner. |
 | `provider_use` | yes | Switches the provider (and optionally the model) for one kind by rewriting providers.json. Never stores keys: they come from environment variables. |
 | `provider_generate` | yes | Generates text (language), a PNG (image) or a GLB (model3d) with the configured provider. Paid providers are checked against the spend cap first and every paid call is logged in .sproutyard/spend.jsonl. |
-| `anim_clips` | no | List the animation clips (name, seconds, animated nodes), nodes, skins and morph targets of a model: `asset` (a glTF path relative to the project root) or the `Model` of entity `id` in `scene`. |
+| `anim_clips` | no | List the animation clips (name, seconds, animated nodes, clip events), nodes, skins and morph targets of a model: `asset` (a glTF path relative to the project root) or the `Model` of entity `id` in `scene`. |
 | `anim_play` | yes | Play a clip on an entity's Animator (added if missing), cross-fading every other clip out over `fade` seconds. Target: `scene` (file) or `session` (live world). |
 | `anim_blend` | yes | Set one clip's blend weight (fading over `fade` seconds) without touching other clips, e.g. walk 0.7 + run 0.3. Adds the clip if it is not playing. |
 | `anim_stop` | yes | Fade out one clip, or every clip when `clip` is omitted, over `fade` seconds. |
@@ -130,6 +130,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `terrain_create` | yes | Add a Terrain entity: `columns` x `rows` cells of `cell_mm` mm (default 1000), heights in steps of `step_mm` mm (default 10) from a greyscale PNG (`heights`), a `noise` recipe, or flat; up to four `layers` blended by an RGBA weight image (`splat`). Its corner sits at `position`. Needs PhysicsSettings for colliders. |
 | `terrain_edit` | yes | Apply strokes to a Terrain in order: `raise`/`lower` by `amount` steps, `smooth` (`amount` 0-100 %), `flatten` toward `height` steps by up to `amount`, `paint` layer `layer` by `amount` (1-255). Each stroke has a centre `x`, `z` and a `radius` in metres and falls off to its edge. Edits are scene state (saved, hashed); a session is edited in place. |
 | `terrain_sample` | no | Read a Terrain: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights. Use it to place things on the ground. |
+| `scatter_preview` | no | Counts of a Scatter (or the first 4): grid points, copies per item, candidates dropped (no surface, height, slope, mask), colliders, copies per block of cells, and a hash of the placement. Counts only, never positions. |
 | `physics_blast` | yes | Push dynamic bodies within `radius` m of `at` away from it in the next step: `impulse` N s at the centre, falling to 0 at the edge. |
 | `fluid_create` | yes | Add a fluid field: `cells` [x, z] of `cell_mm` from `position` (XZ plane) on flat, image or terrain ground; types from a `*.fluids.json` (none: water). |
 | `fluid_edit` | yes | Change fluid in an area (`at` + `radius`, `rect`, or the whole field): `add` `volume` m3 of `kind`, `remove` up to `volume` (all) of `kind` (every type), or `fill` to world height `level`. |
@@ -223,7 +224,7 @@ Output:
 
 ## `project_validate`
 
-Validate every *.scene.json, *.prefab.json, *.animgraph.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.
+Validate every *.scene.json, *.prefab.json, *.animgraph.json, *.animevents.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.
 
 Mutating: no.
 
@@ -287,6 +288,7 @@ Output:
 | --- | --- | --- | --- |
 | `components` | array of string | yes |  |
 | `defs` | object | yes |  |
+| `game` | array of string | yes | Components the game declares in `components.json` (decision 0366). |
 | `groups` | object | yes |  |
 | `next_offset` | integer \| null |  |  |
 | `resources` | array of string | yes |  |
@@ -2534,7 +2536,7 @@ Output:
 
 ## `anim_clips`
 
-List the animation clips (name, seconds, animated nodes), nodes, skins and morph targets of a model: `asset` (a glTF path relative to the project root) or the `Model` of entity `id` in `scene`.
+List the animation clips (name, seconds, animated nodes, clip events), nodes, skins and morph targets of a model: `asset` (a glTF path relative to the project root) or the `Model` of entity `id` in `scene`.
 
 Mutating: no.
 
@@ -3471,6 +3473,30 @@ Output:
 | `low_m` | number | yes |  |
 | `rows` | integer | yes |  |
 | `samples` | array of Sample | yes |  |
+
+## `scatter_preview`
+
+Counts of a Scatter (or the first 4): grid points, copies per item, candidates dropped (no surface, height, slope, mask), colliders, copies per block of cells, and a hash of the placement. Counts only, never positions.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer \| null |  | Scene id of the scatter; all (up to 4) when left out. |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `more` | boolean | yes | More scatters than were reported. |
+| `scatters` | array of Preview | yes |  |
 
 ## `physics_blast`
 

@@ -574,8 +574,9 @@ pub(crate) fn build<'a>(
                 }
                 _ => (0, 0),
             };
-            let (base_color, params) =
+            let (base_color, mut params) =
                 crate::renderer::instance_material(model, part, draw.material, draw.tint);
+            params[3] += crate::renderer::decal_bit(frame, draw.entity);
             let look = crate::renderer::part_look(model, part, draw.material.as_ref(), draw.tint);
             groups
                 .entry((

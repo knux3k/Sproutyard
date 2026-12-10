@@ -142,10 +142,29 @@ interface Message {
   kind: string;
   detail: any;
 }
+/** An event of the engine's log, as `onEvent` hears it (decision 0367). */
+interface EngineEvent {
+  kind: string;
+  tick: number;
+  /** The entity that emitted it (a script's own id for `engine.emit`), if any. */
+  entity: number | null;
+  other: number | null;
+  detail: any;
+}
+/** A clip event: playback passed mark `name` at `time` s of `clip` on the previous tick.
+ *  Marks live in the model's `*.animevents.json`. `entity` is the animated entity. */
+interface AnimEvent {
+  entity: number;
+  name: string;
+  clip: string;
+  time: number;
+  /** The clip's weight in the pose (0..1): skip faint ones during cross-fades. */
+  weight: number;
+}
 /** What a script module exports. Only `update` is required. Hooks for one entity run in
  *  this order each tick: `start` (first tick only), `onCollisionEnter`, `onCollisionExit`,
- *  `onTriggerEnter`, `onTriggerExit`, `onMessage` (once per waiting message, in the order
- *  sent), due timers, `update`. Entities run in id order.
+ *  `onTriggerEnter`, `onTriggerExit`, `onAnimEvent`, `onMessage` (once per waiting message, in the order
+ *  sent), `onEvent` (once per event heard), due timers, `update`. Entities run in id order.
  *  After every entity's turn, entities marked by `engine.destroy` and their children get
  *  `onDestroy` (id order) and are removed. */
 interface ScriptHooks {
@@ -160,8 +179,14 @@ interface ScriptHooks {
   /** Like `onCollisionEnter`, for contacts where either collider is a sensor (`Collider.sensor`). */
   onTriggerEnter?(self: Entity, other: Entity): void;
   onTriggerExit?(self: Entity, other: Entity): void;
+  /** A clip of this entity's model, or of a child model without a script, passed a mark
+   *  on the previous tick (once per mark per pass, in the order passed). */
+  onAnimEvent?(self: Entity, event: AnimEvent): void;
   /** A message sent with `engine.send` to this entity. */
   onMessage?(self: Entity, message: Message): void;
+  /** An event of a kind this entity listens to (`engine.listen`), one tick after it was
+   *  recorded; listeners hear it in id order. */
+  onEvent?(self: Entity, event: EngineEvent): void;
   /** Just before the entity is removed by `engine.destroy` (Unity `OnDestroy`, Unreal
    *  `EndPlay`). It may change, spawn or destroy other entities. */
   onDestroy?(self: Entity): void;
@@ -222,8 +247,15 @@ declare const engine: {
     sphere(center: Vec3, radius: number, options?: DebugOptions): void;
     text(at: Vec3, text: string, options?: DebugOptions): void;
   };
-  /** Records an event (`observe_events`, test assertions) for the current entity. */
+  /** Records an event (`observe_events`, test assertions) for the current entity.
+   *  Entities that listen to `kind` hear it next tick (`onEvent`). */
   emit(kind: string, detail?: unknown): void;
+  /** This entity hears events of `kind` from now on (`onEvent`), a script's or the
+   *  engine's (`collision_started`, `sound`...). Kept on the entity (`EventListen`); call it
+   *  in `start`. */
+  listen(kind: string): void;
+  /** Stops hearing `kind`. */
+  unlisten(kind: string): void;
   /** Asks the host to save after this tick (`save_request`); no slot: an autosave. */
   save(slot?: string, label?: string): void;
   /** Asks the host to load a slot after this tick (`load_request`); no slot: the newest
@@ -537,6 +569,20 @@ type AngularVelocity = {
   x: number;
   y: number;
   z: number;
+};
+
+/** Events the entity's clips fired on tick `tick`, in the order playback passed them. Written by the engine on models with an events file; scripts get each one in `onAnimEvent` on the next tick. */
+type AnimEvents = {
+  events: Array<{
+    clip: string;
+    /** The mark's name. */
+    name: string;
+    /** The mark's time in the clip, seconds. */
+    time: number;
+    /** Weight the clip had in the pose (layer weight times blend point weight). */
+    weight: number;
+  }>;
+  tick: number;
 };
 
 /** Drives this entity's `Animator` (and `AnimOverlays`) from a graph file: states, blend spaces and transitions over named parameters. Set parameters with `AnimParams`, the `component_set` or a script's `setParam` / `trigger`. */
@@ -1158,6 +1204,25 @@ type CrowdSpawn = {
   tag: number;
 };
 
+/** A mark projected onto the surfaces inside a box (decision 0391): `size.x` by `depth` by `size.y` metres around the entity, scaled and turned by its transform, projected along the entity's local -Y. Unturned, it lands on the floor; turn it to face a wall (for a wall facing +Z: a rotation of 90 degrees about X). - `image`: a picture file (PNG); its colour replaces the surface's base colour by its alpha times `opacity`. Its top edge lies toward the entity's local -Z. - `opacity`: 0 to 1. - `fade_seconds`: 0 keeps it; otherwise it fades out over that many seconds of game time from game tick `start_tick` (`engine.tick` when a script spawns it), then draws nothing (decision 0392). Give the entity `DestroyAt` (or call `engine.destroy`) to remove it then. */
+type Decal = {
+  depth: number;
+  fade_seconds: number;
+  image: string;
+  opacity: number;
+  size: {
+    x: number;
+    y: number;
+  };
+  start_tick: number;
+};
+
+/** Beside a [`Decal`]: the mark also bends the surface normal with `normal_image` (a tangent-space normal map, empty for none) and replaces the roughness with `roughness` (0 to 1; negative keeps the surface's), both by the decal's alpha (decision 0391). */
+type DecalSurface = {
+  normal_image: string;
+  roughness: number;
+};
+
 /** Marks an entity for removal: at the end of the script stage of tick `tick` (or the first later one), the entity's script gets `onDestroy`, then the entity is removed. `engine.destroy` adds it; scene files may use it for a fixed lifetime. */
 type DestroyAt = {
   tick: number;
@@ -1200,6 +1265,11 @@ type Environment = {
   image: string;
   /** Strength of the light and reflections from the environment. */
   intensity: number;
+};
+
+/** Kinds one entity listens to, sorted with no repeats (made so on every value read). */
+type EventListen = {
+  kinds: Array<string>;
 };
 
 /** A force and torque applied to a dynamic body every tick while the component is there (Unity's `AddForce` in `FixedUpdate`, `ForceMode.Force`). World space, newtons and newton-metres (2D uses x and y for the force and z for the torque). */
@@ -2472,6 +2542,9 @@ type ReflectionProbe = {
   resolution: number;
 };
 
+/** No decal lands on this entity's models (decision 0392). */
+type RefuseDecals = Record<string, never>;
+
 /** Which cameras see a model (decision 0414). On a model: the layers it is in, as bits (a model without one is in layer 0, mask 1). On a camera: the layers it sees (a camera without one sees all). A camera draws a model when the masks share a bit. Shadows, sprites, particles and UI are seen by every camera. */
 type RenderLayers = {
   mask: number;
@@ -2525,6 +2598,14 @@ type RigidBody = {
   lock_rotations: boolean;
 };
 
+/** The root bone's horizontal travel in this entity's clips moves the entity; the mesh stays in place over it. A model without it animates as before. */
+type RootMotion = {
+  /** The bone whose travel moves the entity (usually the hips or a root bone). */
+  bone: string;
+  /** How [`RootMotion`] moves the entity. */
+  mode: "Transform" | "MoveIntent";
+};
+
 /** A game asks the host to shake a pad (decision 0515): each new value of `serial` is one request, as with `ReportRequest`. The input stage logs it as an `EventLog` event of kind [`RUMBLE_EVENT`] (so headless runs and replays show it); the window host reads that event and drives the pad's motors. It is never an input, so it changes nothing a tick computes. */
 type RumbleRequest = {
   /** Strength of the light, high-frequency motor, 0 to 1. */
@@ -2551,6 +2632,61 @@ type SaveFormat = {
   migrations: string;
   /** Save version, starting at 1. Raise it when saved data changes shape and add a migration step from the old version. */
   version: number;
+};
+
+/** Many copies on a surface, placed from a seed (decision 0431). The area is `size_x` by `size_z` metres centred on the entity's position; only the position of the `Transform` is used. */
+type Scatter = {
+  /** Side of a drawing cell in metres (rounded to whole grid steps), 1 to 256. */
+  cell_m: number;
+  /** Copies per square metre before limits (capped at `1 / spacing^2`). */
+  density: number;
+  /** Cells farther than this from the camera are not drawn; 0 draws all. */
+  far_m: number;
+  /** Up to 16 items. */
+  items: Array<{
+    /** Model asset (`primitive:...`, a glTF path relative to the scene, `mesh:<name>`), or `mesh:scatter/grass` for the built-in grass tuft (0.5 m tall). */
+    asset: string;
+    /** Above 0: each copy gets a fixed cylinder of this radius (times its scale). */
+    collider_radius: number;
+    /** Linear colour for every copy (roughness 0.85, not metallic), replacing the model's own material. White keeps the model's own look, textures included. */
+    color: {
+      a: number;
+      b: number;
+      g: number;
+      r: number;
+    };
+    /** Height of the model at scale 1 in metres: how tall a collider is and where sway is strongest. */
+    height_m: number;
+    /** 0: still. Above 0 (up to 1): the share of its height the tip bends in a 10 m/s wind. */
+    sway: number;
+    /** Share of the copies, relative to the other items' weights (0 or more). */
+    weight: number;
+  }>;
+  /** Copies stand where the mask (-1 to 1) is above this; 0 covers about half the area. */
+  mask_cut: number;
+  /** Size of the noise mask's patches in metres; 0 is no mask. */
+  mask_m: number;
+  max_height: number;
+  /** Steepest ground a copy stands on, degrees (90: any). */
+  max_slope_degrees: number;
+  /** World heights a copy may stand at, metres. */
+  min_height: number;
+  /** For `Colliders`: how far above and below the entity the ray looks, metres. */
+  reach: number;
+  scale_max: number;
+  /** Random size, uniform between these. */
+  scale_min: number;
+  seed: number;
+  size_x: number;
+  size_z: number;
+  /** Least distance between two copies in metres. */
+  spacing: number;
+  /** What the copies stand on. */
+  surface: "Ground" | "Colliders";
+  /** From this distance a cell draws a falling share of its copies, none at `far_m`; 0 never thins. */
+  thin_m: number;
+  /** Random turn about +Y, 0 to 360 degrees. */
+  turn_degrees: number;
 };
 
 /** A game's request to add scenes to the running one (decision 0349), honoured in order right after the tick that leaves it, then emptied. Resources in an added file are ignored (one `scene_add_resources_ignored` event names them). Scripts: `engine.addScene(path, tag)`. */
@@ -3986,6 +4122,7 @@ type XrTracked = {
 /** Every component, by the name used in scene files. */
 interface Components {
   AngularVelocity: AngularVelocity;
+  AnimEvents: AnimEvents;
   AnimGraph: AnimGraph;
   AnimGraphState: AnimGraphState;
   AnimIk: AnimIk;
@@ -4016,9 +4153,12 @@ interface Components {
   CrowdDraw: CrowdDraw;
   CrowdMember: CrowdMember;
   CrowdSpawn: CrowdSpawn;
+  Decal: Decal;
+  DecalSurface: DecalSurface;
   DestroyAt: DestroyAt;
   DirectionalLight: DirectionalLight;
   Emissive: Emissive;
+  EventListen: EventListen;
   ExternalForce: ExternalForce;
   ExternalImpulse: ExternalImpulse;
   FluidAir: FluidAir;
@@ -4095,9 +4235,12 @@ interface Components {
   PrefabLink: PrefabLink;
   RandomImpulse: RandomImpulse;
   ReflectionProbe: ReflectionProbe;
+  RefuseDecals: RefuseDecals;
   RenderLayers: RenderLayers;
   ReverbZone: ReverbZone;
   RigidBody: RigidBody;
+  RootMotion: RootMotion;
+  Scatter: Scatter;
   Script: Script;
   ScriptInbox: ScriptInbox;
   ScriptInit: ScriptInit;
