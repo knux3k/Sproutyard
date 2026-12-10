@@ -153,6 +153,7 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
         "cameras",
         "checkpoints",
         "enemies",
+        "grid",
         "health",
         "locomotion",
         "menus",
@@ -170,8 +171,8 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     let results = run_tests(&mut agent, &game);
     assert_eq!(
         results.len(),
-        1 + 26 + 9,
-        "the project's own test, twenty-six of the other kits and nine of the platformer kit"
+        1 + 31 + 9,
+        "the project's own test, thirty-one of the other kits and nine of the platformer kit"
     );
     let valid = call(&mut agent, "project_validate", json!({}));
     assert_eq!(valid["ok"], true, "{valid}");
@@ -285,6 +286,49 @@ fn collected_items_count_the_same_after_save_and_load() {
     let hb = call(&mut agent, "session_step", json!({ "session": b, "ticks": 30 }))["state_hash"].clone();
     assert_eq!(ha, hb);
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Grid kit (KIT-18): after every move of a recorded 13-move match, taking back the moves
+/// that followed gives exactly the state of a run that stopped at that move (same tick count,
+/// so the whole state hash is equal, not only the content hash).
+#[test]
+fn grid_undo_returns_the_hash_of_each_earlier_position() {
+    // The last key press of each move of `kits/grid/tests/kit-grid-match.inputs.json`.
+    const MOVE_ENDS: [u64; 13] = [15, 36, 63, 93, 117, 147, 165, 183, 201, 219, 237, 255, 279];
+    let dir = repo().join("kits/grid");
+    let mut agent = Agent::new(&dir, true);
+    let file: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("tests/kit-grid-match.inputs.json")).unwrap())
+            .unwrap();
+    let all = file["events"].as_array().unwrap().clone();
+    let run = |agent: &mut Agent, events: Vec<Value>| {
+        let r = call(
+            agent,
+            "scene_run",
+            json!({ "scene": "scenes/kit-grid.scene.json", "seed": 1, "ticks": 400, "events": events }),
+        );
+        r["state_hash"].as_str().unwrap().to_string()
+    };
+    let mut seen = std::collections::HashSet::new();
+    for k in 0..=13usize {
+        // A: the first k moves, then quiet.
+        let upto = if k == 0 { 0 } else { MOVE_ENDS[k - 1] + 1 };
+        let a: Vec<Value> = all
+            .iter()
+            .filter(|e| k > 0 && e["tick"].as_u64().unwrap() <= upto)
+            .cloned()
+            .collect();
+        // B: the whole match, then 13 - k undo presses (key U, every third tick).
+        let mut b = all.clone();
+        for j in 0..(13 - k) as u64 {
+            let t = 300 + 3 * j;
+            b.push(json!({ "tick": t, "input": "key:KeyU", "value": 1.0 }));
+            b.push(json!({ "tick": t + 1, "input": "key:KeyU", "value": 0.0 }));
+        }
+        let (ha, hb) = (run(&mut agent, a), run(&mut agent, b));
+        assert_eq!(ha, hb, "after undoing back to move {k}");
+        assert!(seen.insert(ha), "position {k} looks like an earlier one");
+    }
 }
 
 /// The camera kit's test scene with its input, as `test_run` plays it.

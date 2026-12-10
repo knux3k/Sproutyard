@@ -1574,6 +1574,61 @@ fn compound_body_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Decision 0473 (PHY-3): a tick of 50 cars driving circles on a floor, each a dynamic body
+/// on four ray-cast wheels driven through `VehicleInput` (200 wheel rays a tick). Measured
+/// 0.29 ms on a 4-core cloud container.
+const VEHICLES_50_MS: f64 = 1.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn vehicle_budgets() {
+    let d = dir().join("vehicles");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let scene = "scenes/vehicles.scene.json";
+    let v = |x: f32, y: f32, z: f32| json!({ "x": x, "y": y, "z": z });
+    let place = |p: [f32; 3]| {
+        json!({ "translation": v(p[0], p[1], p[2]),
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": v(1.0, 1.0, 1.0) })
+    };
+    let wheel = |x: f32, z: f32, front: bool| json!({ "position": v(x, -0.1, z), "radius": 0.35, "rest_length": 0.3, "steered": front, "driven": !front });
+    let mut ops = vec![
+        json!({ "op": "scene_create", "input": { "scene": scene } }),
+        json!({ "op": "resource_set", "input": { "scene": scene, "resource": "PhysicsSettings",
+            "value": { "mode": "Dim3", "gravity": v(0.0, -9.81, 0.0) } } }),
+        json!({ "op": "entity_create", "input": { "scene": scene, "id": 1, "components": {
+            "Transform": place([0.0, -0.5, 0.0]),
+            "Collider": { "shape": { "Cuboid": { "half_extents": v(400.0, 0.5, 400.0) } }, "friction": 0.7,
+                          "restitution": 0, "density": 1, "sensor": false } } } }),
+    ];
+    for i in 0..50u32 {
+        let (x, z) = ((i % 10) as f32 * 40.0 - 180.0, (i / 10) as f32 * 40.0 - 80.0);
+        ops.push(json!({ "op": "entity_create", "input": { "scene": scene, "id": 100 + i, "components": {
+            "Transform": place([x, 0.7, z]),
+            "RigidBody": { "kind": "Dynamic", "linear_damping": 0.05, "angular_damping": 0.5,
+                           "gravity_scale": 1, "lock_rotations": false },
+            "Collider": { "shape": { "Cuboid": { "half_extents": v(0.9, 0.3, 2.0) } }, "friction": 0.7,
+                          "restitution": 0, "density": 250, "sensor": false },
+            "Vehicle": { "wheels": [wheel(-0.8, -1.3, true), wheel(0.8, -1.3, true), wheel(-0.8, 1.3, false), wheel(0.8, 1.3, false)],
+                "engine_force": 1500.0, "brake_force": 6000.0, "max_steer": 25.0,
+                "suspension_stiffness": 30.0, "suspension_damping": 4.0, "suspension_travel": 0.25,
+                "grip": 2.0, "side_grip": 1.0, "throttle": "", "brake": "", "steer": "" },
+            "VehicleInput": { "throttle": 0.5, "brake": 0.0, "steer": if i % 2 == 0 { 0.6 } else { -0.6 } } } } }));
+    }
+    call(&mut agent, "batch_run", json!({ "ops": ops }));
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": scene, "ticks": 300, "warmup": 60 }),
+    );
+    check(
+        "50 cars on ray-cast wheels driving circles",
+        r["avg_ms"].as_f64().unwrap(),
+        VEHICLES_50_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Decision 0352 (CORE-7): a tick with 10,000 tweens running (one `Position.x` each, an
 /// elastic easing that yoyos without end), the whole step including the lookup of each target by
 /// name and field path. Median of 200 ticks; measured 1.6 ms on a 4-core cloud machine.

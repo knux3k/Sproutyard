@@ -102,6 +102,28 @@ pub const ALL: &[Kit] = &[
         ]
     ),
     kit!(
+        "grid",
+        [
+            "scenes/kit-grid-crowd.scene.json",
+            "scenes/kit-grid.scene.json",
+            "scenes/kits/grid/board.ts",
+            "scenes/kits/grid/breakthrough.ts",
+            "scenes/kits/grid/grid.actions.json",
+            "scenes/kits/grid/grid.ts",
+            "tests/kit-grid-match.inputs.json",
+            "tests/kit-grid-moves3.inputs.json",
+            "tests/kit-grid-moves3.test.json",
+            "tests/kit-grid-pointer.inputs.json",
+            "tests/kit-grid-pointer.test.json",
+            "tests/kit-grid-select.inputs.json",
+            "tests/kit-grid-select.test.json",
+            "tests/kit-grid-undo.inputs.json",
+            "tests/kit-grid-undo.test.json",
+            "tests/kit-grid.png",
+            "tests/kit-grid.test.json",
+        ]
+    ),
+    kit!(
         "health",
         [
             "scenes/kit-health.scene.json",

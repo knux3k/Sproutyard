@@ -1,0 +1,13 @@
+{
+  "format": "marionette.input-map",
+  "version": 1,
+  "actions": {
+    "grid_left": { "bindings": [{ "input": "key:ArrowLeft", "scale": 1 }, { "input": "key:KeyA", "scale": 1 }, { "input": "pad:DPadLeft", "scale": 1 }] },
+    "grid_right": { "bindings": [{ "input": "key:ArrowRight", "scale": 1 }, { "input": "key:KeyD", "scale": 1 }, { "input": "pad:DPadRight", "scale": 1 }] },
+    "grid_up": { "bindings": [{ "input": "key:ArrowUp", "scale": 1 }, { "input": "key:KeyW", "scale": 1 }, { "input": "pad:DPadUp", "scale": 1 }] },
+    "grid_down": { "bindings": [{ "input": "key:ArrowDown", "scale": 1 }, { "input": "key:KeyS", "scale": 1 }, { "input": "pad:DPadDown", "scale": 1 }] },
+    "select": { "bindings": [{ "input": "mouse:Left", "scale": 1 }, { "input": "key:Enter", "scale": 1 }, { "input": "key:Space", "scale": 1 }, { "input": "pad:South", "scale": 1 }] },
+    "cancel": { "bindings": [{ "input": "mouse:Right", "scale": 1 }, { "input": "key:Escape", "scale": 1 }, { "input": "pad:East", "scale": 1 }] },
+    "undo": { "bindings": [{ "input": "key:KeyU", "scale": 1 }, { "input": "key:KeyZ", "scale": 1 }, { "input": "pad:West", "scale": 1 }] }
+  }
+}
