@@ -109,6 +109,18 @@
       "covers": "crowds that pass each other"
     },
     {
+      "name": "nav-floors",
+      "scene": "examples/nav-floors.scene.json",
+      "seed": 1,
+      "covers": "navigation over two floors: a ladder link, a doorway with a door link, a size class"
+    },
+    {
+      "name": "nav-costs",
+      "scene": "examples/nav-costs.scene.json",
+      "seed": 1,
+      "covers": "navigation cost boxes: routes round mud and along a road"
+    },
+    {
       "name": "nav-crowd-10k",
       "scene": "examples/nav-crowd-10k.scene.json",
       "seed": 1,

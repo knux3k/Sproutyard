@@ -414,6 +414,16 @@ declare const engine: {
   crowdTake(crowd: Entity | number, row: number): Entity;
   /** Puts the row an entity stands for back where the entity is; returns the row. */
   crowdPut(entity: Entity | number): number;
+  /** A route over a `NavArea` or `NavSurface` (decision 0488) between two world points:
+   *  corners on the ground (each link's two ends among them), length in metres, and whether
+   *  it reaches `to` (else it ends as close as it gets). `clearance`: metres more kept from
+   *  walls, as a `NavSize`. Null when this tick's queries (`NavSettings.searches_per_tick`)
+   *  are used up or the area is not baked yet: ask again next tick. Throws
+   *  `script.bad_value` when the entity has neither. */
+  navPath(surface: Entity | number, from: Vec3, to: Vec3, clearance?: number): { corners: Vec3[]; length: number; complete: boolean } | null;
+  /** Whether a route reaches `to`, by the same search and cap as `navPath` (null: ask again
+   *  next tick). */
+  navReachable(surface: Entity | number, from: Vec3, to: Vec3, clearance?: number): boolean | null;
   /** The weather cell under world `x`, `z` (a `Weather`), or null outside it: wind m/s
    *  along X and Z, cloud and humidity 0-1, rain (or snow) mm/h of water, warmth C. The
    *  last finished pass: every reader in a tick sees the same. */
@@ -1211,6 +1221,16 @@ type Decal = {
 type DecalSurface = {
   normal_image: string;
   roughness: number;
+};
+
+/** Blurs what is nearer or farther than `focus_distance`, the near and far blur kept apart so a sharp subject never leaks into the blurred background behind it (decision 0390). Sprites, panels and screen UI stay sharp. Neutral: `aperture` 0 or `max_blur` 0 (the same pixels as leaving it out, at no cost). */
+type DepthOfField = {
+  /** Blur radius, in pixels of a 1080-row image, of something very far away: 0 (none) to 64. A point at distance `d` blurs by `aperture * |1 - focus_distance / d|`, so near things blur faster than far ones. 4 is gentle, 12 strong. */
+  aperture: number;
+  /** Distance from the camera, along its view, that is sharp, in meters. 0.05 to 10000. */
+  focus_distance: number;
+  /** Largest blur radius, in pixels of a 1080-row image: 0 to 64 (above about 24 the blur turns grainy). Caps the near blur, which would otherwise grow without end. */
+  max_blur: number;
 };
 
 /** Marks an entity for removal: at the end of the script stage of tick `tick` (or the first later one), the entity's script gets `onDestroy`, then the entity is removed. `engine.destroy` adds it; scene files may use it for a fixed lifetime. */
@@ -2086,6 +2106,60 @@ type NavArea = {
   step_height: number;
 };
 
+/** Makes the cells inside a box dearer or cheaper to walk (decision 0487): mud, sand, a road. The box is centred on the entity's `Transform` translation and aligned with the area (on a round surface: a ball of radius `size.x / 2`). Where boxes overlap, the one with the larger entity id wins. Blocked cells stay blocked. */
+type NavCost = {
+  /** Times the normal cost of walking a metre, 0.1 to 50 (2: twice as dear; 0.5: a road). */
+  cost: number;
+  /** Metres: width (x), height (y) and depth (z) in 3D; in 2D width (x) and height (y). */
+  size: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** The entity with the `NavSurface` or `NavArea`. */
+  surface: number;
+};
+
+/** Written while an agent crosses a [`NavLink`] (decision 0487), removed after: a game plays its climb or jump from it. */
+type NavCrossing = {
+  /** What a [`NavLink`] is (decision 0487). */
+  kind: "Jump" | "Drop" | "Ladder" | "Door";
+  /** The entity with the `NavLink`. */
+  link: number;
+};
+
+/** Several floors per cell on a flat 3D area (decision 0488), beside its [`NavArea`]: the ground probe looks below each floor it finds for another, up to `count`, so agents walk on a bridge and under it, or on each storey of a building. Floors are joined where they meet within a step (ramps, stairs) or by a [`NavLink`] (ladders). Without it an area has one height per cell. Ignored in 2D. */
+type NavFloors = {
+  /** Floors per cell at most, 1 to 8. */
+  count: number;
+  /** Least free height over a floor, in metres: a floor with less room above it (under a table, in a crawl space) is not walkable. At least two steps. */
+  headroom: number;
+};
+
+/** A way between two points of one surface or area that the ground does not give (decision 0487): routes may take it, and agents cross it in a straight line at their own speed. Points are in world space on the ground; each end joins the open cell nearest to it. */
+type NavLink = {
+  /** Also from `to` to `from`. */
+  both_ways: boolean;
+  /** Metres added to the straight length when routes weigh it (a slow ladder: more). */
+  cost: number;
+  from: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** What a [`NavLink`] is (decision 0487). */
+  kind: "Jump" | "Drop" | "Ladder" | "Door";
+  /** False closes it: routes stop using it, and agents whose route took it plan again (a closed door blocks its doorway). */
+  open: boolean;
+  /** The entity with the `NavSurface` or `NavArea`. */
+  surface: number;
+  to: {
+    x: number;
+    y: number;
+    z: number;
+  };
+};
+
 /** Blocks the surface cells within `radius` (plus the surface's clearance) of this entity's `Transform` translation, while the entity exists. */
 type NavObstacle = {
   radius: number;
@@ -2107,10 +2181,15 @@ type NavSettings = {
   horizon: number;
   /** Agents closer than this (metres) are considered for avoidance. */
   neighbour_distance: number;
-  /** Cells one search may expand before it settles for the closest place. */
+  /** Cells one search may expand before it settles for the closest place (also each script query). */
   search_budget: number;
-  /** Route searches started per tick at most (agents beyond wait in order). */
+  /** Route searches started per tick at most (agents beyond wait in order). Scripts' `engine.navPath` and `engine.navReachable` calls have the same number per tick of their own (beyond: `null`). */
   searches_per_tick: number;
+};
+
+/** A size class for an agent (decision 0487), beside its [`NavAgent`]: it keeps `clearance` metres more from blocked cells than the area's clearance, so a large agent does not plan through a gap only a small one fits. Agents of one clearance share searches. */
+type NavSize = {
+  clearance: number;
 };
 
 /** A walkable round world. Put it on the world's entity; its `Transform` translation is the centre and its rotation turns the grid with the world. */
@@ -4135,8 +4214,13 @@ interface Components {
   NavAgent: NavAgent;
   NavAgentState: NavAgentState;
   NavArea: NavArea;
+  NavCost: NavCost;
+  NavCrossing: NavCrossing;
+  NavFloors: NavFloors;
+  NavLink: NavLink;
   NavObstacle: NavObstacle;
   NavPassing: NavPassing;
+  NavSize: NavSize;
   NavSurface: NavSurface;
   OnPath: OnPath;
   OneWay: OneWay;
@@ -4254,6 +4338,7 @@ interface Resources {
   ChromaticAberration: ChromaticAberration;
   ColorGrading: ColorGrading;
   CrowdSettings: CrowdSettings;
+  DepthOfField: DepthOfField;
   Environment: Environment;
   FilmGrain: FilmGrain;
   FixedStep: FixedStep;

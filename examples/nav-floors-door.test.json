@@ -1,0 +1,12 @@
+{
+  "scene": "examples/nav-floors-door.scene.json",
+  "seed": 1,
+  "ticks": 1800,
+  "assertions": [
+    { "event": { "kind": "door_opened", "tick": 900 } },
+    { "field": { "entity": 100, "path": "NavAgentState.status", "op": "eq", "value": "Arrived" } },
+    { "field": { "entity": 100, "path": "Transform.translation.x", "op": "lt", "value": -7.0 } },
+    { "field": { "entity": 100, "path": "Transform.translation.y", "op": "gt", "value": 3.2 } },
+    { "state_hash": "e8ad0523110f401e13278c7f6a214318c3c5c44c5000d76f61e8804f69bba5e9" }
+  ]
+}

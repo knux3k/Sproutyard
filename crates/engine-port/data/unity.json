@@ -452,6 +452,24 @@
       "note": "surface = the entity with a NavArea (flat level or 2D map; the baked NavMesh becomes ground probed from colliders) or NavSurface (planet); destination -> goal, stoppingDistance -> arrive_distance, isStopped -> active false; read NavAgentState."
     },
     {
+      "name": "NavMeshLink",
+      "sproutyard": "NavLink",
+      "status": "ready",
+      "note": "startPoint/endPoint -> from/to in world space, bidirectional -> both_ways, costModifier -> cost (metres added), activated -> open; kind Jump, Drop or Ladder; agents cross in a straight line and carry NavCrossing meanwhile."
+    },
+    {
+      "name": "OffMeshLink",
+      "sproutyard": "NavLink",
+      "status": "ready",
+      "note": "As NavMeshLink: startTransform/endTransform positions -> from/to, activated -> open."
+    },
+    {
+      "name": "NavMeshModifierVolume",
+      "sproutyard": "NavCost",
+      "status": "ready",
+      "note": "size -> size (box centred on the Transform), area cost -> cost (times normal, 0.1 to 50); a not-walkable area is a NavObstacle or a collider instead."
+    },
+    {
       "name": "LineRenderer",
       "sproutyard": "Line",
       "status": "rewrite",
@@ -1542,6 +1560,12 @@
       "sproutyard": "const a = self.get(\"NavAgent\"); a.goal = {...}; self.set(\"NavAgent\", a)",
       "status": "script",
       "note": "A new goal plans a new route; NavAgentState.status says Arrived or Unreachable."
+    },
+    {
+      "pattern": "NavMesh.CalculatePath",
+      "sproutyard": "engine.navPath(area, from, to)",
+      "status": "script",
+      "note": "Returns { corners, length, complete } or null when this tick's queries (NavSettings.searches_per_tick) are used up; engine.navReachable gives only whether it reaches."
     },
     {
       "pattern": "Vector3",

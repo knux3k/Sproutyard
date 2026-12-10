@@ -61,6 +61,7 @@ fn same_inputs_give_identical_images() {
         "materials.scene.json",
         "edges.scene.json",
         "ambient-occlusion.scene.json",
+        "depth-of-field.scene.json",
         "primitives.scene.json",
         "particles.scene.json",
         "particles-weather.scene.json",
