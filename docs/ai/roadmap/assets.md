@@ -191,7 +191,7 @@ skill `sproutyard-find-assets` names the operations.
 
 - Status (AST-8): done 2026-12-10, PR 310, level usable, OWN-4 pending
 - Proof (AST-8): `cargo test -p engine-core --test scene_change` (held change: same hashes for 1 and 100 loading frames, missing file too); `-p engine-render --test scene_loading` with lavapipe (512 MiB of textures, longest frame 55 ms against a 250 ms limit in a debug build; ten changes: same bytes, assets and GPU objects each return, no RSS growth; byte cap). 4-core Linux cloud machine.
-- Unchecked (AST-8): a real window (OWN-4); a hardware GPU; the headset loop (loads in the step); scene parse and world build stay on the main thread; sprite, UI and environment images load in the frame that first draws them.
+- Unchecked (AST-8): a real window (OWN-4); a hardware GPU; the headset loop (loads in the step); scene parse and world build stay on the main thread; sprite, UI and environment images load in the frame that first draws them; one model uploads whole in one frame (0.88 s on Windows WARP, debug).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-5, FRM-2.
 - Decisions: 0552, 0553.
