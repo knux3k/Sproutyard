@@ -4,6 +4,10 @@
 //!
 //! Run: `cargo run -p engine-anim --example make_puppet -- examples/assets/puppet.glb`.
 //! The output is byte-identical every run.
+//!
+//! With `--stride` after the path it writes `examples/assets/puppet-stride.glb` instead: the
+//! same puppet whose `walk` moves the hips 1.2 m forward (+z) per one-second cycle, the clip
+//! that proves root motion (decision 0455).
 
 use serde_json::{Value, json};
 use std::f32::consts::PI;
@@ -303,6 +307,7 @@ fn main() {
     let out = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "examples/assets/puppet.glb".into());
+    let stride = std::env::args().any(|a| a == "--stride");
 
     // Body (blue-grey) and skin parts (warm), as two primitives of one skinned mesh.
     let mut body = Mesh::default();
@@ -559,7 +564,8 @@ fn main() {
                 t5.clone(),
                 [1.0, 0.96, 1.0, 0.96, 1.0]
                     .iter()
-                    .map(|&h| vec![0.0, h, 0.0])
+                    .zip([0.0, 0.3, 0.6, 0.9, 1.2])
+                    .map(|(&h, z)| vec![0.0, h, if stride { z } else { 0.0 }])
                     .collect(),
             ),
             (
