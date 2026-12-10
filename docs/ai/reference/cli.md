@@ -162,6 +162,9 @@ Options:
       --settings <SETTINGS>
           The player's settings file (`marionette.settings`, decision 0611): window, quality, volumes and UI scale come from it, and it is written when the game asks for a change
 
+      --trace <TRACE>
+          Write a trace file of the run's ticks (and frames) for Perfetto or `chrome://tracing` (decision 0634): the last 3,600 ticks, at most 8 MB
+
       --present <PRESENT>
           Windowed mode: vsync (default), mailbox or immediate; falls back when unsupported
           
@@ -201,6 +204,9 @@ Options:
 
       --watch
           Windowed mode: reload changed asset files (images, models, sounds, fonts, action maps, shaders) while running, about once a second (decision 0540). Not in packaged games
+
+      --overlay
+          Windowed mode: start with the development overlay shown (frame graph, tick time, draw calls, heap; F3 toggles it; decision 0634)
 
   -h, --help
           Print help
@@ -439,6 +445,9 @@ Options:
 
       --gpu-passes
           Time each render pass on the GPU (needs timestamp queries; forces --in-flight 1)
+
+      --trace <TRACE>
+          Write a trace file of the measured frames' ticks and frames (decision 0634)
 
   -h, --help
           Print help

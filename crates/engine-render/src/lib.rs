@@ -11,6 +11,7 @@ pub mod camera_views;
 pub mod compare;
 pub mod cull;
 pub mod debug_view;
+pub mod dev_overlay;
 pub mod device_lost;
 pub mod effects;
 mod environment;

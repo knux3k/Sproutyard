@@ -259,6 +259,12 @@ pub fn surface_entries(agent: &Agent) -> Vec<String> {
             &engine_save::format::FORMAT.to_string(),
         );
         surface_line(&mut out, "format save.magic", false, engine_save::format::MAGIC);
+        surface_line(
+            &mut out,
+            "format save.parts",
+            false,
+            &engine_save::format::FORMAT_PARTS.to_string(),
+        );
     }
     let doc = schema::schema(agent.registry());
     let mut type_names = Vec::new();

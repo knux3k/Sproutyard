@@ -50,6 +50,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `observe_screenshot` | no | Render the world from a camera with no window and save a PNG; returns its path (not the pixels). `view` picks a debug view. |
 | `observe_frame` | no | Draw one frame with no window: draw calls, triangles, instances drawn and culled, textures and GPU bytes (largest first, paged), GPU ms per pass. |
 | `observe_explain` | no | Why entity `id` is or is not visible, moving, colliding, audible, clickable or animating: the deciding facts in order, the first failing one as `cause` with a `fix`. |
+| `observe_profile` | no | Where tick time goes (decision 0633): costliest systems, slowest ticks with what was slow, stage shares, allocations per tick, hitches, render passes. A session records after `start: true` (`false` stops); a `scene` records its `ticks`. `trace` writes a trace file. |
 | `observe_logs` | no | Session log entries since `cursor`; returns `next_cursor`. |
 | `observe_stats` | no | Tick, entity count and step / render timings of a session. With `scripts: true`, also time and turns per script file since the scripts loaded, slowest first, paged. |
 | `observe_raycast` | no | Cast a ray through the physics scene; returns the first entity hit, distance, point and normal. |
@@ -366,6 +367,7 @@ Input:
 | `seed` | integer |  |  |
 | `settings` | string \| null |  | Player settings file (decision 0611): requests answered and written as in a window. |
 | `ticks` | integer |  |  |
+| `trace` | string \| null |  | Trace file of the run's last 3,600 ticks (decision 0634). |
 
 Output:
 
@@ -1282,6 +1284,48 @@ Output:
 | `id` | integer | yes |  |
 | `tick` | integer | yes |  |
 
+## `observe_profile`
+
+Where tick time goes (decision 0633): costliest systems, slowest ticks with what was slow, stage shares, allocations per tick, hitches, render passes. A session records after `start: true` (`false` stops); a `scene` records its `ticks`. `trace` writes a trace file.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `budget_ms` | number \| null |  | Tick budget ms (default: tick length); over twice it is a hitch. |
+| `from_tick` | integer \| null |  |  |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `ring` | integer \| null |  | Ticks kept (600; max 3600). |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `start` | boolean \| null |  | Session: true starts a new recording, false stops. |
+| `ticks` | integer |  |  |
+| `to_tick` | integer \| null |  |  |
+| `top` | integer \| null |  | Systems listed (5; max 12). |
+| `trace` | string \| null |  | Trace file to write. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `allocs_per_tick` | AllocsOut \| null |  |  |
+| `from_tick` | integer | yes |  |
+| `hitches` | array of HitchOut | yes |  |
+| `recording` | boolean | yes |  |
+| `render_passes` | array of Cost | yes |  |
+| `stages` | array of StageOut | yes |  |
+| `tick_budget_ms` | number | yes |  |
+| `tick_ms_avg` | number | yes |  |
+| `tick_ms_max` | number | yes |  |
+| `ticks` | integer | yes |  |
+| `to_tick` | integer | yes |  |
+| `top_systems` | array of SystemOut | yes |  |
+| `trace` | string \| null |  |  |
+| `worst_ticks` | array of WorstOut | yes |  |
+
 ## `observe_logs`
 
 Session log entries since `cursor`; returns `next_cursor`.
@@ -2174,6 +2218,7 @@ Input:
 | `no_gpu` | boolean |  | Skip render cases (default: run them when a GPU adapter exists). |
 | `only` | array of string |  | Only cases whose name starts with one of these (`sim/`, `render/factory`). |
 | `out` | string \| null |  | Report file (relative to the project root). Default `.sproutyard/perf/<label>.json`. |
+| `profile` | boolean |  | Record a profile (decision 0633) in sim cases, to measure what profiling costs: compare with a report made without it. |
 | `render_extra` | boolean |  | Also render the extra scenes at 1920x1080. |
 | `repeats` | integer \| null |  | Runs of each case; timings pool all runs. Default 3 (`quick`: 1). |
 | `seed` | integer |  |  |

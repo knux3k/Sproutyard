@@ -8,6 +8,12 @@
 //!
 //! The header is one line of JSON, so a slot menu reads only the first line. The body is
 //! checked against `sha256`, which catches truncated and damaged files.
+//!
+//! A save in parts (decision 0623) starts `MARIONETTE-SAVE 2`, and its body ends with the
+//! part list (JSON, `part_list_bytes` long), by module: `{"cells": [["3_-2", 1, 812,
+//! "<16 hex>"], ...]}`, each entry a key, save version, size and the first 16 hex
+//! characters of the part's SHA-256 (about 35 bytes a part). The parts themselves are files in the slot's parts folder
+//! ([`crate::store`]); this file is then the save's manifest.
 
 use crate::{SaveFormat, SaveInfo, codes};
 use engine_core::{Diagnostic, Errors, SimSnapshot};
@@ -17,8 +23,11 @@ use std::collections::BTreeMap;
 
 /// First line of every save file.
 pub const MAGIC: &str = "MARIONETTE-SAVE";
-/// Container version this build writes and the newest it reads.
+/// Container version of a save without parts: every save before decision 0623, and every
+/// save since whose world splits nothing.
 pub const FORMAT: u32 = 1;
+/// Container version of a save in parts (decision 0623), the newest this build reads.
+pub const FORMAT_PARTS: u32 = 2;
 /// Largest `meta` as JSON text, in bytes. Keeps headers small for slot menus.
 pub const META_MAX: usize = 16 * 1024;
 /// Largest header line read when only the header is wanted.
@@ -48,13 +57,88 @@ pub struct SaveHeader {
     pub modules: Vec<ModuleBytes>,
     /// SHA-256 (hex) of the body.
     pub sha256: String,
+    /// Parts in the part list (0 for a single-file save).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub parts: u64,
+    /// Length of the part list at the end of the body.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub part_list_bytes: u64,
 }
 
-/// A whole save: header and body.
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
+/// One entry of a save's part list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PartRef {
+    /// The module's part name (`PartFns::name`).
+    pub module: String,
+    pub key: String,
+    /// Save version the part's bytes are in.
+    pub version: u32,
+    pub bytes: u64,
+    /// The first 16 hex characters of the SHA-256 of the part's bytes.
+    pub sha256: String,
+}
+
+/// The part list as stored: entries `[key, version, bytes, sha256]` by module.
+type PartList = BTreeMap<String, Vec<(String, u32, u64, String)>>;
+
+impl PartRef {
+    /// The part's file name in the slot's parts folder: module, key, version and the first
+    /// 16 hex characters of its SHA-256. A part is never overwritten: other content gets
+    /// another name.
+    pub fn file_name(&self) -> String {
+        format!(
+            "{}.{}.{}.{}.part",
+            self.module, self.key, self.version, self.sha256
+        )
+    }
+}
+
+/// A part and its bytes (empty until the store reads the part's file).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavePart {
+    pub info: PartRef,
+    pub bytes: Vec<u8>,
+}
+
+impl SavePart {
+    /// A part of `module` written at save `version`.
+    pub fn new(module: &str, part: engine_core::parts::Part, version: u32) -> Self {
+        Self {
+            info: PartRef {
+                module: module.to_string(),
+                key: part.key,
+                version,
+                bytes: part.bytes.len() as u64,
+                sha256: short_hash(&part.bytes),
+            },
+            bytes: part.bytes,
+        }
+    }
+
+    /// Whether `bytes` are what the list says (size and checksum).
+    pub fn check(&self) -> bool {
+        self.bytes.len() as u64 == self.info.bytes && short_hash(&self.bytes) == self.info.sha256
+    }
+}
+
+/// 16 hex characters of SHA-256: enough to tell a damaged part, short enough for 10,000.
+fn short_hash(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes)[..8])
+}
+
+/// A whole save: header and body, and for a save in parts the parts.
 #[derive(Debug, Clone)]
 pub struct SaveFile {
     pub header: SaveHeader,
+    /// Scene text, module bytes, then the part list.
     pub body: Vec<u8>,
+    /// Sorted by (module, key). Bytes are empty in a file decoded by
+    /// [`SaveFile::from_bytes`] until the store reads them.
+    pub parts: Vec<SavePart>,
 }
 
 fn corrupt(what: impl Into<String>) -> Errors {
@@ -74,6 +158,18 @@ impl SaveFile {
         info: SaveInfo,
         saved_unix: u64,
     ) -> Result<Self, Errors> {
+        Self::with_parts(snap, format, info, saved_unix, Vec::new())
+    }
+
+    /// A save whose large state is in `parts` (decision 0623); with no parts, the same file
+    /// as [`SaveFile::new`].
+    pub fn with_parts(
+        snap: &SimSnapshot,
+        format: &SaveFormat,
+        info: SaveInfo,
+        saved_unix: u64,
+        mut parts: Vec<SavePart>,
+    ) -> Result<Self, Errors> {
         if !info.meta.is_null() && info.meta.to_string().len() > META_MAX {
             return Err(
                 Diagnostic::error(codes::META, format!("save meta is larger than {META_MAX} bytes"))
@@ -92,8 +188,27 @@ impl SaveFile {
                 bytes: bytes.len() as u64,
             });
         }
+        parts.sort_by(|a, b| (&a.info.module, &a.info.key).cmp(&(&b.info.module, &b.info.key)));
+        let mut part_list_bytes = 0;
+        if !parts.is_empty() {
+            let mut list = PartList::new();
+            for p in &parts {
+                let i = &p.info;
+                // Copies of short names into the list that is written; the parts keep theirs.
+                list.entry(i.module.clone()).or_default().push((
+                    i.key.clone(),
+                    i.version,
+                    i.bytes,
+                    i.sha256.clone(),
+                ));
+            }
+            let text = serde_json::to_vec(&list)
+                .map_err(|e| Diagnostic::error(codes::FORMAT, format!("cannot write the part list: {e}")))?;
+            part_list_bytes = text.len() as u64;
+            body.extend_from_slice(&text);
+        }
         let header = SaveHeader {
-            format: FORMAT,
+            format: if parts.is_empty() { FORMAT } else { FORMAT_PARTS },
             // The format stays in the world; the header needs its own copy of the name.
             game: format.game.clone(),
             version: format.version,
@@ -106,15 +221,17 @@ impl SaveFile {
             scene_bytes: snap.scene.len() as u64,
             modules,
             sha256: hex(&Sha256::digest(&body)),
+            parts: parts.len() as u64,
+            part_list_bytes,
         };
-        Ok(Self { header, body })
+        Ok(Self { header, body, parts })
     }
 
     pub fn to_bytes(&self) -> Result<Vec<u8>, Errors> {
         let head = serde_json::to_string(&self.header)
             .map_err(|e| Diagnostic::error(crate::codes::FORMAT, format!("cannot write the header: {e}")))?;
         let mut out = Vec::with_capacity(MAGIC.len() + head.len() + self.body.len() + 8);
-        out.extend_from_slice(format!("{MAGIC} {FORMAT}\n").as_bytes());
+        out.extend_from_slice(format!("{MAGIC} {}\n", self.header.format).as_bytes());
         out.extend_from_slice(head.as_bytes());
         out.push(b'\n');
         out.extend_from_slice(&self.body);
@@ -125,7 +242,8 @@ impl SaveFile {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, Errors> {
         let (header, start) = parse_header(bytes)?;
         let body = &bytes[start..];
-        let expected = header.scene_bytes + header.modules.iter().map(|m| m.bytes).sum::<u64>();
+        let state_bytes = header.scene_bytes + header.modules.iter().map(|m| m.bytes).sum::<u64>();
+        let expected = state_bytes + header.part_list_bytes;
         if body.len() as u64 != expected {
             return Err(corrupt(format!(
                 "save body is {} bytes, header says {expected} (truncated or damaged)",
@@ -135,9 +253,45 @@ impl SaveFile {
         if hex(&Sha256::digest(body)) != header.sha256 {
             return Err(corrupt("save body does not match its checksum"));
         }
+        let mut parts = Vec::new();
+        if header.part_list_bytes > 0 {
+            let list: PartList = serde_json::from_slice(&body[state_bytes as usize..])
+                .map_err(|e| corrupt(format!("save part list is not valid: {e}")))?;
+            for (module, entries) in list {
+                for (key, version, bytes, sha256) in entries {
+                    let info = PartRef {
+                        // Each part carries its module's name (a few bytes) so it stands alone.
+                        module: module.clone(),
+                        key,
+                        version,
+                        bytes,
+                        sha256,
+                    };
+                    let safe = engine_core::parts::valid_name(&info.module, 32)
+                        && engine_core::parts::valid_name(&info.key, 64)
+                        && info.sha256.len() == 16
+                        && info.sha256.bytes().all(|b| b.is_ascii_hexdigit());
+                    if !safe {
+                        // Names become file names: never read outside the parts folder.
+                        return Err(corrupt(format!(
+                            "save part `{}.{}` has a bad name",
+                            info.module, info.key
+                        )));
+                    }
+                    parts.push(SavePart {
+                        info,
+                        bytes: Vec::new(),
+                    });
+                }
+            }
+            if parts.len() as u64 != header.parts {
+                return Err(corrupt("save part list does not match its header"));
+            }
+        }
         Ok(Self {
             header,
             body: body.to_vec(),
+            parts,
         })
     }
 
@@ -192,10 +346,10 @@ pub fn parse_header(bytes: &[u8]) -> Result<(SaveHeader, usize), Errors> {
     let format: u32 = version
         .parse()
         .map_err(|_| corrupt("not a save file (bad format number)"))?;
-    if format > FORMAT {
+    if format > FORMAT_PARTS {
         return Err(Diagnostic::error(
             codes::FORMAT,
-            format!("save file format {format} is newer than this engine's {FORMAT}"),
+            format!("save file format {format} is newer than this engine's {FORMAT_PARTS}"),
         )
         .fix("update the engine")
         .into());

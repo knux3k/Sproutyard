@@ -21,8 +21,8 @@ use tokio::sync::{Notify, mpsc};
 /// skills with their descriptions, their pages, the schema), prompts 1,453. Like the tool listing
 /// limits (decision 0657), raising one needs a decision record. Resources went to 12,500 with
 /// the crowd skill page (decision 0492): 12,081 with it on top of the pages added since, and
-/// stays there with the multiplayer skill's page `desync.md` (decision 0575): 12,213 with both
-/// on main 9f72500.
+/// stays there with the multiplayer skill's page `desync.md` (decision 0575) and the skill page
+/// `sproutyard-find-slowdown/profiles.md` (decision 0634): 12,353 with both on main 6ebab32.
 const RESOURCES_LIMIT: usize = 12_500;
 const PROMPTS_LIMIT: usize = 2_000;
 /// Longest prompt text: one skill section and its checks (longest measured: 1,971).

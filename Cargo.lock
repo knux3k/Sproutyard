@@ -1467,6 +1467,7 @@ dependencies = [
  "bevy_reflect",
  "engine-core",
  "engine-host",
+ "engine-save",
  "serde",
  "serde_json",
  "sha2 0.11.1",

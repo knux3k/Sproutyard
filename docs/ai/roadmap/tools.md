@@ -90,7 +90,9 @@ hashes equal with every layer on for 600 ticks; default output under 2 KB; skill
 
 ## TLS-3 Profiles as data
 
-- Status (TLS-3): open
+- Status (TLS-3): done 2026-12-09, PR 292, level usable, OWN-1 pending
+- Proof (TLS-3): `cargo test -p engine-core --lib profile` (planted slow system named first, hashes equal on and off, ring and hitches bounded, trace parses), `-p engine-agent --test profile --test output_budget` (planted slow script first; answers under 2 KB); drift hash unchanged; release `profile::cost`: about 10 ns per system off, 37 ns on (cloud Linux, 4 cores). Decisions 0633, 0634.
+- Unchecked (TLS-3): systems are named `module:stage#n`, not by function (bevy `debug` off); on adds about 2 us a tick, under 3% only for ticks over about 70 us; overlay and frame hitches not seen on a screen (OWN-1); `render_passes` needs a device with timestamp queries.
 - Tier: Sonnet. Size: M. Wave: 1. Escalate if per-system times need a new dependency.
 - Needs: SCR-3 for script times (optional).
 - Decisions: 0633, 0634.

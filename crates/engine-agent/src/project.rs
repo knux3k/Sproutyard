@@ -506,6 +506,8 @@ pub struct RunInput {
     pub settings: Option<String>,
     /// Save folder for save and load requests (decision 0370).
     pub saves: Option<String>,
+    /// Trace file of the run's last 3,600 ticks (decision 0634).
+    pub trace: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -552,6 +554,12 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
     let mut problems = Vec::new();
     let mut setting = None;
     let mut saves = None;
+    if input.trace.is_some() {
+        sim.profile_start(engine_core::profile::ProfileSettings {
+            ring: engine_core::profile::RING_MAX,
+            ..Default::default()
+        });
+    }
     if input.bindings.is_none() && input.settings.is_none() && input.saves.is_none() {
         crate::engine::feed(agent, &mut sim, input.input.as_deref(), &input.events)?;
         sim.run(input.ticks);
@@ -592,6 +600,9 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
         Some(out) => Some(crate::engine::write_recording(agent, &sim, out)?),
         None => None,
     };
+    if let (Some(out), Some(p)) = (&input.trace, sim.profile()) {
+        crate::profile::write_trace(agent, out, p)?;
+    }
     let (state_hash, content_hash) = sim.hashes();
     let warnings = sim.load_warnings().to_vec();
     Ok(RunOutput {

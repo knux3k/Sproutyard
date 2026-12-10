@@ -1,0 +1,318 @@
+MARIONETTE-SAVE 2
+{"format":2,"game":"w","version":1,"tick":4,"rng":1,"label":"","saved_unix":0,"engine":"0.1.0","scene_bytes":5850,"modules":[],"sha256":"78a0f2da7ad6403eeca6c0bc49029b4ab13cc5951c3a0268c71e713dfed30335","parts":1,"part_list_bytes":44}
+{
+  "entities": [
+    {
+      "components": {
+        "Position": {
+          "x": 5000.0,
+          "y": 0.0,
+          "z": 5000.0
+        },
+        "StreamAnchor": {
+          "keep": 0.0,
+          "radius": 350.0
+        }
+      },
+      "id": 1,
+      "name": "walker"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "SaveFormat": {
+      "autosave_every": 0,
+      "autosave_slots": 1,
+      "game": "w",
+      "migrations": "",
+      "version": 1
+    },
+    "SpawnIds": {
+      "next": 49
+    },
+    "WorldCellState": {
+      "arriving": [],
+      "live": [
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 46,
+          "z": 48
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 46,
+          "z": 49
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 46,
+          "z": 50
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 46,
+          "z": 51
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 47,
+          "z": 47
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 47,
+          "z": 48
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 47,
+          "z": 49
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 47,
+          "z": 50
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 47,
+          "z": 51
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 47,
+          "z": 52
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 48,
+          "z": 46
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 48,
+          "z": 47
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 48,
+          "z": 48
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 48,
+          "z": 49
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 48,
+          "z": 50
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 48,
+          "z": 51
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 48,
+          "z": 52
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 48,
+          "z": 53
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 49,
+          "z": 46
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 49,
+          "z": 47
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 49,
+          "z": 48
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 49,
+          "z": 49
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 49,
+          "z": 50
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 49,
+          "z": 51
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 49,
+          "z": 52
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 49,
+          "z": 53
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 50,
+          "z": 46
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 50,
+          "z": 47
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 50,
+          "z": 48
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 50,
+          "z": 49
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 50,
+          "z": 50
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 50,
+          "z": 51
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 50,
+          "z": 52
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 50,
+          "z": 53
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 51,
+          "z": 46
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 51,
+          "z": 47
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 51,
+          "z": 48
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 51,
+          "z": 49
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 51,
+          "z": 50
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 51,
+          "z": 51
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 51,
+          "z": 52
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 51,
+          "z": 53
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 52,
+          "z": 47
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 52,
+          "z": 48
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 52,
+          "z": 49
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 52,
+          "z": 50
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 52,
+          "z": 51
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 52,
+          "z": 52
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 53,
+          "z": 48
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 53,
+          "z": 49
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 53,
+          "z": 50
+        },
+        {
+          "sig": "4f53cda18c2baa0c",
+          "x": 53,
+          "z": 51
+        }
+      ],
+      "stored": [
+        {
+          "entities": "",
+          "with_file": false,
+          "x": 1,
+          "z": 2
+        }
+      ]
+    },
+    "WorldCells": {
+      "bands": [
+        100.0
+      ],
+      "cell_m": 100.0,
+      "folder": "cells",
+      "lead": 0,
+      "per_tick": 500
+    }
+  },
+  "version": 1
+}
+{"cells":[["1_2",1,103,"1f3bf0d664582154"]]}
