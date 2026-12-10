@@ -35,7 +35,7 @@ person is in [UNVERIFIED.md](UNVERIFIED.md), grouped by area (decision 0330). Re
 area's part before building on it. The short version:
 
 - GPUs: the software GPU and one desktop GPU only; nothing on AMD, Intel or Apple.
-- Headsets: a simulated headset only; never worn. The `xr` report counts late frames and can list every frame (0707); no card time in a headset yet (XR-2).
+- Headsets: a simulated headset only; never worn. Making things from prompts in the headset (`xr --create`, 0730) ran on Monado with a stand-in agent only. The `xr` report counts late frames and can list every frame (0707); no card time in a headset yet (XR-2).
 - Audio: checked as numbers; nobody has listened.
 - Importers and porting tools: little real content has passed through them.
 - Networking: one machine only; the store backend never met a store client.

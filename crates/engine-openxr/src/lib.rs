@@ -137,6 +137,9 @@ impl Default for XrOptions {
 
 /// What the headset loop hands back to its caller each frame. Defaults do nothing.
 pub trait XrHooks {
+    /// After each fixed tick, before the next: per-tick outputs (`UiEvents`, a tick's
+    /// events) are read here, since a frame may run several ticks or none.
+    fn tick(&mut self, _sim: &mut Sim) {}
     /// After the simulation caught up, before rendering (play sounds here).
     fn after_ticks(&mut self, _sim: &mut Sim) {}
     /// Tracked hand joints this frame (play space), for drawing hands. `None` per hand
@@ -678,6 +681,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         last_display = Some(t.as_nanos());
         while pace.due(&sim.world) && !opts.max_ticks.is_some_and(|m| sim.tick() >= m) {
             pace.step(&mut sim);
+            hooks.tick(&mut sim);
         }
         hooks.after_ticks(&mut sim);
         if let Some(mut h) = sim.world.get_resource_mut::<XrHaptics>() {
