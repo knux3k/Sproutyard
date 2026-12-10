@@ -1366,7 +1366,17 @@ Rust type: `engine_physics::components::RigidBody`.
 | `linear_damping` | number | yes |  |
 | `lock_rotations` | boolean | yes | Keep the body upright (no rotation from contacts). |
 
-<<<<<<< HEAD
+### `RootMotion`
+
+The root bone's horizontal travel in this entity's clips moves the entity; the mesh stays in place over it. A model without it animates as before.
+
+Rust type: `engine_anim::root_motion::RootMotion`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bone` | string | yes | The bone whose travel moves the entity (usually the hips or a root bone). |
+| `mode` | "Transform" \| "MoveIntent" | yes | How [`RootMotion`] moves the entity. |
+
 ### `Scatter`
 
 Many copies on a surface, placed from a seed (decision 0431). The area is `size_x` by `size_z` metres centred on the entity's position; only the position of the `Transform` is used.
@@ -1394,18 +1404,6 @@ Rust type: `engine_scatter::Scatter`.
 | `surface` | "Ground" \| "Colliders" | yes | What the copies stand on. |
 | `thin_m` | number | yes | From this distance a cell draws a falling share of its copies, none at `far_m`; 0 never thins. |
 | `turn_degrees` | number | yes | Random turn about +Y, 0 to 360 degrees. |
-=======
-### `RootMotion`
-
-The root bone's horizontal travel in this entity's clips moves the entity; the mesh stays in place over it. A model without it animates as before.
-
-Rust type: `engine_anim::root_motion::RootMotion`.
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `bone` | string | yes | The bone whose travel moves the entity (usually the hips or a root bone). |
-| `mode` | "Transform" \| "MoveIntent" | yes | How [`RootMotion`] moves the entity. |
->>>>>>> origin/main
 
 ### `Script`
 
