@@ -10,6 +10,7 @@
 
 #[cfg(feature = "anim")]
 pub mod anim;
+pub mod asset_list;
 pub mod assets_reload;
 #[cfg(feature = "audio")]
 pub mod audio;
@@ -279,6 +280,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         observe::ops(),
         ui_layout::ops(),
         assets_reload::ops(),
+        asset_list::ops(),
         orient::ops(),
         #[cfg(feature = "editor")]
         editor::ops(),

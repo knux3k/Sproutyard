@@ -31,3 +31,5 @@ in the `sproutyard` tool; a game adds it to its engine features). It is not draw
 - What rain does is the game's: the module adds no water and harms nothing.
 - Errors: `weather.settings`, `weather.recipe` (unknown keys refused), `weather.state`,
   `weather.watch`.
+- Weather driving the wind: add a `Wind` resource (decision 0479). After each pass its direction
+  and strength follow the cell under the first camera; your `gustiness` stays. Without `Wind`, none is added.

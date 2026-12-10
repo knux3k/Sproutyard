@@ -106,3 +106,13 @@ models and materials it uses are separate library assets referenced by id. Proof
     with its source in `examples/assets/LICENSE.md`. Built-in images, sounds and the font are
     generated in code (`crates/engine-assets/src/lib.rs`,
     `crates/engine-assets/src/font.rs`, `crates/engine-audio/src/lib.rs`).
+
+## Import settings and checks
+
+A sidecar `<asset file>.import.json` sets per-asset options (decision 0551); unknown keys are
+refused. `colour_space` (`srgb`, `linear`) and `max_size` (4 to 16384, halves whole) apply
+when an image loads; `scale` and `up_axis` (`y`, `z`) when a model loads (refused on a model
+with skins, clips or morph targets); `filter` (`linear`, `nearest`) and `compression`
+(`auto`, `none`) in the renderer; `streaming` (bool) is read and shown by `asset_info`, no
+sound loader uses it yet. `asset_check` and the cheap part in `project_validate` report
+problems with the codes `asset.*` (skill `sproutyard-find-assets`).

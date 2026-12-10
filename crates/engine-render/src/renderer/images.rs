@@ -63,7 +63,11 @@ impl Renderer {
                 }
                 None => assets::load_image(image, &self.base_dir).map(|img| {
                     let view = create_texture_view(&self.shared.device, &self.shared.queue, &img);
-                    (view, img.width, img.height, image == "builtin:font")
+                    // A sidecar `filter` of `nearest` (decision 0551) samples without blending.
+                    let nearest = image == "builtin:font"
+                        || assets::import_settings::load_or_default(&self.base_dir.join(image)).filter
+                            == Some(assets::import_settings::Filter::Nearest);
+                    (view, img.width, img.height, nearest)
                 }),
             };
             let loaded = loaded.map(|(view, width, height, nearest)| {
