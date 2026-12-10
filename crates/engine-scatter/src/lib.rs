@@ -257,6 +257,11 @@ pub struct ScatterWorld {
     scatters: BTreeMap<u64, State>,
     /// Scratch list of placed copies, kept to reuse its memory between cells.
     scratch: Vec<Placed>,
+    /// Half angle in radians of the cone round the camera's forward outside which whole cells
+    /// are skipped (decision 0432), or `None` to draw every cell's copies for the renderer to
+    /// cull (no camera, several cameras, or an orthographic one). Taken from the scene's one
+    /// perspective camera at each refresh: presentation only.
+    view_cone: Option<f32>,
 }
 
 /// One scatter's built copies.
@@ -280,9 +285,11 @@ pub struct State {
 /// One cell's copies, by item.
 #[derive(Default)]
 struct Cell {
-    /// Centre (x, z) and half diagonal, for the distance test.
+    /// Centre (x, z) and half diagonal, for the distance test; lowest and highest copy base,
+    /// for the view cone.
     centre: [f32; 2],
     radius: f32,
+    y_range: [f32; 2],
     runs: Vec<Run>,
     dropped: Dropped,
 }
@@ -404,6 +411,7 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
         (g.changed)(world, &mut rects);
     }
     let physics = world.contains_resource::<Physics>();
+    sw.view_cone = view_cone(world);
     let mut scratch = std::mem::take(&mut sw.scratch);
     for (e, id, at, off) in &list {
         let Some(scatter) = world.get::<Scatter>(*e) else {
@@ -581,6 +589,10 @@ fn build_cell(
         ScatterSurface::Colliders => &mut on_colliders,
     };
     place::place_cell(s, lay, cx, cz, surface, scratch, &mut cell.dropped);
+    cell.y_range = scratch.iter().fold([f32::MAX, f32::MIN], |r, p| {
+        let y = p.pos[1] as f32;
+        [r[0].min(y), r[1].max(y)]
+    });
     for (i, item) in s.items.iter().enumerate() {
         let n = scratch.iter().filter(|p| usize::from(p.item) == i).count();
         if n == 0 {
@@ -716,7 +728,18 @@ fn draw(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
                 })
             })
             .collect();
+        // The tallest copy decides how far above its base a cell reaches.
+        let tallest = s
+            .items
+            .iter()
+            .map(|i| i.height_m * s.scale_max)
+            .fold(0.0f32, f32::max);
         for cell in &st.cells {
+            if let (Some(half), Some(eye), Some(fwd)) = (sw.view_cone, ctx.eye, ctx.forward)
+                && !in_cone(cell, tallest, eye, fwd, half)
+            {
+                continue;
+            }
             let share = match ctx.eye {
                 Some(eye) => {
                     let (dx, dz) = (eye[0] - cell.centre[0], eye[2] - cell.centre[1]);
@@ -752,6 +775,49 @@ fn draw(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
             }
         }
     }
+}
+
+/// Least half angle of the view cone, 70 degrees: a headset draws each eye with its own, wider
+/// field of view than the scene camera says, and the head may turn between the tick and the
+/// frame.
+const MIN_CONE: f32 = 70.0 * std::f32::consts::PI / 180.0;
+/// Widest image the cone allows for (21:9), and a margin for shadows cast into view.
+const MAX_ASPECT: f32 = 2.4;
+const CONE_MARGIN: f32 = 5.0 * std::f32::consts::PI / 180.0;
+
+/// The view cone of the scene's only camera when it is a perspective one: half its diagonal
+/// field of view at the widest image, plus a margin, and never under [`MIN_CONE`].
+fn view_cone(world: &mut World) -> Option<f32> {
+    let mut q = world.query::<&engine_core::spatial::Camera>();
+    let mut it = q.iter(world);
+    let first = it.next()?;
+    if it.next().is_some() {
+        return None;
+    }
+    match first.projection {
+        engine_core::spatial::Projection::Perspective { fov_y_degrees, .. } => {
+            let t = (fov_y_degrees.to_radians() * 0.5).tan();
+            let diag = (t * (1.0 + MAX_ASPECT * MAX_ASPECT).sqrt()).atan();
+            let half = (diag + CONE_MARGIN).max(MIN_CONE);
+            (half < std::f32::consts::FRAC_PI_2).then_some(half)
+        }
+        engine_core::spatial::Projection::Orthographic { .. } => None,
+    }
+}
+
+/// Whether any part of a cell (its square, from its lowest base to its tallest copy, with a
+/// few metres for shadows) is inside the cone of half angle `half` round `fwd` from `eye`.
+fn in_cone(cell: &Cell, tallest: f32, eye: [f32; 3], fwd: [f32; 3], half: f32) -> bool {
+    let mid_y = (cell.y_range[0] + cell.y_range[1] + tallest) * 0.5;
+    let half_y = (cell.y_range[1] + tallest - cell.y_range[0]) * 0.5;
+    let r = (cell.radius * cell.radius + half_y * half_y).sqrt() + 4.0;
+    let v = [cell.centre[0] - eye[0], mid_y - eye[1], cell.centre[1] - eye[2]];
+    let d = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    if d <= r {
+        return true;
+    }
+    let cos = ((v[0] * fwd[0] + v[1] * fwd[1] + v[2] * fwd[2]) / d).clamp(-1.0, 1.0);
+    cos.acos() - (r / d).asin() <= half
 }
 
 /// The item's colour as a material, or `None` for white (the model's own look).

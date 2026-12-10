@@ -27,9 +27,10 @@ the `scatter` feature (on in the CLI and Studio; a game adds it).
 - Colliders: `collider_radius` above 0 gives each copy a fixed cylinder (radius and
   `height_m` times its scale), at most 4096 per scatter; needs `PhysicsSettings`. These
   are the only part that is simulation state.
-- Cost: 106,000 tufts drawn all at once cost about 13 ms of render CPU for two eyes on a
-  4-core cloud machine (a desktop is unmeasured), mostly the renderer culling each copy; set `far_m` and `thin_m` for
-  large areas and add `LevelOfDetail` so far tufts use their reduced levels.
+- Cost: with one camera, cells outside its view are skipped whole. 106,000 tufts cost
+  about 10 ms of render CPU for two eyes on a 4-core cloud machine, 8 ms with `thin_m` 45 and
+  `far_m` 110 (a desktop is unmeasured). Set both for large areas and add `LevelOfDetail` so
+  far tufts use their reduced levels.
 - Limits: one million grid points and 65,536 cells per scatter (the value rule refuses
   more). Errors: `scatter.scatter`; at run time an event of kind scatter_error.
 - Example in the engine repository: the scatter meadow scene (grass, shrubs, stones, wind).

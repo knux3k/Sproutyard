@@ -284,3 +284,61 @@ fn distance_thins_and_wind_sways_only_the_grass() {
     );
     assert_eq!(gone, 0);
 }
+
+#[test]
+fn cells_behind_the_one_camera_are_skipped_whole() {
+    let camera = json!({"id": 8, "components": {
+        "Camera": {"projection": {"Perspective": {"fov_y_degrees": 50.0, "near": 0.1, "far": 500.0}},
+            "clear_color": {"r": 0.0, "g": 0.0, "b": 0.0, "a": 1.0}},
+        "Transform": at([0.0, 3.0, 0.0])
+    }});
+    let s = sim(&scene(std::slice::from_ref(&camera), None));
+    let n = |eye: [f32; 3], forward: Option<[f32; 3]>| {
+        let hooks = s.world.resource::<BulkDrawHooks>().clone();
+        let ctx = BulkDrawContext {
+            alpha: 1.0,
+            eye: Some(eye),
+            forward,
+        };
+        let mut out = Vec::new();
+        for h in &hooks.0 {
+            h(&s.world, &ctx, &mut out);
+        }
+        copies(&out, "mesh:scatter/grass")
+    };
+    let all = n([0.0, 3.0, 0.0], None);
+    let ahead = n([0.0, 3.0, 0.0], Some([0.0, 0.0, -1.0]));
+    // Looking along -Z from the middle: the 70 degree cone keeps about two fifths.
+    assert!(ahead > all / 4 && ahead < all * 3 / 4, "{ahead} of {all}");
+    // Every copy in front of the eye is still drawn: the cells it drops lie behind.
+    let behind_dropped = n([0.0, 3.0, 40.0], Some([0.0, 0.0, -1.0]));
+    assert_eq!(
+        behind_dropped, all,
+        "from outside the area looking in, nothing is cut"
+    );
+    // Two cameras: no cone (the hook knows only the first).
+    let mut two = camera;
+    two["id"] = json!(10);
+    let s2 = sim(&scene(
+        &[
+            two,
+            json!({"id": 11, "components": {
+                "Camera": {"projection": {"Perspective": {"fov_y_degrees": 50.0, "near": 0.1, "far": 500.0}},
+                    "clear_color": {"r": 0.0, "g": 0.0, "b": 0.0, "a": 1.0}},
+                "Transform": at([0.0, 3.0, 0.0])
+            }}),
+        ],
+        None,
+    ));
+    let hooks = s2.world.resource::<BulkDrawHooks>().clone();
+    let mut out = Vec::new();
+    let ctx = BulkDrawContext {
+        alpha: 1.0,
+        eye: Some([0.0, 3.0, 0.0]),
+        forward: Some([0.0, 0.0, -1.0]),
+    };
+    for h in &hooks.0 {
+        h(&s2.world, &ctx, &mut out);
+    }
+    assert_eq!(copies(&out, "mesh:scatter/grass"), all);
+}
