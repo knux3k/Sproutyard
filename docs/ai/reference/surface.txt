@@ -232,6 +232,10 @@ component AnimOverlays.overlays: array of object {additive, fade, layers, mask, 
 component AnimOverlays: fields
 component AnimParams.values: array of object {name, value}
 component AnimParams: fields
+component AnimReact.layers: array of object {amount, axis, bones, kind, limit, param, time}
+component AnimReact: fields
+component AnimReactState.flinches: array of object {away, layer, strength, tick}
+component AnimReactState: fields
 component Animator.layers: array of object {clip, fade, looping, speed, target_weight, time, weight}
 component Animator: fields
 component AudioListener.volume: number
@@ -436,6 +440,26 @@ component Hand: fields
 component HandCommand.grab: integer
 component HandCommand.release: boolean
 component HandCommand: fields
+component HandGrip.pose: string
+component HandGrip: fields
+component HandPose.fade: number
+component HandPose.fingers: array of object {bones, name}
+component HandPose.fist: string
+component HandPose.grips: array of string
+component HandPose.hand: integer | null
+component HandPose.open: string
+component HandPose.pad: number
+component HandPose.pinch: string
+component HandPose.point: string
+component HandPose: fields
+component HandPoseState.curl: array of number
+component HandPoseState.fist: number
+component HandPoseState.grip: number
+component HandPoseState.open: number
+component HandPoseState.pinch: number
+component HandPoseState.point: number
+component HandPoseState.shape: string
+component HandPoseState: fields
 component HandState.angular_velocity: object {x, y, z}
 component HandState.cursor_x: number
 component HandState.cursor_y: number
@@ -1027,8 +1051,10 @@ error anim.graph_clip
 error anim.graph_file
 error anim.graph_never_fires
 error anim.graph_unreachable
+error anim.hand_pose
 error anim.ik_chain
 error anim.no_model
+error anim.react
 error anim.root_bone
 error anim.unknown_clip
 error anim.unknown_param

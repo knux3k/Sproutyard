@@ -183,6 +183,25 @@ pub struct RayCaster(pub RayFn);
 /// The signature of a [`RayCaster`]: world, origin, direction, maximum distance, filter.
 pub type RayFn = fn(&World, [f32; 3], [f32; 3], f32, RayFilter) -> Option<RayHit>;
 
+/// What a hand is doing this tick, as the hands module tells code that must not depend on it
+/// (finger poses, decision 0467). Plain numbers and scene ids.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct HandReading {
+    /// Grip and trigger amounts, 0 to 1.
+    pub grip: f32,
+    pub trigger: f32,
+    /// Scene id of what the hand holds, 0 for nothing.
+    pub holding: u64,
+    /// Scene id of the grabbable thing within reach that the hand points at, 0 for none.
+    pub near: u64,
+}
+
+/// A hand reading offered by the hands module to code that must not depend on it (the
+/// animation module's `HandPose`). The module inserts it in its `init`; not simulation state.
+/// Argument: the hand's entity; `None` when it is not a hand.
+#[derive(Resource, Clone, Copy)]
+pub struct HandReader(pub fn(&World, Entity) -> Option<HandReading>);
+
 /// Cell reads and writes offered by the tile map module to code that must not depend on it
 /// (scripts' `engine.tile` and `engine.setTile`, decision 0440). The module inserts it in its
 /// `init`; not simulation state. Arguments: the map's entity, layer index, column, row (row 0
