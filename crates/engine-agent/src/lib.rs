@@ -62,6 +62,7 @@ pub mod package;
 #[cfg(feature = "path")]
 pub mod path;
 pub mod perf;
+pub mod perf_history;
 pub mod perf_realistic;
 pub mod perf_suite;
 pub mod playtest;
@@ -77,6 +78,8 @@ pub mod project_ci;
 #[cfg(feature = "generate")]
 pub mod providers;
 pub mod replay;
+#[cfg(feature = "save")]
+pub mod replay_seek;
 #[cfg(feature = "save")]
 pub mod save;
 mod save_host;
@@ -280,6 +283,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         budget::ops(),
         session::ops(),
         replay::ops(),
+        #[cfg(feature = "save")]
+        replay_seek::ops(),
         observe::ops(),
         ui_layout::ops(),
         assets_reload::ops(),
@@ -295,6 +300,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         #[cfg(feature = "import")]
         library::ops(),
         perf::ops(),
+        perf_history::ops(),
         perf_realistic::ops(),
         perf_suite::ops(),
         #[cfg(feature = "jobs-ts")]

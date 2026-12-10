@@ -238,6 +238,8 @@ struct Live {
     saves: Option<Saves>,
     /// Packaged games: what a crash folder needs (decision 0612).
     crash: Option<crate::packaged::Crash>,
+    /// The newest `ReportRequest.serial` answered with a report folder (decision 0578).
+    report_seen: u64,
 }
 
 /// Saving in the window (decisions 0076 and 0370): autosave, `save_request` and
@@ -383,6 +385,16 @@ impl WindowHooks for Live {
         }
         if !answers.is_empty() {
             let r = engine_input::feed(&mut sim.world, &answers);
+            // The answers are input like any other: a crash or report folder must have them.
+            if r.is_ok()
+                && let Some(c) = self.crash.as_mut()
+            {
+                for e in &answers {
+                    if let Some(name) = &e.action {
+                        c.input(e.tick, name, true, e.value);
+                    }
+                }
+            }
             self.note(r);
         }
         if let Some(p) = self.player.as_mut() {
@@ -404,6 +416,20 @@ impl WindowHooks for Live {
         }
         if let Some(c) = self.crash.as_mut() {
             c.after_ticks(sim, &self.problems);
+            // A rising serial is a request; a lower one is a loaded save going back.
+            let request = sim
+                .world
+                .get_resource::<engine_core::ui::ReportRequest>()
+                .map(|r| (r.serial, r.note.clone())); // a short note, read once per request
+            if let Some((serial, note)) = request
+                && serial != self.report_seen
+            {
+                let asked = serial > self.report_seen;
+                self.report_seen = serial;
+                if asked && let Err(e) = c.report(sim, &note) {
+                    self.problems.push(format!("problem report not written: {e}"));
+                }
+            }
         }
     }
 }
@@ -564,7 +590,12 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
             None => None,
         },
         crash,
+        report_seen: 0,
     };
+    // A scene that starts with requests already counted asks for nothing yet.
+    if let Some(r) = sim.world.get_resource::<engine_core::ui::ReportRequest>() {
+        live.report_seen = r.serial;
+    }
     #[cfg(feature = "gamepad")]
     match engine_gamepad::Gamepads::new() {
         Ok(p) => live.pads = Some(p),

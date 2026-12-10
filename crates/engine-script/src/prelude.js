@@ -500,6 +500,13 @@
       r.tags.push(String(tag));
       h.set_resource("SceneRemove", JSON.stringify(r));
     },
+    // A problem report from the shipped game (decision 0578): the host writes the folder
+    // when `serial` rises; the world only counts the requests, so a replay makes the same.
+    reportProblem: (note) => {
+      const r = parse(h.resource("ReportRequest")) ?? { serial: 0, note: "" };
+      const text = note === undefined || note === null ? "" : String(note).slice(0, 200);
+      h.set_resource("ReportRequest", JSON.stringify({ serial: r.serial + 1, note: text }));
+    },
     // Shapes: { Ball: { radius } }, { Cuboid: { half_extents } }, { Capsule: { half_height, radius } },
     // { Cylinder: { half_height, radius } }. Options: rotation, layers, exclude, skipSensors.
     overlap: (shape, at, options) => parse(h.overlap(query({ shape, at }, options))).map((id) => new Entity(id)),

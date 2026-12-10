@@ -447,15 +447,15 @@
     },
     {
       "name": "LineRenderer",
-      "sproutyard": "",
-      "status": "gap",
-      "note": "Lines and trails: FRM-4. Until then draw thin stretched boxes."
+      "sproutyard": "Line",
+      "status": "rewrite",
+      "note": "`points` in the entity's space, `width` in meters, `color` to `end_color` by distance, `closed` for loop. Camera-facing ribbon, no texture or corner rounding; `LineBetween` follows two entities."
     },
     {
       "name": "TrailRenderer",
-      "sproutyard": "",
-      "status": "gap",
-      "note": "Lines and trails: FRM-4."
+      "sproutyard": "Trail",
+      "status": "rewrite",
+      "note": "`time` -> `seconds`; `startWidth` -> `width` (one width, no taper); `startColor`/`endColor` -> `color`/`end_color` (newest to oldest). The points are kept in the component and saved with the scene."
     },
     {
       "name": "Terrain",

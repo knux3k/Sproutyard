@@ -3,6 +3,10 @@
 //! between ticks, the keeper called once per frame); the folder it leaves is replayed by
 //! `crash_replay`, which must hit the same panic at the same tick. A folder written on Linux
 //! is kept under `tests/fixtures/crash-fuse/` and replayed on every platform CI runs.
+//!
+//! Reports on demand (decision 0578, package NET-10) are the same folder taken while the game
+//! runs: `crash_replay` must reach the state hash of the tick it was taken at, also from the
+//! Linux-made folder in `tests/fixtures/report-fuse/`.
 
 #![cfg(feature = "save")]
 
@@ -272,4 +276,259 @@ fn a_folder_from_another_platform_replays() {
     assert_eq!(out["expected"]["platform"], "linux-x86_64", "{out}");
     assert_eq!(out["tick"], 237, "{out}");
     let _ = std::fs::remove_dir_all(&game);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reports on demand (decision 0578)
+
+/// The tick after which the "player" asks for a report.
+const REPORT_AT: u64 = 180;
+
+/// Plays the fuse game without the crash press like the window does (4 ticks a frame) and
+/// takes a report after the frame that reaches [`REPORT_AT`], then plays on. The game folder
+/// has the player's settings file, which names the folder itself (a path the report must not
+/// keep). Returns the folder and the hash at the report's tick.
+fn report_once(game: &Path, crashes: &Path) -> (PathBuf, String) {
+    let engine = fuse_engine();
+    let mut sim = engine.load_file(&game.join(SCENE), SCENE, 7).expect("scene");
+    let settings = game.join("settings.json");
+    let text = json!({ "format": "sproutyard.settings", "version": 1,
+                       "values": { "last_folder": game.display().to_string(), "volume": 0.5 } });
+    std::fs::write(&settings, text.to_string()).unwrap();
+    let info = CrashInfo::new("fuse", Some(3), b"{\"manifest\":true}", SCENE, 7);
+    let mut keeper = CrashKeeper::new(&engine, crashes, &game.join("logs"), info).expect("keeper");
+    keeper.set_every(50);
+    keeper.set_settings_files(&[settings, game.join("input-bindings.json")]);
+    let mut next = 0;
+    let mut report = None;
+    while sim.tick() < 300 {
+        for _ in 0..4 {
+            let tick = sim.tick();
+            while next < PRESSES.len() && PRESSES[next].0 == tick {
+                let (_, key, value) = PRESSES[next];
+                if key != "key:KeyB" {
+                    engine::queue_live(&mut sim, tick, key, false, value).expect("queue");
+                    keeper.input(tick, key, false, value);
+                }
+                next += 1;
+            }
+            sim.step();
+        }
+        keeper.after_ticks(&mut sim, &[]);
+        if report.is_none() && sim.tick() >= REPORT_AT {
+            let hash = sim.state_hash();
+            let folder = keeper
+                .report(&mut sim, "the door at /srv/someone/games/door stayed shut")
+                .expect("report");
+            report = Some((folder, hash));
+        }
+    }
+    report.expect("a report was taken")
+}
+
+#[test]
+fn a_report_taken_mid_run_replays_to_the_hash_of_its_tick() {
+    let game = game_dir("report");
+    let crashes = game.join("crashes");
+    let (folder, hash) = report_once(&game, &crashes);
+    let name = folder.file_name().unwrap().to_string_lossy().into_owned();
+    assert!(name.starts_with("report-"), "{name}");
+    for f in [
+        "crash.json",
+        "inputs.json",
+        "log.txt",
+        "snapshot.msave",
+        "settings.json",
+    ] {
+        assert!(folder.join(f).is_file(), "{f} missing");
+    }
+    let crash: Value =
+        serde_json::from_str(&std::fs::read_to_string(folder.join("crash.json")).unwrap()).unwrap();
+    assert_eq!(crash["kind"], "report");
+    assert_eq!(crash["last_tick"], REPORT_AT);
+    assert_eq!(crash["state_hash"], hash.as_str());
+    assert_eq!(
+        crash["settings"],
+        json!(["settings.json"]),
+        "a missing file is left out"
+    );
+    let snap = crash["snapshot_tick"].as_u64().unwrap();
+    assert!(
+        snap > 0 && snap < REPORT_AT,
+        "snapshot {snap}: the report needs inputs since"
+    );
+    assert!(crash["inputs"].as_u64().unwrap() > 0, "{crash}");
+
+    let mut agent = Agent::with_engine(&game, true, fuse_engine());
+    let out = call(
+        &mut agent,
+        "crash_replay",
+        json!({ "folder": folder.display().to_string() }),
+    );
+    assert_eq!(out["reproduced"], true, "{out}");
+    assert_eq!(out["tick"], REPORT_AT, "{out}");
+    assert_eq!(out["state_hash"], hash.as_str(), "{out}");
+    assert!(out["notes"].as_array().unwrap().is_empty(), "{out}");
+
+    // Without its inputs it does not reach the hash.
+    std::fs::write(
+        folder.join("inputs.json"),
+        "{\"format\":\"marionette.input-events\",\"version\":1,\"events\":[]}",
+    )
+    .unwrap();
+    let out = call(
+        &mut agent,
+        "crash_replay",
+        json!({ "folder": folder.display().to_string() }),
+    );
+    assert_eq!(out["reproduced"], false, "{out}");
+    let _ = std::fs::remove_dir_all(&game);
+}
+
+#[test]
+fn a_report_folder_holds_no_absolute_path_or_name() {
+    let game = game_dir("report-private");
+    let (folder, _) = report_once(&game, &game.join("crashes"));
+    let mut words = engine_host::private_words();
+    words.push(game.display().to_string());
+    words.push("/srv/someone".into());
+    for entry in std::fs::read_dir(&folder).unwrap() {
+        let path = entry.unwrap().path();
+        let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+        for w in &words {
+            assert!(!text.contains(w.as_str()), "{} holds `{w}`", path.display());
+        }
+        let scrubbed = engine_host::scrub_with(&text, &[]);
+        assert_eq!(scrubbed, text, "{} holds an absolute path", path.display());
+    }
+    let _ = std::fs::remove_dir_all(&game);
+}
+
+#[test]
+fn report_folders_are_bounded_apart_from_crash_folders() {
+    let game = game_dir("report-bounds");
+    let crashes = game.join("crashes");
+    let engine = fuse_engine();
+    let mut sim = engine.load_file(&game.join(SCENE), SCENE, 7).expect("scene");
+    let info = CrashInfo::new("fuse", None, b"{}", SCENE, 1);
+    let mut keeper = CrashKeeper::new(&engine, &crashes, &game.join("logs"), info).expect("keeper");
+    let reporter = keeper.reporter();
+    for _ in 0..3 {
+        reporter
+            .write("error", "the window could not open", None)
+            .expect("crash folder");
+    }
+    for _ in 0..40 {
+        sim.step();
+        keeper.after_ticks(&mut sim, &[]);
+        keeper.report(&mut sim, "again").expect("report");
+    }
+    let count = |prefix: &str| {
+        std::fs::read_dir(&crashes)
+            .unwrap()
+            .filter(|e| {
+                e.as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(prefix)
+            })
+            .count()
+    };
+    assert_eq!(count("report-"), KEEP);
+    assert_eq!(count("crash-"), 3, "reports never push crash folders out");
+    let _ = std::fs::remove_dir_all(&game);
+}
+
+/// The folder in `tests/fixtures/report-fuse/` was written on Linux; every CI platform must
+/// replay it to the hash of its tick. Regenerate with `SPROUTYARD_BLESS=1` after a change to
+/// the fuse game or the save format.
+#[test]
+fn a_report_from_another_platform_replays_to_its_hash() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/report-fuse");
+    let game = game_dir("report-fixture");
+    if std::env::var_os("SPROUTYARD_BLESS").is_some() {
+        let (folder, _) = report_once(&game, &game.join("crashes"));
+        let _ = std::fs::remove_dir_all(&fixture);
+        std::fs::create_dir_all(&fixture).unwrap();
+        for f in [
+            "crash.json",
+            "inputs.json",
+            "log.txt",
+            "snapshot.msave",
+            "settings.json",
+        ] {
+            std::fs::copy(folder.join(f), fixture.join(f)).unwrap();
+        }
+    }
+    let mut agent = Agent::with_engine(&game, true, fuse_engine());
+    let out = call(
+        &mut agent,
+        "crash_replay",
+        json!({ "folder": fixture.display().to_string() }),
+    );
+    assert_eq!(out["reproduced"], true, "{out}");
+    assert_eq!(out["expected"]["platform"], "linux-x86_64", "{out}");
+    assert_eq!(out["tick"], REPORT_AT, "{out}");
+    assert_eq!(out["state_hash"], out["expected"]["state_hash"], "{out}");
+    let _ = std::fs::remove_dir_all(&game);
+}
+
+/// A script asks for reports with `engine.reportProblem` (it only counts them in
+/// `ReportRequest`; the window writes the folder), and `report_capture` writes one from a
+/// live session that `crash_replay` brings back to the same hash.
+#[cfg(feature = "script")]
+#[test]
+fn a_script_asks_for_reports_and_a_session_writes_one() {
+    let dir = std::env::temp_dir().join(format!("sproutyard-report-script-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("r.ts"),
+        "export function update(self: Entity): void {\n  if (engine.tick === 30 || engine.tick === 45) engine.reportProblem(\"door \" + engine.tick);\n}\n",
+    )
+    .unwrap();
+    let scene = json!({
+        "format": "marionette.scene", "version": 1,
+        "entities": [ { "id": 1, "name": "asker", "components": { "Script": { "path": "r.ts" } } } ]
+    });
+    std::fs::write(dir.join("r.scene.json"), scene.to_string()).unwrap();
+    let mut agent = Agent::new(&dir, false);
+    let start = call(
+        &mut agent,
+        "session_start",
+        json!({ "scene": "r.scene.json", "ticks": 60 }),
+    );
+    let session = start["session"].as_str().unwrap().to_string();
+    let sim = agent.session_sim(&session).unwrap();
+    let request = sim
+        .world
+        .get_resource::<engine_core::ui::ReportRequest>()
+        .cloned()
+        .expect("the script asked");
+    assert_eq!(request.serial, 2);
+    assert_eq!(request.note, "door 45");
+
+    let out = call(
+        &mut agent,
+        "report_capture",
+        json!({ "session": session, "note": "door" }),
+    );
+    assert_eq!(out["tick"], 60, "{out}");
+    let folder = out["folder"].as_str().unwrap();
+    assert!(folder.starts_with("reports/report-"), "{out}");
+    let replay = call(&mut agent, "crash_replay", json!({ "folder": folder }));
+    assert_eq!(replay["reproduced"], true, "{replay}");
+    assert_eq!(replay["state_hash"], out["state_hash"], "{replay}");
+    // The session goes on; five more reports keep the newest five.
+    for _ in 0..5 {
+        call(
+            &mut agent,
+            "session_step",
+            json!({ "session": session, "ticks": 1 }),
+        );
+        call(&mut agent, "report_capture", json!({ "session": session }));
+    }
+    assert_eq!(std::fs::read_dir(dir.join("reports")).unwrap().count(), KEEP);
+    let _ = std::fs::remove_dir_all(&dir);
 }

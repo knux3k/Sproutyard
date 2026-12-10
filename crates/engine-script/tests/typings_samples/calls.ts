@@ -80,6 +80,7 @@ export function update(self: Entity): void {
   const cancelled: number = engine.cancel(timer) + engine.cancel("done") + engine.cancel();
   const waiting: number = engine.pending(every) + engine.pending("done") + engine.pending();
   engine.everySliced(2, 10000, "grow");
+  engine.reportProblem("stuck door");
   const slow: number = engine.cancelSliced("grow");
   const row: number = engine.crowdAdd(5, { x: 1, y: 0, z: 2 }, 0, 1, 2);
   const crowdRow: CrowdRow | null = engine.crowdRow(5, row);

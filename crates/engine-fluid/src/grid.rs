@@ -102,6 +102,11 @@ pub struct Grid {
     /// they push aside (PHY-11, decision 0483). Worked out again every tick from the bodies'
     /// poses, so not saved; zero without bodies.
     pub disp: Vec<i64>,
+    /// Per cell, the wind's push on a water surface (PHY-14, decision 0372): wind stress over
+    /// water's density and g, times the cell side, in square micrometres along X and Z. A
+    /// surface `h` deep leans by `push / h` across the cell, as a slope would. Empty: still
+    /// air (nothing is computed). Set before each step from the wind; not state.
+    pub wind: Vec<[i64; 2]>,
     /// Cells whose `disp` is not zero, sorted.
     disp_cells: Vec<usize>,
     /// Per chunk: step it next time.
@@ -153,6 +158,23 @@ pub struct StepReport {
     pub chunks: usize,
 }
 
+/// Air density, kg/m3, and the drag of wind on a water surface (a textbook constant;
+/// measured values run from about 1.0e-3 in light wind to 2.5e-3 in a gale).
+const AIR_RHO: f64 = 1.225;
+const WATER_DRAG: f64 = 1.3e-3;
+
+/// The wind's push on a water surface for [`Grid::wind`] (PHY-14, decision 0372): stress
+/// (air density x drag x |U| U, N/m2) over water's density and g, times the cell side, in
+/// square micrometres. `w` is the wind in m/s along X and Z.
+/// Held under 2^36 (a 1 km cell in a 150 m/s wind), so [`Grid::outflow`]'s product fits.
+pub fn water_push(w: [f32; 2], cell_mm: u32) -> [i64; 2] {
+    let k = AIR_RHO * WATER_DRAG * (f64::from(cell_mm) / 1000.0) / (1000.0 * 9.81) * 1e12;
+    let speed = f64::from(w[0].hypot(w[1]));
+    let max = (1i64 << 36) as f64;
+    let p = |v: f32| libm::round((k * speed * f64::from(v)).clamp(-max, max)) as i64;
+    [p(w[0]), p(w[1])]
+}
+
 impl Grid {
     /// A dry grid. `dt` is the step length in seconds (ticks per step times the tick).
     pub fn new(nx: usize, nz: usize, layers: usize, cell_mm: u32, dt: f32, open: bool) -> Self {
@@ -185,6 +207,7 @@ impl Grid {
             redraw: vec![true; chunks],
             hyp_of: Vec::new(),
             hyps: Vec::new(),
+            wind: Vec::new(),
             always_awake: false,
             halo: false,
             owned: Vec::new(),
@@ -370,6 +393,33 @@ impl Grid {
         self.awake[c] = true;
         self.dirty[c] = true;
         self.redraw[c] = true;
+    }
+
+    /// Steps the chunk of `cell` next time without marking it changed (the wind on its
+    /// water): a step that moves anything marks it then.
+    pub fn stir_cell(&mut self, cell: usize) {
+        let c = self.chunk_of(cell);
+        self.awake[c] = true;
+    }
+
+    /// Steps next time every sleeping chunk that holds fluid, without marking it changed (the
+    /// wind on its water): a chunk stops looking at its first wet cell.
+    pub fn stir_wet(&mut self) {
+        let ncx = self.chunks_x();
+        for ch in 0..self.awake.len() {
+            if self.awake[ch] {
+                continue;
+            }
+            let (x0, z0) = ((ch % ncx) * CHUNK, (ch / ncx) * CHUNK);
+            let wet = (z0..(z0 + CHUNK).min(self.nz)).any(|z| {
+                (x0..(x0 + CHUNK).min(self.nx)).any(|x| {
+                    self.cell_slots(z * self.nx + x)
+                        .iter()
+                        .any(|s| s.kind != EMPTY && s.vol > 0)
+                })
+            });
+            self.awake[ch] = wet;
+        }
     }
 
     /// Wakes and marks every chunk (after its ground changed under it).
@@ -803,6 +853,17 @@ impl Grid {
     /// Returns whether some flow goes to a cell that has no slot of its type yet.
     fn outflow(&self, cell: usize, x: usize, z: usize, consts: &[Consts], outs: &mut [[u64; 4]]) -> bool {
         let mut new_kind = false;
+        // The wind pushes the top layer only (the lightest type present).
+        let wind = self.wind.get(cell).copied().unwrap_or([0; 2]);
+        let top = if wind == [0; 2] {
+            None
+        } else {
+            self.cell_slots(cell)
+                .iter()
+                .filter(|s| s.kind != EMPTY && s.vol > 0)
+                .max_by_key(|s| consts[s.kind as usize].rank)
+                .map(|s| s.kind)
+        };
         for (si, s) in self.cell_slots(cell).iter().enumerate() {
             if s.kind == EMPTY || s.vol == 0 {
                 outs[si] = [0; 4];
@@ -815,6 +876,18 @@ impl Grid {
             }
             let here = self.head(cell, s.kind, consts);
             let depth = self.depth_um(s.vol);
+            // The wind's lean across the cell: its push over the layer's depth (not under
+            // 1 cm), scaled by the type's density and viscosity, at most a quarter of the depth.
+            let lean = if top == Some(s.kind) {
+                // `wind_k` < 2^26 and a push < 2^36 (`water_push`): the product fits.
+                let d = depth.max(10_000);
+                let w = |v: i64| ((v * c.wind_k) >> 16) / d;
+                let (lx, lz) = (w(wind[0]), w(wind[1]));
+                let (lx, lz) = (lx.clamp(-depth / 4, depth / 4), lz.clamp(-depth / 4, depth / 4));
+                [lx, -lx, lz, -lz]
+            } else {
+                [0; 4]
+            };
             let mut o = outs[si];
             let mine = !self.owned.is_empty() && self.owned[cell];
             for d in 0..4 {
@@ -850,7 +923,14 @@ impl Grid {
                     Some(n) => self.depth_um(self.vol_in(n, s.kind)),
                     None => depth,
                 };
-                o[d] = flow(old, face, here - there, c.keep_q16, self.k_q40, self.still_um);
+                o[d] = flow(
+                    old,
+                    face,
+                    here + lean[d] - there,
+                    c.keep_q16,
+                    self.k_q40,
+                    self.still_um,
+                );
                 // A trickle below one cubic centimetre a step that is not growing would never
                 // move anything: it fades instead of hanging there and keeping its chunk awake.
                 if old < 1 << OUT_SHIFT && o[d] < 1 << OUT_SHIFT && o[d] <= old {

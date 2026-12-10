@@ -1,0 +1,12 @@
+{
+  "scene": "examples/lines.scene.json",
+  "seed": 1,
+  "ticks": 150,
+  "assertions": [
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "field": { "entity": 4, "path": "Line.width", "op": "eq", "value": 0.09 } },
+    { "field": { "entity": 11, "path": "OnPath.distance", "op": "gt", "value": 0 } },
+    { "state_hash": "ba24d28ecb9f365ab58216d8eb34c30a8521cce5cd45a3da96642fd7c2599d98" }
+  ],
+  "image": { "reference": "examples/reference/lines.png", "camera": 1, "size": "480x270" }
+}

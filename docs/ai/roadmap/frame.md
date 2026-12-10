@@ -113,7 +113,9 @@ into walls; the single-camera path costs what it costs today.
 
 ## FRM-4 Lines and trails
 
-- Status (FRM-4): open
+- Status (FRM-4): done 2026-12-10, PR 316, level usable
+- Proof (FRM-4): `cargo test -p engine-cli --test line` (lines scene hash and reference image `examples/reference/lines.png`, repeats; trail holds 73 points at 1.2 s, bounded, identical after save and restore; hook output; `line.line` refusals), `cargo test -p engine-core --lib ribbon`; release `engine_budgets::line_budgets`: 1,000 lines and 1,000 trails draw in 1.04 ms, 1,000 trails record in 0.04 ms (cloud Linux, 4 cores, software renderer); drift hash unchanged.
+- Unchecked (FRM-4): no GPU cost or look on real hardware; ribbons use the latest tick (no FRM-1 blend); no taper, texture or round caps; parents' transforms are not applied. Decision 0415.
 - Tier: Sonnet. Size: M. Wave: 2. Escalate if a new render pass is needed.
 - Needs: none.
 - Decisions: 0415.

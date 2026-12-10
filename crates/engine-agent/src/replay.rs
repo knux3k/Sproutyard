@@ -248,6 +248,12 @@ pub struct RecordInput {
     pub input: Option<String>,
     /// The replay file to write, e.g. `replays/lap1.replay.json`.
     pub path: String,
+    /// Ticks between snapshots kept beside the file for `replay_seek`.
+    pub snapshot_every: Option<u64>,
+    /// Default 64, oldest thinned first.
+    pub snapshot_max: Option<usize>,
+    /// Default 64 MiB.
+    pub snapshot_bytes: Option<u64>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -256,6 +262,8 @@ pub struct RecordOutput {
     pub ticks: u64,
     pub events: usize,
     pub state_hash: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snapshots: Option<usize>,
 }
 
 fn record(agent: &mut Agent, input: RecordInput) -> Result<RecordOutput, Errors> {
@@ -278,8 +286,13 @@ fn record(agent: &mut Agent, input: RecordInput) -> Result<RecordOutput, Errors>
     })?;
     let mut sim = agent.load_sim(&input.scene, input.seed)?;
     crate::engine::feed(agent, &mut sim, input.input.as_deref(), &[])?;
+    let mut snaps = snapshotter(agent, &input)?;
     while sim.tick() < input.ticks {
         sim.step();
+        #[cfg(feature = "save")]
+        if let Some(s) = snaps.as_mut() {
+            s.after_step(&mut sim)?;
+        }
     }
     let events = engine_input::recording(&sim.world).events;
     if events.len() > MAX_EVENTS {
@@ -306,12 +319,51 @@ fn record(agent: &mut Agent, input: RecordInput) -> Result<RecordOutput, Errors>
     };
     let path = agent.resolve(&input.path)?;
     write_atomic(&path, &input.path, file.to_text().as_bytes())?;
+    let snapshots = match snaps.take() {
+        #[cfg(feature = "save")]
+        Some(s) => Some(s.finish(&file.state_hash)?.entries.len()),
+        _ => None,
+    };
     Ok(RecordOutput {
         path: input.path,
         ticks: file.ticks,
         events: file.inputs.len(),
         state_hash: file.state_hash,
+        snapshots,
     })
+}
+
+#[cfg(feature = "save")]
+type Snapshots = crate::replay_seek::Snapshotter;
+/// Without the `save` feature there are no snapshots: this type has no values.
+#[cfg(not(feature = "save"))]
+enum Snapshots {}
+
+/// The snapshot writer `snapshot_every` asks for.
+fn snapshotter(agent: &Agent, input: &RecordInput) -> Result<Option<Snapshots>, Errors> {
+    let Some(every) = input.snapshot_every else {
+        return Ok(None);
+    };
+    #[cfg(feature = "save")]
+    {
+        use crate::replay_seek::{Snapshotter, bounds, folder_of};
+        let b = bounds(every, input.snapshot_max, input.snapshot_bytes, &input.path)?;
+        let dir = folder_of(&agent.resolve(&input.path)?);
+        let shown = folder_of(Path::new(&input.path))
+            .to_string_lossy()
+            .replace('\\', "/");
+        Snapshotter::new(agent.engine(), dir, shown, b).map(Some)
+    }
+    #[cfg(not(feature = "save"))]
+    {
+        let _ = (agent, every);
+        Err(bad(
+            codes::NOT_ENABLED,
+            "snapshots need the engine's `save` feature".into(),
+            &input.path,
+            "record without snapshot_every, or build with the `save` feature",
+        ))
+    }
 }
 
 #[derive(Deserialize, JsonSchema)]

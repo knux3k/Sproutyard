@@ -1,0 +1,15 @@
+[package]
+name = "engine-line"
+description = "Lines, lines between two entities and trails, drawn as camera-facing ribbons through the quad draw hook (decision 0415)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core.workspace = true
+bevy_ecs.workspace = true
+bevy_reflect.workspace = true
+
+[lints]
+workspace = true

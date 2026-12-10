@@ -519,6 +519,12 @@ declare const engine: {
   everySliced(seconds: number, count: number, fn: SliceCallback): void;
   /** Ends this entity's slow system calling `fn`. Returns 1 when there was one, else 0. */
   cancelSliced(fn: SliceCallback): number;
+  /** Asks the shipped game to save a problem report (decision 0578): the folder a crash
+   *  leaves (last snapshot, inputs since, versions, settings) plus the state hash now, under
+   *  the player's `crashes` folder as `report-*`; `crash_replay` replays it to that hash.
+   *  Raises `ReportRequest.serial`; `note` (cut at 200 characters) goes in the report.
+   *  Headless runs and editors write nothing. */
+  reportProblem(note?: string): void;
   /** Sends a message to another scripted entity (or this one). It is kept in the target's
    *  `ScriptInbox` component and delivered to its `onMessage` at the start of the target's
    *  next turn: this tick if the target's id is higher than the sender's, otherwise next

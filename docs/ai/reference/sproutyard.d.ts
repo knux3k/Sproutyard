@@ -432,6 +432,12 @@ declare const engine: {
   everySliced(seconds: number, count: number, fn: SliceCallback): void;
   /** Ends this entity's slow system calling `fn`. Returns 1 when there was one, else 0. */
   cancelSliced(fn: SliceCallback): number;
+  /** Asks the shipped game to save a problem report (decision 0578): the folder a crash
+   *  leaves (last snapshot, inputs since, versions, settings) plus the state hash now, under
+   *  the player's `crashes` folder as `report-*`; `crash_replay` replays it to that hash.
+   *  Raises `ReportRequest.serial`; `note` (cut at 200 characters) goes in the report.
+   *  Headless runs and editors write nothing. */
+  reportProblem(note?: string): void;
   /** Sends a message to another scripted entity (or this one). It is kept in the target's
    *  `ScriptInbox` component and delivered to its `onMessage` at the start of the target's
    *  next turn: this tick if the target's id is higher than the sender's, otherwise next
@@ -1746,6 +1752,55 @@ type LevelOfDetail = {
   medium_below: number;
 };
 
+/** A polyline on this entity: `points` are in the entity's own space (its `Transform`, or `Position` when it has one, but not its parents'). `width` is in meters, seen face on from any direction. The colour runs from `color` at the first point to `end_color` at the last, by distance. Fewer than two distinct points draw nothing. */
+type Line = {
+  /** The last point joins the first. */
+  closed: boolean;
+  /** Linear RGBA color, each channel 0..1. */
+  color: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Linear RGBA color, each channel 0..1. */
+  end_color: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  points: Array<{
+    x: number;
+    y: number;
+    z: number;
+  }>;
+  width: number;
+};
+
+/** A straight ribbon from the entity `a` to the entity `b`, drawn from where they are now (a laser between two turrets, a rope between two bodies, a tether). Nothing is drawn while either entity is missing or off. */
+type LineBetween = {
+  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  a: number;
+  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  b: number;
+  /** At `a`. */
+  color: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** At `b`. */
+  end_color: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  width: number;
+};
+
 /** What a window shows while it loads the next scene (decision 0552): a background color, an optional picture over the whole screen, a progress bar and one tip. Read from the scene that asks for the change; presentation only, like [`RenderReady`]. Without it the window shows a dark screen with a white bar. */
 type LoadingCard = {
   /** Screen color behind the picture. */
@@ -2343,6 +2398,14 @@ type RenderScale = {
   sharpness: number;
 };
 
+/** A game asks the shipped game's host for a problem report (decision 0578): each new value of `serial` is one request. The host notices the number rise after a frame's ticks and writes a report folder (the crash folder's shape, kind `report`); it never writes this resource, so a replay of the run makes the same requests. Headless runs ignore it. */
+type ReportRequest = {
+  /** What the player or the game said about the problem (cut at 200 characters). */
+  note: string;
+  /** Raised by one for every request (`engine.reportProblem`). */
+  serial: number;
+};
+
 /** A body simulated by physics. Needs a `Collider` and a `Transform`. */
 type RigidBody = {
   angular_damping: number;
@@ -2897,6 +2960,33 @@ type Tint = {
 /** Turns on filmic tone mapping: lit colors are multiplied by `exposure`, then mapped so bright light rolls off smoothly instead of clipping at white. Without it, colors clamp at 1.0. */
 type ToneMapping = {
   exposure: number;
+};
+
+/** The recent path of this entity, drawn as a ribbon that fades from `color` at the entity to `end_color` at its oldest point. Each tick the entity's place is appended to `points` (world space, oldest first) and points older than `seconds` are dropped, so the list holds at most `seconds` times the tick rate plus one points (and never more than [`MAX_TRAIL_POINTS`]). Write `points` as `[]` in a scene; clearing it restarts the trail. */
+type Trail = {
+  /** Linear RGBA color, each channel 0..1. */
+  color: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Linear RGBA color, each channel 0..1. */
+  end_color: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Written by the module. */
+  points: Array<{
+    x: number;
+    y: number;
+    z: number;
+  }>;
+  /** How long a point stays, 0 to [`MAX_TRAIL_SECONDS`]. */
+  seconds: number;
+  width: number;
 };
 
 /** Placement of an entity: translation, rotation, scale. If the entity also has a `Position` (moved by the simulation), `Position` is used as the translation. */
@@ -3662,6 +3752,8 @@ interface Components {
   JobDraw: JobDraw;
   JobSchedule: JobSchedule;
   Joint: Joint;
+  Line: Line;
+  LineBetween: LineBetween;
   LookAt: LookAt;
   Material: Material;
   MaterialTextures: MaterialTextures;
@@ -3729,6 +3821,7 @@ interface Components {
   Terrain: Terrain;
   TileMap: TileMap;
   Tint: Tint;
+  Trail: Trail;
   Transform: Transform;
   Tweens: Tweens;
   UiAnchor: UiAnchor;
@@ -3797,6 +3890,7 @@ interface Resources {
   RebindRequest: RebindRequest;
   RenderReady: RenderReady;
   RenderScale: RenderScale;
+  ReportRequest: ReportRequest;
   SaveFormat: SaveFormat;
   SceneAdd: SceneAdd;
   SceneChange: SceneChange;

@@ -794,6 +794,34 @@ Rust type: `engine_physics::components::Joint`.
 | `other` | integer | yes | Scene id of the other entity; 0 joins to the world at `other_anchor` (world space). |
 | `other_anchor` | object {x, y, z} | yes | Where it sits in the other body's space (world space when `other` is 0). |
 
+### `Line`
+
+A polyline on this entity: `points` are in the entity's own space (its `Transform`, or `Position` when it has one, but not its parents'). `width` is in meters, seen face on from any direction. The colour runs from `color` at the first point to `end_color` at the last, by distance. Fewer than two distinct points draw nothing.
+
+Rust type: `engine_line::Line`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `closed` | boolean | yes | The last point joins the first. |
+| `color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `end_color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `points` | array of object {x, y, z} | yes |  |
+| `width` | number | yes |  |
+
+### `LineBetween`
+
+A straight ribbon from the entity `a` to the entity `b`, drawn from where they are now (a laser between two turrets, a rope between two bodies, a tether). Nothing is drawn while either entity is missing or off.
+
+Rust type: `engine_line::LineBetween`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `a` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `b` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `color` | object {a, b, g, r} | yes | At `a`. |
+| `end_color` | object {a, b, g, r} | yes | At `b`. |
+| `width` | number | yes |  |
+
 ### `LookAt`
 
 Points the entity's -Z axis at `target` (world space), keeping `up` as close to its +Y as possible. Overrides `Transform.rotation`. Useful for cameras.
@@ -1612,6 +1640,20 @@ Rust type: `engine_core::spatial::Tint`.
 | --- | --- | --- | --- |
 | `color` | object {a, b, g, r} | yes | Linear RGBA factor. |
 
+### `Trail`
+
+The recent path of this entity, drawn as a ribbon that fades from `color` at the entity to `end_color` at its oldest point. Each tick the entity's place is appended to `points` (world space, oldest first) and points older than `seconds` are dropped, so the list holds at most `seconds` times the tick rate plus one points (and never more than [`MAX_TRAIL_POINTS`]). Write `points` as `[]` in a scene; clearing it restarts the trail.
+
+Rust type: `engine_line::Trail`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `end_color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `points` | array of object {x, y, z} | yes | Written by the module. |
+| `seconds` | number | yes | How long a point stays, 0 to [`MAX_TRAIL_SECONDS`]. |
+| `width` | number | yes |  |
+
 ### `Transform`
 
 Placement of an entity: translation, rotation, scale. If the entity also has a `Position` (moved by the simulation), `Position` is used as the translation.
@@ -2356,6 +2398,17 @@ Rust type: `engine_core::spatial::RenderScale`.
 | --- | --- | --- | --- |
 | `scale` | number | yes |  |
 | `sharpness` | number | yes |  |
+
+### `ReportRequest`
+
+A game asks the shipped game's host for a problem report (decision 0578): each new value of `serial` is one request. The host notices the number rise after a frame's ticks and writes a report folder (the crash folder's shape, kind `report`); it never writes this resource, so a replay of the run makes the same requests. Headless runs ignore it.
+
+Rust type: `engine_core::ui::ReportRequest`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `note` | string | yes | What the player or the game said about the problem (cut at 200 characters). |
+| `serial` | integer | yes | Raised by one for every request (`engine.reportProblem`). |
 
 ### `SaveFormat`
 
