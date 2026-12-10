@@ -336,7 +336,8 @@ pub struct RenderInput {
     pub wav: Option<String>,
     /// Most onsets to list (default 16, at most 64).
     pub onsets: Option<usize>,
-    /// A player's settings file: its `volume.<bus>` values apply, as in a window.
+    /// A player's settings file: its `volume.<bus>` values and `audio.direction` apply, as in
+    /// a window.
     pub settings: Option<String>,
 }
 
@@ -374,11 +375,13 @@ fn render(agent: &mut Agent, input: RenderInput) -> Result<RenderOutput, Errors>
     }
     let ticks = input.target.ticks;
     let limit = input.onsets.unwrap_or(16).min(64);
-    let volumes = match &input.settings {
+    let (volumes, direction) = match &input.settings {
         Some(f) => {
-            engine_settings::HostSettings::for_project(Some(agent.resolve(f)?), agent.root()).volumes()
+            let s = engine_settings::HostSettings::for_project(Some(agent.resolve(f)?), agent.root());
+            let direction = engine_audio::SoundDirection::from_name(s.sound_direction()).unwrap_or_default();
+            (s.volumes(), direction)
         }
-        None => Vec::new(),
+        None => (Vec::new(), engine_audio::SoundDirection::Auto),
     };
     let is_session = input.target.session.is_some();
     // The world is loaded at tick 0 (scene) or as it is (session); the render steps it.
@@ -396,7 +399,7 @@ fn render(agent: &mut Agent, input: RenderInput) -> Result<RenderOutput, Errors>
                 sim.world.resource::<engine_core::EventLog>().clone(),
             )
         });
-        let mix = engine_audio::render_with(sim, ticks, rate, &volumes);
+        let mix = engine_audio::render_with(sim, ticks, rate, &volumes, direction);
         if let Some((snap, log)) = saved {
             sim.restore(&snap)?;
             sim.world.insert_resource(log);

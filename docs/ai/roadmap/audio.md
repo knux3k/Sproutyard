@@ -238,7 +238,14 @@ all along; replays sound the same; the budget line.
 
 ## AUD-9 Direction for headsets: sound placed round the head
 
-- Status (AUD-9): open
+- Status (AUD-9): done 2026-12-10, PR 318, level usable, OWN-2 pending, OWN-3 pending
+- Proof (AUD-9): `cargo test -p engine-audio --test head` (mixdowns, each ear measured):
+  treble tilt at the near ear front -1.9 dB, back -7.3 dB at the same delay; 6 kHz over
+  10 kHz up +2.7 dB, down -9.7 dB; far ear 32 frames late (0.66 ms); a 3 degree a frame turn
+  and a 90 degree jump: level steps under 0.75 dB per 10 ms, no added roughness; `auto`
+  without a headset byte-identical to panning. Release `engine_budgets
+  sound_round_the_head_budget`: 48 voices add 0.035 of a core (bound 0.1). Cloud x86 cores.
+- Unchecked (AUD-9): nobody has listened (OWN-3 line); point one-shots and fields stay panned.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: AUD-2. OWN-2 and OWN-3 for listening.
 - Decisions: 0508.

@@ -45,6 +45,10 @@ so the owner is asked rarely and for a short, exact thing.
   frame rate, comfort; frame times before and after XR-2.
 - Owner does: connects the headset, plays for about twenty minutes, answers the list.
 - Narrows: headset support from "simulated only".
+- Sound round the head (AUD-9): in the headset scene, give the head entity `SoundHead`
+  (`component_set`, defaults) and turn and nod beside a looping source: is it in front,
+  behind, above, below where it should be; does it click while turning; is a source at the
+  hand close. Then setting `audio.direction` `pan` for comparison.
 
 ### OWN-4 A real agent client, and a person playing
 - What: connect a real MCP client with the line in `README.md` and do one small task; play
