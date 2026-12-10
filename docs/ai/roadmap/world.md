@@ -146,7 +146,7 @@ detail normal shared by all layers. Default until decided: no layer normals.
 
 ## WLD-4 Scatter: many props, grass, wind
 
-- Status (WLD-4): done 2026-12-10, PR 339, level usable, OWN-1 pending
+- Status (WLD-4): done 2026-12-10, PR 346, level usable, OWN-1 pending
 - Proof (WLD-4): crate tests `engine-scatter` (pinned placement bytes, spacing, limits,
   sculpt rebuilds only cells under it, colliders through a restore, view cone); `engine-cli
   --test scatter` (`scatter-meadow` hash b2bfa981 and image, preview file = session, no wind
