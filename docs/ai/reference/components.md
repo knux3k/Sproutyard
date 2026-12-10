@@ -16,6 +16,17 @@ Rust type: `engine_physics::components::AngularVelocity`.
 | `y` | number | yes |  |
 | `z` | number | yes |  |
 
+### `AnimEvents`
+
+Events the entity's clips fired on tick `tick`, in the order playback passed them. Written by the engine on models with an events file; scripts get each one in `onAnimEvent` on the next tick.
+
+Rust type: `engine_anim::events::AnimEvents`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `events` | array of object {clip, name, time, weight} | yes |  |
+| `tick` | integer | yes |  |
+
 ### `AnimGraph`
 
 Drives this entity's `Animator` (and `AnimOverlays`) from a graph file: states, blend spaces and transitions over named parameters. Set parameters with `AnimParams`, the `component_set` or a script's `setParam` / `trigger`.
@@ -1354,6 +1365,17 @@ Rust type: `engine_physics::components::RigidBody`.
 | `kind` | "Dynamic" \| "Fixed" \| "Kinematic" | yes |  |
 | `linear_damping` | number | yes |  |
 | `lock_rotations` | boolean | yes | Keep the body upright (no rotation from contacts). |
+
+### `RootMotion`
+
+The root bone's horizontal travel in this entity's clips moves the entity; the mesh stays in place over it. A model without it animates as before.
+
+Rust type: `engine_anim::root_motion::RootMotion`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bone` | string | yes | The bone whose travel moves the entity (usually the hips or a root bone). |
+| `mode` | "Transform" \| "MoveIntent" | yes | How [`RootMotion`] moves the entity. |
 
 ### `Script`
 

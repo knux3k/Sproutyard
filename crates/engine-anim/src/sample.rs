@@ -69,7 +69,7 @@ fn dot4(a: [f32; 4], b: [f32; 4]) -> f32 {
 }
 
 /// Samples one channel at time `t` into `out` (`width` floats).
-fn sample_channel(ch: &Channel, t: f32, out: &mut [f32]) {
+pub(crate) fn sample_channel(ch: &Channel, t: f32, out: &mut [f32]) {
     let w = ch.width;
     let (i0, i1, f) = locate(&ch.times, t);
     match ch.interpolation {

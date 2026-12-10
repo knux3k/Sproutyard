@@ -20,7 +20,7 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "project_validate",
-            "Validate every *.scene.json, *.prefab.json, *.animgraph.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.",
+            "Validate every *.scene.json, *.prefab.json, *.animgraph.json, *.animevents.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.",
             false,
             validate_all,
         ),
@@ -295,6 +295,23 @@ pub(crate) fn validate_all(agent: &mut Agent, _: Empty) -> Result<ValidateAllOut
             Ok(g) => Errors(g.lint().into_iter().map(|d| d.file(shown.as_str())).collect()),
             Err(e) => Errors(e.into_iter().map(|d| d.file(shown.as_str())).collect()),
         };
+        files.push(FileReport {
+            ok: !diagnostics.has_errors(),
+            path: shown,
+            diagnostics,
+        });
+    }
+    // Clip events files (decision 0454): each against the model beside it.
+    #[cfg(feature = "anim")]
+    for p in find_files(&root, engine_anim::events::EXT) {
+        let shown = rel(agent, &p);
+        let dir = p.parent().map(Path::to_path_buf).unwrap_or_default();
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let found = engine_anim::events::check_file(&name, &dir);
+        let diagnostics = Errors(found.into_iter().map(|d| d.file(shown.as_str())).collect());
         files.push(FileReport {
             ok: !diagnostics.has_errors(),
             path: shown,

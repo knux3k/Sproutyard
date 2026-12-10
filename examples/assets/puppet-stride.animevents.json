@@ -1,0 +1,10 @@
+{
+  "format": "sproutyard.animevents",
+  "version": 1,
+  "clips": {
+    "walk": [
+      { "name": "footstep_l", "time": 0.0 },
+      { "name": "footstep_r", "time": 0.5 }
+    ]
+  }
+}
