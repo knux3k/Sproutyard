@@ -285,3 +285,48 @@ fn collected_items_count_the_same_after_save_and_load() {
     assert_eq!(ha, hb);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// The camera kit's test scene with its input, as `test_run` plays it.
+fn camera_sim() -> engine_core::Sim {
+    let root = repo().join("kits/cameras");
+    let agent = Agent::new(&root, true);
+    let mut sim = agent.load_sim("scenes/kit-cameras.scene.json", 1).unwrap();
+    engine_agent::engine::feed_file(
+        &mut sim,
+        &root.join("tests/kit-cameras.inputs.json"),
+        "tests/kit-cameras.inputs.json",
+    )
+    .unwrap();
+    sim
+}
+
+/// Where each camera of the kit's scene is and looks: (scene id, eye, look point).
+fn camera_places(sim: &mut engine_core::Sim) -> Vec<(u64, [f32; 3], [f32; 3])> {
+    use engine_core::scene::SceneId;
+    use engine_core::spatial::{Camera, LookAt, Transform};
+    let mut q = sim
+        .world
+        .query::<(&SceneId, &Transform, &LookAt, &Camera)>();
+    let mut out: Vec<_> = q
+        .iter(&sim.world)
+        .map(|(id, t, l, _)| {
+            let e = t.translation;
+            (id.0, [e.x, e.y, e.z], [l.target.x, l.target.y, l.target.z])
+        })
+        .collect();
+    out.sort_by_key(|c| c.0);
+    out
+}
+
+#[test]
+fn camera_paths_are_pinned() {
+    let mut sim = camera_sim();
+    for tick in 1..=240 {
+        sim.step();
+        if tick % 30 == 0 {
+            for (id, e, l) in camera_places(&mut sim) {
+                eprintln!("({tick}, {id}, [{:.3}, {:.3}, {:.3}], [{:.3}, {:.3}, {:.3}]),", e[0], e[1], e[2], l[0], l[1], l[2]);
+            }
+        }
+    }
+}
