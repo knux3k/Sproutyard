@@ -374,7 +374,7 @@ fn circle(c: [f32; 3], u: [f32; 3], v: [f32; 3], r: f32, n: usize, out: &mut Vec
     let mut pts = Vec::with_capacity(n);
     for i in 0..n {
         let a = i as f32 / n as f32 * core::f32::consts::TAU;
-        pts.push(add(c, add(scale(u, r * a.cos()), scale(v, r * a.sin()))));
+        pts.push(add(c, add(scale(u, r * libm::cosf(a)), scale(v, r * libm::sinf(a)))));
     }
     out.push((pts, true));
 }
@@ -445,8 +445,8 @@ fn polylines(shape: &Shape, out: &mut Vec<Poly>) {
                         arc.push(add(
                             end,
                             add(
-                                scale(side, *radius * t.cos()),
-                                scale(dir, sign * *radius * t.sin()),
+                                scale(side, *radius * libm::cosf(t)),
+                                scale(dir, sign * *radius * libm::sinf(t)),
                             ),
                         ));
                     }

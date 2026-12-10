@@ -6,6 +6,10 @@ export function update(self: Entity): void {
   const down: boolean = engine.pressed("fire") || engine.justPressed("jump");
   engine.emit("sample", { t, a, down });
   engine.log("sample", t);
+  engine.debug.line({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 }, { color: [1, 0, 0, 1], frames: 2 });
+  engine.debug.box({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 });
+  engine.debug.sphere({ x: 0, y: 0, z: 0 }, 1);
+  engine.debug.text({ x: 0, y: 1, z: 0 }, "label");
   engine.save("slot-1", "Gate");
   engine.save();
   engine.load("slot-1");
