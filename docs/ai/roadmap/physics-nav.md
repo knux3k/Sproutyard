@@ -314,7 +314,7 @@ variant scene, a stability mode and a budget for 200 bodies.
 
 ## PHY-12 Airborne quantities
 
-- Status (PHY-12): done 2026-12-10, level usable
+- Status (PHY-12): done 2026-12-10, PR 312, level usable
 - Proof (PHY-12): decision 0484; `cargo test -p engine-fluid --test air` (ledger exact with
   sources, sinks and edits; a plume's centre moves 59.89 m in 30 s of a 2 m/s wind; a heavy
   gas 97% in a valley that is a quarter of the area, smoke 25%; same bytes on 1 and 4
