@@ -3186,6 +3186,15 @@ fn anim_mail(world: &mut World, tick: u64, out: &mut BTreeMap<u64, Contacts>) {
     let Some(previous) = previous_tick(world, tick) else {
         return;
     };
+    // A scene without clip events returns before building the query: a query state allocates
+    // each time it is made, and this runs every tick (allocation budget, decision 0363).
+    let any = world
+        .components()
+        .component_id::<engine_anim::AnimEvents>()
+        .is_some_and(|id| world.archetypes().iter().any(|a| !a.is_empty() && a.contains(id)));
+    if !any {
+        return;
+    }
     let mut q = world.query::<(&SceneId, &engine_anim::AnimEvents, Has<Script>, Option<&ChildOf>)>();
     let mut mail: BTreeMap<u64, Vec<serde_json::Value>> = BTreeMap::new();
     let mut want_parent = false;
