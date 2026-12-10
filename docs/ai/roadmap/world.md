@@ -86,13 +86,13 @@ samples meets a budget; reference image; skill text in `sproutyard-build-scene`.
 
 ## WLD-3 Terrain
 
-- Status (WLD-3): done 2026-12-07, PR 273, level usable, OWN-1 pending
+- Status (WLD-3): done 2026-12-07, PR 273, level usable
 - Proof (WLD-3): crate tests `engine-terrain` (rest within 1 cm, same bytes twice, restore,
   seam in mm); `engine-cli --test terrain`; `terrain-valley` scenario hash 9689b0a4, image
   `terrain-valley.png`; stability `terrain-valley` 216,000 ticks p99 0.83 ms. Release, 4-core
   container, lavapipe: 1 km at 1 m loads in 0.11 s, still tick 0.02 ms, tick with a 4 m stroke
   (1 to 4 chunks) 0.8 ms, render CPU two eyes 1.6 ms (`terrain_budgets`).
-- Unchecked (WLD-3): frame time on a hardware GPU (OWN-1); layer normal maps (open question).
+- Unchecked (WLD-3): the `terrain-valley.png` comparison on a hardware GPU; layer normal maps (open question).
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: PHY-4 (height field collider), CORE-8 (noise). Unlocks: WLD-4, WLD-9, NAV-6,
   PHY-10.

@@ -211,6 +211,7 @@ See [owner.md](owner.md). Two sessions have passed five waiting packages, so one
 for the whole batch is due:
 
 - OWN-1 (hardware GPU pass, machine time only): done 2026-12-06
+  and 2026-12-10
   ([proofs/hardware-gpu.md](../proofs/hardware-gpu.md)); repeat next wave.
 - OWN-4 (a real agent client, and a person playing, about fifteen minutes): SHP-1, SHP-2,
   AST-1, FRM-1, FRM-3, INP-1, UI-3, CORE-1.

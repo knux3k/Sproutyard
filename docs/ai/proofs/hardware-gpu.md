@@ -70,3 +70,46 @@ Each look, `sproutyard bench examples/<scene>.scene.json --frames 300 --gpu-pass
   1.1 ms: some post passes are not timed by `--gpu-passes`.
 - Not covered here: AMD, Intel and Apple GPUs; a real window; a worn headset (OWN-3); FRM-7's
   debug views were checked by their tests only, not timed.
+
+## 2026-12-10, main at `8ba97c1a`
+
+Same machine class and method. Settles TWO-2 and WLD-3 frame time and REN-2 cost; TLS-3
+stays pending (its overlay was not seen). Also in this build: WLD-10, WLD-2, AST-8, ANI-4.
+
+- Stability, fast, three runs of 124 modes: all 51 render modes pass each time. Over budget
+  are CPU sim ticks only: `kit-enemies-crowd` every time and once more alone (p99 22.5 to
+  23.2 ms, limit 20): open. `starter-arena` once of three, again alone (2.8 and 2.2 ms,
+  limit 2). `world-cells` once (13.7 ms, limit 2), then 1.1 ms alone.
+- Stability, long, seed 100: the 51 render modes at 18,000 frames all pass, 0 late
+  pipelines, most heap growth 4.5 MiB, worst p99 6.4 ms (`fluid-surfaces-render`, max 9.7).
+  The headless modes ran for 45 minutes from the 23rd on: 7 passed, `kit-weapons-crowd` was
+  cut at tick 204,395 of 216,000 and 65 others did not run.
+- `perf_suite`: 0 errors, the four factory cases skipped. Render p50 / p99 ms: showcase
+  0.42 / 0.93, looks 1.09 / 1.55, lighting 0.55 / 0.87, sprites 0.41 / 0.61, animation 0.61 /
+  1.07, job swarm 1.16 / 2.28, crystal ward 1.07 / 1.93.
+- `engine-render` tests with `SPROUTYARD_REQUIRE_GPU=1`: everything passes except reference
+  images, 26 of 31 comparisons within tolerance. Over (limit 1%): `edges-plain`, `-1x` and
+  `-specular` 1.04%, `edges-post` 1.15%, `surfaces` 1.62%. `edges-plain` and `surfaces` look
+  the same as their references by eye; the other three were not looked at. Image tests in
+  other crates were not run.
+- Every top-level example with a camera (61), 1080p and `--headset`: all within 11.1 ms.
+  Slowest: `nav-crowd-10k` (p99 10.0 ms in the headset) and `raytracing` (8.2 ms).
+
+New since the last run, p50 ms (frame and GPU passes):
+
+| Scene | 1080p frame | 1080p GPU | Headset frame | Headset GPU |
+| --- | --- | --- | --- | --- |
+| edges | 0.62 | 0.30 | 1.55 | 1.14 |
+| fluid-surfaces | 2.25 | 0.19 | 3.07 | 0.79 |
+| fluid-terrain | 1.00 | 0.18 | 1.57 | 0.66 |
+| hands | 0.39 | 0.06 | 0.65 | 0.25 |
+| knight-crowd | 0.77 | 0.37 | 2.02 | 1.52 |
+| knight-ik | 0.66 | 0.23 | 1.38 | 0.87 |
+| lines | 0.47 | 0.11 | 1.06 | 0.29 |
+| nav-crowd-10k | 7.23 | 5.01 | 7.95 | 5.59 |
+| nav-passing-crowd | 1.74 | 0.12 | 2.08 | 0.52 |
+| path-track | 1.00 | 0.27 | 1.77 | 0.43 |
+| placed-assets | 0.53 | 0.14 | 1.08 | 0.31 |
+| sprite-walk | 0.42 | 0.06 | 0.76 | 0.16 |
+| terrain-valley | 1.07 | 0.36 | 1.96 | 1.16 |
+| wind | 0.49 | 0.06 | 0.75 | 0.25 |
