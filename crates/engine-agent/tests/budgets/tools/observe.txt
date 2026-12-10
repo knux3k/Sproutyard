@@ -1,5 +1,6 @@
-# Listing bytes of the `observe_*` tools per preset (decision 0725). Raises below.
-all 38500
-all_lean 21500
-core 38500
-core_lean 21500
+# Listing bytes of the `observe_*` tools per preset (decision 0725). A `#` line per raise says why.
+# 0634 (TLS-3): `observe_profile`, about 4,200 bytes (1,700 lean).
+all 42500
+all_lean 23000
+core 42500
+core_lean 23000

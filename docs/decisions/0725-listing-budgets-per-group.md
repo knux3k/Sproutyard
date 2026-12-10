@@ -33,8 +33,8 @@ six times in an afternoon). The guard itself worked; its shape made parallel wor
   output_budget`, so a group of an optional module is measured with it. A group whose feature
   is off in a build is not checked there.
 - The default listing keeps whole ceilings, because every client that does not choose reads
-  it on every request: `core` 120,000 and `core lean` 67,000 bytes (114,484 and under 64,500
-  today). `resources/list` keeps 16,000 (12,213 today). Raising a ceiling needs a decision
+  it on every request: `core` 125,000 and `core lean` 70,000 bytes (118,754 and 65,655 on
+  main 8444ca6). `resources/list` keeps 16,000 (12,296 bytes of entries). Raising a ceiling needs a decision
   record. The `all` presets have no whole number: a client that asks for everything gets
   everything, and each group's growth is reviewed in its own file.
 - The single-tool (10,750) and description (700) limits stay as they were.

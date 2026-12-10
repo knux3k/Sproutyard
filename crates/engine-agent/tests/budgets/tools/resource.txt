@@ -1,4 +1,4 @@
-# Listing bytes of the `resource_*` tools per preset (decision 0725). Raises below.
+# Listing bytes of the `resource_*` tools per preset (decision 0725). A `#` line per raise says why.
 all 2500
 all_lean 2000
 core 2500

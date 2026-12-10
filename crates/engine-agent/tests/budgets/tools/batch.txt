@@ -1,4 +1,4 @@
-# Listing bytes of the `batch_*` tools per preset (decision 0725). Raises below.
+# Listing bytes of the `batch_*` tools per preset (decision 0725). A `#` line per raise says why.
 all 1500
 all_lean 1000
 core 1500

@@ -1,2 +1,2 @@
-# resources/list bytes of `sproutyard-animate-model` and its pages (decision 0725). Raises below.
+# resources/list bytes of `sproutyard-animate-model` and its pages (decision 0725). A `#` line per raise says why.
 resources 1000
