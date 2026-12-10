@@ -16,7 +16,10 @@
 //! ```
 //! An action's value is the sum of `device value * scale` over its bindings, clamped to -1..1.
 //! A binding may also need `modifiers` held, `hold_ticks` of holding or a double tap within
-//! `double_tap_ticks` (decision 0511). An action's optional `set` scopes rebind conflicts.
+//! `double_tap_ticks` (decision 0511), and may shape an analog input with a `dead_zone` and a
+//! `curve` ([`shape`], decision 0515). A pad that joined as a local player feeds the device
+//! names `p<slot>:pad:<Button>` and `p<slot>:axis:<Axis>`, which drive the actions
+//! `p<slot>.<action>` of every action that has a pad binding ([`split_player`]). An action's optional `set` scopes rebind conflicts.
 //! A player's own bindings, rebinding and `{bind:<action>}` prompts: [`bindings`] and
 //! [`host`] (decision 0510).
 //! Input names: `key:<KeyCode>` (winit names such as `KeyW`, `Space`, `ArrowLeft`),
@@ -61,6 +64,9 @@ pub mod codes {
     pub const BIND_UNKNOWN_ACTION: &str = "input.bind_unknown_action";
 }
 
+/// The event-log kind of a [`RumbleRequest`] (decision 0515).
+pub const RUMBLE_EVENT: &str = "rumble";
+
 /// The controller inputs every headset feeds, per hand (`xr:left/trigger`, ...). A runtime
 /// maps each to whatever the controller in hand has (decision 0190).
 pub const XR_INPUTS: [&str; 9] = [
@@ -100,7 +106,20 @@ pub struct Binding {
     /// this many ticks after the previous press started (0: any press).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub double_tap_ticks: u32,
+    /// Analog inputs read 0 until their size passes this (0 to under 1), then rise from 0 to
+    /// 1 over the rest of the range. A stick axis uses the size of the whole stick (radial).
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub dead_zone: f32,
+    /// Response of an analog input after the dead zone: the size to this power. One of
+    /// [`CURVES`]; 1 is a straight line, 2 gives fine control near the middle.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub curve: f32,
 }
+
+/// The curves a binding may name (`curve`): 0.5 is a square root, the others whole powers.
+/// Only these, so the shaped value is computed with products and one square root, which every
+/// machine rounds the same way (a power function would not).
+pub const CURVES: [f32; 5] = [0.5, 1.0, 2.0, 3.0, 4.0];
 
 impl Binding {
     /// A plain binding: the input alone, scale 1.
@@ -111,7 +130,13 @@ impl Binding {
             modifiers: Vec::new(),
             hold_ticks: 0,
             double_tap_ticks: 0,
+            dead_zone: 0.0,
+            curve: 1.0,
         }
+    }
+    /// Shapes the value with a dead zone or a curve.
+    pub fn shaped(&self) -> bool {
+        self.dead_zone != 0.0 || self.curve != 1.0
     }
     /// Needs the press times of its input (hold or double tap).
     pub fn timed(&self) -> bool {
@@ -125,6 +150,14 @@ fn one() -> f32 {
 
 fn is_zero(v: &u32) -> bool {
     *v == 0
+}
+
+fn is_zero_f32(v: &f32) -> bool {
+    *v == 0.0
+}
+
+fn is_one(v: &f32) -> bool {
+    *v == 1.0
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
@@ -245,6 +278,32 @@ pub struct RebindRequest {
     pub reset: bool,
 }
 
+/// A game asks the host to shake a pad (decision 0515): each new value of `serial` is one
+/// request, as with `ReportRequest`. The input stage logs it as an `EventLog` event of kind
+/// [`RUMBLE_EVENT`] (so headless runs and replays show it); the window host reads that event
+/// and drives the pad's motors. It is never an input, so it changes nothing a tick computes.
+#[derive(Resource, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct RumbleRequest {
+    /// Raised by one for every request.
+    pub serial: u64,
+    /// The local player's slot; with players off, any value shakes every pad.
+    pub player: u32,
+    /// Strength of the heavy, low-frequency motor, 0 to 1.
+    pub low: f32,
+    /// Strength of the light, high-frequency motor, 0 to 1.
+    pub high: f32,
+    /// How long it lasts, in seconds (at most [`RumbleRequest::MAX_SECONDS`]).
+    pub seconds: f32,
+}
+
+impl RumbleRequest {
+    pub const MAX_SECONDS: f32 = 10.0;
+    /// A strength or duration made safe: not a number is 0, then clamped to `0..=max`.
+    pub fn clean(v: f32, max: f32) -> f32 {
+        if v.is_finite() { v.clamp(0.0, max) } else { 0.0 }
+    }
+}
+
 /// Every action change so far; written out as a replayable events file.
 #[derive(Resource, Serialize, Deserialize, Debug, Clone, Default)]
 pub struct InputRecording {
@@ -289,6 +348,25 @@ pub fn parse_map(text: &str, file: &str) -> Result<ActionMap> {
             check_input(name, &b.input).map_err(|e| e.with_file(file))?;
             for m in &b.modifiers {
                 check_input(name, m).map_err(|e| e.with_file(file))?;
+            }
+            if !(0.0..1.0).contains(&b.dead_zone) {
+                return Err(bad(
+                    codes::MAP,
+                    file,
+                    format!(
+                        "action `{name}`: `{}` has dead_zone {}, outside 0 up to 1",
+                        b.input, b.dead_zone
+                    ),
+                    "use a dead_zone from 0 up to (not including) 1, such as 0.15",
+                ));
+            }
+            if !CURVES.contains(&b.curve) {
+                return Err(bad(
+                    codes::MAP,
+                    file,
+                    format!("action `{name}`: `{}` has curve {}", b.input, b.curve),
+                    "curve is one of 0.5, 1, 2, 3, 4",
+                ));
             }
             if b.hold_ticks > 0 && b.double_tap_ticks > 0 {
                 return Err(bad(
@@ -428,10 +506,12 @@ impl Module for InputModule {
         r.register_resource::<InputConfig>();
         r.register_resource::<ActionState>();
         r.register_resource::<RebindRequest>();
+        r.register_resource::<RumbleRequest>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
         schedule.add_systems(apply_input.in_set(Stage::Input).in_set(InputApplied));
+        schedule.add_systems(log_rumble.in_set(Stage::Input).after(InputApplied));
     }
 
     /// The action map file `InputConfig` names is read when the world is built (decision 0351).
@@ -561,7 +641,7 @@ fn apply_input(world: &mut World) {
                 let was = dev.devices.get(i).copied().unwrap_or(0.0);
                 if was <= PRESSED
                     && e.value > PRESSED
-                    && map.is_some_and(|m| timed_input(m, i))
+                    && map.is_some_and(|m| timed_input(m, split_player(i).1))
                     && let Some(start) = dev.pressed_at.insert(i.clone(), tick)
                 {
                     dev.previous_press.insert(i.clone(), start);
@@ -578,8 +658,29 @@ fn apply_input(world: &mut World) {
     let mut values = BTreeMap::new();
     if let Some(map) = map {
         for (name, def) in &map.actions {
-            let sum: f32 = def.bindings.iter().map(|b| binding_value(b, &dev, tick)).sum();
+            let sum: f32 = def
+                .bindings
+                .iter()
+                .map(|b| binding_value(b, &dev, tick, ""))
+                .sum();
             values.insert(name.clone(), sum.clamp(-1.0, 1.0));
+        }
+        // Local players (decision 0515): each slot that fed a pad gets its own copy of every
+        // action that has a pad binding, `p<slot>.<action>`, from that slot's pad alone.
+        for slot in pad_slots(&dev) {
+            let prefix = format!("p{slot}:");
+            for (name, def) in &map.actions {
+                if !def.bindings.iter().any(|b| is_pad(&b.input)) {
+                    continue;
+                }
+                let sum: f32 = def
+                    .bindings
+                    .iter()
+                    .filter(|b| is_pad(&b.input))
+                    .map(|b| binding_value(b, &dev, tick, &prefix))
+                    .sum();
+                values.insert(format!("p{slot}.{name}"), sum.clamp(-1.0, 1.0));
+            }
         }
     }
     if answered && let Some(mut request) = world.get_resource_mut::<RebindRequest>() {
@@ -624,18 +725,28 @@ fn timed_input(map: &ActionMap, input: &str) -> bool {
 }
 
 /// One binding's contribution this tick: the device value times the scale, when its
-/// modifiers are held and its hold or double tap is met (decision 0511).
-fn binding_value(b: &Binding, dev: &DeviceState, tick: u64) -> f32 {
-    let value = dev.devices.get(&b.input).copied().unwrap_or(0.0);
-    if value == 0.0 {
+/// modifiers are held and its hold or double tap is met (decision 0511). With a `prefix`
+/// (`p1:`) a pad input is read from that local player's pad; keys and the rest are read as
+/// they are.
+fn binding_value(b: &Binding, dev: &DeviceState, tick: u64, prefix: &str) -> f32 {
+    let name = |i: &str| -> String {
+        if !prefix.is_empty() && is_pad(i) {
+            format!("{prefix}{i}")
+        } else {
+            i.to_string()
+        }
+    };
+    let own = name(&b.input);
+    let raw = dev.devices.get(&own).copied().unwrap_or(0.0);
+    if raw == 0.0 {
         return 0.0;
     }
-    let held = |i: &String| dev.devices.get(i).copied().unwrap_or(0.0) > PRESSED;
+    let held = |i: &String| dev.devices.get(&name(i)).copied().unwrap_or(0.0) > PRESSED;
     if !b.modifiers.iter().all(held) {
         return 0.0;
     }
     if b.timed() {
-        let Some(start) = dev.pressed_at.get(&b.input).copied().filter(|_| value > PRESSED) else {
+        let Some(start) = dev.pressed_at.get(&own).copied().filter(|_| raw > PRESSED) else {
             return 0.0;
         };
         if b.hold_ticks > 0 && tick.saturating_sub(start) < u64::from(b.hold_ticks) {
@@ -644,14 +755,114 @@ fn binding_value(b: &Binding, dev: &DeviceState, tick: u64) -> f32 {
         if b.double_tap_ticks > 0 {
             let tapped = dev
                 .previous_press
-                .get(&b.input)
+                .get(&own)
                 .is_some_and(|p| start.saturating_sub(*p) <= u64::from(b.double_tap_ticks));
             if !tapped {
                 return 0.0;
             }
         }
     }
+    let value = if b.shaped() {
+        let partner = stick_partner(&own).map_or(0.0, |p| dev.devices.get(&p).copied().unwrap_or(0.0));
+        shape(raw, partner, b.dead_zone, b.curve)
+    } else {
+        raw
+    };
     value * b.scale
+}
+
+/// Whether a device input comes from a pad (not the mouse, whose axes are not sticks).
+fn is_pad(input: &str) -> bool {
+    input.starts_with("pad:") || (input.starts_with("axis:") && !input.starts_with("axis:Mouse"))
+}
+
+/// Splits `p<slot>:<input>` (a local player's pad) into the slot and the input; any other
+/// name comes back whole with no slot.
+pub fn split_player(input: &str) -> (Option<u8>, &str) {
+    let Some(rest) = input.strip_prefix('p') else {
+        return (None, input);
+    };
+    let Some((digits, base)) = rest.split_once(':') else {
+        return (None, input);
+    };
+    match digits.parse::<u8>() {
+        Ok(slot) if !digits.is_empty() && digits.bytes().all(|c| c.is_ascii_digit()) => (Some(slot), base),
+        _ => (None, input),
+    }
+}
+
+/// The local-player slots that have fed any pad input so far, ascending.
+fn pad_slots(dev: &DeviceState) -> Vec<u8> {
+    let mut slots: Vec<u8> = dev.devices.keys().filter_map(|k| split_player(k).0).collect();
+    slots.sort_unstable();
+    slots.dedup();
+    slots
+}
+
+/// The other axis of a stick: `LeftStickX` with `LeftStickY` and back (keeping a `p<slot>:`).
+fn stick_partner(input: &str) -> Option<String> {
+    let swap = |from: &str, to: &str| input.strip_suffix(from).map(|head| format!("{head}{to}"));
+    if !input.contains("axis:") {
+        return None;
+    }
+    swap("StickX", "StickY").or_else(|| swap("StickY", "StickX"))
+}
+
+/// A stick or trigger value after the dead zone and the curve (decision 0515). `partner` is
+/// the other axis of the same stick (0 for a lone axis or a button): the dead zone is round,
+/// judged on the size of the whole stick, and this axis keeps its share of the direction.
+/// Inside the dead zone the result is 0; past it the size rises from 0 to 1 over the rest of
+/// the range, then follows `curve`. Plain products, one division and one square root, so the
+/// result is the same on every machine.
+pub fn shape(value: f32, partner: f32, dead_zone: f32, curve: f32) -> f32 {
+    let size = (value * value + partner * partner).sqrt();
+    if size == 0.0 || size <= dead_zone {
+        return 0.0;
+    }
+    let t = ((size - dead_zone) / (1.0 - dead_zone)).min(1.0);
+    let curved = if curve == 0.5 {
+        t.sqrt()
+    } else if curve == 2.0 {
+        t * t
+    } else if curve == 3.0 {
+        t * t * t
+    } else if curve == 4.0 {
+        (t * t) * (t * t)
+    } else {
+        t
+    };
+    value / size * curved
+}
+
+/// Puts each new [`RumbleRequest`] in the event log (decision 0515). The first look only
+/// remembers the serial, so a scene that starts with a request already counted asks for
+/// nothing.
+fn log_rumble(
+    request: Option<Res<RumbleRequest>>,
+    clock: Res<SimClock>,
+    mut seen: Local<Option<u64>>,
+    mut log: Option<ResMut<engine_core::module::EventLog>>,
+) {
+    let Some(r) = request else {
+        return;
+    };
+    let before = seen.replace(r.serial);
+    if before.is_some_and(|b| r.serial > b)
+        && let Some(log) = log.as_mut()
+    {
+        log.push(
+            clock.tick,
+            RUMBLE_EVENT,
+            None,
+            None,
+            serde_json::json!({
+                "player": r.player,
+                "low": RumbleRequest::clean(r.low, 1.0),
+                "high": RumbleRequest::clean(r.high, 1.0),
+                "seconds": RumbleRequest::clean(r.seconds, RumbleRequest::MAX_SECONDS),
+            }),
+        );
+    }
 }
 
 /// Reads an events file from disk.
@@ -841,5 +1052,175 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(e.0[0].code, codes::EVENTS);
+    }
+
+    #[test]
+    fn shaping_has_pinned_values() {
+        // Dead zone 0.25, straight line: 0.25 and under is 0, 0.625 is halfway, 1 is 1.
+        assert_eq!(shape(0.25, 0.0, 0.25, 1.0), 0.0);
+        assert_eq!(shape(0.625, 0.0, 0.25, 1.0), 0.5);
+        assert_eq!(shape(1.0, 0.0, 0.25, 1.0), 1.0);
+        assert_eq!(shape(-0.625, 0.0, 0.25, 1.0), -0.5);
+        // Curves on the full range.
+        assert_eq!(shape(0.5, 0.0, 0.0, 2.0), 0.25);
+        assert_eq!(shape(0.5, 0.0, 0.0, 3.0), 0.125);
+        assert_eq!(shape(0.5, 0.0, 0.0, 4.0), 0.0625);
+        assert_eq!(shape(0.25, 0.0, 0.0, 0.5), 0.5);
+        assert_eq!(shape(-0.25, 0.0, 0.0, 0.5), -0.5);
+        // Radial: a stick pushed 0.2 right and 0.2 up has size 0.2828, inside a 0.3 zone, though
+        // each axis alone is under it too; 0.3 right and 0.3 up is outside and keeps its angle.
+        assert_eq!(shape(0.2, 0.2, 0.3, 1.0), 0.0);
+        let x = shape(0.3, 0.3, 0.2, 1.0);
+        assert_eq!(x, shape(0.3, 0.3, 0.2, 1.0), "both axes keep the same share");
+        assert!(x > 0.0 && x < 0.3_f32.hypot(0.3));
+        // Past full tilt (a square-gate pad in a corner) the size stays 1: each axis is 1/sqrt 2.
+        assert_eq!(
+            shape(1.0, 1.0, 0.1, 1.0).to_bits(),
+            (1.0_f32 / 2.0_f32.sqrt()).to_bits()
+        );
+    }
+
+    #[test]
+    fn a_dead_zone_and_curve_shape_an_axis_binding() {
+        let map = r#"{"format":"marionette.input-map","version":1,"actions":{"move_x":{"bindings":[
+            {"input":"axis:LeftStickX","dead_zone":0.25},
+            {"input":"key:KeyD"}]}}}"#;
+        let v = values(
+            map,
+            &[
+                (1, "axis:LeftStickX", 0.2),
+                (2, "axis:LeftStickX", 0.625),
+                (3, "axis:LeftStickX", 0.0),
+                (3, "key:KeyD", 1.0),
+            ],
+            "move_x",
+            4,
+        );
+        // A key is not an analog input; its binding has no dead zone.
+        assert_eq!(v, [0.0, 0.0, 0.5, 1.0]);
+        // The other axis of the stick counts for the radial zone.
+        let both = r#"{"format":"marionette.input-map","version":1,"actions":{"move_x":{"bindings":[
+            {"input":"axis:LeftStickX","dead_zone":0.3}]}}}"#;
+        let v = values(
+            both,
+            &[
+                (1, "axis:LeftStickX", 0.25),
+                (2, "axis:LeftStickY", 0.25),
+                (3, "axis:LeftStickY", 0.0),
+            ],
+            "move_x",
+            4,
+        );
+        assert_eq!(v[1], shape(0.25, 0.0, 0.3, 1.0));
+        assert_eq!(v[1], 0.0);
+        // 0.25 right and 0.25 up is size 0.354, outside the zone though each axis is not.
+        assert_eq!(v[2], shape(0.25, 0.25, 0.3, 1.0));
+        assert!(v[2] > 0.0, "{v:?}");
+    }
+
+    #[test]
+    fn dead_zone_and_curve_are_checked() {
+        let m = |b: &str| {
+            format!(
+                r#"{{"format":"marionette.input-map","version":1,"actions":{{"a":{{"bindings":[{{"input":"axis:LeftStickX",{b}}}]}}}}}}"#
+            )
+        };
+        assert!(parse_map(&m(r#""dead_zone":0.2,"curve":2"#), "t").is_ok());
+        assert!(map_error(&m(r#""dead_zone":1"#)).message.contains("dead_zone"));
+        assert!(map_error(&m(r#""dead_zone":-0.1"#)).message.contains("dead_zone"));
+        assert!(map_error(&m(r#""curve":1.5"#)).message.contains("curve"));
+        // Written out only when set, so shipped maps stay as they are.
+        let plain = parse_map(&m(r#""scale":1"#), "t").unwrap();
+        let text = serde_json::to_string(&plain).unwrap();
+        assert!(!text.contains("dead_zone") && !text.contains("curve"), "{text}");
+    }
+
+    #[test]
+    fn player_names_split_into_slot_and_input() {
+        assert_eq!(split_player("p1:pad:South"), (Some(1), "pad:South"));
+        assert_eq!(split_player("p12:axis:LeftStickX"), (Some(12), "axis:LeftStickX"));
+        assert_eq!(split_player("pad:South"), (None, "pad:South"));
+        assert_eq!(split_player("p:pad:South"), (None, "p:pad:South"));
+        assert_eq!(split_player("pa1:x"), (None, "pa1:x"));
+    }
+
+    #[test]
+    fn two_pads_drive_two_players_and_the_plain_action_stays_apart() {
+        let map = r#"{"format":"marionette.input-map","version":1,"actions":{
+            "move_x":{"bindings":[{"input":"axis:LeftStickX","dead_zone":0.2},{"input":"key:KeyD"}]},
+            "jump":{"bindings":[{"input":"pad:South"},{"input":"key:Space"}]},
+            "pause":{"bindings":[{"input":"key:Escape"}]}}}"#;
+        let mut w = World::new();
+        w.insert_resource(parse_map(map, "t").unwrap());
+        w.insert_resource(ActionState::default());
+        w.insert_resource(SimClock { tick: 0 });
+        let ev = |tick, input: &str, value| InputEvent {
+            tick,
+            input: Some(input.into()),
+            action: None,
+            value,
+        };
+        feed(
+            &mut w,
+            &[
+                ev(1, "p0:axis:LeftStickX", 1.0),
+                ev(1, "p1:axis:LeftStickX", -0.5),
+                ev(1, "p1:pad:South", 1.0),
+                ev(2, "p1:pad:South", 0.0),
+                ev(2, "p1:axis:LeftStickX", 0.1),
+                ev(3, "key:KeyD", 1.0),
+            ],
+        )
+        .unwrap();
+        let mut seen = Vec::new();
+        for t in 0..4 {
+            w.resource_mut::<SimClock>().tick = t;
+            apply_input(&mut w);
+            let a = w.resource::<ActionState>();
+            seen.push([
+                a.value("p0.move_x"),
+                a.value("p1.move_x"),
+                a.value("p1.jump"),
+                a.value("move_x"),
+            ]);
+        }
+        assert_eq!(seen[0], [0.0; 4], "nobody joined yet");
+        assert_eq!(seen[1], [1.0, -0.375, 1.0, 0.0]);
+        assert_eq!(seen[2], [1.0, 0.0, 0.0, 0.0], "0.1 is inside the dead zone");
+        // The keyboard drives the plain action only; slots read pads only; no `pause` copies.
+        assert_eq!(seen[3], [1.0, 0.0, 0.0, 1.0]);
+        let a = w.resource::<ActionState>();
+        assert!(!a.values.contains_key("p0.pause") && !a.values.contains_key("p1.pause"));
+    }
+
+    #[test]
+    fn a_rumble_request_reaches_the_event_log_once() {
+        let mut w = World::new();
+        w.insert_resource(SimClock { tick: 0 });
+        w.insert_resource(engine_core::module::EventLog::default());
+        w.insert_resource(RumbleRequest::default());
+        let mut sched = Schedule::default();
+        sched.add_systems(log_rumble);
+        sched.run(&mut w);
+        let log = |w: &World| w.resource::<engine_core::module::EventLog>().events.len();
+        assert_eq!(log(&w), 0, "the first look only remembers the serial");
+        *w.resource_mut::<RumbleRequest>() = RumbleRequest {
+            serial: 1,
+            player: 1,
+            low: 2.0,
+            high: f32::NAN,
+            seconds: 0.5,
+        };
+        w.resource_mut::<SimClock>().tick = 5;
+        sched.run(&mut w);
+        sched.run(&mut w);
+        let events = &w.resource::<engine_core::module::EventLog>().events;
+        assert_eq!(events.len(), 1, "one request is one event");
+        assert_eq!(events[0].kind, RUMBLE_EVENT);
+        assert_eq!(events[0].tick, 5);
+        assert_eq!(
+            events[0].detail,
+            serde_json::json!({"player": 1, "low": 1.0, "high": 0.0, "seconds": 0.5})
+        );
     }
 }

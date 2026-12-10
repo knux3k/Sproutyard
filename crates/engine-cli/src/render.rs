@@ -234,6 +234,12 @@ struct Live {
     last_audio: Option<std::time::Instant>,
     #[cfg(feature = "gamepad")]
     pads: Option<engine_gamepad::Gamepads>,
+    /// Local players on pads (decision 0515); 0 keeps one shared player.
+    #[cfg(feature = "gamepad")]
+    pad_players: u8,
+    /// Event-log position up to which rumble events were handed to the pads.
+    #[cfg(feature = "gamepad")]
+    rumble_at: u64,
     #[cfg(feature = "save")]
     saves: Option<Saves>,
     /// Packaged games: what a crash folder needs (decision 0612).
@@ -300,6 +306,75 @@ impl Live {
     }
 }
 
+#[cfg(feature = "gamepad")]
+impl Live {
+    /// Hands the rumble requests a frame's ticks logged to the pads (decision 0515). The log
+    /// is the only source, so a replay of the run asks for the same shaking.
+    fn apply_rumble(&mut self, sim: &Sim) {
+        let Some(log) = sim.world.get_resource::<engine_core::module::EventLog>() else {
+            return;
+        };
+        if log.end() < self.rumble_at {
+            // A loaded save or a new scene started a shorter log.
+            self.rumble_at = log.end();
+        }
+        let wanted: Vec<(u32, f32, f32, f32)> = log
+            .since(self.rumble_at)
+            .filter(|e| e.kind == engine_input::RUMBLE_EVENT)
+            .map(|e| {
+                let n = |k: &str| e.detail[k].as_f64().unwrap_or(0.0) as f32;
+                (
+                    e.detail["player"].as_u64().unwrap_or(0) as u32,
+                    n("low"),
+                    n("high"),
+                    n("seconds"),
+                )
+            })
+            .collect();
+        self.rumble_at = log.end();
+        let Some(pads) = self.pads.as_mut() else {
+            return;
+        };
+        for (player, low, high, seconds) in wanted {
+            if let Err(m) = pads.rumble(player, low, high, seconds)
+                && self.problems.len() < 20
+                && !self.problems.contains(&m)
+            {
+                self.problems.push(m);
+            }
+        }
+    }
+}
+
+/// The direct actions that tell a game about the pads (decision 0515), as (action, value):
+/// `pads.connected` (pads plugged in now) after any change, and with local players
+/// `pads.joined` (slots taken) and `p<slot>.connected` (1 when a pad took the slot, 0 when
+/// its pad went away). Recorded like any action, so a replay shows the same.
+#[cfg(feature = "gamepad")]
+fn pad_report(
+    notices: &[engine_gamepad::Notice],
+    connected: usize,
+    joined: usize,
+    players: bool,
+) -> Vec<(String, f32)> {
+    use engine_gamepad::Notice;
+    if notices.is_empty() {
+        return Vec::new();
+    }
+    let mut out = vec![("pads.connected".to_string(), connected as f32)];
+    if players {
+        out.push(("pads.joined".to_string(), joined as f32));
+        for n in notices {
+            match n {
+                Notice::Joined { slot, .. } => out.push((format!("p{slot}.connected"), 1.0)),
+                Notice::Left { slot, .. } => out.push((format!("p{slot}.connected"), 0.0)),
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
 impl WindowHooks for Live {
     fn device(&mut self, sim: &mut Sim, input: &str, value: f32) {
         #[cfg(feature = "save")]
@@ -353,11 +428,22 @@ impl WindowHooks for Live {
         }
         #[cfg(feature = "gamepad")]
         if let Some(pads) = self.pads.as_mut() {
-            let inputs = pads.poll();
+            let inputs = if self.pad_players > 0 {
+                pads.poll_players()
+            } else {
+                pads.poll()
+            };
+            let notices = pads.take_notices();
+            let (connected, joined) = (pads.count(), pads.joined());
             for (name, value) in &inputs {
                 self.device(sim, name, *value);
             }
-            return !inputs.is_empty();
+            let changed = !notices.is_empty();
+            for (name, value) in pad_report(&notices, connected, joined, self.pad_players > 0) {
+                let r = engine::queue_live(sim, sim.tick(), &name, true, value);
+                self.note(r);
+            }
+            return !inputs.is_empty() || changed;
         }
         let _ = sim;
         false
@@ -365,12 +451,19 @@ impl WindowHooks for Live {
     #[cfg(feature = "gamepad")]
     fn focus(&mut self, sim: &mut Sim, focused: bool) {
         if !focused && let Some(pads) = self.pads.as_mut() {
-            for (name, value) in pads.release_all() {
+            let released = if self.pad_players > 0 {
+                pads.release_all_players()
+            } else {
+                pads.release_all()
+            };
+            for (name, value) in released {
                 self.device(sim, &name, value);
             }
         }
     }
     fn after_ticks(&mut self, sim: &mut Sim) {
+        #[cfg(feature = "gamepad")]
+        self.apply_rumble(sim);
         let tick = sim.tick();
         let mut answers = self.bindings.poll(&mut sim.world, tick);
         answers.extend(self.settings.poll(&mut sim.world, tick));
@@ -483,6 +576,11 @@ pub struct WindowFlags {
     /// calls, heap; F3 toggles it; decision 0634).
     #[arg(long)]
     pub overlay: bool,
+    /// Windowed mode: local players on gamepads (decision 0515), 0 to 4. With 2 or more each
+    /// pad joins a slot by its first button press and drives the actions `p<slot>.<action>`;
+    /// 0 (default) feeds every pad into the plain actions.
+    #[arg(long, default_value_t = 0)]
+    pub pad_players: u8,
 }
 
 /// Options of the windowed run beyond the shared ones.
@@ -588,6 +686,13 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
         last_audio: None,
         #[cfg(feature = "gamepad")]
         pads: None,
+        #[cfg(feature = "gamepad")]
+        pad_players: flags.pad_players.min(4),
+        #[cfg(feature = "gamepad")]
+        rumble_at: sim
+            .world
+            .get_resource::<engine_core::module::EventLog>()
+            .map_or(0, |l| l.end()),
         #[cfg(feature = "save")]
         saves: match saves {
             Some(dir) => Some(Saves::new(o_engine, &sim, dir)?),
@@ -602,7 +707,10 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     }
     #[cfg(feature = "gamepad")]
     match engine_gamepad::Gamepads::new() {
-        Ok(p) => live.pads = Some(p),
+        Ok(mut p) => {
+            p.set_players(live.pad_players);
+            live.pads = Some(p);
+        }
         Err(m) => live.problems.push(m),
     }
     #[cfg(not(feature = "save"))]
