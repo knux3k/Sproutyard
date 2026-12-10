@@ -38,6 +38,12 @@
       "sha256": "845e25b3b699226149b9ba2f0d0c6e7a427fe0f4e05f7c5224d5d298ea55ae99"
     },
     {
+      "file": "perf-history.v1.json",
+      "format": "sproutyard-perf-history/1",
+      "version": 1,
+      "sha256": "5bed14b7b6bea55f47e229ef9be3c8a5cee6eba1dafd5facaacc3c9f701ddb04"
+    },
+    {
       "file": "input-map.v1.json",
       "format": "marionette.input-map",
       "version": 1,
@@ -216,6 +222,12 @@
       "format": "sproutyard.replay",
       "version": 1,
       "sha256": "5856aec14e586029529671b7e6238c168ed2a405762ac32ae180a382feb01cf5"
+    },
+    {
+      "file": "replay-snapshots.v1.json",
+      "format": "sproutyard.replay_snapshots",
+      "version": 1,
+      "sha256": "04c8138164cdbe8187c5c35fae19968d8866547948efef32e0b18af42c1a634b"
     }
   ],
   "runs": [

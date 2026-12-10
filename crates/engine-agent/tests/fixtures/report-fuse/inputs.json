@@ -1,0 +1,7 @@
+{
+  "format": "marionette.input-events",
+  "version": 1,
+  "events": [
+    {"tick":161,"input":"key:KeyA","value":0.0}
+  ]
+}

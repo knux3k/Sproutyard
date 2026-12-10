@@ -71,6 +71,17 @@ pub(crate) fn play(engine: &Engine, game: &Packaged) -> ExitCode {
         .as_ref()
         .map(|d| d.join(engine_settings::FILE_NAME).display().to_string());
     let crash = data.as_deref().and_then(|d| keeper(engine, game, d));
+    let crash = crash.map(|mut c| {
+        // Reports carry the player's settings and the pack set (decision 0578).
+        let files: Vec<PathBuf> = [&settings, &bindings]
+            .into_iter()
+            .flatten()
+            .map(PathBuf::from)
+            .collect();
+        c.set_settings_files(&files);
+        c.set_packs(&game.dir);
+        c
+    });
     let reporter = crash.as_ref().map(Crash::reporter);
     catch_panics();
     // A panic in the game unwinds out of the window run to here (decision 0612): the panic
@@ -311,6 +322,15 @@ impl Crash {
         match *self {}
     }
     pub(crate) fn after_ticks(&mut self, _: &mut engine_core::Sim, _: &[String]) {
+        match *self {}
+    }
+    pub(crate) fn report(&mut self, _: &mut engine_core::Sim, _: &str) -> std::io::Result<PathBuf> {
+        match *self {}
+    }
+    fn set_settings_files(&mut self, _: &[PathBuf]) {
+        match *self {}
+    }
+    fn set_packs(&mut self, _: &Path) {
         match *self {}
     }
 }

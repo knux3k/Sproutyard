@@ -43,6 +43,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `replay_play` | no | Play a replay file headless into a fresh world and report whether the state hash after the last tick equals the recorded one (`verified`), with notes when the engine version or content differs. |
 | `ghost_save` | yes | Write the track a recording `GhostTrack` entity kept in a live session to a *.ghost file (default: the component's `file`), so another entity's `GhostTrack` with mode `play` can race it. |
 | `ghost_check` | no | Read a *.ghost track file and report its frames, length in seconds, first and last placement, or why it is refused. |
+| `replay_seek` | yes | Reach a tick of a replay from the newest snapshot `replay_record` kept before it (`snapshot_every`), checked by hash. Returns the hash there; `keep` makes it a live session. |
 | `observe_tree` | no | List entities (id, name, component names), paged. A prefab copy is one line (its root, with `prefab` and `copy_entities`) unless `expand` is set. `nest` lists each child (`ChildOf`) right after its parent, with `parent` set. |
 | `observe_query` | no | Find entities that have all `with` components, the `tag` (in `Tags`) if given, and match every `where` predicate (path like `Position.x`, op eq\|ne\|lt\|le\|gt\|ge\|exists). `select` picks component values to return. |
 | `observe_entity` | no | All components of one entity. |
@@ -82,6 +83,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `license_check_text` | no | Checks license text a person pasted in for phrases that limit use to one engine. Finding none never grants permission; a declaration is still required. |
 | `pool_admission_check` | no | The owned-asset gate the CC0 pool must pass: refuses anything inside the owned library, carrying an owned record or declaration, or with the same content as an owned file. |
 | `perf_sim` | no | Time the simulation tick of a scene: run `warmup` ticks, then `ticks` timed ticks; returns per-tick milliseconds (avg, p50, p99, max), the worker thread count, the state hash and, when the binary counts them, heap allocations per timed tick. |
+| `perf_history` | yes | Add a `perf_suite` report to a bounded history file (200 points per machine class) and name the cases that moved and the commit range (decision 0645). Counts are judged tightly, times beyond their noise. Without `report` it only reads. |
 | `perf_realistic_scene` | yes | (experimental) Write the realistic render benchmark: 32 models with 8 materials each and their own 2K texture set, a textured ground, about 380 large static models and 3,200 moving ones (about 18 million triangles at scale 1), sun with cascaded shadows, BC7 textures. Also writes a manifest and plain mesh files so another engine can build the same scene. |
 | `perf_suite` | yes | Run the shared performance suite (decision 0100): fixed sim, render and startup cases; per case load time, tick and frame percentiles (CPU phases and GPU wait), heap, allocations per tick, state hash and image hash. Writes the full report as JSON (default .sproutyard/perf/<label>.json) and returns a one-line summary per case. Compare two reports with `perf_compare`. |
 | `perf_compare` | no | (experimental) Compare two `perf_suite` reports: first whether outputs are identical (state hashes; image hashes when the GPU is the same), then the timing and memory changes beyond `threshold_pct`, largest first. |
@@ -171,7 +173,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `save_list` | no | List save slots (headers only). |
 | `save_check` | no | Check that a slot would load into a session. |
 | `save_delete` | yes | Delete a slot and its backup. |
-| `crash_replay` | no | Replay a crash folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error came back, the tick, the error and the last engine events. |
+| `crash_replay` | no | Replay a crash or report folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error (a report: its state hash) came back, the tick, the error and the last engine events. |
+| `report_capture` | yes | Write a problem report of a live session (a crash folder with the state hash now) under `reports/`, newest 5 kept; `crash_replay` replays it. |
 | `prefab_create` | yes | Turns an entity and its `ChildOf` descendants in a scene file into a prefab file (`*.prefab.json`, path relative to the scene's folder) and links them to it as the first copy. References must stay inside the entities taken. |
 | `prefab_instantiate` | yes | Places a prefab into a scene file. `file`: a project prefab (`*.prefab.json`, relative to the scene's folder): linked copies with fresh ids, root at `at`. `prefab`: an imported owned-library prefab (from a Unity .prefab), placed as plain entities; its library files and their license records (record.json) are copied beside the scene (default folder `library/`) and inactive objects are left out unless `include_inactive` is set. |
 | `prefab_status` | no | Prefab copies in a scene file, paged: file, root, entity count, owned components and state (current, stale, missing_file, bad_file). |
@@ -983,6 +986,9 @@ Input:
 | `path` | string | yes | The replay file to write, e.g. `replays/lap1.replay.json`. |
 | `scene` | string | yes | Scene file, relative to the project root. |
 | `seed` | integer |  |  |
+| `snapshot_bytes` | integer \| null |  | Default 64 MiB. |
+| `snapshot_every` | integer \| null |  | Ticks between snapshots kept beside the file for `replay_seek`. |
+| `snapshot_max` | integer \| null |  | Default 64, oldest thinned first. |
 | `ticks` | integer | yes | Ticks to run (1 to 10,000,000). |
 
 Output:
@@ -991,6 +997,7 @@ Output:
 | --- | --- | --- | --- |
 | `events` | integer | yes |  |
 | `path` | string | yes |  |
+| `snapshots` | integer \| null |  |  |
 | `state_hash` | string | yes |  |
 | `ticks` | integer | yes |  |
 
@@ -1059,6 +1066,33 @@ Output:
 | `frames` | integer | yes |  |
 | `last` | array \| null |  |  |
 | `seconds` | number | yes | Length at 60 ticks per second. |
+
+## `replay_seek`
+
+Reach a tick of a replay from the newest snapshot `replay_record` kept before it (`snapshot_every`), checked by hash. Returns the hash there; `keep` makes it a live session.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `keep` | boolean |  |  |
+| `path` | string | yes |  |
+| `tick` | integer | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `from_tick` | integer | yes | Snapshot tick it started from (0: the scene). |
+| `ms` | number | yes | Wall time, milliseconds. |
+| `notes` | array of string | yes | Snapshots passed over, and why. |
+| `session` | string \| null |  |  |
+| `snapshots` | integer | yes |  |
+| `state_hash` | string | yes |  |
+| `stepped` | integer | yes |  |
+| `tick` | integer | yes |  |
 
 ## `observe_tree`
 
@@ -2168,6 +2202,36 @@ Output:
 | `state_hash` | string | yes |  |
 | `threads` | integer | yes |  |
 | `ticks` | integer | yes |  |
+
+## `perf_history`
+
+Add a `perf_suite` report to a bounded history file (200 points per machine class) and name the cases that moved and the commit range (decision 0645). Counts are judged tightly, times beyond their noise. Without `report` it only reads.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `class` | string \| null |  |  |
+| `commit` | string \| null |  | Commit of the report (default: the report's). |
+| `count_pct` | number \| null |  |  |
+| `history` | string | yes | History file, created when missing. |
+| `report` | string \| null |  | `perf_suite` report to add as the newest point. |
+| `time_pct` | number \| null |  |  |
+| `window` | integer \| null |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `class` | string | yes |  |
+| `drift` | array of any | yes |  |
+| `more` | integer | yes |  |
+| `moved` | array of any | yes |  |
+| `noise_pct` | array of number | yes |  |
+| `note` | string | yes |  |
+| `points` | array of any | yes |  |
 
 ## `perf_realistic_scene`
 
@@ -4540,7 +4604,7 @@ Output:
 
 ## `crash_replay`
 
-Replay a crash folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error came back, the tick, the error and the last engine events.
+Replay a crash or report folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error (a report: its state hash) came back, the tick, the error and the last engine events.
 
 Mutating: no.
 
@@ -4550,7 +4614,7 @@ Input:
 | --- | --- | --- | --- |
 | `folder` | string | yes | The crash folder (with `crash.json`), relative to the project root or absolute. |
 | `scene` | string \| null |  | Entry scene to load before the snapshot (default: the folder's, relative to the project root, which should be the game folder). |
-| `ticks` | integer \| null |  | Most ticks to run from the snapshot (default: up to 64 past the last tick reached). |
+| `ticks` | integer \| null |  | Most ticks to run from the snapshot (default: up to 64 past the last tick reached; a report: its tick). |
 
 Output:
 
@@ -4562,10 +4626,32 @@ Output:
 | `inputs` | integer | yes |  |
 | `location` | string \| null |  |  |
 | `notes` | array of string | yes | Why the result may not mean much (another build, lost inputs, not a panic). |
-| `reproduced` | boolean | yes | The same error came back. |
+| `reproduced` | boolean | yes | The same error came back (a report: its state hash). |
 | `snapshot_tick` | integer | yes |  |
 | `state_hash` | string \| null |  | Hash at the end when nothing panicked. |
 | `tick` | integer | yes | Tick being stepped when the replay panicked, or the tick it stopped at. |
+
+## `report_capture`
+
+Write a problem report of a live session (a crash folder with the state hash now) under `reports/`, newest 5 kept; `crash_replay` replays it.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `dir` | string \| null |  | Default `reports`. |
+| `note` | string |  |  |
+| `session` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `folder` | string | yes |  |
+| `state_hash` | string | yes |  |
+| `tick` | integer | yes |  |
 
 ## `prefab_create`
 

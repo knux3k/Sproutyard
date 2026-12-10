@@ -91,6 +91,30 @@ target/release/sproutyard op perf_compare '{"base":".sproutyard/perf/before.json
 - Software rasterizers (lavapipe, WARP; `gpu_kind: "Cpu"`) say nothing about GPU time.
 - Results and the machine they came from go in [proofs/performance.md](proofs/performance.md), section "Shared performance suite (decision 0100)".
 
+## History (TLS-11, decision 0645)
+
+Every push to main adds the suite's numbers (sim and startup cases, no GPU) to
+`history.json` on the branch `perf-history` (`scripts/perf-history.sh`, job `perf` in
+`ci.yml`; the job summary says what moved). Newest 200 points per kind of machine.
+
+```bash
+git fetch origin perf-history && git show FETCH_HEAD:history.json > .sproutyard/perf/history.json
+target/release/sproutyard op perf_history '{"history":".sproutyard/perf/history.json"}'
+```
+
+The answer names each case and metric that moved, its size, the noise it had to beat and the
+git range `last good..first bad`. Counts (allocations, draw calls, triangles) are exact and
+move at 1 %; times need 10 % and 4.5 sigma of their own noise and three points after the step.
+Add a report of your own with `"report"`; it writes only the file you name.
+
+Noise floor (ten equal full runs, release, 4-core cloud container, Intel Xeon 2.3 GHz, no
+GPU cases; 43 time series, 26 count series): three-sigma noise of a time series has a median
+of 18 %, a 90th percentile of 37 % and a maximum of 48 % (`sim/job-swarm` and `load_ms` are
+the worst; a first load after a build can be 30 times slower). Counts: identical in all ten
+runs except the heap after loading (up to 1.9 %). So a time here is trustworthy only above
+about 20 to 50 %, a count above 1 %. GitHub's runners are not measured yet: the first
+nights' summaries show the floor in `noise_pct`.
+
 ## Realistic scene against Unity (decision 0284)
 
 ```bash

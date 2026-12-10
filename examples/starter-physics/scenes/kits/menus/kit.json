@@ -9,11 +9,11 @@
   "set_parameters": "ScriptInit of the `menus` entity, e.g. {\"data\":\"{\\\"menus\\\":{\\\"play\\\":\\\"scenes/main.scene.json\\\"}}\"}; colours: theme.ts",
   "files": {
     "menus.ts": "controller, WhilePaused; screens are panels named `menu <screen>`",
-    "<screen>.prefab.json": "title pause slots settings video sound controls language access confirm credits loading: add the ones you use",
+    "<screen>.prefab.json": "title pause slots settings video sound controls language access confirm credits loading: add the ones you use; button menu.report: a report",
     "menus.actions.json": "ui.* and menu.pause bindings to copy"
   },
   "messages": { "in": [], "out": [] },
-  "events": ["menu.opened", "menu.new_game", "menu.resumed", "menu.setting", "menu.rebind", "menu.save", "menu.load", "menu.quit"],
+  "events": ["menu.opened", "menu.new_game", "menu.resumed", "menu.setting", "menu.rebind", "menu.save", "menu.load", "menu.quit", "menu.report"],
   "needs": {
     "components": ["Script", "UiPanel", "UiContent", "UiNode", "WhilePaused"],
     "actions": ["ui.up", "ui.down", "ui.left", "ui.right", "ui.accept", "ui.cancel", "menu.pause"],
