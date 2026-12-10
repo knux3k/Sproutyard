@@ -41,6 +41,7 @@ mod reload;
 mod shared;
 // Passes, in the order the pass list runs them.
 mod ambient_occlusion;
+mod depth_of_field;
 mod opaque;
 mod panels;
 mod particles_pass;
@@ -182,6 +183,8 @@ pub struct Renderer {
     fxaa: Option<crate::fxaa::Fxaa>,
     /// Ambient occlusion on screen (REN-4): its images and pipelines, made on first use.
     occlusion: ambient_occlusion::Occlusion,
+    /// Depth of field (REN-6): its pipelines and images, made on first use.
+    dof: depth_of_field::DepthOfField,
     /// Render scale and foveation (decisions 0081, 0082).
     scale: crate::scale::Scale,
     /// Static mesh instances and the arrays reused to prepare them.
@@ -468,6 +471,7 @@ impl Renderer {
             effects: None,
             fxaa: None,
             occlusion,
+            dof: depth_of_field::DepthOfField::new(),
             scale,
             instances: Default::default(),
             material_sampler,
@@ -1050,6 +1054,19 @@ fn draw_view_inputs(
     stats: &mut RenderStats,
 ) {
     ambient_occlusion::draw(r, plan, encoder, (offset, layers), stats);
+}
+
+/// The pass list, scene light part: what turns a view's world light into the HDR image that
+/// bloom, auto exposure and the effects read, recorded after the world pass (world slot and
+/// image size `at`; the depth a post shader drew with, if one ran, and the HDR image `io`).
+fn draw_scene_light(
+    r: &Renderer,
+    encoder: &mut wgpu::CommandEncoder,
+    at: (u32, (u32, u32)),
+    io: (Option<&wgpu::TextureView>, &wgpu::TextureView),
+    stats: &mut RenderStats,
+) {
+    depth_of_field::draw(r, encoder, at, io, stats);
 }
 
 /// The pass list, view part: what a view's world target gets, in order (the HDR target with

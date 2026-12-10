@@ -646,6 +646,17 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-depth-of-field",
+      "description": "Depth of field (REN-6, decision 0390): a subject in focus between blurred posts and a blurred far wall, both eyes of an emulated headset (each its own pass while it is on).",
+      "kind": "render",
+      "scene": "examples/depth-of-field.scene.json",
+      "views": 2,
+      "size": "640x360",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-decals",
       "description": "Decals (REN-7, decisions 0391, 0392): bullet holes with bent normals, scorch, paint and road arrows on a wall and a floor, a blob shadow under a ball, a crate and the ball refusing decals, both eyes of an emulated headset in one pass.",
       "kind": "render",

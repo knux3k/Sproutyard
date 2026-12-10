@@ -102,6 +102,7 @@ fn every_example_is_valid_and_canonical() {
         "materials",
         "edges",
         "ambient-occlusion",
+        "depth-of-field",
         "decals",
         "nav-room",
         "nav-topdown2d",

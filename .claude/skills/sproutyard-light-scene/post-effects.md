@@ -1,4 +1,4 @@
-# Post effects: grading, vignette, grain, lens, sharpening, auto exposure, post shaders
+# Post effects: grading, vignette, grain, lens, depth of field, sharpening, auto exposure, post shaders
 
 Optional resources that change the finished picture of the world (REN-5, decisions 0388 and
 0389). Each one is a resource of its own: add only what the look needs. A neutral value
@@ -12,9 +12,10 @@ draws the same pixels as leaving the resource out. Sprites and UI never change.
 | `ChromaticAberration` | `intensity` 0 to 1 (0) | cheap lens, damage, a hit flash |
 | `Sharpen` | `amount` 0 to 1 (0) | crisper edges, mostly with `RenderScale` below 1 |
 | `AutoExposure` | `min`, `max` stops (0, 0), `compensation` stops (0), `speed_up`, `speed_down` stops per second (0 = at once) | walking from a dark cave into daylight |
+| `DepthOfField` | `focus_distance` metres, `aperture` blur in pixels of a 1080-row image of far things (0), `max_blur` pixels (0) | a photo mode, a cut scene, a menu over a blurred world; aperture 4 is gentle, 12 strong |
 | `PostShader` | `shader` (name or `.wgsl`, ""), `params` up to 16 numbers | your own full-screen pass (outlines, scan lines, heat haze): docs/ai/SHADERS.md, "Post shaders" |
 
-Order, always the same: post shader on the scene light, bloom, then in one pass chromatic
+Order, always the same: post shader on the scene light, depth of field, bloom, then in one pass chromatic
 aberration, exposure (`ToneMapping` times `AutoExposure` times grading), white balance,
 contrast and saturation, the tone curve, the lookup image, sharpening, vignette, grain.
 Add `ToneMapping` first: grading is judged on the tone-mapped picture.
@@ -33,3 +34,8 @@ does, and one full-screen pass replaces bloom's last one. On a software GPU at 1
 vignette alone costs next to nothing; sharpening, grading and a post shader cost the most;
 every effect together added about 40% to the looks scene. Measure your scene (skill
 `sproutyard-find-slowdown`).
+
+Depth of field keeps `focus_distance` sharp and blurs nearer and farther things like a
+camera lens; a sharp subject never smears into the blurred background, and a blurred
+foreground spreads over what is behind it. Move `focus_distance` from a script to pull focus.
+Above `max_blur` 24 it gets grainy. It turns single-pass stereo off, as bloom does.

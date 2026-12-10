@@ -2477,6 +2477,18 @@ Rust type: `engine_nav::crowd::CrowdSettings`.
 | `events_per_tick` | integer | yes | Events each crowd logs per tick at most (the rest are only counted). |
 | `field_cells_per_tick` | integer | yes | Cells each flow field build expands per tick at most. |
 
+### `DepthOfField`
+
+Blurs what is nearer or farther than `focus_distance`, the near and far blur kept apart so a sharp subject never leaks into the blurred background behind it (decision 0390). Sprites, panels and screen UI stay sharp. Neutral: `aperture` 0 or `max_blur` 0 (the same pixels as leaving it out, at no cost).
+
+Rust type: `engine_core::depth_of_field::DepthOfField`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `aperture` | number | yes | Blur radius, in pixels of a 1080-row image, of something very far away: 0 (none) to 64. A point at distance `d` blurs by `aperture * \|1 - focus_distance / d\|`, so near things blur faster than far ones. 4 is gentle, 12 strong. |
+| `focus_distance` | number | yes | Distance from the camera, along its view, that is sharp, in meters. 0.05 to 10000. |
+| `max_blur` | number | yes | Largest blur radius, in pixels of a 1080-row image: 0 to 64 (above about 24 the blur turns grainy). Caps the near blur, which would otherwise grow without end. |
+
 ### `Environment`
 
 Turns on environment lighting and reflections: surfaces are lit by, and shiny surfaces reflect, a surrounding image (decision 0066). `image` is an equirectangular image (2:1, relative to the scene file): a PNG, or a Radiance `.hdr` or OpenEXR `.exr` file whose values above 1.0 keep real sun and sky brightness (decision 0091). Empty makes one from `SkyLight` colors (or a default sky). Replaces `AmbientLight` and `SkyLight` ambient for models. An image with a bright sun also lights surfaces through it: with a `DirectionalLight` for the same sun, keep the image's sun small or lower `intensity`.
