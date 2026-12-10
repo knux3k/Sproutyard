@@ -149,3 +149,16 @@ fn history_takes_reports_and_answers_within_the_output_limit() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The frozen history file (tests/frozen/perf-history.v1.json) still loads and reads.
+#[test]
+fn the_frozen_history_still_reads() {
+    let path = repo_root().join("crates/engine-cli/tests/frozen/perf-history.v1.json");
+    let mut agent = Agent::new(repo_root(), false);
+    let r = call(
+        &mut agent,
+        "perf_history",
+        json!({ "history": path.to_string_lossy() }),
+    );
+    assert_eq!(r["points"], json!([3, 3]), "{r}");
+}
