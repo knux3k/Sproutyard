@@ -401,6 +401,16 @@ impl Offscreen {
         self.renderer.finish_loading();
     }
 
+    /// See [`Renderer::asset_bytes`].
+    pub fn asset_bytes(&self) -> u64 {
+        self.renderer.asset_bytes()
+    }
+
+    /// See [`Renderer::set_model_cap`].
+    pub fn set_model_cap(&mut self, bytes: u64) {
+        self.renderer.set_model_cap(bytes);
+    }
+
     /// See [`Renderer::trim`].
     pub fn trim(&mut self, frame: &FrameData) -> usize {
         self.renderer.trim(frame)

@@ -38,8 +38,8 @@ Imports: `shared-code.md`. Curves: `tweens.md`. Noise: `noise.md`. Slices: `slow
   with `self.patch("Transform", { translation: { y: 2 } })`.
 - Resources: `engine.resource(n)` reads, `engine.setResource(n, v)` writes (quit with
   `WindowControl`). Another entity's `state` is read-only.
-- Scenes: `SceneChange` replaces the scene; `engine.game.set(key, v)` / `get(key)` outlive
-  it. `engine.addScene(path, tag)` / `engine.removeScene(tag)`: a shared HUD.
+- Scenes: `SceneChange` replaces the scene (a window shows its `LoadingCard` meanwhile);
+  `engine.game.set(key, v)` / `get(key)` outlive it. `engine.addScene(path, tag)` / `engine.removeScene(tag)`: a shared HUD.
 - Time: `engine.dt`, `engine.tick`. No wall clock.
 - Pause: set `paused` in the scene's `TimeControl` (keep the other fields); from the next
   tick only `WhilePaused` entities' scripts run. `scale: 0.5` is half speed.

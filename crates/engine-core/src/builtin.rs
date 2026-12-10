@@ -208,6 +208,7 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_resource::<ui::UiFontsReady>();
     // Images and skinned pipelines made ready with the first frame (decision 0724).
     registry.register_resource::<crate::ready::RenderReady>();
+    registry.register_resource::<crate::ready::LoadingCard>();
     registry.register_component::<ui::UiImage>();
     registry.register_component::<ui::UiButton>();
     registry.register_component::<ui::UiClip>();

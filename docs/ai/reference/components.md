@@ -2144,6 +2144,19 @@ Rust type: `engine_core::spatial::LevelOfDetail`.
 | `low_below` | number | yes | Below this size, the second reduced level (a quarter). |
 | `medium_below` | number | yes | Below this size, the first reduced level (half the triangles). |
 
+### `LoadingCard`
+
+What a window shows while it loads the next scene (decision 0552): a background color, an optional picture over the whole screen, a progress bar and one tip. Read from the scene that asks for the change; presentation only, like [`RenderReady`]. Without it the window shows a dark screen with a white bar.
+
+Rust type: `engine_core::ready::LoadingCard`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `background` | object {a, b, g, r} | yes | Screen color behind the picture. |
+| `bar` | object {a, b, g, r} | yes | Color of the progress bar. |
+| `image` | string | yes | Picture over the whole screen, by the name a `UiImage` uses; "" for none. |
+| `tips` | array of string | yes | One is shown under the bar per loading, in turn (the tick picks it); may be empty. |
+
 ### `NavSettings`
 
 Navigation tunables (optional resource; these defaults apply without it).

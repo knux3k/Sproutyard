@@ -1706,6 +1706,28 @@ type LevelOfDetail = {
   medium_below: number;
 };
 
+/** What a window shows while it loads the next scene (decision 0552): a background color, an optional picture over the whole screen, a progress bar and one tip. Read from the scene that asks for the change; presentation only, like [`RenderReady`]. Without it the window shows a dark screen with a white bar. */
+type LoadingCard = {
+  /** Screen color behind the picture. */
+  background: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Color of the progress bar. */
+  bar: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Picture over the whole screen, by the name a `UiImage` uses; "" for none. */
+  image: string;
+  /** One is shown under the bar per loading, in turn (the tick picks it); may be empty. */
+  tips: Array<string>;
+};
+
 /** Points the entity's -Z axis at `target` (world space), keeping `up` as close to its +Y as possible. Overrides `Transform.rotation`. Useful for cameras. */
 type LookAt = {
   target: {
@@ -3660,6 +3682,7 @@ interface Resources {
   GameState: GameState;
   InputConfig: InputConfig;
   LevelOfDetail: LevelOfDetail;
+  LoadingCard: LoadingCard;
   NavSettings: NavSettings;
   NetPlayers: NetPlayers;
   PhysicsSettings: PhysicsSettings;

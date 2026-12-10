@@ -1363,6 +1363,7 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `asset_bytes` | integer \| null |  | Bytes of models and images the session's screenshot renderer holds on the GPU (decision 0553). Absent until the session drew a screenshot. |
 | `entities` | integer | yes |  |
 | `events_held` | integer | yes | Events held in the bounded event log. |
 | `late_pipelines` | integer \| null |  | Pipelines the session's screenshot renderer made after its first frame (decision 0412); each one stopped a frame. Absent until the session drew a screenshot. |
