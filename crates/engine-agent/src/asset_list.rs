@@ -401,7 +401,11 @@ pub fn wav_facts(bytes: &[u8]) -> Option<WavFacts> {
             data.len()
         }
         (1, 16) => {
-            let it = data.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]));
+            let it = data
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| i16::from_le_bytes([c[0], c[1]]));
             let mut n = 0;
             for s in it {
                 n += 1;
@@ -411,7 +415,7 @@ pub fn wav_facts(bytes: &[u8]) -> Option<WavFacts> {
         }
         (1, 24) => {
             let mut n = 0;
-            for c in data.chunks_exact(3) {
+            for c in data.as_chunks::<3>().0.iter() {
                 n += 1;
                 let v = i32::from_le_bytes([0, c[0], c[1], c[2]]) >> 8;
                 clipped += u64::from(v >= 8_388_607 || v <= -8_388_608);
@@ -420,7 +424,7 @@ pub fn wav_facts(bytes: &[u8]) -> Option<WavFacts> {
         }
         (1, 32) => {
             let mut n = 0;
-            for c in data.chunks_exact(4) {
+            for c in data.as_chunks::<4>().0.iter() {
                 n += 1;
                 let v = i32::from_le_bytes([c[0], c[1], c[2], c[3]]);
                 clipped += u64::from(v == i32::MAX || v == i32::MIN);
@@ -429,7 +433,7 @@ pub fn wav_facts(bytes: &[u8]) -> Option<WavFacts> {
         }
         (3, 32) => {
             let mut n = 0;
-            for c in data.chunks_exact(4) {
+            for c in data.as_chunks::<4>().0.iter() {
                 n += 1;
                 clipped += u64::from(f32::from_le_bytes([c[0], c[1], c[2], c[3]]).abs() >= 1.0);
             }
