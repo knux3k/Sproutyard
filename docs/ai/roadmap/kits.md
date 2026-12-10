@@ -65,7 +65,9 @@ Touch a checkpoint, die, come back there with stated things reset. Done when: a 
 replay dies twice and ends at the second checkpoint.
 
 ### KIT-4 Doors, switches, triggers and moving platforms
-- Status (KIT-4): open
+- Status (KIT-4): done 2026-12-10, PR 337, level usable, OWN-4 pending
+- Proof (KIT-4): `kits/mechanisms/tests/kit-mechanisms.test.json`: three plates pressed on ticks 28, 60, 90 open the door only on tick 90 (arrives 209); a button lifts a lift 3 m with a character on it (no `slipped`, grounded on it), a patrol platform; `-two`: only two plates, door never starts; `-look` image 640x360; hash pinned; `--test kits`; stability mode `kit-mechanisms`; 100 patrol platforms + 100 plates 2.3 ms p50 (`kit.json`). Cloud Linux, llvmpipe. Decision 0736.
+- Unchecked (KIT-4): a person on a lift with a pad (OWN-4); Windows hashes (CI); a platform turning (the kit moves, not turns).
 - Size: S. Wave: 2. Needs: AI-5, PHY-1 (riding platforms), CORE-7 (curves).
 Switches and pressure plates that send a message; doors, lifts and platforms that listen;
 "all of these" and "any of these" combiners. Done when: a three-switch door opens only

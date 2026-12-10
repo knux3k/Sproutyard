@@ -235,6 +235,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-mechanisms",
+      "description": "Mechanisms kit: three plates and boxes dropped on them open a door, a button raises a lift with a character on it, a platform patrols.",
+      "kind": "sim",
+      "scene": "kits/mechanisms/scenes/kit-mechanisms.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "kit-menus",
       "description": "Menus kit: random pad input over the title, pause, save slots, settings, confirm and credits screens, with pauses and resumes.",
       "kind": "sim",
