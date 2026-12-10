@@ -24,8 +24,8 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "fluid_create",
-            "Add a fluid field: `cells` [x, z] of `cell_mm` from `position` in the XZ plane, flat \
-             ground or a height image; types from a `*.fluids.json` (none: water).",
+            "Add a fluid field: `cells` [x, z] of `cell_mm` from `position` (XZ plane) on flat, \
+             image or terrain ground; types from a `*.fluids.json` (none: water).",
             true,
             fluid_create,
         ),
@@ -98,18 +98,18 @@ pub struct CreateInput {
     pub target: EditTarget,
     pub id: Option<u64>,
     pub name: Option<String>,
-    /// Corner of cell (0, 0), metres.
+    /// Corner of cell 0, 0.
     #[serde(default)]
     pub position: [f32; 3],
-    /// Types file beside the scene ("": water).
+    /// Types file ("": water).
     #[serde(default)]
     pub types: String,
     pub cells: [u32; 2],
     /// Default 500.
     pub cell_mm: Option<u32>,
-    /// Types per cell, 1 to 4 (default 1).
+    /// Types per cell, 1-4 (default 1).
     pub layers: Option<u32>,
-    /// Flat ground height, or a height `image` (red 0 = `low`, 255 = `high` metres).
+    /// Flat ground height, or `image` (red 0 `low`, 255 `high`, metres).
     #[serde(default)]
     pub height: f32,
     pub image: Option<String>,
@@ -117,9 +117,11 @@ pub struct CreateInput {
     pub low: f32,
     #[serde(default)]
     pub high: f32,
-    /// Fluid leaves at the edges.
+    /// Fluid leaves at edges.
     #[serde(default)]
     pub open: bool,
+    /// Terrain ground: samples a cell side, 1-8.
+    pub ground_detail: Option<u32>,
     /// Ticks per step (default 1).
     pub every: Option<u32>,
 }
@@ -131,9 +133,10 @@ pub struct CreateOutput {
 }
 
 fn fluid_create(agent: &mut Agent, input: CreateInput) -> Result<CreateOutput, Errors> {
-    let ground = match &input.image {
-        Some(image) => json!({"Image": {"image": image, "low": input.low, "high": input.high}}),
-        None => json!({"Flat": {"height": input.height}}),
+    let ground = match (&input.image, input.ground_detail) {
+        (_, Some(detail)) => json!({"Ground": {"detail": detail}}),
+        (Some(image), None) => json!({"Image": {"image": image, "low": input.low, "high": input.high}}),
+        (None, None) => json!({"Flat": {"height": input.height}}),
     };
     let [px, py, pz] = input.position;
     let components = [

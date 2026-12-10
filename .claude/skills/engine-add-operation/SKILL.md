@@ -20,6 +20,9 @@ traps.
    session.
 4. Output stays small (focus 2): paged lists, paths instead of pixels, no echo of the input.
 5. Extend `crates/engine-cli/tests/agent_e2e.rs`.
+6. The listing is pinned per group in `crates/engine-agent/tests/budgets/tools/<group>.txt`
+   (decision 0725). `SPROUTYARD_BLESS=1 cargo test -p engine-agent -p engine-cli
+   --all-features --test output_budget` writes the new size; add a `#` line saying why.
 
 ## Component or resource
 

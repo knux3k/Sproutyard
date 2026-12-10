@@ -1,0 +1,5 @@
+# Listing bytes of the `perf_*` tools per preset (decision 0725). A `#` line per raise says why.
+# 0634 (TLS-3): profile fields in the `perf_*` answers.
+# 0645 (TLS-11): `perf_history`, about 1.8 KB.
+all 13000
+all_lean 8000
