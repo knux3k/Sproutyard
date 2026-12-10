@@ -39,6 +39,7 @@ mod pipelines;
 mod reload;
 mod shared;
 // Passes, in the order the pass list runs them.
+mod ambient_occlusion;
 mod opaque;
 mod panels;
 mod particles_pass;
@@ -172,6 +173,8 @@ pub struct Renderer {
     effects: Option<crate::effects::EffectsGpu>,
     /// Post anti-aliasing of 1x frames (REN-2); made on the first frame that asks.
     fxaa: Option<crate::fxaa::Fxaa>,
+    /// Ambient occlusion on screen (REN-4): its images and pipelines, made on first use.
+    occlusion: ambient_occlusion::Occlusion,
     /// Render scale and foveation (decisions 0081, 0082).
     scale: crate::scale::Scale,
     /// Static mesh instances and the arrays reused to prepare them.
@@ -290,6 +293,8 @@ struct FramePlan<'a> {
     lights_group: &'a wgpu::BindGroup,
     /// Depth prepass pipelines (static, skinned) per target, in ray-traced frames.
     prepass: Option<&'a [[wgpu::RenderPipeline; 2]; 2]>,
+    /// Each view's ambient occlusion is drawn before its world (REN-4).
+    occlusion: bool,
     /// The environment is drawn as the background.
     env: bool,
     post: post_chain::PostPlan,
@@ -346,7 +351,8 @@ impl Renderer {
             source: wgpu::ShaderSource::Wgsl(include_str!("shaders/pbr.wgsl").into()),
         });
         let shadows = shadows::Shadows::new(&shared, &pbr_shader);
-        let lighting = lights::Lighting::new(&shared, &shadows, &probes.view);
+        let occlusion = ambient_occlusion::Occlusion::new(&shared);
+        let lighting = lights::Lighting::new(&shared, &shadows, &probes.view, occlusion.stand_in.clone());
         let layouts = [
             &shared.view_layout,
             &shared.lights_layout,
@@ -453,6 +459,7 @@ impl Renderer {
             post,
             effects: None,
             fxaa: None,
+            occlusion,
             scale,
             instances: Default::default(),
             material_sampler,
@@ -870,6 +877,7 @@ impl Renderer {
         let env = lights::finish(self, frame, rt_cfg, &mut lu) && frame.sky_dome.is_none();
         stats.sky_steps = self.lighting.steps;
         let post = post_chain::prepare(self, frame, (views, ui_views, window), &mut lu);
+        let occlusion = ambient_occlusion::prepare(self, frame, (views, ui_views, window), &post, &mut lu);
         lights::write(&self.shared, &lu);
         // From here the draw calls borrow the model cache: the steps get the fields they use.
         let models = (
@@ -948,6 +956,7 @@ impl Renderer {
             skinned_lit,
             lights_group,
             prepass,
+            occlusion,
             env,
             post,
             sprites,
@@ -1000,6 +1009,18 @@ impl Renderer {
         self.end_first_frame();
         stats
     }
+}
+
+/// The pass list, view inputs: images a view's world reads, recorded before its world pass
+/// (world slot `offset`, render layers `layers`).
+fn draw_view_inputs(
+    r: &Renderer,
+    plan: &FramePlan,
+    encoder: &mut wgpu::CommandEncoder,
+    (offset, layers): (u32, u32),
+    stats: &mut RenderStats,
+) {
+    ambient_occlusion::draw(r, plan, encoder, (offset, layers), stats);
 }
 
 /// The pass list, view part: what a view's world target gets, in order (the HDR target with

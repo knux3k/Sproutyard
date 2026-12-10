@@ -3410,6 +3410,10 @@ resource ActionState: fields
 resource AmbientLight.color: object {a, b, g, r}
 resource AmbientLight.intensity: number
 resource AmbientLight: fields
+resource AmbientOcclusion.intensity: number
+resource AmbientOcclusion.quality: "Low" | "Medium" | "High"
+resource AmbientOcclusion.radius: number
+resource AmbientOcclusion: fields
 resource AntiAliasing.cutouts: boolean
 resource AntiAliasing.post: boolean
 resource AntiAliasing.specular: number

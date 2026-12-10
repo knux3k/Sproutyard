@@ -21,6 +21,8 @@ pub(super) fn draw(
             && !plan.post.fxaa
             && plan.post.scaled.is_none()
             && !plan.traced
+            // Each eye needs its own occlusion image first (REN-4): two passes.
+            && !plan.occlusion
             && plan.sprites.is_empty()
             && plan.ui.iter().all(Vec::is_empty)
             && plan.frame.quads.is_empty()

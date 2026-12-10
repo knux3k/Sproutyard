@@ -204,6 +204,7 @@ pub(super) fn draw_view(
     let post = &plan.post;
     let world_offset = (2 * i as u64 * VIEW_STRIDE) as u32;
     let ui_offset = world_offset + VIEW_STRIDE as u32;
+    super::draw_view_inputs(r, plan, encoder, (world_offset, plan.layers(i)), stats);
     // The world is drawn into `target`: the output, or its internal image.
     let internal = post
         .scaled
