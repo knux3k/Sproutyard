@@ -142,9 +142,19 @@ interface Message {
   kind: string;
   detail: any;
 }
+/** A clip event: playback passed mark `name` at `time` s of `clip` on the previous tick.
+ *  Marks live in the model's `*.animevents.json`. `entity` is the animated entity. */
+interface AnimEvent {
+  entity: number;
+  name: string;
+  clip: string;
+  time: number;
+  /** The clip's weight in the pose (0..1): skip faint ones during cross-fades. */
+  weight: number;
+}
 /** What a script module exports. Only `update` is required. Hooks for one entity run in
  *  this order each tick: `start` (first tick only), `onCollisionEnter`, `onCollisionExit`,
- *  `onTriggerEnter`, `onTriggerExit`, `onMessage` (once per waiting message, in the order
+ *  `onTriggerEnter`, `onTriggerExit`, `onAnimEvent`, `onMessage` (once per waiting message, in the order
  *  sent), due timers, `update`. Entities run in id order.
  *  After every entity's turn, entities marked by `engine.destroy` and their children get
  *  `onDestroy` (id order) and are removed. */
@@ -160,6 +170,9 @@ interface ScriptHooks {
   /** Like `onCollisionEnter`, for contacts where either collider is a sensor (`Collider.sensor`). */
   onTriggerEnter?(self: Entity, other: Entity): void;
   onTriggerExit?(self: Entity, other: Entity): void;
+  /** A clip of this entity's model, or of a child model without a script, passed a mark
+   *  on the previous tick (once per mark per pass, in the order passed). */
+  onAnimEvent?(self: Entity, event: AnimEvent): void;
   /** A message sent with `engine.send` to this entity. */
   onMessage?(self: Entity, message: Message): void;
   /** Just before the entity is removed by `engine.destroy` (Unity `OnDestroy`, Unreal
@@ -527,6 +540,20 @@ type AngularVelocity = {
   x: number;
   y: number;
   z: number;
+};
+
+/** Events the entity's clips fired on tick `tick`, in the order playback passed them. Written by the engine on models with an events file; scripts get each one in `onAnimEvent` on the next tick. */
+type AnimEvents = {
+  events: Array<{
+    clip: string;
+    /** The mark's name. */
+    name: string;
+    /** The mark's time in the clip, seconds. */
+    time: number;
+    /** Weight the clip had in the pose (layer weight times blend point weight). */
+    weight: number;
+  }>;
+  tick: number;
 };
 
 /** Drives this entity's `Animator` (and `AnimOverlays`) from a graph file: states, blend spaces and transitions over named parameters. Set parameters with `AnimParams`, the `component_set` or a script's `setParam` / `trigger`. */
@@ -2478,6 +2505,14 @@ type RigidBody = {
   lock_rotations: boolean;
 };
 
+/** The root bone's horizontal travel in this entity's clips moves the entity; the mesh stays in place over it. A model without it animates as before. */
+type RootMotion = {
+  /** The bone whose travel moves the entity (usually the hips or a root bone). */
+  bone: string;
+  /** How [`RootMotion`] moves the entity. */
+  mode: "Transform" | "MoveIntent";
+};
+
 /** A game asks the host to shake a pad (decision 0515): each new value of `serial` is one request, as with `ReportRequest`. The input stage logs it as an `EventLog` event of kind [`RUMBLE_EVENT`] (so headless runs and replays show it); the window host reads that event and drives the pad's motors. It is never an input, so it changes nothing a tick computes. */
 type RumbleRequest = {
   /** Strength of the light, high-frequency motor, 0 to 1. */
@@ -2504,61 +2539,6 @@ type SaveFormat = {
   migrations: string;
   /** Save version, starting at 1. Raise it when saved data changes shape and add a migration step from the old version. */
   version: number;
-};
-
-/** Many copies on a surface, placed from a seed (decision 0431). The area is `size_x` by `size_z` metres centred on the entity's position; only the position of the `Transform` is used. */
-type Scatter = {
-  /** Side of a drawing cell in metres (rounded to whole grid steps), 1 to 256. */
-  cell_m: number;
-  /** Copies per square metre before limits (capped at `1 / spacing^2`). */
-  density: number;
-  /** Cells farther than this from the camera are not drawn; 0 draws all. */
-  far_m: number;
-  /** Up to 16 items. */
-  items: Array<{
-    /** Model asset (`primitive:...`, a glTF path relative to the scene, `mesh:<name>`), or `mesh:scatter/grass` for the built-in grass tuft (0.5 m tall). */
-    asset: string;
-    /** Above 0: each copy gets a fixed cylinder of this radius (times its scale). */
-    collider_radius: number;
-    /** Linear colour for every copy (roughness 0.85, not metallic), replacing the model's own material. White keeps the model's own look, textures included. */
-    color: {
-      a: number;
-      b: number;
-      g: number;
-      r: number;
-    };
-    /** Height of the model at scale 1 in metres: how tall a collider is and where sway is strongest. */
-    height_m: number;
-    /** 0: still. Above 0 (up to 1): the share of its height the tip bends in a 10 m/s wind. */
-    sway: number;
-    /** Share of the copies, relative to the other items' weights (0 or more). */
-    weight: number;
-  }>;
-  /** Copies stand where the mask (-1 to 1) is above this; 0 covers about half the area. */
-  mask_cut: number;
-  /** Size of the noise mask's patches in metres; 0 is no mask. */
-  mask_m: number;
-  max_height: number;
-  /** Steepest ground a copy stands on, degrees (90: any). */
-  max_slope_degrees: number;
-  /** World heights a copy may stand at, metres. */
-  min_height: number;
-  /** For `Colliders`: how far above and below the entity the ray looks, metres. */
-  reach: number;
-  scale_max: number;
-  /** Random size, uniform between these. */
-  scale_min: number;
-  seed: number;
-  size_x: number;
-  size_z: number;
-  /** Least distance between two copies in metres. */
-  spacing: number;
-  /** What the copies stand on. */
-  surface: "Ground" | "Colliders";
-  /** From this distance a cell draws a falling share of its copies, none at `far_m`; 0 never thins. */
-  thin_m: number;
-  /** Random turn about +Y, 0 to 360 degrees. */
-  turn_degrees: number;
 };
 
 /** A game's request to add scenes to the running one (decision 0349), honoured in order right after the tick that leaves it, then emptied. Resources in an added file are ignored (one `scene_add_resources_ignored` event names them). Scripts: `engine.addScene(path, tag)`. */
@@ -3994,6 +3974,7 @@ type XrTracked = {
 /** Every component, by the name used in scene files. */
 interface Components {
   AngularVelocity: AngularVelocity;
+  AnimEvents: AnimEvents;
   AnimGraph: AnimGraph;
   AnimGraphState: AnimGraphState;
   AnimIk: AnimIk;
@@ -4104,7 +4085,7 @@ interface Components {
   RenderLayers: RenderLayers;
   ReverbZone: ReverbZone;
   RigidBody: RigidBody;
-  Scatter: Scatter;
+  RootMotion: RootMotion;
   Script: Script;
   ScriptInbox: ScriptInbox;
   ScriptInit: ScriptInit;

@@ -218,6 +218,12 @@
       "sha256": "147fe386dd09e032745efb59c52572c957ab4dfac82653ed066c8dcd86251b5c"
     },
     {
+      "file": "animevents.v1.animevents.json",
+      "format": "sproutyard.animevents",
+      "version": 1,
+      "sha256": "91132570ec31681a0651f93eae2b1b4f580dfc4963333b33a153b0ba30deda48"
+    },
+    {
       "file": "replay.v1.json",
       "format": "sproutyard.replay",
       "version": 1,

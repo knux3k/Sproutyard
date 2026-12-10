@@ -218,6 +218,9 @@ component AngularVelocity.x: number
 component AngularVelocity.y: number
 component AngularVelocity.z: number
 component AngularVelocity: fields
+component AnimEvents.events: array of object {clip, name, time, weight}
+component AnimEvents.tick: integer
+component AnimEvents: fields
 component AnimGraph.file: string
 component AnimGraph: fields
 component AnimGraphState.layers: array of object {fade, from, name, state, time}
@@ -677,26 +680,9 @@ component RigidBody.kind: "Dynamic" | "Fixed" | "Kinematic"
 component RigidBody.linear_damping: number
 component RigidBody.lock_rotations: boolean
 component RigidBody: fields
-component Scatter.cell_m: number
-component Scatter.density: number
-component Scatter.far_m: number
-component Scatter.items: array of object {asset, collider_radius, color, height_m, sway, weight}
-component Scatter.mask_cut: number
-component Scatter.mask_m: number
-component Scatter.max_height: number
-component Scatter.max_slope_degrees: number
-component Scatter.min_height: number
-component Scatter.reach: number
-component Scatter.scale_max: number
-component Scatter.scale_min: number
-component Scatter.seed: integer
-component Scatter.size_x: number
-component Scatter.size_z: number
-component Scatter.spacing: number
-component Scatter.surface: "Ground" | "Colliders"
-component Scatter.thin_m: number
-component Scatter.turn_degrees: number
-component Scatter: fields
+component RootMotion.bone: string
+component RootMotion.mode: "Transform" | "MoveIntent"
+component RootMotion: fields
 component Script.path: string
 component Script: fields
 component ScriptInbox.data: string
@@ -1012,6 +998,8 @@ error agent.read_only
 error agent.target
 error agent.unknown_operation
 error anim.asset
+error anim.events
+error anim.events_file
 error anim.graph
 error anim.graph_clip
 error anim.graph_file
@@ -1019,6 +1007,7 @@ error anim.graph_never_fires
 error anim.graph_unreachable
 error anim.ik_chain
 error anim.no_model
+error anim.root_bone
 error anim.unknown_clip
 error anim.unknown_param
 error asset.bad_import
@@ -1211,7 +1200,6 @@ error save.migration
 error save.newer
 error save.not_found
 error save.other_game
-error scatter.scatter
 error scene.dangling_ref
 error scene.duplicate_id
 error scene.far_coordinates
@@ -2972,15 +2960,6 @@ op save_write out.tick: integer
 op save_write out.version: integer
 op save_write out.write_ms: number
 op save_write: mutating
-op scatter_preview in.entity?: integer | null
-op scatter_preview in.input?: string | null
-op scatter_preview in.scene?: string | null
-op scatter_preview in.seed?: integer
-op scatter_preview in.session?: string | null
-op scatter_preview in.ticks?: integer
-op scatter_preview out.more: boolean
-op scatter_preview out.scatters: array of Preview
-op scatter_preview: read-only
 op scene_create in.scene: string
 op scene_create in.template?: string | null
 op scene_create out.entities: integer
@@ -3702,6 +3681,11 @@ resource WorldCells.folder: string
 resource WorldCells.lead: integer
 resource WorldCells.per_tick: integer
 resource WorldCells: fields
+script AnimEvent.clip: clip: string
+script AnimEvent.entity: entity: number
+script AnimEvent.name: name: string
+script AnimEvent.time: time: number
+script AnimEvent.weight: weight: number
 script CrowdFilter: interface CrowdFilter { goal?: number; kind?: number; tag?: number; near?: [number, number, number, number] }
 script CrowdRow.band: band: number
 script CrowdRow.data: data: [number, number]
@@ -3769,6 +3753,7 @@ script ScreenPoint.x: x: number
 script ScreenPoint.y: y: number
 script ScreenRay.direction: direction: Vec3
 script ScreenRay.origin: origin: Vec3
+script ScriptHooks.onAnimEvent: onAnimEvent?(self: Entity, event: AnimEvent): void
 script ScriptHooks.onCollisionEnter: onCollisionEnter?(self: Entity, other: Entity): void
 script ScriptHooks.onCollisionExit: onCollisionExit?(self: Entity, other: Entity): void
 script ScriptHooks.onDestroy: onDestroy?(self: Entity): void
