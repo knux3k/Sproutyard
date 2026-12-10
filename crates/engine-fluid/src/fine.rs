@@ -78,8 +78,14 @@ pub struct FluidFocus {
     pub radius: f32,
 }
 
+/// The world's ground seam, when a field's ground comes from it (PHY-10): the world to read
+/// and the ground module's heights function.
+pub(crate) type Seam<'a> = Option<(&'a World, engine_core::ground::GroundHeightsFn)>;
+
 /// Where fine ground heights come from.
 pub(crate) enum GroundSrc {
+    /// The world's ground module (`FluidGround::Ground`), read through the seam per tile.
+    Seam,
     Flat(i64),
     /// Red channel, size, and heights of 0 and 255 in micrometres.
     Image {
@@ -122,6 +128,10 @@ pub(crate) struct Fine {
     pub coarse: (usize, usize, f32, [f32; 2]),
     /// The coarse grid's own ground, given back to a cell when its tile closes.
     pub coarse_ground: Vec<i64>,
+    /// The field's corner: X and Z in world millimetres, height in micrometres.
+    pub corner: (i64, i64, i64),
+    /// Blocks over the field (PHY-10), raising fine ground as they raise coarse ground.
+    pub blocks: Vec<Block>,
     pub tiles: BTreeMap<(u32, u32), Tile>,
     /// Tile strings as last written to the component.
     pub encoded: Vec<String>,
@@ -130,6 +140,34 @@ pub(crate) struct Fine {
     pub order: Vec<u8>,
     /// Scratch: per kind sums (reused, no allocation per tick).
     sums: Vec<u64>,
+}
+
+/// A `FluidBlock` in world millimetres: X from `x0` to `x1`, Z from `z0` to `z1`, its top at
+/// `top_mm`, its bottom at `bottom_mm`. Ground under it is raised to its top, so fluid flows
+/// around it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Block {
+    /// The block entity's scene id (blocks are kept in id order).
+    pub id: u64,
+    pub x0: i64,
+    pub x1: i64,
+    pub z0: i64,
+    pub z1: i64,
+    pub top_mm: i64,
+    pub bottom_mm: i64,
+}
+
+/// Ground `um` (micrometres over a field whose corner is `y_um` high) at world point
+/// (`x`, `z`) mm, raised to the top of any block over it that stands on it (its bottom at
+/// or below the ground: fluid flows under one held above). Walls stay walls.
+pub(crate) fn raise(blocks: &[Block], x: i64, z: i64, um: i64, y_um: i64) -> i64 {
+    if um >= crate::grid::WALL_UM {
+        return um;
+    }
+    blocks
+        .iter()
+        .filter(|b| x >= b.x0 && x < b.x1 && z >= b.z0 && z < b.z1 && b.bottom_mm * 1000 - y_um <= um)
+        .fold(um, |h, b| h.max(b.top_mm * 1000 - y_um))
 }
 
 /// A difference between a shadow and its tile, or a seam flow, that the tile could not take
@@ -191,7 +229,14 @@ impl Fine {
                 coarse.cell_mm as f32 / 1000.0,
                 [origin[0], origin[2]],
             ),
+            // A copy: the coarse grid's cells under tiles hold shadows, this keeps their own.
             coarse_ground: coarse.ground.clone(),
+            corner: (
+                engine_core::ground::to_mm(f64::from(origin[0])),
+                engine_core::ground::to_mm(f64::from(origin[2])),
+                engine_core::ground::to_mm(f64::from(origin[1])) * 1000,
+            ),
+            blocks: Vec::new(),
             tiles: BTreeMap::new(),
             encoded: Vec::new(),
             order,
@@ -239,6 +284,8 @@ impl Fine {
     fn ground_at(&self, gx: usize, gz: usize) -> i64 {
         match &self.ground {
             GroundSrc::Flat(h) => *h,
+            // Read per tile in `read_tile`; a lone cell has no source here.
+            GroundSrc::Seam => 0,
             GroundSrc::Image { red, w, h, lo, hi } => {
                 let (nx, nz) = (self.coarse.0 * self.ratio, self.coarse.1 * self.ratio);
                 let px = ((2 * gx + 1) * w / (2 * nx)).min(w.saturating_sub(1));
@@ -251,7 +298,7 @@ impl Fine {
 
     /// A dry tile grid with its ground and walls all round: `layers` as the field, stepped
     /// every tick of `dt` seconds.
-    fn new_grid(&self, key: (u32, u32), layers: usize, dt: f32) -> Grid {
+    fn new_grid(&self, key: (u32, u32), layers: usize, dt: f32, seam: Seam) -> Grid {
         let n = self.side();
         let mut g = Grid::new(n, n, layers, self.cell_mm, dt, false);
         g.halo = true;
@@ -261,13 +308,48 @@ impl Fine {
                 g.wall(cell);
             }
         }
+        self.read_tile(key, &mut g, seam);
+        g
+    }
+
+    /// Sets the interior ground of tile `key` in `g` (a tile grid) from the field's ground
+    /// (through the seam, when it comes from the world's ground module) and its blocks.
+    /// Seam samples on no ground become walls; without a seam they stay as they are.
+    pub fn read_tile(&self, key: (u32, u32), g: &mut Grid, seam: Seam) {
+        let cell = i64::from(self.cell_mm);
+        let span = self.t as i64 * cell;
+        let (x_mm, z_mm) = (
+            self.corner.0 + i64::from(key.0) * span,
+            self.corner.1 + i64::from(key.1) * span,
+        );
+        let mut out: Vec<i64> = Vec::new();
+        if let (GroundSrc::Seam, Some((world, heights))) = (&self.ground, seam) {
+            let read = engine_core::ground::GroundRead {
+                x_mm,
+                z_mm,
+                cell_mm: cell,
+                columns: self.t,
+                rows: self.t,
+            };
+            out.resize(read.len(), 0);
+            heights(world, &read, &mut out);
+        }
         for j in 0..self.t {
             for i in 0..self.t {
                 let c = self.at(i, j);
-                g.ground[c] = self.ground_at(key.0 as usize * self.t + i, key.1 as usize * self.t + j);
+                let um = match (&self.ground, out.get(j * self.t + i)) {
+                    (GroundSrc::Seam, Some(&engine_core::ground::NO_GROUND)) => crate::grid::WALL_UM,
+                    (GroundSrc::Seam, Some(&mm)) => mm * 1000 - self.corner.2,
+                    (GroundSrc::Seam, None) => g.ground[c],
+                    _ => self.ground_at(key.0 as usize * self.t + i, key.1 as usize * self.t + j),
+                };
+                let (x, z) = (
+                    x_mm + i as i64 * cell + cell / 2,
+                    z_mm + j as i64 * cell + cell / 2,
+                );
+                g.ground[c] = raise(&self.blocks, x, z, um, self.corner.2);
             }
         }
-        g
     }
 
     /// Tiles within `r` metres of (`x`, `z`), clipped to the field.
@@ -296,7 +378,14 @@ impl Fine {
     /// Opens and closes tiles for the foci `(x, z, radius)`. A tile opens when a focus is
     /// within its radius, stays while one is within radius plus a tile, and closes
     /// `keep_ticks` after the last one left. Returns whether any opened or closed.
-    pub fn place(&mut self, foci: &[(f32, f32, f32)], coarse: &mut Grid, cc: &[Consts], dt: f32) -> bool {
+    pub fn place(
+        &mut self,
+        foci: &[(f32, f32, f32)],
+        coarse: &mut Grid,
+        cc: &[Consts],
+        dt: f32,
+        seam: Seam,
+    ) -> bool {
         let side = self.k as f32 * self.coarse.2;
         let mut open: Vec<(u32, u32)> = Vec::new();
         let mut keep: Vec<(u32, u32)> = Vec::new();
@@ -330,7 +419,7 @@ impl Fine {
         }
         for key in open {
             if !self.tiles.contains_key(&key) {
-                self.open(key, coarse, dt);
+                self.open(key, coarse, dt, seam);
                 changed = true;
             }
         }
@@ -339,9 +428,9 @@ impl Fine {
 
     /// Opens tile `key`: its coarse cells' fluid, layer by layer (densest first), fills its
     /// fine cells to a level, lowest ground first; what is dissolved follows its carrier.
-    fn open(&mut self, key: (u32, u32), coarse: &mut Grid, dt: f32) {
+    fn open(&mut self, key: (u32, u32), coarse: &mut Grid, dt: f32, seam: Seam) {
         let mut tile = Tile {
-            grid: self.new_grid(key, coarse.layers, dt),
+            grid: self.new_grid(key, coarse.layers, dt, seam),
             idle: 0,
             busy: true,
             touched: true,
@@ -903,6 +992,7 @@ impl Fine {
         coarse: &mut Grid,
         cc: &[Consts],
         dt: f32,
+        seam: Seam,
     ) -> std::result::Result<(), String> {
         for text in texts {
             let (head, body) = text.split_once('|').ok_or("a tile string has no `|`")?;
@@ -920,7 +1010,7 @@ impl Fine {
                 return Err(format!("tile {tx},{tz} is outside the field"));
             }
             let key = (tx, tz);
-            let mut grid = self.new_grid(key, coarse.layers, dt);
+            let mut grid = self.new_grid(key, coarse.layers, dt, seam);
             for chunk in body.split(';').filter(|c| !c.is_empty()) {
                 codec::decode(&mut grid, chunk, &self.consts).map_err(|m| format!("tile {tx},{tz}: {m}"))?;
             }

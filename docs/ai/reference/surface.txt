@@ -338,12 +338,14 @@ component ExternalForce: fields
 component ExternalImpulse.angular: object {x, y, z}
 component ExternalImpulse.linear: object {x, y, z}
 component ExternalImpulse: fields
+component FluidBlock.size: object {x, y, z}
+component FluidBlock: fields
 component FluidField.cell_mm: integer
 component FluidField.cells: object {x, z}
 component FluidField.chunks: array of string
 component FluidField.edges: "Closed" | "Open"
 component FluidField.every: integer
-component FluidField.ground: {Flat: {height: number}} | {Image: object {high, image, low}}
+component FluidField.ground: {Flat: {height: number}} | {Image: object {high, image, low}} | {Ground: {detail: integer}}
 component FluidField.layers: integer
 component FluidField.types: string
 component FluidField: fields
@@ -1594,6 +1596,7 @@ op entity_update: mutating
 op fluid_create in.cell_mm?: integer | null
 op fluid_create in.cells: array of integer
 op fluid_create in.every?: integer | null
+op fluid_create in.ground_detail?: integer | null
 op fluid_create in.height?: number
 op fluid_create in.high?: number
 op fluid_create in.id?: integer | null

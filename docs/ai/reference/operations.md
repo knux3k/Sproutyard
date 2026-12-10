@@ -127,7 +127,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `terrain_edit` | yes | Apply strokes to a Terrain in order: `raise`/`lower` by `amount` steps, `smooth` (`amount` 0-100 %), `flatten` toward `height` steps by up to `amount`, `paint` layer `layer` by `amount` (1-255). Each stroke has a centre `x`, `z` and a `radius` in metres and falls off to its edge. Edits are scene state (saved, hashed); a session is edited in place. |
 | `terrain_sample` | no | Read a Terrain: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights. Use it to place things on the ground. |
 | `physics_blast` | yes | Push dynamic bodies within `radius` m of `at` away from it in the next step: `impulse` N s at the centre, falling to 0 at the edge. |
-| `fluid_create` | yes | Add a fluid field: `cells` [x, z] of `cell_mm` from `position` in the XZ plane, flat ground or a height image; types from a `*.fluids.json` (none: water). |
+| `fluid_create` | yes | Add a fluid field: `cells` [x, z] of `cell_mm` from `position` (XZ plane) on flat, image or terrain ground; types from a `*.fluids.json` (none: water). |
 | `fluid_edit` | yes | Change fluid in an area (`at` + `radius`, `rect`, or the whole field): `add` `volume` m3 of `kind`, `remove` up to `volume` (all) of `kind` (every type), or `fill` to world height `level`. |
 | `fluid_read` | no | A field's size, chunks awake, per type m3 stored/added/removed and `conserved`; m3 per type in an area; at `points` [x, z] ground, surface, depth per type, flow m/s. |
 | `world_cells_info` | no | Cells around the anchors after `ticks`: settings, live and arriving counts, live per band, members, kept cells, counters; `x`,`z` adds one cell's state. |
@@ -3352,7 +3352,7 @@ Output:
 
 ## `fluid_create`
 
-Add a fluid field: `cells` [x, z] of `cell_mm` from `position` in the XZ plane, flat ground or a height image; types from a `*.fluids.json` (none: water).
+Add a fluid field: `cells` [x, z] of `cell_mm` from `position` (XZ plane) on flat, image or terrain ground; types from a `*.fluids.json` (none: water).
 
 Mutating: yes.
 
@@ -3363,18 +3363,19 @@ Input:
 | `cell_mm` | integer \| null |  | Default 500. |
 | `cells` | array of integer | yes |  |
 | `every` | integer \| null |  | Ticks per step (default 1). |
-| `height` | number |  | Flat ground height, or a height `image` (red 0 = `low`, 255 = `high` metres). |
+| `ground_detail` | integer \| null |  | Terrain ground: samples a cell side, 1-8. |
+| `height` | number |  | Flat ground height, or `image` (red 0 `low`, 255 `high`, metres). |
 | `high` | number |  |  |
 | `id` | integer \| null |  |  |
 | `image` | string \| null |  |  |
-| `layers` | integer \| null |  | Types per cell, 1 to 4 (default 1). |
+| `layers` | integer \| null |  | Types per cell, 1-4 (default 1). |
 | `low` | number |  |  |
 | `name` | string \| null |  |  |
-| `open` | boolean |  | Fluid leaves at the edges. |
-| `position` | array of number |  | Corner of cell (0, 0), metres. |
+| `open` | boolean |  | Fluid leaves at edges. |
+| `position` | array of number |  | Corner of cell 0, 0. |
 | `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
 | `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
-| `types` | string |  | Types file beside the scene ("": water). |
+| `types` | string |  | Types file ("": water). |
 
 Output:
 
