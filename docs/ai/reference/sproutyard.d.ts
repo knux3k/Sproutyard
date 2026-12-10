@@ -1184,6 +1184,15 @@ type FixedStep = {
   dt: number;
 };
 
+/** A solid box that fluid flows around and never enters: a house, a wall, a rock. Axis- aligned, `size` metres (full sides) about the entity's translation (its turn is not used). Standing on the ground (its bottom at or below it), it raises the ground under it to its top in every field, at the cells' sample points, so a house smaller than a coarse cell takes its share of that cell and water fills the rest; held above the ground, fluid flows under it. Moving or removing it gives the ground back; fluid volumes never change. */
+type FluidBlock = {
+  size: {
+    x: number;
+    y: number;
+    z: number;
+  };
+};
+
 /** A fluid grid. Cell (0, 0) has its corner at the entity's position; columns run along +X, rows along +Z, each `cell_mm` millimetres wide. */
 type FluidField = {
   /** Cell width in millimetres (10 to 100000). */
@@ -1209,6 +1218,10 @@ type FluidField = {
       high: number;
       image: string;
       low: number;
+    };
+  } | {
+    Ground: {
+      detail: number;
     };
   };
   /** Fluid types one cell can hold at once, 1 to 4. */
@@ -3512,6 +3525,7 @@ interface Components {
   Emissive: Emissive;
   ExternalForce: ExternalForce;
   ExternalImpulse: ExternalImpulse;
+  FluidBlock: FluidBlock;
   FluidField: FluidField;
   FluidFine: FluidFine;
   FluidFocus: FluidFocus;

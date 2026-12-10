@@ -265,7 +265,14 @@ save and load; 0719's reference size meets a recorded budget.
 
 ## PHY-10 Fluid over changing terrain
 
-- Status (PHY-10): open
+- Status (PHY-10): done 2026-12-10, level usable
+- Proof (PHY-10): decision 0482; `cargo test -p engine-fluid --test ground` (dug hole: lake
+  down 17.58 mm, exact to 0.1 mm; raised ground and an island, volume exact; same under a
+  fine tile; houses as `FluidBlock` stand dry and give their place back; a 4 m pond in an
+  8 m cell holds 0.5000 m); example `fluid-terrain`; stability `fluid-terrain` p99 1.12 ms
+  release (budget 4).
+- Unchecked (PHY-10): freezing with unloaded terrain tiles (WLD-9); ponds that are not
+  whole eighths of a cell (8-share tables); headset budget (OWN-1).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: PHY-5; WLD-3 (the terrain ground seam); PHY-9 for the fine part.
 - Decisions: 0482.

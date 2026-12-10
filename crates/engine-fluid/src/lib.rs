@@ -40,7 +40,7 @@ use engine_core::mesh::{GameMesh, GameMeshes};
 use engine_core::module::{BeforeExtract, FluidAccess, SceneDir, Stage};
 use engine_core::scene::SceneId;
 use engine_core::shader::GameShaders;
-use engine_core::spatial::{BulkDraw, BulkDrawContext, BulkDrawHooks, Hidden, Transform};
+use engine_core::spatial::{BulkDraw, BulkDrawContext, BulkDrawHooks, Hidden, Transform, Vec3};
 use engine_core::{Diagnostic, Errors, Module, Registry, Result};
 use engine_jobs::Jobs;
 use grid::{EMPTY, Grid, OUT_SHIFT};
@@ -101,6 +101,34 @@ pub enum FluidGround {
     /// Heights from an image's red channel stretched over the field (nearest pixel per cell
     /// centre): 0 is `low` metres, 255 is `high`.
     Image { image: String, low: f32, high: f32 },
+    /// The world's ground module (a `Terrain`, through the core ground seam), read at load
+    /// and again where it changes, so a dug hole fills and raised ground lifts the fluid.
+    /// `detail` samples a side per cell (1 to 8): with more than one, a cell whose ground
+    /// is uneven inside keeps a volume-to-level table and fills from its lowest part.
+    Ground { detail: u32 },
+}
+
+/// A solid box that fluid flows around and never enters: a house, a wall, a rock. Axis-
+/// aligned, `size` metres (full sides) about the entity's translation (its turn is not
+/// used). Standing on the ground (its bottom at or below it), it raises the ground under it
+/// to its top in every field, at the cells' sample points, so a house smaller than a coarse
+/// cell takes its share of that cell and water fills the rest; held above the ground, fluid
+/// flows under it. Moving or removing it gives the ground back; fluid volumes never change.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct FluidBlock {
+    pub size: Vec3,
+}
+
+impl Default for FluidBlock {
+    fn default() -> Self {
+        FluidBlock {
+            size: Vec3 {
+                x: 1.0,
+                y: 1.0,
+                z: 1.0,
+            },
+        }
+    }
 }
 
 #[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq)]
@@ -236,6 +264,8 @@ struct At {
 #[derive(Resource, Default)]
 pub struct FluidWorld {
     fields: BTreeMap<u64, FieldRt>,
+    /// Every `FluidBlock` as last applied, by scene id.
+    blocks: Vec<fine::Block>,
 }
 
 struct FieldRt {
@@ -263,6 +293,11 @@ struct FieldRt {
     fine_stepped: usize,
     /// Surface meshes, when the entity has `FluidSurface` (WLD-10). Presentation only.
     draw: draw::FieldDraw,
+    /// Samples a side per cell when the ground comes from the world's ground module.
+    detail: Option<u32>,
+    /// Flat or image ground as made, before blocks raised it; empty until a block is over
+    /// the field (seam ground is read again instead).
+    base: Vec<i64>,
 }
 
 impl FieldRt {
@@ -272,6 +307,22 @@ impl FieldRt {
         let fz = ((z - self.origin[2]) / l).floor();
         (fx >= 0.0 && fz >= 0.0 && (fx as usize) < self.grid.nx && (fz as usize) < self.grid.nz)
             .then(|| fz as usize * self.grid.nx + fx as usize)
+    }
+
+    /// Coarse cells `[x0, x1, z0, z1]` (ends exclusive) that a world rectangle touches, or
+    /// `None` when it misses the field.
+    fn cells_of_rect(&self, r: &engine_core::ground::GroundRect) -> Option<[usize; 4]> {
+        let cell = i64::from(self.grid.cell_mm);
+        let ox = engine_core::ground::to_mm(f64::from(self.origin[0]));
+        let oz = engine_core::ground::to_mm(f64::from(self.origin[2]));
+        let span = |lo: i64, len: i64, n: usize| -> Option<(usize, usize)> {
+            let a = lo.div_euclid(cell).max(0);
+            let b = (lo + len.max(1) + cell - 1).div_euclid(cell).min(n as i64);
+            (a < b).then_some((a as usize, b as usize))
+        };
+        let (x0, x1) = span(r.x_mm - ox, r.width_mm, self.grid.nx)?;
+        let (z0, z1) = span(r.z_mm - oz, r.depth_mm, self.grid.nz)?;
+        Some([x0, x1, z0, z1])
     }
 
     /// Cells of a region at the finest scale there: coarse cells (in cell order) not under a
@@ -538,6 +589,7 @@ impl Module for FluidModule {
         r.register_component::<draw::FluidSurface>();
         r.register_component::<bodies::FluidIgnore>();
         r.register_component::<bodies::FluidVolume>();
+        r.register_component::<FluidBlock>();
         r.register_component::<bodies::FluidSwim>();
         r.register_resource::<FluidLedger>();
     }
@@ -609,6 +661,10 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
         .collect();
     found.sort_by_key(|f| f.1);
     let mut fw = FluidWorld::default();
+    let mut bq = world.query_filtered::<(&SceneId, &FluidBlock, &Transform), Without<Off>>();
+    read_blocks(world, &mut bq, &mut fw.blocks);
+    // Taken out while fields are built and put back at the end.
+    let blocks = std::mem::take(&mut fw.blocks);
     let mut errors = Vec::new();
     let mut ledger = world.remove_resource::<FluidLedger>().unwrap_or_default();
     for (entity, id, field, origin) in found {
@@ -652,10 +708,38 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                     fine: None,
                     fine_stepped: 0,
                     draw: draw::FieldDraw::default(),
+                    base: Vec::new(),
+                    detail: match field.ground {
+                        FluidGround::Ground { detail } => Some(detail),
+                        _ => None,
+                    },
                     types,
                 };
+                if rt.detail.is_some() {
+                    let Some(seam) = seam_of(world) else {
+                        errors.push(
+                            Diagnostic::error(codes::GROUND, "the field's ground is `Ground` but the scene has no ground module")
+                                .entity(id)
+                                .component("FluidField")
+                                .fix("add a `Terrain` (and the `terrain` engine part), or give the field `Flat` or `Image` ground"),
+                        );
+                        continue;
+                    };
+                    let all = [0, rt.grid.nx, 0, rt.grid.nz];
+                    reground(&mut rt, Some(seam), &blocks, all);
+                } else if !blocks.is_empty() {
+                    // Flat or image ground: kept as it was, so a block that moves away gives
+                    // it back.
+                    rt.base = rt.grid.ground.clone();
+                    for b in &blocks {
+                        if let Some(cells) = rt.cells_of_rect(&block_rect(b)) {
+                            reground(&mut rt, None, &blocks, cells);
+                        }
+                    }
+                }
                 if let Some(ff) = world.get::<fine::FluidFine>(entity).cloned() {
-                    match make_fine(&ff, &field, &mut rt, &dir, tick_dt) {
+                    let seam = rt.detail.and(seam_of(world));
+                    match make_fine(&ff, &field, &mut rt, &dir, tick_dt, seam, &blocks) {
                         Ok(f) => rt.fine = Some(f),
                         Err(m) => {
                             errors.push(
@@ -690,6 +774,7 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
     }
     world.insert_resource(ledger);
     write_back(world, &mut fw, true);
+    fw.blocks = blocks;
     world.insert_resource(fw);
     errors
 }
@@ -751,6 +836,18 @@ fn make_field(
             let h = libm::round(f64::from(*height) * 1e6) as i64;
             g.ground.iter_mut().for_each(|x| *x = h);
         }
+        // Read through the seam by `build`, which has the world.
+        FluidGround::Ground { detail } => {
+            if !(1..=8).contains(detail) || !g.cell_mm.is_multiple_of(*detail) {
+                return Err(Diagnostic::error(
+                    codes::GROUND,
+                    format!(
+                        "ground detail {detail} must be 1 to 8 samples a side and divide cell_mm {}",
+                        g.cell_mm
+                    ),
+                ));
+            }
+        }
         FluidGround::Image { image, low, high } => {
             let img = engine_assets::load_image(image, dir)
                 .map_err(|e| Diagnostic::error(codes::GROUND, format!("ground image `{image}`: {e}")))?;
@@ -781,9 +878,12 @@ fn make_fine(
     rt: &mut FieldRt,
     dir: &std::path::Path,
     tick_dt: f32,
+    seam: fine::Seam,
+    blocks: &[fine::Block],
 ) -> std::result::Result<fine::Fine, String> {
     let ground = match &field.ground {
         FluidGround::Flat { height } => fine::GroundSrc::Flat(libm::round(f64::from(*height) * 1e6) as i64),
+        FluidGround::Ground { .. } => fine::GroundSrc::Seam,
         FluidGround::Image { image, low, high } => {
             let img =
                 engine_assets::load_image(image, dir).map_err(|e| format!("ground image `{image}`: {e}"))?;
@@ -797,8 +897,145 @@ fn make_fine(
         }
     };
     let mut f = fine::Fine::new(ff, &rt.grid, rt.origin, rt.types.consts(tick_dt), ground)?;
-    f.decode(&ff.tiles, &mut rt.grid, &rt.consts, tick_dt)?;
+    f.blocks.extend_from_slice(blocks);
+    f.decode(&ff.tiles, &mut rt.grid, &rt.consts, tick_dt, seam)?;
     Ok(f)
+}
+
+/// The world's ground seam, when a ground module put one in.
+fn seam_of(world: &World) -> Option<(&World, engine_core::ground::GroundHeightsFn)> {
+    world
+        .get_resource::<engine_core::ground::GroundAccess>()
+        .map(|a| (world, a.heights))
+}
+
+/// Ground spread under one coarse cell within which it counts as flat (no table): 2 cm.
+const FLAT_UM: i64 = 20_000;
+/// Samples a side per cell where a block is over flat or image ground.
+const BLOCK_DETAIL: u32 = 4;
+
+/// The world rectangle a block covers.
+fn block_rect(b: &fine::Block) -> engine_core::ground::GroundRect {
+    engine_core::ground::GroundRect {
+        x_mm: b.x0,
+        z_mm: b.z0,
+        width_mm: b.x1 - b.x0,
+        depth_mm: b.z1 - b.z0,
+    }
+}
+
+/// Every `FluidBlock` into `out` in scene id order, in whole millimetres.
+fn read_blocks(
+    world: &World,
+    q: &mut QueryState<(&SceneId, &FluidBlock, &Transform), Without<Off>>,
+    out: &mut Vec<fine::Block>,
+) {
+    out.clear();
+    out.extend(q.iter(world).map(|(id, b, t)| {
+        let (p, s) = (t.translation, b.size);
+        let h = Vec3 {
+            x: s.x * 0.5,
+            y: s.y * 0.5,
+            z: s.z * 0.5,
+        };
+        let mm = |m: f32| engine_core::ground::to_mm(f64::from(m));
+        fine::Block {
+            id: id.0,
+            x0: mm(p.x - h.x),
+            x1: mm(p.x + h.x),
+            z0: mm(p.z - h.z),
+            z1: mm(p.z + h.z),
+            top_mm: mm(p.y + h.y),
+            bottom_mm: mm(p.y - h.y),
+        }
+    }));
+    out.sort_unstable_by_key(|b| b.id);
+}
+
+/// Sets the ground of coarse cells `[x0, x1, z0, z1]` (ends exclusive) and of the open fine
+/// tiles over them: read through the seam at `detail` samples a side (or the field's own
+/// ground as made), raised under `blocks`. Fluid volumes stay as they are, so what is in a
+/// cell is exact whatever the ground does: a lowered cell's level drops and its neighbours
+/// flow in, a raised one's level rises and flows out. Cells under a tile keep their shadow
+/// ground; their own ground is kept for when the tile closes.
+fn reground(rt: &mut FieldRt, seam: fine::Seam, blocks: &[fine::Block], cells: [usize; 4]) {
+    let [x0, x1, z0, z1] = cells;
+    let d = rt.detail.unwrap_or(BLOCK_DETAIL).max(1) as usize;
+    let cell = i64::from(rt.grid.cell_mm);
+    let y_um = engine_core::ground::to_mm(f64::from(rt.origin[1])) * 1000;
+    let read = engine_core::ground::GroundRead {
+        x_mm: engine_core::ground::to_mm(f64::from(rt.origin[0])) + x0 as i64 * cell,
+        z_mm: engine_core::ground::to_mm(f64::from(rt.origin[2])) + z0 as i64 * cell,
+        cell_mm: (cell / d as i64).max(1),
+        columns: (x1 - x0) * d,
+        rows: (z1 - z0) * d,
+    };
+    // One buffer per changed rectangle (ground changes are rare: not a per-tick cost).
+    let mut out = vec![0i64; if seam.is_some() { read.len() } else { 0 }];
+    if let Some((world, heights)) = seam {
+        heights(world, &read, &mut out);
+    }
+    let mut samples: Vec<i64> = Vec::with_capacity(d * d);
+    let g = &mut rt.grid;
+    for cz in z0..z1 {
+        for cx in x0..x1 {
+            let c = cz * g.nx + cx;
+            let base = rt.base.get(c).copied().unwrap_or(0);
+            samples.clear();
+            for j in 0..d {
+                let row = ((cz - z0) * d + j) * read.columns;
+                for i in 0..d {
+                    let um = match seam {
+                        Some(_) => match out[row + (cx - x0) * d + i] {
+                            engine_core::ground::NO_GROUND => continue,
+                            mm => mm * 1000 - y_um,
+                        },
+                        None => base,
+                    };
+                    let x = read.x_mm + ((cx - x0) * d + i) as i64 * read.cell_mm + read.cell_mm / 2;
+                    let z = read.z_mm + ((cz - z0) * d + j) as i64 * read.cell_mm + read.cell_mm / 2;
+                    samples.push(fine::raise(blocks, x, z, um, y_um));
+                }
+            }
+            let owned = !g.owned.is_empty() && g.owned[c];
+            let shadow = g.ground[c];
+            if samples.is_empty() || (seam.is_none() && base >= grid::WALL_UM) {
+                g.ground[c] = if seam.is_none() { base } else { grid::WALL_UM };
+            } else {
+                g.set_ground_samples(c, &mut samples, FLAT_UM);
+            }
+            if let Some(f) = rt.fine.as_mut() {
+                f.coarse_ground[c] = g.ground[c];
+            }
+            if owned {
+                g.ground[c] = shadow;
+            }
+            g.wake_cell(c);
+        }
+    }
+    if let Some(f) = rt.fine.as_mut() {
+        f.blocks.clear();
+        f.blocks.extend_from_slice(blocks);
+        let k = f.k;
+        let (tx0, tx1) = ((x0 / k) as u32, x1.div_ceil(k) as u32);
+        let (tz0, tz1) = ((z0 / k) as u32, z1.div_ceil(k) as u32);
+        let keys: Vec<(u32, u32)> = f
+            .tiles
+            .keys()
+            .copied()
+            .filter(|&(a, b)| (tx0..tx1).contains(&a) && (tz0..tz1).contains(&b))
+            .collect();
+        for key in keys {
+            // Taken out so `read_tile` can borrow the rest of `f`.
+            if let Some(mut tile) = f.tiles.remove(&key) {
+                f.read_tile(key, &mut tile.grid, seam);
+                tile.grid.wake_all();
+                tile.busy = true;
+                tile.touched = true;
+                f.tiles.insert(key, tile);
+            }
+        }
+    }
 }
 
 /// Writes every field's changed chunks into its component (`all`: even unchanged ones).
@@ -874,6 +1111,8 @@ fn fluid_tick(
     world: &mut World,
     present: &mut QueryState<(), With<FluidField>>,
     focus_q: &mut QueryState<(&SceneId, &fine::FluidFocus, &Transform), Without<Off>>,
+    block_q: &mut QueryState<(&SceneId, &FluidBlock, &Transform), Without<Off>>,
+    mut blocks_now: Local<Vec<fine::Block>>,
 ) {
     if !world.contains_resource::<FluidWorld>() {
         if present.iter(world).next().is_none() {
@@ -899,9 +1138,50 @@ fn fluid_tick(
         .map(|(id, f, t)| (id.0, f.field, t.translation.x, t.translation.z, f.radius))
         .collect();
     foci.sort_unstable_by_key(|f| f.0);
-    for (&id, rt) in fw.fields.iter_mut() {
+    // Ground that changed since last tick (a dug hole, a raised bank): read again first.
+    let mut changed: Vec<engine_core::ground::GroundRect> = Vec::new();
+    if let Some(a) = world.get_resource::<engine_core::ground::GroundAccess>()
+        && fw.fields.values().any(|rt| rt.detail.is_some())
+    {
+        (a.changed)(world, &mut changed);
+    }
+    let seam_changed = changed.len();
+    // Blocks that appeared, moved or went: the ground under where they were and are.
+    read_blocks(world, block_q, &mut blocks_now);
+    if *blocks_now != fw.blocks {
+        for b in fw.blocks.iter().filter(|b| !blocks_now.contains(b)) {
+            changed.push(block_rect(b));
+        }
+        for b in blocks_now.iter().filter(|b| !fw.blocks.contains(b)) {
+            changed.push(block_rect(b));
+        }
+        std::mem::swap(&mut fw.blocks, &mut *blocks_now);
+    }
+    let FluidWorld { fields, blocks } = &mut fw;
+    for (&id, rt) in fields.iter_mut() {
         rt.stepped = 0;
         rt.fine_stepped = 0;
+        let seam = rt.detail.and(seam_of(world));
+        // Seam rectangles matter only to seam fields; block rectangles to every field.
+        let mine = match (rt.detail, seam) {
+            (Some(_), Some(_)) => &changed[..],
+            (Some(_), None) => &[][..],
+            (None, _) => &changed[seam_changed..],
+        };
+        if !mine.is_empty() && rt.detail.is_none() && rt.base.is_empty() {
+            // The ground as made, before any block: a copy kept so a block that moves
+            // away gives it back (cells under tiles hold shadows, so the tiles' copy).
+            rt.base = rt
+                .fine
+                .as_ref()
+                .map_or(&rt.grid.ground, |f| &f.coarse_ground)
+                .clone();
+        }
+        for r in mine {
+            if let Some(cells) = rt.cells_of_rect(r) {
+                reground(rt, seam, blocks, cells);
+            }
+        }
         if world.get::<Off>(rt.entity).is_some() {
             continue;
         }
@@ -912,7 +1192,7 @@ fn fluid_tick(
                 .filter(|x| x.1 == id)
                 .map(|x| (x.2, x.3, x.4))
                 .collect();
-            f.place(&here, &mut rt.grid, &rt.consts, tick_dt);
+            f.place(&here, &mut rt.grid, &rt.consts, tick_dt, seam);
             rt.fine_stepped = f.step(&jobs);
             f.sync_all(&mut rt.grid, &rt.consts);
         }
@@ -1292,9 +1572,8 @@ pub fn fill_level(
         let consts = std::mem::take(&mut rt.consts);
         for at in rt.places_in(region) {
             let g = rt.grid_at_mut(at);
-            let lack = target - g.surface_um(at.cell);
-            if lack > 0 {
-                let v = g.vol_of_um(lack);
+            let v = g.vol_to_reach(at.cell, target);
+            if v > 0 {
                 put += g.add(at.cell, k, v, &consts);
             }
         }
