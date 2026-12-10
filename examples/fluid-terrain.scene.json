@@ -1,0 +1,287 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Terrain": {
+          "cell_mm": 500,
+          "columns": 64,
+          "edits": [],
+          "heights": "assets/fluid-basin-corners16.png",
+          "layers": [
+            {
+              "color": {
+                "a": 1.0,
+                "b": 0.26,
+                "g": 0.36,
+                "r": 0.42
+              },
+              "numbers": [],
+              "roughness": 0.95,
+              "texture": "builtin:soft",
+              "tiling_m": 3.0
+            }
+          ],
+          "noise": {
+            "amplitude_m": 0.0,
+            "kind": 1,
+            "octaves": 5,
+            "seed": 0,
+            "wavelength_m": 0.0
+          },
+          "rows": 128,
+          "splat": "",
+          "step_mm": 1
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "ground"
+    },
+    {
+      "components": {
+        "FluidField": {
+          "cell_mm": 2000,
+          "cells": {
+            "x": 16,
+            "z": 32
+          },
+          "chunks": [
+            "0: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"
+          ],
+          "edges": "Closed",
+          "every": 2,
+          "ground": {
+            "Ground": {
+              "detail": 4
+            }
+          },
+          "layers": 1,
+          "types": ""
+        },
+        "FluidFine": {
+          "keep_ticks": 600,
+          "radius": 3.0,
+          "ratio": 4,
+          "tile_cells": 16,
+          "tiles": []
+        },
+        "FluidSurface": {
+          "chunks_per_tick": 32,
+          "fade_m": 0.8,
+          "min_depth_mm": 2,
+          "roughness": 0.06,
+          "waves": 0.35
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "water"
+    },
+    {
+      "components": {
+        "FluidBlock": {
+          "size": {
+            "x": 3.0,
+            "y": 3.0,
+            "z": 4.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 0.9,
+            "z": 38.0
+          }
+        }
+      },
+      "id": 11,
+      "name": "house"
+    },
+    {
+      "components": {
+        "FluidFocus": {
+          "field": 10,
+          "radius": 0.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 18.0,
+            "y": 0.0,
+            "z": 30.0
+          }
+        }
+      },
+      "id": 12,
+      "name": "dig_watch"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "scripts/fluid-terrain-digger.ts"
+        }
+      },
+      "id": 13,
+      "name": "digger"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.68,
+            "r": 0.55
+          },
+          "projection": {
+            "Perspective": {
+              "far": 400.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.2
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 14.0,
+            "y": 1.5,
+            "z": 28.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 30.0,
+            "y": 16.0,
+            "z": 66.0
+          }
+        }
+      },
+      "id": 14,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.82,
+            "g": 0.94,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.45,
+            "y": -0.6,
+            "z": -0.66
+          },
+          "illuminance": 1.3
+        }
+      },
+      "id": 15,
+      "name": "sun"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "FluidLedger": {
+      "fields": [
+        {
+          "field": 10,
+          "types": [
+            {
+              "added": 281972500,
+              "kind": "water",
+              "removed": 0
+            }
+          ]
+        }
+      ]
+    },
+    "SkyLight": {
+      "ground": {
+        "a": 1.0,
+        "b": 0.1,
+        "g": 0.14,
+        "r": 0.16
+      },
+      "intensity": 0.35,
+      "sky": {
+        "a": 1.0,
+        "b": 0.85,
+        "g": 0.62,
+        "r": 0.5
+      }
+    }
+  },
+  "version": 1
+}

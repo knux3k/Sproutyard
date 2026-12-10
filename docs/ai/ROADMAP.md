@@ -92,6 +92,7 @@ Many threads work at once. These rules keep their pull requests from meeting in 
 | UNVERIFIED.md, the files under `docs/ai/proofs/`, `roadmap/owner.md` | The same, with one exception: add or change a line there where your own package tells you to (it narrows a named line, records a measurement table, or lists commands for the owner). |
 | Your area page | Only under your own package: the status, proof and unchecked lines, and an "Open question". |
 | `crates/engine-agent/src/lib.rs` | Put operations in an existing file's list when the group exists. A new file adds one `pub mod` line in alphabetical place and one line in `builtin_ops` beside its group, never at the end. |
+| `crates/engine-agent/tests/budgets/` | Listing sizes are pinned per group of tools and per skill, one file each (decision 0725). Edit only the files of the groups and skills you grew: the rounded new size and a `#` line saying why (`SPROUTYARD_BLESS=1` writes the sizes). The core ceilings in `output_budget.rs` need a decision. |
 | `crates/engine-agent/src/engine.rs` | One line per new module in `EngineBuilder::standard`, behind its cargo feature, beside the module it builds on. |
 | `Cargo.toml` files | Lists are one entry per line: add yours in alphabetical place. |
 | The crate map in ARCHITECTURE.md | A new crate's row goes directly below the crate it builds on, not at the end. |

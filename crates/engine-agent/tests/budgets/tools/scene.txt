@@ -1,0 +1,6 @@
+# Listing bytes of the `scene_*` tools per preset (decision 0725). A `#` line per raise says why.
+# 0634 (TLS-3): the `trace` field of `scene_run`.
+all 16500
+all_lean 9000
+core 16500
+core_lean 9000

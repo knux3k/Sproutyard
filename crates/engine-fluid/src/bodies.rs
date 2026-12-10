@@ -328,7 +328,15 @@ fn column_at(
                 },
             };
             let level = levels.iter().find(|(f, _)| f == id).and_then(|(_, l)| *l);
-            let mut h = rt.origin[1] + g.ground[cell] as f32 / 1e6;
+            // The bottom of the fluid: the ground, or in a cell with a volume-to-level table
+            // the level less the depth spread over the cell (its fill sits in the low parts).
+            let depth: i64 = g
+                .cell_slots(cell)
+                .iter()
+                .filter(|s| s.kind != EMPTY)
+                .map(|s| g.depth_um(s.vol))
+                .sum();
+            let mut h = rt.origin[1] + (g.surface_um(cell) - g.disp[cell] - depth) as f32 / 1e6;
             let l = g.cell_mm as f32 / 1000.0;
             for (si, s) in g.cell_slots(cell).iter().enumerate() {
                 if s.kind == EMPTY || s.vol == 0 || col.n == col.layers.len() {

@@ -1,0 +1,3 @@
+# Listing bytes of the `game_*` tools per preset (decision 0725). A `#` line per raise says why.
+all 25000
+all_lean 15000

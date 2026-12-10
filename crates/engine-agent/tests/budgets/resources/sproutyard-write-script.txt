@@ -1,0 +1,3 @@
+# resources/list bytes of `sproutyard-write-script` and its pages (decision 0725). A `#` line per raise says why.
+# CORE-11 (decision 0357): page `time.md` (pause, live hands, fast forward).
+resources 1500

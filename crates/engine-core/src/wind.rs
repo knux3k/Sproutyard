@@ -124,8 +124,13 @@ pub fn check_wind(value: &mut dyn Reflect) -> Result<(), String> {
         ));
     }
     let l = crate::vmath::len(d);
+    // A direction already of length 1 (within f32 rounding) is kept as it is: dividing it by
+    // its length again moves its last bits, so a scene saved and loaded again would not keep
+    // the state a live edit made.
     if l > 1e-6 {
-        w.direction = Vec3::new(d[0] / l, d[1] / l, d[2] / l);
+        if (l - 1.0).abs() > 1e-6 {
+            w.direction = Vec3::new(d[0] / l, d[1] / l, d[2] / l);
+        }
     } else if w.strength > 0.0 {
         return Err(
             "direction is a zero vector but strength is above 0; give a direction such as [1, 0, 0]"
