@@ -3080,6 +3080,19 @@ op tilemap_set in.y?: integer
 op tilemap_set out.changed: integer
 op tilemap_set out.target: string
 op tilemap_set: mutating
+op time_info in.input?: string | null
+op time_info in.scene?: string | null
+op time_info in.seed?: integer
+op time_info in.session?: string | null
+op time_info in.ticks?: integer
+op time_info out.asked: number
+op time_info out.game_seconds: number
+op time_info out.game_tick: integer
+op time_info out.max_scale: number
+op time_info out.paused: boolean
+op time_info out.reached: number | null
+op time_info out.tick: integer
+op time_info: read-only
 op ui3d_panels in.input?: string | null
 op ui3d_panels in.scene?: string | null
 op ui3d_panels in.seed?: integer
@@ -3338,6 +3351,8 @@ resource TimeControl.paused: boolean
 resource TimeControl.paused_ticks: integer
 resource TimeControl.scale: number
 resource TimeControl: fields
+resource TimeLimits.max_scale: number
+resource TimeLimits: fields
 resource TimeOfDay.day_length_seconds: number
 resource TimeOfDay.hours: number
 resource TimeOfDay.latitude: number
@@ -3537,6 +3552,7 @@ script engine.stopSound: stopSound(entity: Entity | number, fade?: number): void
 script engine.tagged: tagged(tag: string): Entity[]
 script engine.tick: readonly tick: number
 script engine.tile: tile(map: Entity | number, x: number, y: number, layer?: number): string
+script engine.time: readonly time: {
 script engine.tween: tween(entity: Entity | number, path: string, to: number, seconds: number, options?: { from?: number; ease?: Easing; delay?: number; repeat?: number; yoyo?: boolean }): void
 script engine.weatherRead: weatherRead(quantity: "wind_x" | "wind_z" | "cloud" | "rain" | "temperature" | "humidity", x: number, z: number, cellM: number, nx: number, nz: number, out?: number[]): number[]
 script engine.weatherSample: weatherSample(x: number, z: number): { wind: [number, number]; cloud: number; rain: number; temperature: number; humidity: number; snow: boolean } | null

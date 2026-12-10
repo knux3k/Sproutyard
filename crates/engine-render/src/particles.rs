@@ -405,8 +405,9 @@ impl Particles {
     ) {
         self.draws.clear();
         let mut bytes: Vec<u8> = Vec::new();
-        let time = frame.time_f64;
         for p in particles {
+            // A paused game's emitter stands still unless it is live (decision 0357).
+            let time = p.frozen_at.unwrap_or(frame.time_f64);
             let e = &p.emitter;
             let mut u = uniform(p, frame, exposure);
             if let Some(f) = fog {

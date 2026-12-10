@@ -266,6 +266,11 @@
     get dt() {
       return h.dt();
     },
+    // Decision 0357: the speed asked, never the speed reached (that differs by machine).
+    get time() {
+      const [tick, gameTick, gameSeconds, paused, asked, maxScale] = h.time_info();
+      return Object.freeze({ tick, gameTick, gameSeconds, paused: paused > 0, asked, maxScale });
+    },
     rand: () => h.rand(),
     action: (name) => h.action(name),
     pressed: (name) => h.pressed(name),

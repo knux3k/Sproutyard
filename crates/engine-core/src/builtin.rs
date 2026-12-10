@@ -228,6 +228,8 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_resource::<crate::time::TimeControl>();
     registry.set_check("TimeControl", crate::time::check);
     registry.register_component::<crate::time::WhilePaused>();
+    registry.register_resource::<crate::time::TimeLimits>();
+    registry.set_check("TimeLimits", crate::time::check_limits);
     // Slow systems in slices (decisions 0355 and 0356): the budget and the cursors.
     registry.register_resource::<crate::slow::SlowSystems>();
     registry.set_check("SlowSystems", crate::slow::check);
@@ -252,6 +254,8 @@ pub fn add_builtin_systems(schedule: &mut Schedule) {
     use crate::hierarchy::place;
     schedule.add_systems(place.after(Stage::Logic).before(Stage::Physics));
     schedule.add_systems(place.after(Stage::Physics).before(Stage::Effects));
+    // In a paused tick, children of what live entities moved (decision 0357).
+    schedule.add_systems(place.in_set(crate::time::LivePass::Effects));
     // Time control (decision 0340): a paused tick is counted before the clock advances.
     schedule.add_systems((crate::time::count, advance_clock).chain().in_set(Stage::End));
     crate::time::add_systems(schedule);

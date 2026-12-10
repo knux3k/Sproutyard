@@ -14,8 +14,10 @@ use engine_core::active::Off;
 use engine_core::builtin::{DEFAULT_DT, FixedStep, Position, SimClock};
 use engine_core::scene::SceneId;
 use engine_core::spatial::{FrameInterpolation, LookAt, Model, MotionSnap, Pose, Transform};
+use engine_core::time::{FrameShare, SHARE_SCREEN};
 use glam::{Quat, Vec3};
 use std::collections::HashMap;
+use std::time::Instant;
 
 /// Where an entity was drawn at a tick: its own translation, rotation and scale (before
 /// `LookAt`), the `LookAt` target, and its `MotionSnap` count.
@@ -147,22 +149,49 @@ fn step_of(world: &World) -> f64 {
 /// The fixed-step accumulator of a real-time loop plus the motion history (decision 0410).
 ///
 /// A loop adds real time with [`Pacer::add`], runs `while pacer.due(world) { pacer.step(sim) }`
-/// and draws with [`Pacer::extract`].
-#[derive(Debug, Default)]
+/// and draws with [`Pacer::extract`]. While fast forward is asked, a frame stops running ticks
+/// once its share of real time is spent and the rest it owed is dropped (decision 0357).
+#[derive(Debug)]
 pub struct Pacer {
     accumulator: f64,
     history: MotionHistory,
+    share: FrameShare,
+    /// When this frame's ticks began (set by [`Pacer::add`]).
+    frame_start: Option<Instant>,
+    /// Real seconds added since the last tick ran, for the speed reached.
+    real_since_tick: f64,
+}
+
+impl Default for Pacer {
+    fn default() -> Self {
+        Self::with_share(SHARE_SCREEN)
+    }
 }
 
 impl Pacer {
+    /// A screen's pacer: ticks may use 8 ms of a frame while fast forward is asked.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// A pacer whose ticks may use `share` real seconds of a frame while fast forward is asked
+    /// (a headset loop: [`engine_core::time::SHARE_HEADSET`], 4 ms).
+    pub fn with_share(share: f64) -> Self {
+        Self {
+            accumulator: 0.0,
+            history: MotionHistory::default(),
+            share: FrameShare::new(share),
+            frame_start: None,
+            real_since_tick: 0.0,
+        }
+    }
+
     /// Owes the simulation `elapsed` real seconds (times `TimeControl.scale`, capped at 8
-    /// ticks, decision 0340).
+    /// frames' worth, decisions 0340 and 0357), and starts the frame's share of real time.
     pub fn add(&mut self, elapsed: f64, world: &World) {
         self.accumulator = engine_core::time::accumulate(self.accumulator, elapsed, step_of(world), world);
+        self.real_since_tick += elapsed.max(0.0);
+        self.frame_start = Some(Instant::now());
     }
 
     /// A tick is owed.
@@ -179,11 +208,21 @@ impl Pacer {
         }
         sim.step();
         self.accumulator -= dt;
+        // The speed reached counts every tick against the real time that passed (0357).
+        self.share
+            .note(&mut sim.world, std::mem::take(&mut self.real_since_tick), 1, dt);
+        // Fast forward that does not fit the frame's share: the rest owed is dropped, so a
+        // machine that cannot keep up runs slower instead of falling further behind.
+        let spent = self.frame_start.map_or(0.0, |s| s.elapsed().as_secs_f64());
+        if self.share.spent(spent, &sim.world) {
+            self.accumulator = self.accumulator.max(0.0) % dt;
+        }
     }
 
     /// Drops the time owed (the window was hidden and does not owe that time on return).
     pub fn reset(&mut self) {
         self.accumulator = 0.0;
+        self.real_since_tick = 0.0;
     }
 
     /// How far (0..1) the next tick is due: the share of the way from the tick before to the

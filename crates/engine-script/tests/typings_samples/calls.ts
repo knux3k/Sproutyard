@@ -2,9 +2,10 @@
 // `tsc --strict` by `typings_check.rs`. The test fails when a call has no line here.
 export function update(self: Entity): void {
   const t: number = engine.tick + engine.dt + engine.rand();
+  const time: number = engine.time.gameSeconds + engine.time.asked + (engine.time.paused ? 1 : 0);
   const a: number = engine.action("move");
   const down: boolean = engine.pressed("fire") || engine.justPressed("jump");
-  engine.emit("sample", { t, a, down });
+  engine.emit("sample", { t, a, down, time });
   engine.log("sample", t);
   engine.save("slot-1", "Gate");
   engine.save();

@@ -454,3 +454,50 @@ fn example_runs_on_an_openxr_runtime() {
         "the head is tracked: {h}"
     );
 }
+
+/// Fast forward to 64 in a headset (decision 0357): ticks stop at the headset's 4 ms share of
+/// a frame, so the loop keeps the display's rate. Compared with the same example at speed 1
+/// on the same runtime.
+#[test]
+fn fast_forward_keeps_the_headset_rate() {
+    if std::env::var("SPROUTYARD_XR_RUNTIME").as_deref() != Ok("1") {
+        eprintln!("skipped: set SPROUTYARD_XR_RUNTIME=1 with an OpenXR runtime running");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("sproutyard-xr-fast-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut scene: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(SCENE).unwrap()).unwrap();
+    scene["resources"]["TimeControl"] =
+        serde_json::json!({ "paused": false, "scale": 64.0, "paused_ticks": 0 });
+    scene["resources"]["TimeLimits"] = serde_json::json!({ "max_scale": 64.0 });
+    let fast = dir.join("xr-fast.scene.json");
+    std::fs::write(&fast, scene.to_string()).unwrap();
+    let run = |path: &Path| -> serde_json::Value {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_sproutyard"))
+            .args(["--json", "xr"])
+            .arg(path)
+            .args(["--frames", "180", "--mute"])
+            .output()
+            .expect("sproutyard runs");
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success(),
+            "{text}\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let v: serde_json::Value = serde_json::from_str(text.trim()).expect("one JSON object");
+        v["headset"].clone()
+    };
+    let base = run(Path::new(SCENE));
+    let ff = run(&fast);
+    let n = |h: &serde_json::Value, k: &str| h[k].as_u64().unwrap_or(0);
+    // Fast forward ran: many more ticks than frames.
+    assert!(n(&ff, "ticks") > 4 * n(&ff, "frames"), "{ff}");
+    // And the display kept its rate: no more than one frame in ten missed beyond speed 1's.
+    assert!(
+        n(&ff, "display_periods_missed") <= n(&base, "display_periods_missed") + n(&ff, "frames") / 10,
+        "fast {ff}\nnormal {base}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

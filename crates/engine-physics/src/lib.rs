@@ -201,6 +201,8 @@ impl Module for PhysicsModule {
 
     fn add_systems(&self, schedule: &mut Schedule) {
         schedule.add_systems(physics_tick.in_set(Stage::Physics).in_set(PhysicsStep));
+        // A paused tick: bodies that live hands moved are put where they are (decision 0357).
+        schedule.add_systems(place_moved.in_set(engine_core::time::LivePass::Bodies));
         // Wind and blasts become forces and impulses for this tick's step (decision 0479).
         schedule.add_systems(wind::wind_tick.in_set(Stage::Logic));
     }
@@ -385,6 +387,21 @@ fn physics_tick(world: &mut World) {
     match &mut physics {
         Physics::D3(s) => dims::d3::tick(s, world, &ids, &actions, dt, g, tick),
         Physics::D2(s) => dims::d2::tick(s, world, &ids, &actions, dt, g, tick),
+    }
+    world.insert_resource(physics);
+}
+
+/// The physics part of a paused tick (decision 0357): no step, but bodies whose `Transform`
+/// a live entity moved are placed there, so queries see them and the world goes on from
+/// there when it runs again.
+fn place_moved(world: &mut World) {
+    let Some(mut physics) = world.remove_resource::<Physics>() else {
+        return;
+    };
+    let ids = scene_ids(world);
+    match &mut physics {
+        Physics::D3(s) => dims::d3::place_moved(s, world, &ids),
+        Physics::D2(s) => dims::d2::place_moved(s, world, &ids),
     }
     world.insert_resource(physics);
 }

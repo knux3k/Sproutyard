@@ -271,6 +271,18 @@ declare const engine: {
   readonly tick: number;
   /** Seconds per tick (fixed). */
   readonly dt: number;
+  /** The tick counter, game time (ticks and seconds that ran unpaused), whether the game is
+   *  paused, the speed asked (`TimeControl.scale` within the limit) and the limit
+   *  (`TimeLimits.max_scale`, 8 without it). The speed a machine reached is not here: it
+   *  differs between machines (operation `time_info` has it). */
+  readonly time: {
+    readonly tick: number;
+    readonly gameTick: number;
+    readonly gameSeconds: number;
+    readonly paused: boolean;
+    readonly asked: number;
+    readonly maxScale: number;
+  };
   /** Seeded random number in [0, 1) from the simulation's RNG (Math.random does not exist). */
   rand(): number;
   /** Value of an input action this tick (buttons 0 or 1, axes -1..1). */

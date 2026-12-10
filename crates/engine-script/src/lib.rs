@@ -1448,6 +1448,25 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             },
         )?,
     )?;
+    // `engine.time` (decision 0357): tick, game tick, game seconds, paused, speed asked and
+    // its limit. Never the speed reached: it differs between machines and would desync.
+    let b = Arc::clone(bridge);
+    h.set(
+        "time_info",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>| -> rquickjs::Result<Vec<f64>> {
+            in_world(&ctx, &b, |world, _| {
+                let t = engine_core::time::info(world);
+                vec![
+                    t.tick as f64,
+                    t.game_tick as f64,
+                    t.game_seconds,
+                    if t.paused { 1.0 } else { 0.0 },
+                    t.asked,
+                    f64::from(t.max_scale),
+                ]
+            })
+        })?,
+    )?;
     // `engine.screenRay` and `engine.worldToScreen` (decision 0512): from the recorded pointer
     // and window aspect and the camera's components, so they replay like the pointer itself.
     let b = Arc::clone(bridge);

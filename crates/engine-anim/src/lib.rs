@@ -217,6 +217,12 @@ impl Module for AnimModule {
     fn add_systems(&self, schedule: &mut Schedule) {
         // The graph sets the Animator's layers, then the same tick samples them.
         schedule.add_systems((graph::step, animate).chain().in_set(Stage::Effects));
+        // A paused tick poses `WhilePaused` entities only (decision 0357).
+        schedule.add_systems(
+            (graph::step, animate)
+                .chain()
+                .in_set(engine_core::time::LivePass::Effects),
+        );
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
@@ -539,9 +545,14 @@ fn write_poses(world: &mut World, dt: Option<f32>) {
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
     let mut finished: Vec<(u64, String)> = Vec::new();
     let mut targets = ik::Targets::default();
+    let live = engine_core::time::LiveOnly::of(world);
     for (id, entity) in animated(world) {
         // An off entity's clips hold where they are (decision 0342); load still poses it.
         if dt.is_some() && engine_core::active::is_off(world, entity) {
+            continue;
+        }
+        // In a paused tick only `WhilePaused` entities move on (decision 0357).
+        if dt.is_some() && live.skips(world, entity) {
             continue;
         }
         let Some(rig) = world

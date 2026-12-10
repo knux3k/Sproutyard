@@ -137,7 +137,12 @@ fn kind_detail(t: &HandTarget) -> serde_json::Value {
 }
 
 pub(crate) fn hands_tick(world: &mut World) {
-    let hands = ids_of::<Hand>(world);
+    let live = engine_core::time::LiveOnly::of(world);
+    let mut hands = ids_of::<Hand>(world);
+    // In a paused tick only `WhilePaused` hands move (decision 0357).
+    if live.0 {
+        hands.retain(|&(_, e)| !live.skips(world, e));
+    }
     if let Some(mut f) = world.get_resource_mut::<HandFeedback>() {
         f.events.clear();
     }
@@ -158,7 +163,7 @@ pub(crate) fn hands_tick(world: &mut World) {
     for &(id, he) in &hands {
         step_hand(world, id, he, &grabbables, caster, &contacts, dt, tick);
     }
-    carry_all(world, &hands, dt, tick);
+    carry_all(world, &hands, dt, tick, live.0);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -521,7 +526,9 @@ fn release(
 
 /// Carries every object a [`Hand`] holds, in object id order: to where its hand wants it, or
 /// to the middle of where two hands want it. Reports strain, and drops what trails beyond reach.
-fn carry_all(world: &mut World, hands: &[(u64, Entity)], dt: f32, tick: u64) {
+/// `place`: a paused tick, where held objects are put where the hands want them, since no
+/// physics step would move them by velocity (decision 0357).
+fn carry_all(world: &mut World, hands: &[(u64, Entity)], dt: f32, tick: u64, place: bool) {
     let by_id: BTreeMap<u64, Entity> = hands.iter().copied().collect();
     for (_, obj) in ids_of::<Held>(world) {
         let Some(&held) = world.get::<Held>(obj) else {
@@ -572,7 +579,12 @@ fn carry_all(world: &mut World, hands: &[(u64, Entity)], dt: f32, tick: u64) {
             world.entity_mut(he).insert(st);
             continue;
         }
-        let wanted = carry::move_to(world, obj, pos, rot, dt, Some(hand.strength()));
+        let wanted = if place {
+            carry::place(world, obj, pos, rot);
+            0.0
+        } else {
+            carry::move_to(world, obj, pos, rot, dt, Some(hand.strength()))
+        };
         let straining = off > STRAIN_DISTANCE || wanted > hand.strength();
         if straining && !st.straining {
             let object = world.get::<SceneId>(obj).map_or(0, |s| s.0);

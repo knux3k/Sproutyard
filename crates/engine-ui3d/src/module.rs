@@ -53,6 +53,8 @@ impl Module for Ui3dModule {
     fn add_systems(&self, schedule: &mut Schedule) {
         // Placement follows the game, so it stops with it while paused (decision 0535).
         schedule.add_systems(ui_place.in_set(Stage::Logic));
+        // ...except panels on `WhilePaused` entities, which keep following (decision 0357).
+        schedule.add_systems(ui_place.in_set(engine_core::time::LivePass::Effects));
         // Pointers and focus run right after this tick's input is applied: a button's action
         // is then pressed before scripts run, and a pause menu still takes input while
         // `Stage::Logic` is stopped (decision 0535). Chained so the order of the two
@@ -207,9 +209,14 @@ fn set_translation(world: &mut World, e: Entity, v: Vec3) {
 }
 
 fn anchors_and_facing(world: &mut World, dt: f32) {
+    // In a paused tick only `WhilePaused` panels follow and turn (decision 0357).
+    let live = engine_core::time::LiveOnly::of(world);
     let mut anchored: Vec<(Entity, UiAnchor)> = Vec::new();
     let mut q = world.query_filtered::<(Entity, &UiAnchor, &UiPanel), (Without<Off>, Without<UiNode>)>();
     anchored.extend(q.iter(world).map(|(e, a, _)| (e, a.clone())));
+    if live.0 {
+        anchored.retain(|(e, _)| !live.skips(world, *e));
+    }
     if !anchored.is_empty() {
         let needed: BTreeSet<u64> = anchored.iter().map(|(_, a)| a.target.0).collect();
         let mut targets: BTreeMap<u64, (Vec3, Quat)> = BTreeMap::new();
@@ -242,6 +249,9 @@ fn anchors_and_facing(world: &mut World, dt: f32) {
             .filter(|(_, p)| p.face != UiFace::Fixed)
             .map(|(e, p)| (e, p.face)),
     );
+    if live.0 {
+        turning.retain(|(e, _)| !live.skips(world, *e));
+    }
     if turning.is_empty() {
         return;
     }
