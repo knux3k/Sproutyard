@@ -186,7 +186,9 @@ its component and the tick; bundles are bounded in count and size.
 
 ## NET-9 Host migration and rejoining
 
-- Status (NET-9): open
+- Status (NET-9): done 2026-12-10, PR 347, level usable
+- Proof (NET-9): cloud Linux, debug, one process. `cargo test -p engine-net --test session`: `net_simulate` drops the host at tick 300 of 4 players (60 ms, 5% loss), slot 1 takes over, slots 2 and 3 end on its hash; the host and next in line both leave, slot 2 takes over; a rejoin within 30 s gets slot 1 back, after the grace a new slot. `--test migration`: a peer past the new host is resynced, one behind gets the old frames, held actions resent, 3,000 hostile messages.
+- Unchecked (NET-9): real networks and Steam (OWN-6); the Steam lobby hand-over (`set_owner` refuses there); `netplay` CLI has no migration flags.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: NET-1.
 - Decisions: 0576, 0577.

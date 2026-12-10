@@ -238,3 +238,114 @@ fn a_desync_report_names_the_planted_system() {
     assert_eq!(plain.desyncs, r.desyncs);
     assert_eq!(plain.host_hash, r.host_hash);
 }
+
+#[test]
+fn the_host_leaves_and_the_lowest_slot_takes_over() {
+    let opts = SimulateOptions {
+        players: 4,
+        ticks: 900,
+        seed: 21,
+        link: LinkConditions {
+            latency_ms: 60.0,
+            jitter_ms: 20.0,
+            loss: 0.05,
+            duplicate: 0.01,
+        },
+        hash_interval: 30,
+        host_drop_at: Some(300),
+        ..SimulateOptions::default()
+    };
+    let r = simulate(&opts, &make).unwrap();
+    assert!(r.all_equal, "{r:#?}");
+    assert_eq!(r.migrations.len(), 1, "{r:#?}");
+    let (slot, at) = r.migrations[0];
+    assert_eq!(slot, 1, "the lowest slot left");
+    assert!(
+        at <= 300 && at > 250,
+        "carries on from the last frame it had: {at}"
+    );
+    // Slots 2 and 3 finish in the new host's state, the old host is listed without a hash.
+    let finished: Vec<u8> = r
+        .peers
+        .iter()
+        .filter(|p| p.final_hash.is_some())
+        .map(|p| p.slot)
+        .collect();
+    assert_eq!(finished, vec![2, 3]);
+    assert!(r.peers.iter().any(|p| p.slot == 0 && p.final_hash.is_none()));
+    assert!(r.desyncs.is_empty());
+    assert!(r.hash_checks > 0);
+    assert_eq!(simulate(&opts, &make).unwrap(), r, "same run, byte for byte");
+}
+
+#[test]
+fn a_dropped_player_rejoins_its_slot_within_the_grace_time() {
+    let opts = SimulateOptions {
+        players: 3,
+        ticks: 900,
+        seed: 4,
+        drop_slot: Some(1),
+        drop_at: Some(100),
+        // The host notices after its 3 s time-out (tick ~280); the slot is kept 30 s.
+        rejoin_at: Some(400),
+        late_join_at: Some(350),
+        ..SimulateOptions::default()
+    };
+    let r = simulate(&opts, &make).unwrap();
+    assert!(r.all_equal, "{r:#?}");
+    assert_eq!(r.rejoined_slot, Some(1), "{r:#?}");
+    // The late joiner did not take the kept slot.
+    let late = r
+        .peers
+        .iter()
+        .find(|p| p.slot != 1 && p.slot != 2 && p.final_hash.is_some());
+    assert!(late.is_some_and(|p| p.slot == 3), "{r:#?}");
+}
+
+#[test]
+fn after_the_grace_time_a_rejoin_is_a_new_slot() {
+    let opts = SimulateOptions {
+        players: 3,
+        ticks: 700,
+        seed: 4,
+        drop_slot: Some(1),
+        drop_at: Some(100),
+        rejoin_grace_ms: 1000,
+        rejoin_at: Some(500),
+        late_join_at: Some(450),
+        ..SimulateOptions::default()
+    };
+    let r = simulate(&opts, &make).unwrap();
+    assert!(r.all_equal, "{r:#?}");
+    // The late joiner took slot 1 once it was free again; the rejoin got a new one.
+    assert_eq!(r.rejoined_slot, Some(3), "{r:#?}");
+}
+
+#[test]
+fn the_host_and_the_next_in_line_both_leave() {
+    // Slot 1 vanishes first, but the host has not timed it out when it vanishes too: the
+    // survivors try slot 1, give up on it after one more time-out and follow slot 2.
+    let opts = SimulateOptions {
+        players: 4,
+        ticks: 1200,
+        seed: 8,
+        drop_slot: Some(1),
+        drop_at: Some(250),
+        host_drop_at: Some(300),
+        ..SimulateOptions::default()
+    };
+    let r = simulate(&opts, &make).unwrap();
+    assert!(r.all_equal, "{r:#?}");
+    assert_eq!(
+        r.migrations.iter().map(|m| m.0).collect::<Vec<_>>(),
+        vec![2],
+        "{r:#?}"
+    );
+    let finished: Vec<u8> = r
+        .peers
+        .iter()
+        .filter(|p| p.final_hash.is_some())
+        .map(|p| p.slot)
+        .collect();
+    assert_eq!(finished, vec![3]);
+}

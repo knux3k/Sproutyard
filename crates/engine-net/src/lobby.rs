@@ -61,6 +61,15 @@ pub trait Lobbies {
     fn set_data(&mut self, lobby: LobbyId, key: &str, value: &str) -> Result<(), NetError>;
     fn info(&self, lobby: LobbyId) -> Option<LobbyInfo>;
     fn poll(&mut self) -> Vec<LobbyEvent>;
+    /// Hands the lobby to `owner`, a member (owner only). After a host migration (decision
+    /// 0576) the new host takes the lobby this way, so lobby data that names the host (and
+    /// players who rejoin by it) follow the session. Backends without it refuse.
+    fn set_owner(&mut self, _lobby: LobbyId, _owner: PeerId) -> Result<(), NetError> {
+        Err(NetError::new(
+            codes::LOBBY,
+            "this platform cannot hand a lobby over",
+        ))
+    }
     /// Opens the platform's own invite dialog for a lobby (the Steam overlay's friend list).
     /// Backends without one refuse; the game then shows the lobby id or its address instead.
     fn open_invite_dialog(&mut self, _lobby: LobbyId) -> Result<(), NetError> {
@@ -232,6 +241,24 @@ impl Lobbies for LocalLobbies {
         Ok(())
     }
 
+    fn set_owner(&mut self, lobby: LobbyId, owner: PeerId) -> Result<(), NetError> {
+        let me = self.me;
+        let mut d = self.dir();
+        let e = d
+            .lobbies
+            .get_mut(&lobby)
+            .ok_or_else(|| NetError::new(codes::LOBBY, format!("no lobby {}", lobby.0)))?;
+        if e.info.owner != me {
+            return Err(NetError::new(codes::LOBBY, "only the owner hands the lobby over"));
+        }
+        if !e.info.members.contains(&owner) {
+            return Err(NetError::new(codes::LOBBY, "the new owner is not a member"));
+        }
+        e.info.owner = owner;
+        d.tell_members(lobby);
+        Ok(())
+    }
+
     fn info(&self, lobby: LobbyId) -> Option<LobbyInfo> {
         self.dir().lobbies.get(&lobby).map(|e| e.info.clone())
     }
@@ -269,5 +296,21 @@ mod tests {
         assert!(matches!(c.poll()[0], LobbyEvent::JoinFailed { .. }), "full");
         a.leave(id);
         assert_eq!(b.info(id).unwrap().owner, PeerId(2), "ownership moves");
+    }
+
+    #[test]
+    fn the_owner_hands_the_lobby_over() {
+        let mut a = LocalLobbies::new(PeerId(1));
+        let mut b = a.handle(PeerId(2));
+        a.create(4, Visibility::Private);
+        let LobbyEvent::Created(id) = a.poll()[0] else {
+            panic!()
+        };
+        b.join(id);
+        assert!(b.set_owner(id, PeerId(2)).is_err(), "only the owner");
+        assert!(a.set_owner(id, PeerId(9)).is_err(), "only to a member");
+        a.set_owner(id, PeerId(2)).unwrap();
+        assert_eq!(a.info(id).unwrap().owner, PeerId(2));
+        b.set_data(id, "host", "2").unwrap();
     }
 }

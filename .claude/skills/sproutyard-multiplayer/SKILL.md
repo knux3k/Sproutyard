@@ -62,3 +62,4 @@ LAN: `engine_net::LanBeacon` (host), `engine_net::LanBrowser` (join page).
 
 - `desync.md`: desync reports (the first tick, component and field two peers differ in).
 - `platform.md`: achievements, stats, leaderboards, cloud saves and Steam setup.
+- `migration.md`: the host leaves (the lowest slot takes over), a dropped player rejoins its slot.
