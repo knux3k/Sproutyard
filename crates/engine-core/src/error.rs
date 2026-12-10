@@ -37,6 +37,14 @@ pub mod codes {
     pub const PREFAB_OUTSIDE_REF: &str = "prefab.outside_ref";
     pub const PREFAB_NOT_IN_SET: &str = "prefab.not_in_set";
     pub const PREFAB_STALE: &str = "prefab.stale";
+    // A game's declared components, `components.json` (decision 0365).
+    pub const GAME_PARSE: &str = "components.parse";
+    pub const GAME_SHAPE: &str = "components.shape";
+    pub const GAME_NAME: &str = "components.name";
+    /// A declared name is already an engine type.
+    pub const GAME_SHADOWS: &str = "components.shadows";
+    pub const GAME_TYPE: &str = "components.type";
+    pub const GAME_DEFAULT: &str = "components.default";
     /// A file used old names, read as their replacements (decision 0696).
     pub const MIGRATE_DEPRECATED: &str = "migrate.deprecated";
     /// A file had an older format version, upgraded in memory (decision 0696).

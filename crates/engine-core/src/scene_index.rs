@@ -84,6 +84,13 @@ fn canonical(e: &SceneEntity, registry: &Registry) -> Option<(SceneEntity, Vec<u
     let mut components = BTreeMap::new();
     let mut refs = Vec::new();
     for (name, value) in &e.components {
+        // A declared component (decision 0365): the same check and form as a whole scene.
+        if let Some(decl) = registry.game().get(name) {
+            let part = decl.read(value).ok()?;
+            crate::game_data::part_refs(&part, &mut refs);
+            components.insert(name.clone(), crate::game_data::part_to_json(&part));
+            continue;
+        }
         let (_, concrete) = typed(
             registry,
             Kind::Component,

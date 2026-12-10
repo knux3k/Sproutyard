@@ -6,7 +6,7 @@ use engine_script::check::{self, Names, Target};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 pub(crate) fn ops() -> Vec<Op> {
@@ -99,7 +99,9 @@ pub struct TypesOutput {
 
 fn types(agent: &mut Agent, input: TypesInput) -> Result<TypesOutput, Errors> {
     let out = input.out.unwrap_or_else(|| "sproutyard.d.ts".into());
-    let text = engine_script::typings::typings(agent.registry());
+    // The game's declared components are typed beside the engine's (decision 0366).
+    let dir = Path::new(&out).parent().unwrap_or(Path::new("")).to_path_buf();
+    let text = engine_script::typings::typings(&*agent.registry_for(&dir)?);
     write_atomic(&agent.resolve(&out)?, &out, text.as_bytes())?;
     Ok(TypesOutput {
         path: out,
@@ -160,7 +162,6 @@ fn scene_scripts(agent: &Agent) -> Vec<(PathBuf, String)> {
 /// The cheap checks over the whole project (no `tsc`): files checked and diagnostics, with
 /// `file` set to the project-relative path.
 pub(crate) fn check_project(agent: &Agent) -> check::Checked {
-    let names = Names::of(agent.registry());
     let scripts = scene_scripts(agent);
     let targets: Vec<Target> = scripts
         .iter()
@@ -170,11 +171,39 @@ pub(crate) fn check_project(agent: &Agent) -> check::Checked {
             entry: true,
         })
         .collect();
-    check::check_files(&targets, &names, true, &mut BTreeSet::new())
+    check_by_game(agent, &targets, true)
+}
+
+/// [`check::check_files`] with the names of each script's own game: a folder may hold
+/// several games, each with its own declared components (decision 0366). Targets of one game
+/// are checked together, in their order; games in the order of their declarations file.
+fn check_by_game(agent: &Agent, targets: &[Target<'_>], follow: bool) -> check::Checked {
+    let mut groups: std::collections::BTreeMap<Option<PathBuf>, Vec<&Target<'_>>> = Default::default();
+    for t in targets {
+        let file = engine_core::game_data::GameTypes::file_for(t.scene_dir);
+        groups.entry(file).or_default().push(t);
+    }
+    let mut seen = BTreeSet::new();
+    let mut out = check::Checked::default();
+    for (file, group) in groups {
+        // A bad `components.json` is reported by the scene checks; the engine's names do here.
+        let names = match (&file, group.first()) {
+            (Some(_), Some(t)) => match agent.registry_for(t.scene_dir) {
+                Ok(r) => Names::of(&r),
+                Err(_) => Names::of(agent.registry()),
+            },
+            _ => Names::of(agent.registry()),
+        };
+        // `check_files` takes a slice of targets; one short path string each is copied.
+        let list: Vec<Target<'_>> = group.into_iter().cloned().collect();
+        let found = check::check_files(&list, &names, follow, &mut seen);
+        out.files.extend(found.files);
+        out.diagnostics.extend(found.diagnostics);
+    }
+    out
 }
 
 fn check_op(agent: &mut Agent, input: CheckInput) -> Result<CheckOutput, Errors> {
-    let names = Names::of(agent.registry());
     let scripts = scene_scripts(agent);
     let root = agent.root().to_path_buf();
     let mut checked = if input.files.is_empty() {
@@ -198,7 +227,7 @@ fn check_op(agent: &mut Agent, input: CheckInput) -> Result<CheckOutput, Errors>
                 },
             });
         }
-        check::check_files(&targets, &names, false, &mut BTreeSet::new())
+        check_by_game(agent, &targets, false)
     };
     let (types_checked, note) = if input.types {
         match run_tsc(agent, &checked.files) {
@@ -243,7 +272,9 @@ fn run_tsc(agent: &Agent, files: &[String]) -> Result<Vec<Diagnostic>, String> {
     use std::process::Command;
     let temp = engine_host::temp_dir("script-check").map_err(|e| format!("no temp folder: {e}"))?;
     let decl = temp.path().join("sproutyard.d.ts");
-    std::fs::write(&decl, engine_script::typings::typings(agent.registry()))
+    // With the game's declared components (decision 0366).
+    let registry = agent.registry_for(Path::new("")).map_err(|e| e.to_string())?;
+    std::fs::write(&decl, engine_script::typings::typings(&registry))
         .map_err(|e| format!("cannot write declarations: {e}"))?;
     let program = if cfg!(windows) { "tsc.cmd" } else { "tsc" };
     let mut cmd = Command::new(program);

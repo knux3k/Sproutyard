@@ -628,7 +628,8 @@ mod tests {
 
     const SCENE: &str = r#"{"format":"marionette.scene","version":1,"entities":[{"id":1,"name":"rock","components":{"Position":{"x":1.0,"y":2.0,"z":3.0},"Velocity":{"x":0.5,"y":0.0,"z":0.0}}}]}"#;
 
-    /// A module with one quick system and one planted slow one (spins about 2 ms).
+    /// A module with one quick system and one planted slow one (spins about 5 ms, so that it
+    /// still outweighs the rest of a tick under valgrind, which slows only the other work).
     struct Planted;
 
     fn quick_system(mut q: Query<&mut crate::builtin::Position>) {
@@ -639,7 +640,7 @@ mod tests {
 
     fn planted_slow_system() {
         let start = Instant::now();
-        while start.elapsed().as_micros() < 2_000 {
+        while start.elapsed().as_micros() < 5_000 {
             std::hint::spin_loop();
         }
     }
@@ -678,8 +679,11 @@ mod tests {
         let first = &p.names()[r.top_systems[0].index as usize];
         assert!(first.starts_with("planted:effects#1"), "{first}");
         assert_eq!(r.top_systems[0].stage, 4, "effects stage");
-        assert!(r.stage_share[4] > 0.5, "{:?}", r.stage_share);
-        assert!(r.top_systems[0].ms_avg >= 1.9, "{}", r.top_systems[0].ms_avg);
+        // The effects stage costs the most; a share threshold would depend on how much a
+        // checker slows the other stages.
+        let most = r.stage_share.iter().copied().fold(0.0, f64::max);
+        assert_eq!(r.stage_share[4], most, "{:?}", r.stage_share);
+        assert!(r.top_systems[0].ms_avg >= 4.9, "{}", r.top_systems[0].ms_avg);
         // Every worst tick names the planted system first too.
         let w = &r.worst_ticks[0];
         assert_eq!(p.names()[w.top[0].0 as usize], *first);

@@ -32,6 +32,7 @@ members = [
     "crates/engine-providers",
     "crates/engine-render",
     "crates/engine-save",
+    "crates/engine-scatter",
     "crates/engine-script",
     "crates/engine-settings",
     "crates/engine-starter",

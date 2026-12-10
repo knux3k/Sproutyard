@@ -307,7 +307,12 @@ fn live_edits_leave_what_a_reload_leaves() {
     };
     let components = kind("component");
     let resources = kind("resource");
-    let registered = live.registry().of_kind(engine_core::Kind::Component).count();
+    // The store of a game's declared components has no schema of its own (decision 0365).
+    let registered = live
+        .registry()
+        .of_kind(engine_core::Kind::Component)
+        .filter(|e| e.name != engine_core::game_data::STORE)
+        .count();
     assert_eq!(
         components.len(),
         registered,

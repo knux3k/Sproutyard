@@ -25,8 +25,8 @@ Run operations as `sproutyard op <name> '<json>' --json` or MCP tools.
      `Transform` is written by the engine. Detach with `component_remove`.
    - `resource_set` for scene-wide settings (`FixedStep`, `PhysicsSettings`, `AmbientLight`).
    - Repeated things are prefabs: `prefab_create`, then `prefab_instantiate` with `file`
-     (page `prefabs.md`).
-   - Levels: pages `levels.md`, `tilemaps.md`, `terrain.md`, `world-cells.md`.
+     (`prefabs.md`).
+   - Levels: `levels.md`, `tilemaps.md`, `terrain.md`, `scatter.md`, `world-cells.md`.
 4. Run: `scene_run` gives a state hash for scene, seed and ticks. To look again and again,
    `session_start`, then `session_step`; edits with `session` change only the live world,
    in place, and `session_save` writes it back.
@@ -51,7 +51,7 @@ Many edits at once: a `*.ops.json` file run by `batch_run`, kept as the scene's 
 | Overlap and sweep checks | `observe_overlap`, `observe_shape_cast` |
 | A player | `CharacterController` plus the actions it names |
 | Platforms, steps, ledges | `CharacterOptions` (reports `CharacterGround`), `OneWay`, `OneWayDrop` |
-| Controls | resource `InputConfig` naming an action map (`*.actions.json`); scripts read actions, never keys; pads, rebinding, prompts: page `controls.md` |
+| Controls | resource `InputConfig` naming an action map (`*.actions.json`); scripts read actions, never keys; pads, rebinding, prompts: `controls.md` |
 | Sound | `AudioSource` (heard by an `AudioListener`) |
 | Screen UI | `UiNode` with `UiRect`, `UiText`, `UiImage`, `UiButton`; `UiClip` clips; fonts, scaling, `ui_layout`: `fonts.md`; options: `settings.md` |
 | Split screen, minimap, monitor | `CameraView`, `CameraTarget`, `RenderLayers`: page `cameras.md` |

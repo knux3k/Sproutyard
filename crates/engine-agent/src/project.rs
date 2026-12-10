@@ -378,7 +378,8 @@ pub(crate) fn validate_all(agent: &mut Agent, _: Empty) -> Result<ValidateAllOut
 /// Warnings (`lint.rs`) come back beside the result; they never make it an error.
 fn check_scene(agent: &Agent, path: &Path, shown: &str) -> Result<(usize, bool, Vec<Diagnostic>), Errors> {
     let text = read_text(path, shown)?;
-    let formatted = scene::format_text(&text, agent.registry()).map_err(|e| e.with_file(shown))?;
+    let registry = agent.registry_for(path.parent().unwrap_or(Path::new("")))?;
+    let formatted = scene::format_text(&text, &registry).map_err(|e| e.with_file(shown))?;
     let parsed = scene::parse(&formatted).ok();
     let entities = parsed.as_ref().map_or(0, |s| s.entities.len());
     let mut warnings: Vec<Diagnostic> = parsed
@@ -490,7 +491,8 @@ pub struct FormatOutput {
 fn format(agent: &mut Agent, input: SceneInput) -> Result<FormatOutput, Errors> {
     let path = agent.resolve(&input.scene)?;
     let text = read_text(&path, &input.scene)?;
-    let formatted = scene::format_text(&text, agent.registry()).map_err(|e| e.with_file(&input.scene))?;
+    let registry = agent.registry_for(path.parent().unwrap_or(Path::new("")))?;
+    let formatted = scene::format_text(&text, &registry).map_err(|e| e.with_file(&input.scene))?;
     let changed = formatted != text;
     if changed {
         write_atomic(&path, &input.scene, formatted.as_bytes())?;
