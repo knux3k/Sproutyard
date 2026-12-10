@@ -1,0 +1,305 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/puppet-stride.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/puppet-stride.scene.json",
+    "resource": "AmbientLight",
+    "value": {
+     "color": {
+      "r": 0.6,
+      "g": 0.7,
+      "b": 1.0,
+      "a": 1.0
+     },
+     "intensity": 0.35
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/puppet-stride.scene.json",
+    "resource": "FixedStep",
+    "value": {
+     "dt": 0.016666668
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/puppet-stride.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.55,
+       "g": 0.68,
+       "b": 0.85,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 100.0,
+        "fov_y_degrees": 40.0,
+        "near": 0.1
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0.0,
+       "y": 0.8,
+       "z": 0.0
+      },
+      "up": {
+       "x": 0.0,
+       "y": 1.0,
+       "z": 0.0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 3.2,
+       "z": 8.5
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/puppet-stride.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 1.0,
+       "g": 0.96,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "direction": {
+       "x": -0.5,
+       "y": -1.0,
+       "z": -0.6
+      },
+      "illuminance": 1.1
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/puppet-stride.scene.json",
+    "name": "ground",
+    "components": {
+     "Material": {
+      "base_color": {
+       "r": 0.42,
+       "g": 0.5,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Model": {
+      "asset": "primitive:plane"
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 12.0,
+       "y": 12.0,
+       "z": 12.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/puppet-stride.scene.json",
+    "name": "walker",
+    "components": {
+     "Model": {
+      "asset": "assets/puppet-stride.glb"
+     },
+     "Transform": {
+      "translation": {
+       "x": -3.0,
+       "y": 0.0,
+       "z": -1.5
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.70710677,
+       "z": 0.0,
+       "w": 0.70710677
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "Animator": {
+      "layers": [
+       {
+        "clip": "walk",
+        "time": 0.0,
+        "speed": 1.0,
+        "looping": true,
+        "weight": 1.0,
+        "target_weight": 1.0,
+        "fade": 0.0
+       }
+      ]
+     },
+     "RootMotion": {
+      "bone": "hips",
+      "mode": "Transform"
+     },
+     "Script": {
+      "path": "scripts/stepper.ts"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/puppet-stride.scene.json",
+    "name": "runner",
+    "components": {
+     "Model": {
+      "asset": "assets/puppet-stride.glb"
+     },
+     "Transform": {
+      "translation": {
+       "x": -3.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.70710677,
+       "z": 0.0,
+       "w": 0.70710677
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "Animator": {
+      "layers": [
+       {
+        "clip": "walk",
+        "time": 0.0,
+        "speed": 2.0,
+        "looping": true,
+        "weight": 1.0,
+        "target_weight": 1.0,
+        "fade": 0.0
+       }
+      ]
+     },
+     "RootMotion": {
+      "bone": "hips",
+      "mode": "Transform"
+     },
+     "Script": {
+      "path": "scripts/stepper.ts"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/puppet-stride.scene.json",
+    "name": "backer",
+    "components": {
+     "Model": {
+      "asset": "assets/puppet-stride.glb"
+     },
+     "Transform": {
+      "translation": {
+       "x": 2.0,
+       "y": 0.0,
+       "z": 1.5
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.70710677,
+       "z": 0.0,
+       "w": 0.70710677
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "Animator": {
+      "layers": [
+       {
+        "clip": "walk",
+        "time": 0.0,
+        "speed": -1.0,
+        "looping": true,
+        "weight": 1.0,
+        "target_weight": 1.0,
+        "fade": 0.0
+       }
+      ]
+     },
+     "RootMotion": {
+      "bone": "hips",
+      "mode": "Transform"
+     },
+     "Script": {
+      "path": "scripts/stepper.ts"
+     }
+    }
+   }
+  }
+ ]
+}

@@ -142,9 +142,19 @@ interface Message {
   kind: string;
   detail: any;
 }
+/** A clip event: playback passed mark `name` at `time` s of `clip` on the previous tick.
+ *  Marks live in the model's `*.animevents.json`. `entity` is the animated entity. */
+interface AnimEvent {
+  entity: number;
+  name: string;
+  clip: string;
+  time: number;
+  /** The clip's weight in the pose (0..1): skip faint ones during cross-fades. */
+  weight: number;
+}
 /** What a script module exports. Only `update` is required. Hooks for one entity run in
  *  this order each tick: `start` (first tick only), `onCollisionEnter`, `onCollisionExit`,
- *  `onTriggerEnter`, `onTriggerExit`, `onMessage` (once per waiting message, in the order
+ *  `onTriggerEnter`, `onTriggerExit`, `onAnimEvent`, `onMessage` (once per waiting message, in the order
  *  sent), due timers, `update`. Entities run in id order.
  *  After every entity's turn, entities marked by `engine.destroy` and their children get
  *  `onDestroy` (id order) and are removed. */
@@ -160,6 +170,9 @@ interface ScriptHooks {
   /** Like `onCollisionEnter`, for contacts where either collider is a sensor (`Collider.sensor`). */
   onTriggerEnter?(self: Entity, other: Entity): void;
   onTriggerExit?(self: Entity, other: Entity): void;
+  /** A clip of this entity's model, or of a child model without a script, passed a mark
+   *  on the previous tick (once per mark per pass, in the order passed). */
+  onAnimEvent?(self: Entity, event: AnimEvent): void;
   /** A message sent with `engine.send` to this entity. */
   onMessage?(self: Entity, message: Message): void;
   /** Just before the entity is removed by `engine.destroy` (Unity `OnDestroy`, Unreal
@@ -527,6 +540,20 @@ type AngularVelocity = {
   x: number;
   y: number;
   z: number;
+};
+
+/** Events the entity's clips fired on tick `tick`, in the order playback passed them. Written by the engine on models with an events file; scripts get each one in `onAnimEvent` on the next tick. */
+type AnimEvents = {
+  events: Array<{
+    clip: string;
+    /** The mark's name. */
+    name: string;
+    /** The mark's time in the clip, seconds. */
+    time: number;
+    /** Weight the clip had in the pose (layer weight times blend point weight). */
+    weight: number;
+  }>;
+  tick: number;
 };
 
 /** Drives this entity's `Animator` (and `AnimOverlays`) from a graph file: states, blend spaces and transitions over named parameters. Set parameters with `AnimParams`, the `component_set` or a script's `setParam` / `trigger`. */
@@ -1146,6 +1173,25 @@ type CrowdSpawn = {
   per_tick: number;
   spread: number;
   tag: number;
+};
+
+/** A mark projected onto the surfaces inside a box (decision 0391): `size.x` by `depth` by `size.y` metres around the entity, scaled and turned by its transform, projected along the entity's local -Y. Unturned, it lands on the floor; turn it to face a wall (for a wall facing +Z: a rotation of 90 degrees about X). - `image`: a picture file (PNG); its colour replaces the surface's base colour by its alpha times `opacity`. Its top edge lies toward the entity's local -Z. - `opacity`: 0 to 1. - `fade_seconds`: 0 keeps it; otherwise it fades out over that many seconds of game time from game tick `start_tick` (`engine.tick` when a script spawns it), then draws nothing (decision 0392). Give the entity `DestroyAt` (or call `engine.destroy`) to remove it then. */
+type Decal = {
+  depth: number;
+  fade_seconds: number;
+  image: string;
+  opacity: number;
+  size: {
+    x: number;
+    y: number;
+  };
+  start_tick: number;
+};
+
+/** Beside a [`Decal`]: the mark also bends the surface normal with `normal_image` (a tangent-space normal map, empty for none) and replaces the roughness with `roughness` (0 to 1; negative keeps the surface's), both by the decal's alpha (decision 0391). */
+type DecalSurface = {
+  normal_image: string;
+  roughness: number;
 };
 
 /** Marks an entity for removal: at the end of the script stage of tick `tick` (or the first later one), the entity's script gets `onDestroy`, then the entity is removed. `engine.destroy` adds it; scene files may use it for a fixed lifetime. */
@@ -2403,6 +2449,9 @@ type ReflectionProbe = {
   resolution: number;
 };
 
+/** No decal lands on this entity's models (decision 0392). */
+type RefuseDecals = Record<string, never>;
+
 /** Which cameras see a model (decision 0414). On a model: the layers it is in, as bits (a model without one is in layer 0, mask 1). On a camera: the layers it sees (a camera without one sees all). A camera draws a model when the masks share a bit. Shadows, sprites, particles and UI are seen by every camera. */
 type RenderLayers = {
   mask: number;
@@ -2454,6 +2503,14 @@ type RigidBody = {
   linear_damping: number;
   /** Keep the body upright (no rotation from contacts). */
   lock_rotations: boolean;
+};
+
+/** The root bone's horizontal travel in this entity's clips moves the entity; the mesh stays in place over it. A model without it animates as before. */
+type RootMotion = {
+  /** The bone whose travel moves the entity (usually the hips or a root bone). */
+  bone: string;
+  /** How [`RootMotion`] moves the entity. */
+  mode: "Transform" | "MoveIntent";
 };
 
 /** A game asks the host to shake a pad (decision 0515): each new value of `serial` is one request, as with `ReportRequest`. The input stage logs it as an `EventLog` event of kind [`RUMBLE_EVENT`] (so headless runs and replays show it); the window host reads that event and drives the pad's motors. It is never an input, so it changes nothing a tick computes. */
@@ -3917,6 +3974,7 @@ type XrTracked = {
 /** Every component, by the name used in scene files. */
 interface Components {
   AngularVelocity: AngularVelocity;
+  AnimEvents: AnimEvents;
   AnimGraph: AnimGraph;
   AnimGraphState: AnimGraphState;
   AnimIk: AnimIk;
@@ -3947,6 +4005,8 @@ interface Components {
   CrowdDraw: CrowdDraw;
   CrowdMember: CrowdMember;
   CrowdSpawn: CrowdSpawn;
+  Decal: Decal;
+  DecalSurface: DecalSurface;
   DestroyAt: DestroyAt;
   DirectionalLight: DirectionalLight;
   Emissive: Emissive;
@@ -4021,9 +4081,11 @@ interface Components {
   PrefabLink: PrefabLink;
   RandomImpulse: RandomImpulse;
   ReflectionProbe: ReflectionProbe;
+  RefuseDecals: RefuseDecals;
   RenderLayers: RenderLayers;
   ReverbZone: ReverbZone;
   RigidBody: RigidBody;
+  RootMotion: RootMotion;
   Script: Script;
   ScriptInbox: ScriptInbox;
   ScriptInit: ScriptInit;

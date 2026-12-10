@@ -619,6 +619,17 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-decals",
+      "description": "Decals (REN-7, decisions 0391, 0392): bullet holes with bent normals, scorch, paint and road arrows on a wall and a floor, a blob shadow under a ball, a crate and the ball refusing decals, both eyes of an emulated headset in one pass.",
+      "kind": "render",
+      "scene": "examples/decals.scene.json",
+      "views": 2,
+      "size": "640x360",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-primitives",
       "description": "Built-in cylinder, cone and capsule meshes (decision 0425) sized by scale and by capsule radius and half height.",
       "kind": "render",
@@ -799,6 +810,15 @@
       "kind": "sim",
       "scene": "examples/knight-ik.scene.json",
       "fast_ticks": 300,
+      "long_ticks": 18000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "puppet-stride",
+      "description": "Clip events and root motion: three puppets walk at speeds 1, 2 and -1 with the hips' travel moving them, footstep marks counted by their scripts through onAnimEvent.",
+      "kind": "sim",
+      "scene": "examples/puppet-stride.scene.json",
+      "fast_ticks": 600,
       "long_ticks": 18000,
       "tick_budget_ms": 2.0
     },

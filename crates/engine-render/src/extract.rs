@@ -122,6 +122,27 @@ pub struct FrameData {
     /// The world's last asset reload (decision 0540): the renderer replaces its copies of
     /// these files the first frame it sees a new generation.
     pub asset_reloads: Option<engine_core::reload::AssetReloads>,
+    /// Decals that still show, sorted by entity id (REN-7, decision 0391): a newer mark
+    /// draws over an older one.
+    pub decals: Vec<DecalData>,
+    /// Entities with `RefuseDecals`, sorted (decision 0392).
+    pub refuse_decals: Vec<u64>,
+}
+
+/// A decal as the renderer draws it (decision 0391).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DecalData {
+    pub entity: u64,
+    /// The box: maps the cube from -0.5 to 0.5 on every axis into the world (the entity's
+    /// matrix times `size.x`, `depth`, `size.y`). Projected along its -Y.
+    pub world: Mat4,
+    pub image: Arc<str>,
+    /// `DecalSurface::normal_image`; `None` without one.
+    pub normal_image: Option<Arc<str>>,
+    /// `opacity` times what is left of its fade, above 0.
+    pub opacity: f32,
+    /// `DecalSurface::roughness`; negative keeps the surface's.
+    pub roughness: f32,
 }
 
 /// One particle emitter and where it is.
@@ -1224,6 +1245,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         frame.step_seconds = dt as f64;
     }
     view_particles(world, &frame.cameras, alpha, &mut frame.particles);
+    decals(world, (blend, shift), &mut frame);
     if let Some(shaders) = world.get_resource::<engine_core::shader::GameShaders>() {
         frame.game_shaders = shaders.snapshot();
     }
@@ -1364,6 +1386,53 @@ fn view_context(cameras: &[CameraData], alpha: f32) -> engine_core::spatial::Qua
             .first()
             .map_or([0.0; 3], |c| c.world.w_axis.truncate().to_array()),
     }
+}
+
+/// The frame's decals and the entities that refuse them (REN-7, decision 0391). A hidden or
+/// switched-off decal, one with nothing left of its fade and one with no strength are left
+/// out, so they cost nothing.
+fn decals(
+    world: &bevy_ecs::world::World,
+    (blend, shift): (Option<&Blend>, Option<&ViewShift>),
+    frame: &mut FrameData,
+) {
+    use engine_core::decal::{Decal, DecalSurface, RefuseDecals};
+    if let Some(mut q) = world.try_query::<(&SceneId, &RefuseDecals)>() {
+        frame.refuse_decals = q.iter(world).map(|(id, _)| id.0).collect();
+        frame.refuse_decals.sort_unstable();
+    }
+    type Place<'a> = (Option<&'a Transform>, Option<&'a Position>, Option<&'a LookAt>);
+    let Some(mut q) = world.try_query::<(
+        bevy_ecs::entity::Entity,
+        &SceneId,
+        &Decal,
+        Option<&DecalSurface>,
+        Place,
+    )>() else {
+        return;
+    };
+    let hides = world.components().component_id::<Hidden>().is_some();
+    let offs = world.components().component_id::<Off>().is_some();
+    for (e, id, d, surface, pl) in q.iter(world) {
+        if (hides && world.get::<Hidden>(e).is_some()) || (offs && world.get::<Off>(e).is_some()) {
+            continue;
+        }
+        let opacity = d.opacity.clamp(0.0, 1.0) * d.fade_at(frame.time_f64, frame.step_seconds);
+        if opacity <= 0.0 || d.image.is_empty() {
+            continue;
+        }
+        let size = Vec3::new(d.size.x, d.depth, d.size.y).max(Vec3::splat(1e-4));
+        let normal = surface.map(|s| s.normal_image.as_str()).filter(|n| !n.is_empty());
+        frame.decals.push(DecalData {
+            entity: id.0,
+            world: place(world, (blend, shift), e, id.0, pl) * Mat4::from_scale(size),
+            image: d.image.as_str().into(),
+            normal_image: normal.map(Into::into),
+            opacity,
+            roughness: surface.map_or(-1.0, |s| s.roughness.min(1.0)),
+        });
+    }
+    frame.decals.sort_unstable_by_key(|d| d.entity);
 }
 
 /// Emitters from `ParticleDrawHooks`, after the scene's own (decision 0407).
@@ -1539,7 +1608,7 @@ pub struct FogHeightData {
 }
 
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 62] = [
+pub const READS: [(&str, Kind); 65] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
@@ -1579,6 +1648,9 @@ pub const READS: [(&str, Kind); 62] = [
     ("PostShader", Kind::Resource),
     ("AntiAliasing", Kind::Resource),
     ("AmbientOcclusion", Kind::Resource),
+    ("Decal", Kind::Component),
+    ("DecalSurface", Kind::Component),
+    ("RefuseDecals", Kind::Component),
     ("CastShadows", Kind::Component),
     ("Hidden", Kind::Component),
     ("Inactive", Kind::Component),

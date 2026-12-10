@@ -16,6 +16,17 @@ Rust type: `engine_physics::components::AngularVelocity`.
 | `y` | number | yes |  |
 | `z` | number | yes |  |
 
+### `AnimEvents`
+
+Events the entity's clips fired on tick `tick`, in the order playback passed them. Written by the engine on models with an events file; scripts get each one in `onAnimEvent` on the next tick.
+
+Rust type: `engine_anim::events::AnimEvents`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `events` | array of object {clip, name, time, weight} | yes |  |
+| `tick` | integer | yes |  |
+
 ### `AnimGraph`
 
 Drives this entity's `Animator` (and `AnimOverlays`) from a graph file: states, blend spaces and transitions over named parameters. Set parameters with `AnimParams`, the `component_set` or a script's `setParam` / `trigger`.
@@ -368,6 +379,32 @@ Rust type: `engine_nav::crowd::CrowdSpawn`.
 | `per_tick` | integer | yes |  |
 | `spread` | number | yes |  |
 | `tag` | integer | yes |  |
+
+### `Decal`
+
+A mark projected onto the surfaces inside a box (decision 0391): `size.x` by `depth` by `size.y` metres around the entity, scaled and turned by its transform, projected along the entity's local -Y. Unturned, it lands on the floor; turn it to face a wall (for a wall facing +Z: a rotation of 90 degrees about X). - `image`: a picture file (PNG); its colour replaces the surface's base colour by its alpha times `opacity`. Its top edge lies toward the entity's local -Z. - `opacity`: 0 to 1. - `fade_seconds`: 0 keeps it; otherwise it fades out over that many seconds of game time from game tick `start_tick` (`engine.tick` when a script spawns it), then draws nothing (decision 0392). Give the entity `DestroyAt` (or call `engine.destroy`) to remove it then.
+
+Rust type: `engine_core::decal::Decal`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `depth` | number | yes |  |
+| `fade_seconds` | number | yes |  |
+| `image` | string | yes |  |
+| `opacity` | number | yes |  |
+| `size` | object {x, y} | yes |  |
+| `start_tick` | integer | yes |  |
+
+### `DecalSurface`
+
+Beside a [`Decal`]: the mark also bends the surface normal with `normal_image` (a tangent-space normal map, empty for none) and replaces the roughness with `roughness` (0 to 1; negative keeps the surface's), both by the decal's alpha (decision 0391).
+
+Rust type: `engine_core::decal::DecalSurface`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `normal_image` | string | yes |  |
+| `roughness` | number | yes |  |
 
 ### `DestroyAt`
 
@@ -1283,6 +1320,15 @@ Rust type: `engine_core::spatial::ReflectionProbe`.
 | `extent` | object {x, y, z} | yes | Half size of the box in meters along x, y and z, centered on the entity. Reflections are corrected for the box's walls, so match it to the room. |
 | `resolution` | integer | yes | Size of each of the six captured faces in texels (32 to 512; 128 is a good default). |
 
+### `RefuseDecals`
+
+No decal lands on this entity's models (decision 0392).
+
+Rust type: `engine_core::decal::RefuseDecals`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+
 ### `RenderLayers`
 
 Which cameras see a model (decision 0414). On a model: the layers it is in, as bits (a model without one is in layer 0, mask 1). On a camera: the layers it sees (a camera without one sees all). A camera draws a model when the masks share a bit. Shadows, sprites, particles and UI are seen by every camera.
@@ -1319,6 +1365,17 @@ Rust type: `engine_physics::components::RigidBody`.
 | `kind` | "Dynamic" \| "Fixed" \| "Kinematic" | yes |  |
 | `linear_damping` | number | yes |  |
 | `lock_rotations` | boolean | yes | Keep the body upright (no rotation from contacts). |
+
+### `RootMotion`
+
+The root bone's horizontal travel in this entity's clips moves the entity; the mesh stays in place over it. A model without it animates as before.
+
+Rust type: `engine_anim::root_motion::RootMotion`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bone` | string | yes | The bone whose travel moves the entity (usually the hips or a root bone). |
+| `mode` | "Transform" \| "MoveIntent" | yes | How [`RootMotion`] moves the entity. |
 
 ### `Script`
 

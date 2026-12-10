@@ -60,7 +60,11 @@ pub const ALL: &[Skill] = &[
     skill!("engine-finish-change"),
     skill!("engine-rename-brand"),
     skill!("sproutyard-add-rust-code", None, ["meshes-shaders.md"]),
-    skill!("sproutyard-animate-model", None, ["crowd.md", "ik.md"]),
+    skill!(
+        "sproutyard-animate-model",
+        None,
+        ["crowd.md", "events.md", "ik.md"]
+    ),
     skill!(
         "sproutyard-build-scene",
         None,
@@ -91,7 +95,7 @@ pub const ALL: &[Skill] = &[
     skill!(
         "sproutyard-light-scene",
         None,
-        ["particles.md", "post-effects.md", "sky.md"]
+        ["decals.md", "particles.md", "post-effects.md", "sky.md"]
     ),
     skill!("sproutyard-make-game", Some("starter"), ["kits.md"]),
     skill!("sproutyard-make-vr", None, ["hands.md", "head-sound.md"]),
