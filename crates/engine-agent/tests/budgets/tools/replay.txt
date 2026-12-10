@@ -1,3 +1,4 @@
 # Listing bytes of the `replay_*` tools per preset (decision 0725). A `#` line per raise says why.
-all 3000
-all_lean 2000
+all 4500
+all_lean 3000
+# Raised for replay_seek and replay_record's snapshot fields (NET-10, decision 0578).

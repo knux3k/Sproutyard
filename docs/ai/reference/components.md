@@ -2335,6 +2335,17 @@ Rust type: `engine_core::spatial::RenderScale`.
 | `scale` | number | yes |  |
 | `sharpness` | number | yes |  |
 
+### `ReportRequest`
+
+A game asks the shipped game's host for a problem report (decision 0578): each new value of `serial` is one request. The host notices the number rise after a frame's ticks and writes a report folder (the crash folder's shape, kind `report`); it never writes this resource, so a replay of the run makes the same requests. Headless runs ignore it.
+
+Rust type: `engine_core::ui::ReportRequest`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `note` | string | yes | What the player or the game said about the problem (cut at 200 characters). |
+| `serial` | integer | yes | Raised by one for every request (`engine.reportProblem`). |
+
 ### `SaveFormat`
 
 How a game's saves are named and versioned. Put it in the game's scene; a world without it saves as game `""`, version 1, with autosave off.
