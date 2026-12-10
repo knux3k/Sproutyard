@@ -35,6 +35,7 @@ default = [
     "pool",
     "port",
     "save",
+    "scatter",
     "script",
     "starter",
     "studio",
@@ -81,6 +82,8 @@ path = ["engine-agent/path"]
 tilemap = ["engine-agent/tilemap"]
 # Terrain (decision 0428): on in the CLI and Studio; a game opts in.
 terrain = ["engine-agent/terrain"]
+# Scatter, grass and wind sway (decisions 0431, 0432): on in the CLI and Studio; a game opts in.
+scatter = ["engine-agent/scatter"]
 # Fluid fields (decision 0719): on in the CLI and Studio; a game opts in.
 fluid = ["engine-agent/fluid"]
 # World cells: a large world loaded by anchor positions (decision 0377).

@@ -1,0 +1,23 @@
+[package]
+name = "engine-scatter"
+description = "Sproutyard scatter: many props, grass and stones placed from one component and a seed on terrain or colliders, drawn in cells that thin with distance, grass swayed by the wind."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core.workspace = true
+bevy_ecs.workspace = true
+bevy_reflect.workspace = true
+libm = "0.2"
+serde.workspace = true
+serde_json.workspace = true
+engine-physics = { path = "../engine-physics" }
+
+[dev-dependencies]
+engine-input = { path = "../engine-input" }
+engine-terrain = { path = "../engine-terrain" }
+
+[lints]
+workspace = true
