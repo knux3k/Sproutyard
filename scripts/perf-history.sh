@@ -43,6 +43,11 @@ summary=${GITHUB_STEP_SUMMARY:-/dev/stdout}
   fi
 } >>"$summary"
 
+# The contributors' identity (RULES.md rule 9), an address under the reserved `.invalid`;
+# the at sign is built here as scripts/check-commit-identities.sh does, so no address is
+# written in a tracked file.
+ident_mail="contributors$(printf '\100')history.invalid"
+
 # Keep the history: one orphan branch, one file, one commit replaced each time.
 if [ -n "${PERF_HISTORY_PUSH:-}" ]; then
   dir=$(mktemp -d)
@@ -53,7 +58,7 @@ if [ -n "${PERF_HISTORY_PUSH:-}" ]; then
     git rm -rf --quiet . >/dev/null 2>&1 || true
     cp "$OLDPWD/$HIST" history.json
     git add history.json
-    git -c user.name="Marionette Contributors" -c user.email="contributors@sproutyard.invalid" \
+    git -c user.name="Marionette Contributors" -c user.email="$ident_mail" \
       commit --quiet -m "Performance history up to $COMMIT" -m "Co-Authored-By: Claude"
     git push --quiet --force origin "HEAD:refs/heads/$BRANCH"
   )
