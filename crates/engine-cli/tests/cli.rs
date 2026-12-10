@@ -151,6 +151,7 @@ fn every_example_is_valid_and_canonical() {
         "world-cells/world",
         "far-walk",
         "far-scale",
+        "game-data/scenes/pickups",
     ] {
         let path = format!("{EXAMPLES}/{name}.scene.json");
         let (ok, v) = sproutyard(&["scene", "fmt", "--check", &path, "--json"]);

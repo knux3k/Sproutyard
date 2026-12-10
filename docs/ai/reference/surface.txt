@@ -353,6 +353,8 @@ component DirectionalLight: fields
 component Emissive.color: object {a, b, g, r}
 component Emissive.intensity: number
 component Emissive: fields
+component EventListen.kinds: array of string
+component EventListen: fields
 component ExternalForce.force: object {x, y, z}
 component ExternalForce.torque: object {x, y, z}
 component ExternalForce: fields
@@ -1033,6 +1035,12 @@ error cli.no_saves
 error cli.no_scene
 error cli.quick_load
 error cli.write_failed
+error components.default
+error components.name
+error components.parse
+error components.shadows
+error components.shape
+error components.type
 error docs.stale
 error docs.surface_break
 error file.missing
@@ -1227,6 +1235,7 @@ error script.load
 error script.module_state
 error script.no_update
 error script.read
+error script.snapshot
 error script.syntax
 error script.type
 error script.unknown_component
@@ -2803,6 +2812,7 @@ op project_schema in.offset?: integer
 op project_schema in.types?: array of string
 op project_schema out.components: array of string
 op project_schema out.defs: object
+op project_schema out.game: array of string
 op project_schema out.groups: object
 op project_schema out.next_offset: integer | null
 op project_schema out.resources: array of string
@@ -3699,6 +3709,11 @@ script DebugOptions.color: color?: [number, number, number, number?]
 script DebugOptions.frames: frames?: number
 script DeepPartial: type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T
 script Easing: type Easing =
+script EngineEvent.detail: detail: any
+script EngineEvent.entity: entity: number | null
+script EngineEvent.kind: kind: string
+script EngineEvent.other: other: number | null
+script EngineEvent.tick: tick: number
 script Entity.active: readonly active: boolean
 script Entity.animState: animState(layer?: string): string | null
 script Entity.blendClip: blendClip(clip: string, weight: number, options?: { fade?: number; speed?: number; looping?: boolean }): void
@@ -3759,6 +3774,7 @@ script ScriptHooks.onCollisionExit: onCollisionExit?(self: Entity, other: Entity
 script ScriptHooks.onDestroy: onDestroy?(self: Entity): void
 script ScriptHooks.onDisable: onDisable?(self: Entity): void
 script ScriptHooks.onEnable: onEnable?(self: Entity): void
+script ScriptHooks.onEvent: onEvent?(self: Entity, event: EngineEvent): void
 script ScriptHooks.onMessage: onMessage?(self: Entity, message: Message): void
 script ScriptHooks.onTriggerEnter: onTriggerEnter?(self: Entity, other: Entity): void
 script ScriptHooks.onTriggerExit: onTriggerExit?(self: Entity, other: Entity): void
@@ -3805,6 +3821,7 @@ script engine.groundEdit: groundEdit(edit: { mode: "raise" | "lower" | "smooth" 
 script engine.groundHeight: groundHeight(x: number, z: number): number
 script engine.jobs: readonly jobs: Jobs
 script engine.justPressed: justPressed(name: string): boolean
+script engine.listen: listen(kind: string): void
 script engine.load: load(slot?: string): void
 script engine.log: log(...parts: unknown[]): void
 script engine.noise2: noise2(x: number, y: number, seed?: number, kind?: number): number
@@ -3837,6 +3854,7 @@ script engine.tagged: tagged(tag: string): Entity[]
 script engine.tick: readonly tick: number
 script engine.tile: tile(map: Entity | number, x: number, y: number, layer?: number): string
 script engine.tween: tween(entity: Entity | number, path: string, to: number, seconds: number, options?: { from?: number; ease?: Easing; delay?: number; repeat?: number; yoyo?: boolean }): void
+script engine.unlisten: unlisten(kind: string): void
 script engine.weatherRead: weatherRead(quantity: "wind_x" | "wind_z" | "cloud" | "rain" | "temperature" | "humidity", x: number, z: number, cellM: number, nx: number, nz: number, out?: number[]): number[]
 script engine.weatherSample: weatherSample(x: number, z: number): { wind: [number, number]; cloud: number; rain: number; temperature: number; humidity: number; snow: boolean } | null
 script engine.weatherSet: weatherSet(area: { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, values: { wind?: [number, number]; cloud?: number; rain?: number; temperature?: number; humidity?: number }): number

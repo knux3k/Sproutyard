@@ -287,6 +287,7 @@ Output:
 | --- | --- | --- | --- |
 | `components` | array of string | yes |  |
 | `defs` | object | yes |  |
+| `game` | array of string | yes | Components the game declares in `components.json` (decision 0366). |
 | `groups` | object | yes |  |
 | `next_offset` | integer \| null |  |  |
 | `resources` | array of string | yes |  |

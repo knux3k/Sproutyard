@@ -95,6 +95,8 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<crate::active::Inactive>();
     // Tags (decision 0344): sorted, no repeats, no empty string, on every value read.
     registry.register_component::<crate::tags::Tags>();
+    // A game's declared components, all in one (decision 0365); scene files never name it.
+    registry.register_component::<crate::game_data::GameData>();
     registry.set_check("Tags", crate::tags::check);
     // Curves and tweens (decision 0352): opt-in easing of component fields.
     registry.register_component::<crate::tween::Tweens>();

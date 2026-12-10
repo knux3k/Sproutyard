@@ -21,6 +21,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::path::Path;
 
 /// Bytes a summary (groups with counts) may take. It grows with modules, not with types.
 pub const SUMMARY_BYTES: usize = 1024;
@@ -81,6 +82,9 @@ pub struct SchemaInput {
 #[derive(Serialize, JsonSchema)]
 pub struct SchemaOutput {
     pub components: Vec<String>,
+    /// Components the game declares in `components.json` (decision 0366).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub game: Vec<String>,
     pub resources: Vec<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub groups: BTreeMap<String, usize>,
@@ -94,10 +98,11 @@ pub struct SchemaOutput {
 }
 
 pub(crate) fn schema_op(agent: &mut Agent, input: SchemaInput) -> Result<SchemaOutput, Errors> {
-    let registry = agent.registry();
+    let registry = agent.registry_for(Path::new(""))?;
     let rows: Vec<TypeRow> = [Kind::Component, Kind::Resource]
         .into_iter()
         .flat_map(|k| registry.of_kind(k))
+        .filter(|e| e.name != engine_core::game_data::STORE)
         .map(|e| TypeRow {
             name: e.name,
             kind: e.kind,
@@ -105,8 +110,10 @@ pub(crate) fn schema_op(agent: &mut Agent, input: SchemaInput) -> Result<SchemaO
         })
         .collect();
     let mut out = schema_names(&rows, &input)?;
+    // The game's declared components, listed apart (decision 0366).
+    out.game = registry.game().iter().map(|d| d.name.clone()).collect();
     if !input.types.is_empty() || input.full {
-        let doc = schema::schema(registry);
+        let doc = schema::schema(&registry);
         for t in &input.types {
             match doc["$defs"].get(t) {
                 Some(d) => {
@@ -131,6 +138,7 @@ pub(crate) fn schema_op(agent: &mut Agent, input: SchemaInput) -> Result<SchemaO
 pub fn schema_names(rows: &[TypeRow], input: &SchemaInput) -> Result<SchemaOutput, Errors> {
     let mut out = SchemaOutput {
         components: Vec::new(),
+        game: Vec::new(),
         resources: Vec::new(),
         groups: BTreeMap::new(),
         total: 0,

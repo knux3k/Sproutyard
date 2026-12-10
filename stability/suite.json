@@ -144,6 +144,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "game-data",
+      "description": "A game's declared components (Health, Pickup in components.json) read and written by scripts, and events heard by two listeners (decisions 0365 to 0367), going round for the long run.",
+      "kind": "sim",
+      "scene": "examples/game-data/scenes/pickups.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "coop-netplay",
       "description": "Networked co-op scene: per-player actions (p<slot>.*) and the NetPlayers roster read by scripts (decision 0211).",
       "kind": "sim",
