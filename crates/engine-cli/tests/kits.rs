@@ -391,12 +391,11 @@ fn camera_paths_are_pinned() {
             }
             let (t, i, pe, pl) = CAMERA_PATHS[row];
             assert_eq!((t, i), (tick, id), "row {row}");
-            for k in 0..3 {
-                assert!(
-                    (e[k] - pe[k]).abs() < 1.5e-3 && (l[k] - pl[k]).abs() < 1.5e-3,
-                    "camera {id} at tick {tick}: eye {e:?} looks at {l:?}, pinned {pe:?} {pl:?}"
-                );
-            }
+            let near = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1.5e-3);
+            assert!(
+                near(e, pe) && near(l, pl),
+                "camera {id} at tick {tick}: eye {e:?} looks at {l:?}, pinned {pe:?} {pl:?}"
+            );
             row += 1;
         }
     }
