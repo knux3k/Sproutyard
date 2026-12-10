@@ -39,6 +39,8 @@ const FLAG_FOG_HEIGHT: u32 = 1024u;
 const FLAG_SPECULAR_AA: u32 = 2048u;
 // Ambient occlusion on screen (REN-4, decision 0386): `ao_screen` holds this view's.
 const FLAG_AO: u32 = 4096u;
+// Decals (REN-7, decision 0391): walk the cell's decal list before lighting.
+const FLAG_DECALS: u32 = 8192u;
 // Light grid per view: tiles across, tiles down (slices are in `ViewU::cluster`).
 const TILES_X: u32 = 16u;
 const TILES_Y: u32 = 9u;
@@ -109,6 +111,20 @@ const SURFACE_UNLIT: u32 = 4u;     // no lighting: base color plus emissive (dec
 @group(1) @binding(12) var<storage, read> cluster_words: array<u32>;
 // Ambient occlusion on screen (REN-4): light left and depth key per texel, at half size.
 @group(1) @binding(13) var ao_screen: texture_2d<f32>;
+
+// One decal (REN-7, decision 0391): a box projected along its -y axis.
+struct Decal {
+    inv: array<vec4<f32>, 3>, // rows of the world-to-box matrix (inside: every |coord| <= 0.5)
+    axis_x: vec4<f32>,        // xyz = box x axis (image right), w = opacity
+    axis_y: vec4<f32>,        // xyz = box y axis (against the projection), w = roughness (< 0: keep)
+    layers: vec4<f32>,        // x = colour layer, y = normal layer (< 0: none)
+};
+// The frame's decals, oldest first, and per grid cell (the light grid's cells) a word
+// (first index << 8 | count) followed by index lists, newest first.
+@group(1) @binding(14) var<storage, read> decals: array<Decal>;
+@group(1) @binding(15) var<storage, read> decal_words: array<u32>;
+@group(1) @binding(16) var decal_images: texture_2d_array<f32>;
+@group(1) @binding(17) var decal_samp: sampler;
 @group(2) @binding(0) var<uniform> material: MaterialU;
 @group(2) @binding(1) var base_tex: texture_2d<f32>;
 @group(2) @binding(2) var mr_tex: texture_2d<f32>;
@@ -153,6 +169,8 @@ const PARAM_NORMAL_MAP: u32 = 1u;
 const PARAM_VERTEX_COLORS: u32 = 2u;
 // `InstIn.emissive` holds the copy's value for its game shader, not light (decision 0402).
 const PARAM_COPY_VALUE: u32 = 4u;
+// No decal lands on this copy (`RefuseDecals`, decision 0392). 8 to 32: debug LOD level.
+const PARAM_NO_DECALS: u32 = 64u;
 
 @vertex
 fn vs_main(in: VsIn, inst: InstIn) -> VsOut {
@@ -583,9 +601,20 @@ fn cluster_attenuation(lt: LocalLight, p: vec3<f32>, n_geo: vec3<f32>, l: vec3<f
 // `cluster_words` and count. The cell comes from the point's screen position and depth, so
 // render scale, foveation and both eyes need nothing more.
 fn cluster_list(p: vec3<f32>) -> vec2<u32> {
+    let cell = grid_cell(p);
+    if (cell < 0) {
+        return vec2<u32>(0u);
+    }
+    let w = cluster_words[u32(cell)];
+    return vec2<u32>(w >> 8u, w & 255u);
+}
+
+// The grid cell of world point `p` in this view (decision 0380), or -1 without a grid. The
+// light and decal lists share it.
+fn grid_cell(p: vec3<f32>) -> i32 {
     let g = view.cluster;
     if (g.w < 0.5) {
-        return vec2<u32>(0u);
+        return -1;
     }
     let c = view.view_proj * vec4<f32>(p, 1.0);
     let ndc = c.xy / c.w;
@@ -595,8 +624,61 @@ fn cluster_list(p: vec3<f32>) -> vec2<u32> {
     if (g.w > 1.5) {
         slice = clamp(i32(floor(log2(max(c.w, 1e-4)) * g.y + g.z)), 0, i32(g.w) - 1);
     }
-    let w = cluster_words[u32(g.x) + (u32(slice) * TILES_Y + u32(t.y)) * TILES_X + u32(t.x)];
-    return vec2<u32>(w >> 8u, w & 255u);
+    return i32(u32(g.x) + (u32(slice) * TILES_Y + u32(t.y)) * TILES_X + u32(t.x));
+}
+
+// sRGB-encoded colour to linear (decal colour layers are stored as plain bytes).
+fn decal_linear(c: vec3<f32>) -> vec3<f32> {
+    return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
+}
+
+// Decals (REN-7, decision 0391): the marks whose boxes hold `p`, oldest first so a newer one
+// lies on top, change base colour, normal and roughness by their alpha. `geo` is the
+// geometric normal facing the viewer; `dp` the position's change to the next pixel across
+// and down, taken where every pixel of the quad still runs, for the image's mip level.
+fn apply_decals(s: ptr<function, Surface>, p: vec3<f32>, geo: vec3<f32>, dp: mat2x3<f32>) {
+    let cell = grid_cell(p);
+    if (cell < 0) {
+        return;
+    }
+    let w = decal_words[u32(cell)];
+    let first = w >> 8u;
+    let q = vec4<f32>(p, 1.0);
+    for (var k = w & 255u; k > 0u; k = k - 1u) {
+        let d = decals[decal_words[first + k - 1u]];
+        let local = vec3<f32>(dot(d.inv[0], q), dot(d.inv[1], q), dot(d.inv[2], q));
+        if (any(abs(local) > vec3<f32>(0.5))) {
+            continue;
+        }
+        // Surfaces facing away from the projection, or edge-on to it, fade out (no smears
+        // down the sides of the box); so do the box's near and far ends.
+        var a = d.axis_x.w * smoothstep(0.05, 0.35, dot(geo, d.axis_y.xyz))
+            * (1.0 - smoothstep(0.3, 0.5, abs(local.y)));
+        if (a <= 0.0) {
+            continue;
+        }
+        // Image top toward the box's -z.
+        let uv = local.xz + 0.5;
+        let gx = vec2<f32>(dot(d.inv[0].xyz, dp[0]), dot(d.inv[2].xyz, dp[0]));
+        let gy = vec2<f32>(dot(d.inv[0].xyz, dp[1]), dot(d.inv[2].xyz, dp[1]));
+        let c = textureSampleGrad(decal_images, decal_samp, uv, i32(d.layers.x), gx, gy);
+        a = a * c.a;
+        if (a <= 0.0) {
+            continue;
+        }
+        (*s).base_color = vec4<f32>(mix((*s).base_color.rgb, decal_linear(c.rgb), a), (*s).base_color.a);
+        if (d.axis_y.w >= 0.0) {
+            (*s).roughness = mix((*s).roughness, d.axis_y.w, a);
+        }
+        if (d.layers.y >= 0.0) {
+            let m = textureSampleGrad(decal_images, decal_samp, uv, i32(d.layers.y), gx, gy).xyz * 2.0 - 1.0;
+            let n = (*s).normal;
+            let t = normalize(d.axis_x.xyz - n * dot(n, d.axis_x.xyz));
+            // Toward the image's top.
+            let b = cross(n, t);
+            (*s).normal = normalize(mix(n, normalize(t * m.x + b * m.y + n * m.z), a));
+        }
+    }
 }
 
 // Light `k` of a clustered list.
@@ -790,6 +872,7 @@ fn lit_pixel(in: VsOut, front: bool, coverage: bool) -> vec4<f32> {
     // coverage, the normal's for specular anti-aliasing. Unused unless those are on.
     let alpha_width = fwidth(base0.a);
     let dn = mat2x3<f32>(dpdx(n0), dpdy(n0));
+    let dp = mat2x3<f32>(dpdx(in.world_pos), dpdy(in.world_pos));
     var s = Surface(
         base0,
         clamp(in.params.x * mr.b, 0.0, 1.0),
@@ -799,6 +882,10 @@ fn lit_pixel(in: VsOut, front: bool, coverage: bool) -> vec4<f32> {
         select(0.0, 1.0, (surface_bits & SURFACE_UNLIT) != 0u),
     );
     surface_hook(&s, SurfaceIn(in.world_pos, geo, in.uv, in.color, view.eye.xyz, view.eye.w, in.value));
+    // Decals (REN-7): the flag is the same for every pixel of a frame, the bit for a draw.
+    if ((lights.count.z & FLAG_DECALS) != 0u && (bits & PARAM_NO_DECALS) == 0u) {
+        apply_decals(&s, in.world_pos, geo, dp);
+    }
     // Cut-out materials (decision 0280): nothing under the cutoff is drawn. With coverage
     // the alpha is sharpened to one pixel around the cutoff and becomes the sample mask.
     var base = s.base_color;

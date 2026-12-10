@@ -32,6 +32,8 @@ impl Renderer {
         // A model still decoding in the background was read before the change: take it in now
         // so it is replaced below like the rest.
         self.finish_loading();
+        // Decal images that failed load again on their next use (REN-7).
+        self.lighting.decal_images.retry_failed();
         let mut touched = self.reload_models(&changes, &mut errors);
         touched |= self.reload_textures(&changes, &mut errors);
         touched |= self.reload_game_shading(&changes, &mut errors);

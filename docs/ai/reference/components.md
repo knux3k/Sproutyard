@@ -369,6 +369,32 @@ Rust type: `engine_nav::crowd::CrowdSpawn`.
 | `spread` | number | yes |  |
 | `tag` | integer | yes |  |
 
+### `Decal`
+
+A mark projected onto the surfaces inside a box (decision 0391): `size.x` by `depth` by `size.y` metres around the entity, scaled and turned by its transform, projected along the entity's local -Y. Unturned, it lands on the floor; turn it to face a wall (for a wall facing +Z: a rotation of 90 degrees about X). - `image`: a picture file (PNG); its colour replaces the surface's base colour by its alpha times `opacity`. Its top edge lies toward the entity's local -Z. - `opacity`: 0 to 1. - `fade_seconds`: 0 keeps it; otherwise it fades out over that many seconds of game time from game tick `start_tick` (`engine.tick` when a script spawns it), then draws nothing (decision 0392). Give the entity `DestroyAt` (or call `engine.destroy`) to remove it then.
+
+Rust type: `engine_core::decal::Decal`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `depth` | number | yes |  |
+| `fade_seconds` | number | yes |  |
+| `image` | string | yes |  |
+| `opacity` | number | yes |  |
+| `size` | object {x, y} | yes |  |
+| `start_tick` | integer | yes |  |
+
+### `DecalSurface`
+
+Beside a [`Decal`]: the mark also bends the surface normal with `normal_image` (a tangent-space normal map, empty for none) and replaces the roughness with `roughness` (0 to 1; negative keeps the surface's), both by the decal's alpha (decision 0391).
+
+Rust type: `engine_core::decal::DecalSurface`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `normal_image` | string | yes |  |
+| `roughness` | number | yes |  |
+
 ### `DestroyAt`
 
 Marks an entity for removal: at the end of the script stage of tick `tick` (or the first later one), the entity's script gets `onDestroy`, then the entity is removed. `engine.destroy` adds it; scene files may use it for a fixed lifetime.
@@ -1282,6 +1308,15 @@ Rust type: `engine_core::spatial::ReflectionProbe`.
 | --- | --- | --- | --- |
 | `extent` | object {x, y, z} | yes | Half size of the box in meters along x, y and z, centered on the entity. Reflections are corrected for the box's walls, so match it to the room. |
 | `resolution` | integer | yes | Size of each of the six captured faces in texels (32 to 512; 128 is a good default). |
+
+### `RefuseDecals`
+
+No decal lands on this entity's models (decision 0392).
+
+Rust type: `engine_core::decal::RefuseDecals`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
 
 ### `RenderLayers`
 

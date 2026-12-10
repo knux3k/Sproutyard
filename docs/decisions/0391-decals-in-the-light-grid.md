@@ -26,12 +26,12 @@ and every lit pixel already finds its cell of a per-view grid of tiles and depth
 
 Option 3.
 
-- Component `Decal { image, normal_image, size, depth, opacity, roughness, fade_seconds,
-  start_tick }` on an entity: a box `size.x` by `depth` by `size.y` metres around the entity
-  (scaled and turned by its transform), projected along the entity's local -Y. With no
-  rotation a decal lands on the floor; turn it to face a wall. `image` changes base colour by
-  its alpha; `normal_image` (optional) bends the normal; `roughness` (0 to 1, negative keeps
-  the surface's) replaces roughness. Surfaces facing away from the projection, and ones seen
+- Component `Decal { image, size, depth, opacity, fade_seconds, start_tick }` on an entity:
+  a box `size.x` by `depth` by `size.y` metres around the entity (scaled and turned by its
+  transform), projected along the entity's local -Y. With no rotation a decal lands on the
+  floor; turn it to face a wall. `image` changes base colour by its alpha. The optional
+  component `DecalSurface { normal_image, roughness }` beside it bends the normal and
+  replaces roughness (negative keeps the surface's), so the common mark needs six fields. Surfaces facing away from the projection, and ones seen
   edge-on to it, fade out, so a mark does not smear down the sides of a box.
 - Binning: decals share the light grid's tiles and slices (decision 0380). The grid is built
   whenever there are decals, even when lights use the uniform path; its depth range covers
