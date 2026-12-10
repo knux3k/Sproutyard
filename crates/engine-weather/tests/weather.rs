@@ -253,3 +253,82 @@ fn bad_settings_and_recipes_are_refused_with_their_codes() {
         .unwrap();
     assert!(format!("{err:?}").contains("weather.watch"));
 }
+
+/// A camera entity at (`x`, `z`), the anchor of the global wind.
+fn camera(x: f32, z: f32) -> String {
+    format!(
+        r#"{{"id":2,"name":"cam","components":{{"Camera":{{"clear_color":{{"r":0,"g":0,"b":0,"a":1}},
+        "projection":{{"Perspective":{{"fov_y_degrees":60,"near":0.1,"far":100}}}}}},
+        "Transform":{{"translation":{{"x":{x},"y":5,"z":{z}}},"rotation":{{"x":0,"y":0,"z":0,"w":1}},
+        "scale":{{"x":1,"y":1,"z":1}}}}}}}}"#
+    )
+}
+
+fn gale(s: &mut Sim) {
+    let mut v = [None; 6];
+    v[engine_weather::WX] = Some(6000);
+    v[engine_weather::WZ] = Some(8000);
+    let area = WeatherArea::Line {
+        x0: 0.0,
+        z0: 0.0,
+        x1: 0.0,
+        z1: 256_000.0,
+        width: 600_000.0,
+    };
+    engine_weather::paint(&mut s.world, area, &v).unwrap();
+}
+
+#[test]
+fn the_weather_writes_the_global_wind_at_the_camera_and_keeps_its_gustiness() {
+    use engine_core::wind::Wind;
+    let text = map("front.weather.json", 8, &camera(40_000.0, 90_000.0)).replace(
+        r#""resources":{"#,
+        r#""resources":{"Wind":{"direction":{"x":1,"y":0,"z":0},"strength":0,"gustiness":0.3},"#,
+    );
+    let mut s = load(&text);
+    gale(&mut s);
+    s.run(40);
+    let w = *s.world.resource::<Wind>();
+    // The wind of the cell under the camera as the last pass left it, in m/s.
+    let c = engine_weather::sample(&s.world, 40_000.0, 90_000.0).unwrap();
+    let (cx, cz) = (c.wind[0] as f32 / 1000.0, c.wind[1] as f32 / 1000.0);
+    let speed = (cx * cx + cz * cz).sqrt();
+    assert!(speed > 1.0, "the painted gale is gone: {c:?}");
+    assert!(
+        (w.strength - speed).abs() < 1e-3,
+        "speed {} against the cell's {speed}",
+        w.strength
+    );
+    assert!(
+        (w.direction.x - cx / speed).abs() < 1e-4 && (w.direction.z - cz / speed).abs() < 1e-4,
+        "{w:?}"
+    );
+    assert_eq!(w.direction.y, 0.0);
+    assert_eq!(w.gustiness, 0.3);
+    // The same on a second run.
+    let mut again = load(&text);
+    gale(&mut again);
+    again.run(40);
+    assert_eq!(s.state_hash(), again.state_hash());
+}
+
+#[test]
+fn a_scene_without_wind_gets_none_and_a_camera_off_the_map_leaves_it_alone() {
+    use engine_core::wind::Wind;
+    let mut s = load(&map("front.weather.json", 8, &camera(40_000.0, 90_000.0)));
+    gale(&mut s);
+    s.run(40);
+    assert!(
+        !s.world.contains_resource::<Wind>(),
+        "weather must not add a Wind by itself"
+    );
+    let text = map("front.weather.json", 8, &camera(-9_000_000.0, 0.0)).replace(
+        r#""resources":{"#,
+        r#""resources":{"Wind":{"direction":{"x":0,"y":0,"z":1},"strength":3,"gustiness":0},"#,
+    );
+    let mut off = load(&text);
+    gale(&mut off);
+    off.run(40);
+    let w = *off.world.resource::<Wind>();
+    assert_eq!((w.strength, w.direction.z), (3.0, 1.0));
+}
