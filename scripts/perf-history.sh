@@ -28,7 +28,7 @@ fi
 summary=${GITHUB_STEP_SUMMARY:-/dev/stdout}
 {
   echo "### Performance history"
-  jq -r '.result | "Class `\(.class)`, \(.points[0]) points of \(.points[1]). Noise of times (median, p90, max): \(.noise_pct | map(tostring + " %") | join(", "))."' .sproutyard/perf/answer.json
+  jq -r '.result | "Class `\(.class)`, \(.points[0]) points of \(.points[1]). \(if (.noise_pct | length) > 0 then "Noise of times (median, p90, max): " + (.noise_pct | map(tostring + " %") | join(", ")) + "." else .note end)"' .sproutyard/perf/answer.json
   for kind in moved drift; do
     n=$(jq ".result.$kind | length" .sproutyard/perf/answer.json)
     if [ "$n" -gt 0 ]; then
@@ -49,7 +49,7 @@ if [ -n "${PERF_HISTORY_PUSH:-}" ]; then
   git worktree add --quiet --detach "$dir"
   (
     cd "$dir"
-    git checkout --quiet --orphan "$BRANCH-new"
+    git checkout --quiet --orphan "$BRANCH-$$"
     git rm -rf --quiet . >/dev/null 2>&1 || true
     cp "$OLDPWD/$HIST" history.json
     git add history.json
@@ -58,4 +58,5 @@ if [ -n "${PERF_HISTORY_PUSH:-}" ]; then
     git push --quiet --force origin "HEAD:refs/heads/$BRANCH"
   )
   git worktree remove --force "$dir"
+  git branch --quiet -D "$BRANCH-$$"
 fi
