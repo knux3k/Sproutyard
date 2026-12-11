@@ -274,7 +274,14 @@ mode; a game sky shader example.
 
 ## REN-9 See-through surfaces
 
-- Status (REN-9): open
+- Status (REN-9): done 2026-12-11, PR 360, level usable, OWN-1 pending
+- Proof (REN-9): `tests/see_through.rs` (references `see-through`, `see-through-crossing`; neutral
+  settings equal plain alpha at 1x, with fog and bloom; order-free crossing; stereo, scale) and
+  lib test `copies_exist_only_while_a_frame_reads_the_scene` (unused: no images, same draws and
+  pixels); stability `render-3d-see-through(-crossing)`. 1080p p50, lavapipe: copies +15.9 ms
+  at 4x, +8.1 ms at 1x, of which the depth copy 2.0-2.4 ms (software, not hardware).
+- Unchecked (REN-9): hardware cost and headsets (OWN-1); skinned and game-shader glass keep
+  plain alpha; cut-outs and crowds are not in the depth copy; crossing edges single-sampled.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: none. Unlocks: WLD-5, REN-13 soft particles.
 - Decisions: 0395, 0396.

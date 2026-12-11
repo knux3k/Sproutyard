@@ -1,0 +1,6 @@
+{"format":"marionette.input-events","version":1,"events":[
+{"tick":1,"input":"key:KeyW","value":1},
+{"tick":150,"input":"key:KeyD","value":1},
+{"tick":150,"input":"key:Space","value":1},
+{"tick":230,"input":"key:Space","value":0},
+{"tick":260,"input":"key:KeyD","value":0}]}

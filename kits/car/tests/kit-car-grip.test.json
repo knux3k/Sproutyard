@@ -1,0 +1,39 @@
+{
+  "scene": "scenes/kit-car.scene.json",
+  "seed": 1,
+  "ticks": 300,
+  "input": "tests/kit-car-grip.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "car.drift",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "ScriptState.data.car.drift_total",
+        "op": "eq",
+        "value": 0
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "ScriptState.data.car.passed",
+        "op": "eq",
+        "value": 1
+      }
+    },
+    {
+      "state_hash": "4956618a55f30ce0104bcbccac983c916b7c15d0a6fab8e1bd3caa1a90c641f0"
+    }
+  ]
+}
