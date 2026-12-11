@@ -1,0 +1,74 @@
+{
+  "scene": "scenes/kit-daynight-jump.scene.json",
+  "seed": 1,
+  "ticks": 200,
+  "assertions": [
+    {
+      "event": {
+        "kind": "daynight.dawn",
+        "at_least": 0,
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "daynight.noon",
+        "at_least": 0,
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "daynight.dusk",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "daynight.night",
+        "at_least": 0,
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "daynight.day",
+        "at_least": 0,
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "daynight.lamp_off",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "daynight.lamp_on",
+        "at_least": 2,
+        "at_most": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_least": 0,
+        "at_most": 0
+      }
+    },
+    {
+      "field": {
+        "entity": 10,
+        "path": "ScriptState.data.daynight.phase",
+        "op": "eq",
+        "value": "dusk"
+      }
+    },
+    {
+      "state_hash": "aa5367ffe2e47715a806d3ea2aed103bc501f0d31662e51dceef707a5fcba503"
+    }
+  ]
+}

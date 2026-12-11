@@ -1,7 +1,8 @@
 # Roadmap: physics (PHY)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers: PHY 0470 to 0484 (no spare). Navigation (NAV) moved to
+your package only. Decision numbers: PHY 0470 to 0484 (no spare; PHY-15 and PHY-16 hold
+numbers lent by other areas, decision 0334). Navigation (NAV) moved to
 [navigation.md](navigation.md) on 2026-12-09, when this page reached the size limit.
 
 ## Area rules
@@ -202,7 +203,8 @@ joints through TLS-2; budget tests for 1,000 and 5,000 bodies with the numbers r
 **Done when.** The operation's output stays under 2 KB by default; budgets are in
 `engine_budgets`; `sproutyard-find-slowdown` names the operation.
 
-**Later, not planned now.** Destruction, soft bodies and cloth.
+**Later, not planned now.** Cutting a mesh where it is hit, soft bodies and cloth.
+Structures of pieces split beforehand are PHY-16.
 
 ## PHY-7 Wind and blasts
 
@@ -369,3 +371,93 @@ thread-count independence and the carry per face.
 the reservoir wave and volume through stay within 10%; a 2D column collapse and the
 fluid-valley example stay bounded (no cell deeper than the start) over 20,000 ticks;
 a pool still sleeps; every PHY-5 test passes; the moving 256 x 256 budget holds.
+
+## PHY-15 Round worlds: fluids, weather and crowds across the faces
+
+- Status (PHY-15): open
+- Tier: Opus. Size: L. Wave: 2. Escalate before changing a grid's cell order or a saved
+  format.
+- Needs: WLD-15; PHY-10, WLD-14 and NAV-5 for their parts (a module that is not in the build
+  is skipped).
+- Decisions: 0607, 0608.
+- Touches: `crates/engine-fluid/src/grid.rs`, `crates/engine-weather/src/step.rs`,
+  `crates/engine-nav/src/crowd.rs`, a new hook in `crates/engine-core/src/module.rs`.
+
+**Today.** A fluid field and the weather grid are flat rectangles that end at an edge
+(`FluidEdges`), and `Weather` is one resource for the whole scene. On a round world (WLD-15)
+each would stop where a face ends, and a planet and its moon could not each have weather.
+Crowds walk a round `NavSurface`, but their bands by distance were never checked there
+(NAV-5, "Unchecked").
+
+**Build.**
+1. One edge table as a hook in core, filled by WLD-15: for a cell on a face edge, the
+   neighbour cell on the next face and the quarter turn between them. Each grid module asks
+   the table and knows nothing else about the cube; on a flat world the hook is empty.
+2. Fluids: one `FluidField` per face, joined along the edges through the table, so flow,
+   sleep and the exact volume ledger hold across an edge and at a corner, where three cells
+   meet (say the carry rule there in the decision). Down is toward the centre.
+3. Weather: the grid wraps the six faces at its own cell size, wind turns by the table as it
+   crosses, and a front passes over an edge without a seam. Weather becomes something a
+   world entity can carry, so two worlds in one scene each have their own; the `Weather`
+   resource stays the form for a scene with one flat world.
+4. Crowds: bands by distance from stream anchors across face edges; flow fields read terrain
+   ground on the faces; a row keeps its row across an edge.
+5. Reads stay per face (`fluid_read`, `weather_read`, the ground seam), and each takes a
+   world where a scene has more than one.
+
+**Cost.** A flat world pays nothing. On a round world a cell on an edge costs one table
+lookup more than an inner cell. The budgets for a moving 256 by 256 fluid field and a crowd
+of 10,000 rows are measured again on a round world and stay within 10% of the flat ones.
+
+**Done when.** A lake poured across a face edge settles level with its volume exact by the
+ledger; a river runs through a corner; a front goes round the world in a pinned number of
+ticks with the same hash on 1 and 4 threads; 2,000 crowd rows walk to the far side of the
+world; two worlds in one scene keep separate weather through a save; every flat hash is
+unchanged; a stability mode.
+
+**Not in this package.** Tides, orbits and seasons (a game drives `TimeOfDay` and the
+weather recipe). Air between worlds.
+
+## PHY-16 Structures built in stages that break into pieces
+
+- Status (PHY-16): open
+- Tier: Opus. Size: L. Wave: 2.
+- Needs: PHY-4 (`ConvexParts`); PHY-11 for pieces that float.
+- Decisions: 0626, 0627.
+- Touches: `crates/engine-physics` (new files), `crates/engine-physics/src/shapes.rs`, core
+  (a new component), agent operations.
+
+**Today.** A body is whole for ever. A wall cannot go up course by course and a roof cannot
+come off in a storm; a game that wants either swaps whole models by hand and loses the
+physics in between. Cutting a mesh where it is hit stays "not planned" on this page. This
+package is the cheaper thing: pieces that were split beforehand.
+
+**Build.**
+1. Component `Structure { pieces, stage }` on one entity: a model whose named parts are the
+   pieces, split when the model was made, each with a material name, a mass and the pieces
+   it rests on. While it stands it is one fixed compound collider (PHY-4), so a village of
+   them adds no awake bodies.
+2. Stages: the list of pieces present grows by stage (foundation, frame, walls, roof).
+   `structure_set_stage` and a script call add or remove pieces; the collider and the drawn
+   parts follow in the same tick.
+3. Breaking: `structure_break` takes a point, a radius and a strength, or a list of pieces.
+   With the support rule on, a piece whose supports are gone falls too. A freed piece
+   becomes a dynamic body with its own convex collider, up to a cap per tick and a cap in
+   all; past a cap pieces are removed in a pinned order with an event, never silently.
+4. Events for the game: a piece added, a piece freed and why, a structure fallen. What a
+   storm or a blow does is the game's: it calls break with numbers.
+5. All of it is state: hashed, saved, sent to late joiners. `structure_info` lists stages,
+   pieces standing and pieces freed, under 2 KB.
+
+**Cost.** Standing: 1,000 structures of 20 pieces add no tick time while nothing changes.
+Breaking: state the time for 100 pieces freed in one tick and the cap that holds a headset
+frame.
+
+**Done when.** A house goes up through four stages with a reference image of each; a break
+at its base frees the pieces above by the support rule, with the same hash on two runs and
+after a save made mid-fall; a freed plank floats (PHY-11); 1,000 standing structures meet
+the stated budget; a test reaches the cap and reads the event; a stability mode; a skill
+page.
+
+**Not in this package.** Cutting a mesh at run time, soft bodies and cloth (not planned).
+What a piece is worth to a game.

@@ -266,7 +266,9 @@ fails the manifest test; DOC-1 names the folder as the proof of its promise.
 
 ## TLS-10 Do the tests notice?
 
-- Status (TLS-10): open
+- Status (TLS-10): done 2026-12-11, PR 365, level usable, core net input nav first run pending
+- Proof (TLS-10): `cargo mutants -p engine-save` (cloud Linux, debug): 419 mutants, 241 caught, 121 missed; 8 new tests kill 37; the rest justified in decision 0644. Workflow `mutation.yml`.
+- Unchecked (TLS-10): the workflow on GitHub; first numbers for core, net, input, nav.
 - Tier: Sonnet. Size: S. Wave: 2.
 - Needs: none.
 - Decisions: 0644.

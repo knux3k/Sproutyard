@@ -1,0 +1,35 @@
+{
+  "assertions": [
+    {
+      "event": {
+        "at_least": 1,
+        "at_most": 1,
+        "kind": "menu.new_game"
+      }
+    },
+    {
+      "event": {
+        "at_most": 0,
+        "kind": "script_error"
+      }
+    },
+    {
+      "event": {
+        "at_most": 0,
+        "kind": "scene_change_failed"
+      }
+    },
+    {
+      "field": {
+        "entity": 3,
+        "op": "eq",
+        "path": "Script.path",
+        "value": "scripts/game.ts"
+      }
+    }
+  ],
+  "input": "tests/title.inputs.json",
+  "scene": "scenes/title.scene.json",
+  "seed": 1,
+  "ticks": 30
+}

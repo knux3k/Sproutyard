@@ -1,0 +1,14 @@
+{
+  "answers": {
+    "difficulty": "normal",
+    "enemy": "a green slime blob",
+    "genre": "tower",
+    "length": "medium",
+    "pickups": "gold coins",
+    "player": "a stone watchtower with a glowing blue orb",
+    "setting": "fantasy",
+    "title": "Slime Keep"
+  },
+  "format": "marionette.interview/1",
+  "prompt": "a tower defence game: stone watchtowers guard a crystal from waves of slime, earning gold coins"
+}
