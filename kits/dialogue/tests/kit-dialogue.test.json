@@ -1,0 +1,62 @@
+{
+  "scene": "scenes/kit-dialogue.scene.json",
+  "seed": 1,
+  "ticks": 30,
+  "assertions": [
+    {
+      "event": {
+        "kind": "dialogue.opened",
+        "tick": 0,
+        "entity": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "dialogue.line",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "field": {
+        "entity": 2,
+        "path": "ScriptState.data.dialogue.shown",
+        "op": "eq",
+        "value": 20
+      }
+    },
+    {
+      "field": {
+        "entity": 2,
+        "path": "ScriptState.data.dialogue.mode",
+        "op": "eq",
+        "value": "line"
+      }
+    },
+    {
+      "field": {
+        "entity": 3,
+        "path": "UiContent.items.0.widget.Label.text",
+        "op": "eq",
+        "value": "Guard"
+      }
+    },
+    {
+      "field": {
+        "entity": 3,
+        "path": "UiContent.items.2.widget.Label.text",
+        "op": "eq",
+        "value": "Halt. The bridge is "
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "9a1fe66f22eff4d35989c5a364ac6bb551b46824cea495158932311a3f2cd5a6"
+    }
+  ]
+}

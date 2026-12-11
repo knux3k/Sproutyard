@@ -27,6 +27,10 @@ folder (geometry, rig, animation and texture defined in the script); CC0 1.0.
 The seed CC0 pool in `pool/` (textures, a model and a sound) is computed by
 `crates/engine-pool/src/seed.rs`; each asset's `asset.json` records this; CC0 1.0.
 
+The effects kit's six sounds in `kits/effects/scenes/kits/effects/sfx/` were made by this
+repository's `sfx_make` operation; the `asset.json` beside them records each recipe, seed and
+setting; CC0 1.0.
+
 No third-party assets are included. Built-in sprite images (`builtin:white`, `builtin:circle`,
 `builtin:checker`, `builtin:atlas`, `builtin:font`) and primitive shapes are generated at run time by
 `crates/engine-assets/src/lib.rs`; the 5x7 bitmap font in `crates/engine-assets/src/font.rs`

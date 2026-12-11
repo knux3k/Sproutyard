@@ -1,0 +1,103 @@
+{
+  "scene": "scenes/kit-dialogue.scene.json",
+  "seed": 1,
+  "ticks": 160,
+  "input": "tests/kit-dialogue-pointer.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "dialogue.choice",
+        "tick": 24,
+        "entity": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "dialogue.closed",
+        "tick": 37,
+        "entity": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "dialogue.choice",
+        "tick": 102,
+        "entity": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "dialogue.choice",
+        "tick": 116,
+        "entity": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "bridge.open",
+        "tick": 137,
+        "entity": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "dialogue.closed",
+        "tick": 147,
+        "entity": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "dialogue.closed",
+        "at_least": 2,
+        "at_most": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "dialogue.choice",
+        "at_least": 3,
+        "at_most": 3
+      }
+    },
+    {
+      "event": {
+        "kind": "bridge.open",
+        "at_least": 2,
+        "at_most": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "dialogue.line",
+        "at_least": 10,
+        "at_most": 10
+      }
+    },
+    {
+      "field": {
+        "entity": 2,
+        "path": "ScriptState.data.dialogue.ended",
+        "op": "eq",
+        "value": "joke"
+      }
+    },
+    {
+      "field": {
+        "entity": 2,
+        "path": "ScriptState.data.dialogue.mode",
+        "op": "eq",
+        "value": "off"
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "302bdd8d28871128e6ddb3b6f6714f26e91e27f0137c4557d2888e503647bfd5"
+    }
+  ]
+}

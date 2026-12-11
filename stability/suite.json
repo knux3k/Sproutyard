@@ -299,6 +299,34 @@
       "tick_budget_ms": 10.0
     },
     {
+      "name": "kit-dialogue",
+      "description": "Dialogue kit: the bridge guard's branching conversation opened again and again under random keys and pad presses (lines typed and skipped, choices taken, conditions and effects on game state).",
+      "kind": "sim",
+      "scene": "kits/dialogue/scenes/kit-dialogue.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-effects",
+      "description": "Effects kit: the contact sheet, six effect prefabs (hit flash, dust, sparks, smoke, explosion, pickup sparkle) spawned with their sounds, then removed when their particles are gone.",
+      "kind": "sim",
+      "scene": "kits/effects/scenes/kit-effects.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-effects-crowd",
+      "description": "Effects kit at scale: 100 kept effects, each played again every half second by a message, their old bursts dropped as they end.",
+      "kind": "sim",
+      "scene": "kits/effects/scenes/kit-effects-crowd.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 20.0
+    },
+    {
       "name": "kit-enemies",
       "description": "Enemies kit: patrol, see and chase, shoot from a distance, flee when hurt and give up and return, four enemies on one flat navigation area.",
       "kind": "sim",
