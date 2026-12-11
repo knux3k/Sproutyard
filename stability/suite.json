@@ -446,6 +446,16 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-characters",
+      "description": "Characters kit: a first-person and a third-person character on a course of stairs, a slope, a gap and a low gap, driven by random move, look, run, crouch, jump and interact input.",
+      "kind": "sim",
+      "scene": "kits/characters/scenes/kit-characters.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "kit-weapons",
       "description": "Weapons kit: fast projectiles stopped by a thin wall, a magazine that empties and reloads, an instant-hit ray on the fire action and a melee swing that knocks a box back.",
       "kind": "sim",

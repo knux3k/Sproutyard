@@ -116,10 +116,22 @@ Eight-way or free movement, aim with stick or pointer, dodge. Done when: pinned 
 for pad and for pointer aim end at the same place.
 
 ### KIT-9 First-person and third-person characters
-- Status (KIT-9): open
+- Status (KIT-9): done 2026-12-11, PR 356, level usable, OWN-4 pending, reference image pending
+- Proof (KIT-9): `kits/characters/tests/kit-characters{,-crouch,-blocked}.test.json`: first and third person over stairs, slope, a 1.5 m gap (jump 104, land 151), crouch under a 1.3 m gap held until the head fits, interact ray, hashes pinned; `--test kits` knight with orbit camera; stability mode `kit-characters`; 100 characters 15 ms p50. Cloud Linux, 4 cores.
+- Unchecked (KIT-9): felt with pad and mouse (OWN-4); no image (no GPU adapter); Windows hashes (CI); standing body is crouch height to others. Decision 0686.
 - Tier: Opus. Size: M. Wave: 2. Needs: AI-5, PHY-1, FRM-1, KIT-6; ANI-2 for the third-person body.
+- Decisions: 0686.
 Walk, run, crouch, jump, look with mouse and stick, steps and slopes, interact ray. Done
 when: both run a test course (stairs, slope, gap, low gap) with pinned replays.
+
+**Open question (KIT-9).** A script cannot change a character's collider: physics builds the
+controller's shape once and builds it again only after a live edit. The kit therefore keeps
+the crouched capsule as the body and holds the standing head out of the world with its own
+shape casts (decision 0686), so a ray or trigger above the crouch height misses a standing
+character, and a lift or a step up under a low ceiling is not guarded. No package owns the
+gap; it belongs to the physics area. Choices: physics rebuilds a character's shape when its
+`Collider` changes, a standing height on `CharacterOptions`' side as a new optional
+component, or leave it. Default until decided: the kit as built.
 
 ### KIT-10 Enemies
 - Status (KIT-10): done 2026-12-09, PR 282, level usable
