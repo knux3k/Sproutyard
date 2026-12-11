@@ -604,7 +604,8 @@ fn a_third_person_knight_runs_the_course_with_an_orbit_camera() {
     let mut assertions: Vec<Value> = Vec::new();
     assertions.extend(near("Transform.translation.x", 2.4615));
     assertions.extend(near("Transform.translation.z", -18.9159));
-    assertions.extend(near("Transform.rotation.y", -0.7071));
+    // Turned 90 degrees to the right: a quarter turn about +Y.
+    assertions.extend(near("Transform.rotation.y", -std::f64::consts::FRAC_1_SQRT_2));
     for (kind, tick, entity) in [
         ("character.jump", 104, 30),
         ("character.land", 151, 30),
