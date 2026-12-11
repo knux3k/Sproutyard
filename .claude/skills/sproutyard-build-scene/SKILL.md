@@ -28,12 +28,13 @@ Run operations as `sproutyard op <name> '<json>' --json` or MCP tools.
      (`prefabs.md`).
    - Levels: `levels.md`, `tilemaps.md`, `terrain.md`, `terrain-tiles.md`, `ground-stores.md`, `scatter.md`, `world-cells.md`.
 4. Run: `scene_run` gives a state hash for scene, seed and ticks. To look again and again,
-   `session_start`, then `session_step`; edits with `session` change only the live world,
+   `session_start`, then `session_step`; edits with `session` change the live world only,
    in place, and `session_save` writes it back.
 5. Observe: `observe_tree`, `observe_query`, `observe_entity`, `observe_events`,
-   `observe_raycast`, `observe_screenshot` (a PNG path). Lists are paged (`offset`). Why it does not show or move: `observe_explain`.
+   `observe_raycast`, `observe_screenshot` (a PNG path). Lists are paged (`offset`).
+   Why it does not show or move: `observe_explain`.
 
-Many edits: a `*.ops.json` file run by `batch_run`, kept as the scene's recipe.
+Many edits: `*.ops.json` run by `batch_run` (the recipe).
 
 ## Common pieces
 
@@ -43,7 +44,7 @@ Many edits: a `*.ops.json` file run by `batch_run`, kept as the scene's recipe.
 | Glass, leaves, fences | glTF `alphaMode` `BLEND` or `MASK`, `doubleSided`; or `Material` `base_color` alpha below 1 |
 | Fire, sparks, smoke, dust | `ParticleEmitter` (image `builtin:soft`, blend Additive or Alpha) |
 | Something visible in 2D | `Transform`, `Sprite`; clips, pixel art: `sprites.md` |
-| A solid object | `Collider`; `RigidBody` moves it; compounds, wind: `physics-shapes.md`, cars `vehicles.md`, breakables `structures.md` |
+| A solid object | `Collider`; `RigidBody` moves it; compounds, wind: `physics-shapes.md`, cars `vehicles.md`, breakable `structures.md` |
 | Water, rain, roads, lasers | `FluidField`: `fluids.md`; `Weather`: `weather.md`; `Path`: `paths.md`; `Line`/`Trail`: `lines.md` |
 | Hinges, ropes, welds | `Joint` (`other` scene id, 0 = world; limits, motors) |
 | Layers, fast bodies, pushes | `CollisionLayers`, `ContinuousCollision`, `ExternalForce`, `ExternalImpulse` |
