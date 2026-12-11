@@ -299,8 +299,9 @@ Seeded obstacles at rising speed; the proof reaches a stated distance.
 Scenes, portraits and branching dialogue; the proof reaches every ending.
 
 ### TPL-9 Card or board game
-- Status (TPL-9): open
+- Status (TPL-9): open; claimed 2026-12-11
 - Size: M. Wave: 2. Needs: AI-6, KIT-18, UI-8.
+- Decisions: 0741.
 A turn-based game with a hand, a board and a simple computer opponent.
 
 ### TPL-10 Tile-map role-playing game
