@@ -217,6 +217,7 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_resource::<spatial::Environment>();
     // Rendering cost controls (decision 0080).
     registry.register_resource::<spatial::LevelOfDetail>();
+    registry.register_resource::<spatial::OcclusionCulling>();
     registry.register_resource::<spatial::TextureCompression>();
     registry.register_resource::<spatial::RenderScale>();
     registry.register_resource::<spatial::Foveation>();

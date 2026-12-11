@@ -1,7 +1,8 @@
 # Listing bytes of the `observe_*` tools per preset (decision 0725). A `#` line per raise says why.
 # 0634 (TLS-3): `observe_profile`, about 4,200 bytes (1,700 lean).
 # 0553 (AST-8): `observe_stats` reports `asset_bytes`, about 170 bytes.
-all 44500
+# 0418 (FRM-6): `observe_frame` reports `instances_occluded` (left out when 0), about 60 bytes.
+all 45000
 all_lean 24000
-core 44500
+core 45000
 core_lean 24000

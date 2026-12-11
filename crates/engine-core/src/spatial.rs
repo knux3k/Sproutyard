@@ -524,6 +524,22 @@ pub struct LevelOfDetail {
     pub hide_below: f32,
 }
 
+/// Turns on occlusion culling (decision 0418): large opaque models are drawn into a small
+/// depth image on the CPU each frame, and a model part whose bounds lie behind it is not drawn
+/// in the view. Conservative, so the picture is the same as without it; it pays off indoors and
+/// in towns, where walls hide most of the scene. Occluders are parts of at most 512 triangles
+/// with an opaque material, no game shader and default render layers, at full detail. Shadow
+/// maps are not occlusion culled. Good start: 128, 0.1, 64.
+#[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct OcclusionCulling {
+    /// Width of the depth image in pixels, 32 to 512; the height follows the view.
+    pub resolution: u32,
+    /// Smallest occluder: bounding sphere diameter as a share of the screen height.
+    pub min_size: f32,
+    /// Most occluders drawn per frame, the largest on screen first (1 to 1024).
+    pub max_occluders: u32,
+}
+
 /// Stores model textures block-compressed on the GPU (BC7, decision 0283): a quarter of the
 /// memory and bandwidth of plain RGBA8, at a small loss of detail (mean error about one level
 /// in 255 on photos and normal maps). Each texture is encoded once on first load and kept in

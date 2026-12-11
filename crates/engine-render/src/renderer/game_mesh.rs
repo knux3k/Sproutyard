@@ -118,7 +118,9 @@ impl Renderer {
                     .write_buffer(buffer, 0, bytemuck::cast_slice(list));
             }
             part.bounds = bounds;
+            part.extent = crate::occlusion::extent(&mesh.positions);
             part.colors = colors;
+            part.occluder = crate::occlusion::Shape::from_mesh(&mesh.positions, &mesh.indices);
             return model;
         }
 
@@ -141,6 +143,7 @@ impl Renderer {
             deform,
             colors,
             bounds,
+            extent: crate::occlusion::extent(&mesh.positions),
             lods: lods
                 .iter()
                 .map(|l| {
@@ -156,6 +159,7 @@ impl Renderer {
                 .collect(),
             // Game meshes are not in ray-traced scenes yet (decision 0180).
             rt: None,
+            occluder: crate::occlusion::Shape::from_mesh(&mesh.positions, &mesh.indices),
         };
         let buffer_bytes =
             part.vertices.size() + part.indices.size() + part.lods.iter().map(|(b, _)| b.size()).sum::<u64>();
