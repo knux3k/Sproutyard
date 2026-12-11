@@ -75,6 +75,8 @@ struct Chunk {
     groups: Vec<(FastKey, u32)>,
     group_of: HashMap<FastKey, u32, BuildFast>,
     culled: u32,
+    /// Of `culled` and the shadow-only instances, those hidden by occluders (decision 0418).
+    occluded: u32,
     /// What part `p` of the last draw that had one worked out, by part number (decision
     /// 0416): runs of draws of one model repeat it part by part, so most parts skip the
     /// material lookup and the group map.
@@ -88,6 +90,7 @@ impl Chunk {
         self.groups.clear();
         self.group_of.clear();
         self.culled = 0;
+        self.occluded = 0;
         self.memo.clear();
     }
 }
@@ -178,6 +181,96 @@ pub(super) struct Meshes<'a> {
     pub first_blended: usize,
 }
 
+/// Depth images of the frame's largest occluders, one per view, in view order (decision 0418).
+///
+/// An occluder is a static part of a mesh draw with an occluder shape, drawn exactly as its
+/// shape says: its own opaque material or an opaque override (no cut-out, no blending), no game
+/// shader (which may move vertices or discard), no entity surface or `SeeThrough`, default
+/// render layers, inside a view at full detail. The `most` largest on screen are drawn, in a
+/// stable order. `game_slot` is `prepare`'s filter of game shader slots.
+fn occlusion_maps(
+    models: &ModelCache,
+    frame: &FrameData,
+    (views, view_layers): (&[(View, &Target)], &[u32]),
+    culler: &crate::cull::Culler,
+    (width, min_size, most): (u32, f32, u32),
+    game_slot: &dyn Fn(Option<u32>) -> Option<u32>,
+) -> Vec<crate::occlusion::DepthMap> {
+    // (screen size, draw, part, part to world, both faces drawn)
+    let mut found: Vec<(f32, u32, u32, Mat4, bool)> = Vec::new();
+    let mut last_model: Option<(&str, &GpuModel)> = None;
+    for (d, draw) in frame.meshes.iter().enumerate() {
+        if game_slot(draw.shader).is_some()
+            || draw.surface.is_some()
+            || draw.layers != RenderLayers::MODEL_DEFAULT
+            || super::see_through::slot(frame, draw.entity) != 0.0
+        {
+            continue;
+        }
+        let model = match last_model {
+            Some((name, m)) if std::ptr::eq(name.as_ptr(), draw.asset.as_ptr()) || name == &*draw.asset => m,
+            _ => match models.get(&*draw.asset) {
+                Some(Ok(m)) => {
+                    last_model = Some((&*draw.asset, m));
+                    m
+                }
+                _ => continue,
+            },
+        };
+        for (p, part) in model.parts.iter().enumerate() {
+            if part.occluder.is_none() || part.deform.is_some() {
+                continue;
+            }
+            let look = part_look(model, part, draw.material.as_ref(), draw.tint);
+            if look.blended() || look.masked {
+                continue;
+            }
+            let local = match (&draw.pose, part.node) {
+                (Some(pose), Some(n)) if n < pose.nodes.len() => Mat4::from_cols_array(&pose.nodes[n]),
+                _ => part.transform,
+            };
+            let model_m = draw.world * local;
+            let sphere = part.bounds.transformed(&model_m);
+            // Level 0 only: a reduced level's surface is not the shape's.
+            if culler.classify(&sphere, 1 + part.lods.len()) != (crate::cull::Class::Seen, 0) {
+                continue;
+            }
+            let size = culler.screen_size(&sphere);
+            if size >= min_size {
+                let both = look.variant as usize & variants::DOUBLE_SIDED != 0;
+                found.push((size, d as u32, p as u32, model_m, both));
+            }
+        }
+    }
+    // Largest first; ties in frame order, so the same occluders are drawn on every run.
+    found.sort_unstable_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    found.truncate(most as usize);
+    let mut clip = crate::occlusion::Clip::default();
+    views
+        .iter()
+        .enumerate()
+        .map(|(i, (v, _))| {
+            let mut map = crate::occlusion::DepthMap::new(v.proj * v.view, &v.proj, width);
+            if view_layers
+                .get(i)
+                .is_none_or(|l| l & RenderLayers::MODEL_DEFAULT != 0)
+            {
+                for &(_, d, p, model_m, both) in &found {
+                    let shape = models
+                        .get(&*frame.meshes[d as usize].asset)
+                        .and_then(|m| m.as_ref().ok())
+                        .and_then(|m| m.parts[p as usize].occluder.as_ref());
+                    if let Some(shape) = shape {
+                        map.draw(shape, &model_m, both, &mut clip);
+                    }
+                }
+            }
+            map.finish();
+            map
+        })
+        .collect()
+}
+
 /// Culls and groups the frame's static instances; the draw calls borrow the model cache.
 /// `settings`: culling on, levels of detail wanted, ray-traced frame, and the level of detail
 /// debug view (decision 0420: each instance's level goes into its flag bits).
@@ -191,7 +284,7 @@ pub(super) fn prepare<'a>(
         &'a super::surfaces::Surfaces,
     ),
     frame: &FrameData,
-    views: &[(View, &Target)],
+    (views, view_layers): (&[(View, &Target)], &[u32]),
     shadows: &ShadowPlan,
     (culling, lod_wanted, rt, debug_lod): (bool, bool, bool, bool),
     stats: &mut RenderStats,
@@ -250,6 +343,15 @@ pub(super) fn prepare<'a>(
             .keeping_all(rt)
             .with_projection_scale(views.first().map_or(1.0, |(v, _)| v.proj.y_axis.y))
     };
+    // Occlusion culling (decision 0418): the frame's largest occluders into one small depth
+    // image per view, before the chunks test against them.
+    let culler = match frame.occlusion {
+        Some(settings) if culler.culls_shadow_maps() => {
+            let maps = occlusion_maps(models, frame, (views, view_layers), &culler, settings, &game_slot);
+            culler.with_occlusion(maps)
+        }
+        _ => culler,
+    };
     // Which passes draw each instance (`cull::Class`), parallel to `gid`.
     class_of.clear();
     // Scratch arrays live across frames: fresh multi-megabyte allocations every frame
@@ -299,7 +401,10 @@ pub(super) fn prepare<'a>(
                 };
                 let model_m = draw.world * local;
                 let sphere = part.bounds.transformed(&model_m);
-                let (class, level) = culler.classify(&sphere, 1 + part.lods.len());
+                let (class, level, occluded) = culler.classify_occluded(&sphere, 1 + part.lods.len(), || {
+                    crate::occlusion::box_corners(part.extent.0, part.extent.1, &model_m)
+                });
+                out.occluded += u32::from(occluded);
                 if class == crate::cull::Class::Hidden {
                     out.culled += 1;
                     continue;
@@ -391,6 +496,7 @@ pub(super) fn prepare<'a>(
     let mut to_frame: Vec<u32> = Vec::new();
     for (c, chunk) in chunks[..wanted].iter().enumerate() {
         stats.culled += chunk.culled;
+        stats.occluded += chunk.occluded;
         to_frame.clear();
         for &(fast, d) in &chunk.groups {
             let n = group_of.len() as u32;
@@ -428,7 +534,10 @@ pub(super) fn prepare<'a>(
                 ]);
                 let model_m = if identity { world } else { world * part.transform };
                 let sphere = part.bounds.transformed(&model_m);
-                let (class, level) = culler.classify(&sphere, levels);
+                let (class, level, occluded) = culler.classify_occluded(&sphere, levels, || {
+                    crate::occlusion::box_corners(part.extent.0, part.extent.1, &model_m)
+                });
+                stats.occluded += u32::from(occluded);
                 if class == crate::cull::Class::Hidden {
                     stats.culled += 1;
                     continue;

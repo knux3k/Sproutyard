@@ -15,6 +15,7 @@ Every control below except culling is off by default and set per scene with `res
 | Control | Pixels | Use when |
 | --- | --- | --- |
 | Frustum culling | identical | always on; compare with `bench --no-cull` |
+| `OcclusionCulling` | identical | indoors, towns: walls hide most of the scene; `instances_occluded` says what it hid |
 | `LevelOfDetail` | far parts slightly simpler | many detailed models (64 triangles or more each) far from the camera |
 | `TextureCompression` | near identical (BC7) | many or large textures; a quarter of texture memory and bandwidth |
 | `RenderScale` below 1 | softer | GPU wait dominates and shading per pixel is heavy |
@@ -31,11 +32,10 @@ Every control below except culling is off by default and set per scene with `res
    medians. If `record` or `extract` dominate, the cost is on the CPU: these controls will
    not help (reduce entities or use `JobDraw`). `observe_frame` gives the same counts for
    one frame, plus texture bytes and GPU ms per pass.
-2. See where the cost is: `observe_screenshot` with `view` `lod` (level drawn: dark blue
-   full detail, blue, cyan, green), `overdraw` (brighter = more layers), `wireframe`
-   (mesh density), `light_count` (same ramp, 8+ white) or `shadow_cascade` (red, green,
-   blue, yellow per cascade, grey none). Also `base_colour`, `normals`, `depth` (grey
-   1/(1+d/10), d in metres) and `roughness_metallic` (red, green).
+2. See where the cost is: `observe_screenshot` with `view` `lod` (dark blue full detail,
+   blue, cyan, green), `overdraw` (brighter = more layers), `wireframe`, `light_count`
+   (8+ white) or `shadow_cascade` (red, green, blue, yellow, grey none). Also
+   `base_colour`, `normals`, `depth` and `roughness_metallic`.
 3. Many triangles far away: add level of detail.
    `sproutyard op resource_set '{"scene": "scenes/main.scene.json", "resource": "LevelOfDetail", "value": {"medium_below": 0.2, "low_below": 0.06, "hide_below": 0.0}}'`
    Sizes are a part's diameter as a share of screen height. A small `hide_below` (0.004)

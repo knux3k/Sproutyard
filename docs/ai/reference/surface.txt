@@ -2361,6 +2361,7 @@ op observe_frame out.draw_calls: integer
 op observe_frame out.gpu_wait_ms: number
 op observe_frame out.instances_culled: integer
 op observe_frame out.instances_drawn: integer
+op observe_frame out.instances_occluded: integer
 op observe_frame out.local_lights: integer
 op observe_frame out.next_offset: integer | null
 op observe_frame out.pass_timing: boolean
@@ -3733,6 +3734,10 @@ resource NavSettings.searches_per_tick: integer
 resource NavSettings: fields
 resource NetPlayers.slots: array of integer
 resource NetPlayers: fields
+resource OcclusionCulling.max_occluders: integer
+resource OcclusionCulling.min_size: number
+resource OcclusionCulling.resolution: integer
+resource OcclusionCulling: fields
 resource PhysicsSettings.gravity: object {x, y, z}
 resource PhysicsSettings.mode: "Dim3" | "Dim2"
 resource PhysicsSettings: fields

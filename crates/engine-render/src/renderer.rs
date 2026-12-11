@@ -125,6 +125,9 @@ pub struct RenderStats {
     /// `LevelOfDetail`. Those in a shadow volume are still drawn into shadow maps.
     /// `instances + culled` is every static mesh instance of the frame.
     pub culled: u32,
+    /// Of `culled`, instances inside a view but hidden behind occluders (`OcclusionCulling`,
+    /// decision 0418).
+    pub occluded: u32,
     /// Static mesh instances drawn into shadow maps, summed over the maps (decision 0102).
     pub shadow_instances: u32,
     /// Point and spot lights drawn: every one with 16 or fewer, else those in at least one
@@ -959,11 +962,15 @@ impl Renderer {
         );
         let debug_lod = self.debug == Some(crate::DebugView::LevelOfDetail);
         let settings = (self.culling, self.lod_wanted, traced, debug_lod);
+        // Render layers each view sees (decision 0414): occluders count only where drawn.
+        let view_layers: Vec<u32> = (0..views.len())
+            .map(|i| layout.map_or(u32::MAX, |l| l.layers_of(i)))
+            .collect();
         let mut meshes = opaque::prepare(
             &mut self.instances,
             models,
             frame,
-            views,
+            (views, &view_layers),
             &shadow_plan,
             settings,
             &mut stats,

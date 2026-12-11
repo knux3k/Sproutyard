@@ -2763,6 +2763,18 @@ Rust type: `engine_net::sim::NetPlayers`.
 | --- | --- | --- | --- |
 | `slots` | array of integer | yes | Occupied slots, ascending. |
 
+### `OcclusionCulling`
+
+Turns on occlusion culling (decision 0418): large opaque models are drawn into a small depth image on the CPU each frame, and a model part whose bounds lie behind it is not drawn in the view. Conservative, so the picture is the same as without it; it pays off indoors and in towns, where walls hide most of the scene. Occluders are parts of at most 512 triangles with an opaque material, no game shader and default render layers, at full detail. Shadow maps are not occlusion culled. Good start: 128, 0.1, 64.
+
+Rust type: `engine_core::spatial::OcclusionCulling`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `max_occluders` | integer | yes | Most occluders drawn per frame, the largest on screen first (1 to 1024). |
+| `min_size` | number | yes | Smallest occluder: bounding sphere diameter as a share of the screen height. |
+| `resolution` | integer | yes | Width of the depth image in pixels, 32 to 512; the height follows the view. |
+
 ### `PhysicsSettings`
 
 Turns physics on for the scene and picks 3D or 2D.

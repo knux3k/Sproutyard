@@ -87,6 +87,9 @@ pub struct FrameData {
     pub sky_dome: Option<SkyDomeData>,
     /// Reduced levels of detail and hiding of small far things (decision 0080).
     pub lod: Option<crate::cull::Lod>,
+    /// Occlusion culling settings (decision 0418): image width, smallest occluder, most
+    /// occluders.
+    pub occlusion: Option<(u32, f32, u32)>,
     /// Block-compressed model textures (decision 0283): `Some(normal maps too)`.
     pub texture_compression: Option<bool>,
     /// Render scale and foveation (decisions 0081, 0082); `None` draws straight to the output.
@@ -825,6 +828,15 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         low_below: l.low_below.max(0.0),
         hide_below: l.hide_below.max(0.0),
     });
+    frame.occlusion = world
+        .get_resource::<engine_core::spatial::OcclusionCulling>()
+        .map(|o| {
+            (
+                o.resolution.clamp(32, 512),
+                o.min_size.max(0.0),
+                o.max_occluders.clamp(1, 1024),
+            )
+        });
     let render_scale = world.get_resource::<RenderScale>();
     let foveation = world.get_resource::<Foveation>();
     if render_scale.is_some() || foveation.is_some() {
@@ -1642,7 +1654,7 @@ pub struct FogHeightData {
 }
 
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 68] = [
+pub const READS: [(&str, Kind); 69] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
@@ -1692,6 +1704,7 @@ pub const READS: [(&str, Kind); 68] = [
     ("Inactive", Kind::Component),
     ("Environment", Kind::Resource),
     ("LevelOfDetail", Kind::Resource),
+    ("OcclusionCulling", Kind::Resource),
     ("TextureCompression", Kind::Resource),
     ("RenderScale", Kind::Resource),
     ("Foveation", Kind::Resource),

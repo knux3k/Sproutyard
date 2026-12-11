@@ -2306,6 +2306,16 @@ type NetPlayers = {
   slots: Array<number>;
 };
 
+/** Turns on occlusion culling (decision 0418): large opaque models are drawn into a small depth image on the CPU each frame, and a model part whose bounds lie behind it is not drawn in the view. Conservative, so the picture is the same as without it; it pays off indoors and in towns, where walls hide most of the scene. Occluders are parts of at most 512 triangles with an opaque material, no game shader and default render layers, at full detail. Shadow maps are not occlusion culled. Good start: 128, 0.1, 64. */
+type OcclusionCulling = {
+  /** Most occluders drawn per frame, the largest on screen first (1 to 1024). */
+  max_occluders: number;
+  /** Smallest occluder: bounding sphere diameter as a share of the screen height. */
+  min_size: number;
+  /** Width of the depth image in pixels, 32 to 512; the height follows the view. */
+  resolution: number;
+};
+
 /** Moves this entity along a path each tick (Logic stage, before physics): its `Transform.translation` (and `Position`, if it has one) is set to the point `distance` from the path's start, and `distance` grows by `speed` per second. A kinematic body moved this way carries what stands on it. */
 type OnPath = {
   /** Path units from the start. */
@@ -4551,6 +4561,7 @@ interface Resources {
   LoadingCard: LoadingCard;
   NavSettings: NavSettings;
   NetPlayers: NetPlayers;
+  OcclusionCulling: OcclusionCulling;
   PhysicsSettings: PhysicsSettings;
   PixelArt: PixelArt;
   PostShader: PostShader;
