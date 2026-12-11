@@ -297,6 +297,47 @@ fn a_paused_game_s_canvas_and_world_panels_answer_a_press() {
             .just_pressed("play"),
         "the pause menu's script sees its button this tick"
     );
+    // A `WhilePaused` world panel keeps following its anchor while paused (CORE-11's live
+    // pass, decision 0357); one without the marker stays where the pause found it.
+    use engine_core::spatial::{Transform, Vec3};
+    let at = |x: f32| Transform {
+        translation: Vec3::new(x, 0.0, -1.0),
+        ..Default::default()
+    };
+    let anchor = UiAnchor {
+        target: engine_core::builtin::SceneRef(40),
+        offset: Vec3::new(0.0, 0.5, 0.0),
+        relative: false,
+        smoothing: 0.0,
+    };
+    s.world.spawn((SceneId(40), at(0.0)));
+    let live = s
+        .world
+        .spawn((
+            SceneId(41),
+            UiPanel::default(),
+            UiContent::default(),
+            anchor.clone(),
+            at(0.0),
+            engine_core::time::WhilePaused,
+        ))
+        .id();
+    let frozen = s
+        .world
+        .spawn((
+            SceneId(42),
+            UiPanel::default(),
+            UiContent::default(),
+            anchor,
+            at(0.0),
+        ))
+        .id();
+    let target = entity(&mut s, 40);
+    s.world.get_mut::<Transform>(target).unwrap().translation.x = 0.3;
+    s.step();
+    let x = |s: &Sim, e| s.world.get::<Transform>(e).unwrap().translation.x;
+    assert_eq!(x(&s, live), 0.3, "the live panel follows");
+    assert_eq!(x(&s, frozen), 0.0, "the rest of the world stays paused");
 }
 
 /// UI-3's panel, a title and a turned button on a world canvas, 640 x 360.

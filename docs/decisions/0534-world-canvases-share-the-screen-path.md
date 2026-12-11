@@ -36,7 +36,8 @@ nothing on a canvas until it pressed.
    its own clip.
 6. Paused games: pointers, clicks and focus already run in `Stage::Input` (0535), so a canvas
    or world panel answers a press while paused. Following anchors and facing for `WhilePaused`
-   panels is CORE-11's live pass (0357); this package adds no second copy.
+   panels is CORE-11's live pass (0357), checked here on a paused canvas scene; this package
+   adds no second copy.
 
 Not chosen: drawing canvas panels in the screen renderer into a texture shown in the world
 (render-to-texture): one more pass per canvas, blurry text at an angle, and pointer hits would
