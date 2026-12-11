@@ -1133,6 +1133,17 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "hand-gestures",
+      "description": "Hand gestures (decision 0609): a scripted mouse hand makes all twelve gestures of the first set and a template, random mouse and key input on top, headless.",
+      "kind": "sim",
+      "scene": "examples/hand-gestures.scene.json",
+      "input": "examples/hand-gestures.inputs.json",
+      "random_input": true,
+      "fast_ticks": 2000,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "job-swarm",
       "description": "Job TypeScript from scene data and scripts: 4,096 particles stepped by a JobSchedule every tick, seeded and summed through engine.jobs, headless.",
       "kind": "sim",

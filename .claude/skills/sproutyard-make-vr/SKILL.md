@@ -31,7 +31,8 @@ headset run records and replays like any other run, and tests need no headset.
 
 For one interaction that also works with a mouse or a pad (point, grab, carry, throw,
 two-hand holds, what a hand points at, scripted hand steps), use `Hand` with a "Tracked"
-source instead of `XrHand`: page `hands.md`.
+source instead of `XrHand`: page `hands.md`. What a hand is doing (press, stroke, scoop,
+clap, a game's own gestures) from any device: page `gestures.md`.
 
 Use `project_schema` for exact fields of `XrRig`, `XrTracked`, `XrHand`, `Grabbable`,
 `XrLocomotion` and `XrCharacter`.

@@ -151,6 +151,7 @@ fn every_example_is_valid_and_canonical() {
         "ui-text",
         "rebind",
         "hands",
+        "hand-gestures",
         "knight",
         "knight-ik",
         "puppet-stride",

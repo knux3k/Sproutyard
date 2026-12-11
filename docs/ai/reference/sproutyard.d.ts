@@ -101,7 +101,9 @@ interface Entity {
    *  What the hand points at and holds is in its `HandTarget` and `HandState` components;
    *  its touch, grab, strain, impact and release arrive next tick as `onMessage` with kind
    *  `hand_touch` ... `hand_release` (detail: `kind` of what was under the hand, `point`,
-   *  `strength`; `hand_grab` adds `grabbed` and `target`). */
+   *  `strength`; `hand_grab` adds `grabbed` and `target`). With `HandGestures`, gestures
+   *  arrive the same way as kind `hand_gesture` (detail `name`, `stage` "begin" | "more" |
+   *  "done", `strength`, `kind`, `point` and the gesture's own fields). */
   grab(target: Entity | number): void;
   /** On an entity with `Hand`: let go, throwing with the hand's motion. */
   release(): void;
@@ -1601,6 +1603,23 @@ type GameState = {
   data: string;
 };
 
+/** The game's own gestures (decision 0609). A scene resource; a hand with [`HandGestures`] matches every motion it makes against them. */
+type GestureTemplates = {
+  templates: Array<{
+    /** The least [`GripBand`] name, or empty for any. */
+    band: string;
+    /** 1 or 2. Two: both hands of a pair trace the path, the first as written, the second mirrored left to right, ending within [`PAIR_TICKS`] of each other. */
+    hands: number;
+    name: string;
+    /** The path, any scale, in the viewer's frame: x right, y up, z towards the viewer. Two points or more. */
+    path: Array<Array<number>>;
+    /** A [`HandShape`] name the hand must hold while tracing, or empty for any. */
+    shape: string;
+    /** How far off the drawn path may be, per mille of its size; 0 means [`TEMPLATE_TOLERANCE`]. */
+    tolerance: number;
+  }>;
+};
+
 /** Records the entity's placement each tick (`mode: "record"`) or sets it from a track file (`mode: "play"`). */
 type GhostTrack = {
   /** The track file (`*.ghost`), relative to the scene's folder. `play` reads it; `ghost_save` writes it for a recording entity unless it is given another path. */
@@ -1678,6 +1697,165 @@ type HandCommand = {
   /** Scene id of what to take, 0 for nothing. */
   grab: number;
   release: boolean;
+};
+
+/** A hand's gesture state: the samples of the last tick and what each recogniser has seen so far. Engine-written simulation state (hashed and saved), on hands with [`HandGestures`]. */
+type HandGestureState = {
+  /** The grip amount as named bands, with [`BAND_MARGIN`] below each entry point before the band is left, so a game maps how hard to what happens without reading a float. */
+  band: "Open" | "Touch" | "Hold" | "Squeeze" | "Crush";
+  both_centre: Array<number>;
+  both_gap: number;
+  /** `both` mode: the gap between the two hands (mm) and where they are centred. */
+  both_on: boolean;
+  /** Pair recognisers (kept by the hand that owns the pair): ticks since the hands were apart, ticks the cup has stood, the turn of each hand (mrad), the gap a pull began at. */
+  clap_age: number;
+  cup_on: boolean;
+  cup_ticks: number;
+  cursor: Array<number>;
+  ended_path: Array<Array<number>>;
+  /** The shape of a hand, from its grip band and trigger: what the recognisers ask for. On a controller the grip closes the hand and the trigger curls the index finger; a pointer and a pad have the same two amounts. */
+  ended_shape: "Open" | "Cup" | "Point" | "Pinch" | "Fist";
+  /** The last finished motion, for two-hand templates: the tick it ended, its shape and its path resampled and scaled to per mille of its size, in the viewer's frame. */
+  ended_tick: number;
+  /** The last tick's sample (and the mirrored second hand's, in `both` mode). */
+  last: {
+    /** The hand's motions count (a pointer or pad needs `air` held when it is named). */
+    air: boolean;
+    /** The grip amount as named bands, with [`BAND_MARGIN`] below each entry point before the band is left, so a game maps how hard to what happens without reading a float. */
+    band: "Open" | "Touch" | "Hold" | "Squeeze" | "Crush";
+    /** On or in a surface. */
+    contact: boolean;
+    /** How far into it (mm). */
+    depth: number;
+    /** Per mille. */
+    grip: number;
+    holding: number;
+    /** What a hand points at. Written by the hands module every tick. */
+    kind: "Nothing" | "Body" | "Ground" | "Agent" | "Fluid";
+    /** The nearest grabbable within reach, held or not (a hand closed on a load another hand already holds is on it too). */
+    near: number;
+    /** Its outward normal, per mille. */
+    normal: Array<number>;
+    /** Where the hand acts in the world (mm): the tracked hand, or the surface under the cursor. */
+    place: Array<number>;
+    /** Where the hand is, for motion (mm). A tracked hand: its position. A pointer or pad: a point that the cursor moves across a plane facing the viewer, [`SCREEN_SPAN_MM`] per view, and that a push takes into the surface. */
+    pos: Array<number>;
+    /** The shape of a hand, from its grip band and trigger: what the recognisers ask for. On a controller the grip closes the hand and the trigger curls the index finger; a pointer and a pad have the same two amounts. */
+    shape: "Open" | "Cup" | "Point" | "Pinch" | "Fist";
+    /** Rotation speed, mrad/s, world axes. */
+    spin: Array<number>;
+    /** What the hand is on or points at. */
+    target: number;
+    trigger: number;
+    /** mm/s, from the tick before. */
+    vel: Array<number>;
+  };
+  move_len: number;
+  /** The motion in progress: on, shape, ticks, length (mm), top speed (mm/s), ticks still, where it began (mm), its path (motion points, mm) and places, whether it touched. */
+  move_on: boolean;
+  move_path: Array<Array<number>>;
+  move_peak: number;
+  move_places: Array<Array<number>>;
+  move_poked: boolean;
+  /** The shape of a hand, from its grip band and trigger: what the recognisers ask for. On a controller the grip closes the hand and the trigger curls the index finger; a pointer and a pad have the same two amounts. */
+  move_shape: "Open" | "Cup" | "Point" | "Pinch" | "Fist";
+  move_start: Array<number>;
+  move_still: number;
+  move_ticks: number;
+  move_touched: boolean;
+  pinch_on: boolean;
+  /** A pointer or pad hand's motion point before the push (mm), and its cursor. */
+  plane: Array<number>;
+  poked: boolean;
+  press_next: number;
+  press_on: boolean;
+  pull_base: number;
+  pull_done: boolean;
+  pull_on: boolean;
+  /** The gestures of the last ticks, oldest first, at most [`RECENT`], none older than [`RECENT_TICKS`]. */
+  recent: Array<{
+    /** What a hand points at. Written by the hands module every tick. */
+    kind: "Nothing" | "Body" | "Ground" | "Agent" | "Fluid";
+    /** A name of [`FIRST_SET`] or of a template. */
+    name: string;
+    /** Where it happened (world, millimetres). */
+    place: Array<number>;
+    /** Where a gesture is in its course. Each stage is one `hand_gesture` event and one feedback pulse. */
+    stage: "Begin" | "More" | "Done";
+    /** Per mille: how hard, deep, fast or far, each gesture its own way. */
+    strength: number;
+    /** Scene id of what the hand was on or pointing at, 0 for none. */
+    target: number;
+    tick: number;
+  }>;
+  /** The shape of a hand, from its grip band and trigger: what the recognisers ask for. On a controller the grip closes the hand and the trigger curls the index finger; a pointer and a pad have the same two amounts. */
+  shape: "Open" | "Cup" | "Point" | "Pinch" | "Fist";
+  stroke_on: boolean;
+  surface_entity: number;
+  /** What a hand points at. Written by the hands module every tick. */
+  surface_kind: "Nothing" | "Body" | "Ground" | "Agent" | "Fluid";
+  surface_normal: Array<number>;
+  /** A tracked hand's surface while it is in one: a point (mm) and normal (per mille). */
+  surface_point: Array<number>;
+  touch_depth: number;
+  touch_path: Array<Array<number>>;
+  /** The shape of a hand, from its grip band and trigger: what the recognisers ask for. On a controller the grip closes the hand and the trigger curls the index finger; a pointer and a pad have the same two amounts. */
+  touch_shape: "Open" | "Cup" | "Point" | "Pinch" | "Fist";
+  touch_speed: number;
+  /** The contact in progress: ticks, deepest (mm), sideways travel (mm), approach speed (mm/s), shape at entry, scooped volume (mm^3), path (mm), stages fired. */
+  touch_ticks: number;
+  touch_travel: number;
+  touch_volume: number;
+  /** One tick of a hand, in integers, the same for every device. Engine-written. */
+  twin: {
+    /** The hand's motions count (a pointer or pad needs `air` held when it is named). */
+    air: boolean;
+    /** The grip amount as named bands, with [`BAND_MARGIN`] below each entry point before the band is left, so a game maps how hard to what happens without reading a float. */
+    band: "Open" | "Touch" | "Hold" | "Squeeze" | "Crush";
+    /** On or in a surface. */
+    contact: boolean;
+    /** How far into it (mm). */
+    depth: number;
+    /** Per mille. */
+    grip: number;
+    holding: number;
+    /** What a hand points at. Written by the hands module every tick. */
+    kind: "Nothing" | "Body" | "Ground" | "Agent" | "Fluid";
+    /** The nearest grabbable within reach, held or not (a hand closed on a load another hand already holds is on it too). */
+    near: number;
+    /** Its outward normal, per mille. */
+    normal: Array<number>;
+    /** Where the hand acts in the world (mm): the tracked hand, or the surface under the cursor. */
+    place: Array<number>;
+    /** Where the hand is, for motion (mm). A tracked hand: its position. A pointer or pad: a point that the cursor moves across a plane facing the viewer, [`SCREEN_SPAN_MM`] per view, and that a push takes into the surface. */
+    pos: Array<number>;
+    /** The shape of a hand, from its grip band and trigger: what the recognisers ask for. On a controller the grip closes the hand and the trigger curls the index finger; a pointer and a pad have the same two amounts. */
+    shape: "Open" | "Cup" | "Point" | "Pinch" | "Fist";
+    /** Rotation speed, mrad/s, world axes. */
+    spin: Array<number>;
+    /** What the hand is on or points at. */
+    target: number;
+    trigger: number;
+    /** mm/s, from the tick before. */
+    vel: Array<number>;
+  };
+  wring_a: number;
+  wring_b: number;
+  wring_ticks: number;
+};
+
+/** Opts a [`crate::Hand`] into gestures, and names what a screen device needs beyond its grip and trigger. An empty action name reads 0. A tracked hand needs none of the actions: it pushes, cups and turns by moving. */
+type HandGestures = {
+  /** Pointer and pad: the hand moves in the air, so its motions count (draw, strike, fan and templates). Empty: they always count. */
+  air: string;
+  /** Pointer and pad: one device acts as both hands, mirrored side by side (clap, cup, wring, pull apart). The cursor going left brings them together, right pulls them apart, up and down turns them against each other. */
+  both: string;
+  /** Pointer and pad: cups the hand (the grip reads as [`CUP_GRIP`]) for a device whose grip is a button (scoop, cup). */
+  cup: string;
+  /** Scene id of this hand's other hand, for the two-hand gestures (clap, cup, wring, pull apart); 0 for none. Set it on either hand of the pair, or both. */
+  pair: number;
+  /** Pointer and pad: pushes the hand into the surface under the cursor, 0..1 of [`PUSH_DEPTH_MM`] (press, stroke, poke, scoop). */
+  push: string;
 };
 
 /** On a thing a hand can hold: the grip pose (one of the holding [`HandPose`]'s `grips`) the fingers close to round it, for example a ball grip or a handle grip. */
@@ -4466,6 +4644,8 @@ interface Components {
   GravityZone: GravityZone;
   Hand: Hand;
   HandCommand: HandCommand;
+  HandGestureState: HandGestureState;
+  HandGestures: HandGestures;
   HandGrip: HandGrip;
   HandPose: HandPose;
   HandPoseState: HandPoseState;
@@ -4635,6 +4815,7 @@ interface Resources {
   Foveation: Foveation;
   FrameInterpolation: FrameInterpolation;
   GameState: GameState;
+  GestureTemplates: GestureTemplates;
   InputConfig: InputConfig;
   LevelOfDetail: LevelOfDetail;
   LoadingCard: LoadingCard;

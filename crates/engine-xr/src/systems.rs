@@ -750,6 +750,7 @@ pub(crate) fn hand_haptics(world: &mut World) {
             engine_hands::FeedbackKind::Release => (0.1, 0.02),
             engine_hands::FeedbackKind::Strain => (0.3 + 0.5 * f.strength, 0.08),
             engine_hands::FeedbackKind::Impact => (0.3 + 0.7 * f.strength, 0.05),
+            engine_hands::FeedbackKind::Gesture => (0.2 + 0.4 * f.strength, 0.02),
         };
         pulses.push(HapticPulse {
             hand: side,
