@@ -69,8 +69,9 @@ netplay = ["engine-agent/netplay", "dep:engine-net", "dep:ctrlc"]
 starter = ["engine-agent/starter"]
 # Widget panels on the screen and in the world (default since decision 0524).
 ui3d = ["engine-agent/ui3d"]
-# Scene editor window (`sproutyard edit`) and the `editor_view` operation (decision 0130).
-editor = ["engine-agent/editor", "dep:engine-editor"]
+# Scene editor window (`sproutyard edit`), the model viewer window (`sproutyard view`,
+# decision 0564) and the `editor_view` operation (decision 0130).
+editor = ["engine-agent/editor", "dep:engine-editor", "dep:winit"]
 # Sproutyard Studio (`sproutyard studio`), the chat-first window (decision 0131). Games never
 # link it: game binaries depend on the CLI with default features off.
 studio = ["editor", "dep:engine-studio"]
@@ -106,6 +107,7 @@ engine-agent = { path = "../engine-agent", default-features = false }
 engine-generate = { path = "../engine-generate", optional = true }
 engine-package = { path = "../engine-package", optional = true }
 engine-editor = { path = "../engine-editor", optional = true }
+winit = { version = "0.30.13", optional = true }
 engine-studio = { path = "../engine-studio", optional = true }
 engine-save = { workspace = true, optional = true }
 engine-openxr = { path = "../engine-openxr", optional = true }

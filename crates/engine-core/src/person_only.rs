@@ -45,6 +45,43 @@ pub fn approval_write_refused(shown: &str) -> Diagnostic {
     .fix("ask the project owner to look at the image and run `sproutyard generate approve <name>`")
 }
 
+/// Error code: a tool tried to write an asset verdict that says `approved` (decision 0628).
+pub const VERDICT_APPROVE_REFUSED: &str = "asset.verdict_approve_refused";
+/// File name suffix of an asset verdict (`<asset>.verdict.json`, decision 0628).
+pub const VERDICT_SUFFIX: &str = ".verdict.json";
+
+/// True when `name` is an asset verdict file name (`*.verdict.json`).
+pub fn is_verdict_file_name(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(VERDICT_SUFFIX)
+}
+
+/// The refusal for a tool that tries to write an approving verdict.
+pub fn verdict_approve_refused(shown: &str) -> Diagnostic {
+    Diagnostic::error(
+        VERDICT_APPROVE_REFUSED,
+        format!("`{shown}` would approve an asset; only a person approves, in `sproutyard view`"),
+    )
+    .file(shown)
+    .fix("write `rejected` or `needs_work` with `asset_verdict`, or ask a person to look at it in `sproutyard view` and press Y")
+}
+
+/// The refusal for writing `bytes` to a file named `file_name`, when the content is what only
+/// a person may write: a verdict file whose `verdict` is `approved`. A verdict that cannot be
+/// read as JSON is refused too, so no odd spelling slips an approval past this.
+pub fn refuse_content(file_name: &str, bytes: &[u8], shown: &str) -> Option<Diagnostic> {
+    if !is_verdict_file_name(file_name) {
+        return None;
+    }
+    let approves = match serde_json::from_slice::<serde_json::Value>(bytes) {
+        Ok(v) => v
+            .get("verdict")
+            .and_then(serde_json::Value::as_str)
+            .is_none_or(|s| s.trim().eq_ignore_ascii_case("approved")),
+        Err(_) => true,
+    };
+    approves.then(|| verdict_approve_refused(shown))
+}
+
 /// The refusal for writing a file named `file_name`, if only a person may write it.
 pub fn refuse_write(file_name: &str, shown: &str) -> Option<Diagnostic> {
     if is_declaration_file_name(file_name) {

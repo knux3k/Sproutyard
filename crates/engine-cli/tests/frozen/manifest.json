@@ -234,6 +234,12 @@
       "format": "sproutyard.replay_snapshots",
       "version": 1,
       "sha256": "04c8138164cdbe8187c5c35fae19968d8866547948efef32e0b18af42c1a634b"
+    },
+    {
+      "file": "verdict.v1.json",
+      "format": "sproutyard.verdict",
+      "version": 1,
+      "sha256": "c2d4e23c64af945d8b6c7eaae6c70d2cf042e286eb9f286b3fdd47cd1c909f99"
     }
   ],
   "runs": [

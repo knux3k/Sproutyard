@@ -113,6 +113,13 @@ pub(crate) fn import(
     Ok((document, buffers, images))
 }
 
+/// The file an image or buffer URI names, relative to the glTF's folder `dir` unless it is
+/// absolute; `None` for a data URI or another scheme.
+pub(crate) fn named_file(dir: &Path, uri: &str) -> Option<PathBuf> {
+    let name = external(uri)?;
+    Some(if name.is_absolute() { name } else { dir.join(name) })
+}
+
 /// The file a URI names, or `None` for a data URI or a scheme the gltf crate reports itself.
 fn external(uri: &str) -> Option<PathBuf> {
     if let Some(rest) = uri.strip_prefix("file://").or_else(|| uri.strip_prefix("file:")) {

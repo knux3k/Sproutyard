@@ -200,6 +200,11 @@ cli studio <scene>: value
 cli studio: command
 cli validate <scene>: value
 cli validate: command
+cli view --frames?: value
+cli view --msaa?: value
+cli view --size?: value
+cli view <file>: value
+cli view: command
 cli xr --camera?: value
 cli xr --create-pick?: value
 cli xr --create?: switch
@@ -1174,13 +1179,20 @@ error anim.root_bone
 error anim.unknown_clip
 error anim.unknown_param
 error asset.bad_import
+error asset.bad_verdict
+error asset.lod_heavier
 error asset.mesh_no_normals
 error asset.missing
 error asset.no_provenance
+error asset.normals_flipped
+error asset.not_model
+error asset.size_unusual
 error asset.sound_clips
 error asset.texture_block
 error asset.texture_large
+error asset.texture_missing
 error asset.unused
+error asset.verdict_person
 error camera.none
 error camera.sees_nothing
 error cells.anchor
@@ -1595,6 +1607,17 @@ op asset_check out.next_offset: integer | null
 op asset_check out.ok: boolean
 op asset_check out.total: integer
 op asset_check: read-only
+op asset_compare in.a: string
+op asset_compare in.b: string
+op asset_compare in.images?: boolean | null
+op asset_compare in.mode?: Mode
+op asset_compare in.size?: string | null
+op asset_compare out.a: Side
+op asset_compare out.b: Side
+op asset_compare out.changes: array of Change
+op asset_compare out.same: boolean
+op asset_compare out.shots: array of ShotDiff
+op asset_compare: read-only
 op asset_info in.path: string
 op asset_info out.bytes: integer
 op asset_info out.facts: object
@@ -1610,6 +1633,7 @@ op asset_list in.kind?: AssetKind | null
 op asset_list in.limit?: integer | null
 op asset_list in.offset?: integer
 op asset_list in.unused?: boolean
+op asset_list in.verdict?: VerdictFilter | null
 op asset_list out.assets: array of Row
 op asset_list out.capped: boolean
 op asset_list out.kinds: object
@@ -1627,6 +1651,59 @@ op asset_search out.found_in: string | null
 op asset_search out.query: string
 op asset_search out.steps: array of Step
 op asset_search: read-only
+op asset_stats in.path: string
+op asset_stats out.bones: integer
+op asset_stats out.bounds: Bounds | null
+op asset_stats out.bytes: integer
+op asset_stats out.clip_names: array of string
+op asset_stats out.clips: integer
+op asset_stats out.draws: integer
+op asset_stats out.findings: array of Finding
+op asset_stats out.largest: array of PartRow
+op asset_stats out.levels: array of LevelRow
+op asset_stats out.material_list: array of MaterialRow
+op asset_stats out.materials: integer
+op asset_stats out.memory_bytes: integer
+op asset_stats out.parts: integer
+op asset_stats out.path: string
+op asset_stats out.triangles: integer
+op asset_stats out.verdict: VerdictRow | null
+op asset_stats out.version: string
+op asset_stats out.vertex_colours: boolean
+op asset_stats out.vertices: integer
+op asset_stats: read-only
+op asset_verdict in.note?: string
+op asset_verdict in.path: string
+op asset_verdict in.verdict: AgentVerdict
+op asset_verdict out.by: By
+op asset_verdict out.file: string
+op asset_verdict out.note: string
+op asset_verdict out.path: string
+op asset_verdict out.stale: boolean
+op asset_verdict out.verdict: Verdict
+op asset_verdict: mutating
+op asset_view in.lod?: integer | null
+op asset_view in.mode?: Mode
+op asset_view in.msaa?: integer | null
+op asset_view in.orbit?: Orbit | null
+op asset_view in.out_dir?: string | null
+op asset_view in.path: string
+op asset_view in.shot?: ViewShot
+op asset_view in.size?: string | null
+op asset_view out.gpu: string
+op asset_view out.picture: Picture
+op asset_view out.size_m: array of number
+op asset_view out.tiles: array of string
+op asset_view: read-only
+op asset_view_control in.lod?: integer | null
+op asset_view_control in.mode?: Mode | null
+op asset_view_control in.model?: string | null
+op asset_view_control in.orbit?: Orbit | null
+op asset_view_control in.shot?: Shot | null
+op asset_view_control out.open: boolean
+op asset_view_control out.sent: integer | null
+op asset_view_control out.window: any
+op asset_view_control: read-only
 op assets_reload in.paths?: array of string
 op assets_reload in.session: string
 op assets_reload out.capped: boolean

@@ -1,4 +1,6 @@
 # Listing bytes of the `asset_*` tools per preset (decision 0725). A `#` line per raise says why.
 # 0551 (AST-7): the three `asset_*` pool operations, about 4.7 KB.
-all 8000
-all_lean 4000
+# 0564 (AST-16): the asset bench, `asset_stats`, `asset_compare`, `asset_verdict`, `asset_view`,
+# `asset_view_control`: about 11 KB (5 KB lean); schema types carry no doc comments to keep it there.
+all 19500
+all_lean 10000
