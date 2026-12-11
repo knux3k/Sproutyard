@@ -13,7 +13,7 @@ Run operations as `sproutyard op <name> '<json>' --json` or MCP tools.
 
 ## Loop
 
-1. `project_validate` before and after a batch of edits; warnings name likely mistakes.
+1. `project_validate` before and after a batch of edits; warnings name mistakes.
 2. Before using a type, `project_schema` `{"types": ["Collider"]}` gives its JSON Schema
    (`{}`: counts per group; `group`: names). All fields required; entity references: ids.
 3. Edit:
@@ -26,12 +26,12 @@ Run operations as `sproutyard op <name> '<json>' --json` or MCP tools.
    - `resource_set` for scene-wide settings (`FixedStep`, `PhysicsSettings`, `AmbientLight`).
    - Repeated things are prefabs: `prefab_create`, then `prefab_instantiate` with `file`
      (`prefabs.md`).
-   - Levels: `levels.md`, `tilemaps.md`, `terrain.md`, `scatter.md`, `world-cells.md`.
+   - Levels: `levels.md`, `tilemaps.md`, `terrain.md`, `terrain-tiles.md`, `scatter.md`, `world-cells.md`.
 4. Run: `scene_run` gives a state hash for scene, seed and ticks. To look again and again,
    `session_start`, then `session_step`; edits with `session` change only the live world,
    in place, and `session_save` writes it back.
 5. Observe: `observe_tree`, `observe_query`, `observe_entity`, `observe_events`,
-   `observe_raycast`, `observe_screenshot` (a PNG path; open when needed). Lists are
+   `observe_raycast`, `observe_screenshot` (a PNG path). Lists are
    paged (`offset`). Why it does not show or move: `observe_explain`.
 
 Many edits at once: a `*.ops.json` file run by `batch_run`, kept as the scene's recipe.

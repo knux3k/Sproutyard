@@ -266,6 +266,30 @@ fn access_band(world: &World, p: [f32; 3]) -> Option<u32> {
     world.get_resource::<CellView>()?.band(p)
 }
 
+/// Live and arriving cells merged in (x, z) order, and the cell side.
+fn access_loaded(world: &World, out: &mut Vec<(i32, i32)>) -> f32 {
+    let Some(v) = world.get_resource::<CellView>() else {
+        return 0.0;
+    };
+    let (mut a, mut b) = (v.live.iter().peekable(), v.arriving.iter().peekable());
+    loop {
+        let next = match (a.peek(), b.peek()) {
+            (Some(x), Some(y)) if x == y => {
+                b.next();
+                a.next()
+            }
+            (Some(x), Some(y)) if x < y => a.next(),
+            (Some(_), Some(_)) => b.next(),
+            (Some(_), None) => a.next(),
+            (None, _) => b.next(),
+        };
+        match next {
+            Some(c) => out.push(*c),
+            None => return v.cell_m,
+        }
+    }
+}
+
 /// Parsed cells waiting to arrive, and counters for `world_cells_info`. Not simulation state:
 /// a restored world reads its arriving cells' files again.
 #[derive(Resource, Default)]
@@ -345,6 +369,7 @@ impl Module for CellsModule {
             state: access_state,
             cell_of: access_cell_of,
             band: access_band,
+            loaded: access_loaded,
         });
         if !world.contains_resource::<CellCache>() {
             world.insert_resource(CellCache::default());

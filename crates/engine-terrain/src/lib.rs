@@ -24,6 +24,9 @@
 pub mod codec;
 pub mod grid;
 pub mod mesh;
+pub mod tiles;
+
+pub use tiles::{TerrainTiles, TileEdits, TileKey};
 
 use bevy_ecs::change_detection::Tick;
 use bevy_ecs::prelude::*;
@@ -50,10 +53,16 @@ pub mod codes {
     pub const IMAGE: &str = "terrain.image";
     /// An edit string cannot be read.
     pub const EDITS: &str = "terrain.edits";
+    /// A tile file cannot be read (WLD-9).
+    pub const TILE: &str = "terrain.tile";
+    /// A stroke reaches a tile that is not loaded; nothing changed (WLD-9).
+    pub const TILE_UNLOADED: &str = "terrain.tile_unloaded";
+    /// A save's terrain part does not fit the tiles it was saved with.
+    pub const PART: &str = "terrain.part";
 }
 
 /// Game body keys with this bit set belong to terrains. Bits 24..62 hold the terrain's
-/// scene id, 0..24 the chunk.
+/// scene id, 0..24 the chunk (for tiles: the chunk's number across the whole world).
 pub const KEY_BIT: u64 = 1 << 62;
 /// The name of the built-in layer shader in `GameShaders`.
 pub const SHADER: &str = "engine/terrain";
@@ -123,6 +132,10 @@ pub struct TerrainModule;
 #[derive(Resource, Default)]
 pub struct TerrainWorld {
     terrains: BTreeMap<u64, State>,
+    /// Tiled terrains by scene id (WLD-9).
+    tiles: BTreeMap<u64, tiles::TileSet>,
+    /// Reused list of loaded cells, so following cells allocates nothing per tick.
+    scratch: Vec<(i32, i32)>,
     /// Ground rectangles changed since the end of the last tick.
     changed: Vec<GroundRect>,
     last: Option<Tick>,
@@ -169,16 +182,20 @@ impl Module for TerrainModule {
 
     fn register(&self, r: &mut Registry) {
         r.register_component::<Terrain>();
+        r.register_component::<TerrainTiles>();
+        // Edited tiles are written as save parts (decision 0376).
+        r.add_parts(tiles::PARTS);
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
         // After scripts (edits made this tick) and before physics (they collide this tick).
+        // Tiles load in the same pass, after world cells chose this tick's cells.
         schedule.add_systems(terrain_tick.in_set(Stage::Logic));
         schedule.add_systems(terrain_end.in_set(Stage::End));
     }
 
     fn reload_on_edit(&self) -> &'static [&'static str] {
-        &["Terrain"]
+        &["Terrain", "TerrainTiles"]
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
@@ -247,16 +264,23 @@ fn any_terrain(world: &mut World) -> bool {
     world
         .try_query::<&Terrain>()
         .is_some_and(|mut q| q.iter(world).next().is_some())
+        || world
+            .try_query::<&TerrainTiles>()
+            .is_some_and(|mut q| q.iter(world).next().is_some())
 }
 
 /// `present` is kept by the system between ticks: building a query each tick (as
 /// `any_terrain` does) allocates its archetype lists, about a dozen allocations a tick in a
 /// scene that has no terrain at all.
-fn terrain_tick(world: &mut World, present: &mut QueryState<(), With<Terrain>>) {
+/// Entities with either kind of ground.
+type AnyGround = Or<(With<Terrain>, With<TerrainTiles>)>;
+
+fn terrain_tick(world: &mut World, present: &mut QueryState<(), AnyGround>) {
     if !world.contains_resource::<TerrainWorld>() && present.iter(world).next().is_none() {
         return;
     }
-    let errors = refresh(world);
+    let (errors, moves) = refresh_with(world, true);
+    tiles::log_moves(world, &moves);
     if errors.is_empty() {
         return;
     }
@@ -289,11 +313,17 @@ fn terrain_end(tw: Option<ResMut<TerrainWorld>>) {
 /// touched are rebuilt alone. Cheap when nothing changed. Returns a diagnostic per terrain
 /// that cannot be built (it is then not drawn and has no colliders).
 pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
+    refresh_with(world, false).0
+}
+
+/// [`refresh`]; `ticking` also loads and unloads tiles by world cells (only in the fixed
+/// step, so every machine does it in the same tick) and returns the tile moves to log.
+fn refresh_with(world: &mut World, ticking: bool) -> (Vec<Diagnostic>, Vec<tiles::Move>) {
     if !world.contains_resource::<TerrainWorld>() {
         install(world);
     }
     let Some(mut tw) = world.remove_resource::<TerrainWorld>() else {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     };
     let this_run = world.read_change_tick();
     let dir = world
@@ -371,9 +401,12 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
             );
         }
     }
+    let mut report = tiles::Report::default();
+    tiles::refresh(world, &mut tw, &dir, this_run, ticking, &mut report);
+    errors.extend(report.errors);
     tw.last = Some(world.increment_change_tick());
     world.insert_resource(tw);
-    errors
+    (errors, report.moves)
 }
 
 /// Removes what was built for a terrain: meshes and bodies.
@@ -384,7 +417,7 @@ fn drop_terrain(world: &mut World, tw: &mut TerrainWorld, id: u64) {
     if let Some(mut meshes) = world.get_resource_mut::<GameMeshes>() {
         for (c, names) in s.names.iter().enumerate() {
             for n in names {
-                meshes.remove(n);
+                meshes.remove(n.strip_prefix("mesh:").unwrap_or_default());
             }
             meshes.remove(&collider_name(id, c));
         }
@@ -518,7 +551,7 @@ fn build(
         dirty: (0..chunks).collect(),
         bodies: BTreeMap::new(),
         names,
-        shader: shader_of(t),
+        shader: shader_of_layers(&t.layers),
         numbers: t.layers.iter().map(|l| l.numbers.clone()).collect(),
         encoded,
         grid,
@@ -554,11 +587,11 @@ fn add_noise(heights: &mut [u16], vx: usize, t: &Terrain) {
 
 /// The shader material every chunk of a terrain draws with: textures as `tex0` to `tex3`;
 /// params tiling (4), roughness (4), colour as 0xRRGGBB integers (4).
-fn shader_of(t: &Terrain) -> ShaderMaterial {
+pub(crate) fn shader_of_layers(layers: &[TerrainLayer]) -> ShaderMaterial {
     let mut params = vec![1.0f32; 4];
     params.extend([0.9f32; 4]);
     params.extend([16_777_215.0f32; 4]);
-    for (k, l) in t.layers.iter().enumerate() {
+    for (k, l) in layers.iter().enumerate() {
         params[k] = l.tiling_m.max(0.01);
         params[4 + k] = l.roughness.clamp(0.0, 1.0);
         let c = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
@@ -568,7 +601,7 @@ fn shader_of(t: &Terrain) -> ShaderMaterial {
         shader: SHADER.to_string(),
         params,
         textures: (0..MAX_LAYERS)
-            .map(|k| t.layers.get(k).map(|l| l.texture.clone()).unwrap_or_default())
+            .map(|k| layers.get(k).map(|l| l.texture.clone()).unwrap_or_default())
             .map(|s| {
                 if s.is_empty() {
                     "builtin:white".to_string()
@@ -702,7 +735,7 @@ fn look_hash(t: &Terrain, tr: &Transform, off: bool) -> u64 {
 }
 
 /// Chunks whose meshes a vertex rectangle reaches (normals read up to 8 vertices away).
-fn chunks_near(g: &Grid, t: &grid::Touched) -> Vec<usize> {
+pub(crate) fn chunks_near(g: &Grid, t: &grid::Touched) -> Vec<usize> {
     let reach = 1 << (mesh::LEVELS - 1);
     let last_x = g.chunks_x() - 1;
     let last_z = g.chunks_z() - 1;
@@ -783,30 +816,8 @@ fn edit_in(
     let Some(mut comp) = world.get_mut::<Terrain>(s.entity) else {
         return Err("the terrain's entity is gone".into());
     };
-    for b in codec::blocks_of(&s.grid, t.x0, t.z0, t.x1, t.z1) {
-        let text = codec::encode(&s.grid, b);
-        let prefix = format!("{b}:");
-        let at = comp.edits.iter().position(|x| x.starts_with(&prefix));
-        match (text, at) {
-            (Some(text), Some(i)) => {
-                if comp.edits[i] != text {
-                    comp.edits[i].clone_from(&text);
-                }
-                s.encoded.insert(b, text);
-            }
-            (Some(text), None) => {
-                // Kept in block order, as the mirror is.
-                let i = s.encoded.range(..b).count();
-                comp.edits.insert(i, text.clone()); // one copy in the scene, one in the mirror
-                s.encoded.insert(b, text);
-            }
-            (None, Some(i)) => {
-                comp.edits.remove(i);
-                s.encoded.remove(&b);
-            }
-            (None, None) => {}
-        }
-    }
+    let blocks = codec::blocks_of(&s.grid, t.x0, t.z0, t.x1, t.z1);
+    codec::sync(&s.grid, &blocks, &mut comp.edits, &mut s.encoded);
     Ok(changed)
 }
 
@@ -838,10 +849,15 @@ fn seam_heights(world: &World, read: &GroundRead, out: &mut [i64]) -> usize {
             }
             let x = read.x_mm + i as i64 * c + c / 2;
             let z = read.z_mm + j as i64 * c + c / 2;
-            if let Some((_, s)) = covering(tw, x, z)
-                && let Some(h) = s.grid.mm_at(x - s.origin_mm[0], z - s.origin_mm[2])
-            {
-                out[k] = h + s.origin_mm[1];
+            let h = match covering(tw, x, z) {
+                Some((_, s)) => s
+                    .grid
+                    .mm_at(x - s.origin_mm[0], z - s.origin_mm[2])
+                    .map(|h| h + s.origin_mm[1]),
+                None => tiles::mm_at(tw, x, z),
+            };
+            if let Some(h) = h {
+                out[k] = h;
                 on += 1;
             }
         }
@@ -865,9 +881,11 @@ fn seam_weights(world: &World, read: &GroundRead, out: &mut [[u8; 4]]) -> usize 
             }
             let x = read.x_mm + i as i64 * c + c / 2;
             let z = read.z_mm + j as i64 * c + c / 2;
-            if let Some((_, s)) = covering(tw, x, z)
-                && let Some(w) = s.grid.weights_at(x - s.origin_mm[0], z - s.origin_mm[2])
-            {
+            let w = match covering(tw, x, z) {
+                Some((_, s)) => s.grid.weights_at(x - s.origin_mm[0], z - s.origin_mm[2]),
+                None => tiles::weights_at_mm(tw, x, z),
+            };
+            if let Some(w) = w {
                 out[k] = w;
                 on += 1;
             }
@@ -881,7 +899,7 @@ fn seam_version(world: &World, x_mm: i64, z_mm: i64) -> u64 {
         return 0;
     };
     let Some((_, s)) = covering(tw, x_mm, z_mm) else {
-        return 0;
+        return tiles::version_at(tw, x_mm, z_mm).unwrap_or(0);
     };
     let c = s.grid.cell_mm * CHUNK as i64;
     let cx = (((x_mm - s.origin_mm[0]) / c) as usize).min(s.grid.chunks_x() - 1);
@@ -896,30 +914,44 @@ fn seam_changed(world: &World, out: &mut Vec<GroundRect>) {
 }
 
 fn seam_numbers(world: &World, x_mm: i64, z_mm: i64, layer: usize, out: &mut Vec<i64>) {
-    if let Some(tw) = world.get_resource::<TerrainWorld>()
-        && let Some((_, s)) = covering(tw, x_mm, z_mm)
-        && let Some(n) = s.numbers.get(layer)
-    {
+    let Some(tw) = world.get_resource::<TerrainWorld>() else {
+        return;
+    };
+    let n = match covering(tw, x_mm, z_mm) {
+        Some((_, s)) => s.numbers.get(layer).map(Vec::as_slice),
+        None => tiles::numbers_at(tw, x_mm, z_mm, layer),
+    };
+    if let Some(n) = n {
         out.extend_from_slice(n);
     }
 }
 
 fn seam_height_at(world: &World, x: f64, z: f64) -> Option<(f64, [f64; 3])> {
     let tw = world.get_resource::<TerrainWorld>()?;
-    let (_, s) = covering(tw, to_mm(x), to_mm(z))?;
+    let Some((_, s)) = covering(tw, to_mm(x), to_mm(z)) else {
+        return tiles::height_normal(tw, x, z);
+    };
     let o = s.origin_mm.map(|v| v as f64 / 1000.0);
     let (h, n) = s.grid.at(x - o[0], z - o[2])?;
     Some((h + o[1], n))
 }
 
 fn seam_edit(world: &mut World, e: &GroundEdit) -> std::result::Result<usize, String> {
-    let entity = {
+    let (entity, tiled) = {
         let tw = world.get_resource::<TerrainWorld>().ok_or("no terrain")?;
-        covering(tw, to_mm(e.x), to_mm(e.z))
-            .map(|(_, s)| s.entity)
-            .ok_or("no terrain under that point")?
+        match covering(tw, to_mm(e.x), to_mm(e.z)) {
+            Some((_, s)) => (s.entity, false),
+            None => (
+                tiles::covering(tw, to_mm(e.x), to_mm(e.z)).ok_or("no terrain under that point")?,
+                true,
+            ),
+        }
     };
-    edit(world, entity, e)
+    if tiled {
+        tiles::edit(world, entity, e)
+    } else {
+        edit(world, entity, e)
+    }
 }
 
 /// Height (metres) and unit normal of the terrain on `entity` at world point `(x, z)`;
@@ -959,7 +991,7 @@ pub fn info(world: &World, id: u64) -> Option<TerrainInfo> {
 
 /// Chunk side in metres beyond which a chunk drops one detail level: level `l` is drawn
 /// from `2^(l+1)` chunk sides away.
-fn level_for(dist: f32, side: f32) -> usize {
+pub(crate) fn level_for(dist: f32, side: f32) -> usize {
     let mut l = 0;
     let mut edge = side * 2.0;
     while l + 1 < mesh::LEVELS && dist > edge {
@@ -976,6 +1008,7 @@ fn draw(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
     let Some(tw) = world.get_resource::<TerrainWorld>() else {
         return;
     };
+    tiles::draw(world, tw, ctx, out);
     for s in tw.terrains.values() {
         if s.off || world.get::<Hidden>(s.entity).is_some() {
             continue;

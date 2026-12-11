@@ -854,6 +854,18 @@ component Terrain.rows: integer
 component Terrain.splat: string
 component Terrain.step_mm: integer
 component Terrain: fields
+component TerrainTiles.cell_mm: integer
+component TerrainTiles.edited: array of object {blocks, x, z}
+component TerrainTiles.folder: string
+component TerrainTiles.follow_cells: boolean
+component TerrainTiles.layers: array of object {color, numbers, roughness, texture, tiling_m}
+component TerrainTiles.loaded: array of object {x, z}
+component TerrainTiles.noise: object {amplitude_m, kind, octaves, seed, wavelength_m}
+component TerrainTiles.step_mm: integer
+component TerrainTiles.tile_cells: integer
+component TerrainTiles.tiles_x: integer
+component TerrainTiles.tiles_z: integer
+component TerrainTiles: fields
 component TileMap.cell_size: object {x, y}
 component TileMap.color: object {a, b, g, r}
 component TileMap.depth: number
@@ -1326,7 +1338,10 @@ error steam.library
 error synth.bad_score
 error terrain.edits
 error terrain.image
+error terrain.part
 error terrain.terrain
+error terrain.tile
+error terrain.tile_unloaded
 error tilemap.map
 error tilemap.snapshot
 error tilemap.tileset
@@ -3403,6 +3418,41 @@ op terrain_sample out.low_m: number
 op terrain_sample out.rows: integer
 op terrain_sample out.samples: array of Sample
 op terrain_sample: read-only
+op terrain_tiles_create in.cell_mm?: integer | null
+op terrain_tiles_create in.folder?: string
+op terrain_tiles_create in.follow_cells?: boolean | null
+op terrain_tiles_create in.heights?: string
+op terrain_tiles_create in.layers?: array of any
+op terrain_tiles_create in.name?: string | null
+op terrain_tiles_create in.noise?: any
+op terrain_tiles_create in.position?: array of number
+op terrain_tiles_create in.scene?: string | null
+op terrain_tiles_create in.session?: string | null
+op terrain_tiles_create in.step_mm?: integer | null
+op terrain_tiles_create in.tile_cells?: integer | null
+op terrain_tiles_create in.tiles: array of integer
+op terrain_tiles_create out.entity: integer
+op terrain_tiles_create out.files: integer
+op terrain_tiles_create out.size_m: array of number
+op terrain_tiles_create out.target: string
+op terrain_tiles_create: mutating
+op terrain_tiles_info in.entity: integer
+op terrain_tiles_info in.input?: string | null
+op terrain_tiles_info in.scene?: string | null
+op terrain_tiles_info in.seed?: integer
+op terrain_tiles_info in.session?: string | null
+op terrain_tiles_info in.ticks?: integer
+op terrain_tiles_info out.bodies: integer
+op terrain_tiles_info out.edited_tiles: integer
+op terrain_tiles_info out.high_m: number
+op terrain_tiles_info out.loaded: integer
+op terrain_tiles_info out.low_m: number
+op terrain_tiles_info out.tile_m: number
+op terrain_tiles_info out.tiles: array of TileRow
+op terrain_tiles_info out.tiles_x: integer
+op terrain_tiles_info out.tiles_z: integer
+op terrain_tiles_info out.waiting_meshes: integer
+op terrain_tiles_info: read-only
 op test_run in.path?: string | null
 op test_run in.scenario?: Scenario | null
 op test_run out.failed: integer

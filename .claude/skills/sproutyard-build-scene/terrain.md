@@ -8,7 +8,7 @@ Hills, valleys and ground a game digs or paints are one entity with a `Terrain` 
   every step), a `noise` recipe (`wavelength_m`, `amplitude_m`, `seed`, `octaves`), both, or
   flat. Up to four `layers` (`texture`, `color`, `roughness`, `tiling_m`, `numbers`) blended
   by a weight image (`splat`, RGBA = layers 0 to 3). Its corner is at `position`; a terrain is
-  never turned or scaled. Up to 4096 x 4096 cells (bigger worlds: tiles, WLD-9).
+  never turned or scaled. Up to 4096 x 4096 cells; bigger worlds: page `terrain-tiles.md`.
 - Edit with `terrain_edit` strokes, applied in order: `raise` and `lower` (`amount` steps at
   the centre, falling off to `radius`), `smooth` (0-100 %), `flatten` (toward `height` steps
   by up to `amount`), `paint` (`layer`, 1-255). Same strokes, same bytes on every machine.

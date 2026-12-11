@@ -157,6 +157,7 @@ fn every_example_is_valid_and_canonical() {
         "levels/cycle",
         "levels/crowd",
         "world-cells/world",
+        "terrain-tiles/world",
         "far-walk",
         "far-scale",
         "game-data/scenes/pickups",
