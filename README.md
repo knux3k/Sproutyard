@@ -7,7 +7,7 @@ for tests, and its errors say what went wrong and how to fix it.
 
 Written in Rust on wgpu. Runs on Windows and Linux. Licensed MIT OR Apache-2.0.
 
-**Status: 0.1.0, early.** The core (scenes, deterministic simulation, tests, operations, MCP) is
+**Status: 0.2.0, early.** The core (scenes, deterministic simulation, tests, operations, MCP) is
 solid and heavily tested. Rendering, physics, input, saves, scripting, the editor and packaging
 are usable. VR, networking, ray tracing and several importers are first slices. Each feature's
 level, with evidence, is in [docs/ai/STATUS.md](docs/ai/STATUS.md). Expect breaking changes before 1.0.

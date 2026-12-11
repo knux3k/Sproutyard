@@ -84,7 +84,7 @@ Template `tower`: 3D, seen from above, no physics and no kit but the menus. Enem
 ground (`.`), sells, calls waves early. `plan` in CONFIG is the autopilot's stated placement (the
 proof); `waves` lists grunts, runners and brutes. Example: `examples/starter-tower`.
 
-## Grid puzzle (decision 0738)
+## Grid puzzle (decision 0739)
 
 Template `puzzle`: 3D, seen from above, no physics and no kit but the menus. Push crates (`*`) onto
 targets (`t`) on a walled board, one tile a move, no pulling, Z undoes. The level is made

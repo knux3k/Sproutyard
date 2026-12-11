@@ -578,6 +578,10 @@ pub struct WindowFlags {
     /// Windowed mode: the window's title (default `Sproutyard - <scene>`).
     #[arg(long)]
     pub title: Option<String>,
+    /// The game's icon and splash image: set by a packaged game from its manifest (SHP-3).
+    #[arg(skip)]
+    // Boxed: two paths inline would tip clippy's large-variant lint on the CLI's `Command`.
+    pub face: Option<Box<engine_render::face::Face>>,
     /// Windowed mode: the player's own UI scale (decision 0522), multiplying the scene's
     /// `ScreenUiScale`; kept between 0.75 and 2. Presentation only: never in the state hash.
     #[arg(long)]
@@ -771,6 +775,9 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     opts.max_seconds = flags.seconds;
     opts.dev_overlay = dev_overlay;
     opts.overlay_shown = dev_overlay && flags.overlay;
+    if let Some(face) = &flags.face {
+        opts.face = (**face).clone();
+    }
     if trace.is_some() {
         sim.profile_start(trace_settings());
     }

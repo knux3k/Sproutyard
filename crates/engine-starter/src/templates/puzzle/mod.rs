@@ -1,4 +1,4 @@
-//! Template `puzzle` (decision 0738): a grid puzzle. Push every crate onto a target mark on a
+//! Template `puzzle` (decision 0739): a grid puzzle. Push every crate onto a target mark on a
 //! walled board, one tile a move, nothing but a push (no pulling), with undo. 3D, seen from
 //! above. The level is made backwards from the solved board by random pulls and then solved
 //! by a search, so every level is proven winnable and its move count (`par`) is known.

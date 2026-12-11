@@ -110,6 +110,8 @@ pub struct WindowOptions {
     pub dev_overlay: bool,
     /// Start with the development overlay shown (needs `dev_overlay`).
     pub overlay_shown: bool,
+    /// The game's icon and splash image (SHP-3, decision 0614).
+    pub face: crate::face::Face,
 }
 
 impl WindowOptions {
@@ -135,6 +137,7 @@ impl WindowOptions {
             max_seconds: None,
             dev_overlay: false,
             overlay_shown: false,
+            face: crate::face::Face::default(),
         }
     }
 }
@@ -472,12 +475,21 @@ impl App<'_> {
         window: Option<Arc<Window>>,
     ) -> Result<Running, Errors> {
         let surface_err = |msg: String| Errors::from(Diagnostic::error(renderer::codes::SURFACE, msg));
+        // The splash shows once, when the window first opens, not after a lost device.
+        let first_open = window.is_none();
         let window = match window {
             Some(w) => w,
             None => {
                 let mut attrs = Window::default_attributes()
                     .with_title(self.opts.title.clone())
                     .with_inner_size(winit::dpi::PhysicalSize::new(self.opts.width, self.opts.height));
+                if let Some(path) = &self.opts.face.icon {
+                    // A bad icon file never stops the game: the default icon stays.
+                    match crate::face::window_icon(path) {
+                        Ok(icon) => attrs = attrs.with_window_icon(Some(icon)),
+                        Err(e) => eprintln!("window icon: {e}"),
+                    }
+                }
                 if self.opts.fullscreen {
                     attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(None)));
                 }
@@ -507,6 +519,11 @@ impl App<'_> {
         config.present_mode = choose_present(&caps.present_modes, self.opts.present);
         config.desired_maximum_frame_latency = self.opts.frame_latency.clamp(1, 3);
         surface.configure(&gpu.device, &config);
+        if let (true, Some(path)) = (first_open, &self.opts.face.splash)
+            && let Err(e) = crate::face::draw_splash(&gpu, &surface, &config, path)
+        {
+            eprintln!("splash: {e}");
+        }
         let mut renderer = Renderer::new(
             &gpu.device,
             &gpu.queue,

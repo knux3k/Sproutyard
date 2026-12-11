@@ -1,4 +1,4 @@
-// Grid puzzle (starter template `puzzle`, decision 0738).
+// Grid puzzle (starter template `puzzle`, decision 0739).
 // Push every crate onto a target mark. One tile a move; you push the crate in front of you if
 // the tile behind it is free, and you cannot pull. A crate in a corner can be undone (Z) or
 // the level restarted (R). The solver proved this level: CONFIG.solution is its move list

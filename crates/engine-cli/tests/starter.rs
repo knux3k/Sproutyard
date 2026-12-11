@@ -12,7 +12,7 @@
 //! 10. The arena shooter (decision 0679): its example game draws its reference image.
 //! 11. The tower defence (decision 0691): its example game draws its reference image.
 //! 12. The endless runner (decision 0690): its example game draws its reference image.
-//! 13. The grid puzzle (decision 0738): its example game draws its reference image.
+//! 13. The grid puzzle (decision 0739): its example game draws its reference image.
 
 use engine_agent::Agent;
 use serde_json::{Value, json};
@@ -475,7 +475,7 @@ fn templates_make_the_same_games_as_before() {
     // the tower template unregistered the old digest comes back, so no made game changed.
     // Decision 0690 moved it from `201d8123c59bc80e`: the interview lists a sixth genre. With
     // the runner template unregistered the old digest comes back, so no made game changed.
-    // Decision 0738 moved it from its previous value: the interview lists a seventh genre, and
+    // Decision 0739 moved it from its previous value: the interview lists a seventh genre, and
     // the one-line meanings of genres were shortened to fit (decision 0670's 800 bytes). Nothing
     // else about the older templates' games changed (levels, scripts and tests are not touched);
     // the digest was not re-run with the template removed.
@@ -732,7 +732,7 @@ fn the_runner_example_matches_its_reference_image() {
     let _ = std::fs::remove_dir_all(out.parent().unwrap());
 }
 
-/// 13. The grid puzzle (decision 0738): `examples/starter-puzzle`, made by `game_make`, drawn
+/// 13. The grid puzzle (decision 0739): `examples/starter-puzzle`, made by `game_make`, drawn
 ///     after 2 seconds of its autopilot (a crate or two pushed toward their marks) matches
 ///     `examples/reference/starter-puzzle.png`. Skipped without a GPU unless
 ///     SPROUTYARD_REQUIRE_GPU=1; SPROUTYARD_UPDATE_REFERENCES=1 rewrites the image.

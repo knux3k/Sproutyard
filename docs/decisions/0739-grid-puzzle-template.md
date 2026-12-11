@@ -1,4 +1,4 @@
-# 0738: The grid puzzle template
+# 0739: The grid puzzle template
 
 Date: 2026-12-11. Status: accepted (package TPL-4). Focuses 1 (modularity), 2 (limited
 context), 3 (performance), 4 (graphics). The number is the first free one after the roadmap's
