@@ -547,6 +547,12 @@ interface Jobs {
 
 declare const console: { log(...parts: unknown[]): void; warn(...parts: unknown[]): void; error(...parts: unknown[]): void };
 
+/** The action sets that are active (decision 0516). Simulation state: a script or a scene sets it (`engine.setResource("ActionSets", {active: ["menu"]})`) and it enters the state hash. Names that no action uses are ignored. Absent: every set is active. */
+type ActionSets = {
+  /** The named sets that listen. The default set (actions without a `set`) always does. */
+  active: Array<string>;
+};
+
 type ActionState = {
   /** Values on the previous tick, for "just pressed" checks. */
   previous: Record<string, number>;
@@ -4031,6 +4037,32 @@ type Vignette = {
   smoothness: number;
 };
 
+/** How a water surface looks (decision 0433). - `shallow`: tint of the light that comes up through shallow water (alpha unused). - `deep`: colour of deep water, lit by the sun and the sky; also the fog colour under the surface (alpha unused). - `clarity`: metres of water after which a little over a third of the light from below is left (more is clearer). 0.01 to 1000. - `refraction`: index of refraction, 1 to 3 (water 1.33). - `waves`: strength of the moving ripples in the normals, 0 (still) to 1. - `wave_size`: length of the longest ripple in metres, 0.01 to 1000. - `wave_speed`: how fast the ripples travel, metres per second, 0 to 50. - `foam`: metres from geometry below the surface within which foam shows; 0 is none. - `under_fog`: fog density per metre while the camera is under the surface (decision 0434), 0 to 10; 0 keeps the scene's fog. - `depth`: metres the body reaches below the surface, for the under-the-surface test. */
+type Water = {
+  clarity: number;
+  /** Linear RGBA color, each channel 0..1. */
+  deep: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  depth: number;
+  foam: number;
+  refraction: number;
+  /** Linear RGBA color, each channel 0..1. */
+  shallow: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  under_fog: number;
+  wave_size: number;
+  wave_speed: number;
+  waves: number;
+};
+
 /** A weather field over the world. Cell (0, 0) has its corner at `origin`; columns run along +X, rows along +Z. */
 type Weather = {
   /** Side of a cell in whole metres (1 to 1,000,000; 1000 is usual). */
@@ -4509,6 +4541,7 @@ interface Components {
   VehicleWheelPose: VehicleWheelPose;
   Velocity: Velocity;
   ViewScale: ViewScale;
+  Water: Water;
   WeatherWatch: WeatherWatch;
   WhilePaused: WhilePaused;
   WindZone: WindZone;
@@ -4525,6 +4558,7 @@ interface Components {
 
 /** Every resource, by the name used in scene files. */
 interface Resources {
+  ActionSets: ActionSets;
   ActionState: ActionState;
   AmbientLight: AmbientLight;
   AmbientOcclusion: AmbientOcclusion;

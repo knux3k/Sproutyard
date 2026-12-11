@@ -1,0 +1,369 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Script": {
+          "path": "kits/effects/effect.ts"
+        },
+        "SoundCues": {
+          "cues": [
+            {
+              "sound": "kits/effects/sfx/explosion.wav",
+              "volume": 0.6,
+              "when": {
+                "OnEvent": {
+                  "anywhere": false,
+                  "kind": "effect.played"
+                }
+              }
+            }
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.7,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "explosion"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "Inactive": {},
+        "ParticleBursts": {
+          "bursts": [
+            {
+              "count": 60,
+              "offset": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "tick": 0
+            }
+          ]
+        },
+        "ParticleCurves": {
+          "colors": [
+            {
+              "at": 0.0,
+              "color": {
+                "a": 1.0,
+                "b": 2.0,
+                "g": 4.5,
+                "r": 6.0
+              }
+            },
+            {
+              "at": 0.25,
+              "color": {
+                "a": 1.0,
+                "b": 0.2,
+                "g": 1.4,
+                "r": 4.0
+              }
+            },
+            {
+              "at": 1.0,
+              "color": {
+                "a": 0.0,
+                "b": 0.0,
+                "g": 0.05,
+                "r": 0.6
+              }
+            }
+          ],
+          "sizes": []
+        },
+        "ParticleEmitter": {
+          "blend": "Additive",
+          "end_color": {
+            "a": 0.0,
+            "b": 0.0,
+            "g": 0.05,
+            "r": 0.6
+          },
+          "end_size": 0.9,
+          "gravity": -1.0,
+          "image": "builtin:soft",
+          "lifetime": 0.6,
+          "radius": 0.0,
+          "rate": 0.0,
+          "seed": 71,
+          "speed": 3.5,
+          "spread_degrees": 180.0,
+          "start_color": {
+            "a": 1.0,
+            "b": 2.0,
+            "g": 4.5,
+            "r": 6.0
+          },
+          "start_size": 0.45
+        },
+        "ParticleMotion": {
+          "drag": 4.0,
+          "gravity_along_emitter": false,
+          "noise": 0.0,
+          "noise_frequency": 0.0
+        },
+        "ParticleShape": {
+          "kind": "Sphere",
+          "size": {
+            "x": 0.15,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "wrap": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.7,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "fire"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "Inactive": {},
+        "ParticleBursts": {
+          "bursts": [
+            {
+              "count": 26,
+              "offset": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "tick": 4
+            }
+          ]
+        },
+        "ParticleEmitter": {
+          "blend": "Alpha",
+          "end_color": {
+            "a": 0.0,
+            "b": 0.3,
+            "g": 0.3,
+            "r": 0.3
+          },
+          "end_size": 1.4,
+          "gravity": -0.6,
+          "image": "builtin:soft",
+          "lifetime": 2.0,
+          "radius": 0.0,
+          "rate": 0.0,
+          "seed": 72,
+          "speed": 1.6,
+          "spread_degrees": 180.0,
+          "start_color": {
+            "a": 0.8,
+            "b": 0.1,
+            "g": 0.11,
+            "r": 0.12
+          },
+          "start_size": 0.5
+        },
+        "ParticleLit": {
+          "amount": 1.0
+        },
+        "ParticleMotion": {
+          "drag": 2.0,
+          "gravity_along_emitter": false,
+          "noise": 0.0,
+          "noise_frequency": 0.0
+        },
+        "ParticleShape": {
+          "kind": "Sphere",
+          "size": {
+            "x": 0.25,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "wrap": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.7,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "smoke"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "Inactive": {},
+        "ParticleBursts": {
+          "bursts": [
+            {
+              "count": 30,
+              "offset": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "tick": 0
+            }
+          ]
+        },
+        "ParticleEmitter": {
+          "blend": "Additive",
+          "end_color": {
+            "a": 1.0,
+            "b": 0.05,
+            "g": 0.4,
+            "r": 2.0
+          },
+          "end_size": 0.02,
+          "gravity": 9.8,
+          "image": "builtin:circle",
+          "lifetime": 0.9,
+          "radius": 0.0,
+          "rate": 0.0,
+          "seed": 73,
+          "speed": 7.0,
+          "spread_degrees": 100.0,
+          "start_color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 2.6,
+            "r": 4.0
+          },
+          "start_size": 0.05
+        },
+        "ParticleMotion": {
+          "drag": 1.0,
+          "gravity_along_emitter": false,
+          "noise": 0.0,
+          "noise_frequency": 0.0
+        },
+        "ParticleTrail": {
+          "end_width": 0.2,
+          "seconds": 0.1,
+          "segments": 6
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.7,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "sparks"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}
