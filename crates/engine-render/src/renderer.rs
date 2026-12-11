@@ -916,6 +916,7 @@ impl Renderer {
         let rt_cfg = traced::prepare(self, frame);
         let traced = rt_cfg.is_some();
         let mut lu = lights::prepare(frame);
+        lights::under_water(frame, views, &mut lu);
         clouds::prepare(&mut self.cloud_drift, frame, &mut lu);
         let capturing = self.capturing;
         precipitation::prepare(self, frame, views, capturing, &mut lu);

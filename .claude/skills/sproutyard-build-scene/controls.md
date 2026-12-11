@@ -10,7 +10,9 @@ read actions, never keys. Recordings hold action changes, so replays ignore bind
    `dead_zone` (0 up to 1; a stick axis reads 0 inside a round zone, then rises from 0) and
    `curve` (0.5, 1, 2, 3 or 4: the size to that power) shape analog inputs.
    An action's `set` names its action set: rebinds conflict only inside one set (a menu set
-   can reuse game keys).
+   can reuse game keys). Resource `ActionSets` (`active: ["menu"]`) says which sets listen;
+   others read 0, so a menu swallows gameplay. Actions without a set always listen; no
+   resource means all listen. Switching mid-press releases the old action that tick.
 2. Prompts: write `{bind:jump}` in any `UiText` (screen or world canvas). It draws the
    player's current binding (`SPACE`, `CTRL+S`, `HOLD E`), or the pad name (`A`, `LB`) once
    a pad was used last. Text only; pad glyph images are not there yet.

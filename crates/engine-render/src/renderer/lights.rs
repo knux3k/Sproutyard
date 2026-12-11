@@ -265,6 +265,18 @@ pub(super) fn finish(
     env
 }
 
+/// Under a water surface (WLD-5, decision 0434): while the first view's eye is in a water
+/// body, the frame's fog is the water's, without height falloff.
+pub(super) fn under_water(frame: &FrameData, views: &[(View, &Target)], lu: &mut LightsUniform) {
+    let Some((view, _)) = views.first() else {
+        return;
+    };
+    if let Some((color, density)) = crate::water::under(frame, view.eye) {
+        lu.count[2] = (lu.count[2] | FLAG_FOG) & !FLAG_FOG_HEIGHT;
+        lu.fog = color.extend(density).to_array();
+    }
+}
+
 /// Copies the finished uniform to the GPU.
 pub(super) fn write(shared: &Shared, lu: &LightsUniform) {
     shared

@@ -51,7 +51,10 @@ one made without it (`perf_compare`).
 ## Windowed play feel
 
 `sproutyard run <scene> --seconds 10 --mute --frame-stats frames.json` prints pacing under
-`frames`: `interval` (16.7 ms at 60 Hz vsync), `missed_refreshes`, `input_latency` (event to
+`frames`: `interval` (16.7 ms at 60 Hz vsync), `missed_refreshes`, `late_frames` (shown
+over 1.5 times `late_target_ms`, the cap's or the display's frame time, after the one
+before), `auto_scale` (the player's automatic render scale: `scale`, `lowest`, `steps`;
+many steps on a steady scene mean it sits at an edge), `input_latency` (event to
 present; the display adds about `frame_latency` refreshes), `ticks_per_frame` (outside `1`
 at refresh = tick rate is judder). Lower latency: `--frame-latency 1`; no vsync: `--present
 mailbox` or `--present immediate --fps-cap 240`; `--fullscreen`, `--grab-cursor`,

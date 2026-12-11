@@ -5,7 +5,10 @@ file per player (`settings.json` beside a packaged game's saves). They never ent
 hash, and no system or script reads them.
 
 1. Built-in keys: `window.mode` (windowed, fullscreen), `window.size` (`1920x1080`, empty =
-   the game's), `sync` (vsync, mailbox, immediate), frame_cap (0 = none), `quality` (low,
+   the game's), `sync` (vsync, mailbox, immediate), frame_cap (0 = none; with vsync it acts
+   below the display's rate), `auto_scale` (true: the render scale moves in steps of 0.05
+   between `auto_scale.min`, 0.5 to 1, and `auto_scale.max`, 1 to 2, to hold
+   `auto_scale.fps`; 0 = the cap, else the display), `quality` (low,
    medium, high), render_scale and `brightness` (0.5 to 2), ui_scale (0.75 to 2),
    `language`, `a11y.subtitles`, a11y.reduce_motion, `volume.<bus>` (0 to 1; `master`,
    `music`, `effects`, `voice` or any `AudioMix` bus), `audio.direction` (auto, pan, head:

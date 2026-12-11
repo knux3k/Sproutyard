@@ -209,6 +209,9 @@ pub fn register_builtins(registry: &mut Registry) {
     // See-through surfaces that read the scene (REN-9, decisions 0395, 0396).
     registry.register_component::<crate::see_through::SeeThrough>();
     registry.set_check("SeeThrough", crate::see_through::check_see_through);
+    // Water surfaces (WLD-5, decisions 0433, 0434).
+    registry.register_component::<crate::water::Water>();
+    registry.set_check("Water", crate::water::check_water);
     registry.register_component::<spatial::CastShadows>();
     registry.register_component::<spatial::Hidden>();
     registry.register_resource::<spatial::Environment>();
