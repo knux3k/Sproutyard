@@ -176,7 +176,7 @@ Options:
           [default: 2]
 
       --fps-cap <FPS_CAP>
-          Windowed mode: most frames per second when not using vsync
+          Windowed mode: most frames per second (with vsync: only below the display's rate)
 
       --fullscreen
           Windowed mode: start in borderless fullscreen (F11 or Alt+Enter toggles)

@@ -17,6 +17,7 @@ pub mod device_lost;
 pub mod effects;
 mod environment;
 pub mod extract;
+pub mod frame_pacing;
 pub mod frame_stats;
 mod fxaa;
 pub mod gpu;
