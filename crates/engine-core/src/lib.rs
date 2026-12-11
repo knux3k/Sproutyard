@@ -49,6 +49,7 @@ pub mod registry;
 pub mod reload;
 pub mod ribbon;
 pub mod rng;
+pub mod round;
 pub mod scene;
 pub mod scene_index;
 pub mod schema;

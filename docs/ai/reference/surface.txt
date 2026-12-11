@@ -733,6 +733,9 @@ component RigidBody: fields
 component RootMotion.bone: string
 component RootMotion.mode: "Transform" | "MoveIntent"
 component RootMotion: fields
+component RoundWorld.face_cells: integer
+component RoundWorld.radius_m: number
+component RoundWorld: fields
 component Scatter.cell_m: number
 component Scatter.density: number
 component Scatter.far_m: number
@@ -1127,6 +1130,7 @@ error camera.sees_nothing
 error cells.anchor
 error cells.cell_file
 error cells.position_without_cells
+error cells.round
 error cells.settings
 error cli.bad_eyes
 error cli.bad_frames
@@ -1360,6 +1364,7 @@ error steam.call
 error steam.init
 error steam.library
 error synth.bad_score
+error terrain.crosses_face
 error terrain.edits
 error terrain.image
 error terrain.part
@@ -3429,6 +3434,7 @@ op terrain_edit out.edited_blocks: integer
 op terrain_edit out.target: string
 op terrain_edit: mutating
 op terrain_sample in.entity: integer
+op terrain_sample in.face?: integer | null
 op terrain_sample in.input?: string | null
 op terrain_sample in.points?: array of array of number
 op terrain_sample in.scene?: string | null
@@ -3472,6 +3478,7 @@ op terrain_tiles_info out.bodies: integer
 op terrain_tiles_info out.edited_tiles: integer
 op terrain_tiles_info out.high_m: number
 op terrain_tiles_info out.loaded: integer
+op terrain_tiles_info out.loaded_per_face: array | null
 op terrain_tiles_info out.low_m: number
 op terrain_tiles_info out.tile_m: number
 op terrain_tiles_info out.tiles: array of TileRow
@@ -3636,6 +3643,7 @@ op world_cells_bake out.moved: integer
 op world_cells_bake out.out: string
 op world_cells_bake out.stale_files: integer
 op world_cells_bake: mutating
+op world_cells_info in.face?: integer | null
 op world_cells_info in.input?: string | null
 op world_cells_info in.limit?: integer | null
 op world_cells_info in.scene?: string | null
@@ -3654,6 +3662,7 @@ op world_cells_info out.kept_cells: integer
 op world_cells_info out.lead: integer
 op world_cells_info out.live: integer
 op world_cells_info out.live_per_band: array of integer
+op world_cells_info out.live_per_face: array | null
 op world_cells_info out.members: integer
 op world_cells_info out.per_tick: integer
 op world_cells_info out.stats: any

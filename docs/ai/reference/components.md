@@ -1521,6 +1521,17 @@ Rust type: `engine_anim::root_motion::RootMotion`.
 | `bone` | string | yes | The bone whose travel moves the entity (usually the hips or a root bone). |
 | `mode` | "Transform" \| "MoveIntent" | yes | How [`RootMotion`] moves the entity. |
 
+### `RoundWorld`
+
+A round world: the planet entity (its `Transform` at the origin) is a sphere of `radius_m`, its ground six square faces of `face_cells` by `face_cells` world cells (`WorldCells.cell_m`), pushed out from a cube. Faces: 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z. A face's side (`face_cells * cell_m`) is within 2% of a quarter great circle (`radius_m * pi / 2`). Terrain tiles and world cells put the faces side by side along X.
+
+Rust type: `engine_core::round::RoundWorld`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `face_cells` | integer | yes |  |
+| `radius_m` | number | yes |  |
+
 ### `Scatter`
 
 Many copies on a surface, placed from a seed (decision 0431). The area is `size_x` by `size_z` metres centred on the entity's position; only the position of the `Transform` is used.

@@ -1227,6 +1227,24 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "round-world",
+      "description": "A round world (package WLD-15): terrain tiles on six cube faces bent to a sphere, streamed by world cells over face edges round a character that walks a great circle through four faces and a corner under point gravity, past a hole dug across a face edge; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/round-world/world.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "round-world-render",
+      "description": "A whole round world (package WLD-15) rendered every tick: all six faces of terrain tiles bent to a sphere with a hole dug across a face edge, seen from 260 m at view scale 1.",
+      "kind": "render",
+      "scene": "examples/round-world/whole.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "scatter-meadow",
       "description": "A meadow of about 100,000 grass tufts, shrubs and stones placed by three Scatter components on a noise terrain (package WLD-4), the stones with fixed cylinder colliders, wind blowing; headless, saved and restored by the suite.",
       "kind": "sim",

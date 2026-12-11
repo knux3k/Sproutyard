@@ -26,6 +26,7 @@ All opt-in components; set the scene's `PhysicsSettings` gravity to zero when we
    follows it when the mesh is stored again after an edit.
 4. Scripts or AI steer it with `MoveIntent` (world velocity, `jump`) instead of actions.
 5. VR: put `XrCharacter` on the rig with this body (skill `sproutyard-make-vr`).
+5a. Terrain to dig and world cells on the planet (`RoundWorld`, six faces): `ground.md`.
 6. Moves placed by game code (a climb, a grapple swing, a vault): insert `CharacterPlaced` and
    set the `Transform` each tick; remove it to hand the body back (works on flat worlds too).
 

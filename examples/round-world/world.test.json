@@ -1,0 +1,13 @@
+{
+  "scene": "examples/round-world/world.scene.json",
+  "seed": 1,
+  "ticks": 600,
+  "assertions": [
+    { "event": { "kind": "terrain_tile_loaded", "at_least": 4 } },
+    { "event": { "kind": "terrain_error", "at_most": 0 } },
+    { "count": { "with": ["RoundWorld"], "equals": 1 } },
+    { "count": { "with": ["TerrainTiles"], "equals": 1 } },
+    { "state_hash": "478509bc5cd872dc3b53a5cb54b1f8ed223622fed34f901e9229d1637ab51308" }
+  ],
+  "image": { "reference": "examples/reference/round-world.png", "camera": 3, "size": "480x270" }
+}

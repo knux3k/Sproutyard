@@ -1,0 +1,220 @@
+{
+  "entities": [
+    {
+      "components": {
+        "GravityWell": {
+          "radius": 81.48733,
+          "range": 0.0,
+          "surface_gravity": 9.81
+        },
+        "RoundWorld": {
+          "face_cells": 4,
+          "radius_m": 81.48733
+        },
+        "TerrainTiles": {
+          "cell_mm": 1000,
+          "edited": [
+            {
+              "blocks": [
+                "0:5R4NAEsAewB3AEMABzkZAJ8BALUCAI0DAIcDAKUCAI0BAA83AQCFAQDpAgCTBACXBACZBACbBADLAgBtFKYfKQBRAE8AIzs/AK8BAPkBAPMBAKMBADMVph8qAFIAUAAkO0AAsAEA+gEA9AEApAEANBWAIIAg",
+                "2:IxsA6wEAhwQAkQQAlwQAmwQAnQQA5QMAywEADxMkEQCRAQCrAgCHAwCBAwCZAgB/AAcUJBIAkgEArAIAiAMAggMAmgIAgAEACBRAQA=="
+              ],
+              "x": 0,
+              "z": 1
+            },
+            {
+              "blocks": [
+                "0:vRInAGUAfzxNAOUBAOcCAJcDOycA5QEAzQMAlQQAkQQ7ZQDnAgCfBACZBACZBDt/AJcDAKMEAKEEAJ8EO2UA5wIApwQApwQAowQ7JwDlAQDNAwCrBAClBDxNAOUBAOcCAJcDPScAZQB/wAn9Eg8APwBXPA8AcQDXAQCBAjw/ANcBAN8CAJMDPFcAgQIAkwMAywM8PwDXAQDfAgCTAzwPAHEA1wEAgQI9DwA/AFeACv0SEABAAFg8EAByANgBAIICPEAA2AEA4AIAlAM8WACCAgCUAwDMAzxAANgBAOACAJQDPBAAcgDYAQCCAj0QAEAAWIAKgCCAIA==",
+                "1:IxsA6wEAhwQAkQQAlwQAmwQAnQQA5QMAywEADxMkEQCRAQCrAgCHAwCBAwCZAgB/AAcUJBIAkgEArAIAiAMAggMAmgIAgAEACBRAQA=="
+              ],
+              "x": 5,
+              "z": 0
+            }
+          ],
+          "folder": "",
+          "follow_cells": false,
+          "layers": [
+            {
+              "color": {
+                "a": 1.0,
+                "b": 0.1,
+                "g": 0.34,
+                "r": 0.16
+              },
+              "numbers": [],
+              "roughness": 0.95,
+              "texture": "builtin:soft",
+              "tiling_m": 3.0
+            },
+            {
+              "color": {
+                "a": 1.0,
+                "b": 0.18,
+                "g": 0.3,
+                "r": 0.45
+              },
+              "numbers": [],
+              "roughness": 0.8,
+              "texture": "builtin:checker",
+              "tiling_m": 2.0
+            }
+          ],
+          "loaded": [],
+          "noise": {
+            "amplitude_m": 3.0,
+            "kind": 1,
+            "octaves": 3,
+            "seed": 7,
+            "wavelength_m": 30.0
+          },
+          "step_mm": 5,
+          "tile_cells": 64,
+          "tiles_x": 12,
+          "tiles_z": 2
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "planet"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.92,
+            "r": 1.0
+          },
+          "direction": {
+            "x": 0.355,
+            "y": -0.925,
+            "z": 0.088
+          },
+          "illuminance": 2.2
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.06,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "projection": {
+            "Perspective": {
+              "far": 400.0,
+              "fov_y_degrees": 45.0,
+              "near": 0.2
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.8512425,
+            "x": -0.27456558,
+            "y": 0.42562124,
+            "z": 0.13728279
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 168.79915,
+            "y": 151.91924,
+            "z": 126.59936
+          }
+        }
+      },
+      "id": 3,
+      "name": "near camera"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.06,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "projection": {
+            "Perspective": {
+              "far": 400.0,
+              "fov_y_degrees": 4.0,
+              "near": 0.2
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.8512425,
+            "x": -0.27456558,
+            "y": 0.42562124,
+            "z": 0.13728279
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1947.6824,
+            "y": 1752.9142,
+            "z": 1460.7618
+          }
+        },
+        "ViewScale": {
+          "scale": 10000.0
+        }
+      },
+      "id": 4,
+      "name": "far camera"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 1.0,
+        "g": 1.0,
+        "r": 1.0
+      },
+      "intensity": 0.12
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    }
+  },
+  "version": 1
+}
