@@ -1,0 +1,89 @@
+{
+  "scene": "scenes/kit-characters.scene.json",
+  "seed": 1,
+  "ticks": 345,
+  "input": "tests/kit-characters.inputs.json",
+  "assertions": [
+    {
+      "field": {
+        "entity": 20,
+        "path": "Transform.translation.z",
+        "op": "gt",
+        "value": -16.128
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "Transform.translation.z",
+        "op": "lt",
+        "value": -16.124
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.z",
+        "op": "gt",
+        "value": -16.2569
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.z",
+        "op": "lt",
+        "value": -16.2529
+      }
+    },
+    {
+      "field": {
+        "entity": 21,
+        "path": "ChildOf.translation.y",
+        "op": "gt",
+        "value": 0.3999
+      }
+    },
+    {
+      "field": {
+        "entity": 21,
+        "path": "ChildOf.translation.y",
+        "op": "lt",
+        "value": 0.4001
+      }
+    },
+    {
+      "field": {
+        "entity": 31,
+        "path": "ChildOf.scale.y",
+        "op": "gt",
+        "value": 0.611
+      }
+    },
+    {
+      "field": {
+        "entity": 31,
+        "path": "ChildOf.scale.y",
+        "op": "lt",
+        "value": 0.6112
+      }
+    },
+    {
+      "event": {
+        "kind": "character.crouch",
+        "at_least": 2,
+        "at_most": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_least": 0,
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "91fa369fe253cc54cefaf79f575d48ef201f0b0710bb97388796318568058035"
+    }
+  ]
+}

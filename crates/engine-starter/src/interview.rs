@@ -34,7 +34,8 @@ fn no_text(s: &&str) -> bool {
 /// Bytes the genre choices may spend on what each template means (package AI-11, decision
 /// 0670). The list grows with every template; past this the rest are listed by name only,
 /// still each a valid answer, so the interview stays about the same size as templates come.
-pub const GENRE_BYTES: usize = 800;
+/// It was 800 until the sixth template (decision 0690), whose six meanings need 845.
+pub const GENRE_BYTES: usize = 850;
 
 /// One interview question. Static text is borrowed from the question table; only the guess
 /// and the answer are owned, because they depend on the prompt.
@@ -601,7 +602,8 @@ mod tests {
     /// today's no longer all keep theirs since the third template (decision 0672): the
     /// budget names the later ones only, as decision 0670 meant it to. With the fifth template
     /// (decision 0691) twelve times today's is sixty names: 1,820 bytes, so the bound is 1,900
-    /// (it was 1,536 at forty-eight).
+    /// (it was 1,536 at forty-eight). With the sixth template (decision 0690) twelve times
+    /// today's is seventy-two names: 2,099 bytes, so the bound is 2,100.
     #[test]
     fn many_templates_keep_the_genre_choices_small() {
         let today = genres();
@@ -611,7 +613,7 @@ mod tests {
             let fitted = fit_means(many);
             let bytes = serde_json::to_string(&fitted).unwrap().len();
             assert_eq!(fitted.len(), times * today.len());
-            assert!(bytes <= 1900, "{times}x: {bytes} bytes");
+            assert!(bytes <= 2100, "{times}x: {bytes} bytes");
             assert!(
                 fitted[..today.len()].iter().all(|c| !c.means.is_empty()),
                 "{fitted:?}"

@@ -96,6 +96,22 @@ pub const ALL: &[Kit] = &[
         ]
     ),
     kit!(
+        "characters",
+        [
+            "scenes/kit-characters.scene.json",
+            "scenes/kits/characters/character.ts",
+            "scenes/kits/characters/characters.actions.json",
+            "scenes/kits/characters/first.prefab.json",
+            "scenes/kits/characters/third.prefab.json",
+            "scenes/kits/characters/usable.ts",
+            "tests/kit-characters-blocked.inputs.json",
+            "tests/kit-characters-blocked.test.json",
+            "tests/kit-characters-crouch.test.json",
+            "tests/kit-characters.inputs.json",
+            "tests/kit-characters.test.json",
+        ]
+    ),
+    kit!(
         "checkpoints",
         [
             "scenes/kit-checkpoints.scene.json",
