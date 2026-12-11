@@ -185,7 +185,10 @@ Counters with events at limits, a count-down or count-up timer that respects pau
 (CORE-1), a HUD that fits any window. Done when: a HUD reference image at three sizes.
 
 ### KIT-15 Effects pack
-- Status (KIT-15): open
+- Status (KIT-15): done 2026-12-11, PR 369, level usable
+- Proof (KIT-15): `kits/effects/tests/kit-effects.test.json`: six prefabs spawned, `effect.played` and each one's sound on ticks 11, 41, 45, 47, 49, 57, none clipped, hash pinned, contact sheet `kit-effects.png` (tick 60, 640x360); `-gone` test: all removed by tick 240; `-crowd` test: 100 kept effects, 2,000 plays, old bursts dropped, hash pinned; `--test kits`; stability modes `kit-effects`, `kit-effects-crowd`; 100 effects 4.3 ms p50, debug build (`kit.json`). Cloud Linux, 4 cores, lavapipe. Decision 0692.
+- Unchecked (KIT-15): seen in a real window and heard (OWN-2); Windows hashes (CI); drawing cost of 100 effects. REN-13's effect prefabs: fire, rain, snow and heal are not built.
+- Decisions: 0692.
 - Size: S. Wave: 2. Needs: AI-5, AUD-5 (made sounds); REN-13 optional.
 Hit flash, dust, sparks, smoke, explosion, pickup sparkle, each one prefab with its sound.
 Done when: a contact sheet of all effects is the reference image.

@@ -1,0 +1,252 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Script": {
+          "path": "kits/effects/effect.ts"
+        },
+        "SoundCues": {
+          "cues": [
+            {
+              "sound": "kits/effects/sfx/sparkle.wav",
+              "volume": 0.45,
+              "when": {
+                "OnEvent": {
+                  "anywhere": false,
+                  "kind": "effect.played"
+                }
+              }
+            }
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.8,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "sparkle"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "Inactive": {},
+        "ParticleBursts": {
+          "bursts": [
+            {
+              "count": 1,
+              "offset": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "tick": 0
+            }
+          ]
+        },
+        "ParticleEmitter": {
+          "blend": "Additive",
+          "end_color": {
+            "a": 0.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "end_size": 0.0,
+          "gravity": 0.0,
+          "image": "builtin:circle",
+          "lifetime": 0.3,
+          "radius": 0.0,
+          "rate": 0.0,
+          "seed": 81,
+          "speed": 0.0,
+          "spread_degrees": 0.0,
+          "start_color": {
+            "a": 1.0,
+            "b": 2.0,
+            "g": 3.0,
+            "r": 3.0
+          },
+          "start_size": 0.6
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.8,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "glint"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "Inactive": {},
+        "ParticleBursts": {
+          "bursts": [
+            {
+              "count": 24,
+              "offset": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "tick": 0
+            },
+            {
+              "count": 16,
+              "offset": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "tick": 6
+            }
+          ]
+        },
+        "ParticleCurves": {
+          "colors": [],
+          "sizes": [
+            {
+              "at": 0.0,
+              "size": 0.0
+            },
+            {
+              "at": 0.2,
+              "size": 0.12
+            },
+            {
+              "at": 1.0,
+              "size": 0.0
+            }
+          ]
+        },
+        "ParticleEmitter": {
+          "blend": "Additive",
+          "end_color": {
+            "a": 0.0,
+            "b": 3.0,
+            "g": 1.6,
+            "r": 0.6
+          },
+          "end_size": 0.0,
+          "gravity": -0.5,
+          "image": "builtin:circle",
+          "lifetime": 0.9,
+          "radius": 0.0,
+          "rate": 0.0,
+          "seed": 82,
+          "speed": 1.2,
+          "spread_degrees": 10.0,
+          "start_color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 2.6,
+            "r": 3.0
+          },
+          "start_size": 0.0
+        },
+        "ParticleMotion": {
+          "drag": 1.5,
+          "gravity_along_emitter": false,
+          "noise": 0.05,
+          "noise_frequency": 3.0
+        },
+        "ParticleShape": {
+          "kind": "Ring",
+          "size": {
+            "x": 0.35,
+            "y": 0.05,
+            "z": 0.0
+          },
+          "wrap": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.8,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "sparkle"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}
