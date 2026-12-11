@@ -183,7 +183,7 @@ Done when: a contact sheet of all effects is the reference image.
 picture; highlight of the nearest usable thing. Done when: rebinding changes the prompt.
 
 ### KIT-17 Day and night
-- Status (KIT-17): done 2026-12-11, PR 364, level usable
+- Status (KIT-17): done 2026-12-11, PR 368, level usable
 - Proof (KIT-17): `kits/daynight/tests`: images at 06:30, 12:00, 17:30, 22:00 (lamp lit at night); a 1500-tick day passes dawn, noon, dusk and night once each and counts day 1 (hash pinned); jump scene (`set_hour` makes no events for skipped hours); `--test kits` `the_clock_saved_in_the_night_runs_the_same_day_after_a_load`; stability `kit-daynight`, `-jump`, `-crowd`; 100 lamps and a clock 1.0 ms p50 a tick (`kit.json`). Cloud Linux, llvmpipe.
 - Unchecked (KIT-17): a real desktop GPU look (OWN-4); Windows hashes (CI). Decision 0704.
 - Decisions: 0704.
