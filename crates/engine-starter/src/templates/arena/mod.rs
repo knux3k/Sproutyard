@@ -13,7 +13,7 @@ use std::collections::VecDeque;
 pub static DEF: TemplateDef = TemplateDef {
     name: "arena",
     describe: "Twin-stick arena shooter, 3D from above: move, aim and fire, dodge, and survive\nevery wave of enemies.",
-    means: "3D seen from above: move (WASD, left stick), aim and fire (mouse, right stick), dodge (Space), survive waves of enemies",
+    means: "3D from above: move, aim and fire (mouse, sticks), dodge, survive waves",
     verb: "survive the waves and grab the",
     keywords: &[
         "arena",

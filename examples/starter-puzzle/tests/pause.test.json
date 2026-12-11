@@ -1,0 +1,28 @@
+{
+  "assertions": [
+    {
+      "event": {
+        "at_least": 1,
+        "at_most": 1,
+        "kind": "menu.opened"
+      }
+    },
+    {
+      "event": {
+        "at_least": 1,
+        "at_most": 1,
+        "kind": "menu.resumed"
+      }
+    },
+    {
+      "event": {
+        "at_most": 0,
+        "kind": "script_error"
+      }
+    }
+  ],
+  "input": "tests/pause.inputs.json",
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 30
+}

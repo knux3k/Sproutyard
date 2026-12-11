@@ -1,0 +1,28 @@
+{
+  "format": "marionette.brief/1",
+  "title": "Crate Escape",
+  "pitch": "Play as a little round warehouse robot: push all the crates. From the prompt: \"a warehouse puzzle: a little robot pushes wooden crates onto glowing marks\"",
+  "template": "puzzle",
+  "view": "3d",
+  "style": "neon cyberpunk cartoon, glowing magenta and cyan",
+  "difficulty": "normal",
+  "size": "medium",
+  "seed": 3086,
+  "words": {
+    "pickups": "crates",
+    "win": "YOU MADE IT",
+    "lose": "GAME OVER"
+  },
+  "colors": {
+    "background": "#0a0716",
+    "accent": "#ff4fd8"
+  },
+  "assets": {
+    "pickup": {
+      "describe": "a crate"
+    },
+    "player": {
+      "describe": "a little round warehouse robot"
+    }
+  }
+}
