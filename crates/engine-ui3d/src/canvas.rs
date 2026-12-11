@@ -44,6 +44,9 @@ pub struct CanvasNode {
 pub struct CanvasQuad {
     pub corners: [Corner; 4],
     pub color: [f32; 4],
+    /// The image it reads: 0 the font atlas, `p + 1` the image of panel drawing `p` (decision
+    /// 0533: a panel's runs that use other images).
+    pub image: usize,
 }
 
 /// What a pointer at a canvas point is on.
@@ -83,10 +86,11 @@ pub fn quads(
     let (pw, ph) = pixels(canvas);
     let (kx, ky) = (canvas.size.x / pw, canvas.size.y / ph);
     let mut out = Vec::new();
-    let mut push = |corners: [Corner; 4], color: [f32; 4]| {
+    let mut push = |corners: [Corner; 4], color: [f32; 4], image: usize| {
         out.push(CanvasQuad {
             corners: corners.map(|([x, y], uv)| ([x * kx, y * ky], uv)),
             color,
+            image,
         });
     };
     let (mut n, mut p) = (0, 0);
@@ -97,7 +101,7 @@ pub fn quads(
             _ => false,
         };
         if node_first {
-            node_quads(&nodes[n], (pw, ph), k, font, &mut push);
+            node_quads(&nodes[n], (pw, ph), k, font, &mut |c, color| push(c, color, 0));
             n += 1;
         } else {
             let d = &panels[p];
@@ -106,9 +110,10 @@ pub fn quads(
             let turn = d.rotate.and_then(|r| r.turn(rect));
             let clip = edge(d.clip.map(|c| c.rect_scaled(pw, ph, k)), turn.is_some(), (pw, ph));
             let (s, ox, oy) = fit(d.units, w, h);
+            let image = if d.image == font.image_name { 0 } else { p + 1 };
             for q in &d.quads {
                 if let Some(c) = place_quad(q, [x + ox, y + oy], s, clip, turn.as_ref()) {
-                    push(c, q.color);
+                    push(c, q.color, image);
                 }
             }
             p += 1;

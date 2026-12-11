@@ -1,6 +1,8 @@
 // World-space quads whose texture's red channel is a signed distance field (0.5 on the edge).
 // The edge is smoothed over about one screen pixel (fwidth), so text and shapes stay crisp at
-// any size, distance and angle without a texture per size.
+// any size, distance and angle without a texture per size. A quad whose colour alpha is below
+// zero draws the texture's own colours instead, tinted by its colour, with alpha -a (images
+// and nine-slice skins of widget panels, decision 0533).
 
 struct ViewU {
     view_proj: mat4x4<f32>,
@@ -34,8 +36,13 @@ fn vs_main(in: VsIn) -> VsOut {
 
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
-    let d = textureSample(tex, samp, in.uv).r;
+    // Sampled once, before the branch: derivatives need uniform control flow.
+    let t = textureSample(tex, samp, in.uv);
+    let d = t.r;
     let w = max(fwidth(d) * 0.75, 0.0005);
     let a = smoothstep(0.5 - w, 0.5 + w, d);
+    if (in.color.a < 0.0) {
+        return vec4<f32>(in.color.rgb * t.rgb, -in.color.a * t.a);
+    }
     return vec4<f32>(in.color.rgb, in.color.a * a);
 }

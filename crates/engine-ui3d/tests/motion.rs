@@ -416,7 +416,11 @@ fn a_dragged_item_is_drawn_lifted_with_its_name_at_the_pointer() {
         let e = entity(s, id);
         let panel = s.world.get::<UiPanel>(e).unwrap().clone();
         let content = s.world.get::<UiContent>(e).unwrap().clone();
-        s.world.resource::<UiRuntime>().quads(id, &panel, &content).len()
+        s.world
+            .resource::<UiRuntime>()
+            .quads(id, &panel, &content)
+            .quads
+            .len()
     };
     let before = quads(&mut s, PACK_B);
     let (x, y) = slot_centre(&mut s, PACK_A, 0);
@@ -446,6 +450,7 @@ fn a_tooltip_shows_after_a_rest_and_goes_when_the_pointer_moves() {
         s.world
             .resource::<UiRuntime>()
             .quads(PACK_A, &panel, &content)
+            .quads
             .len()
     };
     let none = tip_quads(&mut s);

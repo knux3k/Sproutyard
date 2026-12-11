@@ -4068,6 +4068,19 @@ resource UiScrollStick: fields
 resource UiTextEdit.item: integer
 resource UiTextEdit.panel: integer
 resource UiTextEdit: fields
+resource UiTheme.accent: object {a, b, g, r}
+resource UiTheme.background: object {a, b, g, r}
+resource UiTheme.focus: object {a, b, g, r}
+resource UiTheme.focus_width: number
+resource UiTheme.font: string
+resource UiTheme.hover: object {a, b, g, r}
+resource UiTheme.panel_image: object {border, image, thickness}
+resource UiTheme.radius: number
+resource UiTheme.text: object {a, b, g, r}
+resource UiTheme.text_scale: number
+resource UiTheme.widget: object {a, b, g, r}
+resource UiTheme.widget_image: object {border, image, thickness}
+resource UiTheme: fields
 resource Vignette.intensity: number
 resource Vignette.smoothness: number
 resource Vignette: fields

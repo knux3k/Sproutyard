@@ -910,7 +910,7 @@ pub fn load_image(name: &str, base_dir: &Path) -> Result<Image, String> {
     if let Some(builtin) = name.strip_prefix("builtin:") {
         return builtin_image(builtin).ok_or_else(|| {
             format!(
-                "unknown built-in image `{builtin}`; built-ins are white, circle, soft, checker, atlas, font"
+                "unknown built-in image `{builtin}`; built-ins are white, circle, soft, round, checker, atlas, font"
             )
         });
     }
@@ -1047,6 +1047,10 @@ pub fn encode_png(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
 }
 
 /// Procedural images, so examples need no binary files.
+/// Radius in pixels of the disc of `builtin:round` (64 pixels wide): its edge is at
+/// `ROUND_RADIUS / 64` from the centre in texture coordinates.
+pub const ROUND_RADIUS: f32 = 24.0;
+
 pub fn builtin_image(name: &str) -> Option<Image> {
     let make = |w: u32, h: u32, f: &dyn Fn(u32, u32) -> [u8; 4]| {
         let mut rgba = Vec::with_capacity((w * h * 4) as usize);
@@ -1071,6 +1075,18 @@ pub fn builtin_image(name: &str) -> Option<Image> {
             let t = (1.0 - (dx * dx + dy * dy).sqrt()).clamp(0.0, 1.0);
             [255, 255, 255, (t * t * (3.0 - 2.0 * t) * 255.0).round() as u8]
         }),
+        // A disc as a distance field (0.5 on its edge, radius 24 of 64 pixels, fading over 8),
+        // for the distance-field shader of panels: rounded corners and round marks (decision
+        // 0533). Linear, not sRGB, like the font atlas.
+        "round" => {
+            let mut img = make(64, 64, &|x, y| {
+                let d = Vec2::new(x as f32 + 0.5 - 32.0, y as f32 + 0.5 - 32.0).length();
+                let v = ((0.5 + (ROUND_RADIUS - d) / 16.0).clamp(0.0, 1.0) * 255.0).round() as u8;
+                [v, v, v, 255]
+            });
+            img.srgb = false;
+            img
+        }
         "checker" => make(256, 256, &|x, y| {
             if (x / 32 + y / 32) % 2 == 0 {
                 [235, 235, 235, 255]

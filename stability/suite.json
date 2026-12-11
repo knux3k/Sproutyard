@@ -996,6 +996,16 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-ui-settings",
+      "description": "A settings screen built only from containers (rows, columns, tab pages, a scroll area) with a radio group, a dropdown and an icon under a UiTheme, walked with random navigation input (decisions 0532, 0533).",
+      "kind": "render",
+      "scene": "examples/ui-settings.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 36000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-ui-text",
       "description": "A form with a one-line and a wrapped text field, typed into with seeded random text (composed characters, a flag, long pastes) and caret, selection, copy and Enter keys (decisions 0513, 0514).",
       "kind": "render",

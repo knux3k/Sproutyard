@@ -17,6 +17,7 @@
 #![deny(clippy::clone_on_ref_ptr)]
 
 pub mod bind;
+pub mod boxes;
 pub mod canvas;
 pub mod components;
 pub mod focus;

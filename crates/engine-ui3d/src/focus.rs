@@ -154,8 +154,16 @@ pub(crate) fn step(world: &mut World, rt: &UiRuntime, out: &mut TickOut, panels:
             }
         }
 
-        // Tabs: the next or previous panel that has something to focus.
-        let tab = keys.tab;
+        // Tabs: a `Tabs` item holding focus changes page (decision 0532); otherwise the next
+        // or previous panel that has something to focus.
+        let mut tab = keys.tab;
+        if tab != 0
+            && slot.panel != 0
+            && let Some(bar) = turn_page(world, rt, out, &targets, slot, tab, pointer)
+        {
+            slot.item = bar;
+            tab = 0;
+        }
         if tab != 0 && top.is_none() {
             let pages: Vec<(u64, i32)> = targets
                 .iter()
@@ -180,6 +188,9 @@ pub(crate) fn step(world: &mut World, rt: &UiRuntime, out: &mut TickOut, panels:
             out.clicks.push(a.clone());
         }
 
+        if (slot.panel, slot.item) != was && slot.panel != 0 {
+            reveal(world, rt, out, &targets, slot.panel, slot.item, pointer);
+        }
         if (slot.panel, slot.item) != was
             && slot.panel != 0
             && let Some(item) = item_id(world, &targets, slot.panel, slot.item)
@@ -253,11 +264,11 @@ fn target(targets: &[Target], panel: u64) -> Option<&Target> {
     targets.iter().find(|t| t.id == panel)
 }
 
-/// Widgets that take focus: buttons, toggles, sliders, lists and text fields that are drawn (inside the
-/// panel's bottom padding, as pointers see them).
-fn focusable(t: &Target, content: &UiContent, lay: &Layout, i: usize) -> bool {
-    let bottom = t.panel.size.y - t.panel.padding;
-    let (Some(item), Some(r)) = (content.items.get(i), lay.rects.get(i)) else {
+/// Widgets that take focus: buttons, toggles, sliders, lists, text fields, tab bars, dropdowns
+/// and radio groups that are laid out inside the panel's bottom padding (decision 0532: also
+/// those a `Scroll` has moved out of view, which focus scrolls back in).
+fn focusable(_t: &Target, content: &UiContent, lay: &Layout, i: usize) -> bool {
+    let Some(item) = content.items.get(i) else {
         return false;
     };
     matches!(
@@ -267,7 +278,10 @@ fn focusable(t: &Target, content: &UiContent, lay: &Layout, i: usize) -> bool {
             | UiWidget::Slider { .. }
             | UiWidget::List { .. }
             | UiWidget::TextField { .. }
-    ) && r.y + r.h <= bottom + 1e-4
+            | UiWidget::Tabs { .. }
+            | UiWidget::Dropdown { .. }
+            | UiWidget::Radio { .. }
+    ) && lay.live.get(i).copied().unwrap_or(false)
 }
 
 fn can_focus(world: &World, rt: &UiRuntime, targets: &[Target], panel: u64, item: i32) -> bool {
@@ -360,13 +374,16 @@ fn neighbour(
         UiNavDir::Right => (1.0, 0.0),
         UiNavDir::None => return None,
     };
-    let (cx, cy) = centre(*lay.rects.get(from)?);
+    // A tab bar is reached and left from its bar, not from its pages below (decision 0532).
+    let s = rt.text_size(&t.panel);
+    let spot = |i: usize| crate::layout::focus_rect(&content.items[i].widget, lay.rects[i], s);
+    let (cx, cy) = centre(spot(from));
     let mut best: Option<(f32, usize)> = None;
     for i in 0..content.items.len() {
         if i == from || !focusable(t, content, &lay, i) {
             continue;
         }
-        let (x, y) = centre(lay.rects[i]);
+        let (x, y) = centre(spot(i));
         let (ex, ey) = (x - cx, y - cy);
         let along = ex * dx + ey * dy;
         if along <= 1e-4 {
@@ -447,6 +464,60 @@ fn adjust(
                 events.push((UiEventKind::Scroll, keep));
             }
         }
+        // An open dropdown keeps up and down for its choice, even at the ends (decision 0532).
+        (
+            UiWidget::Dropdown {
+                options,
+                selected,
+                open: true,
+            },
+            UiNavDir::Up | UiNavDir::Down,
+        ) => {
+            let n = options.len() as i32;
+            let next = if dir == UiNavDir::Down {
+                (*selected + 1).min(n - 1)
+            } else {
+                (*selected - 1).max(0)
+            };
+            if next != *selected && n > 0 {
+                *selected = next;
+                events.push((UiEventKind::Select, next as f32));
+            }
+        }
+        // A radio group moves its choice along its rows (one column: up and down) or across
+        // them (left and right); at an end focus moves on.
+        (
+            UiWidget::Radio {
+                options,
+                selected,
+                columns,
+            },
+            _,
+        ) => {
+            let across = (*columns).max(1) as i32;
+            let step = match dir {
+                UiNavDir::Left if across > 1 => -1,
+                UiNavDir::Right if across > 1 => 1,
+                UiNavDir::Up if across == 1 => -1,
+                UiNavDir::Down if across == 1 => 1,
+                _ => return false,
+            };
+            let next = *selected + step;
+            if next < 0 || next >= options.len() as i32 {
+                return false;
+            }
+            *selected = next;
+            events.push((UiEventKind::Select, next as f32));
+        }
+        // A focused tab bar: left and right change the page.
+        (UiWidget::Tabs { tabs, selected, .. }, UiNavDir::Left | UiNavDir::Right) => {
+            let next = *selected + if dir == UiNavDir::Right { 1 } else { -1 };
+            if next < 0 || next >= tabs.len() as i32 {
+                return false;
+            }
+            *selected = next;
+            events.push((UiEventKind::Select, next as f32));
+        }
         _ => return false,
     }
     let id = item.id.clone();
@@ -488,6 +559,10 @@ fn accept(world: &mut World, out: &mut TickOut, targets: &[Target], slot: &UiFoc
             *on = !*on;
             (UiEventKind::Toggle, f32::from(u8::from(*on)), true)
         }
+        UiWidget::Dropdown { open, .. } => {
+            *open = !*open;
+            (UiEventKind::Open, f32::from(u8::from(*open)), true)
+        }
         UiWidget::List {
             rows,
             scroll,
@@ -514,5 +589,112 @@ fn accept(world: &mut World, out: &mut TickOut, targets: &[Target], slot: &UiFoc
     });
     if write && let Some(mut c) = world.get_mut::<UiContent>(t.entity) {
         *c = content;
+    }
+}
+
+/// Next or previous tab on the `Tabs` item that is focused or holds the focused item (decision
+/// 0532). Returns the bar's index (focus goes to it, as the page it was on is hidden), or
+/// `None` when no `Tabs` holds focus or it has no page that way.
+fn turn_page(
+    world: &mut World,
+    rt: &UiRuntime,
+    out: &mut TickOut,
+    targets: &[Target],
+    slot: &UiFocusSlot,
+    tab: i64,
+    pointer: u32,
+) -> Option<i32> {
+    let t = target(targets, slot.panel)?;
+    let mut content = world.get::<UiContent>(t.entity)?.clone();
+    let lay = rt.layout(t.id, &t.panel, &content);
+    let mut at = usize::try_from(slot.item).ok();
+    while let Some(i) = at {
+        if matches!(content.items.get(i)?.widget, UiWidget::Tabs { .. }) {
+            break;
+        }
+        at = lay.tree.parent.get(i).copied().flatten();
+    }
+    let bar = at?;
+    let item = content.items.get_mut(bar)?;
+    let UiWidget::Tabs { tabs, selected, .. } = &mut item.widget else {
+        return None;
+    };
+    let next = i64::from(*selected) + tab;
+    if next < 0 || next >= tabs.len() as i64 {
+        return None;
+    }
+    *selected = next as i32;
+    out.events.push(UiEvent {
+        panel: t.id,
+        item: item.id.clone(),
+        kind: UiEventKind::Select,
+        value: next as f32,
+        pointer,
+    });
+    if let Some(mut c) = world.get_mut::<UiContent>(t.entity) {
+        *c = content;
+    }
+    Some(bar as i32)
+}
+
+/// Scrolls every `Scroll` around item `item` of `panel` so the item is in view (decision 0532):
+/// focus moving onto a child that is cut off brings it in.
+fn reveal(
+    world: &mut World,
+    rt: &UiRuntime,
+    out: &mut TickOut,
+    targets: &[Target],
+    panel: u64,
+    item: i32,
+    pointer: u32,
+) {
+    let (Some(t), Ok(i)) = (target(targets, panel), usize::try_from(item)) else {
+        return;
+    };
+    let Some(content) = world.get::<UiContent>(t.entity) else {
+        return;
+    };
+    let lay = rt.layout(t.id, &t.panel, content);
+    let Some(r) = lay.rects.get(i).copied() else {
+        return;
+    };
+    let mut changed: Option<UiContent> = None;
+    let mut at = lay.tree.parent.get(i).copied().flatten();
+    while let Some(k) = at {
+        if let UiWidget::Scroll { scroll, .. } = content.items[k].widget {
+            let v = lay.rects[k];
+            let max = (lay.content[k] - v.h).max(0.0);
+            let shift = scroll.clamp(0.0, max);
+            // How far the item sits outside the view, up (negative) or down.
+            let off = if r.y < v.y {
+                r.y - v.y
+            } else if r.y + r.h > v.y + v.h {
+                (r.y + r.h - (v.y + v.h)).min(r.y - v.y)
+            } else {
+                0.0
+            };
+            let next = (shift + off).clamp(0.0, max);
+            if next != scroll {
+                let c = changed.get_or_insert_with(|| content.clone());
+                if let UiWidget::Scroll { scroll: s, .. } = &mut c.items[k].widget {
+                    *s = next;
+                }
+                out.events.push(UiEvent {
+                    panel: t.id,
+                    item: content.items[k].id.clone(),
+                    kind: UiEventKind::Scroll,
+                    value: next,
+                    pointer,
+                });
+            }
+            // Only the innermost scroll moves this tick; an outer one follows on the next.
+            break;
+        }
+        at = lay.tree.parent.get(k).copied().flatten();
+    }
+    if let Some(c) = changed
+        && let Some(mut slot) = world.get_mut::<UiContent>(t.entity)
+    {
+        *slot = c;
     }
 }
