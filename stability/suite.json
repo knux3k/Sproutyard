@@ -833,6 +833,15 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-particles-soft",
+      "description": "Soft particles (REN-13): two lit smoke clouds on the ground before a wall, the right one with ParticleSoft, so the world pass splits for the depth copy.",
+      "kind": "render",
+      "scene": "examples/particles-soft.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-play",
       "description": "3D game played with random input and rendered every tick (the windowed loop without a window).",
       "kind": "render",

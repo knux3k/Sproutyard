@@ -151,6 +151,8 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<crate::particles::ParticleBursts>();
     registry.register_component::<crate::particles::ParticleDensity>();
     registry.register_component::<crate::particles::ParticleLit>();
+    registry.register_component::<crate::particles::ParticleSoft>();
+    registry.set_check("ParticleSoft", crate::particles::check_soft);
     registry.register_resource::<spatial::Shadows>();
     registry.register_resource::<spatial::ToneMapping>();
     registry.register_resource::<spatial::Fog>();

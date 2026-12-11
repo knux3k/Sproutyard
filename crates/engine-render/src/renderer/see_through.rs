@@ -10,6 +10,11 @@
 //! see-through models, the composite of the crossing ones, particles and debug views. A frame
 //! without one records exactly the passes it did before.
 //!
+//! Soft particles (REN-13, `ParticleSoft`) need only the depth copy: a frame with one and no
+//! surface that reads the colour splits the world pass the same way, but keeps drawing into
+//! the view's own target (no colour copy, resolve or draw-back), and the copies it makes are
+//! the depth copy alone.
+//!
 //! [`SceneCopies`] owns the pipelines (made on the first frame that needs each) and, per world
 //! image size and target, the images and their bind groups ([`Images`]); views of one size
 //! share them, since views are recorded one after the other and each finishes with them
@@ -69,6 +74,9 @@ pub(super) struct Plan {
     first_game: usize,
     /// The images are those of this target (`variants::FINAL` or `variants::HDR`).
     target: usize,
+    /// The split also copies the colour: a surface reads it, or crossing ones blend. False
+    /// when only soft particles split the frame (they read the depth copy alone).
+    colour: bool,
 }
 
 /// Pipelines and images of the scene copies; nothing until a frame needs them.
@@ -97,14 +105,19 @@ struct Gpu {
     depth_skinned: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
     settings: wgpu::Buffer,
-    images: BTreeMap<(u32, u32, usize), Images>,
+    /// Per world image size, target and whether the colour is copied.
+    images: BTreeMap<ImagesKey, Images>,
     color_format: wgpu::TextureFormat,
     samples: u32,
     /// The renderer's pipeline maker (a shared handle): pipelines are made on first use.
     pipes: crate::pipeline_maker::PipelineMaker,
 }
 
-/// The images of one world image size and target.
+/// Width, height, target and whether the colour is copied.
+type ImagesKey = (u32, u32, usize, bool);
+
+/// The images of one world image size and target. Without the colour copy, the colour
+/// images are one pixel each: the groups that bind them are never drawn with.
 pub(super) struct Images {
     /// The colour copy: the opaque half's resolve target, or its single-sampled target.
     scene: wgpu::TextureView,
@@ -116,6 +129,8 @@ pub(super) struct Images {
     group: wgpu::BindGroup,
     /// Group 3 of the crossing composite.
     composite_group: wgpu::BindGroup,
+    /// The depth copy as soft particles read it (their group 3, REN-13).
+    particle_depth: wgpu::BindGroup,
 }
 
 fn image(
@@ -171,7 +186,12 @@ pub(super) fn prepare(
     meshes: &mut Meshes,
     inst: &Instances,
     eye: Vec3,
-    (copies, shared, deform_layout): (&mut SceneCopies, &Shared, &wgpu::BindGroupLayout),
+    (copies, shared, deform_layout, particle_depth): (
+        &mut SceneCopies,
+        &Shared,
+        &wgpu::BindGroupLayout,
+        &wgpu::BindGroupLayout,
+    ),
     (color_format, samples): (wgpu::TextureFormat, u32),
     frame: &FrameData,
     (views, post): (Views, &PostPlan),
@@ -223,8 +243,12 @@ pub(super) fn prepare(
     let first_sorted = first_crossing + crossing.len();
     let first_game = first_sorted + sorted.len();
     let any_scene = sorted.iter().any(|(_, s, _)| *s > 0);
+    let colour = reads && (any_scene || !crossing.is_empty());
+    // Soft particles (REN-13) read the depth copy; none go into probe captures.
+    let soft = !post.capture && frame.particles.iter().any(|p| p.parts.soft.is_some());
     let mut plan = Plan {
-        active: reads && (any_scene || !crossing.is_empty()),
+        active: colour || soft,
+        colour,
         crossing: first_crossing..first_sorted,
         sorted: first_sorted..first_game,
         slots: sorted.iter().map(|(_, s, _)| *s).collect(),
@@ -278,16 +302,17 @@ pub(super) fn prepare(
     if !plan.crossing.is_empty() {
         gpu.make_composite(target);
     }
-    if samples == 1 {
+    if samples == 1 && colour {
         gpu.make_blit(target);
     }
     let sizes = world_sizes(views, post);
     gpu.images
-        .retain(|k, _| k.2 == target && sizes.contains(&(k.0, k.1)));
+        .retain(|k, _| k.2 == target && k.3 == colour && sizes.contains(&(k.0, k.1)));
     for size in sizes {
-        if !gpu.images.contains_key(&(size.0, size.1, target)) {
-            let images = gpu.images_of(&shared.device, size, target);
-            gpu.images.insert((size.0, size.1, target), images);
+        let key = (size.0, size.1, target, colour);
+        if !gpu.images.contains_key(&key) {
+            let images = gpu.images_of(&shared.device, key, particle_depth);
+            gpu.images.insert(key, images);
         }
     }
     plan
@@ -606,11 +631,18 @@ impl Gpu {
         }
     }
 
-    fn images_of(&self, device: &wgpu::Device, size: (u32, u32), target: usize) -> Images {
-        let scene = image(device, "see-through scene", size, self.format(target));
+    fn images_of(
+        &self,
+        device: &wgpu::Device,
+        (w, h, target, colour): ImagesKey,
+        particle_depth: &wgpu::BindGroupLayout,
+    ) -> Images {
+        let size = (w, h);
+        let colour_size = if colour { size } else { (1, 1) };
+        let scene = image(device, "see-through scene", colour_size, self.format(target));
         let depth = image(device, "see-through depth", size, super::DEPTH_FORMAT);
-        let accum = image(device, "see-through accum", size, ACCUM);
-        let reveal = image(device, "see-through reveal", size, REVEAL);
+        let accum = image(device, "see-through accum", colour_size, ACCUM);
+        let reveal = image(device, "see-through reveal", colour_size, REVEAL);
         let tex = |binding, view| wgpu::BindGroupEntry {
             binding,
             resource: wgpu::BindingResource::TextureView(view),
@@ -636,6 +668,11 @@ impl Gpu {
             layout: &self.composite_layout,
             entries: &[tex(4, &accum), tex(5, &reveal)],
         });
+        let particle_depth = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("soft particle depth"),
+            layout: particle_depth,
+            entries: &[tex(0, &depth)],
+        });
         Images {
             scene,
             depth,
@@ -643,6 +680,7 @@ impl Gpu {
             reveal,
             group,
             composite_group,
+            particle_depth,
         }
     }
 }
@@ -714,7 +752,8 @@ pub(super) fn world_pass<'e>(
         wgpu::StoreOp::Store
     };
     let found = r.see_through.gpu.as_ref().and_then(|g| {
-        let key = (t.size.0, t.size.1, plan.see_through.target);
+        let st = &plan.see_through;
+        let key = (t.size.0, t.size.1, st.target, st.colour);
         Some((g, g.images.get(&key)?))
     });
     let (gpu, images) = match found {
@@ -728,6 +767,9 @@ pub(super) fn world_pass<'e>(
             return pass;
         }
     };
+    if !plan.see_through.colour {
+        return depth_only_split(r, plan, encoder, t, at, (gpu, images), stats);
+    }
     // Opaque half: multisampled, it keeps its samples for the second half and resolves into
     // the copy; single-sampled, it draws into the copy, which the second half draws back.
     let keep = wgpu::StoreOp::Store;
@@ -740,28 +782,7 @@ pub(super) fn world_pass<'e>(
     super::draw_world(r, plan, &mut pass, at, stats);
     drop(pass);
     // Depth copy: the opaque models again, depth only, one sample.
-    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some("see-through depth"),
-        color_attachments: &[],
-        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-            view: &images.depth,
-            depth_ops: Some(wgpu::Operations {
-                load: wgpu::LoadOp::Clear(1.0),
-                store: wgpu::StoreOp::Store,
-            }),
-            stencil_ops: None,
-        }),
-        timestamp_writes: r.pass_timer.as_ref().and_then(|p| p.writes("see-through depth")),
-        occlusion_query_set: None,
-        multiview_mask: None,
-    });
-    plan.meshes.draw_prepass(
-        &mut pass,
-        (&gpu.depth_static, &gpu.depth_skinned),
-        (at.group, at.offset, at.layers),
-        stats,
-    );
-    drop(pass);
+    depth_copy(r, plan, encoder, at, (gpu, images), stats);
     if !plan.see_through.crossing.is_empty() {
         let timer = r
             .pass_timer
@@ -804,7 +825,75 @@ pub(super) fn world_pass<'e>(
     }
     let scene = Scene { gpu, images };
     draw_blended(r, plan, &mut pass, at, Some(&scene), stats);
-    super::draw_world_after_see_through(r, plan, &mut pass, at, stats);
+    let soft = Some(&images.particle_depth);
+    super::draw_world_after_see_through(r, plan, &mut pass, at, soft, stats);
+    pass
+}
+
+/// The depth copy of the opaque models, one sample: what the second half reads.
+fn depth_copy(
+    r: &Renderer,
+    plan: &FramePlan,
+    encoder: &mut wgpu::CommandEncoder,
+    at: &At,
+    (gpu, images): (&Gpu, &Images),
+    stats: &mut RenderStats,
+) {
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("see-through depth"),
+        color_attachments: &[],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: &images.depth,
+            depth_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(1.0),
+                store: wgpu::StoreOp::Store,
+            }),
+            stencil_ops: None,
+        }),
+        timestamp_writes: r.pass_timer.as_ref().and_then(|p| p.writes("see-through depth")),
+        occlusion_query_set: None,
+        multiview_mask: None,
+    });
+    plan.meshes.draw_prepass(
+        &mut pass,
+        (&gpu.depth_static, &gpu.depth_skinned),
+        (at.group, at.offset, at.layers),
+        stats,
+    );
+}
+
+/// A split for soft particles alone (REN-13): the opaque half stays in the view's own target
+/// (kept, multisampled or not), the depth copy is drawn, and the second half loads the
+/// target again. No colour copy, resolve or draw-back.
+fn depth_only_split<'e>(
+    r: &Renderer,
+    plan: &FramePlan,
+    encoder: &'e mut wgpu::CommandEncoder,
+    t: WorldTargets,
+    at: &At,
+    (gpu, images): (&Gpu, &Images),
+    stats: &mut RenderStats,
+) -> wgpu::RenderPass<'e> {
+    let timer = r.pass_timer.as_ref().and_then(|p| p.writes(t.label));
+    let keep = wgpu::StoreOp::Store;
+    let color = (t.color, None, wgpu::LoadOp::Clear(t.clear), keep);
+    let mut pass = begin(encoder, t.label, color, (t.depth, t.depth_load, keep), timer);
+    super::draw_world(r, plan, &mut pass, at, stats);
+    drop(pass);
+    depth_copy(r, plan, encoder, at, (gpu, images), stats);
+    let color_store = if t.resolve.is_some() {
+        wgpu::StoreOp::Discard
+    } else {
+        keep
+    };
+    let color = (t.color, t.resolve, wgpu::LoadOp::Load, color_store);
+    let timer = r.pass_timer.as_ref().and_then(|p| p.writes("see-through"));
+    let depth = (t.depth, wgpu::LoadOp::Load, t.depth_store);
+    let mut pass = begin(encoder, "see-through", color, depth, timer);
+    // Every see-through draw with plain alpha: none reads the copies on such a frame.
+    draw_blended(r, plan, &mut pass, at, None, stats);
+    let soft = Some(&images.particle_depth);
+    super::draw_world_after_see_through(r, plan, &mut pass, at, soft, stats);
     pass
 }
 
