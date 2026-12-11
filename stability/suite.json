@@ -1355,6 +1355,15 @@
       "tick_budget_ms": 4.0
     },
     {
+      "name": "ground-stores",
+      "description": "Ground stores (package WLD-16): ore placed by a masked noise recipe, a spoil heap and soil water that spreads, on a terrain under a lake; a script soaks lake water into the soil, springs it back and moves ore to the spoil heap and back for as long as it runs; headless, ledgers exact, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/ground-stores.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "fluid-gases",
       "description": "Gases on a fluid field (package PHY-12): chimney smoke carried by a gusty wind over a valley and out of its open edges, a heavy gas leaking upland that drains downhill toward a scrubber, beside a lake; headless, every volume checked by the ledger, saved and restored by the suite.",
       "kind": "sim",

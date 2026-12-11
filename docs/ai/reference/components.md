@@ -695,6 +695,18 @@ Rust type: `engine_physics::planet::GravityZone`.
 | `gravity` | object {x, y, z} | yes | Acceleration in m/s² (for example 0, -12, 0). |
 | `radius` | number | yes |  |
 
+### `GroundStores`
+
+Named amounts in the ground beside a `Terrain` or `TerrainTiles` on the same entity.
+
+Rust type: `engine_terrain::stores::GroundStores`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ledgers` | array of object {given, started, store, taken} | yes | Written by the module: one per store, in the order of `stores`. |
+| `stores` | array of object {cap, cell_mm, cm3_per_unit, name, spread, start, thresholds, unit} | yes | Up to eight stores. |
+| `tiles` | array of object {amounts, x, z} | yes | Written by the module: every tile made so far, with the amounts that differ from the start, one string per store. Leave it empty. |
+
 ### `Hand`
 
 A hand that points, grabs, carries and throws (decision 0517).

@@ -25,8 +25,10 @@ pub mod codec;
 pub mod grid;
 pub mod mesh;
 mod round;
+pub mod stores;
 pub mod tiles;
 
+pub use stores::{GroundStore, GroundStores, StoreLedger, StoreStart, StoreTile};
 pub use tiles::{TerrainTiles, TileEdits, TileKey};
 
 use bevy_ecs::change_detection::Tick;
@@ -63,6 +65,10 @@ pub mod codes {
     /// A ground read on a round world spans two faces; read each face (WLD-15, decision
     /// 0606).
     pub const CROSSES_FACE: &str = "terrain.crosses_face";
+    /// A ground store's definition is out of range (WLD-16).
+    pub const STORE: &str = "terrain.store";
+    /// A ground store's saved amounts cannot be read.
+    pub const STORE_AMOUNTS: &str = "terrain.store_amounts";
 }
 
 /// Game body keys with this bit set belong to terrains. Bits 24..62 hold the terrain's
@@ -187,8 +193,11 @@ impl Module for TerrainModule {
     fn register(&self, r: &mut Registry) {
         r.register_component::<Terrain>();
         r.register_component::<TerrainTiles>();
-        // Edited tiles are written as save parts (decision 0376).
+        r.register_component::<GroundStores>();
+        // Edited tiles are written as save parts (decision 0376), and so are the ground
+        // stores' tiles (decision 0579).
         r.add_parts(tiles::PARTS);
+        r.add_parts(stores::PARTS);
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -199,7 +208,7 @@ impl Module for TerrainModule {
     }
 
     fn reload_on_edit(&self) -> &'static [&'static str] {
-        &["Terrain", "TerrainTiles"]
+        &["Terrain", "TerrainTiles", "GroundStores"]
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
@@ -209,6 +218,8 @@ impl Module for TerrainModule {
         }
         install(world);
         let errors = refresh(world);
+        stores::install(world);
+        stores::sync(world);
         if errors.is_empty() {
             Ok(())
         } else {
@@ -285,6 +296,8 @@ fn terrain_tick(world: &mut World, present: &mut QueryState<(), AnyGround>) {
     }
     let (errors, moves) = refresh_with(world, true);
     tiles::log_moves(world, &moves);
+    // Stores follow the tiles loaded this tick (WLD-16).
+    stores::sync(world);
     if errors.is_empty() {
         return;
     }
@@ -304,12 +317,13 @@ fn terrain_tick(world: &mut World, present: &mut QueryState<(), AnyGround>) {
     }
 }
 
-fn terrain_end(tw: Option<ResMut<TerrainWorld>>) {
-    if let Some(mut tw) = tw
+fn terrain_end(world: &mut World) {
+    if let Some(mut tw) = world.get_resource_mut::<TerrainWorld>()
         && !tw.changed.is_empty()
     {
         tw.changed.clear();
     }
+    stores::end(world);
 }
 
 /// Brings grids, meshes and colliders up to date with every terrain: a terrain whose fields
@@ -835,6 +849,55 @@ fn covering(tw: &TerrainWorld, x_mm: i64, z_mm: i64) -> Option<(u64, &State)> {
             && px <= s.grid.columns as i64 * s.grid.cell_mm
             && pz <= s.grid.rows as i64 * s.grid.cell_mm
     })
+}
+
+/// What ground stores need of one ground entity (WLD-16): a plain terrain is one tile.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct GroundShape {
+    /// World millimetres of the corner.
+    pub origin_mm: [i64; 3],
+    /// The terrain's cell side.
+    pub cell_mm: i64,
+    /// A tile's side along X and Z.
+    pub tile_mm: [i64; 2],
+    /// Tiles along X and Z.
+    pub tiles: [u32; 2],
+    /// On a round world: tiles along a face's side (faces sit side by side along X).
+    pub face_tiles: Option<u32>,
+    pub off: bool,
+}
+
+/// The shape of the ground with scene id `id`, plain or tiled, once it is built.
+pub(crate) fn ground_shape(tw: &TerrainWorld, id: u64) -> Option<GroundShape> {
+    let Some(s) = tw.terrains.get(&id) else {
+        return tiles::shape(tw, id);
+    };
+    let c = s.grid.cell_mm;
+    Some(GroundShape {
+        origin_mm: s.origin_mm,
+        cell_mm: c,
+        tile_mm: [s.grid.columns as i64 * c, s.grid.rows as i64 * c],
+        tiles: [1, 1],
+        face_tiles: None,
+        off: s.off,
+    })
+}
+
+/// The grid of tile `k` of the ground `id` while it is loaded (a plain terrain: tile 0, 0).
+pub(crate) fn ground_grid(tw: &TerrainWorld, id: u64, k: (u32, u32)) -> Option<&Grid> {
+    match tw.terrains.get(&id) {
+        Some(s) => (k == (0, 0)).then_some(&s.grid),
+        None => tiles::grid_of(tw, id, k),
+    }
+}
+
+/// Appends the loaded tiles of the ground `id` in key order.
+pub(crate) fn ground_loaded(tw: &TerrainWorld, id: u64, out: &mut Vec<(u32, u32)>) {
+    if tw.terrains.contains_key(&id) {
+        out.push((0, 0));
+    } else {
+        tiles::loaded_of(tw, id, out);
+    }
 }
 
 /// Why the ground seam refuses a read, as a stable code: [`codes::CROSSES_FACE`] for a

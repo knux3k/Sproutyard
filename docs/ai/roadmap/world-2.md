@@ -89,7 +89,9 @@ modules page, open question 3). Worlds without ground.
 
 ## WLD-16 Ground stores: named amounts in the ground
 
-- Status (WLD-16): open
+- Status (WLD-16): done 2026-12-11, PR 390, level slice
+- Proof (WLD-16): `cargo test -p engine-terrain --test stores` (100 cells moved with both ledgers exact, unload and load keep the bytes, ten tiles ten parts, spreading equal on 1 and 4 threads, water soaked and sprung back with the fluid and store ledgers summing to the start); budget `ground_store_budgets` 0.13 ms a tick; stability `ground-stores` (state hash 9b62c363 at 600 ticks); drift hash unchanged; cloud container, no GPU.
+- Unchecked (WLD-16): spreading stops at round-world face edges; no headset frame timed; a game shader reading a store as a data image waits for REN-15; long soak only on a cloud container.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: WLD-9; SHP-10 for parts in a save; PHY-10 for the exchange with fluids (without it
   that exchange is a part left pending). Unlocks: WLD-18.

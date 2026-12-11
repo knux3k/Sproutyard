@@ -1,0 +1,135 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/ground-stores.scene.json"
+   }
+  },
+  {
+   "op": "terrain_create",
+   "input": {
+    "scene": "examples/ground-stores.scene.json",
+    "name": "ground",
+    "columns": 64,
+    "rows": 64,
+    "cell_mm": 1000,
+    "step_mm": 5,
+    "noise": {
+     "kind": 1,
+     "seed": 11,
+     "wavelength_m": 40.0,
+     "amplitude_m": 5.0,
+     "octaves": 4
+    },
+    "layers": [
+     {
+      "color": [
+       0.3,
+       0.45,
+       0.2
+      ],
+      "texture": "builtin:soft",
+      "tiling_m": 3.0,
+      "roughness": 0.95
+     }
+    ]
+   }
+  },
+  {
+   "op": "terrain_store_edit",
+   "input": {
+    "scene": "examples/ground-stores.scene.json",
+    "entity": 1,
+    "define": [
+     {
+      "name": "ore",
+      "unit": "kg",
+      "cell_mm": 4000,
+      "cap": 1000,
+      "spread": 0,
+      "cm3_per_unit": 0,
+      "thresholds": [],
+      "start": {
+       "amount": 800,
+       "noise": 2,
+       "seed": 5,
+       "wavelength_m": 24.0,
+       "octaves": 3,
+       "low_m": 1.5,
+       "high_m": 6.0,
+       "max_slope_deg": 30.0
+      }
+     },
+     {
+      "name": "spoil",
+      "unit": "kg",
+      "cell_mm": 4000,
+      "cap": 1000,
+      "spread": 0,
+      "cm3_per_unit": 0,
+      "thresholds": []
+     },
+     {
+      "name": "soil",
+      "unit": "litre",
+      "cell_mm": 4000,
+      "cap": 1000,
+      "spread": 64,
+      "cm3_per_unit": 1000,
+      "thresholds": [
+       60
+      ],
+      "start": {
+       "amount": 20
+      }
+     }
+    ]
+   }
+  },
+  {
+   "op": "fluid_create",
+   "input": {
+    "scene": "examples/ground-stores.scene.json",
+    "id": 10,
+    "name": "water",
+    "cells": [
+     32,
+     32
+    ],
+    "cell_mm": 2000,
+    "ground_detail": 1,
+    "every": 2
+   }
+  },
+  {
+   "op": "fluid_edit",
+   "input": {
+    "mode": "fill",
+    "scene": "examples/ground-stores.scene.json",
+    "kind": "water",
+    "level": 2.2,
+    "rect": [
+     0,
+     0,
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ground-stores.scene.json",
+    "name": "keeper",
+    "components": {
+     "Script": {
+      "path": "scripts/ground-stores-keeper.ts"
+     }
+    }
+   }
+  }
+ ]
+}

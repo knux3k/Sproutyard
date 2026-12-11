@@ -129,6 +129,7 @@ fn every_example_is_valid_and_canonical() {
         "fluid-terrain",
         "fluid-gases",
         "fluid-wind",
+        "ground-stores",
         "weather-front",
         "primitives",
         "particles",

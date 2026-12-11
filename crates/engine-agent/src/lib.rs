@@ -106,6 +106,8 @@ pub mod state;
 pub mod synth;
 #[cfg(feature = "terrain")]
 pub mod terrain;
+#[cfg(feature = "terrain")]
+pub mod terrain_store;
 #[cfg(feature = "tilemap")]
 pub mod tilemap;
 pub mod time;
@@ -340,6 +342,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         tilemap::ops(),
         #[cfg(feature = "terrain")]
         terrain::ops(),
+        #[cfg(feature = "terrain")]
+        terrain_store::ops(),
         #[cfg(feature = "scatter")]
         scatter::ops(),
         #[cfg(feature = "physics")]

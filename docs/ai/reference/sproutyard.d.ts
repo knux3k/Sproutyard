@@ -399,6 +399,13 @@ declare const engine: {
    *  steps), paint (`layer` 0-3, 1-255); `x`, `z`, `radius` in metres. Returns the vertices
    *  changed; drawing and colliders follow before this tick's physics step. */
   groundEdit(edit: { mode: "raise" | "lower" | "smooth" | "flatten" | "paint"; x: number; z: number; radius: number; amount: number; layer?: number; height?: number }): number;
+  /** Amount of ground store `store` (a `GroundStores` store) in the cell under world `x`,
+   *  `z`; 0 off the stores or without them. */
+  groundStore(store: string, x: number, z: number): number;
+  /** Changes a ground store exactly, as `terrain_store_edit` does: give, take, move (to store
+   *  `to`), soak (fluid `kind` into the store) or spring (store into fluid) up to `amount`
+   *  units per cell of a circle (`radius` 0: one cell). Returns the units moved. */
+  groundStoreEdit(edit: { mode: "give" | "take" | "move" | "soak" | "spring"; store: string; x: number; z: number; radius?: number; amount: number; to?: string; kind?: string }): number;
   /** Fluid depth in metres at world `x`, `z` (all layers; 0 outside a `FluidField`). */
   fluidDepth(x: number, z: number): number;
   /** World height of the fluid surface (the ground where dry), or null outside a field. */
@@ -1657,6 +1664,59 @@ type GravityZone = {
     z: number;
   };
   radius: number;
+};
+
+/** Named amounts in the ground beside a `Terrain` or `TerrainTiles` on the same entity. */
+type GroundStores = {
+  /** Written by the module: one per store, in the order of `stores`. */
+  ledgers: Array<{
+    given: number;
+    started: number;
+    store: string;
+    taken: number;
+  }>;
+  /** Up to eight stores. */
+  stores: Array<{
+    /** Most units a cell holds (at most 65,535 keeps cells at two bytes). */
+    cap: number;
+    /** Cell side in millimetres: a whole multiple of the terrain's cell that divides a tile's side (8000 is the usual). */
+    cell_mm: number;
+    /** Cubic centimetres of fluid one unit stands for in a soak or a spring; 0: no exchange. */
+    cm3_per_unit: number;
+    /** 1 to 32 of `a-z 0-9 _ -`, unique on the ground. */
+    name: string;
+    /** 0 off; 1 to 256: the share of the difference with a neighbour (in 512ths) that moves toward it each spreading pass. */
+    spread: number;
+    /** What a tile holds when it is first made. */
+    start: {
+      amount: number;
+      high_m: number;
+      /** 0 any; 1 to 4: keep only where that layer's weight is at least `min_weight`. */
+      layer: number;
+      /** Ground heights kept, in world metres; used when `high_m` is above `low_m`. */
+      low_m: number;
+      /** Steepest ground kept, in degrees; 0: any. */
+      max_slope_deg: number;
+      min_weight: number;
+      /** Noise kind: 0 value, 1 gradient, 2 simplex. */
+      noise: number;
+      octaves: number;
+      seed: number;
+      /** Size of the largest patches in metres; 0: no noise. */
+      wavelength_m: number;
+    };
+    /** Amounts whose crossing raises a `ground_store_crossed` event (up to eight). */
+    thresholds: Array<number>;
+    /** What one unit is, for the game and for agents; never read by the engine. */
+    unit: string;
+  }>;
+  /** Written by the module: every tile made so far, with the amounts that differ from the start, one string per store. Leave it empty. */
+  tiles: Array<{
+    /** `<store>:<base64>` per store that differs from its start. */
+    amounts: Array<string>;
+    x: number;
+    z: number;
+  }>;
 };
 
 /** A hand that points, grabs, carries and throws (decision 0517). */
@@ -4642,6 +4702,7 @@ interface Components {
   Grabbable: Grabbable;
   GravityWell: GravityWell;
   GravityZone: GravityZone;
+  GroundStores: GroundStores;
   Hand: Hand;
   HandCommand: HandCommand;
   HandGestureState: HandGestureState;

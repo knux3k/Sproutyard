@@ -440,6 +440,10 @@ component GravityWell: fields
 component GravityZone.gravity: object {x, y, z}
 component GravityZone.radius: number
 component GravityZone: fields
+component GroundStores.ledgers: array of object {given, started, store, taken}
+component GroundStores.stores: array of object {cap, cell_mm, cm3_per_unit, name, spread, start, thresholds, unit}
+component GroundStores.tiles: array of object {amounts, x, z}
+component GroundStores: fields
 component Hand.reach: number
 component Hand.source: {Pointer: object {camera, depth, grip, trigger}} | {Pad: object {aim_x, aim_y, camera, depth, grip, trigger}} | {Tracked: object {follow, grip, trigger}}
 component Hand.strength: number
@@ -1436,6 +1440,8 @@ error terrain.crosses_face
 error terrain.edits
 error terrain.image
 error terrain.part
+error terrain.store
+error terrain.store_amounts
 error terrain.terrain
 error terrain.tile
 error terrain.tile_unloaded
@@ -3583,6 +3589,43 @@ op terrain_sample out.low_m: number
 op terrain_sample out.rows: integer
 op terrain_sample out.samples: array of Sample
 op terrain_sample: read-only
+op terrain_store_edit in.define?: array of any
+op terrain_store_edit in.edits?: array of EditRow
+op terrain_store_edit in.entity: integer
+op terrain_store_edit in.scene?: string | null
+op terrain_store_edit in.session?: string | null
+op terrain_store_edit out.moved: array of integer
+op terrain_store_edit out.target: string
+op terrain_store_edit: mutating
+op terrain_store_info in.entity: integer
+op terrain_store_info in.input?: string | null
+op terrain_store_info in.scene?: string | null
+op terrain_store_info in.seed?: integer
+op terrain_store_info in.session?: string | null
+op terrain_store_info in.ticks?: integer
+op terrain_store_info out.bytes: integer
+op terrain_store_info out.dropped_events: integer
+op terrain_store_info out.stores: array of StoreRow
+op terrain_store_info out.tiles_loaded: integer
+op terrain_store_info out.tiles_made: integer
+op terrain_store_info: read-only
+op terrain_store_read in.cell_m?: number | null
+op terrain_store_read in.columns: integer
+op terrain_store_read in.entity: integer
+op terrain_store_read in.input?: string | null
+op terrain_store_read in.rows: integer
+op terrain_store_read in.scene?: string | null
+op terrain_store_read in.seed?: integer
+op terrain_store_read in.session?: string | null
+op terrain_store_read in.store: string
+op terrain_store_read in.ticks?: integer
+op terrain_store_read in.x: number
+op terrain_store_read in.z: number
+op terrain_store_read out.on: integer
+op terrain_store_read out.sum: integer
+op terrain_store_read out.values: array of integer
+op terrain_store_read out.version: integer
+op terrain_store_read: read-only
 op terrain_tiles_create in.cell_mm?: integer | null
 op terrain_tiles_create in.folder?: string
 op terrain_tiles_create in.follow_cells?: boolean | null
@@ -4189,6 +4232,8 @@ script engine.fluidVolume: fluidVolume(kind: string, x: number, z: number, radiu
 script engine.game: readonly game: { get(key: string): any; set(key: string, value: any): void }
 script engine.groundEdit: groundEdit(edit: { mode: "raise" | "lower" | "smooth" | "flatten" | "paint"; x: number; z: number; radius: number; amount: number; layer?: number; height?: number }): number
 script engine.groundHeight: groundHeight(x: number, z: number): number
+script engine.groundStore: groundStore(store: string, x: number, z: number): number
+script engine.groundStoreEdit: groundStoreEdit(edit: { mode: "give" | "take" | "move" | "soak" | "spring"; store: string; x: number; z: number; radius?: number; amount: number; to?: string; kind?: string }): number
 script engine.jobs: readonly jobs: Jobs
 script engine.justPressed: justPressed(name: string): boolean
 script engine.listen: listen(kind: string): void

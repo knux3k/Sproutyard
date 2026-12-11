@@ -115,6 +115,62 @@ impl GroundAccess {
     }
 }
 
+/// What a ground store edit does to each cell of its shape (package WLD-16, decision 0580).
+/// Every mode moves whole units and returns what really moved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StoreEditMode {
+    /// Adds up to `amount` to each cell, as far as its cap allows.
+    Give,
+    /// Takes up to `amount` from each cell, as far as it holds.
+    Take,
+    /// Moves up to `amount` from each cell of `store` to the same place in store `to`.
+    Move,
+    /// Fluid into the store: takes up to `amount` units' worth of fluid of `kind` over each
+    /// cell and adds it (needs the store's `cm3_per_unit` and a fluid field).
+    Soak,
+    /// Store into fluid: takes up to `amount` from each cell and adds it as fluid of
+    /// `kind`; what the fluid cannot hold goes back to the cell.
+    Spring,
+}
+
+/// One ground store edit: a circle of `radius` metres round world `(x, z)` (radius 0: the
+/// one cell under the point). Cells whose centre lies in the circle take part, in row order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StoreEdit {
+    pub mode: StoreEditMode,
+    /// The store's name.
+    pub store: String,
+    /// The other store of a move.
+    pub to: String,
+    /// Fluid type of a soak or a spring ("": built-in water).
+    pub kind: String,
+    pub x: f64,
+    pub z: f64,
+    pub radius: f64,
+    /// Units per cell.
+    pub amount: u64,
+}
+
+/// Amounts of one store over a rectangle: each sample is the amount of the store cell that
+/// holds its centre, 0 off the stores. Returns how many samples lie on a store cell.
+pub type StoreReadFn = fn(&World, &str, &GroundRead, &mut [u64]) -> usize;
+/// The version of the store tile that holds a point: it grows with every change there.
+pub type StoreVersionFn = fn(&World, &str, i64, i64) -> u64;
+/// Appends the rectangles of a store whose amounts changed since the end of the last tick.
+pub type StoreChangedFn = fn(&World, &str, &mut Vec<GroundRect>);
+/// Applies one edit to the stores under its centre; returns the units moved.
+pub type StoreEditFn = fn(&mut World, &StoreEdit) -> Result<u64, String>;
+
+/// Ground stores' functions (named amounts in the ground, WLD-16), filled by the ground
+/// module when a scene has stores. Not simulation state.
+#[derive(Resource, Clone, Copy)]
+pub struct GroundStoreAccess {
+    pub read: StoreReadFn,
+    pub version: StoreVersionFn,
+    pub changed: StoreChangedFn,
+    pub edit: StoreEditFn,
+}
+
 /// World millimetres from metres: rounded to the nearest whole millimetre.
 pub fn to_mm(metres: f64) -> i64 {
     (metres * 1000.0).round() as i64
