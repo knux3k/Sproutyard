@@ -1,0 +1,82 @@
+{
+  "scene": "scenes/kit-daynight.scene.json",
+  "seed": 1,
+  "ticks": 1500,
+  "assertions": [
+    {
+      "event": {
+        "kind": "daynight.dawn",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "daynight.noon",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "daynight.dusk",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "daynight.night",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "daynight.day",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "daynight.lamp_on",
+        "at_least": 2,
+        "at_most": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "daynight.lamp_off",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_least": 0,
+        "at_most": 0
+      }
+    },
+    {
+      "field": {
+        "entity": 10,
+        "path": "ScriptState.data.daynight.day",
+        "op": "eq",
+        "value": 1
+      }
+    },
+    {
+      "field": {
+        "entity": 10,
+        "path": "ScriptState.data.daynight.phase",
+        "op": "eq",
+        "value": "night"
+      }
+    },
+    {
+      "state_hash": "7b1ec66a5098624c54f80700a1b1884bf2b18983f506c9f2cb1a0ff9d32eaa58"
+    }
+  ]
+}

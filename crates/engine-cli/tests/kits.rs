@@ -154,6 +154,7 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
         "car",
         "characters",
         "checkpoints",
+        "daynight",
         "enemies",
         "grid",
         "health",
@@ -175,8 +176,8 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     let results = run_tests(&mut agent, &game);
     assert_eq!(
         results.len(),
-        1 + 43 + 9,
-        "the project's own test, forty-three of the other kits and nine of the platformer kit"
+        1 + 49 + 9,
+        "the project's own test, forty-nine of the other kits and nine of the platformer kit"
     );
     let valid = call(&mut agent, "project_validate", json!({}));
     assert_eq!(valid["ok"], true, "{valid}");
@@ -681,5 +682,68 @@ fn a_quest_saved_in_the_middle_finishes_the_same_after_a_load() {
     let end = quests(&mut agent, &b);
     assert_eq!(end["herbs"]["done"], true, "{end}");
     assert_eq!(end["tidy"]["done"], true, "{end}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Day and night kit (KIT-17): saved at 05:00 of the first day (clock, phase and lamp state
+/// all come back), a loaded copy passes dawn, noon, dusk and midnight like the run that never
+/// stopped, with the same hash and the same day count.
+#[cfg(feature = "save")]
+#[test]
+fn the_clock_saved_in_the_night_runs_the_same_day_after_a_load() {
+    let root = temp_dir("daynight");
+    let mut agent = Agent::new(&root, false);
+    call(&mut agent, "project_init", json!({ "path": "game" }));
+    let game = root.join("game");
+    let mut agent = Agent::new(&game, false);
+    call(&mut agent, "kit_add", json!({ "name": "daynight" }));
+    let scene = "scenes/kit-daynight.scene.json";
+    let saves = root.join("saves").to_string_lossy().into_owned();
+    let start = |agent: &mut Agent, ticks: Option<u64>| {
+        let mut input = json!({ "scene": scene, "seed": 1 });
+        if let Some(t) = ticks {
+            input["ticks"] = json!(t);
+        }
+        call(agent, "session_start", input)["session"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let clock = |agent: &mut Agent, s: &str| {
+        let e = call(agent, "observe_entity", json!({ "session": s, "id": 10 }));
+        let state: Value =
+            serde_json::from_str(e["components"]["ScriptState"]["data"].as_str().unwrap()).unwrap();
+        state["daynight"].clone()
+    };
+    // The hash of each state type, so `TimeOfDay` itself must have come back as it was.
+    let types = |agent: &mut Agent, s: &str| call(agent, "state_hashes", json!({ "session": s }));
+    let a = start(&mut agent, Some(300));
+    let mid = clock(&mut agent, &a);
+    assert_eq!(mid["phase"], "night", "{mid}");
+    assert_eq!(mid["day"], 0, "{mid}");
+    call(
+        &mut agent,
+        "save_write",
+        json!({ "session": a, "slot": "kit", "dir": saves }),
+    );
+    let b = start(&mut agent, None);
+    let l = call(
+        &mut agent,
+        "save_load",
+        json!({ "session": b, "slot": "kit", "dir": saves }),
+    );
+    assert_eq!(l["exact"], true, "{l}");
+    assert_eq!(clock(&mut agent, &b), mid);
+    assert_eq!(
+        types(&mut agent, &b),
+        types(&mut agent, &a),
+        "the clock itself is saved"
+    );
+    let ha = call(&mut agent, "session_step", json!({ "session": a, "ticks": 1300 }))["state_hash"].clone();
+    let hb = call(&mut agent, "session_step", json!({ "session": b, "ticks": 1300 }))["state_hash"].clone();
+    assert_eq!(ha, hb);
+    let end = clock(&mut agent, &b);
+    assert_eq!(end["day"], 1, "{end}");
+    assert_eq!(end["phase"], "night", "{end}");
     let _ = std::fs::remove_dir_all(&root);
 }

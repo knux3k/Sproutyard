@@ -12,7 +12,7 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "package_targets",
-            "List package targets (windows-x64, linux-x64, steamdeck, steam-frame) and whether this \
+            "List package targets (windows-x64, linux-x64, steamdeck, steam-frame, server-linux-x64) and whether this \
              machine can build each; with `game`, also the files a package of it would hold and \
              any asset without a license record (`unlicensed`), which package_build refuses.",
             false,
@@ -73,20 +73,34 @@ fn targets(agent: &mut Agent, input: TargetsInput) -> Result<TargetsOutput, Erro
         }
         None => (None, None),
     };
+    // Targets with one triple fail for one reason: the first row says it, the others point at it
+    // (keeps the listing under the 2 KB read budget as targets are added).
+    let mut seen: Vec<(String, &'static str)> = Vec::new();
     let targets = pkg::TARGETS
         .iter()
         .map(|t| {
             let r = pkg::can_build(t);
+            let missing = r.as_ref().err().map(|e| {
+                let text =
+                    e.0.iter()
+                        .map(|d| format!("{} Fix: {}", d.message, d.fix.clone().unwrap_or_default()))
+                        .collect::<Vec<_>>()
+                        .join("; ");
+                // The message names the target; compare without it.
+                let key = format!("{}|{}", t.triple, text.replace(t.name, ""));
+                match seen.iter().find(|(k, _)| *k == key) {
+                    Some((_, first)) => format!("as `{first}`"),
+                    None => {
+                        seen.push((key, t.name));
+                        text
+                    }
+                }
+            });
             TargetRow {
                 name: t.name,
                 triple: t.triple,
                 summary: t.summary,
-                missing: r.as_ref().err().map(|e| {
-                    e.0.iter()
-                        .map(|d| format!("{} Fix: {}", d.message, d.fix.clone().unwrap_or_default()))
-                        .collect::<Vec<_>>()
-                        .join("; ")
-                }),
+                missing,
                 builder: r.ok(),
             }
         })

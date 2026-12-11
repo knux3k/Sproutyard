@@ -1,0 +1,4025 @@
+{
+  "format": "marionette.scene",
+  "version": 1,
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "projection": {
+            "Perspective": {
+              "far": 300,
+              "fov_y_degrees": 55.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0,
+            "y": 1.5,
+            "z": 0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -9,
+            "y": 3.0,
+            "z": -9
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "direction": {
+            "x": 0.0,
+            "y": -1.0,
+            "z": 0.0
+          },
+          "illuminance": 2.2
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.12,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "metallic": 0.0,
+          "roughness": 1.0
+        },
+        "Model": {
+          "asset": "primitive:plane"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 300,
+            "y": 1,
+            "z": 300
+          },
+          "translation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        }
+      },
+      "id": 3,
+      "name": "ground"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.58,
+            "g": 0.68,
+            "r": 0.75
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 3,
+            "y": 2.4,
+            "z": 3.6
+          },
+          "translation": {
+            "x": 0,
+            "y": 1.2,
+            "z": 0
+          }
+        }
+      },
+      "id": 4,
+      "name": "house"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.16,
+            "g": 0.22,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 3.3,
+            "y": 0.5,
+            "z": 3.9
+          },
+          "translation": {
+            "x": 0,
+            "y": 2.65,
+            "z": 0
+          }
+        }
+      },
+      "id": 5,
+      "name": "roof"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.32,
+            "g": 0.3,
+            "r": 0.3
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 0.15,
+            "y": 2.0,
+            "z": 0.15
+          },
+          "translation": {
+            "x": 3.2,
+            "y": 1.0,
+            "z": -2.5
+          }
+        }
+      },
+      "id": 6,
+      "name": "post"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 40.0,
+          "range": 12.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 3.2,
+            "y": 2.2,
+            "z": -2.5
+          }
+        }
+      },
+      "id": 7,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/daynight/clock.ts"
+        },
+        "Tags": {
+          "tags": [
+            "daynight"
+          ]
+        }
+      },
+      "id": 10,
+      "name": "clock"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -20.0,
+            "y": 2.2,
+            "z": 6.0
+          }
+        }
+      },
+      "id": 100,
+      "name": "lamp 0"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -15.6,
+            "y": 2.2,
+            "z": 6.0
+          }
+        }
+      },
+      "id": 101,
+      "name": "lamp 1"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -11.2,
+            "y": 2.2,
+            "z": 6.0
+          }
+        }
+      },
+      "id": 102,
+      "name": "lamp 2"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -6.799999999999999,
+            "y": 2.2,
+            "z": 6.0
+          }
+        }
+      },
+      "id": 103,
+      "name": "lamp 3"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -2.3999999999999986,
+            "y": 2.2,
+            "z": 6.0
+          }
+        }
+      },
+      "id": 104,
+      "name": "lamp 4"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 2.0,
+            "y": 2.2,
+            "z": 6.0
+          }
+        }
+      },
+      "id": 105,
+      "name": "lamp 5"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 6.400000000000002,
+            "y": 2.2,
+            "z": 6.0
+          }
+        }
+      },
+      "id": 106,
+      "name": "lamp 6"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 10.800000000000004,
+            "y": 2.2,
+            "z": 6.0
+          }
+        }
+      },
+      "id": 107,
+      "name": "lamp 7"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 15.200000000000003,
+            "y": 2.2,
+            "z": 6.0
+          }
+        }
+      },
+      "id": 108,
+      "name": "lamp 8"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 19.6,
+            "y": 2.2,
+            "z": 6.0
+          }
+        }
+      },
+      "id": 109,
+      "name": "lamp 9"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -20.0,
+            "y": 2.2,
+            "z": 10.4
+          }
+        }
+      },
+      "id": 110,
+      "name": "lamp 10"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -15.6,
+            "y": 2.2,
+            "z": 10.4
+          }
+        }
+      },
+      "id": 111,
+      "name": "lamp 11"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -11.2,
+            "y": 2.2,
+            "z": 10.4
+          }
+        }
+      },
+      "id": 112,
+      "name": "lamp 12"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -6.799999999999999,
+            "y": 2.2,
+            "z": 10.4
+          }
+        }
+      },
+      "id": 113,
+      "name": "lamp 13"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -2.3999999999999986,
+            "y": 2.2,
+            "z": 10.4
+          }
+        }
+      },
+      "id": 114,
+      "name": "lamp 14"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 2.0,
+            "y": 2.2,
+            "z": 10.4
+          }
+        }
+      },
+      "id": 115,
+      "name": "lamp 15"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 6.400000000000002,
+            "y": 2.2,
+            "z": 10.4
+          }
+        }
+      },
+      "id": 116,
+      "name": "lamp 16"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 10.800000000000004,
+            "y": 2.2,
+            "z": 10.4
+          }
+        }
+      },
+      "id": 117,
+      "name": "lamp 17"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 15.200000000000003,
+            "y": 2.2,
+            "z": 10.4
+          }
+        }
+      },
+      "id": 118,
+      "name": "lamp 18"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 19.6,
+            "y": 2.2,
+            "z": 10.4
+          }
+        }
+      },
+      "id": 119,
+      "name": "lamp 19"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -20.0,
+            "y": 2.2,
+            "z": 14.8
+          }
+        }
+      },
+      "id": 120,
+      "name": "lamp 20"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -15.6,
+            "y": 2.2,
+            "z": 14.8
+          }
+        }
+      },
+      "id": 121,
+      "name": "lamp 21"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -11.2,
+            "y": 2.2,
+            "z": 14.8
+          }
+        }
+      },
+      "id": 122,
+      "name": "lamp 22"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -6.799999999999999,
+            "y": 2.2,
+            "z": 14.8
+          }
+        }
+      },
+      "id": 123,
+      "name": "lamp 23"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -2.3999999999999986,
+            "y": 2.2,
+            "z": 14.8
+          }
+        }
+      },
+      "id": 124,
+      "name": "lamp 24"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 2.0,
+            "y": 2.2,
+            "z": 14.8
+          }
+        }
+      },
+      "id": 125,
+      "name": "lamp 25"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 6.400000000000002,
+            "y": 2.2,
+            "z": 14.8
+          }
+        }
+      },
+      "id": 126,
+      "name": "lamp 26"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 10.800000000000004,
+            "y": 2.2,
+            "z": 14.8
+          }
+        }
+      },
+      "id": 127,
+      "name": "lamp 27"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 15.200000000000003,
+            "y": 2.2,
+            "z": 14.8
+          }
+        }
+      },
+      "id": 128,
+      "name": "lamp 28"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 19.6,
+            "y": 2.2,
+            "z": 14.8
+          }
+        }
+      },
+      "id": 129,
+      "name": "lamp 29"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -20.0,
+            "y": 2.2,
+            "z": 19.200000000000003
+          }
+        }
+      },
+      "id": 130,
+      "name": "lamp 30"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -15.6,
+            "y": 2.2,
+            "z": 19.200000000000003
+          }
+        }
+      },
+      "id": 131,
+      "name": "lamp 31"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -11.2,
+            "y": 2.2,
+            "z": 19.200000000000003
+          }
+        }
+      },
+      "id": 132,
+      "name": "lamp 32"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -6.799999999999999,
+            "y": 2.2,
+            "z": 19.200000000000003
+          }
+        }
+      },
+      "id": 133,
+      "name": "lamp 33"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -2.3999999999999986,
+            "y": 2.2,
+            "z": 19.200000000000003
+          }
+        }
+      },
+      "id": 134,
+      "name": "lamp 34"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 2.0,
+            "y": 2.2,
+            "z": 19.200000000000003
+          }
+        }
+      },
+      "id": 135,
+      "name": "lamp 35"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 6.400000000000002,
+            "y": 2.2,
+            "z": 19.200000000000003
+          }
+        }
+      },
+      "id": 136,
+      "name": "lamp 36"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 10.800000000000004,
+            "y": 2.2,
+            "z": 19.200000000000003
+          }
+        }
+      },
+      "id": 137,
+      "name": "lamp 37"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 15.200000000000003,
+            "y": 2.2,
+            "z": 19.200000000000003
+          }
+        }
+      },
+      "id": 138,
+      "name": "lamp 38"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 19.6,
+            "y": 2.2,
+            "z": 19.200000000000003
+          }
+        }
+      },
+      "id": 139,
+      "name": "lamp 39"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -20.0,
+            "y": 2.2,
+            "z": 23.6
+          }
+        }
+      },
+      "id": 140,
+      "name": "lamp 40"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -15.6,
+            "y": 2.2,
+            "z": 23.6
+          }
+        }
+      },
+      "id": 141,
+      "name": "lamp 41"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -11.2,
+            "y": 2.2,
+            "z": 23.6
+          }
+        }
+      },
+      "id": 142,
+      "name": "lamp 42"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -6.799999999999999,
+            "y": 2.2,
+            "z": 23.6
+          }
+        }
+      },
+      "id": 143,
+      "name": "lamp 43"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -2.3999999999999986,
+            "y": 2.2,
+            "z": 23.6
+          }
+        }
+      },
+      "id": 144,
+      "name": "lamp 44"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 2.0,
+            "y": 2.2,
+            "z": 23.6
+          }
+        }
+      },
+      "id": 145,
+      "name": "lamp 45"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 6.400000000000002,
+            "y": 2.2,
+            "z": 23.6
+          }
+        }
+      },
+      "id": 146,
+      "name": "lamp 46"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 10.800000000000004,
+            "y": 2.2,
+            "z": 23.6
+          }
+        }
+      },
+      "id": 147,
+      "name": "lamp 47"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 15.200000000000003,
+            "y": 2.2,
+            "z": 23.6
+          }
+        }
+      },
+      "id": 148,
+      "name": "lamp 48"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 19.6,
+            "y": 2.2,
+            "z": 23.6
+          }
+        }
+      },
+      "id": 149,
+      "name": "lamp 49"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -20.0,
+            "y": 2.2,
+            "z": 28.0
+          }
+        }
+      },
+      "id": 150,
+      "name": "lamp 50"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -15.6,
+            "y": 2.2,
+            "z": 28.0
+          }
+        }
+      },
+      "id": 151,
+      "name": "lamp 51"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -11.2,
+            "y": 2.2,
+            "z": 28.0
+          }
+        }
+      },
+      "id": 152,
+      "name": "lamp 52"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -6.799999999999999,
+            "y": 2.2,
+            "z": 28.0
+          }
+        }
+      },
+      "id": 153,
+      "name": "lamp 53"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -2.3999999999999986,
+            "y": 2.2,
+            "z": 28.0
+          }
+        }
+      },
+      "id": 154,
+      "name": "lamp 54"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 2.0,
+            "y": 2.2,
+            "z": 28.0
+          }
+        }
+      },
+      "id": 155,
+      "name": "lamp 55"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 6.400000000000002,
+            "y": 2.2,
+            "z": 28.0
+          }
+        }
+      },
+      "id": 156,
+      "name": "lamp 56"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 10.800000000000004,
+            "y": 2.2,
+            "z": 28.0
+          }
+        }
+      },
+      "id": 157,
+      "name": "lamp 57"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 15.200000000000003,
+            "y": 2.2,
+            "z": 28.0
+          }
+        }
+      },
+      "id": 158,
+      "name": "lamp 58"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 19.6,
+            "y": 2.2,
+            "z": 28.0
+          }
+        }
+      },
+      "id": 159,
+      "name": "lamp 59"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -20.0,
+            "y": 2.2,
+            "z": 32.400000000000006
+          }
+        }
+      },
+      "id": 160,
+      "name": "lamp 60"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -15.6,
+            "y": 2.2,
+            "z": 32.400000000000006
+          }
+        }
+      },
+      "id": 161,
+      "name": "lamp 61"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -11.2,
+            "y": 2.2,
+            "z": 32.400000000000006
+          }
+        }
+      },
+      "id": 162,
+      "name": "lamp 62"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -6.799999999999999,
+            "y": 2.2,
+            "z": 32.400000000000006
+          }
+        }
+      },
+      "id": 163,
+      "name": "lamp 63"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -2.3999999999999986,
+            "y": 2.2,
+            "z": 32.400000000000006
+          }
+        }
+      },
+      "id": 164,
+      "name": "lamp 64"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 2.0,
+            "y": 2.2,
+            "z": 32.400000000000006
+          }
+        }
+      },
+      "id": 165,
+      "name": "lamp 65"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 6.400000000000002,
+            "y": 2.2,
+            "z": 32.400000000000006
+          }
+        }
+      },
+      "id": 166,
+      "name": "lamp 66"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 10.800000000000004,
+            "y": 2.2,
+            "z": 32.400000000000006
+          }
+        }
+      },
+      "id": 167,
+      "name": "lamp 67"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 15.200000000000003,
+            "y": 2.2,
+            "z": 32.400000000000006
+          }
+        }
+      },
+      "id": 168,
+      "name": "lamp 68"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 19.6,
+            "y": 2.2,
+            "z": 32.400000000000006
+          }
+        }
+      },
+      "id": 169,
+      "name": "lamp 69"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -20.0,
+            "y": 2.2,
+            "z": 36.800000000000004
+          }
+        }
+      },
+      "id": 170,
+      "name": "lamp 70"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -15.6,
+            "y": 2.2,
+            "z": 36.800000000000004
+          }
+        }
+      },
+      "id": 171,
+      "name": "lamp 71"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -11.2,
+            "y": 2.2,
+            "z": 36.800000000000004
+          }
+        }
+      },
+      "id": 172,
+      "name": "lamp 72"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -6.799999999999999,
+            "y": 2.2,
+            "z": 36.800000000000004
+          }
+        }
+      },
+      "id": 173,
+      "name": "lamp 73"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -2.3999999999999986,
+            "y": 2.2,
+            "z": 36.800000000000004
+          }
+        }
+      },
+      "id": 174,
+      "name": "lamp 74"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 2.0,
+            "y": 2.2,
+            "z": 36.800000000000004
+          }
+        }
+      },
+      "id": 175,
+      "name": "lamp 75"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 6.400000000000002,
+            "y": 2.2,
+            "z": 36.800000000000004
+          }
+        }
+      },
+      "id": 176,
+      "name": "lamp 76"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 10.800000000000004,
+            "y": 2.2,
+            "z": 36.800000000000004
+          }
+        }
+      },
+      "id": 177,
+      "name": "lamp 77"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 15.200000000000003,
+            "y": 2.2,
+            "z": 36.800000000000004
+          }
+        }
+      },
+      "id": 178,
+      "name": "lamp 78"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 19.6,
+            "y": 2.2,
+            "z": 36.800000000000004
+          }
+        }
+      },
+      "id": 179,
+      "name": "lamp 79"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -20.0,
+            "y": 2.2,
+            "z": 41.2
+          }
+        }
+      },
+      "id": 180,
+      "name": "lamp 80"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -15.6,
+            "y": 2.2,
+            "z": 41.2
+          }
+        }
+      },
+      "id": 181,
+      "name": "lamp 81"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -11.2,
+            "y": 2.2,
+            "z": 41.2
+          }
+        }
+      },
+      "id": 182,
+      "name": "lamp 82"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -6.799999999999999,
+            "y": 2.2,
+            "z": 41.2
+          }
+        }
+      },
+      "id": 183,
+      "name": "lamp 83"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -2.3999999999999986,
+            "y": 2.2,
+            "z": 41.2
+          }
+        }
+      },
+      "id": 184,
+      "name": "lamp 84"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 2.0,
+            "y": 2.2,
+            "z": 41.2
+          }
+        }
+      },
+      "id": 185,
+      "name": "lamp 85"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 6.400000000000002,
+            "y": 2.2,
+            "z": 41.2
+          }
+        }
+      },
+      "id": 186,
+      "name": "lamp 86"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 10.800000000000004,
+            "y": 2.2,
+            "z": 41.2
+          }
+        }
+      },
+      "id": 187,
+      "name": "lamp 87"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 15.200000000000003,
+            "y": 2.2,
+            "z": 41.2
+          }
+        }
+      },
+      "id": 188,
+      "name": "lamp 88"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 19.6,
+            "y": 2.2,
+            "z": 41.2
+          }
+        }
+      },
+      "id": 189,
+      "name": "lamp 89"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -20.0,
+            "y": 2.2,
+            "z": 45.6
+          }
+        }
+      },
+      "id": 190,
+      "name": "lamp 90"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -15.6,
+            "y": 2.2,
+            "z": 45.6
+          }
+        }
+      },
+      "id": 191,
+      "name": "lamp 91"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -11.2,
+            "y": 2.2,
+            "z": 45.6
+          }
+        }
+      },
+      "id": 192,
+      "name": "lamp 92"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -6.799999999999999,
+            "y": 2.2,
+            "z": 45.6
+          }
+        }
+      },
+      "id": 193,
+      "name": "lamp 93"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": -2.3999999999999986,
+            "y": 2.2,
+            "z": 45.6
+          }
+        }
+      },
+      "id": 194,
+      "name": "lamp 94"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 2.0,
+            "y": 2.2,
+            "z": 45.6
+          }
+        }
+      },
+      "id": 195,
+      "name": "lamp 95"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 6.400000000000002,
+            "y": 2.2,
+            "z": 45.6
+          }
+        }
+      },
+      "id": 196,
+      "name": "lamp 96"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 10.800000000000004,
+            "y": 2.2,
+            "z": 45.6
+          }
+        }
+      },
+      "id": 197,
+      "name": "lamp 97"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 15.200000000000003,
+            "y": 2.2,
+            "z": 45.6
+          }
+        }
+      },
+      "id": 198,
+      "name": "lamp 98"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.8,
+            "r": 1.0
+          },
+          "intensity": 4.0,
+          "range": 2.0
+        },
+        "Script": {
+          "path": "kits/daynight/lamp.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 19.6,
+            "y": 2.2,
+            "z": 45.6
+          }
+        }
+      },
+      "id": 199,
+      "name": "lamp 99"
+    }
+  ],
+  "resources": {
+    "Environment": {
+      "background": false,
+      "image": "",
+      "intensity": 0.6
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "Shadows": {
+      "distance": 40.0,
+      "resolution": 2048,
+      "softness": 1.5
+    },
+    "Sky": {
+      "ground": {
+        "a": 1.0,
+        "b": 0.26,
+        "g": 0.3,
+        "r": 0.32
+      },
+      "haze": 0.15,
+      "horizon": {
+        "a": 1.0,
+        "b": 0.88,
+        "g": 0.78,
+        "r": 0.7
+      },
+      "intensity": 1.0,
+      "kind": "Atmosphere",
+      "shader": "",
+      "stars": 1.0,
+      "sun_size_degrees": 1.2,
+      "zenith": {
+        "a": 1.0,
+        "b": 0.85,
+        "g": 0.45,
+        "r": 0.25
+      }
+    },
+    "TimeOfDay": {
+      "day_length_seconds": 24.0,
+      "hours": 0.0,
+      "latitude": 40.0
+    },
+    "ToneMapping": {
+      "exposure": 0.8
+    }
+  }
+}

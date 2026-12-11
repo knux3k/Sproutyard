@@ -1,0 +1,21 @@
+{
+  "scene": "scenes/kit-daynight.scene.json",
+  "seed": 1,
+  "ticks": 720,
+  "assertions": [
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "8322b53651f5b0556bb7124b9793badd0f9d9b0499fe1f8ead801373c84d79bd"
+    }
+  ],
+  "image": {
+    "reference": "tests/kit-daynight-noon.png",
+    "camera": 1,
+    "size": "320x180"
+  }
+}
