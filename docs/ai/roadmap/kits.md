@@ -124,14 +124,17 @@ for pad and for pointer aim end at the same place.
 Walk, run, crouch, jump, look with mouse and stick, steps and slopes, interact ray. Done
 when: both run a test course (stairs, slope, gap, low gap) with pinned replays.
 
-**Open question (KIT-9).** A script cannot change a character's collider: physics builds the
-controller's shape once and builds it again only after a live edit. The kit therefore keeps
-the crouched capsule as the body and holds the standing head out of the world with its own
-shape casts (decision 0686), so a ray or trigger above the crouch height misses a standing
-character, and a lift or a step up under a low ceiling is not guarded. No package owns the
-gap; it belongs to the physics area. Choices: physics rebuilds a character's shape when its
-`Collider` changes, a standing height on `CharacterOptions`' side as a new optional
-component, or leave it. Default until decided: the kit as built.
+**Open question (KIT-9), answered 2026-12-11 by the project owner: physics rebuilds it.** A
+script cannot change a character's collider: physics builds the controller's shape once and
+builds it again only after a live edit. The kit therefore keeps the crouched capsule as the
+body and holds the standing head out of the world with its own shape casts (decision 0686), so
+a ray or trigger above the crouch height misses a standing character, and a lift or a step up
+under a low ceiling is not guarded. No package owns the gap; it belongs to the physics area.
+Choices: physics rebuilds a character's shape when its `Collider` changes, a standing height on
+`CharacterOptions`' side as a new optional component, or leave it. The owner chose the first:
+physics rebuilds a character's shape when its `Collider` changes. Not built yet: it needs a
+package in the physics area, added by a plan refresh, and it starts on the owner's word. Until
+then the kit stays as built.
 
 ### KIT-10 Enemies
 - Status (KIT-10): done 2026-12-09, PR 282, level usable
