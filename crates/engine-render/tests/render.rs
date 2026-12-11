@@ -704,6 +704,42 @@ fn culling_drops_unseen_instances_without_changing_the_image() {
     );
 }
 
+/// Decision 0417: shadow maps' model draws kept as bundles (recorded on the first frame, made
+/// into a bundle on the second, replayed after) leave the picture exactly as drawing directly,
+/// also after a box moves (new counts, same bundle) and once a box leaves every map.
+#[test]
+fn draw_bundles_leave_the_image_unchanged() {
+    let Some(gpu) = gpu() else { return };
+    let scene = |far: f32| {
+        let mut extra = String::new();
+        for (i, z) in (0..8).map(|i| (i, -3.0 - i as f32 * 6.0)) {
+            extra += &cube(20 + i, (i % 3) as f32 - 1.0, 0.5, z, 2.0);
+        }
+        extra += &cube(10, 2.0, 1.0, far, 1.0);
+        extra += r#", {"id": 9, "name": "sun", "components": {"DirectionalLight": {"color": {"r": 1, "g": 1, "b": 1, "a": 1}, "direction": {"x": -1, "y": -1, "z": -0.3}, "illuminance": 2.0}}}"#;
+        let shadows = r#""AmbientLight": {"color": {"r": 1, "g": 1, "b": 1, "a": 1}, "intensity": 0.2},
+        "Shadows": {"distance": 40.0, "resolution": 1024, "softness": 1.0}"#;
+        extract(&stage(&extra, shadows).world)
+    };
+    let frames = [scene(-4.0), scene(-4.0), scene(-4.0), scene(-10.0), scene(-500.0)];
+    let mut direct = Offscreen::new(&gpu, 160, 90, 4, repo().join("examples"));
+    direct.set_draw_bundles(false);
+    let mut kept = Offscreen::new(&gpu, 160, 90, 4, repo().join("examples"));
+    if !kept.set_draw_bundles(true) {
+        return; // the device cannot start indirect draws past the first instance
+    }
+    for (n, frame) in frames.iter().enumerate() {
+        let a = direct.render(&gpu, frame, None).unwrap();
+        let b = kept.render(&gpu, frame, None).unwrap();
+        assert_eq!(a.draw_calls, b.draw_calls, "frame {n}");
+        assert_eq!(a.shadow_instances, b.shadow_instances, "frame {n}");
+        assert!(
+            direct.read_pixels(&gpu).unwrap() == kept.read_pixels(&gpu).unwrap(),
+            "frame {n}: bundles changed pixels"
+        );
+    }
+}
+
 /// Decision 0102: each sun shadow cascade draws only the casters inside it, which leaves the
 /// picture exactly as it was when every cascade drew every caster.
 #[test]

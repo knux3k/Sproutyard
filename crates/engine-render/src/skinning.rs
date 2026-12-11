@@ -521,8 +521,23 @@ pub(crate) fn build<'a>(
         u32,
     );
     let mut groups: BTreeMap<GroupKey<'_>, Vec<SkinnedInstance>> = BTreeMap::new();
+    // The last name looked up and its model, when that model has deforming parts: draws of
+    // one model share one name and mostly come together, so most draws skip the lookup, and
+    // the draws of models without such parts stop here (decision 0416).
+    let mut last: Option<(&str, Option<&GpuModel>)> = None;
     for draw in &frame.meshes {
-        let Some(Ok(model)) = models.get(&*draw.asset) else {
+        let found = match last {
+            Some((name, found)) if std::ptr::eq(name, &*draw.asset) => found,
+            _ => {
+                let found = match models.get(&*draw.asset) {
+                    Some(Ok(m)) if m.parts.iter().any(|p| p.deform.is_some()) => Some(m),
+                    _ => None,
+                };
+                last = Some((&*draw.asset, found));
+                found
+            }
+        };
+        let Some(model) = found else {
             continue;
         };
         let node_matrix = |node: usize| {

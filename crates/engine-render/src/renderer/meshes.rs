@@ -5,10 +5,15 @@
 //! `MeshCalls` holds only borrows: the draw calls live in the frame plan (`FramePlan`), the
 //! parts and material groups in the renderer's model cache.
 
+use super::bundles::{BundleTarget, Bundles, Sink};
 use super::models::{GpuPart, ModelCache};
 use super::shared::Shared;
 use super::{MAX_CASCADES, RenderStats, game_shader, variants};
 use crate::extract::FrameData;
+
+/// Where a pass keeps its static draws as a reused bundle (decision 0417): the renderer's
+/// bundles, the device, and what the pass draws into. `None` draws them directly.
+pub(super) type BundleUse<'b> = Option<(&'b std::cell::RefCell<Bundles>, &'b Shared, BundleTarget)>;
 
 /// One instanced draw of a static mesh part.
 #[derive(Clone)]
@@ -129,6 +134,7 @@ impl MeshCalls<'_> {
         view_group: &wgpu::BindGroup,
         offset: u32,
         sun_map: Option<usize>,
+        bundles: BundleUse,
         stats: &mut RenderStats,
     ) {
         let (plain, one_sided, masked, skinned) = pipelines;
@@ -145,6 +151,7 @@ impl MeshCalls<'_> {
             // Shadow maps hold every layer: a model a camera does not see still casts.
             (view_group, offset, u32::MAX),
             (None, skip_lamps, casters, Phase::Opaque),
+            bundles,
             stats,
         );
     }
@@ -163,6 +170,7 @@ impl MeshCalls<'_> {
             Pipes::Depth(plain, None, None, skinned),
             (view_group, offset, layers),
             (None, false, Casters::InView, Phase::Opaque),
+            None,
             stats,
         );
     }
@@ -185,6 +193,7 @@ impl MeshCalls<'_> {
             Pipes::Lit(pipelines.0, pipelines.1, target),
             (view_group, offset, layers),
             (Some(lights), false, Casters::InView, phase),
+            None,
             stats,
         );
     }
@@ -198,6 +207,7 @@ impl MeshCalls<'_> {
         // Lights group (lit draws), or none (depth); skip models holding a lamp; which
         // instances; which draws.
         (lights, skip_lamps, casters, phase): (Option<&wgpu::BindGroup>, bool, Casters, Phase),
+        bundles: BundleUse,
         stats: &mut RenderStats,
     ) {
         let calls = match phase {
@@ -207,107 +217,23 @@ impl MeshCalls<'_> {
         let hdr = matches!(pipes, Pipes::Lit(_, _, variants::HDR));
         let stereo = matches!(pipes, Pipes::Lit(_, _, variants::STEREO));
         let in_view = casters == Casters::InView;
-        if let (Some(ib), false) = (self.instances, calls.is_empty()) {
-            let mut current: *const wgpu::RenderPipeline = std::ptr::null();
-            pass.set_bind_group(0, view_group, &[offset]);
-            let mut bound_lights: *const wgpu::BindGroup = std::ptr::null();
-            if let Some(l) = lights {
-                pass.set_bind_group(1, l, &[]);
-                bound_lights = l;
+        match bundles {
+            Some((cache, shared, target)) => {
+                let mut cache = cache.borrow_mut();
+                let state = (view_group, offset, layers);
+                self.draw_static(
+                    cache.record(),
+                    calls,
+                    pipes,
+                    state,
+                    (lights, skip_lamps, casters),
+                    stats,
+                );
+                cache.draw(shared, target, pass);
             }
-            pass.set_vertex_buffer(1, ib.slice(..));
-            for call in calls
-                .iter()
-                .filter(|c| !(skip_lamps && c.lamp) && c.layers & layers != 0)
-            {
-                let range = match casters {
-                    Casters::InView => call.instances.start..call.instances.start + call.seen,
-                    Casters::SunMap(k) => call.cascades[k].clone(),
-                    Casters::All => call.instances.clone(),
-                };
-                if range.is_empty() {
-                    continue;
-                }
-                let one_sided = call.look.variant as usize & variants::DOUBLE_SIDED == 0;
-                // The standard pipeline for this call's material, or none (left out).
-                let standard = match pipes {
-                    Pipes::Lit(pbr, _, target) => {
-                        Some(pbr.get(call.look.variant_with(self.coverage), target))
-                    }
-                    Pipes::Depth(_, _, masked, _) if call.look.masked && call.game.is_none() => masked,
-                    // Shadow maps skip the back faces of one-sided materials, as the lit pass
-                    // does (decision 0302).
-                    Pipes::Depth(_, Some(single), _, _) if call.game.is_none() && one_sided => Some(single),
-                    Pipes::Depth(plain, ..) => Some(plain),
-                };
-                // Game shaders (decision 0181): their own pipelines; blended or
-                // `no_shadows` ones do not cast.
-                // A depth prepass (decision 0093) keeps opaque game shaders whose vertices do not
-                // move; the others draw their own depth in the lit pass.
-                let pipeline = match (lights.is_some(), call.game, standard) {
-                    // Both eyes in one pass (decision 0710): `stereo::draw` checked every
-                    // game shader of the frame has its stereo pipeline.
-                    (true, Some((g, _)), _) if stereo => match g.stereo() {
-                        Some(p) => p,
-                        None => continue,
-                    },
-                    (true, Some((g, _)), _) => {
-                        // Asked only for a cut-out part: asking makes the pipeline.
-                        let cut = self.coverage && call.look.masked;
-                        match cut.then(|| g.coverage(hdr)).flatten() {
-                            Some(p) => p,
-                            None => &g.lit[hdr as usize],
-                        }
-                    }
-                    (false, Some((g, _)), Some(plain)) if in_view => {
-                        if g.options.blend != engine_core::shader::ShaderBlend::Opaque || g.shadow.is_some() {
-                            continue;
-                        }
-                        plain
-                    }
-                    (false, Some((g, _)), _) if !g.options.casts_shadows() => continue,
-                    (false, Some((g, _)), Some(plain)) => g.shadow.as_ref().unwrap_or(plain),
-                    (_, _, Some(p)) => p,
-                    (_, _, None) => continue,
-                };
-                if !std::ptr::eq(current, pipeline) {
-                    pass.set_pipeline(pipeline);
-                    current = pipeline;
-                }
-                if let Some(l) = lights {
-                    pass.set_bind_group(2, call.material, &[]);
-                    // Game shaders are built against the standard lights group; ray-traced
-                    // frames bind their own, so swap it around game draws.
-                    let want = match (call.game, self.game_lights) {
-                        (Some(_), Some(std)) => std,
-                        _ => l,
-                    };
-                    if !std::ptr::eq(bound_lights, want) {
-                        pass.set_bind_group(1, want, &[]);
-                        bound_lights = want;
-                    }
-                } else if call.look.masked && call.game.is_none() {
-                    // Cut-out shadows read the material's base color (decision 0280).
-                    pass.set_bind_group(1, self.masked_empty, &[]);
-                    pass.set_bind_group(2, call.material, &[]);
-                }
-                if let Some((g, group)) = call.game {
-                    if lights.is_none()
-                        && g.shadow.is_some()
-                        && let Some(empty) = self.empty_group
-                    {
-                        pass.set_bind_group(1, empty, &[]);
-                        pass.set_bind_group(2, empty, &[]);
-                    }
-                    pass.set_bind_group(3, group, &[]);
-                }
-                pass.set_vertex_buffer(0, call.part.vertices.slice(..));
-                pass.set_index_buffer(call.indices.0.slice(..), wgpu::IndexFormat::Uint32);
-                if !in_view {
-                    stats.shadow_instances += range.len() as u32;
-                }
-                pass.draw_indexed(0..call.indices.1, 0, range);
-                stats.draw_calls += 1;
+            None => {
+                let state = (view_group, offset, layers);
+                self.draw_static(pass, calls, pipes, state, (lights, skip_lamps, casters), stats);
             }
         }
         let skinned_calls = self
@@ -380,6 +306,124 @@ impl MeshCalls<'_> {
                 pass.set_vertex_buffer(2, deform.skin_vertices.slice(..));
                 pass.set_index_buffer(call.part.indices.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..call.part.index_count, 0, call.instances.clone());
+                stats.draw_calls += 1;
+            }
+        }
+    }
+
+    /// The static parts' draws of [`MeshCalls::draw`], into a pass or a record.
+    fn draw_static<S: Sink + ?Sized>(
+        &self,
+        sink: &mut S,
+        calls: &[DrawCall],
+        pipes: Pipes,
+        (view_group, offset, layers): (&wgpu::BindGroup, u32, u32),
+        (lights, skip_lamps, casters): (Option<&wgpu::BindGroup>, bool, Casters),
+        stats: &mut RenderStats,
+    ) {
+        let hdr = matches!(pipes, Pipes::Lit(_, _, variants::HDR));
+        let stereo = matches!(pipes, Pipes::Lit(_, _, variants::STEREO));
+        let in_view = casters == Casters::InView;
+        if let (Some(ib), false) = (self.instances, calls.is_empty()) {
+            let mut current: *const wgpu::RenderPipeline = std::ptr::null();
+            sink.group(0, view_group, Some(offset));
+            let mut bound_lights: *const wgpu::BindGroup = std::ptr::null();
+            if let Some(l) = lights {
+                sink.group(1, l, None);
+                bound_lights = l;
+            }
+            sink.vertices(1, ib);
+            for call in calls
+                .iter()
+                .filter(|c| !(skip_lamps && c.lamp) && c.layers & layers != 0)
+            {
+                let range = match casters {
+                    Casters::InView => call.instances.start..call.instances.start + call.seen,
+                    Casters::SunMap(k) => call.cascades[k].clone(),
+                    Casters::All => call.instances.clone(),
+                };
+                if range.is_empty() {
+                    continue;
+                }
+                let one_sided = call.look.variant as usize & variants::DOUBLE_SIDED == 0;
+                // The standard pipeline for this call's material, or none (left out).
+                let standard = match pipes {
+                    Pipes::Lit(pbr, _, target) => {
+                        Some(pbr.get(call.look.variant_with(self.coverage), target))
+                    }
+                    Pipes::Depth(_, _, masked, _) if call.look.masked && call.game.is_none() => masked,
+                    // Shadow maps skip the back faces of one-sided materials, as the lit pass
+                    // does (decision 0302).
+                    Pipes::Depth(_, Some(single), _, _) if call.game.is_none() && one_sided => Some(single),
+                    Pipes::Depth(plain, ..) => Some(plain),
+                };
+                // Game shaders (decision 0181): their own pipelines; blended or
+                // `no_shadows` ones do not cast.
+                // A depth prepass (decision 0093) keeps opaque game shaders whose vertices do not
+                // move; the others draw their own depth in the lit pass.
+                let pipeline = match (lights.is_some(), call.game, standard) {
+                    // Both eyes in one pass (decision 0710): `stereo::draw` checked every
+                    // game shader of the frame has its stereo pipeline.
+                    (true, Some((g, _)), _) if stereo => match g.stereo() {
+                        Some(p) => p,
+                        None => continue,
+                    },
+                    (true, Some((g, _)), _) => {
+                        // Asked only for a cut-out part: asking makes the pipeline.
+                        let cut = self.coverage && call.look.masked;
+                        match cut.then(|| g.coverage(hdr)).flatten() {
+                            Some(p) => p,
+                            None => &g.lit[hdr as usize],
+                        }
+                    }
+                    (false, Some((g, _)), Some(plain)) if in_view => {
+                        if g.options.blend != engine_core::shader::ShaderBlend::Opaque || g.shadow.is_some() {
+                            continue;
+                        }
+                        plain
+                    }
+                    (false, Some((g, _)), _) if !g.options.casts_shadows() => continue,
+                    (false, Some((g, _)), Some(plain)) => g.shadow.as_ref().unwrap_or(plain),
+                    (_, _, Some(p)) => p,
+                    (_, _, None) => continue,
+                };
+                if !std::ptr::eq(current, pipeline) {
+                    sink.pipeline(pipeline);
+                    current = pipeline;
+                }
+                if let Some(l) = lights {
+                    sink.group(2, call.material, None);
+                    // Game shaders are built against the standard lights group; ray-traced
+                    // frames bind their own, so swap it around game draws.
+                    let want = match (call.game, self.game_lights) {
+                        (Some(_), Some(std)) => std,
+                        _ => l,
+                    };
+                    if !std::ptr::eq(bound_lights, want) {
+                        sink.group(1, want, None);
+                        bound_lights = want;
+                    }
+                } else if call.look.masked && call.game.is_none() {
+                    // Cut-out shadows read the material's base color (decision 0280).
+                    sink.group(1, self.masked_empty, None);
+                    sink.group(2, call.material, None);
+                }
+                if let Some((g, group)) = call.game {
+                    if lights.is_none()
+                        && g.shadow.is_some()
+                        && let Some(empty) = self.empty_group
+                    {
+                        sink.group(1, empty, None);
+                        sink.group(2, empty, None);
+                    }
+                    sink.group(3, group, None);
+                }
+                sink.vertices(0, &call.part.vertices);
+                sink.indices(call.indices.0);
+                if !in_view {
+                    stats.shadow_instances += range.len() as u32;
+                }
+                sink.draw(call.indices.1, range);
                 stats.draw_calls += 1;
             }
         }
