@@ -143,6 +143,7 @@ and damage arrives on pinned ticks.
 
 ### KIT-12 Dialogue and choices
 - Status (KIT-12): open
+- Decisions: 0685.
 - Size: M. Wave: 2. Needs: AI-5, UI-3, UI-4; L10N-1 for translated lines.
 A dialogue file (lines, speakers, choices, conditions on game state, effects), a text box
 that types out and can be skipped, a choice list driven by pad or pointer. Done when: a
