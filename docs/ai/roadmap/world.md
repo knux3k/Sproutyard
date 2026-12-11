@@ -175,20 +175,20 @@ placement bytes; a reference image; turning `Wind` off gives the old image.
 ## WLD-5 Water
 
 - Status (WLD-5): done 2026-12-11, PR 374, level usable, OWN-1 pending, fields pending
-- Proof (WLD-5): 0433, 0434; `engine-cli --test water` (refs `water-above`, `water-below`,
-  crate floats, hash); `engine-render --test water` (none: plain alpha; waves repeat; fog
-  under only); lavapipe 1080p +20 ms/MP; stability `render-3d-water`.
-- Unchecked (WLD-5): hardware, headsets (OWN-1); fields (`FluidSurface` reads no copy); views
-  share one under-water fog.
+- Proof (WLD-5): `engine-cli --test water` (refs `water-above`, `water-below`, crate
+  floats); `engine-render --test water` (none: plain alpha; waves repeat; fog under only);
+  lavapipe 1080p +20 ms/MP; stability `render-3d-water`.
+- Unchecked (WLD-5): hardware, headsets (OWN-1); fields (`FluidSurface` reads no copy);
+  views share one under-water fog.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: REN-9 (scene colour and depth for refraction), PHY-11 (buoyancy from fluid volumes);
   WLD-10 for simulated surfaces.
 - Decisions: 0433, 0434.
 - Touches: renderer (new file), core component.
 
-**Build.** Component `Water` on a plane or a mesh: colour by depth, moving normals, sky and
-probe reflections, refraction of what is below, foam where it meets geometry, and a tint and
-fog when the camera is under it. Buoyancy comes from PHY-11 (`FluidVolume` or a field);
+**Build.** `Water` on a plane or a mesh: colour by depth, moving normals, sky and probe
+reflections, refraction of what is below, foam where it meets geometry, and a tint and fog
+under it. Buoyancy comes from PHY-11 (`FluidVolume` or a field);
 on a field the shading applies to WLD-10's surfaces.
 
 **Done when.** Reference images above and below the surface; cost stated per megapixel;
