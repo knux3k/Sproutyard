@@ -266,7 +266,9 @@ A small 3D level with keys, doors and a goal; the proof walks it.
 Rooms to walk through, things to read and use, one puzzle chain.
 
 ### TPL-4 Grid puzzle
-- Status (TPL-4): open
+- Status (TPL-4): done 2026-12-11, PR 376, level usable, OWN-4 pending
+- Proof (TPL-4): cloud Linux, debug: `cargo test -p engine-starter` (levels: same seed same level, every size and difficulty solved by the search and the moves replayed to a win, harder takes more pushes); `-p engine-cli --test starter` (made from a prompt, autopilot wins, 4 tests pass; digest moved only by the sixth genre; flow read under budget); test 12 draws `examples/reference/starter-puzzle.png` (llvmpipe). Example autopilot wins in 4.6 s (47 moves). Decision 0739.
+- Unchecked (TPL-4): feel with a real pad and keys by a person (OWN-4); no pointer moves; long (216,000 tick) stability run and the Windows hash of the example on main; KIT-18's grid kit is not used (decision 0739).
 - Size: S. Wave: 2. Needs: AI-6, KIT-18.
 Push blocks onto targets; a solver proves each generated level and gives its move count.
 

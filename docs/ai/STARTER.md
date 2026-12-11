@@ -42,13 +42,13 @@ title scene is rebuilt by refresh together with `main`; change the look in
 
 ## Brief (`brief.json`)
 
-`template` `maze` | `runner` | `platformer` | `physics` | `tower` | `arena`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
+`template` `maze` | `runner` | `platformer` | `physics` | `tower` | `puzzle` | `arena`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
 hard; `size` small | medium | large; `seed`; `style` (added to every art prompt); `words`
 {`pickups`, `win`, `lose`}; `colors` {`background`, `accent`} as `#rrggbb`; `assets.<slot>`
 {`describe`, `use` (path or `pool:<id>`), `search` (lookup words)}. Slots: maze 2D player,
 enemy, pickup, goal, wall, floor; maze 3D player, enemy, pickup, goal, wall (models); platformer
 player, enemy, pickup, goal, spikes, ground, background; physics player, pickup, goal, plank,
-spring, background; tower player (the tower), enemy, pickup (coin) (models); arena player, enemy, pickup, wall (models); runner as the platformer.
+spring, background; tower player (the tower), enemy, pickup (coin) (models); puzzle player, pickup (the crate) (models); arena player, enemy, pickup, wall (models); runner as the platformer.
 
 ## Physics toy (decision 0672)
 
@@ -83,6 +83,14 @@ Template `tower`: 3D, seen from above, no physics and no kit but the menus. Enem
 (`=`, from `S` to `B`) by distance; the player moves a cursor, buys `dart` or `cannon` towers on open
 ground (`.`), sells, calls waves early. `plan` in CONFIG is the autopilot's stated placement (the
 proof); `waves` lists grunts, runners and brutes. Example: `examples/starter-tower`.
+
+## Grid puzzle (decision 0739)
+
+Template `puzzle`: 3D, seen from above, no physics and no kit but the menus. Push crates (`*`) onto
+targets (`t`) on a walled board, one tile a move, no pulling, Z undoes. The level is made
+backwards from the solved board (random pulls) and then solved by a push search, so every level is
+proven winnable; `solution` in CONFIG is its move list (`u d l r`) and `par` its length, which the
+autopilot plays. Example: `examples/starter-puzzle`.
 
 ## A made game
 

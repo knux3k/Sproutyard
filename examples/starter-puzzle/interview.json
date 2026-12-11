@@ -1,0 +1,13 @@
+{
+  "answers": {
+    "difficulty": "normal",
+    "genre": "puzzle",
+    "length": "medium",
+    "pickups": "crates",
+    "player": "a little round warehouse robot",
+    "setting": "sci-fi",
+    "title": "Crate Escape"
+  },
+  "format": "marionette.interview/1",
+  "prompt": "a warehouse puzzle: a little robot pushes wooden crates onto glowing marks"
+}
