@@ -540,7 +540,7 @@ pub struct WindowFlags {
     /// Windowed mode: frames queued ahead of the display, 1 (lowest latency) to 3.
     #[arg(long, default_value_t = 2)]
     pub frame_latency: u32,
-    /// Windowed mode: most frames per second when not using vsync.
+    /// Windowed mode: most frames per second (with vsync: only below the display's rate).
     #[arg(long)]
     pub fps_cap: Option<f64>,
     /// Windowed mode: start in borderless fullscreen (F11 or Alt+Enter toggles).
@@ -744,6 +744,13 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     opts.fullscreen = flags.fullscreen;
     if let Some(c) = &choice {
         opts.fps_cap = c.fps_cap.or(flags.fps_cap);
+        opts.auto_scale = c
+            .auto_scale
+            .map(|a| engine_render::frame_pacing::AutoScaleSettings {
+                min: a.min,
+                max: a.max,
+                target_fps: a.fps,
+            });
         opts.fullscreen |= c.fullscreen;
         opts.sample_count = c.msaa;
     }
