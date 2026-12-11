@@ -105,6 +105,8 @@ fn every_example_is_valid_and_canonical() {
         "ambient-occlusion",
         "depth-of-field",
         "decals",
+        "see-through",
+        "see-through-crossing",
         "nav-room",
         "nav-topdown2d",
         "nav-flat-crowd",

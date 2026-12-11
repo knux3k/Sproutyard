@@ -1,0 +1,37 @@
+{
+  "scene": "scenes/kit-car.scene.json",
+  "seed": 1,
+  "ticks": 200,
+  "input": "tests/kit-car-drift.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "car.drift",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "ScriptState.data.car.drifting",
+        "op": "eq",
+        "value": true
+      }
+    },
+    {
+      "state_hash": "f1cf788ada791ad883851839f1b82b586d41a28db187a43b5dc8c3f0e5137d3f"
+    }
+  ],
+  "image": {
+    "reference": "tests/kit-car.png",
+    "camera": 1,
+    "size": "320x180"
+  }
+}
