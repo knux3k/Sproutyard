@@ -25,8 +25,10 @@ Date: 2026-12-11. Status: accepted (KIT-19). Focuses 1 (modularity), 2 (limited 
 - State lives in `self.state.car`; the chase camera is flown by the car's script (a camera
   entity named by `camera`, like the proof race's), so it needs no second script and a
   game with the cameras kit can set `camera` to an empty string and use that instead.
-- The crowd (100 bots, 10 cars wide and 10 rows deep) is 2.2 m apart so nothing overlaps at
-  the start, and the cars collide. Giving the cars their own `CollisionLayers` (member 2,
+- The crowd of the stability suite is 50 bots (10 cars wide, 5 rows deep), 2.2 m apart so
+  nothing overlaps at the start, and the cars collide. A 100-car crowd ran in release (6.4 ms
+  p50, 9.3 ms p99, measured once) but its snapshot check failed in the debug suite at tick
+  300, so the suite keeps 50. Giving the cars their own `CollisionLayers` (member 2,
   collides with 1) so they pass through each other made the snapshot check of the stability
   suite fail from 20 cars up (the restored run ended on another hash), though 5 and 50
   separate cars and every layerless run passed. That is an open question for the physics

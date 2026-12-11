@@ -17,5 +17,5 @@
   "events": ["car.gate {car, gate}", "car.lap {car, lap, ticks, seconds, best}", "car.finish {car, ticks, seconds, laps}", "car.drift {car}", "car.drift_end {car, ticks, slip}"],
   "needs": { "components": ["Vehicle", "RigidBody", "Collider", "Script"], "actions": ["throttle", "steer", "handbrake"], "kits": [] },
   "example": "prefab_instantiate the car, a gate per corner (gate0 first, turned across the track), a Camera named camera and a UiText named hud; laps in `ScriptState.data.car.lap_ticks`",
-  "cost": "100 bot cars racing one oval, all bodies colliding: 6.4 ms p50, 9.3 ms p99 a tick, release build, 4-core cloud CPU"
+  "cost": "100 bot cars on one oval: 6.4 ms p50, 9.3 ms p99 a tick (one-off scene); 50: see suite; release, 4-core cloud CPU"
 }
