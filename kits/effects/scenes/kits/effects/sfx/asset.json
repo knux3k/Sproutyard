@@ -1,0 +1,60 @@
+{
+  "files": [
+    {
+      "length": 1.399999976158142,
+      "level": 0.6000000238418579,
+      "path": "dust.wav",
+      "pitch": 0.699999988079071,
+      "recipe": "footstep",
+      "seed": 12
+    },
+    {
+      "length": 1.0,
+      "level": 0.8999999761581421,
+      "path": "explosion.wav",
+      "pitch": 1.0,
+      "recipe": "explosion",
+      "seed": 15
+    },
+    {
+      "length": 1.0,
+      "level": 0.800000011920929,
+      "path": "hit_flash.wav",
+      "pitch": 1.0,
+      "recipe": "hit",
+      "seed": 11
+    },
+    {
+      "length": 2.0,
+      "level": 0.5,
+      "path": "smoke.wav",
+      "pitch": 0.5,
+      "recipe": "land",
+      "seed": 14
+    },
+    {
+      "length": 1.0,
+      "level": 0.6000000238418579,
+      "path": "sparkle.wav",
+      "pitch": 1.5,
+      "recipe": "coin",
+      "seed": 16
+    },
+    {
+      "length": 0.6000000238418579,
+      "level": 0.5,
+      "path": "sparks.wav",
+      "pitch": 2.0,
+      "recipe": "laser",
+      "seed": 13
+    }
+  ],
+  "format": "marionette.pool_asset/1",
+  "license": "CC0-1.0",
+  "name": "Sproutyard synthesized sound effects",
+  "source": {
+    "author": "Marionette Contributors",
+    "origin": "made",
+    "tool": "sfx_make"
+  }
+}

@@ -56,6 +56,11 @@ pub enum UiEventKind {
     /// A pointer came onto a `UiButton` node of a world canvas (decision 0534): `panel` is the
     /// canvas, `item` the button's action, `value` its scene id.
     Hover,
+    /// The edited text field's text changed this tick (decision 0513); `value` is its length
+    /// in characters. The text is in the field.
+    Text,
+    /// Enter in a one-line text field; `value` is its length in characters.
+    Submit,
 }
 
 #[derive(Debug, Clone, PartialEq)]

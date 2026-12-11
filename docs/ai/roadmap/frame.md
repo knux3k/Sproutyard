@@ -165,7 +165,9 @@ bind less (fewer commands); (d) far cascades every few frames (changes images wh
 
 ## FRM-6 Not drawing what is hidden
 
-- Status (FRM-6): open
+- Status (FRM-6): done 2026-12-11, PR 378, level usable, OWN-1 pending
+- Proof (FRM-6): `cargo test -p engine-render --test occlusion` (3 x 3 room building, 26 recorded camera frames, each pixel-equal on and off, at most 30.8% of 185 instances drawn, shadow-map draws unchanged, equal `state_hash`); `occlusion` and `cull` unit tests; ignored `measure_occlusion_cost_and_saving` in release: culling 0.09 ms a frame, frame 12.3 to 9.8 ms at 320x180, 57.2 to 52.5 ms at 720p; reference images and drift hash unchanged. Linux cloud machine, software GPU.
+- Unchecked (FRM-6): hardware GPU timing (OWN-1); dense imported models rarely occlude (over 512 triangles); shadow maps not occlusion culled (0419).
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: none.
 - Decisions: 0418, 0419.
@@ -207,7 +209,9 @@ numbers match a hand-counted scene; skills `sproutyard-find-slowdown` and
 
 ## FRM-8 Frame pacing and automatic resolution
 
-- Status (FRM-8): open
+- Status (FRM-8): done 2026-12-11, PR 370, level slice, OWN-1 pending
+- Proof (FRM-8): `cargo test -p engine-render --test frame_pacing` (supplied clock: scale within one step of the best under a load changing six times, free-running and 60 Hz vsync; cap at 30 to 240 fps within 0.5 ms with sleeps 0.9 ms late; scale stepped on one renderer; equal `state_hash`); `cargo test -p engine-settings pacing_settings_survive_a_restart`; drift hash unchanged. Cloud Linux, 4 cores, lavapipe.
+- Unchecked (FRM-8): the window loop's calls never ran in a real window or on a GPU (OWN-1); release budgets not run here (headless paths unchanged); settings apply at window start (UI-6). Decision 0421.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: FRM-1, SHP-1.
 - Decisions: 0421.

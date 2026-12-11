@@ -29,6 +29,16 @@ pub struct Change {
     pub answer: f32,
 }
 
+/// The automatic render scale the settings ask for (decision 0421).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AutoScaleChoice {
+    /// Lowest and highest factor on the frame's render scale.
+    pub min: f32,
+    pub max: f32,
+    /// Frame rate to hold; 0 takes the frame cap, else the display's refresh rate.
+    pub fps: f64,
+}
+
 /// How a window opens from the settings (read once, at start).
 #[derive(Debug, Clone, PartialEq)]
 pub struct WindowChoice {
@@ -39,6 +49,8 @@ pub struct WindowChoice {
     pub present: String,
     /// Most frames per second (`None`: no cap).
     pub fps_cap: Option<f64>,
+    /// The automatic render scale (`None`: off).
+    pub auto_scale: Option<AutoScaleChoice>,
     /// Multisampling of the quality preset.
     pub msaa: u32,
 }
@@ -146,6 +158,11 @@ impl HostSettings {
             size: keys::size(s.text("window.size")),
             present: s.text("sync").to_string(),
             fps_cap: (cap > 0.0).then_some(cap),
+            auto_scale: (s.get("auto_scale") == Some(Value::Bool(true))).then(|| AutoScaleChoice {
+                min: s.number("auto_scale.min", 0.6) as f32,
+                max: s.number("auto_scale.max", 1.0) as f32,
+                fps: s.number("auto_scale.fps", 0.0),
+            }),
             msaa: self.quality().msaa,
         }
     }
@@ -270,6 +287,7 @@ fn event(tick: u64, action: &str, value: f32) -> InputEvent {
         input: None,
         action: Some(action.to_string()),
         value,
+        ..InputEvent::default()
     }
 }
 
@@ -328,6 +346,45 @@ mod tests {
         assert_eq!(again.settings.text("quality"), "low");
         assert_eq!(again.settings.number("volume.music", 1.0), 0.5);
         assert_eq!(again.window().msaa, 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pacing_settings_survive_a_restart() {
+        let dir = std::env::temp_dir().join(format!("sproutyard-settings-pacing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("settings.json");
+        let mut host = HostSettings::open(Some(path.clone()), Vec::new());
+        let w = host.window();
+        assert_eq!(
+            (w.present.as_str(), w.fps_cap, w.auto_scale),
+            ("vsync", None, None)
+        );
+        for (key, value) in [
+            ("sync", "immediate"),
+            ("frame_cap", "120"),
+            ("auto_scale", "true"),
+            ("auto_scale.min", "0.7"),
+            ("auto_scale.fps", "90"),
+        ] {
+            assert_eq!(host.change(key, value).0, answer::APPLIED, "{key}");
+        }
+        assert_eq!(host.change("auto_scale.min", "0.2").0, answer::BAD_VALUE);
+        assert_eq!(host.change("auto_scale.max", "2.5").0, answer::BAD_VALUE);
+
+        // A new host on the same file: the next start of the game.
+        let again = HostSettings::open(Some(path), Vec::new()).window();
+        assert_eq!(
+            (again.present.as_str(), again.fps_cap),
+            ("immediate", Some(120.0))
+        );
+        let auto = again.auto_scale.expect("the automatic scale stayed on");
+        assert_eq!((auto.min, auto.max, auto.fps), (0.7, 1.0, 90.0));
+
+        // None of it is put into the world: the simulation cannot see it.
+        let mut world = World::new();
+        host.attach(&mut world);
+        assert!(world.get_resource::<QualityOverrides>().is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

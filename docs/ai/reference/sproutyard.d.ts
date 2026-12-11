@@ -547,6 +547,12 @@ interface Jobs {
 
 declare const console: { log(...parts: unknown[]): void; warn(...parts: unknown[]): void; error(...parts: unknown[]): void };
 
+/** The action sets that are active (decision 0516). Simulation state: a script or a scene sets it (`engine.setResource("ActionSets", {active: ["menu"]})`) and it enters the state hash. Names that no action uses are ignored. Absent: every set is active. */
+type ActionSets = {
+  /** The named sets that listen. The default set (actions without a `set`) always does. */
+  active: Array<string>;
+};
+
 type ActionState = {
   /** Values on the previous tick, for "just pressed" checks. */
   previous: Record<string, number>;
@@ -1039,6 +1045,18 @@ type ChildOf = {
 type ChromaticAberration = {
   /** 0 (none) to 1 (strong: about 1% of the image width at the corners). */
   intensity: number;
+};
+
+/** A layer of cloud over the whole sky (REN-14, decision 0408). Drawn by the `Sky` pass, so it needs a `Sky`; the ground under a cloud is shaded from the first `DirectionalLight`. With a `Weather` field in the scene, its cloud cover is read per place and `cover` is used only off the field's map. */
+type Clouds = {
+  /** Share of the sky covered, 0 (clear) to 1 (overcast). */
+  cover: number;
+  /** Height of the layer's base above y = 0, metres (1,500 is usual). */
+  height: number;
+  /** How fast the layer drifts, m/s, along `Wind` (along +X without one). With a `Weather` field the drift follows the weather's wind instead. */
+  speed: number;
+  /** Depth of the layer, metres (thin wisps 100, heavy cloud 1,500). */
+  thickness: number;
 };
 
 /** The shape and surface of a body. An entity with a `Collider` but no `RigidBody` is fixed, unless its `ChildOf` chain reaches an entity with a `RigidBody` (decision 0475): then the collider is a part of that body (a compound body; Unity's child colliders), placed where the chain puts it, adding its mass by `density`. A `RigidBody` whose entity has no `Collider` of its own is allowed when at least one such part joins it. Queries, rays and collision events name the part's entity. A part follows changes of its `ChildOf` chain at the next tick: it moves, joins another body or, with no body above it any more, follows its parent as a kinematic collider, as a child without a body always has. */
@@ -2306,6 +2324,16 @@ type NetPlayers = {
   slots: Array<number>;
 };
 
+/** Turns on occlusion culling (decision 0418): large opaque models are drawn into a small depth image on the CPU each frame, and a model part whose bounds lie behind it is not drawn in the view. Conservative, so the picture is the same as without it; it pays off indoors and in towns, where walls hide most of the scene. Occluders are parts of at most 512 triangles with an opaque material, no game shader and default render layers, at full detail. Shadow maps are not occlusion culled. Good start: 128, 0.1, 64. */
+type OcclusionCulling = {
+  /** Most occluders drawn per frame, the largest on screen first (1 to 1024). */
+  max_occluders: number;
+  /** Smallest occluder: bounding sphere diameter as a share of the screen height. */
+  min_size: number;
+  /** Width of the depth image in pixels, 32 to 512; the height follows the view. */
+  resolution: number;
+};
+
 /** Moves this entity along a path each tick (Logic stage, before physics): its `Transform.translation` (and `Position`, if it has one) is set to the point `distance` from the path's start, and `distance` grows by `speed` per second. A kinematic body moved this way carries what stands on it. */
 type OnPath = {
   /** Path units from the start. */
@@ -2592,6 +2620,14 @@ type PostShader = {
   params: Array<number>;
   /** A name stored in `GameShaders`, or a `.wgsl` file relative to the scene file. */
   shader: string;
+};
+
+/** Rain or snow round every view (REN-14, decision 0409): streaks or flakes in a box that follows the camera, denser with `rate`, slanted by `Wind`, hidden under whatever casts a shadow above them (a roof, a tree). A shader can read how wet things look through `weather_wetness()` (SHADERS.md). With a `Weather` field in the scene, the kind and rate at the camera's cell are used in place of these. */
+type Precipitation = {
+  /** What falls in a [`Precipitation`]. */
+  kind: "Rain" | "Snow";
+  /** Liquid water falling, mm per hour: 1 light, 4 steady, 15 heavy, 50 a downpour. Snow counts its melted water (1 mm/h is steady snow). */
+  rate: number;
 };
 
 /** Marks a scene entity as part of a prefab copy. `prefab` is the file (relative to the scene's folder, or to the folder of the prefab file that holds this marker), `key` the entity's id in that file, `root` the scene id of the copy's root, and `overrides` the components this copy owns: `prefab_sync` leaves those alone and edit operations add to the list. The root's `Transform`, `ChildOf` and name always belong to the copy. The marker changes nothing while the game runs. */
@@ -3560,7 +3596,7 @@ type UiClip = {
 
 /** The items of a panel, in flow order. */
 type UiContent = {
-  /** Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `Spacer`. */
+  /** Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `TextField {text, hint, max_chars, lines, caret, anchor}`, `Spacer`. */
   items: Array<{
     /** Height in meters; 0 picks one from the content. */
     height: number;
@@ -3609,6 +3645,15 @@ type UiContent = {
         columns: number;
         selected: number;
         slots: Array<string>;
+      };
+    } | {
+      TextField: {
+        anchor: number;
+        caret: number;
+        hint: string;
+        lines: number;
+        max_chars: number;
+        text: string;
       };
     } | "Spacer";
   }>;
@@ -3685,7 +3730,7 @@ type UiFollow = {
   };
 };
 
-/** Which font draws panel text. A scene resource; without it the small built-in font is used (capital letters only). `font` is a TrueType or OpenType file relative to the scene. */
+/** Which font draws panel text. A scene resource; without it the small built-in font is used (capital letters only). `font` is a TrueType or OpenType file relative to the scene, or `builtin:sans` / `builtin:mono`, the embedded fonts of screen text. */
 type UiFontConfig = {
   font: string;
 };
@@ -3862,6 +3907,14 @@ type UiText = {
   text: string;
 };
 
+/** The text field being edited (decision 0513): typed text and edit events go to it. Set by a press on a field, by player 0's focus coming onto one (with `UiNavigation`), or by a scene or script; a press elsewhere or focus moving off ends it (panel 0). Simulation state: saved, hashed and replayed. A scene without text fields never gets it. */
+type UiTextEdit = {
+  /** Index of the `TextField` item in its `UiContent`. */
+  item: number;
+  /** Scene id of the panel (0: no field is edited). */
+  panel: number;
+};
+
 /** Draws a [`UiText`] in a real font instead of the bitmap font (decision 0521). `font` is a TrueType or OpenType file relative to the scene, `builtin:sans` or `builtin:mono`; several names separated by commas are tried in order for each character, then the scene's [`UiFontDefault`], then `builtin:sans`, then a box. Text keeps its case. `size` becomes pixels per em; lines align inside the node's width and, with `wrap`, break at it. `line_height` multiplies the font's own line spacing (0 means 1). Presentation only: no system reads it, so it never changes what a tick computes. */
 type UiTextStyle = {
   /** How lines of text sit inside their node. */
@@ -4029,6 +4082,32 @@ type Vignette = {
   intensity: number;
   /** How far in the darkening starts, 0 (only at the corners, hard) to 1 (from the centre, soft). */
   smoothness: number;
+};
+
+/** How a water surface looks (decision 0433). - `shallow`: tint of the light that comes up through shallow water (alpha unused). - `deep`: colour of deep water, lit by the sun and the sky; also the fog colour under the surface (alpha unused). - `clarity`: metres of water after which a little over a third of the light from below is left (more is clearer). 0.01 to 1000. - `refraction`: index of refraction, 1 to 3 (water 1.33). - `waves`: strength of the moving ripples in the normals, 0 (still) to 1. - `wave_size`: length of the longest ripple in metres, 0.01 to 1000. - `wave_speed`: how fast the ripples travel, metres per second, 0 to 50. - `foam`: metres from geometry below the surface within which foam shows; 0 is none. - `under_fog`: fog density per metre while the camera is under the surface (decision 0434), 0 to 10; 0 keeps the scene's fog. - `depth`: metres the body reaches below the surface, for the under-the-surface test. */
+type Water = {
+  clarity: number;
+  /** Linear RGBA color, each channel 0..1. */
+  deep: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  depth: number;
+  foam: number;
+  refraction: number;
+  /** Linear RGBA color, each channel 0..1. */
+  shallow: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  under_fog: number;
+  wave_size: number;
+  wave_speed: number;
+  waves: number;
 };
 
 /** A weather field over the world. Cell (0, 0) has its corner at `origin`; columns run along +X, rows along +Z. */
@@ -4509,6 +4588,7 @@ interface Components {
   VehicleWheelPose: VehicleWheelPose;
   Velocity: Velocity;
   ViewScale: ViewScale;
+  Water: Water;
   WeatherWatch: WeatherWatch;
   WhilePaused: WhilePaused;
   WindZone: WindZone;
@@ -4525,6 +4605,7 @@ interface Components {
 
 /** Every resource, by the name used in scene files. */
 interface Resources {
+  ActionSets: ActionSets;
   ActionState: ActionState;
   AmbientLight: AmbientLight;
   AmbientOcclusion: AmbientOcclusion;
@@ -4534,6 +4615,7 @@ interface Resources {
   Blasts: Blasts;
   Bloom: Bloom;
   ChromaticAberration: ChromaticAberration;
+  Clouds: Clouds;
   ColorGrading: ColorGrading;
   CrowdSettings: CrowdSettings;
   DepthOfField: DepthOfField;
@@ -4551,9 +4633,11 @@ interface Resources {
   LoadingCard: LoadingCard;
   NavSettings: NavSettings;
   NetPlayers: NetPlayers;
+  OcclusionCulling: OcclusionCulling;
   PhysicsSettings: PhysicsSettings;
   PixelArt: PixelArt;
   PostShader: PostShader;
+  Precipitation: Precipitation;
   PrefabSet: PrefabSet;
   RayTracing: RayTracing;
   RebindRequest: RebindRequest;
@@ -4588,6 +4672,7 @@ interface Resources {
   UiFontsReady: UiFontsReady;
   UiNavigation: UiNavigation;
   UiScrollStick: UiScrollStick;
+  UiTextEdit: UiTextEdit;
   Vignette: Vignette;
   Weather: Weather;
   WeatherState: WeatherState;

@@ -1,0 +1,154 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.09,
+            "g": 0.06,
+            "r": 0.05
+          },
+          "projection": {
+            "Perspective": {
+              "far": 100.0,
+              "fov_y_degrees": 50.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -3.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 9.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.95,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.4,
+            "y": -1.0,
+            "z": -0.5
+          },
+          "illuminance": 0.8
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.09,
+            "g": 0.075,
+            "r": 0.07
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:plane"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 20.0,
+            "y": 1.0,
+            "z": 20.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "ground"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/effects/crowd.ts"
+        }
+      },
+      "id": 20,
+      "name": "demo"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 0.8,
+        "g": 0.65,
+        "r": 0.6
+      },
+      "intensity": 0.35
+    },
+    "Bloom": {
+      "intensity": 0.5,
+      "threshold": 1.0
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "PrefabSet": {
+      "files": [
+        "kits/effects/hit_flash.prefab.json",
+        "kits/effects/dust.prefab.json",
+        "kits/effects/sparks.prefab.json",
+        "kits/effects/smoke.prefab.json",
+        "kits/effects/explosion.prefab.json",
+        "kits/effects/sparkle.prefab.json"
+      ]
+    },
+    "ToneMapping": {
+      "exposure": 1.0
+    }
+  },
+  "version": 1
+}

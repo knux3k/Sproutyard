@@ -1,0 +1,220 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Script": {
+          "path": "kits/effects/effect.ts"
+        },
+        "SoundCues": {
+          "cues": [
+            {
+              "sound": "kits/effects/sfx/hit_flash.wav",
+              "volume": 0.6,
+              "when": {
+                "OnEvent": {
+                  "anywhere": false,
+                  "kind": "effect.played"
+                }
+              }
+            }
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "hit_flash"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "Inactive": {},
+        "ParticleBursts": {
+          "bursts": [
+            {
+              "count": 1,
+              "offset": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "tick": 0
+            }
+          ]
+        },
+        "ParticleEmitter": {
+          "blend": "Additive",
+          "end_color": {
+            "a": 0.0,
+            "b": 1.0,
+            "g": 1.6,
+            "r": 2.0
+          },
+          "end_size": 0.2,
+          "gravity": 0.0,
+          "image": "builtin:circle",
+          "lifetime": 0.15,
+          "radius": 0.0,
+          "rate": 0.0,
+          "seed": 31,
+          "speed": 0.0,
+          "spread_degrees": 0.0,
+          "start_color": {
+            "a": 1.0,
+            "b": 3.6,
+            "g": 4.0,
+            "r": 4.0
+          },
+          "start_size": 1.1
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "flash"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "Inactive": {},
+        "ParticleBursts": {
+          "bursts": [
+            {
+              "count": 14,
+              "offset": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "tick": 0
+            }
+          ]
+        },
+        "ParticleEmitter": {
+          "blend": "Additive",
+          "end_color": {
+            "a": 0.0,
+            "b": 0.6,
+            "g": 1.2,
+            "r": 1.5
+          },
+          "end_size": 0.0,
+          "gravity": 0.0,
+          "image": "builtin:circle",
+          "lifetime": 0.3,
+          "radius": 0.0,
+          "rate": 0.0,
+          "seed": 32,
+          "speed": 4.0,
+          "spread_degrees": 180.0,
+          "start_color": {
+            "a": 1.0,
+            "b": 2.6,
+            "g": 3.0,
+            "r": 3.0
+          },
+          "start_size": 0.08
+        },
+        "ParticleMotion": {
+          "drag": 6.0,
+          "gravity_along_emitter": false,
+          "noise": 0.0,
+          "noise_frequency": 0.0
+        },
+        "ParticleStretch": {
+          "seconds": 0.04
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "bits"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}

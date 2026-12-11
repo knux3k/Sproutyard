@@ -1,0 +1,231 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/ui-text.scene.json"
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-text.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.05,
+       "g": 0.06,
+       "b": 0.09,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 50.0,
+        "fov_y_degrees": 60.0,
+        "near": 0.05
+       }
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 1.2
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-text.scene.json",
+    "name": "form",
+    "components": {
+     "UiPanel": {
+      "size": {
+       "x": 0.6,
+       "y": 0.5
+      },
+      "columns": 2,
+      "padding": 0.02,
+      "gap": 0.012,
+      "text_size": 0.03,
+      "face": "Fixed",
+      "max_distance": 0.0,
+      "interactive": true,
+      "background": {
+       "r": 0.02,
+       "g": 0.03,
+       "b": 0.05,
+       "a": 0.92
+      },
+      "text_color": {
+       "r": 0.92,
+       "g": 0.95,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "widget": {
+       "r": 0.12,
+       "g": 0.17,
+       "b": 0.24,
+       "a": 1.0
+      },
+      "hover": {
+       "r": 0.2,
+       "g": 0.3,
+       "b": 0.42,
+       "a": 1.0
+      },
+      "accent": {
+       "r": 1.0,
+       "g": 0.72,
+       "b": 0.2,
+       "a": 1.0
+      }
+     },
+     "UiNode": {
+      "anchor": "Center",
+      "offset": {
+       "x": 0.0,
+       "y": 0.0
+      },
+      "size": {
+       "x": 420.0,
+       "y": 350.0
+      },
+      "layer": 0
+     },
+     "UiContent": {
+      "items": [
+       {
+        "id": "title",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Label": {
+          "text": "New pilot",
+          "size": 0.04,
+          "align": "Center"
+         }
+        }
+       },
+       {
+        "id": "name_label",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Label": {
+          "text": "Name",
+          "size": 0.0,
+          "align": "Left"
+         }
+        }
+       },
+       {
+        "id": "name",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "TextField": {
+          "text": "Zoë Château",
+          "hint": "Your name",
+          "max_chars": 24,
+          "lines": 1,
+          "caret": 11,
+          "anchor": 4
+         }
+        }
+       },
+       {
+        "id": "notes_label",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Label": {
+          "text": "Notes",
+          "size": 0.0,
+          "align": "Left"
+         }
+        }
+       },
+       {
+        "id": "notes",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "TextField": {
+          "text": "Likes long flights over the ice fields, hates waiting in line at the docks, and never flies without a spare map.",
+          "hint": "",
+          "max_chars": 0,
+          "lines": 2,
+          "caret": 0,
+          "anchor": 0
+         }
+        }
+       },
+       {
+        "id": "back",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "Back",
+          "action": "back"
+         }
+        }
+       },
+       {
+        "id": "ok",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "OK",
+          "action": "ok"
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/ui-text.scene.json",
+    "resource": "UiFontConfig",
+    "value": {
+     "font": "builtin:sans"
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/ui-text.scene.json",
+    "resource": "UiTextEdit",
+    "value": {
+     "panel": 2,
+     "item": 2
+    }
+   }
+  }
+ ]
+}

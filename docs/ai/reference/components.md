@@ -2041,7 +2041,7 @@ Rust type: `engine_ui3d::components::UiContent`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `items` | array of object {height, id, span, widget} | yes | Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `Spacer`. |
+| `items` | array of object {height, id, span, widget} | yes | Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `TextField {text, hint, max_chars, lines, caret, anchor}`, `Spacer`. |
 
 ### `UiFaceAxis`
 
@@ -2321,6 +2321,25 @@ Rust type: `engine_core::frame::ViewScale`.
 | --- | --- | --- | --- |
 | `scale` | number | yes |  |
 
+### `Water`
+
+How a water surface looks (decision 0433). - `shallow`: tint of the light that comes up through shallow water (alpha unused). - `deep`: colour of deep water, lit by the sun and the sky; also the fog colour under the surface (alpha unused). - `clarity`: metres of water after which a little over a third of the light from below is left (more is clearer). 0.01 to 1000. - `refraction`: index of refraction, 1 to 3 (water 1.33). - `waves`: strength of the moving ripples in the normals, 0 (still) to 1. - `wave_size`: length of the longest ripple in metres, 0.01 to 1000. - `wave_speed`: how fast the ripples travel, metres per second, 0 to 50. - `foam`: metres from geometry below the surface within which foam shows; 0 is none. - `under_fog`: fog density per metre while the camera is under the surface (decision 0434), 0 to 10; 0 keeps the scene's fog. - `depth`: metres the body reaches below the surface, for the under-the-surface test.
+
+Rust type: `engine_core::water::Water`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `clarity` | number | yes |  |
+| `deep` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `depth` | number | yes |  |
+| `foam` | number | yes |  |
+| `refraction` | number | yes |  |
+| `shallow` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `under_fog` | number | yes |  |
+| `wave_size` | number | yes |  |
+| `wave_speed` | number | yes |  |
+| `waves` | number | yes |  |
+
 ### `WeatherWatch`
 
 Raises `weather_above` when the cell under the entity rises to `above` or past it at the end of a pass, and `weather_below` when it falls under it again. `quantity` is one of `wind_x`, `wind_z`, `cloud`, `rain`, `temperature`, `humidity`, in grid units.
@@ -2469,6 +2488,16 @@ Rust type: `engine_xr::XrTracked`.
 
 ## Resources
 
+### `ActionSets`
+
+The action sets that are active (decision 0516). Simulation state: a script or a scene sets it (`engine.setResource("ActionSets", {active: ["menu"]})`) and it enters the state hash. Names that no action uses are ignored. Absent: every set is active.
+
+Rust type: `engine_input::sets::ActionSets`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `active` | array of string | yes | The named sets that listen. The default set (actions without a `set`) always does. |
+
 ### `ActionState`
 
 
@@ -2569,6 +2598,19 @@ Rust type: `engine_core::post::ChromaticAberration`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `intensity` | number | yes | 0 (none) to 1 (strong: about 1% of the image width at the corners). |
+
+### `Clouds`
+
+A layer of cloud over the whole sky (REN-14, decision 0408). Drawn by the `Sky` pass, so it needs a `Sky`; the ground under a cloud is shaded from the first `DirectionalLight`. With a `Weather` field in the scene, its cloud cover is read per place and `cover` is used only off the field's map.
+
+Rust type: `engine_core::clouds::Clouds`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cover` | number | yes | Share of the sky covered, 0 (clear) to 1 (overcast). |
+| `height` | number | yes | Height of the layer's base above y = 0, metres (1,500 is usual). |
+| `speed` | number | yes | How fast the layer drifts, m/s, along `Wind` (along +X without one). With a `Weather` field the drift follows the weather's wind instead. |
+| `thickness` | number | yes | Depth of the layer, metres (thin wisps 100, heavy cloud 1,500). |
 
 ### `ColorGrading`
 
@@ -2763,6 +2805,18 @@ Rust type: `engine_net::sim::NetPlayers`.
 | --- | --- | --- | --- |
 | `slots` | array of integer | yes | Occupied slots, ascending. |
 
+### `OcclusionCulling`
+
+Turns on occlusion culling (decision 0418): large opaque models are drawn into a small depth image on the CPU each frame, and a model part whose bounds lie behind it is not drawn in the view. Conservative, so the picture is the same as without it; it pays off indoors and in towns, where walls hide most of the scene. Occluders are parts of at most 512 triangles with an opaque material, no game shader and default render layers, at full detail. Shadow maps are not occlusion culled. Good start: 128, 0.1, 64.
+
+Rust type: `engine_core::spatial::OcclusionCulling`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `max_occluders` | integer | yes | Most occluders drawn per frame, the largest on screen first (1 to 1024). |
+| `min_size` | number | yes | Smallest occluder: bounding sphere diameter as a share of the screen height. |
+| `resolution` | integer | yes | Width of the depth image in pixels, 32 to 512; the height follows the view. |
+
 ### `PhysicsSettings`
 
 Turns physics on for the scene and picks 3D or 2D.
@@ -2794,6 +2848,17 @@ Rust type: `engine_core::post::PostShader`.
 | --- | --- | --- | --- |
 | `params` | array of number | yes | Up to 16 numbers, read in the shader as `post_params.values[i / 4][i % 4]`; missing ones are zero. |
 | `shader` | string | yes | A name stored in `GameShaders`, or a `.wgsl` file relative to the scene file. |
+
+### `Precipitation`
+
+Rain or snow round every view (REN-14, decision 0409): streaks or flakes in a box that follows the camera, denser with `rate`, slanted by `Wind`, hidden under whatever casts a shadow above them (a roof, a tree). A shader can read how wet things look through `weather_wetness()` (SHADERS.md). With a `Weather` field in the scene, the kind and rate at the camera's cell are used in place of these.
+
+Rust type: `engine_core::clouds::Precipitation`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `kind` | "Rain" \| "Snow" | yes | What falls in a [`Precipitation`]. |
+| `rate` | number | yes | Liquid water falling, mm per hour: 1 light, 4 steady, 15 heavy, 50 a downpour. Snow counts its melted water (1 mm/h is steady snow). |
 
 ### `PrefabSet`
 
@@ -3125,7 +3190,7 @@ Rust type: `engine_ui3d::components::UiFocus`.
 
 ### `UiFontConfig`
 
-Which font draws panel text. A scene resource; without it the small built-in font is used (capital letters only). `font` is a TrueType or OpenType file relative to the scene.
+Which font draws panel text. A scene resource; without it the small built-in font is used (capital letters only). `font` is a TrueType or OpenType file relative to the scene, or `builtin:sans` / `builtin:mono`, the embedded fonts of screen text.
 
 Rust type: `engine_ui3d::components::UiFontConfig`.
 
@@ -3177,6 +3242,17 @@ Rust type: `engine_ui3d::components::UiScrollStick`.
 | `action` | string | yes | The axis action, -1 to 1 (positive scrolls down). |
 | `deadzone` | number | yes | Deflection below this does nothing; above it the rate grows from zero. |
 | `rows_per_second` | number | yes |  |
+
+### `UiTextEdit`
+
+The text field being edited (decision 0513): typed text and edit events go to it. Set by a press on a field, by player 0's focus coming onto one (with `UiNavigation`), or by a scene or script; a press elsewhere or focus moving off ends it (panel 0). Simulation state: saved, hashed and replayed. A scene without text fields never gets it.
+
+Rust type: `engine_ui3d::components::UiTextEdit`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `item` | integer | yes | Index of the `TextField` item in its `UiContent`. |
+| `panel` | integer | yes | Scene id of the panel (0: no field is edited). |
 
 ### `Vignette`
 

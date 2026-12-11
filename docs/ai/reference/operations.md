@@ -1291,6 +1291,7 @@ Output:
 | `gpu_wait_ms` | number | yes |  |
 | `instances_culled` | integer | yes |  |
 | `instances_drawn` | integer | yes |  |
+| `instances_occluded` | integer | yes |  |
 | `local_lights` | integer | yes |  |
 | `next_offset` | integer \| null |  |  |
 | `pass_timing` | boolean | yes |  |

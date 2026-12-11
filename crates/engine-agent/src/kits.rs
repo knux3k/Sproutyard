@@ -96,6 +96,22 @@ pub const ALL: &[Kit] = &[
         ]
     ),
     kit!(
+        "characters",
+        [
+            "scenes/kit-characters.scene.json",
+            "scenes/kits/characters/character.ts",
+            "scenes/kits/characters/characters.actions.json",
+            "scenes/kits/characters/first.prefab.json",
+            "scenes/kits/characters/third.prefab.json",
+            "scenes/kits/characters/usable.ts",
+            "tests/kit-characters-blocked.inputs.json",
+            "tests/kit-characters-blocked.test.json",
+            "tests/kit-characters-crouch.test.json",
+            "tests/kit-characters.inputs.json",
+            "tests/kit-characters.test.json",
+        ]
+    ),
+    kit!(
         "checkpoints",
         [
             "scenes/kit-checkpoints.scene.json",
@@ -127,6 +143,54 @@ pub const ALL: &[Kit] = &[
             "tests/kit-daynight-noon.png",
             "tests/kit-daynight-noon.test.json",
             "tests/kit-daynight.test.json",
+        ]
+    ),
+    kit!(
+        "dialogue",
+        [
+            "scenes/kit-dialogue.scene.json",
+            "scenes/kits/dialogue/box.prefab.json",
+            "scenes/kits/dialogue/choices.prefab.json",
+            "scenes/kits/dialogue/demo.ts",
+            "scenes/kits/dialogue/dialogue.actions.json",
+            "scenes/kits/dialogue/dialogue.ts",
+            "scenes/kits/dialogue/guard.dialogue.ts",
+            "tests/kit-dialogue-choices.png",
+            "tests/kit-dialogue-choices.test.json",
+            "tests/kit-dialogue-keys.inputs.json",
+            "tests/kit-dialogue-keys.test.json",
+            "tests/kit-dialogue-pad.inputs.json",
+            "tests/kit-dialogue-pad.test.json",
+            "tests/kit-dialogue-pointer.inputs.json",
+            "tests/kit-dialogue-pointer.test.json",
+            "tests/kit-dialogue.test.json",
+        ]
+    ),
+    kit!(
+        "effects",
+        [
+            "scenes/kit-effects-crowd.scene.json",
+            "scenes/kit-effects.scene.json",
+            "scenes/kits/effects/crowd.ts",
+            "scenes/kits/effects/demo.ts",
+            "scenes/kits/effects/dust.prefab.json",
+            "scenes/kits/effects/effect.ts",
+            "scenes/kits/effects/explosion.prefab.json",
+            "scenes/kits/effects/hit_flash.prefab.json",
+            "scenes/kits/effects/sfx/asset.json",
+            "scenes/kits/effects/sfx/dust.wav",
+            "scenes/kits/effects/sfx/explosion.wav",
+            "scenes/kits/effects/sfx/hit_flash.wav",
+            "scenes/kits/effects/sfx/smoke.wav",
+            "scenes/kits/effects/sfx/sparkle.wav",
+            "scenes/kits/effects/sfx/sparks.wav",
+            "scenes/kits/effects/smoke.prefab.json",
+            "scenes/kits/effects/sparkle.prefab.json",
+            "scenes/kits/effects/sparks.prefab.json",
+            "tests/kit-effects-crowd.test.json",
+            "tests/kit-effects-gone.test.json",
+            "tests/kit-effects.png",
+            "tests/kit-effects.test.json",
         ]
     ),
     kit!(
@@ -176,6 +240,26 @@ pub const ALL: &[Kit] = &[
             "tests/kit-health-bar.png",
             "tests/kit-health-bar.test.json",
             "tests/kit-health.test.json",
+        ]
+    ),
+    kit!(
+        "interact",
+        [
+            "scenes/kit-interact.scene.json",
+            "scenes/kits/interact/demo.ts",
+            "scenes/kits/interact/highlight.prefab.json",
+            "scenes/kits/interact/interact.actions.json",
+            "scenes/kits/interact/interact.ts",
+            "scenes/kits/interact/interactor.ts",
+            "scenes/kits/interact/prompt.prefab.json",
+            "scenes/kits/interact/usable.prefab.json",
+            "scenes/kits/interact/usable.ts",
+            "tests/kit-interact-far.inputs.json",
+            "tests/kit-interact-far.test.json",
+            "tests/kit-interact-prompt.png",
+            "tests/kit-interact-rebound.png",
+            "tests/kit-interact.inputs.json",
+            "tests/kit-interact.test.json",
         ]
     ),
     kit!(

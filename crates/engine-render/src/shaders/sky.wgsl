@@ -170,3 +170,63 @@ fn fs_sky_dome(in: SkyOut) -> @location(0) vec4<f32> {
     let up = max(d.y, 0.0);
     return finish(color, d, 3.0 / max(lights.fog.w, 1e-4) / (1.0 + 8.0 * up), 1.0);
 }
+
+// ---- cloud layer (REN-14, decision 0408) ----
+// The sky's entry point while the scene has `Clouds`: the layer of `cloud_density` (pbr.wgsl)
+// over the sky behind it, seen from below or from inside it. From above it is left out (that
+// view is package REN-16). One density read where the eye's ray meets the layer's base, a
+// coarser one toward the sun for the light that crosses it; no marching, so the cost per pixel
+// is fixed.
+const CLOUD_FADE: f32 = 20000.0; // metres over which far cloud melts into the sky behind it
+
+// Henyey-Greenstein phase with g = 0.6, divided by its value for light that scatters evenly:
+// thin cloud glows round the sun.
+fn cloud_phase(cos_t: f32) -> f32 {
+    let g = 0.6;
+    return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * cos_t, 1.5);
+}
+
+fn sky_clouds(d: vec3<f32>, behind: vec3<f32>) -> vec3<f32> {
+    let base = lights.cloud.x;
+    let depth = lights.cloud.y;
+    let eye = view.eye.xyz;
+    if (eye.y >= base + depth || d.y <= 0.0) {
+        return behind;
+    }
+    let t = max(base - eye.y, 0.0) / max(d.y, 1e-4);
+    let fade = exp(-t / CLOUD_FADE);
+    if (fade < 0.01) {
+        return behind;
+    }
+    let hit = eye.xz + d.xz * t;
+    let density = cloud_density(hit, 4);
+    if (density <= 0.0) {
+        return behind;
+    }
+    let path = min(depth / max(d.y, 0.05), 8.0 * depth);
+    let alpha = (1.0 - exp(-density * path * CLOUD_SIGMA)) * fade;
+    // Light of the main light (the sun, or TimeOfDay's moon at night) after crossing the
+    // layer toward it: thin edges are bright, the base of thick cloud is grey.
+    let l = main_light_direction();
+    var sun = vec3<f32>(0.0);
+    if (l.y > 0.0) {
+        let toward = cloud_density(hit + l.xz * (0.5 * depth / max(l.y, 0.15)), 2);
+        let self_shade = exp(-toward * depth * CLOUD_SIGMA * 0.6);
+        let thick = exp(-density * depth * CLOUD_SIGMA * 0.5);
+        sun = main_light_color() * (0.2 + 0.8 * self_shade) * mix(0.3, 1.0, thick)
+            * (0.5 + 0.5 * cloud_phase(dot(d, l)));
+    }
+    let ambient = 0.7 * sky_light(vec3<f32>(0.0, 1.0, 0.0)) + 0.3 * sky_light(vec3<f32>(0.0, -1.0, 0.0));
+    let cloud = 0.9 * (sun + ambient) * sky_u.ground.w;
+    return mix(behind, cloud, alpha);
+}
+
+@fragment
+fn fs_sky_clouds(in: SkyOut) -> @location(0) vec4<f32> {
+    let near = view.inv_view_proj * vec4<f32>(in.ndc, 0.0, 1.0);
+    let far = view.inv_view_proj * vec4<f32>(in.ndc, 1.0, 1.0);
+    let d = normalize(far.xyz / far.w - near.xyz / near.w);
+    let color = sky_clouds(d, sky_scene(d) * sky_u.ground.w);
+    let up = max(d.y, 0.0);
+    return finish(color, d, 3.0 / max(lights.fog.w, 1e-4) / (1.0 + 8.0 * up), 1.0);
+}

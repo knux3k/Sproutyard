@@ -413,6 +413,20 @@ impl WindowHooks for Live {
         }
         self.note(r);
     }
+    fn typed(&mut self, sim: &mut Sim, typed: &engine_core::text_entry::Typed) {
+        let tick = sim.tick();
+        let event = match typed {
+            engine_core::text_entry::Typed::Text(t) => engine_input::InputEvent::text(tick, t),
+            engine_core::text_entry::Typed::Edit(e) => engine_input::InputEvent::edit(tick, *e),
+        };
+        let r = engine_input::feed(&mut sim.world, std::slice::from_ref(&event));
+        if r.is_ok()
+            && let Some(c) = self.crash.as_mut()
+        {
+            c.event(event);
+        }
+        self.note(r);
+    }
     fn started(&mut self, gpu: &str) {
         if let Some(c) = self.crash.as_mut() {
             c.set_gpu(gpu);
@@ -540,7 +554,7 @@ pub struct WindowFlags {
     /// Windowed mode: frames queued ahead of the display, 1 (lowest latency) to 3.
     #[arg(long, default_value_t = 2)]
     pub frame_latency: u32,
-    /// Windowed mode: most frames per second when not using vsync.
+    /// Windowed mode: most frames per second (with vsync: only below the display's rate).
     #[arg(long)]
     pub fps_cap: Option<f64>,
     /// Windowed mode: start in borderless fullscreen (F11 or Alt+Enter toggles).
@@ -741,6 +755,13 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     opts.fullscreen = flags.fullscreen;
     if let Some(c) = &choice {
         opts.fps_cap = c.fps_cap.or(flags.fps_cap);
+        opts.auto_scale = c
+            .auto_scale
+            .map(|a| engine_render::frame_pacing::AutoScaleSettings {
+                min: a.min,
+                max: a.max,
+                target_fps: a.fps,
+            });
         opts.fullscreen |= c.fullscreen;
         opts.sample_count = c.msaa;
     }

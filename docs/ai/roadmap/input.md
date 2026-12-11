@@ -98,7 +98,9 @@ reference docs and the script skill updated.
 
 ## INP-3 Text entry
 
-- Status (INP-3): open
+- Status (INP-3): done 2026-12-11, PR 384, level usable, OWN-4 pending
+- Proof (INP-3): `cargo test -p engine-ui3d --test text` (a name typed with a combining accent, an input-method letter, Backspace, a selection and a paste replays from its recording to the same hash; old event files load; press, focus and Enter; copy request; fields clip and wrap) matches `examples/reference/ui-text.png`; unit tests `text_field`, `text_keys`, `text_entry`; stability `render-ui-text` random typing, 36,000 ticks; drift hash kept. Linux x64 cloud VM, lavapipe.
+- Unchecked (INP-3): real keyboard, dead keys, an input method and the system clipboard in a window (OWN-4); composition text is not drawn; no caret blink; Up and Down do not move between rows. Later: an on-screen keyboard for pads and headsets.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: UI-3.
 - Decisions: 0513, 0514.
@@ -142,7 +144,9 @@ for an owner session (`OWN-8 pending`).
 
 ## INP-5 Action sets
 
-- Status (INP-5): open
+- Status (INP-5): done 2026-12-11, PR 372, level usable
+- Proof (INP-5): `cargo test -p engine-input --lib sets` (one key drives two actions in two sets, one at a time; a switch mid-press releases the old action; no resource reads as before; player copies; replay), `cargo test -p engine-cli --test action_sets` (a script switches sets while Space is held; the recording replays to its hash). Linux x64 cloud VM.
+- Unchecked (INP-5): no proof game or kit uses sets yet. A player copy (`p2.jump`) that first appears at 0 is missed by the recorder (INP-4), not fixed here. The conflict check inside a set was already on main (decision 0510).
 - Tier: Sonnet. Size: S. Wave: 2.
 - Needs: INP-1.
 - Decisions: 0516.

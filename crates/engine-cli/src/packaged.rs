@@ -338,6 +338,9 @@ impl Crash {
     pub(crate) fn input(&mut self, _: u64, _: &str, _: bool, _: f32) {
         match *self {}
     }
+    pub(crate) fn event(&mut self, _: engine_input::InputEvent) {
+        match *self {}
+    }
     pub(crate) fn set_gpu(&mut self, _: &str) {
         match *self {}
     }

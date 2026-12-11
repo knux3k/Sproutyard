@@ -14,9 +14,12 @@ use std::num::NonZeroU64;
 
 /// Dynamic uniform offsets must be multiples of this (WebGPU minimum alignment).
 pub(crate) const VIEW_STRIDE: u64 = 256;
-/// View buffer slots: world and UI per view, the sun's cascades, local shadow layers, and
-/// both eyes' world views packed together for single-pass stereo (two slots).
-const VIEW_SLOTS: u64 = 2 * MAX_VIEWS as u64 + MAX_CASCADES as u64 + MAX_LOCAL_SHADOW_LAYERS as u64 + 2;
+/// View buffer slots: world and UI per view, the sun's cascades, local shadow layers, both
+/// eyes' world views packed together for single-pass stereo (two slots), and the roof map of
+/// rain and snow (REN-14).
+const VIEW_SLOTS: u64 = 2 * MAX_VIEWS as u64 + MAX_CASCADES as u64 + MAX_LOCAL_SHADOW_LAYERS as u64 + 3;
+/// View buffer slot of the roof map (REN-14, decision 0409).
+pub(crate) const ROOF_SLOT: u64 = STEREO_SLOT + 2;
 /// First view buffer slot of the packed stereo views (decision 0285).
 pub(crate) const STEREO_SLOT: u64 = LOCAL_SHADOW_SLOT + MAX_LOCAL_SHADOW_LAYERS as u64;
 /// First view buffer slot of the sun's shadow cascades.

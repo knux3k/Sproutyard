@@ -142,6 +142,8 @@ pub struct Culler {
     /// Per sun map, the rows taking the first map's clip position to this map's clip x and y
     /// (both maps orthographic): one matrix product per caster, then two dot products per map.
     from_first: Vec<Option<(Vec4, Vec4)>>,
+    /// One small depth image per view (decision 0418); empty without occlusion culling.
+    occlusion: Vec<crate::occlusion::DepthMap>,
 }
 
 /// The part of an orthographic sun shadow map that the views' pixels can read (decision
@@ -257,7 +259,22 @@ impl Culler {
             lod,
             receivers: Vec::new(),
             from_first: Vec::new(),
+            occlusion: Vec::new(),
         }
+    }
+
+    /// Hides instances that every view's depth image covers (decision 0418): one finished map
+    /// per view, in view order. Ignored when culling is off or the frame keeps everything.
+    pub fn with_occlusion(mut self, maps: Vec<crate::occlusion::DepthMap>) -> Self {
+        if self.enabled && !self.keep_all && maps.len() == self.views.len() {
+            self.occlusion = maps;
+        }
+        self
+    }
+
+    /// Whether [`Self::with_occlusion`] gave depth images.
+    pub fn occludes(&self) -> bool {
+        !self.occlusion.is_empty()
     }
 
     /// Leaves casters out of a sun shadow map when no pixel of `views` can read their shadow
@@ -347,10 +364,42 @@ impl Culler {
 
     /// The class of a world-space sphere and the level to draw it at (0 = full detail).
     pub fn classify(&self, s: &Sphere, levels: usize) -> (Class, usize) {
+        let (class, level, _) = self.sort(s, levels, None::<fn() -> [Vec3; 8]>);
+        (class, level)
+    }
+
+    /// [`Self::classify`] with occlusion culling (decision 0418): `corners` gives the world
+    /// corners of a box holding the instance (asked only when there are depth images), and the
+    /// flag says the images took it out of the views. It is then `ShadowOnly` or `Hidden` as if
+    /// it were outside them.
+    pub fn classify_occluded(
+        &self,
+        s: &Sphere,
+        levels: usize,
+        corners: impl FnOnce() -> [Vec3; 8],
+    ) -> (Class, usize, bool) {
+        self.sort(s, levels, Some(corners))
+    }
+
+    /// The classification; occlusion is tested only with `corners`.
+    fn sort(
+        &self,
+        s: &Sphere,
+        levels: usize,
+        corners: Option<impl FnOnce() -> [Vec3; 8]>,
+    ) -> (Class, usize, bool) {
         if !self.enabled {
-            return (Class::Seen, 0);
+            return (Class::Seen, 0, false);
         }
-        let seen = self.views.iter().any(|f| f.touches(s));
+        let in_view = self.views.iter().any(|f| f.touches(s));
+        // Hidden behind occluders in every view (each map tests its own view's projection).
+        let occluded = in_view
+            && self.occludes()
+            && corners.is_some_and(|f| {
+                let c = f();
+                self.occlusion.iter().all(|m| m.hides_box(&c))
+            });
+        let seen = in_view && !occluded;
         let mut level = 0;
         let mut hidden_by_size = false;
         if seen && let (Some(lod), Some((vp, scale))) = (self.lod, self.first_view) {
@@ -366,7 +415,7 @@ impl Culler {
             }
         }
         if seen && !hidden_by_size {
-            return (Class::Seen, level);
+            return (Class::Seen, level, false);
         }
         let shadowed = self.keep_all
             || self.shadow.iter().any(|f| f.touches(s))
@@ -376,10 +425,23 @@ impl Culler {
                 .any(|(p, r)| p.distance_squared(s.center) <= (r + s.radius) * (r + s.radius));
         // Shadow maps always use full detail: a reduced caster would move shadow edges.
         if shadowed {
-            (Class::ShadowOnly, 0)
+            (Class::ShadowOnly, 0, occluded)
         } else {
-            (Class::Hidden, 0)
+            (Class::Hidden, 0, occluded)
         }
+    }
+
+    /// Screen size of a world-space sphere in the first view (diameter over screen height),
+    /// or 0 when there is no view. Behind the eye counts as large.
+    pub fn screen_size(&self, s: &Sphere) -> f32 {
+        let Some((vp, scale)) = self.first_view else {
+            return 0.0;
+        };
+        let w = vp.row(3).dot(s.center.extend(1.0));
+        if w <= s.radius {
+            return f32::MAX;
+        }
+        s.radius * scale / w
     }
 }
 
@@ -551,6 +613,56 @@ mod tests {
             1,
             "volume test only"
         );
+    }
+
+    #[test]
+    fn occluded_things_leave_the_views_but_keep_their_shadows() {
+        // A 40 m wall 10 m ahead, facing the camera.
+        let quad = [
+            [-0.5, -0.5, 0.0],
+            [0.5, -0.5, 0.0],
+            [0.5, 0.5, 0.0],
+            [-0.5, 0.5, 0.0],
+        ];
+        let shape = crate::occlusion::Shape::from_mesh(&quad, &[0, 1, 2, 0, 2, 3]).unwrap();
+        let proj = glam::camera::rh::proj::directx::perspective(60f32.to_radians(), 1.0, 0.1, 100.0);
+        let mut map = crate::occlusion::DepthMap::new(persp(), &proj, 64);
+        let wall = Mat4::from_translation(Vec3::new(0.0, 0.0, -10.0)) * Mat4::from_scale(Vec3::splat(40.0));
+        map.draw(&shape, &wall, false, &mut crate::occlusion::Clip::default());
+        map.finish();
+        let shadow = glam::camera::rh::proj::directx::orthographic(-50.0, 50.0, -50.0, 50.0, -50.0, 50.0)
+            * glam::camera::rh::view::look_at_mat4(Vec3::new(0.0, 10.0, 0.0), Vec3::ZERO, Vec3::Z);
+        let c = Culler::new(true, &[persp()], &[shadow], vec![], None).with_occlusion(vec![map.clone()]);
+        let behind = sphere(0.0, 0.0, -20.0, 1.0);
+        let corners = || {
+            crate::occlusion::box_corners(
+                Vec3::splat(-1.0),
+                Vec3::splat(1.0),
+                &Mat4::from_translation(behind.center),
+            )
+        };
+        assert_eq!(
+            c.classify_occluded(&behind, 1, corners),
+            (Class::ShadowOnly, 0, true)
+        );
+        // Plain `classify` never uses the images.
+        assert_eq!(c.classify(&behind, 1), (Class::Seen, 0));
+        let front = sphere(0.0, 0.0, -5.0, 1.0);
+        let corners = || {
+            crate::occlusion::box_corners(
+                Vec3::splat(-1.0),
+                Vec3::splat(1.0),
+                &Mat4::from_translation(front.center),
+            )
+        };
+        assert_eq!(c.classify_occluded(&front, 1, corners), (Class::Seen, 0, false));
+        // Ray-traced frames and culling off take no images.
+        let rt = Culler::new(true, &[persp()], &[], vec![], None)
+            .keeping_all(true)
+            .with_occlusion(vec![map.clone()]);
+        assert!(!rt.occludes());
+        let off = Culler::new(false, &[persp()], &[], vec![], None).with_occlusion(vec![map]);
+        assert!(!off.occludes());
     }
 
     #[test]

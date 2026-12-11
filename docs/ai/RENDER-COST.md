@@ -8,6 +8,7 @@ measuring: [PERFORMANCE.md](PERFORMANCE.md).
 | --- | --- | --- | --- |
 | Frustum culling | on | no (tested identical) | 0080 |
 | `LevelOfDetail` resource | off | slightly, far away | 0080 |
+| `OcclusionCulling` resource | off | no (tested identical) | 0418, 0419 |
 | 4x MSAA (`--msaa 4`, window always) | on | anti-aliasing | 0005 |
 | `AntiAliasing` resource | off | softer cut-out edges, calmer highlights, FXAA at 1x | 0383, 0384 |
 | `AmbientOcclusion` resource | off | darker corners and contact (adds cost) | 0386, 0387 |
@@ -24,6 +25,20 @@ Each sun shadow cascade draws only the casters inside its own volume (decision 0
 Skinned and morphed parts are not culled. `RenderStats.culled` counts what views skipped;
 `RenderStats.shadow_instances` counts instances drawn into shadow maps.
 Compare with `sproutyard bench <scene> --no-cull`.
+
+## Occlusion culling
+
+```bash
+sproutyard op resource_set '{"scene":"s.scene.json","resource":"OcclusionCulling","value":{"resolution":128,"min_size":0.1,"max_occluders":64}}'
+```
+
+Each frame the `max_occluders` largest opaque parts on screen (at least `min_size` of its
+height, at most 512 triangles, no game shader, cut-out or see-through) are drawn into a
+`resolution`-wide depth image on the CPU; a part whose box is behind it everywhere is not
+drawn in views. Shadow maps keep it. Pays off indoors and in towns; in open scenes it costs
+a little and saves nothing. `RenderStats.occluded` and `observe_frame` `instances_occluded`
+count what it hid. Proof: `cargo test -p engine-render --test occlusion` (building interior,
+every frame identical, under a third drawn).
 
 ## Level of detail
 

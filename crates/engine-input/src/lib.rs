@@ -19,7 +19,10 @@
 //! `double_tap_ticks` (decision 0511), and may shape an analog input with a `dead_zone` and a
 //! `curve` ([`shape`], decision 0515). A pad that joined as a local player feeds the device
 //! names `p<slot>:pad:<Button>` and `p<slot>:axis:<Axis>`, which drive the actions
-//! `p<slot>.<action>` of every action that has a pad binding ([`split_player`]). An action's optional `set` scopes rebind conflicts.
+//! `p<slot>.<action>` of every action that has a pad binding ([`split_player`]).
+//! An action's optional `set` names its action set: rebind conflicts are checked inside a set,
+//! and the optional resource [`ActionSets`] says which sets are active, so one key can mean
+//! `jump` while playing and `confirm` in a menu ([`sets`], decision 0516).
 //! A player's own bindings, rebinding and `{bind:<action>}` prompts: [`bindings`] and
 //! [`host`] (decision 0510).
 //! Input names: `key:<KeyCode>` (winit names such as `KeyW`, `Space`, `ArrowLeft`),
@@ -45,6 +48,7 @@ use bevy_reflect::Reflect;
 use engine_core::actions::{ActionState, PRESSED};
 use engine_core::builtin::SimClock;
 use engine_core::module::{Module, SceneDir, Stage};
+use engine_core::text_entry::{Edit, MAX_TEXT_BYTES, MAX_TYPED_PER_TICK, Typed, TypedText};
 use engine_core::{Diagnostic, Errors, Registry, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -52,6 +56,9 @@ use std::path::Path;
 
 pub mod bindings;
 pub mod host;
+pub mod sets;
+
+pub use sets::ActionSets;
 
 pub mod codes {
     pub const MAP: &str = "input.map";
@@ -164,8 +171,9 @@ fn is_one(v: &f32) -> bool {
 #[serde(deny_unknown_fields)]
 pub struct ActionDef {
     pub bindings: Vec<Binding>,
-    /// Action set for rebinding conflicts (decision 0510): two actions conflict only when
-    /// their sets are equal. Empty: the one default set.
+    /// Action set (decisions 0510, 0516): two actions conflict on a rebind only when their
+    /// sets are equal, and [`ActionSets`] says which sets are active. Empty: the default set,
+    /// which is always active.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub set: String,
 }
@@ -178,9 +186,8 @@ pub struct ActionMap {
     pub actions: BTreeMap<String, ActionDef>,
 }
 
-/// One input change at a tick: either a device input (`input`) or an action set directly
-/// (`action`). Exactly one of the two.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, schemars::JsonSchema)]
+/// One input change at a tick: one of a device `input`, a set `action`, typed `text`, an `edit` key.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct InputEvent {
     pub tick: u64,
@@ -188,7 +195,35 @@ pub struct InputEvent {
     pub input: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit: Option<String>,
+    #[serde(default)]
     pub value: f32,
+}
+
+impl InputEvent {
+    /// Committed text at `tick` (a typed letter, a composed character, a paste).
+    pub fn text(tick: u64, text: &str) -> Self {
+        Self {
+            tick,
+            text: Some(text.to_string()),
+            ..Self::default()
+        }
+    }
+    /// A caret or selection key at `tick`.
+    pub fn edit(tick: u64, edit: Edit) -> Self {
+        Self {
+            tick,
+            edit: Some(edit.name().to_string()),
+            ..Self::default()
+        }
+    }
+    /// A text or edit event (it changes no action and no device).
+    pub fn typed(&self) -> bool {
+        self.text.is_some() || self.edit.is_some()
+    }
 }
 
 /// The scripted/recorded event file.
@@ -436,13 +471,44 @@ pub fn parse_events(text: &str, file: &str) -> Result<Vec<InputEvent>> {
 
 pub fn check_events(events: &[InputEvent]) -> Result<()> {
     for (i, e) in events.iter().enumerate() {
-        if e.input.is_some() == e.action.is_some() {
+        let kinds = [
+            e.input.is_some(),
+            e.action.is_some(),
+            e.text.is_some(),
+            e.edit.is_some(),
+        ];
+        if kinds.iter().filter(|k| **k).count() != 1 {
             return Err(Diagnostic::error(
                 codes::EVENTS,
-                format!("event {i}: needs exactly one of `input` and `action`"),
+                format!("event {i}: needs exactly one of `input`, `action`, `text` and `edit`"),
             )
             .pointer(format!("/events/{i}"))
             .into());
+        }
+        if let Some(t) = &e.text
+            && (t.is_empty() || t.len() > MAX_TEXT_BYTES)
+        {
+            return Err(Diagnostic::error(
+                codes::EVENTS,
+                format!(
+                    "event {i}: text must be 1 to {MAX_TEXT_BYTES} bytes, not {}",
+                    t.len()
+                ),
+            )
+            .pointer(format!("/events/{i}/text"))
+            .fix("split a long paste over several events")
+            .into());
+        }
+        if let Some(name) = &e.edit
+            && Edit::parse(name).is_none()
+        {
+            let names: Vec<&str> = Edit::ALL.iter().map(|e| e.name()).collect();
+            return Err(
+                Diagnostic::error(codes::EVENTS, format!("event {i}: unknown edit `{name}`"))
+                    .pointer(format!("/events/{i}/edit"))
+                    .fix(format!("edit is one of {}", names.join(", ")))
+                    .into(),
+            );
         }
         if !e.value.is_finite() {
             return Err(Diagnostic::error(
@@ -507,6 +573,7 @@ impl Module for InputModule {
         r.register_resource::<ActionState>();
         r.register_resource::<RebindRequest>();
         r.register_resource::<RumbleRequest>();
+        r.register_resource::<ActionSets>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -633,6 +700,7 @@ fn apply_input(world: &mut World) {
         .and_then(|mut q| q.events.remove(&tick))
         .unwrap_or_default();
     let mut dev = world.remove_resource::<DeviceState>().unwrap_or_default();
+    typed_text(world, &due);
     let map = world.get_resource::<ActionMap>();
     let mut answered = false;
     for e in &due {
@@ -689,9 +757,13 @@ fn apply_input(world: &mut World) {
     for (a, v) in &dev.direct {
         values.insert(a.clone(), *v);
     }
+    // Action sets (decision 0516): actions of a set that is not active read 0.
+    sets::gate(world, &mut values);
     let mut state = world.resource_mut::<ActionState>();
     let old = std::mem::take(&mut state.values);
-    let mut changes = Vec::new();
+    // Text and edit events are recorded as they came (decision 0513): they are not action
+    // values, so a replay must carry them itself.
+    let mut changes: Vec<InputEvent> = due.iter().filter(|e| e.typed()).cloned().collect();
     for (a, v) in &values {
         // A directly set action first set to 0 is recorded too: the action then exists in
         // the hashed `ActionState`, and a replay must make it exist as well (decision 0518).
@@ -699,9 +771,9 @@ fn apply_input(world: &mut World) {
         if first_direct || old.get(a).copied().unwrap_or(0.0) != *v {
             changes.push(InputEvent {
                 tick,
-                input: None,
                 action: Some(a.clone()),
                 value: *v,
+                ..InputEvent::default()
             });
         }
     }
@@ -713,6 +785,31 @@ fn apply_input(world: &mut World) {
             .get_resource_or_insert_with(InputRecording::default)
             .events
             .extend(changes);
+    }
+}
+
+/// This tick's text and edit events into [`TypedText`] (decision 0513), at most
+/// [`MAX_TYPED_PER_TICK`]. A world that never had one gets no resource, so scenes without text
+/// entry hold nothing new.
+fn typed_text(world: &mut World, due: &[InputEvent]) {
+    let typed = due.iter().filter_map(|e| match (&e.text, &e.edit) {
+        (Some(t), _) => Some(Typed::Text(t.clone())),
+        (_, Some(name)) => Edit::parse(name).map(Typed::Edit),
+        _ => None,
+    });
+    match world.get_resource_mut::<TypedText>() {
+        Some(mut t) => {
+            if !t.0.is_empty() {
+                t.0.clear();
+            }
+            t.0.extend(typed.take(MAX_TYPED_PER_TICK));
+        }
+        None => {
+            let list: Vec<Typed> = typed.take(MAX_TYPED_PER_TICK).collect();
+            if !list.is_empty() {
+                world.insert_resource(TypedText(list));
+            }
+        }
     }
 }
 
@@ -968,6 +1065,7 @@ mod tests {
                 input: Some((*i).into()),
                 action: None,
                 value: *v,
+                ..InputEvent::default()
             })
             .collect();
         feed(&mut w, &events).unwrap();
@@ -1036,6 +1134,7 @@ mod tests {
             input: None,
             action: Some(REBIND_ACTION.into()),
             value,
+            ..InputEvent::default()
         };
         feed(&mut w, &[answer(2, rebind_result::BOUND), answer(3, 0.0)]).unwrap();
         apply_input(&mut w);
@@ -1050,6 +1149,7 @@ mod tests {
             input: Some("key:KeyA".into()),
             action: Some("left".into()),
             value: 1.0,
+            ..InputEvent::default()
         };
         let e = check_events(&[both]).unwrap_err();
         assert_eq!(e.0[0].pointer.as_deref(), Some("/events/0"));
@@ -1058,6 +1158,7 @@ mod tests {
             input: Some("key:KeyA".into()),
             action: None,
             value: f32::NAN,
+            ..InputEvent::default()
         };
         let e = check_events(&[nan]).unwrap_err();
         assert_eq!(e.0[0].pointer.as_deref(), Some("/events/0/value"));
@@ -1174,6 +1275,7 @@ mod tests {
             input: Some(input.into()),
             action: None,
             value,
+            ..InputEvent::default()
         };
         feed(
             &mut w,

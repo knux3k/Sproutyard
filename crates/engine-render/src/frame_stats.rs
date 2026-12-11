@@ -116,6 +116,15 @@ pub struct FrameStats {
     /// Fonts loaded and glyph blocks baked after the first frame that `UiFontsReady` did not
     /// ask for ahead (decision 0713).
     pub late_fonts: u32,
+    /// Frames shown more than one and a half target frame times after the frame before
+    /// (decision 0421), warm-up frames left out. The target is `late_target_ms`.
+    pub late_frames: u64,
+    /// The frame time late frames are judged against: the frame cap's when one paces the
+    /// run, else the display's refresh time with vsync. `None`: nothing paces the run and no
+    /// frame is counted late.
+    pub late_target_ms: Option<f64>,
+    /// The automatic render scale, when the player turned it on (decision 0421).
+    pub auto_scale: Option<crate::frame_pacing::AutoScaleStats>,
 }
 
 impl FrameStats {
@@ -142,6 +151,20 @@ impl FrameStats {
             "input_latency": self.input_latency.summary(),
             // Presents that took longer than 1.5 refreshes: a refresh was shown twice.
             "missed_refreshes": budget.map(|b| self.interval.above(b * 1.5)),
+            // Frames shown more than 1.5 target frame times after the one before.
+            "late_frames": self.late_frames,
+            "late_target_ms": self.late_target_ms.map(|t| (t * 100.0).round() / 100.0),
+            "auto_scale": self.auto_scale.map(|a| {
+                let r = |x: f32| (f64::from(x) * 100.0).round() / 100.0;
+                json!({
+                    "min": r(a.min),
+                    "max": r(a.max),
+                    "target_ms": (a.target_ms * 100.0).round() / 100.0,
+                    "scale": r(a.scale),
+                    "lowest": r(a.lowest),
+                    "steps": a.steps,
+                })
+            }),
             "ticks_per_frame": {
                 "0": self.ticks_per_frame[0],
                 "1": self.ticks_per_frame[1],

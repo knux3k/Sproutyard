@@ -8,6 +8,7 @@
 
 pub use engine_assets as assets;
 pub mod camera_views;
+pub mod clouds;
 pub mod compare;
 pub mod cull;
 pub mod debug_draw;
@@ -17,10 +18,12 @@ pub mod device_lost;
 pub mod effects;
 mod environment;
 pub mod extract;
+pub mod frame_pacing;
 pub mod frame_stats;
 mod fxaa;
 pub mod gpu;
 pub mod loading;
+pub mod occlusion;
 pub mod pace;
 pub mod particles;
 mod pass_timer;
@@ -36,7 +39,9 @@ mod screen_quads;
 pub mod shots;
 mod skinning;
 mod spritebatch;
+pub mod text_keys;
 mod ui_text;
+pub mod water;
 pub mod window;
 mod worldquads;
 

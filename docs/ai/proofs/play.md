@@ -126,3 +126,16 @@ Physics behaviour (decision 0273): `cargo test -p engine-physics --test behaviou
   higher, at the fixed-floor gap) and the three `kits/mechanisms/tests/` scenarios (characters on
 its kinematic platforms; image and other assertions pass). The drift hash, the frozen format runs and every other game,
   kit and example scenario are unchanged (checked in the cloud with lavapipe).
+
+## A character's shape follows its collider (decision 0358, PHY-17)
+
+- Test `crates/engine-physics/tests/character_shape.rs`, 3D and 2D: a character crouches and
+  stands in place with its feet kept; a ray at head height hits it standing and misses it
+  crouched; standing up under a 1.3 m ceiling is refused with `character_shape_refused` (the
+  `Collider` set back) until it walks clear; two runs, and a run restored from a save made
+  while crouched, end with the same hash. Cost: `engine_budgets` `character_shape_budgets`.
+- Changed on purpose: the state hashes of the three `kits/characters/tests/` scenarios (the
+  kit's body is now the standing capsule and its head casts are gone; end positions, the
+  stand-up tick and the blocked run's landing tick moved with it) and the end place of the
+  knight in `--test kits`. The drift hash and every other pinned scenario are unchanged
+  (cloud Linux, 4 cores; Windows from CI).

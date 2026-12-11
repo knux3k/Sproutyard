@@ -116,10 +116,24 @@ Eight-way or free movement, aim with stick or pointer, dodge. Done when: pinned 
 for pad and for pointer aim end at the same place.
 
 ### KIT-9 First-person and third-person characters
-- Status (KIT-9): open
+- Status (KIT-9): done 2026-12-11, PR 356, level usable, OWN-4 pending, reference image pending
+- Proof (KIT-9): `kits/characters/tests/kit-characters{,-crouch,-blocked}.test.json`: first and third person over stairs, slope, a 1.5 m gap (jump 104, land 151), crouch under a 1.3 m gap held until the head fits (stands 376, physics refuses from 332, PHY-17), interact ray, hashes pinned; `--test kits` knight with orbit camera; stability mode `kit-characters`; 100 characters 17 ms p50. Cloud Linux, 4 cores.
+- Unchecked (KIT-9): felt with pad and mouse (OWN-4); no image (no GPU adapter); Windows hashes (CI). Decision 0686.
 - Tier: Opus. Size: M. Wave: 2. Needs: AI-5, PHY-1, FRM-1, KIT-6; ANI-2 for the third-person body.
+- Decisions: 0686.
 Walk, run, crouch, jump, look with mouse and stick, steps and slopes, interact ray. Done
 when: both run a test course (stairs, slope, gap, low gap) with pinned replays.
+
+**Open question (KIT-9), answered 2026-12-11 by the project owner: physics rebuilds it.** A
+script cannot change a character's collider: physics builds the controller's shape once and
+builds it again only after a live edit. The kit therefore keeps the crouched capsule as the
+body and holds the standing head out of the world with its own shape casts (decision 0686), so
+a ray or trigger above the crouch height misses a standing character, and a lift or a step up
+under a low ceiling is not guarded. No package owns the gap; it belongs to the physics area.
+Choices: physics rebuilds a character's shape when its `Collider` changes, a standing height on
+`CharacterOptions`' side as a new optional component, or leave it. The owner chose the first:
+physics rebuilds a character's shape when its `Collider` changes. PHY-17 built
+it ([physics-nav.md](physics-nav.md)) and the kit now uses it.
 
 ### KIT-10 Enemies
 - Status (KIT-10): done 2026-12-09, PR 282, level usable
@@ -142,7 +156,10 @@ reload, knock-back. Done when: fast projectiles do not pass through thin walls i
 and damage arrives on pinned ticks.
 
 ### KIT-12 Dialogue and choices
-- Status (KIT-12): open
+- Status (KIT-12): done 2026-12-11, PR 355, level usable, translated lines pending, OWN-4 pending
+- Proof (KIT-12): `kits/dialogue/tests/kit-dialogue*.test.json`: the guard example reaches `pay`, `joke` and `left` by recorded pad, keys and pointer, hashes pinned, 640x360 image of the choices; `--test kits` `a_dialogue_file_with_a_broken_link_is_refused_with_its_file_and_line` and `a_conversation_saved_at_its_choices_goes_on_the_same_after_a_load`; stability mode `kit-dialogue` (3 seeds, 30000 ticks); 100 boxes 9 ms a tick, debug build (`kit.json`). Cloud Linux, lavapipe. Decision 0694.
+- Unchecked (KIT-12): a real window, mouse and pad; long lines and choice texts (choices do not wrap); the cost in a release build; Windows hashes (CI).
+- Decisions: 0694.
 - Size: M. Wave: 2. Needs: AI-5, UI-3, UI-4; L10N-1 for translated lines.
 A dialogue file (lines, speakers, choices, conditions on game state, effects), a text box
 that types out and can be skipped, a choice list driven by pad or pointer. Done when: a
@@ -171,13 +188,19 @@ Counters with events at limits, a count-down or count-up timer that respects pau
 (CORE-1), a HUD that fits any window. Done when: a HUD reference image at three sizes.
 
 ### KIT-15 Effects pack
-- Status (KIT-15): open
+- Status (KIT-15): done 2026-12-11, PR 369, level usable
+- Proof (KIT-15): `kits/effects/tests/kit-effects.test.json`: six prefabs spawned, `effect.played` and each one's sound on ticks 11, 41, 45, 47, 49, 57, none clipped, hash pinned, contact sheet `kit-effects.png` (tick 60, 640x360); `-gone` test: all removed by tick 240; `-crowd` test: 100 kept effects, 2,000 plays, old bursts dropped, hash pinned; `--test kits`; stability modes `kit-effects`, `kit-effects-crowd`; 100 effects 4.3 ms p50, debug build (`kit.json`). Cloud Linux, 4 cores, lavapipe. Decision 0692.
+- Unchecked (KIT-15): seen in a real window and heard (OWN-2); Windows hashes (CI); drawing cost of 100 effects. REN-13's effect prefabs: fire, rain, snow and heal are not built.
+- Decisions: 0692.
 - Size: S. Wave: 2. Needs: AI-5, AUD-5 (made sounds); REN-13 optional.
 Hit flash, dust, sparks, smoke, explosion, pickup sparkle, each one prefab with its sound.
 Done when: a contact sheet of all effects is the reference image.
 
 ### KIT-16 Interact prompts and world labels
-- Status (KIT-16): open
+- Status (KIT-16): done 2026-12-11, PR 371, level usable, OWN-4 pending, pad button pictures pending
+- Proof (KIT-16): `kits/interact/tests/kit-interact.test.json`: a walk past a chest, lever and door, 4 uses, prompt and highlight on the lever at tick 360, hash pinned; `-far`: nothing in reach or used; `--test kits` `rebinding_changes_the_interact_prompt`: "Press E to pull", after `input_rebind` "Press F to pull", same hash, two reference images; stability mode `kit-interact`; 100 players by 100 things 5.5 ms p50 (`kit.json`). Cloud Linux, 4 cores, lavapipe. Decision 0693.
+- Unchecked (KIT-16): a real window and pad (OWN-4); pad pictures wait for AST-10 (text "X" now); `test_run` images show the raw token; the mechanisms switch as a lever checked once by hand; Windows hashes (CI).
+- Decisions: 0693.
 - Size: S. Wave: 2. Needs: AI-5, UI-5 (binding tokens), INP-1.
 "Press the bound key to open" shown near what can be used, with the right key or button
 picture; highlight of the nearest usable thing. Done when: rebinding changes the prompt.

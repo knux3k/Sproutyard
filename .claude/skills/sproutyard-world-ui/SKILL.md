@@ -12,7 +12,8 @@ text stay for HUDs.
 
 `UiPanel` (size in meters, `columns`, `padding`, `text_size`, colors, `face`, `max_distance`,
 `interactive`) plus `UiContent` (a list of UiItem: `id`, `span`, `height`, `widget`). Widgets:
-Label, Button (sets input `action`), Toggle, Slider, Progress, List, Spacer.
+Label, Button (sets input `action`), Toggle, Slider, Progress, List, Spacer, TextField
+(typing: page `text.md`).
 Items flow left to right across the columns, then down. Values (slider, toggle, list
 selection, scroll) live in the item, so they are saved, hashed and replayed.
 

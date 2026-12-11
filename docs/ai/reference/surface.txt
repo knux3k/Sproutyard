@@ -1021,6 +1021,17 @@ component Velocity.z: number
 component Velocity: fields
 component ViewScale.scale: number
 component ViewScale: fields
+component Water.clarity: number
+component Water.deep: object {a, b, g, r}
+component Water.depth: number
+component Water.foam: number
+component Water.refraction: number
+component Water.shallow: object {a, b, g, r}
+component Water.under_fog: number
+component Water.wave_size: number
+component Water.wave_speed: number
+component Water.waves: number
+component Water: fields
 component WeatherWatch.above: integer
 component WeatherWatch.quantity: string
 component WeatherWatch: fields
@@ -2361,6 +2372,7 @@ op observe_frame out.draw_calls: integer
 op observe_frame out.gpu_wait_ms: number
 op observe_frame out.instances_culled: integer
 op observe_frame out.instances_drawn: integer
+op observe_frame out.instances_occluded: integer
 op observe_frame out.local_lights: integer
 op observe_frame out.next_offset: integer | null
 op observe_frame out.pass_timing: boolean
@@ -3647,6 +3659,8 @@ op world_cells_info out.per_tick: integer
 op world_cells_info out.stats: any
 op world_cells_info out.tick: integer
 op world_cells_info: read-only
+resource ActionSets.active: array of string
+resource ActionSets: fields
 resource ActionState.previous: object
 resource ActionState.values: object
 resource ActionState: fields
@@ -3676,6 +3690,11 @@ resource Bloom.threshold: number
 resource Bloom: fields
 resource ChromaticAberration.intensity: number
 resource ChromaticAberration: fields
+resource Clouds.cover: number
+resource Clouds.height: number
+resource Clouds.speed: number
+resource Clouds.thickness: number
+resource Clouds: fields
 resource ColorGrading.contrast: number
 resource ColorGrading.exposure: number
 resource ColorGrading.lookup: string
@@ -3733,6 +3752,10 @@ resource NavSettings.searches_per_tick: integer
 resource NavSettings: fields
 resource NetPlayers.slots: array of integer
 resource NetPlayers: fields
+resource OcclusionCulling.max_occluders: integer
+resource OcclusionCulling.min_size: number
+resource OcclusionCulling.resolution: integer
+resource OcclusionCulling: fields
 resource PhysicsSettings.gravity: object {x, y, z}
 resource PhysicsSettings.mode: "Dim3" | "Dim2"
 resource PhysicsSettings: fields
@@ -3741,6 +3764,9 @@ resource PixelArt: fields
 resource PostShader.params: array of number
 resource PostShader.shader: string
 resource PostShader: fields
+resource Precipitation.kind: "Rain" | "Snow"
+resource Precipitation.rate: number
+resource Precipitation: fields
 resource PrefabSet.files: array of string
 resource PrefabSet: fields
 resource RayTracing.max_roughness: number
@@ -3852,6 +3878,9 @@ resource UiScrollStick.action: string
 resource UiScrollStick.deadzone: number
 resource UiScrollStick.rows_per_second: number
 resource UiScrollStick: fields
+resource UiTextEdit.item: integer
+resource UiTextEdit.panel: integer
+resource UiTextEdit: fields
 resource Vignette.intensity: number
 resource Vignette.smoothness: number
 resource Vignette: fields

@@ -1,0 +1,520 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.75,
+            "g": 0.5,
+            "r": 0.35
+          },
+          "projection": {
+            "Perspective": {
+              "far": 200.0,
+              "fov_y_degrees": 50.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.6,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 4.0,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.95,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.4,
+            "y": -1.0,
+            "z": -0.5
+          },
+          "illuminance": 1.1
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.5,
+            "r": 0.45
+          },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 16.0,
+            "y": 0.2,
+            "z": 6.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": -0.1,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "floor"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.15,
+            "g": 0.32,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/interact/usable.prefab.json",
+          "root": 10
+        },
+        "Script": {
+          "path": "kits/interact/usable.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"usable\":{\"verb\":\"open\",\"once\":true}}"
+        },
+        "Tags": {
+          "tags": [
+            "usable"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.8,
+            "y": 0.8,
+            "z": 0.8
+          },
+          "translation": {
+            "x": -2.5,
+            "y": 0.4,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "chest"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.65,
+            "g": 0.6,
+            "r": 0.6
+          },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/interact/usable.prefab.json",
+          "root": 11
+        },
+        "Script": {
+          "path": "kits/interact/usable.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"usable\":{\"verb\":\"pull\",\"lift\":{\"x\":0,\"y\":-0.58,\"z\":0}}}"
+        },
+        "Tags": {
+          "tags": [
+            "usable"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.25,
+            "y": 1.2,
+            "z": 0.25
+          },
+          "translation": {
+            "x": 0.5,
+            "y": 0.6,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 11,
+      "name": "lever"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.7,
+            "g": 0.45,
+            "r": 0.3
+          },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/interact/usable.prefab.json",
+          "root": 12
+        },
+        "Script": {
+          "path": "kits/interact/usable.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"usable\":{\"verb\":\"open\",\"hide\":true,\"lift\":{\"x\":0,\"y\":-0.98,\"z\":0}}}"
+        },
+        "Tags": {
+          "tags": [
+            "usable"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.3,
+            "y": 2.0,
+            "z": 1.5
+          },
+          "translation": {
+            "x": 3.5,
+            "y": 1.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 12,
+      "name": "door"
+    },
+    {
+      "components": {
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/interact/prompt.prefab.json",
+          "root": 13
+        },
+        "UiFollow": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "target": 13,
+          "world_offset": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 2,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 320.0,
+            "y": 24.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "size": 20.0,
+          "text": ""
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "builtin:sans",
+          "line_height": 0.0,
+          "outline": {
+            "color": {
+              "a": 1.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 2.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 13,
+      "name": "interact_prompt"
+    },
+    {
+      "components": {
+        "Emissive": {
+          "color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.85,
+            "r": 1.0
+          },
+          "intensity": 1.5
+        },
+        "Inactive": {},
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.85,
+            "r": 1.0
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cylinder"
+        },
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/interact/highlight.prefab.json",
+          "root": 14
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.4,
+            "y": 0.04,
+            "z": 1.4
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 14,
+      "name": "interact_highlight"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.95,
+            "g": 0.95,
+            "r": 0.95
+          },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": {
+          "asset": "primitive:capsule"
+        },
+        "Script": {
+          "path": "kits/interact/demo.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"demo\":{\"speed\":3},\"interact\":{\"reach\":2}}"
+        },
+        "Tags": {
+          "tags": [
+            "player"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          },
+          "translation": {
+            "x": -5.0,
+            "y": 0.5,
+            "z": 1.0
+          }
+        }
+      },
+      "id": 20,
+      "name": "player"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 1.0,
+        "g": 0.7,
+        "r": 0.6
+      },
+      "intensity": 0.35
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "InputConfig": {
+      "action_map": "kits/interact/interact.actions.json"
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    }
+  },
+  "version": 1
+}

@@ -134,6 +134,9 @@ pub struct Mode {
     /// Feed seeded random presses of every input in the scene's action map.
     #[serde(default)]
     pub random_input: bool,
+    /// Feed seeded random typing: text with composed characters and caret keys (decision 0513).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub random_text: bool,
     /// Scripted input file instead (or as well).
     pub input: Option<String>,
     pub fast_ticks: u64,
@@ -547,6 +550,30 @@ pub fn random_events(map: &ActionMap, seed: u64, ticks: u64) -> Vec<InputEvent> 
             input: Some(input.to_string()),
             action: None,
             value,
+            ..InputEvent::default()
+        });
+    }
+    out
+}
+
+/// Seeded random typing for `ticks` ticks (decision 0513): about one event every four ticks,
+/// text (plain letters, precomposed and combining accents, a flag, a line break, a long
+/// paste) or a caret, selection, copy or Enter key. Independent of the scene's RNG.
+pub fn random_text(seed: u64, ticks: u64) -> Vec<InputEvent> {
+    use engine_core::text_entry::Edit;
+    const TEXTS: [&str; 8] = ["a", "Zo", "é", "e\u{0301}", "🇫🇷", " ", "line\nbreak", "ß"];
+    let long = "paste ".repeat(40);
+    let mut rng = engine_core::rng::SimRng::new(seed ^ 0x7e47_5eed_0513_0001);
+    let mut out = Vec::new();
+    for tick in 0..ticks {
+        if !rng.next_u64().is_multiple_of(4) {
+            continue;
+        }
+        let pick = rng.next_u64();
+        out.push(match pick % 10 {
+            0..=5 => InputEvent::text(tick, TEXTS[(pick / 10 % TEXTS.len() as u64) as usize]),
+            6 if (pick / 10).is_multiple_of(8) => InputEvent::text(tick, &long),
+            _ => InputEvent::edit(tick, Edit::ALL[(pick / 10 % Edit::ALL.len() as u64) as usize]),
         });
     }
     out
@@ -1078,6 +1105,10 @@ fn inputs_for(job: &Job, sim: &Sim) -> Result<Vec<InputEvent>, Errors> {
     {
         events.extend(random_events(map, job.seed, job.ticks));
     }
+    if job.mode.random_text {
+        events.extend(random_text(job.seed, job.ticks));
+    }
+    // Stable: events of one tick keep their order, which typed text depends on.
     events.sort_by_key(|e| e.tick);
     Ok(events)
 }

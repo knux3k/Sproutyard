@@ -85,8 +85,15 @@ pub struct FrameData {
     /// The `Sky` background (REN-8, decision 0393); with `environment` and its image empty,
     /// also the environment light (decision 0394).
     pub sky_dome: Option<SkyDomeData>,
+    /// `Clouds` with a `Sky` (REN-14, decision 0408): the layer and its cover by place.
+    pub clouds: Option<crate::clouds::CloudsData>,
+    /// `Precipitation` falling at the camera (REN-14, decision 0409); `None` at rate 0.
+    pub precipitation: Option<crate::clouds::PrecipitationData>,
     /// Reduced levels of detail and hiding of small far things (decision 0080).
     pub lod: Option<crate::cull::Lod>,
+    /// Occlusion culling settings (decision 0418): image width, smallest occluder, most
+    /// occluders.
+    pub occlusion: Option<(u32, f32, u32)>,
     /// Block-compressed model textures (decision 0283): `Some(normal maps too)`.
     pub texture_compression: Option<bool>,
     /// Render scale and foveation (decisions 0081, 0082); `None` draws straight to the output.
@@ -132,6 +139,9 @@ pub struct FrameData {
     /// Entities with `SeeThrough` and its settings, sorted by entity id (REN-9, decision
     /// 0395). Index + 1 is the slot their instances carry.
     pub see_through: Vec<(u64, engine_core::see_through::SeeThrough)>,
+    /// Entities with `Water`, sorted by entity id (WLD-5, decision 0433); each is in
+    /// `see_through` too.
+    pub water: Vec<crate::water::WaterData>,
 }
 
 /// A decal as the renderer draws it (decision 0391).
@@ -518,7 +528,7 @@ impl Blend<'_> {
 
 /// World matrix of an entity, blended from the tick before when `blend` is given: translation
 /// and scale straight, rotation along the short arc, then `LookAt` toward the blended target.
-fn place(
+pub(crate) fn place(
     world: &bevy_ecs::world::World,
     (blend, shift): (Option<&Blend>, Option<&ViewShift>),
     e: bevy_ecs::entity::Entity,
@@ -601,7 +611,7 @@ impl ViewShift {
     }
 
     /// A point in cell zero's frame, in the view's.
-    fn to_view(&self, p: [f32; 3]) -> [f32; 3] {
+    pub(crate) fn to_view(&self, p: [f32; 3]) -> [f32; 3] {
         engine_core::frame::CellPoint::zero(p).minus(
             &engine_core::frame::CellPoint::new(self.origin, [0.0; 3]),
             self.cell_m,
@@ -609,7 +619,7 @@ impl ViewShift {
     }
 
     /// A point in the view's frame, in cell zero's.
-    fn view_to_cell_zero(&self, p: [f32; 3]) -> [f32; 3] {
+    pub(crate) fn view_to_cell_zero(&self, p: [f32; 3]) -> [f32; 3] {
         engine_core::frame::CellPoint::new(self.origin, p)
             .minus(&engine_core::frame::CellPoint::zero([0.0; 3]), self.cell_m)
     }
@@ -825,6 +835,15 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         low_below: l.low_below.max(0.0),
         hide_below: l.hide_below.max(0.0),
     });
+    frame.occlusion = world
+        .get_resource::<engine_core::spatial::OcclusionCulling>()
+        .map(|o| {
+            (
+                o.resolution.clamp(32, 512),
+                o.min_size.max(0.0),
+                o.max_occluders.clamp(1, 1024),
+            )
+        });
     let render_scale = world.get_resource::<RenderScale>();
     let foveation = world.get_resource::<Foveation>();
     if render_scale.is_some() || foveation.is_some() {
@@ -1279,6 +1298,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         frame.see_through = q.iter(world).map(|(id, s)| (id.0, *s)).collect();
         frame.see_through.sort_unstable_by_key(|(id, _)| *id);
     }
+    crate::water::extract(world, (blend, shift), &mut frame);
     if let Some(shaders) = world.get_resource::<engine_core::shader::GameShaders>() {
         frame.game_shaders = shaders.snapshot();
     }
@@ -1286,6 +1306,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         frame.game_frame = Some(values.values);
     }
     frame.sky_dome = sky_dome(world, &frame.lights);
+    crate::clouds::extract(world, &mut frame, shift);
     // Hooks draw in cell zero's frame: they get the eye there, and what they add is moved into
     // the view's frame (decision 0379).
     let to_hooks = |p: [f32; 3]| shift.map_or(p, |s| s.view_to_cell_zero(p));
@@ -1642,7 +1663,7 @@ pub struct FogHeightData {
 }
 
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 68] = [
+pub const READS: [(&str, Kind); 72] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
@@ -1672,6 +1693,9 @@ pub const READS: [(&str, Kind); 68] = [
     ("SkyLight", Kind::Resource),
     ("Sky", Kind::Resource),
     ("TimeOfDay", Kind::Resource),
+    ("Clouds", Kind::Resource),
+    ("Precipitation", Kind::Resource),
+    ("Wind", Kind::Resource),
     ("Bloom", Kind::Resource),
     ("ColorGrading", Kind::Resource),
     ("Vignette", Kind::Resource),
@@ -1692,6 +1716,7 @@ pub const READS: [(&str, Kind); 68] = [
     ("Inactive", Kind::Component),
     ("Environment", Kind::Resource),
     ("LevelOfDetail", Kind::Resource),
+    ("OcclusionCulling", Kind::Resource),
     ("TextureCompression", Kind::Resource),
     ("RenderScale", Kind::Resource),
     ("Foveation", Kind::Resource),

@@ -2,7 +2,7 @@
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
 your package only. Decision numbers: PHY 0470 to 0484 (no spare; PHY-15 and PHY-16 hold
-numbers lent by other areas, decision 0334). Navigation (NAV) moved to
+numbers lent by other areas, decision 0334; PHY-17 holds 0358, lent by core). Navigation (NAV) moved to
 [navigation.md](navigation.md) on 2026-12-09, when this page reached the size limit.
 
 ## Area rules
@@ -461,3 +461,44 @@ page.
 
 **Not in this package.** Cutting a mesh at run time, soft bodies and cloth (not planned).
 What a piece is worth to a game.
+
+## PHY-17 A character's shape follows its collider
+
+- Status (PHY-17): done 2026-12-11, PR 382, level usable
+- Proof (PHY-17): `crates/engine-physics/tests/character_shape.rs`, 3D and 2D: crouch and stand with feet kept, a head-height ray hits standing and misses crouched, standing under a 1.3 m ceiling refused with `character_shape_refused`, same hash on two runs and after a save made while crouched; characters kit tests re-pinned; drift hash and other pinned tests unchanged; `engine_budgets` 100 characters changing shape 0.85 ms, 0.80 ms with none (release). Cloud Linux, 4 cores. Decision 0358.
+- Unchecked (PHY-17): Windows hashes (CI); nothing played by hand; GPU-only tests (no adapter here).
+- Tier: Opus. Size: S. Wave: 2.
+- Needs: none. Unlocks: the standing body of the characters kit (KIT-9's open question,
+  answered by the owner on 2026-12-11).
+- Decisions: 0358.
+- Touches: `crates/engine-physics/src/backend.rs` (`sync`, the character step),
+  `crates/engine-physics/src/game.rs`; then `kits/characters` and its tests.
+
+**Today.** Physics builds a character's shape at load and again only after a live edit
+(`rebuild`, decision 0350). A script that writes a new height to `Collider` changes the
+component and nothing else. The characters kit (decision 0686) therefore keeps the crouched
+capsule as its body and guards the standing head with its own shape casts, so a ray or a
+trigger above crouch height misses a standing character.
+
+**Build.**
+1. When the `Collider` of an entity with a `CharacterController` differs from the shape
+   that was built, physics changes that body's shape in the same tick, in place. The body is
+   not removed (a full rebuild could reorder contact pairs). No new field on an existing
+   component (area rule).
+2. Growing is refused while the new shape would overlap the world: the old shape stays and
+   an event says so, so a character never stands up into a ceiling. Shrinking always works.
+   The feet stay where they were.
+3. The characters kit then sets its real standing and crouched heights and drops its own
+   head casts. Its pinned hashes change: say so in the commit and in PROOFS.md (rule 10).
+
+**Cost.** State the time for 100 characters changing shape in one tick. A tick in which
+none changes costs nothing new.
+
+**Done when.** A test crouches and stands a character in 2D and 3D with the same hash on
+two runs and after a save made while crouched; a ray at head height hits a standing
+character and misses a crouched one; standing up under a low ceiling is refused with the
+event; scenes that never change a collider keep their hashes (drift hash and proof games
+unchanged); the kit's course passes with its new hashes.
+
+**Not in this package.** Shapes of bodies that are not characters (a live edit changes
+those today).

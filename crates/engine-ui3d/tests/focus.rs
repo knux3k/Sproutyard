@@ -68,6 +68,7 @@ fn set(sim: &mut Sim, name: &str, value: f32) {
         input: None,
         action: Some(name.to_string()),
         value,
+        ..InputEvent::default()
     };
     engine_input::feed(&mut sim.world, &[e]).unwrap();
 }
@@ -296,6 +297,7 @@ fn point(sim: &mut Sim, panel: u64, x: f32, y: f32) {
         input: None,
         action: Some(a.to_string()),
         value,
+        ..InputEvent::default()
     })
     .collect();
     engine_input::feed(&mut sim.world, &events).unwrap();
