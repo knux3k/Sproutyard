@@ -75,6 +75,10 @@ struct Chunk {
     groups: Vec<(FastKey, u32)>,
     group_of: HashMap<FastKey, u32, BuildFast>,
     culled: u32,
+    /// What part `p` of the last draw that had one worked out, by part number (decision
+    /// 0416): runs of draws of one model repeat it part by part, so most parts skip the
+    /// material lookup and the group map.
+    memo: Vec<Option<PartMemo>>,
 }
 
 impl Chunk {
@@ -84,7 +88,21 @@ impl Chunk {
         self.groups.clear();
         self.group_of.clear();
         self.culled = 0;
+        self.memo.clear();
     }
+}
+
+/// See [`Chunk::memo`]: a part's material and group for a model, `Material` and `Tint`.
+#[derive(Clone, Copy)]
+struct PartMemo {
+    model: usize,
+    material: Option<engine_core::spatial::Material>,
+    tint: Option<[f32; 4]>,
+    base_color: [f32; 4],
+    params: [f32; 4],
+    look: variants::Look,
+    /// The group the part last went into, with its key (chunk group numbers).
+    group: (FastKey, u32),
 }
 
 /// Grouping and culling facts of one prepared instance.
@@ -116,6 +134,8 @@ pub(super) struct Instances {
     /// The culling class of each instance, in frame order, with the sun shadow maps it
     /// touches (bit per map, decision 0102).
     class_of: Vec<(crate::cull::Class, u8)>,
+    /// Upload memory for `buffer`, kept from frame to frame (decision 0416).
+    staging: super::staging::Staging,
 }
 
 impl Instances {
@@ -251,7 +271,6 @@ pub(super) fn prepare<'a>(
         // fight over the same cache lines.
         let mut out = std::mem::take(chunk);
         out.clear();
-        let mut last: Option<(Fast, u32)> = None;
         let mut last_model: Option<(&str, &GpuModel)> = None;
         for (d, draw) in draws.iter().enumerate() {
             let model = match last_model {
@@ -285,7 +304,28 @@ pub(super) fn prepare<'a>(
                     out.culled += 1;
                     continue;
                 }
-                let (base_color, mut params) = instance_material(model, part, draw.material, draw.tint);
+                let model_at = std::ptr::from_ref(model) as usize;
+                if out.memo.len() <= p {
+                    out.memo.resize(p + 1, None);
+                }
+                // The part's material and look depend only on the model, part, `Material`
+                // and `Tint`: reuse them while those repeat.
+                let memo = match out.memo[p] {
+                    Some(m) if m.model == model_at && m.material == draw.material && m.tint == draw.tint => m,
+                    _ => {
+                        let (base_color, params) = instance_material(model, part, draw.material, draw.tint);
+                        PartMemo {
+                            model: model_at,
+                            material: draw.material,
+                            tint: draw.tint,
+                            base_color,
+                            params,
+                            look: part_look(model, part, draw.material.as_ref(), draw.tint),
+                            group: (Default::default(), u32::MAX),
+                        }
+                    }
+                };
+                let (base_color, mut params) = (memo.base_color, memo.params);
                 if draw.surface.is_some() && gives_normal_map(frame, draw.surface) {
                     params[3] = (params[3] as u32 | PARAM_NORMAL_MAP as u32) as f32;
                 }
@@ -304,29 +344,31 @@ pub(super) fn prepare<'a>(
                         .to_array(),
                 });
                 let fast = (
-                    std::ptr::from_ref(model) as usize,
+                    model_at,
                     p,
                     draw.material.is_some(),
                     draw.lamp,
                     level,
                     shader,
-                    part_look(model, part, draw.material.as_ref(), draw.tint),
+                    memo.look,
                     draw.surface,
                     draw.layers,
                 );
                 // Groups numbered within the chunk; the merge maps them to frame groups.
-                let local = match last {
-                    Some((f, g)) if f == fast => g,
+                let local = match memo.group {
+                    (f, g) if g != u32::MAX && f == fast => g,
                     _ => {
                         let n = out.groups.len() as u32;
-                        let g = *out.group_of.entry(fast).or_insert_with(|| {
+                        *out.group_of.entry(fast).or_insert_with(|| {
                             out.groups.push((fast, d as u32));
                             n
-                        });
-                        last = Some((fast, g));
-                        g
+                        })
                     }
                 };
+                out.memo[p] = Some(PartMemo {
+                    group: (fast, local),
+                    ..memo
+                });
                 out.meta.push(ChunkMeta {
                     group: local,
                     class,
@@ -547,8 +589,30 @@ pub(super) fn prepare<'a>(
         }
         None => !c.look.blended(),
     };
-    for k in 0..shadows.sun.len().min(MAX_CASCADES) {
-        for call in calls.iter_mut().filter(|c| casts(c)) {
+    let maps = shadows.sun.len().min(MAX_CASCADES);
+    // Each casting draw's casters per map, (first, last, count), found in one sweep over its
+    // instances for all maps at once (decision 0416) rather than one sweep per map.
+    let mut runs: Vec<[(u32, u32, u32); MAX_CASCADES]> = Vec::with_capacity(calls.len());
+    if culler.culls_shadow_maps() {
+        for call in calls.iter() {
+            let mut r = [(u32::MAX, 0u32, 0u32); MAX_CASCADES];
+            if casts(call) {
+                for i in call.instances.clone() {
+                    let bits = maps_at[i as usize];
+                    for (k, run) in r.iter_mut().enumerate().take(maps) {
+                        if bits & (1u8 << k) != 0 {
+                            run.0 = run.0.min(i);
+                            run.1 = i;
+                            run.2 += 1;
+                        }
+                    }
+                }
+            }
+            runs.push(r);
+        }
+    }
+    for (k, bit) in (0..maps).map(|k| (k, 1u8 << k)) {
+        for (c, call) in calls.iter_mut().enumerate().filter(|(_, c)| casts(c)) {
             if !culler.culls_shadow_maps() {
                 call.cascades[k] = call.instances.clone();
                 continue;
@@ -556,15 +620,7 @@ pub(super) fn prepare<'a>(
             // A map whose casters in this draw are one unbroken run of its instances draws
             // that run where it already is (decision 0303); otherwise they are copied after
             // the main ones. Same instances in the same order either way.
-            let bit = 1u8 << k;
-            let (mut first, mut last, mut count) = (u32::MAX, 0u32, 0u32);
-            for i in call.instances.clone() {
-                if maps_at[i as usize] & bit != 0 {
-                    first = first.min(i);
-                    last = i;
-                    count += 1;
-                }
-            }
+            let (first, last, count) = runs[c][k];
             if count == 0 {
                 call.cascades[k] = 0..0;
             } else if last - first + 1 == count {
@@ -600,9 +656,17 @@ fn draw_order<K: Ord>(keys: &[K], backdrop: &[bool]) -> Vec<u32> {
     order
 }
 
-/// Writes the instances to the instance buffer in buffer order (and, for ray-traced frames,
-/// keeps a gathered copy the tracer reads on the CPU).
-pub(super) fn upload(inst: &mut Instances, shared: &Shared, rt: bool) {
+/// Starts writing the instances to the instance buffer in buffer order (and, for ray-traced
+/// frames, keeps a gathered copy the tracer reads on the CPU). The copy into the buffer is
+/// recorded into `encoder` now; the returned upload's parts are filled with [`fill`], on the
+/// thread pool while the passes are recorded (decision 0416), and finished before submit.
+/// `None` when there is nothing left to fill.
+pub(super) fn upload(
+    inst: &mut Instances,
+    shared: &Shared,
+    rt: bool,
+    encoder: &mut wgpu::CommandEncoder,
+) -> Option<super::staging::Upload> {
     let Instances {
         buffer,
         raw,
@@ -610,6 +674,7 @@ pub(super) fn upload(inst: &mut Instances, shared: &Shared, rt: bool) {
         traced,
         chunks,
         used,
+        staging,
         ..
     } = inst;
     traced.clear();
@@ -617,17 +682,27 @@ pub(super) fn upload(inst: &mut Instances, shared: &Shared, rt: bool) {
     if rt {
         traced.extend(src_of.iter().map(|&i| *sources.get(i)));
     }
-    if !src_of.is_empty() {
-        write_gathered(
-            &shared.device,
-            &shared.queue,
-            buffer,
-            (src_of, |i| {
-                bytemuck::cast::<_, [u8; size_of::<InstanceData>()]>(*sources.get(i))
-            }),
-            // Storage too: ray-traced hits read the hit instance's material (decision 0093).
-            wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::STORAGE,
-        );
+    // Storage too: ray-traced hits read the hit instance's material (decision 0093).
+    let usage = wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::STORAGE;
+    const SIZE: usize = size_of::<InstanceData>();
+    let started = staging.start(&shared.device, encoder, buffer, (src_of.len(), SIZE), usage);
+    if started.is_none() && !src_of.is_empty() {
+        // Upload memory that cannot be mapped (not expected): the queue's own keeps the
+        // frame right.
+        let bytes = |i| bytemuck::cast::<_, [u8; SIZE]>(*sources.get(i));
+        write_gathered(&shared.device, &shared.queue, buffer, (src_of, bytes), usage);
+    }
+    started
+}
+
+/// Fills part `k` of this frame's instance upload: the instances at places
+/// `k * FILL_PART ..` of the buffer.
+pub(super) fn fill(mut part: wgpu::BufferViewMut, k: usize, placed: &Placed) {
+    const SIZE: usize = size_of::<InstanceData>();
+    let first = k * super::staging::FILL_PART;
+    let (slots, _) = part.slice(..).into_chunks::<SIZE>();
+    for (n, dst) in slots.into_iter().enumerate() {
+        dst.write(bytemuck::cast::<_, [u8; SIZE]>(*placed.get((first + n) as u32)));
     }
 }
 
