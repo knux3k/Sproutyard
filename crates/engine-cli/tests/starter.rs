@@ -10,6 +10,7 @@
 //!    answers change the brief and are kept in interview.json.
 //! 9. The physics toy (decision 0672): its example game draws its reference image.
 //! 10. The arena shooter (decision 0679): its example game draws its reference image.
+//! 11. The endless runner (decision 0690): its example game draws its reference image.
 
 use engine_agent::Agent;
 use serde_json::{Value, json};
@@ -45,7 +46,7 @@ fn files(dir: &Path, base: &Path, out: &mut Vec<(String, Vec<u8>)>) {
     }
 }
 
-const PROMPTS: [(&str, &str, &str); 5] = [
+const PROMPTS: [(&str, &str, &str); 6] = [
     (
         "maze2d",
         "a cozy game where you play as a moth who collects paper lanterns and avoids bats",
@@ -70,6 +71,11 @@ const PROMPTS: [(&str, &str, &str); 5] = [
         "arena",
         "a twin-stick arena shooter: a robot blasts waves of slime and grabs repair kits",
         "3d",
+    ),
+    (
+        "runner",
+        "an endless runner: a fox jumps over gaps and thorns, ducks under crows and grabs acorns",
+        "2d",
     ),
 ];
 
@@ -456,7 +462,9 @@ fn templates_make_the_same_games_as_before() {
     // AGENTS.md and handoff files) names the engine by its new name; nothing else changed.
     // Decision 0640 moved it from `48040b89df8f783c`: made games carry
     // `tests/main.playtest.json` and the README names it; levels, scripts and hashes stay.
-    assert_eq!(format!("{h:016x}"), "6edc69dad2428ad2", "starter output moved");
+    // Decision 0690 moved it from `6edc69dad2428ad2`: the interview lists a fifth genre. With
+    // the runner template unregistered the old digest comes back, so no made game changed.
+    assert_eq!(format!("{h:016x}"), "5743da94551ff52c", "starter output moved");
 }
 
 /// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game
@@ -484,6 +492,11 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
             "arena",
             PROMPTS[4].1,
             json!({"genre": "arena", "length": "small"}),
+        ),
+        (
+            "runner",
+            PROMPTS[5].1,
+            json!({"genre": "runner", "length": "small"}),
         ),
     ] {
         let mut sent = 0;
@@ -515,7 +528,9 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
         // physics toy (decision 0672): maze 6870, platformer 6626 (a third genre choice),
         // physics 381 sent, 6268 read. With the arena shooter (decision 0679): maze 7055,
         // platformer 7010 (a fourth genre choice), physics 6315 (that choice, less the enemy
-        // question it no longer gets), arena 381 sent, 6840 read.
+        // question it no longer gets), arena 381 sent, 6840 read. With the endless runner
+        // (decision 0690): maze 7186, platformer 7141, physics 6446, arena 6971 (a fifth
+        // genre choice), runner 408 sent, 6969 read.
         assert!(sent < 460, "{name}: {sent} bytes sent");
         assert!(read < 7_600, "{name}: {read} bytes read");
     }
@@ -600,5 +615,47 @@ fn the_arena_example_matches_its_reference_image() {
     assert_eq!((pixels.width, pixels.height), (expected.width, expected.height));
     let d = diff(&pixels.rgba, &expected.rgba, REFERENCE_THRESHOLD);
     assert!(within_reference_tolerance(&d), "starter-arena.png: {d:?}");
+    let _ = std::fs::remove_dir_all(out.parent().unwrap());
+}
+
+/// 11. The endless runner (decision 0690): `examples/starter-runner`, made by `game_make`,
+///     drawn after 1,000 ticks of its autopilot (the hero in the air over a gap, a flier
+///     ahead above its landing, pickups on the ground) matches
+///     `examples/reference/starter-runner.png`.
+///     Skipped without a GPU unless SPROUTYARD_REQUIRE_GPU=1; SPROUTYARD_UPDATE_REFERENCES=1
+///     rewrites the image.
+#[test]
+fn the_runner_example_matches_its_reference_image() {
+    use engine_render::assets::{decode_png, encode_png};
+    use engine_render::compare::{REFERENCE_THRESHOLD, diff, within_reference_tolerance};
+    if let Err(e) = engine_render::Gpu::headless() {
+        assert!(
+            std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1"),
+            "GPU required but unavailable: {e}"
+        );
+        eprintln!("skipping GPU test: {e}");
+        return;
+    }
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let out = temp_root("runner-shot").join("shot.png");
+    std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+    let mut agent = Agent::new(repo.join("examples/starter-runner"), false);
+    agent
+        .call(
+            "observe_screenshot",
+            json!({"scene": "scenes/main.scene.json", "seed": 1, "ticks": 1000,
+                   "input": "tests/autoplay.inputs.json", "size": "640x360",
+                   "out": out.to_string_lossy()}),
+        )
+        .unwrap();
+    let pixels = decode_png(&std::fs::read(&out).unwrap()).unwrap();
+    let reference = repo.join("examples/reference/starter-runner.png");
+    if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(pixels.width, pixels.height, &pixels.rgba)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    assert_eq!((pixels.width, pixels.height), (expected.width, expected.height));
+    let d = diff(&pixels.rgba, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "starter-runner.png: {d:?}");
     let _ = std::fs::remove_dir_all(out.parent().unwrap());
 }

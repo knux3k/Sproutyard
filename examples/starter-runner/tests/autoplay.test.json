@@ -1,0 +1,30 @@
+{
+  "assertions": [
+    {
+      "event": {
+        "kind": "won"
+      }
+    },
+    {
+      "event": {
+        "at_least": 2,
+        "kind": "sound_request"
+      }
+    },
+    {
+      "field": {
+        "entity": 3,
+        "op": "eq",
+        "path": "ScriptState.data.result",
+        "value": "won"
+      }
+    },
+    {
+      "state_hash": "4a3e3b7261e8f9c7d81c41ec8ad9ffa6db3cc817a8fb494e98953e218c4ea93c"
+    }
+  ],
+  "input": "tests/autoplay.inputs.json",
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 1997
+}

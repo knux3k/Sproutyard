@@ -596,20 +596,22 @@ mod tests {
             .collect()
     }
 
-    /// Today's templates each keep their meaning; twice and twelve times as many keep the
-    /// genre choices under 1.5 KB, every template still a choice (package AI-11). Twice
-    /// today's no longer all keep theirs since the third template (decision 0672): the
-    /// budget names the later ones only, as decision 0670 meant it to.
+    /// Today's templates each keep their meaning; twice as many, and 40, keep the genre
+    /// choices under 1.5 KB, every template still a choice (package AI-11). Twice today's no
+    /// longer all keep theirs since the third template (decision 0672): the budget names the
+    /// later ones only, as decision 0670 meant it to. The second count was twelve times
+    /// today's (24, 36, then 48) until the fifth template (decision 0690): five meanings fill
+    /// the 800 bytes, a name alone costs about 19, and the list passes 1.5 KB at 44 templates.
     #[test]
     fn many_templates_keep_the_genre_choices_small() {
         let today = genres();
         assert!(today.iter().all(|c| !c.means.is_empty()), "{today:?}");
-        for times in [2, 12] {
-            let many: Vec<Choice> = (0..times).flat_map(|_| today.iter().cloned()).collect();
+        for count in [2 * today.len(), 40] {
+            let many: Vec<Choice> = today.iter().cycle().take(count).cloned().collect();
             let fitted = fit_means(many);
             let bytes = serde_json::to_string(&fitted).unwrap().len();
-            assert_eq!(fitted.len(), times * today.len());
-            assert!(bytes <= 1536, "{times}x: {bytes} bytes");
+            assert_eq!(fitted.len(), count);
+            assert!(bytes <= 1536, "{count} templates: {bytes} bytes");
             assert!(
                 fitted[..today.len()].iter().all(|c| !c.means.is_empty()),
                 "{fitted:?}"

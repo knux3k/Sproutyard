@@ -1,0 +1,86 @@
+{
+  "format": "marionette.prefab",
+  "version": 1,
+  "entities": [
+    {
+      "id": 1,
+      "name": "player",
+      "components": {
+        "CharacterController": {
+          "speed": 30.0,
+          "jump_speed": 0.0,
+          "gravity": 0.0,
+          "mass": 70.0,
+          "move_x": "",
+          "move_forward": "",
+          "jump": ""
+        },
+        "MoveIntent": {
+          "velocity": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "jump": false
+        },
+        "Collider": {
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.34,
+                "y": 0.45,
+                "z": 0.5
+              }
+            }
+          },
+          "friction": 0.0,
+          "restitution": 0.0,
+          "density": 1.0,
+          "sensor": false
+        },
+        "RigidBody": {
+          "kind": "Kinematic",
+          "gravity_scale": 1.0,
+          "linear_damping": 0.0,
+          "angular_damping": 0.0,
+          "lock_rotations": true
+        },
+        "Script": {
+          "path": "kits/platformer/platformer.ts"
+        },
+        "Sprite": {
+          "image": "builtin:white",
+          "size": {
+            "x": 0.68,
+            "y": 0.9
+          },
+          "color": {
+            "r": 0.3,
+            "g": 0.8,
+            "b": 1.0,
+            "a": 1.0
+          },
+          "layer": 5
+        },
+        "Transform": {
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 1.0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1.0
+          }
+        }
+      }
+    }
+  ]
+}
