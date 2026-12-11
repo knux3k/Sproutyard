@@ -50,6 +50,7 @@ pub mod rng;
 pub mod scene;
 pub mod scene_index;
 pub mod schema;
+pub mod see_through;
 pub mod shader;
 pub mod shots;
 pub mod sim;

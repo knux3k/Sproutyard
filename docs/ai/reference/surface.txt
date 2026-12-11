@@ -759,6 +759,13 @@ component ScriptState.data: string
 component ScriptState: fields
 component ScriptTimers.data: string
 component ScriptTimers: fields
+component SeeThrough.blur: number
+component SeeThrough.crossing: boolean
+component SeeThrough.fade: number
+component SeeThrough.refraction: number
+component SeeThrough.thickness: number
+component SeeThrough.tint: object {a, b, g, r}
+component SeeThrough: fields
 component SettingButton.key: string
 component SettingButton.value: string
 component SettingButton: fields

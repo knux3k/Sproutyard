@@ -185,6 +185,8 @@ pub struct Renderer {
     occlusion: ambient_occlusion::Occlusion,
     /// Depth of field (REN-6): its pipelines and images, made on first use.
     dof: depth_of_field::DepthOfField,
+    /// Copies of the scene that see-through surfaces read (REN-9); made when first used.
+    see_through: see_through::SceneCopies,
     /// Render scale and foveation (decisions 0081, 0082).
     scale: crate::scale::Scale,
     /// Static mesh instances and the arrays reused to prepare them.
@@ -308,6 +310,8 @@ struct FramePlan<'a> {
     /// The environment is drawn as the background.
     env: bool,
     post: post_chain::PostPlan,
+    /// The see-through draws and whether the world passes split for them (REN-9).
+    see_through: see_through::Plan,
     sprites: sprites::SpriteBatches<'a>,
     /// `PixelArt` (decision 0443): sprites and UI images use their nearest-sampling groups.
     pixel_art: bool,
@@ -472,6 +476,7 @@ impl Renderer {
             fxaa: None,
             occlusion,
             dof: depth_of_field::DepthOfField::new(),
+            see_through: see_through::SceneCopies::default(),
             scale,
             instances: Default::default(),
             material_sampler,
@@ -931,7 +936,15 @@ impl Renderer {
             &mut stats,
         );
         let eye = views.first().map_or(Vec3::ZERO, |(v, _)| v.eye);
-        see_through::prepare(&mut meshes, &self.instances, eye);
+        let see_through = see_through::prepare(
+            &mut meshes,
+            &self.instances,
+            eye,
+            (&mut self.see_through, &self.shared, &self.skinning.layout),
+            (self.color_format, self.sample_count),
+            frame,
+            ((views, ui_views, window), &post),
+        );
         opaque::upload(&mut self.instances, &self.shared, traced);
         let models = (&self.models, &self.plain_material);
         let skinned = meshes::prepare_skinned(&mut self.skinning, &self.shared, frame, models, &mut stats);
@@ -992,6 +1005,7 @@ impl Renderer {
             occlusion,
             env,
             post,
+            see_through,
             sprites,
             pixel_art: frame.pixel_art,
             ui,
@@ -1078,7 +1092,30 @@ fn draw_world(r: &Renderer, plan: &FramePlan, pass: &mut wgpu::RenderPass, at: &
     crowd::draw(r, plan, pass, at, stats);
     sky::draw(r, plan, pass, at, stats);
     sky_dome::draw(r, plan, pass, at, stats);
+}
+
+/// The pass list, see-through part of a world pass that is not split (decision 0395): what a
+/// view's world target gets after the opaque phase.
+fn draw_world_see_through(
+    r: &Renderer,
+    plan: &FramePlan,
+    pass: &mut wgpu::RenderPass,
+    at: &At,
+    stats: &mut RenderStats,
+) {
     see_through::draw(r, plan, pass, at, stats);
+    draw_world_after_see_through(r, plan, pass, at, stats);
+}
+
+/// The pass list, after the see-through models (in the second half of a split world pass,
+/// `see_through::world_pass` draws those first).
+fn draw_world_after_see_through(
+    r: &Renderer,
+    plan: &FramePlan,
+    pass: &mut wgpu::RenderPass,
+    at: &At,
+    stats: &mut RenderStats,
+) {
     particles_pass::draw(r, plan, pass, at, stats);
     debug_pass::draw(r, plan, pass, at, stats);
     #[cfg(test)]

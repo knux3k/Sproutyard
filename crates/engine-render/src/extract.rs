@@ -129,6 +129,9 @@ pub struct FrameData {
     pub decals: Vec<DecalData>,
     /// Entities with `RefuseDecals`, sorted (decision 0392).
     pub refuse_decals: Vec<u64>,
+    /// Entities with `SeeThrough` and its settings, sorted by entity id (REN-9, decision
+    /// 0395). Index + 1 is the slot their instances carry.
+    pub see_through: Vec<(u64, engine_core::see_through::SeeThrough)>,
 }
 
 /// A decal as the renderer draws it (decision 0391).
@@ -1252,6 +1255,10 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
     }
     view_particles(world, &frame.cameras, alpha, &mut frame.particles);
     decals(world, (blend, shift), &mut frame);
+    if let Some(mut q) = world.try_query::<(&SceneId, &engine_core::see_through::SeeThrough)>() {
+        frame.see_through = q.iter(world).map(|(id, s)| (id.0, *s)).collect();
+        frame.see_through.sort_unstable_by_key(|(id, _)| *id);
+    }
     if let Some(shaders) = world.get_resource::<engine_core::shader::GameShaders>() {
         frame.game_shaders = shaders.snapshot();
     }
@@ -1614,7 +1621,7 @@ pub struct FogHeightData {
 }
 
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 66] = [
+pub const READS: [(&str, Kind); 67] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
@@ -1658,6 +1665,7 @@ pub const READS: [(&str, Kind); 66] = [
     ("Decal", Kind::Component),
     ("DecalSurface", Kind::Component),
     ("RefuseDecals", Kind::Component),
+    ("SeeThrough", Kind::Component),
     ("CastShadows", Kind::Component),
     ("Hidden", Kind::Component),
     ("Inactive", Kind::Component),

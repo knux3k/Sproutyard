@@ -48,6 +48,11 @@ Option 3.
   crowds are not in the depth copy (the depth pass draws opaque static and skinned parts).
   A see-through surface behind another one that reads the scene does not show through it
   (the copy holds only the opaque phase); crossing surfaces use decision 0396 instead.
+- Images: per world image size and target format (final or floating-point), shared by the
+  views of that size, dropped with the last frame that used them. A reflection probe
+  capture draws every see-through surface with plain alpha.
+- Under multisampling the surface reads the resolved copy, so at its edges it differs a
+  little from plain alpha, which blends each sample over its own.
 - Both eyes: a frame that reads the scene draws the eyes in two passes, not single-pass
   stereo. `RenderScale` works: the copies have the world image's size.
 - Off costs nothing: without a `SeeThrough` the pass is not split, no image is made and no
