@@ -517,4 +517,101 @@ mod tests {
         assert_eq!(newest(Some(&slots)).as_deref(), Some("c"));
         assert_eq!(newest(Some(&SaveSlots::default())), None);
     }
+
+    fn err(code: &'static str) -> Errors {
+        engine_core::Diagnostic::error(code, "x").into()
+    }
+
+    // Each load error has its own stable answer number (TLS-10: a swapped arm survived).
+    #[test]
+    fn answers_are_stable_per_error_code() {
+        let cases = [
+            (codes::NOT_FOUND, -1.0),
+            (codes::CORRUPT, -2.0),
+            (codes::FORMAT, -2.0),
+            (codes::IO, -2.0),
+            (codes::NEWER, -3.0),
+            (codes::OTHER_GAME, -4.0),
+            (codes::BAD_SLOT, -5.0),
+            (codes::MIGRATION, -6.0),
+            (codes::META, -7.0),
+        ];
+        for (code, want) in cases {
+            assert_eq!(answer_for(&err(code)), want, "{code}");
+        }
+        assert_eq!(answer_for(&Errors::default()), -7.0);
+    }
+
+    #[test]
+    fn utc_text_shows_minutes_and_hours() {
+        assert_eq!(utc_text(12 * 3_600 + 34 * 60 + 59), "1970-01-01 12:34");
+        assert_eq!(utc_text(86_400 * 365 + 3_600 + 60), "1971-01-01 01:01");
+        assert_eq!(utc_text(951_782_400 + 86_400), "2000-03-01 00:00");
+    }
+
+    fn header(game: &str, version: u32, label: &str) -> crate::format::SaveHeader {
+        let v = serde_json::json!({
+            "format": 1, "game": game, "version": version, "tick": 42, "rng": 0,
+            "label": label, "saved_unix": 3_600, "engine": "t", "scene_bytes": 0,
+            "modules": [], "sha256": ""
+        });
+        serde_json::from_value(v).expect("header json")
+    }
+
+    fn info(slot: &str, header: Option<crate::format::SaveHeader>) -> SlotInfo {
+        SlotInfo {
+            slot: slot.into(),
+            bytes: 1,
+            header,
+            problem: None,
+            has_backup: false,
+        }
+    }
+
+    fn format(version: u32) -> SaveFormat {
+        SaveFormat {
+            game: "g".into(),
+            version,
+            ..SaveFormat::default()
+        }
+    }
+
+    #[test]
+    fn slot_entry_judges_game_and_version() {
+        let f = format(2);
+        let ok = slot_entry(&info("a", Some(header("g", 2, "L"))), &f);
+        assert!(ok.loads && ok.problem.is_none());
+        assert_eq!((ok.tick, ok.saved_unix, ok.label.as_str()), (42, 3_600, "L"));
+        let older = slot_entry(&info("a", Some(header("g", 1, ""))), &f);
+        assert!(older.loads, "an older version loads through migrations");
+        let newer = slot_entry(&info("a", Some(header("g", 3, ""))), &f);
+        assert!(!newer.loads && newer.problem.is_some());
+        let other = slot_entry(&info("a", Some(header("h", 2, ""))), &f);
+        assert!(!other.loads && other.problem.is_some());
+        let none = slot_entry(&info("a", None), &f);
+        assert!(!none.loads);
+        assert_eq!(none.problem.as_deref(), Some("no header"));
+    }
+
+    #[test]
+    fn labels_name_every_slot_field() {
+        let f = format(1);
+        let slots = SaveSlots {
+            slots: vec![
+                slot_entry(&info("one", Some(header("g", 1, "Camp"))), &f),
+                slot_entry(&info("two", Some(header("g", 1, ""))), &f),
+                slot_entry(&info("bad", None), &f),
+            ],
+        };
+        let l = labels(&slots);
+        assert_eq!(l["one"], "Camp");
+        assert_eq!(l["two"], "two");
+        assert_eq!(l["bad"], "Damaged");
+        assert_eq!(l["one.label"], "Camp");
+        assert_eq!(l["one.tick"], "42");
+        assert_eq!(l["one.time"], "1970-01-01 01:00");
+        assert_eq!(l["one.state"], "ready");
+        assert_eq!(l["bad.state"], "damaged");
+        assert_eq!(l.len(), 15);
+    }
 }
