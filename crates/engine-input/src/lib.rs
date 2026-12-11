@@ -19,7 +19,10 @@
 //! `double_tap_ticks` (decision 0511), and may shape an analog input with a `dead_zone` and a
 //! `curve` ([`shape`], decision 0515). A pad that joined as a local player feeds the device
 //! names `p<slot>:pad:<Button>` and `p<slot>:axis:<Axis>`, which drive the actions
-//! `p<slot>.<action>` of every action that has a pad binding ([`split_player`]). An action's optional `set` scopes rebind conflicts.
+//! `p<slot>.<action>` of every action that has a pad binding ([`split_player`]).
+//! An action's optional `set` names its action set: rebind conflicts are checked inside a set,
+//! and the optional resource [`ActionSets`] says which sets are active, so one key can mean
+//! `jump` while playing and `confirm` in a menu ([`sets`], decision 0516).
 //! A player's own bindings, rebinding and `{bind:<action>}` prompts: [`bindings`] and
 //! [`host`] (decision 0510).
 //! Input names: `key:<KeyCode>` (winit names such as `KeyW`, `Space`, `ArrowLeft`),
@@ -52,6 +55,9 @@ use std::path::Path;
 
 pub mod bindings;
 pub mod host;
+pub mod sets;
+
+pub use sets::ActionSets;
 
 pub mod codes {
     pub const MAP: &str = "input.map";
@@ -164,8 +170,9 @@ fn is_one(v: &f32) -> bool {
 #[serde(deny_unknown_fields)]
 pub struct ActionDef {
     pub bindings: Vec<Binding>,
-    /// Action set for rebinding conflicts (decision 0510): two actions conflict only when
-    /// their sets are equal. Empty: the one default set.
+    /// Action set (decisions 0510, 0516): two actions conflict on a rebind only when their
+    /// sets are equal, and [`ActionSets`] says which sets are active. Empty: the default set,
+    /// which is always active.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub set: String,
 }
@@ -507,6 +514,7 @@ impl Module for InputModule {
         r.register_resource::<ActionState>();
         r.register_resource::<RebindRequest>();
         r.register_resource::<RumbleRequest>();
+        r.register_resource::<ActionSets>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -689,6 +697,8 @@ fn apply_input(world: &mut World) {
     for (a, v) in &dev.direct {
         values.insert(a.clone(), *v);
     }
+    // Action sets (decision 0516): actions of a set that is not active read 0.
+    sets::gate(world, &mut values);
     let mut state = world.resource_mut::<ActionState>();
     let old = std::mem::take(&mut state.values);
     let mut changes = Vec::new();
