@@ -2713,6 +2713,12 @@ type RootMotion = {
   mode: "Transform" | "MoveIntent";
 };
 
+/** A round world: the planet entity (its `Transform` at the origin) is a sphere of `radius_m`, its ground six square faces of `face_cells` by `face_cells` world cells (`WorldCells.cell_m`), pushed out from a cube. Faces: 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z. A face's side (`face_cells * cell_m`) is within 2% of a quarter great circle (`radius_m * pi / 2`). Terrain tiles and world cells put the faces side by side along X. */
+type RoundWorld = {
+  face_cells: number;
+  radius_m: number;
+};
+
 /** A game asks the host to shake a pad (decision 0515): each new value of `serial` is one request, as with `ReportRequest`. The input stage logs it as an `EventLog` event of kind [`RUMBLE_EVENT`] (so headless runs and replays show it); the window host reads that event and drives the pad's motors. It is never an input, so it changes nothing a tick computes. */
 type RumbleRequest = {
   /** Strength of the light, high-frequency motor, 0 to 1. */
@@ -4445,6 +4451,7 @@ interface Components {
   ReverbZone: ReverbZone;
   RigidBody: RigidBody;
   RootMotion: RootMotion;
+  RoundWorld: RoundWorld;
   Scatter: Scatter;
   Script: Script;
   ScriptInbox: ScriptInbox;

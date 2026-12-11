@@ -41,8 +41,8 @@ pub(crate) fn ops() -> Vec<Op> {
             "Apply strokes to a Terrain in order: `raise`/`lower` by `amount` steps, `smooth` \
              (`amount` 0-100 %), `flatten` toward `height` steps by up to `amount`, `paint` layer \
              `layer` by `amount` (1-255). Each stroke has a centre `x`, `z` and a `radius` in \
-             metres and falls off to its edge. Edits are scene state (saved, hashed); a session is \
-             edited in place.",
+             metres and falls off to its edge (round world: `face` 0-5 makes `x` metres along \
+             that face). Edits are scene state (saved, hashed); a session is edited in place.",
             true,
             terrain_edit,
         ),
@@ -50,7 +50,8 @@ pub(crate) fn ops() -> Vec<Op> {
             "terrain_sample",
             "Read a Terrain or TerrainTiles: its size, chunks, edited blocks and height range, \
              and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface \
-             normal and the four layer weights. Use it to place things on the ground.",
+             normal and the four layer weights (round world: `face` makes `x` metres along that \
+             face; heights are above the sphere). Use it to place things on the ground.",
             false,
             terrain_sample,
         ),
@@ -66,8 +67,8 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "terrain_tiles_info",
-            "Read a TerrainTiles: tiles loaded, edited, bodies, meshes waiting, and each loaded \
-             tile's edit count and content hash (64 at most).",
+            "Read a TerrainTiles: tiles loaded (per face on a round world), edited, bodies, meshes \
+             waiting, and each loaded tile's edit count and content hash (64 at most).",
             false,
             terrain_tiles_info,
         ),
@@ -206,6 +207,8 @@ pub struct Stroke {
     pub layer: usize,
     #[serde(default)]
     pub height: i64,
+    /// Round world: the face (0 to 5) `x` counts along.
+    pub face: Option<u8>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -271,7 +274,11 @@ fn strokes(
 ) -> Result<usize, Errors> {
     let mut changed = 0;
     for (i, s) in list.iter().enumerate() {
-        let g = stroke(s);
+        let mut g = stroke(s);
+        if let Some(f) = s.face {
+            g.x = on_face(world, e, f, g.x)
+                .map_err(|m| bad(format!("stroke {i}: {m}"), "leave `face` out on flat ground"))?;
+        }
         let r = if tiled {
             if load {
                 tiles::load_around(world, e, g.x, g.z, g.radius + 1.0)
@@ -294,6 +301,21 @@ fn strokes(
         })?;
     }
     Ok(changed)
+}
+
+/// Round world (decision 0606): metres `x` along face `face` as the strip's metres.
+fn on_face(world: &World, e: Entity, face: u8, x: f64) -> Result<f64, String> {
+    let side = match (
+        world.get::<TerrainTiles>(e),
+        world.get::<engine_core::round::RoundWorld>(e),
+    ) {
+        (Some(t), Some(_)) => f64::from(t.tiles_z) * f64::from(t.tile_cells) * f64::from(t.cell_mm) / 1000.0,
+        _ => return Err("`face` needs TerrainTiles on a RoundWorld entity".into()),
+    };
+    if face > 5 {
+        return Err(format!("face is {face}; faces are 0 to 5"));
+    }
+    Ok(f64::from(face) * side + x)
 }
 
 /// Edited blocks of the ground on `e` (one terrain's strings, or every tile's).
@@ -402,6 +424,8 @@ pub struct SampleInput {
     pub entity: u64,
     #[serde(default)]
     pub points: Vec<[f64; 2]>,
+    /// Round world: the face (0 to 5) the points' `x` counts along.
+    pub face: Option<u8>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -441,7 +465,14 @@ fn terrain_sample(agent: &mut Agent, input: SampleInput) -> Result<SampleOutput,
         let world = &mut sim.world;
         let (e, tiled) = find(world, input.entity).ok_or_else(|| no_terrain(input.entity, shown))?;
         if tiled {
-            return sample_tiles(world, e, input.entity, &input.points, file);
+            let mut points = input.points.clone(); // moved onto the strip when `face` is given
+            if let Some(f) = input.face {
+                for p in &mut points {
+                    p[0] =
+                        on_face(world, e, f, p[0]).map_err(|m| bad(m, "leave `face` out on flat ground"))?;
+                }
+            }
+            return sample_tiles(world, e, input.entity, &points, file);
         }
         let errors = engine_terrain::refresh(world);
         if let Some(d) = errors.into_iter().find(|d| d.entity == Some(input.entity)) {
@@ -761,6 +792,9 @@ pub struct TilesInfoOutput {
     pub waiting_meshes: usize,
     pub low_m: f64,
     pub high_m: f64,
+    /// Round world: tiles loaded per face (0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub loaded_per_face: Option<[usize; 6]>,
     /// Loaded tiles, 64 at most.
     pub tiles: Vec<TileRow>,
 }
@@ -787,6 +821,7 @@ fn terrain_tiles_info(agent: &mut Agent, input: TilesInfoInput) -> Result<TilesI
             waiting_meshes: i.waiting_meshes,
             low_m: round3(i.low_m),
             high_m: round3(i.high_m),
+            loaded_per_face: i.loaded_per_face,
             tiles: i
                 .tiles
                 .into_iter()

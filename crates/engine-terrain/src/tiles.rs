@@ -201,6 +201,8 @@ pub struct TilesInfo {
     /// Lowest and highest ground of the loaded tiles in metres (world); 0 with none loaded.
     pub low_m: f64,
     pub high_m: f64,
+    /// On a round world: tiles loaded per face (decision 0606).
+    pub loaded_per_face: Option<[usize; 6]>,
     /// Loaded tiles in (x, z) order, at most 64: column, row, edits since load, content hash.
     pub tiles: Vec<TileInfo>,
 }
@@ -1684,9 +1686,17 @@ pub fn info(world: &World, id: u64) -> Option<TilesInfo> {
             (i64::from(h) * set.spec.step_mm + set.origin_mm[1]) as f64 / 1000.0
         })
     };
+    let loaded_per_face = set.spec.round.map(|r| {
+        let mut per = [0usize; 6];
+        for k in set.tiles.keys() {
+            per[((k.0 / r.n) as usize).min(5)] += 1;
+        }
+        per
+    });
     Some(TilesInfo {
         low_m: m(lo),
         high_m: m(hi),
+        loaded_per_face,
         tiles_x: set.spec.tiles_x,
         tiles_z: set.spec.tiles_z,
         tile_m: set.spec.tile_mm() as f64 / 1000.0,

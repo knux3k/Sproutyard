@@ -114,7 +114,11 @@ pub const ALL: &[Skill] = &[
     ),
     skill!("sproutyard-package-game", Some("package")),
     skill!("sproutyard-port-unity-unreal", Some("port")),
-    skill!("sproutyard-round-worlds", Some("nav"), ["crowds.md", "links.md"]),
+    skill!(
+        "sproutyard-round-worlds",
+        Some("nav"),
+        ["crowds.md", "ground.md", "links.md"]
+    ),
     skill!("sproutyard-save-games", Some("save")),
     skill!(
         "sproutyard-synth-audio",
