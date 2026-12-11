@@ -99,7 +99,7 @@ pub(crate) fn default_height(w: &UiWidget, s: f32, font: &FontData, width: f32) 
     match w {
         UiWidget::Label { text, size, .. } => {
             let s = if *size > 0.0 { *size } else { s };
-            wrap(font, text, s, width).len().max(1) as f32 * font.line_height * s
+            line_count(font, text, s, width).max(1) as f32 * font.line_height * s
         }
         UiWidget::Button { .. } => 2.0 * s,
         UiWidget::Toggle { .. } => 1.6 * s,
@@ -237,30 +237,43 @@ pub fn compute(panel: &UiPanel, content: &UiContent, font: &FontData) -> Layout 
     } = placed;
     let bottom = panel.size.y - panel.padding;
     let (mut live, mut shown) = (vec![false; n], vec![false; n]);
+    // Laid out at all: not on a page of `Tabs` that is not selected, nor inside one.
+    let mut reach = vec![false; n];
     let mut clip: Vec<Option<Rect>> = vec![None; n];
+    // What a `Scroll` shows of its children: its rectangle, never below the bottom padding.
+    let area = Rect {
+        x: 0.0,
+        y: 0.0,
+        w: panel.size.x,
+        h: bottom.max(0.0),
+    };
     // Parents come before their children, so one pass in item order sees each parent first.
     for i in 0..n {
         let r = rects[i];
-        let (parent_live, inherited) = match tree.parent[i] {
+        let (parent_reach, inherited) = match tree.parent[i] {
             None => (true, None),
             Some(p) => {
                 let c = if matches!(items[p].widget, UiWidget::Scroll { .. }) {
+                    let own = boxes::intersect(rects[p], area).unwrap_or_default();
                     Some(match clip[p] {
-                        Some(pc) => boxes::intersect(rects[p], pc).unwrap_or_default(),
-                        None => rects[p],
+                        Some(pc) => boxes::intersect(own, pc).unwrap_or_default(),
+                        None => own,
                     })
                 } else {
                     clip[p]
                 };
-                (live[p], c)
+                (reach[p], c)
             }
         };
         let below = r.y + r.h > bottom + 1e-4;
         if below && placed[i] && inherited.is_none() {
             overflow = true;
         }
+        reach[i] = placed[i] && parent_reach;
         clip[i] = inherited;
-        live[i] = placed[i] && parent_live && (inherited.is_some() || !below);
+        // Each item is judged by its own rectangle: a tall container past the bottom still lets
+        // the children that fit be drawn and used.
+        live[i] = reach[i] && (inherited.is_some() || !below);
         shown[i] = live[i] && inherited.is_none_or(|c| boxes::intersect(r, c).is_some());
     }
     Layout {
@@ -335,6 +348,75 @@ pub fn row_at(
     }
 }
 
+/// A problem `ui_layout` reports for a widget panel (decision 0532): the item's index, a code
+/// and a message.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Issue {
+    pub item: usize,
+    /// `ui.panel_overflow` or `ui.item_text_overflow`.
+    pub code: &'static str,
+    pub message: String,
+}
+
+/// What does not fit in a panel laid out as `lay` (`panel` as drawn): items past its bottom or
+/// past a container's box (one issue, item 0), and text wider than the room its widget gives
+/// it. Panel meters; the panel is scaled as a whole, so the answer holds at every window size.
+pub fn issues(panel: &UiPanel, content: &UiContent, lay: &Layout, font: &FontData) -> Vec<Issue> {
+    let s = panel.text_size;
+    let width = |t: &str| t.chars().map(|c| font.glyph(c).advance).sum::<f32>() * s;
+    let widest = |all: &[String]| all.iter().map(|t| width(t)).fold(0.0f32, f32::max);
+    let mut out = Vec::new();
+    if lay.overflow {
+        out.push(Issue {
+            item: 0,
+            code: "ui.panel_overflow",
+            message: "items reach past the panel's bottom padding or past their container".into(),
+        });
+    }
+    for (i, item) in content.items.iter().enumerate() {
+        if !lay.live.get(i).copied().unwrap_or(false) {
+            continue;
+        }
+        let r = lay.rects[i];
+        // The text width needed and the width there is.
+        let (need, room) = match &item.widget {
+            UiWidget::Button { text, .. } => (width(text), r.w),
+            UiWidget::Toggle { text, .. } => (width(text), r.w - 2.2 * s),
+            UiWidget::Slider { text, .. } => (width(text) + width("0.00") + 0.4 * s, r.w),
+            UiWidget::Dropdown { options, .. } => (widest(options), r.w - 2.6 * s),
+            UiWidget::List { rows, .. } => (widest(rows), r.w - 0.8 * s),
+            UiWidget::Radio { options, columns, .. } => {
+                let w = boxes::radio_rect(r, s, *columns, 0).w;
+                (widest(options), w - 1.3 * s)
+            }
+            UiWidget::Tabs { tabs, .. } => (widest(tabs), r.w / tabs.len().max(1) as f32 - 0.1 * s),
+            UiWidget::Label { text, size, .. } => {
+                // Lines wrap at spaces; only a word wider than the item sticks out.
+                let k = if *size > 0.0 { *size / s } else { 1.0 };
+                let word = text
+                    .split(['\n', ' '])
+                    .map(|w| width(w) * k)
+                    .fold(0.0f32, f32::max);
+                (word, r.w)
+            }
+            _ => continue,
+        };
+        if need > room + 1e-4 {
+            out.push(Issue {
+                item: i,
+                code: "ui.item_text_overflow",
+                message: format!(
+                    "text of item `{}` needs {:.3} m; it has {:.3} m",
+                    item.id,
+                    need,
+                    room.max(0.0)
+                ),
+            });
+        }
+    }
+    out
+}
+
 /// The part of item rectangle `r` that focus rings and focus moves use: a `Tabs` item's bar,
 /// else all of it.
 pub fn focus_rect(w: &UiWidget, r: Rect, s: f32) -> Rect {
@@ -362,6 +444,31 @@ pub fn themed(panel: &UiPanel, theme: Option<&UiTheme>) -> UiPanel {
         text_size: panel.text_size * if t.text_scale > 0.0 { t.text_scale } else { 1.0 },
         ..panel.clone()
     }
+}
+
+/// How many lines [`wrap`] makes of `text`, without making them (layout measures every label
+/// of a long scroll area).
+pub fn line_count(font: &FontData, text: &str, s: f32, max_w: f32) -> usize {
+    let width = |t: &str| t.chars().map(|c| font.glyph(c).advance).sum::<f32>() * s;
+    let space = width(" ");
+    let mut lines = 0;
+    for para in text.split('\n') {
+        // Width of the line so far; `None` while it is empty.
+        let mut line: Option<f32> = None;
+        for word in para.split(' ') {
+            let w = width(word);
+            line = match line {
+                None => Some(w),
+                Some(l) if l + space + w <= max_w => Some(l + space + w),
+                Some(_) => {
+                    lines += 1;
+                    Some(w)
+                }
+            };
+        }
+        lines += 1;
+    }
+    lines
 }
 
 /// Splits `text` into lines of at most `max_w` meters at size `s` (words are not broken

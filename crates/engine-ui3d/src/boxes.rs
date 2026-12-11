@@ -357,10 +357,16 @@ impl Boxes<'_> {
             UiWidget::Scroll {
                 gap, padding, scroll, ..
             } => {
-                let content = self.stack_height(i, r.w, *gap, *padding, UiCross::Stretch);
+                // Stacked from the top once, measuring each child once, then moved up by the
+                // scroll clamped to the stack's height.
+                let inner = inset(r, *padding);
+                let bottom = self.stack(i, inner, 0.0, *gap, UiCross::Stretch, &mut kids);
+                let content = (bottom - inner.y).max(0.0) + 2.0 * padding;
                 p.content[i] = content;
                 let shift = scroll.clamp(0.0, (content - r.h).max(0.0));
-                self.stack(i, inset(r, *padding), shift, *gap, UiCross::Stretch, &mut kids);
+                for (_, cr) in &mut kids {
+                    cr.y -= shift;
+                }
                 clamp_to = None;
             }
             UiWidget::Grid {
@@ -416,7 +422,8 @@ impl Boxes<'_> {
         }
     }
 
-    /// Children of `i` stacked in `inner` from `shift` meters above its top.
+    /// Children of `i` stacked in `inner` from `shift` meters above its top; returns the bottom
+    /// of the last one (`inner.y - shift` with none).
     fn stack(
         &self,
         i: usize,
@@ -425,8 +432,9 @@ impl Boxes<'_> {
         gap: f32,
         align: UiCross,
         out: &mut Vec<(usize, Rect)>,
-    ) {
+    ) -> f32 {
         let mut y = inner.y - shift;
+        let mut bottom = y;
         for c in self.tree.kids(i) {
             let w = self.cross_width(c, inner.w, align);
             let h = self.height(c, w);
@@ -436,8 +444,10 @@ impl Boxes<'_> {
                 UiCross::End => inner.x + inner.w - w,
             };
             out.push((c, Rect { x, y, w, h }));
+            bottom = y + h;
             y += h + gap;
         }
+        bottom
     }
 }
 

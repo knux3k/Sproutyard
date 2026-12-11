@@ -160,7 +160,11 @@ fn containers_place_their_children() {
     let (ql, q) = (rect(&mut s, "quality_label"), rect(&mut s, "quality"));
     assert!(near(q.w, 3.0 * ql.w), "{ql:?} {q:?}");
     // The video page is stacked under the tab bar, the footer under the tabs.
-    let (pages, video, footer) = (rect(&mut s, "pages"), rect(&mut s, "video"), rect(&mut s, "footer"));
+    let (pages, video, footer) = (
+        rect(&mut s, "pages"),
+        rect(&mut s, "video"),
+        rect(&mut s, "footer"),
+    );
     assert!(video.y > pages.y && near(video.x, pages.x) && near(video.w, pages.w));
     assert!(footer.y >= pages.y + pages.h - 1e-4);
     // Pages that are not selected are not laid out, drawn or focusable.
@@ -179,7 +183,11 @@ fn tabs_radio_and_dropdown_answer_the_pointer() {
     let bar = rect(&mut s, "pages");
     let audio_tab = (bar.x + bar.w * 0.5, bar.y + 0.02);
     let events = click(&mut s, audio_tab);
-    assert!(events.iter().any(|e| e.item == "pages" && e.kind == UiEventKind::Select && e.value == 1.0));
+    assert!(
+        events
+            .iter()
+            .any(|e| e.item == "pages" && e.kind == UiEventKind::Select && e.value == 1.0)
+    );
     let lay = layout(&mut s);
     let (music, quality) = (at(&mut s, "music"), at(&mut s, "quality"));
     assert!(lay.shown[music] && !lay.shown[quality]);
@@ -187,22 +195,53 @@ fn tabs_radio_and_dropdown_answer_the_pointer() {
     click(&mut s, (bar.x + bar.w / 6.0, bar.y + 0.02));
     let q = rect(&mut s, "quality");
     let events = click(&mut s, (q.x + q.w * 5.0 / 6.0, centre(q).1));
-    assert!(events.iter().any(|e| e.item == "quality" && e.value == 2.0), "{events:?}");
-    assert!(matches!(widget(&mut s, "quality"), UiWidget::Radio { selected: 2, .. }));
+    assert!(
+        events.iter().any(|e| e.item == "quality" && e.value == 2.0),
+        "{events:?}"
+    );
+    assert!(matches!(
+        widget(&mut s, "quality"),
+        UiWidget::Radio { selected: 2, .. }
+    ));
     // The dropdown opens over what is below it, and a row chooses and closes it.
     let w = rect(&mut s, "window");
     let events = click(&mut s, centre(w));
-    assert!(events.iter().any(|e| e.kind == UiEventKind::Open && e.value == 1.0));
-    assert!(matches!(widget(&mut s, "window"), UiWidget::Dropdown { open: true, .. }));
+    assert!(
+        events
+            .iter()
+            .any(|e| e.kind == UiEventKind::Open && e.value == 1.0)
+    );
+    assert!(matches!(
+        widget(&mut s, "window"),
+        UiWidget::Dropdown { open: true, .. }
+    ));
     let third_row = (centre(w).0, w.y + w.h + 2.5 * layout::row_height(0.03));
     let events = click(&mut s, third_row);
-    assert!(events.iter().any(|e| e.item == "window" && e.kind == UiEventKind::Select && e.value == 2.0));
-    assert!(matches!(widget(&mut s, "window"), UiWidget::Dropdown { selected: 2, open: false, .. }));
+    assert!(
+        events
+            .iter()
+            .any(|e| e.item == "window" && e.kind == UiEventKind::Select && e.value == 2.0)
+    );
+    assert!(matches!(
+        widget(&mut s, "window"),
+        UiWidget::Dropdown {
+            selected: 2,
+            open: false,
+            ..
+        }
+    ));
     // Open again, then a press elsewhere closes it without choosing.
     click(&mut s, centre(w));
     let title = centre(rect(&mut s, "title"));
     click(&mut s, title);
-    assert!(matches!(widget(&mut s, "window"), UiWidget::Dropdown { selected: 2, open: false, .. }));
+    assert!(matches!(
+        widget(&mut s, "window"),
+        UiWidget::Dropdown {
+            selected: 2,
+            open: false,
+            ..
+        }
+    ));
 }
 
 #[test]
@@ -212,7 +251,10 @@ fn a_pad_alone_changes_pages_choices_and_the_dropdown() {
     assert_eq!(focus(&mut s), "quality", "UiFocusLinks::first");
     // Left and right move the radio choice; at the end focus stays put.
     tap(&mut s, "ui.right");
-    assert!(matches!(widget(&mut s, "quality"), UiWidget::Radio { selected: 2, .. }));
+    assert!(matches!(
+        widget(&mut s, "quality"),
+        UiWidget::Radio { selected: 2, .. }
+    ));
     // Down reaches the dropdown; accept opens it, down chooses, accept closes.
     tap(&mut s, "ui.down");
     assert_eq!(focus(&mut s), "window");
@@ -221,10 +263,20 @@ fn a_pad_alone_changes_pages_choices_and_the_dropdown() {
     tap(&mut s, "ui.down");
     tap(&mut s, "ui.down");
     tap(&mut s, "ui.accept");
-    assert!(matches!(widget(&mut s, "window"), UiWidget::Dropdown { selected: 2, open: false, .. }));
+    assert!(matches!(
+        widget(&mut s, "window"),
+        UiWidget::Dropdown {
+            selected: 2,
+            open: false,
+            ..
+        }
+    ));
     // Next tab inside a page turns the page and puts focus on the bar.
     let events = tap(&mut s, "ui.next_tab");
-    assert!(events.iter().any(|e| e.item == "pages" && e.value == 1.0), "{events:?}");
+    assert!(
+        events.iter().any(|e| e.item == "pages" && e.value == 1.0),
+        "{events:?}"
+    );
     assert_eq!(focus(&mut s), "pages");
     tap(&mut s, "ui.down");
     assert_eq!(focus(&mut s), "music");
@@ -282,7 +334,10 @@ fn the_wheel_and_focus_scroll_the_controls_page() {
     assert_eq!(focus(&mut s), "bind7_key");
     let lay = layout(&mut s);
     let r = lay.rects[last];
-    assert!(r.y + r.h <= view.y + view.h + 1e-4, "focus scrolled the row into view");
+    assert!(
+        r.y + r.h <= view.y + view.h + 1e-4,
+        "focus scrolled the row into view"
+    );
 }
 
 #[test]
@@ -295,8 +350,14 @@ fn widget_values_are_saved_and_hashed() {
     let mut again = sim();
     again.restore(&saved).unwrap();
     assert_eq!(again.state_hash(), s.state_hash());
-    assert!(matches!(widget(&mut again, "pages"), UiWidget::Tabs { selected: 1, .. }));
-    assert!(matches!(widget(&mut again, "quality"), UiWidget::Radio { selected: 2, .. }));
+    assert!(matches!(
+        widget(&mut again, "pages"),
+        UiWidget::Tabs { selected: 1, .. }
+    ));
+    assert!(matches!(
+        widget(&mut again, "quality"),
+        UiWidget::Radio { selected: 2, .. }
+    ));
     // Both run on alike.
     for sim in [&mut s, &mut again] {
         tap(sim, "ui.down");
@@ -344,7 +405,11 @@ fn render(s: &Sim, gpu: &engine_render::Gpu, name: &str) {
     assert_eq!((reference.width, reference.height), size);
     let d = diff(&pixels, &reference.rgba, REFERENCE_THRESHOLD);
     eprintln!("{name} on {}: {d:?}", gpu.describe());
-    assert!(within_reference_tolerance(&d), "{name}: {d:?} on {}", gpu.describe());
+    assert!(
+        within_reference_tolerance(&d),
+        "{name}: {d:?} on {}",
+        gpu.describe()
+    );
 }
 
 /// The screen as the scene has it, and after one change of `UiTheme`: the same items in
@@ -365,4 +430,86 @@ fn a_changed_theme_restyles_the_screen() {
     s.world.insert_resource(warm_theme());
     s.run(2);
     render(&s, &gpu, "ui-settings-theme");
+}
+
+/// A screen panel holding one widget: a 10,000-row list, or a scroll area of 10,000 labels.
+fn long_list(scroll_area: bool) -> Sim {
+    let rows: Vec<String> = (0..10_000).map(|n| format!("ROW {n:05}")).collect();
+    let mut items = Vec::new();
+    if scroll_area {
+        items.push(serde_json::json!({"id": "area", "span": 1, "height": 0.4,
+            "widget": {"Scroll": {"children": 10_000, "gap": 0.0, "padding": 0.0, "scroll": 0.0}}}));
+        for r in &rows {
+            items.push(serde_json::json!({"id": "", "span": 1, "height": 0.0,
+                "widget": {"Label": {"text": r, "size": 0.0, "align": "Left"}}}));
+        }
+    } else {
+        items.push(serde_json::json!({"id": "list", "span": 1, "height": 0.0,
+            "widget": {"List": {"rows": rows, "visible": 8, "scroll": 0.0, "selected": -1}}}));
+    }
+    let scene = serde_json::json!({
+        "format": "marionette.scene",
+        "version": 1,
+        "entities": [{"id": 2, "name": "list", "components": {
+            "UiPanel": {
+                "size": {"x": 0.6, "y": 0.5}, "columns": 1, "padding": 0.02, "gap": 0.01, "text_size": 0.03,
+                "face": "Fixed", "max_distance": 0.0, "interactive": true,
+                "background": {"r": 0.0, "g": 0.0, "b": 0.0, "a": 1.0}, "text_color": {"r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0},
+                "widget": {"r": 0.2, "g": 0.2, "b": 0.2, "a": 1.0}, "hover": {"r": 0.3, "g": 0.3, "b": 0.3, "a": 1.0},
+                "accent": {"r": 0.1, "g": 0.5, "b": 0.9, "a": 1.0}},
+            "UiNode": {"anchor": "Center", "layer": 0, "offset": {"x": 0.0, "y": 0.0}, "size": {"x": 600.0, "y": 500.0}},
+            "UiContent": {"items": items}}}],
+        "resources": {"UiScrollStick": {"action": "ui.scroll", "rows_per_second": 30.0, "deadzone": 0.0}}
+    });
+    engine()
+        .load_text(&scene.to_string(), None, 1, &repo().join("examples"))
+        .unwrap()
+}
+
+/// Ticks of a long list scrolled by the stick every tick, each drawn: the mean time of a tick
+/// and its mesh, and the quads drawn.
+fn scroll_and_draw(s: &mut Sim, ticks: u32) -> (f64, usize) {
+    let e = entity(s, PANEL);
+    // A pointer over the panel, so the stick scrolls the list or area under it.
+    let size = s.world.get::<UiPanel>(e).unwrap().size;
+    pointer(s, size.x / 2.0, size.y / 2.0, false, 0.0);
+    feed(s, &[("ui.scroll", 1.0)]);
+    s.step();
+    let mut quads = 0;
+    let start = std::time::Instant::now();
+    for _ in 0..ticks {
+        s.step();
+        let panel = s.world.get::<UiPanel>(e).unwrap();
+        let c = s.world.get::<UiContent>(e).unwrap();
+        quads = s.world.resource::<UiRuntime>().quads(PANEL, panel, c).quads.len();
+    }
+    (start.elapsed().as_secs_f64() * 1000.0 / f64::from(ticks), quads)
+}
+
+/// A list of 10,000 rows scrolled every tick stays within its budget and draws only its
+/// visible rows (decision 0532): 4 ms a tick with its mesh in a debug build on a shared runner
+/// (measured 1.6 to 2.1 ms in a cloud container). A scroll area of 10,000 labels lays out all
+/// of them when it moves; its bound (60 ms, measured 19) only catches work that grows faster
+/// than its children. Long lists belong in a `List`.
+#[test]
+fn ten_thousand_rows_stay_within_budget() {
+    let mut list = long_list(false);
+    let (ms, quads) = scroll_and_draw(&mut list, 60);
+    let UiWidget::List { scroll, .. } = content(&mut list).items[0].widget.clone() else {
+        panic!()
+    };
+    eprintln!("10,000-row list: {ms:.3} ms a tick with its mesh, {quads} quads, scroll {scroll}");
+    assert!(scroll > 20.0, "the stick scrolled it ({scroll})");
+    assert!(quads < 200, "only visible rows are drawn ({quads} quads)");
+    assert!(ms < 4.0, "10,000-row list: {ms:.3} ms a tick");
+
+    let mut area = long_list(true);
+    let (ms, quads) = scroll_and_draw(&mut area, 20);
+    let UiWidget::Scroll { scroll, .. } = content(&mut area).items[0].widget.clone() else {
+        panic!()
+    };
+    eprintln!("10,000-label scroll area: {ms:.3} ms a tick with its mesh, {quads} quads, scroll {scroll}");
+    assert!(scroll > 0.1, "the stick scrolled it ({scroll})");
+    assert!(quads < 400, "only visible labels are drawn ({quads} quads)");
+    assert!(ms < 60.0, "10,000-label scroll area: {ms:.3} ms a tick");
 }

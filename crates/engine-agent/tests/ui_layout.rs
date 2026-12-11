@@ -83,6 +83,61 @@ fn the_example_keeps_its_proportions_at_every_size_and_player_scale() {
     assert_eq!(out["sizes"].as_array().unwrap().len(), 3);
 }
 
+/// UI-8 (decision 0532): a settings screen built only from containers lays out at three window
+/// sizes with no warnings; planted problems in its panel are reported.
+#[test]
+fn the_container_settings_screen_fits_and_planted_panel_problems_are_reported() {
+    let mut agent = Agent::new(repo(), true);
+    let out = call(
+        &mut agent,
+        "ui_layout",
+        json!({ "scene": "examples/ui-settings.scene.json", "sizes": ["1280x720", "1920x1080", "1024x768"] }),
+    );
+    assert_eq!(out["sizes"].as_array().unwrap().len(), 3);
+    assert_eq!(out["warning_count"], 0, "{}", out["warnings"]);
+
+    // The same screen with a panel too short for it and a button label too long for its row.
+    let dir = std::env::temp_dir().join(format!("sproutyard-ui-panels-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let text = std::fs::read_to_string(repo().join("examples/ui-settings.scene.json")).unwrap();
+    let mut scene: Value = serde_json::from_str(&text).unwrap();
+    let panel = scene["entities"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|e| e["name"] == "settings")
+        .unwrap();
+    panel["components"]["UiPanel"]["size"]["y"] = json!(0.3);
+    let items = panel["components"]["UiContent"]["items"].as_array_mut().unwrap();
+    // The header button takes its label's width; one of the radio options does not fit.
+    let radio = items.iter_mut().find(|i| i["id"] == "quality").unwrap();
+    radio["widget"]["Radio"]["options"][2] = json!("HIGHEST POSSIBLE");
+    std::fs::write(dir.join("s.scene.json"), serde_json::to_string(&scene).unwrap()).unwrap();
+    std::fs::copy(
+        repo().join("examples/ui-focus.actions.json"),
+        dir.join("ui-focus.actions.json"),
+    )
+    .unwrap();
+    let mut agent = Agent::new(&dir, false);
+    let out = call(&mut agent, "ui_layout", json!({ "scene": "s.scene.json" }));
+    let codes: Vec<&str> = out["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["code"].as_str().unwrap())
+        .collect();
+    assert!(codes.contains(&"ui.panel_overflow"), "{}", out["warnings"]);
+    let text = out["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["code"] == "ui.item_text_overflow")
+        .unwrap_or_else(|| panic!("{}", out["warnings"]));
+    assert!(text["message"].as_str().unwrap().contains("quality"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn planted_overflow_overlap_and_cut_off_nodes_are_reported() {
     let dir = std::env::temp_dir().join(format!("sproutyard-ui-layout-{}", std::process::id()));

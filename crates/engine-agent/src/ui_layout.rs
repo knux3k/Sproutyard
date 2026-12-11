@@ -37,7 +37,8 @@ pub(crate) fn ops() -> Vec<Op> {
         "ui_layout",
         "Lay out screen UI at window sizes as the renderer does (ScreenUiScale, a player's \
          `player_scale`, UiClip, UiRotate): each node's rectangle per size (paged) and warnings \
-         ui.text_overflow, ui.outside_window, ui.buttons_overlap (decision 0522).",
+         ui.text_overflow, ui.outside_window, ui.buttons_overlap, ui.panel_overflow, \
+         ui.item_text_overflow (decisions 0522, 0532).",
         false,
         ui_layout,
     )]
@@ -88,7 +89,8 @@ pub struct NodeRow {
 
 #[derive(Serialize, JsonSchema, Clone, Debug, PartialEq)]
 pub struct LayoutWarning {
-    /// `ui.text_overflow`, `ui.outside_window` or `ui.buttons_overlap`.
+    /// `ui.text_overflow`, `ui.outside_window`, `ui.buttons_overlap`, or for widget panels
+    /// `ui.panel_overflow` and `ui.item_text_overflow`.
     pub code: String,
     /// The window size, for warnings that depend on it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -213,6 +215,8 @@ pub(crate) fn lay_out(
         nodes.sort_by_key(|n| (n.node.layer, n.id));
 
         let mut warnings = overflow_warnings(world, base);
+        #[cfg(feature = "ui3d")]
+        warnings.extend(panel_warnings(world, cutoff.as_ref()));
         let mut rows = Vec::new();
         let mut size_out = Vec::with_capacity(sizes.len());
         for (name, w, h) in sizes {
@@ -270,6 +274,43 @@ fn overflow_warnings(world: &bevy_ecs::world::World, base: &Path) -> Vec<LayoutW
                     "text of node {} needs {:.1} x {:.1} px; its node is {:.1} x {:.1}",
                     u.entity, tw, th, size.0, size.1
                 ),
+            });
+        }
+    }
+    out
+}
+
+/// Widget panels on the screen whose items do not fit (decision 0532): `ui.panel_overflow` and
+/// `ui.item_text_overflow`, from the layout the widget module draws and clicks with. A panel is
+/// scaled as a whole to its node, so these hold at every window size.
+#[cfg(feature = "ui3d")]
+fn panel_warnings(world: &mut bevy_ecs::world::World, cutoff: Option<&ScreenUiCutoff>) -> Vec<LayoutWarning> {
+    use engine_ui3d::{UiContent, UiPanel, UiRuntime};
+    let mut found: Vec<(u64, UiPanel, UiContent)> = Vec::new();
+    if let Some(mut q) = world.try_query_filtered::<(&SceneId, &UiNode, &UiPanel, &UiContent), (
+        bevy_ecs::query::Without<UiOnCanvas>,
+        bevy_ecs::query::Without<Off>,
+    )>() {
+        // Cloned so the runtime's layout cache can be read beside them.
+        found.extend(
+            q.iter(world)
+                .filter(|(_, n, ..)| ScreenUiCutoff::shows(cutoff, n.layer))
+                .map(|(id, _, p, c)| (id.0, p.clone(), c.clone())),
+        );
+    }
+    found.sort_by_key(|f| f.0);
+    let Some(rt) = world.get_resource::<UiRuntime>() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (id, panel, content) in &found {
+        let lay = rt.layout(*id, panel, content);
+        for issue in engine_ui3d::layout::issues(&rt.drawn(panel), content, &lay, &rt.font) {
+            out.push(LayoutWarning {
+                code: issue.code.into(),
+                size: None,
+                ids: vec![*id],
+                message: format!("panel {id}: {}", issue.message),
             });
         }
     }
