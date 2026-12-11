@@ -43,12 +43,14 @@ fn fog(lu: &super::lights::LightsUniform) -> Option<crate::particles::ParticleFo
     })
 }
 
-/// The particles into a view; not into probe captures.
+/// The particles into a view; not into probe captures. `soft` is the view's depth copy when
+/// the world pass split for it (REN-13); soft emitters draw plain without one.
 pub(super) fn draw(
     r: &Renderer,
     plan: &FramePlan,
     pass: &mut wgpu::RenderPass,
     at: &At,
+    soft: Option<&wgpu::BindGroup>,
     stats: &mut RenderStats,
 ) {
     if plan.post.capture {
@@ -56,5 +58,7 @@ pub(super) fn draw(
     }
     stats.draw_calls += r
         .particles
-        .draw(pass, at.group, at.offset, at.target, |img| r.image_group(img));
+        .draw(pass, (at.group, at.offset), at.target, soft, |img| {
+            r.image_group(img)
+        });
 }

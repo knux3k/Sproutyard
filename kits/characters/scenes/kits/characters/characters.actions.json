@@ -1,0 +1,65 @@
+{
+  "format": "marionette.input-map",
+  "version": 1,
+  "actions": {
+    "move_x": {
+      "bindings": [
+        { "input": "key:KeyD", "scale": 1 },
+        { "input": "key:KeyA", "scale": -1 },
+        { "input": "axis:LeftStickX", "scale": 1 }
+      ]
+    },
+    "move_y": {
+      "bindings": [
+        { "input": "key:KeyW", "scale": 1 },
+        { "input": "key:KeyS", "scale": -1 },
+        { "input": "axis:LeftStickY", "scale": 1 }
+      ]
+    },
+    "look_x": {
+      "bindings": [
+        { "input": "axis:RightStickX", "scale": 1 }
+      ]
+    },
+    "look_y": {
+      "bindings": [
+        { "input": "axis:RightStickY", "scale": 1 }
+      ]
+    },
+    "mouse_x": {
+      "bindings": [
+        { "input": "axis:MouseX", "scale": 1 }
+      ]
+    },
+    "mouse_y": {
+      "bindings": [
+        { "input": "axis:MouseY", "scale": 1 }
+      ]
+    },
+    "jump": {
+      "bindings": [
+        { "input": "key:Space", "scale": 1 },
+        { "input": "pad:South", "scale": 1 }
+      ]
+    },
+    "run": {
+      "bindings": [
+        { "input": "key:ShiftLeft", "scale": 1 },
+        { "input": "pad:LeftThumb", "scale": 1 }
+      ]
+    },
+    "crouch": {
+      "bindings": [
+        { "input": "key:ControlLeft", "scale": 1 },
+        { "input": "key:KeyC", "scale": 1 },
+        { "input": "pad:East", "scale": 1 }
+      ]
+    },
+    "interact": {
+      "bindings": [
+        { "input": "key:KeyE", "scale": 1 },
+        { "input": "pad:West", "scale": 1 }
+      ]
+    }
+  }
+}

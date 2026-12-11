@@ -973,7 +973,12 @@ impl Renderer {
             &mut meshes,
             &self.instances,
             eye,
-            (&mut self.see_through, &self.shared, &self.skinning.layout),
+            (
+                &mut self.see_through,
+                &self.shared,
+                &self.skinning.layout,
+                self.particles.depth_layout(),
+            ),
             (self.color_format, self.sample_count),
             frame,
             ((views, ui_views, window), &post),
@@ -1167,19 +1172,21 @@ fn draw_world_see_through(
     stats: &mut RenderStats,
 ) {
     see_through::draw(r, plan, pass, at, stats);
-    draw_world_after_see_through(r, plan, pass, at, stats);
+    draw_world_after_see_through(r, plan, pass, at, None, stats);
 }
 
 /// The pass list, after the see-through models (in the second half of a split world pass,
-/// `see_through::world_pass` draws those first).
+/// `see_through::world_pass` draws those first, and hands over the depth copy that soft
+/// particles read).
 fn draw_world_after_see_through(
     r: &Renderer,
     plan: &FramePlan,
     pass: &mut wgpu::RenderPass,
     at: &At,
+    soft: Option<&wgpu::BindGroup>,
     stats: &mut RenderStats,
 ) {
-    particles_pass::draw(r, plan, pass, at, stats);
+    particles_pass::draw(r, plan, pass, at, soft, stats);
     debug_pass::draw(r, plan, pass, at, stats);
     #[cfg(test)]
     test_pass::draw(r, plan, pass, at, stats);

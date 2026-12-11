@@ -46,7 +46,7 @@ struct EmitterUniform {
     look: [f32; 4],
     /// trail seconds, trail end width, frames per second, 0
     trail: [f32; 4],
-    /// light multiplier rgb, 0
+    /// light multiplier rgb, soft distance in meters (0: hard, REN-13)
     light: [f32; 4],
     /// frame columns, rows, colour keys, size keys
     counts: [u32; 4],
@@ -128,6 +128,9 @@ struct Draw {
     count: u32,
     image: String,
     blend: ParticleBlend,
+    /// Fades before surfaces (`ParticleSoft`): drawn with the soft pipeline when the view
+    /// has a depth copy.
+    soft: bool,
 }
 
 /// The uniform of one emitter, without its span (filled per draw).
@@ -225,6 +228,14 @@ fn uniform(p: &ParticleDraw, frame: &FrameData, exposure: Option<f32>) -> Emitte
         let v = Vec3::ONE.lerp(lit, k);
         u.light = [v.x, v.y, v.z, 0.0];
     }
+    if let Some(s) = parts.soft {
+        // Checked at load to be above 0; a hook's emitter is not, so it is clamped here.
+        u.light[3] = if s.distance.is_finite() {
+            s.distance.max(1e-4)
+        } else {
+            0.0
+        };
+    }
     u.d[2] = flags;
     u
 }
@@ -263,15 +274,21 @@ fn light_at(at: Vec3, frame: &FrameData) -> Vec3 {
     sum
 }
 
-type Make = Box<dyn Fn(usize, usize) -> wgpu::RenderPipeline + Send + Sync>;
+/// Makes the pipeline of (blend, target, soft).
+type Make = Box<dyn Fn(usize, usize, bool) -> wgpu::RenderPipeline + Send + Sync>;
 
 /// GPU side of particles: emitter uniforms and pipelines.
 pub struct Particles {
     layout: wgpu::BindGroupLayout,
+    /// Group 3 of soft particles: the view's depth copy (REN-13), bound by the scene copies.
+    depth_layout: wgpu::BindGroupLayout,
     buffer: Option<(wgpu::Buffer, wgpu::BindGroup)>,
     /// Per blend (additive, alpha) and target (final, floating-point, both eyes at once):
     /// built on first use.
     pipelines: [[OnceLock<wgpu::RenderPipeline>; 3]; 2],
+    /// The same for soft particles (final and floating-point targets; the stereo slot stays
+    /// empty: a frame with the depth copy draws each eye on its own).
+    soft_pipelines: [[OnceLock<wgpu::RenderPipeline>; 3]; 2],
     make: Make,
     /// This frame's draws.
     draws: Vec<Draw>,
@@ -305,6 +322,29 @@ impl Particles {
             bind_group_layouts: &[Some(view_layout), Some(&layout), Some(texture_layout)],
             immediate_size: 0,
         });
+        let depth_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("soft particle depth"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Depth,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            }],
+        });
+        let soft_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("soft particles"),
+            bind_group_layouts: &[
+                Some(view_layout),
+                Some(&layout),
+                Some(texture_layout),
+                Some(&depth_layout),
+            ],
+            immediate_size: 0,
+        });
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("particles"),
             source: wgpu::ShaderSource::Wgsl(include_str!("shaders/particles.wgsl").into()),
@@ -316,7 +356,7 @@ impl Particles {
             include_str!("shaders/particles.wgsl"),
             "particles (stereo)",
         );
-        let make: Make = Box::new(move |blend, target| {
+        let make: Make = Box::new(move |blend, target, soft| {
             let add = wgpu::BlendComponent {
                 src_factor: wgpu::BlendFactor::One,
                 dst_factor: wgpu::BlendFactor::One,
@@ -348,9 +388,16 @@ impl Particles {
             } else {
                 &shader
             };
+            let hdr = target == crate::renderer::variants::HDR;
+            let entry = match (hdr, soft) {
+                (false, false) => "fs_main",
+                (true, false) => "fs_hdr",
+                (false, true) => "fs_main_soft",
+                (true, true) => "fs_hdr_soft",
+            };
             dev.render(&wgpu::RenderPipelineDescriptor {
-                label: Some("particles"),
-                layout: Some(&pipeline_layout),
+                label: Some(if soft { "soft particles" } else { "particles" }),
+                layout: Some(if soft { &soft_layout } else { &pipeline_layout }),
                 vertex: wgpu::VertexState {
                     module: shader,
                     entry_point: Some("vs_main"),
@@ -368,11 +415,7 @@ impl Particles {
                 multisample,
                 fragment: Some(wgpu::FragmentState {
                     module: shader,
-                    entry_point: Some(if target == crate::renderer::variants::HDR {
-                        "fs_hdr"
-                    } else {
-                        "fs_main"
-                    }),
+                    entry_point: Some(entry),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: formats[target],
@@ -386,8 +429,10 @@ impl Particles {
         });
         Self {
             layout,
+            depth_layout,
             buffer: None,
             pipelines: Default::default(),
+            soft_pipelines: Default::default(),
             make,
             draws: Vec::new(),
         }
@@ -433,6 +478,7 @@ impl Particles {
                     count,
                     image: e.image.clone(),
                     blend: e.blend,
+                    soft: u.light[3] > 0.0,
                 });
             };
             if let Some(s) = span(e, time) {
@@ -509,16 +555,30 @@ impl Particles {
     /// it is not yet (decision 0412: warm-up asks for it before any frame draws it).
     pub(crate) fn pipeline(&self, blend: usize, target: usize) -> &wgpu::RenderPipeline {
         let (b, t) = (blend.min(1), target.min(2));
-        self.pipelines[b][t].get_or_init(|| (self.make)(b, t))
+        self.pipelines[b][t].get_or_init(|| (self.make)(b, t, false))
     }
 
-    /// Draws every emitter (after see-through models); returns the draw calls made.
+    /// The soft particle pipeline of `blend` into `target` (REN-13), made on first use: only
+    /// frames with a `ParticleSoft` emitter ask for it.
+    fn soft_pipeline(&self, blend: usize, target: usize) -> &wgpu::RenderPipeline {
+        let (b, t) = (blend.min(1), target.min(2));
+        self.soft_pipelines[b][t].get_or_init(|| (self.make)(b, t, true))
+    }
+
+    /// Layout of soft particles' group 3 (the view's depth copy), for the scene copies to
+    /// make their group with.
+    pub(crate) fn depth_layout(&self) -> &wgpu::BindGroupLayout {
+        &self.depth_layout
+    }
+
+    /// Draws every emitter (after see-through models); returns the draw calls made. Soft
+    /// emitters read `soft`, the view's depth copy; without one they draw hard, as before.
     pub(crate) fn draw<'t>(
         &self,
         pass: &mut wgpu::RenderPass,
-        view_group: &wgpu::BindGroup,
-        view_offset: u32,
+        (view_group, view_offset): (&wgpu::BindGroup, u32),
         target: usize,
+        soft: Option<&wgpu::BindGroup>,
         texture: impl Fn(&str) -> Option<&'t wgpu::BindGroup>,
     ) -> u32 {
         let Some((_, group)) = &self.buffer else {
@@ -530,11 +590,19 @@ impl Particles {
             let Some(tex) = texture(&d.image) else {
                 continue;
             };
-            let pipeline = self.pipeline(usize::from(d.blend == ParticleBlend::Alpha), target);
+            let blend = usize::from(d.blend == ParticleBlend::Alpha);
+            let depth = soft.filter(|_| d.soft && target != crate::renderer::variants::STEREO);
+            let pipeline = match depth {
+                Some(_) => self.soft_pipeline(blend, target),
+                None => self.pipeline(blend, target),
+            };
             if !std::ptr::eq(current, pipeline) {
                 pass.set_pipeline(pipeline);
                 pass.set_bind_group(0, view_group, &[view_offset]);
                 current = pipeline;
+            }
+            if let Some(depth) = depth {
+                pass.set_bind_group(3, depth, &[]);
             }
             pass.set_bind_group(1, group, &[d.offset]);
             pass.set_bind_group(2, tex, &[]);

@@ -1,0 +1,143 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Inactive": {},
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "title",
+              "span": 1,
+              "widget": {
+                "Label": {
+                  "align": "Center",
+                  "size": 0.04,
+                  "text": "CONTROLS"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "rebind_jump",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.rebind.jump",
+                  "text": "JUMP  {bind:jump}"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "rebind_restart",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.rebind.restart",
+                  "text": "RESTART  {bind:restart}"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "rebind_menu.pause",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.rebind.menu.pause",
+                  "text": "PAUSE  {bind:menu.pause}"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "reset",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.rebind_reset",
+                  "text": "RESET ALL"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "back",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.back",
+                  "text": "BACK"
+                }
+              }
+            }
+          ]
+        },
+        "UiFocusLinks": {
+          "first": "rebind_jump",
+          "links": []
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 0,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 270,
+            "y": 284.0
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.72,
+            "r": 1
+          },
+          "background": {
+            "a": 0.92,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 1,
+          "face": "Fixed",
+          "gap": 0.012,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.5,
+            "y": 0.525
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 1,
+      "name": "menu controls"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}
