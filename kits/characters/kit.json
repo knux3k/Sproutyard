@@ -1,0 +1,14 @@
+{
+  "format": "marionette.kit",
+  "name": "characters",
+  "version": 1,
+  "purpose": "First- or third-person character on a 3D CharacterController: walk, run, crouch (stands where the head fits), jump, look by mouse and stick, steps, slopes, interact ray.",
+  "parameters": {"character": {"view": "first | third", "walk_speed": 4, "run_speed": 6.5, "crouch_speed": 2, "jump_height": 1, "jump_apex_seconds": 0.38, "height": 1.8, "crouch_height": 1.1, "eye": 1.65, "step_height": 0.35, "max_climb_slope": 45, "look_speed": 150, "mouse_degrees": 12, "look_from": "", "reach": 2, "interact_tag": "usable"}},
+  "set_parameters": "ScriptInit {\"data\":\"{\\\"character\\\":{\\\"view\\\":\\\"third\\\"}}\"}",
+  "files": {"character.ts": "whole script, or import step(self, pad())", "first/third.prefab.json": "crouch-capsule body + eye camera / model", "characters.actions.json": "move, look, mouse, jump, run, crouch, interact"},
+  "messages": {"in": [], "out": ["interact (to the thing in reach)"]},
+  "events": ["character.jump", "character.land {speed}", "character.crouch {on}", "character.focus {entity}", "character.interact {entity}"],
+  "needs": {"components": ["CharacterController", "CharacterInput", "Collider"], "kits": ["cameras (orbit; look_from)", "locomotion (drive after step)"]},
+  "example": "prefab_instantiate {scene, file: kits/characters/first.prefab.json, at}; InputConfig the actions file; tag usable things `usable`",
+  "cost": "100 characters: X ms p50, Y ms p99 tick, release, 4-core cloud CPU"
+}

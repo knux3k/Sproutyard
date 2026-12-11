@@ -1,0 +1,247 @@
+{
+  "scene": "scenes/kit-characters.scene.json",
+  "seed": 1,
+  "ticks": 460,
+  "input": "tests/kit-characters.inputs.json",
+  "assertions": [
+    {
+      "field": {
+        "entity": 20,
+        "path": "Transform.translation.x",
+        "op": "gt",
+        "value": -0.6059
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "Transform.translation.x",
+        "op": "lt",
+        "value": -0.6019
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "Transform.translation.z",
+        "op": "gt",
+        "value": -18.5408
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "Transform.translation.z",
+        "op": "lt",
+        "value": -18.5368
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "Transform.translation.y",
+        "op": "gt",
+        "value": 2.5589
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "Transform.translation.y",
+        "op": "lt",
+        "value": 2.5629
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.x",
+        "op": "gt",
+        "value": 2.4595
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.x",
+        "op": "lt",
+        "value": 2.4635
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.z",
+        "op": "gt",
+        "value": -18.9179
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.z",
+        "op": "lt",
+        "value": -18.9139
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.y",
+        "op": "gt",
+        "value": 2.5589
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.y",
+        "op": "lt",
+        "value": 2.5629
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "Transform.rotation.y",
+        "op": "gt",
+        "value": -0.0001
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "Transform.rotation.y",
+        "op": "lt",
+        "value": 0.0001
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.rotation.y",
+        "op": "gt",
+        "value": -0.7072
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.rotation.y",
+        "op": "lt",
+        "value": -0.707
+      }
+    },
+    {
+      "field": {
+        "entity": 21,
+        "path": "ChildOf.translation.y",
+        "op": "gt",
+        "value": 1.0999
+      }
+    },
+    {
+      "field": {
+        "entity": 21,
+        "path": "ChildOf.translation.y",
+        "op": "lt",
+        "value": 1.1001
+      }
+    },
+    {
+      "event": {
+        "kind": "character.jump",
+        "tick": 104,
+        "entity": 20
+      }
+    },
+    {
+      "event": {
+        "kind": "character.land",
+        "tick": 151,
+        "entity": 20
+      }
+    },
+    {
+      "event": {
+        "kind": "character.crouch",
+        "tick": 262,
+        "entity": 20
+      }
+    },
+    {
+      "event": {
+        "kind": "character.interact",
+        "tick": 422,
+        "entity": 20
+      }
+    },
+    {
+      "event": {
+        "kind": "character.jump",
+        "tick": 104,
+        "entity": 30
+      }
+    },
+    {
+      "event": {
+        "kind": "character.land",
+        "tick": 151,
+        "entity": 30
+      }
+    },
+    {
+      "event": {
+        "kind": "character.crouch",
+        "tick": 262,
+        "entity": 30
+      }
+    },
+    {
+      "event": {
+        "kind": "character.interact",
+        "tick": 422,
+        "entity": 30
+      }
+    },
+    {
+      "event": {
+        "kind": "character.crouch",
+        "tick": 381,
+        "entity": 20
+      }
+    },
+    {
+      "event": {
+        "kind": "character.crouch",
+        "tick": 376,
+        "entity": 30
+      }
+    },
+    {
+      "event": {
+        "kind": "character.crouch",
+        "at_least": 4,
+        "at_most": 4
+      }
+    },
+    {
+      "event": {
+        "kind": "usable.used",
+        "tick": 422,
+        "at_least": 2,
+        "at_most": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_least": 0,
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "e6ec03a8f9cd2ad450e950ac4475a2ad90cc72e0301df10b2db7d38ffa9d189f"
+    }
+  ]
+}

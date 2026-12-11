@@ -1,0 +1,132 @@
+{
+  "entities": [
+    {
+      "components": {
+        "CharacterController": {
+          "gravity": 13.85,
+          "jump": "",
+          "jump_speed": 5.26,
+          "mass": 70.0,
+          "move_forward": "",
+          "move_x": "",
+          "speed": 6.5
+        },
+        "CharacterInput": {
+          "jump": false,
+          "move_forward": 0.0,
+          "move_x": 0.0
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.25,
+              "radius": 0.3
+            }
+          }
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Kinematic",
+          "linear_damping": 0.0,
+          "lock_rotations": true
+        },
+        "Script": {
+          "path": "kits/characters/character.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"character\":{\"view\":\"first\"}}"
+        },
+        "Tags": {
+          "tags": [
+            "player"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.5,
+            "y": 0.56,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "first"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.75,
+            "g": 0.5,
+            "r": 0.35
+          },
+          "projection": {
+            "Perspective": {
+              "far": 200.0,
+              "fov_y_degrees": 70.0,
+              "near": 0.05
+            }
+          }
+        },
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.1,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.5,
+            "y": 1.66,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "eye"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}
