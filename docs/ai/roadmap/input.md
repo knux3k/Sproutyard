@@ -200,7 +200,9 @@ ground or on a crowd agent reaches the script as a target kind; a skill page.
 
 ## INP-7 Hand gestures: what a hand is doing, from any device
 
-- Status (INP-7): open
+- Status (INP-7): done 2026-12-11, PR 388, level usable, OWN-3 pending, bare tracked hands pending
+- Proof (INP-7): `cargo test -p engine-cli --test hand_gestures` (all 12 of the first set from scripted tracked poses, a pad and a mouse reach the script by name; recordings replay; a template fires; slow strike and one-handed clap do not), unit near misses in `engine-hands`; `--test hands`, `--test xr` unchanged; stability `hand-gestures` (216,000 ticks, p99 0.11 ms). Linux x64 cloud VM.
+- Unchecked (INP-7): gesture haptics on a worn headset (OWN-3); real mouse and pad feel; finger joints (XR-3).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: INP-6; ANI-9 to show them. XR-3 for bare tracked hands (without it gestures come
   from controllers, pads and the mouse, and that part is left pending).

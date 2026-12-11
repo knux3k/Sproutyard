@@ -1,2 +1,3 @@
 # resources/list bytes of `sproutyard-make-vr` and its pages (decision 0725). A `#` line per raise says why.
-resources 500
+# INP-7 (decision 0609): a third page, gestures.md.
+resources 1000

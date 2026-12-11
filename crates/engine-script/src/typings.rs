@@ -188,7 +188,9 @@ interface Entity {
    *  What the hand points at and holds is in its `HandTarget` and `HandState` components;
    *  its touch, grab, strain, impact and release arrive next tick as `onMessage` with kind
    *  `hand_touch` ... `hand_release` (detail: `kind` of what was under the hand, `point`,
-   *  `strength`; `hand_grab` adds `grabbed` and `target`). */
+   *  `strength`; `hand_grab` adds `grabbed` and `target`). With `HandGestures`, gestures
+   *  arrive the same way as kind `hand_gesture` (detail `name`, `stage` "begin" | "more" |
+   *  "done", `strength`, `kind`, `point` and the gesture's own fields). */
   grab(target: Entity | number): void;
   /** On an entity with `Hand`: let go, throwing with the hand's motion. */
   release(): void;

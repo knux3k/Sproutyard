@@ -94,6 +94,17 @@ pub fn yaw(radians: f32) -> Quat {
     }
 }
 
+/// Rotation of `radians` around +X (a wrist turning with the hand held out to the side).
+pub fn about_x(radians: f32) -> Quat {
+    let h = radians * 0.5;
+    Quat {
+        x: libm::sinf(h),
+        y: 0.0,
+        z: 0.0,
+        w: libm::cosf(h),
+    }
+}
+
 /// `parent` applied to `local` (translation and rotation; scale is ignored).
 pub fn compose(parent: &Transform, local_t: Vec3, local_r: Quat) -> (Vec3, Quat) {
     (

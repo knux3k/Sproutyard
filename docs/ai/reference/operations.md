@@ -120,7 +120,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `crowd_info` | no | A Crowd in numbers: rows per status, band and goal, the busiest `cells` with rows per goal, flow fields built, events; `row` gives one row. |
 | `hand_state` | no | Each Hand: source, grip, what it holds and points at. |
 | `hand_grab` | yes | Session: hand takes Grabbable `entity` next step and holds it; `entity` 0 lets go (throws). |
-| `input_script` | yes | Hand steps (aim at a point, grip, trigger, depth) to an input events file. |
+| `input_script` | yes | Hand steps (aim, grip, trigger, depth, or a named gesture) to an input events file. |
 | `atlas_pack` | yes | Pack PNG files into an atlas PNG and `<name>.atlas.json` (regions named by file stem) for `SpriteFrame`. |
 | `sprite_sheet_import` | yes | Read a sprite-sheet JSON export (frames, ms durations, `meta.frameTags`) into a `SpriteAnim` on `id`, or return it. |
 | `mesh_sweep` | yes | Sweep a 2D `outline` ([[x, y]]: x right, y up, looking along the path; edges face left, so list a road left to right, a `closed` outline clockwise) along the `Path` of `entity`: a PathSweep and Model `mesh:<mesh>`, or the file `glb`. `banks`: degrees per path point, + right side down. `collider`: TriMesh. |
@@ -3200,7 +3200,7 @@ Output:
 
 ## `input_script`
 
-Hand steps (aim at a point, grip, trigger, depth) to an input events file.
+Hand steps (aim, grip, trigger, depth, or a named gesture) to an input events file.
 
 Mutating: yes.
 

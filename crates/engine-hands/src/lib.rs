@@ -30,9 +30,19 @@ use engine_core::module::{Module, Stage};
 use engine_core::spatial::{Quat, Vec3};
 
 pub mod carry;
+pub mod gesture_steps;
+mod gesture_tick;
+pub mod gestures;
 pub mod math;
+pub mod recognize;
 pub mod steps;
 mod systems;
+
+pub use gesture_tick::viewer_axes;
+pub use gestures::{
+    GestureStage, GestureTemplate, GestureTemplates, GripBand, HandGesture, HandGestureState, HandGestures,
+    HandShape,
+};
 
 /// Can be picked up by a hand (a [`Hand`] or the headset module's `XrHand`). With a dynamic
 /// `RigidBody` the object is moved by velocity while held, so it still collides (it cannot
@@ -261,6 +271,8 @@ pub enum FeedbackKind {
     Strain,
     /// What the hand carries hit something.
     Impact,
+    /// A stage of a gesture (decision 0609): a press going in, a stroke done, a clap.
+    Gesture,
 }
 
 impl FeedbackKind {
@@ -272,6 +284,7 @@ impl FeedbackKind {
             FeedbackKind::Release => "hand_release",
             FeedbackKind::Strain => "hand_strain",
             FeedbackKind::Impact => "hand_impact",
+            FeedbackKind::Gesture => "hand_gesture",
         }
     }
 }
@@ -331,15 +344,26 @@ impl Module for HandsModule {
         r.register_component::<Grabbable>();
         r.register_component::<Held>();
         r.register_component::<HeldSecond>();
+        r.register_component::<HandGestures>();
+        r.register_component::<HandGestureState>();
+        r.register_resource::<GestureTemplates>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
         // Before physics, so a carry's or a throw's velocity is used by this tick's step.
-        schedule.add_systems(systems::hands_tick.in_set(Stage::Logic).in_set(HandSystems::Tick));
+        // Gestures right after, in the same set, so whatever runs after the hands (the headset's
+        // haptics) also sees their pulses.
+        schedule.add_systems(
+            (systems::hands_tick, gesture_tick::gestures_tick)
+                .chain()
+                .in_set(Stage::Logic)
+                .in_set(HandSystems::Tick),
+        );
         // In a paused tick `WhilePaused` hands still aim, grab and carry; what they hold is
         // placed, not pushed (decision 0357).
         schedule.add_systems(
-            systems::hands_tick
+            (systems::hands_tick, gesture_tick::gestures_tick)
+                .chain()
                 .in_set(engine_core::time::LivePass::Move)
                 .in_set(HandSystems::Live),
         );

@@ -1,0 +1,48 @@
+{
+  "format": "marionette.input-map",
+  "version": 1,
+  "actions": {
+    "grip": {
+      "bindings": [
+        {
+          "input": "mouse:Right"
+        }
+      ]
+    },
+    "trigger": {
+      "bindings": [
+        {
+          "input": "mouse:Left"
+        }
+      ]
+    },
+    "push": {
+      "bindings": [
+        {
+          "input": "key:Space"
+        }
+      ]
+    },
+    "cup": {
+      "bindings": [
+        {
+          "input": "key:KeyC"
+        }
+      ]
+    },
+    "air": {
+      "bindings": [
+        {
+          "input": "key:ShiftLeft"
+        }
+      ]
+    },
+    "both": {
+      "bindings": [
+        {
+          "input": "key:KeyB"
+        }
+      ]
+    }
+  }
+}

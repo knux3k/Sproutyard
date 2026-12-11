@@ -442,6 +442,62 @@ component Hand: fields
 component HandCommand.grab: integer
 component HandCommand.release: boolean
 component HandCommand: fields
+component HandGestureState.band: "Open" | "Touch" | "Hold" | "Squeeze" | "Crush"
+component HandGestureState.both_centre: array of integer
+component HandGestureState.both_gap: integer
+component HandGestureState.both_on: boolean
+component HandGestureState.clap_age: integer
+component HandGestureState.cup_on: boolean
+component HandGestureState.cup_ticks: integer
+component HandGestureState.cursor: array of integer
+component HandGestureState.ended_path: array of array of integer
+component HandGestureState.ended_shape: "Open" | "Cup" | "Point" | "Pinch" | "Fist"
+component HandGestureState.ended_tick: integer
+component HandGestureState.last: object {air, band, contact, depth, grip, holding, kind, near, normal, place, pos, shape, spin, target, trigger, vel}
+component HandGestureState.move_len: integer
+component HandGestureState.move_on: boolean
+component HandGestureState.move_path: array of array of integer
+component HandGestureState.move_peak: integer
+component HandGestureState.move_places: array of array of integer
+component HandGestureState.move_poked: boolean
+component HandGestureState.move_shape: "Open" | "Cup" | "Point" | "Pinch" | "Fist"
+component HandGestureState.move_start: array of integer
+component HandGestureState.move_still: integer
+component HandGestureState.move_ticks: integer
+component HandGestureState.move_touched: boolean
+component HandGestureState.pinch_on: boolean
+component HandGestureState.plane: array of integer
+component HandGestureState.poked: boolean
+component HandGestureState.press_next: integer
+component HandGestureState.press_on: boolean
+component HandGestureState.pull_base: integer
+component HandGestureState.pull_done: boolean
+component HandGestureState.pull_on: boolean
+component HandGestureState.recent: array of object {kind, name, place, stage, strength, target, tick}
+component HandGestureState.shape: "Open" | "Cup" | "Point" | "Pinch" | "Fist"
+component HandGestureState.stroke_on: boolean
+component HandGestureState.surface_entity: integer
+component HandGestureState.surface_kind: "Nothing" | "Body" | "Ground" | "Agent" | "Fluid"
+component HandGestureState.surface_normal: array of integer
+component HandGestureState.surface_point: array of integer
+component HandGestureState.touch_depth: integer
+component HandGestureState.touch_path: array of array of integer
+component HandGestureState.touch_shape: "Open" | "Cup" | "Point" | "Pinch" | "Fist"
+component HandGestureState.touch_speed: integer
+component HandGestureState.touch_ticks: integer
+component HandGestureState.touch_travel: integer
+component HandGestureState.touch_volume: integer
+component HandGestureState.twin: object {air, band, contact, depth, grip, holding, kind, near, normal, place, pos, shape, spin, target, trigger, vel}
+component HandGestureState.wring_a: integer
+component HandGestureState.wring_b: integer
+component HandGestureState.wring_ticks: integer
+component HandGestureState: fields
+component HandGestures.air: string
+component HandGestures.both: string
+component HandGestures.cup: string
+component HandGestures.pair: integer
+component HandGestures.push: string
+component HandGestures: fields
 component HandGrip.pose: string
 component HandGrip: fields
 component HandPose.fade: number
@@ -3743,6 +3799,8 @@ resource FrameInterpolation.snap_distance: number
 resource FrameInterpolation: fields
 resource GameState.data: string
 resource GameState: fields
+resource GestureTemplates.templates: array of object {band, hands, name, path, shape, tolerance}
+resource GestureTemplates: fields
 resource InputConfig.action_map: string
 resource InputConfig: fields
 resource LevelOfDetail.hide_below: number

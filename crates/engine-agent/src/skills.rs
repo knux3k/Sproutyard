@@ -106,7 +106,11 @@ pub const ALL: &[Skill] = &[
         ]
     ),
     skill!("sproutyard-make-game", Some("starter"), ["kits.md"]),
-    skill!("sproutyard-make-vr", None, ["hands.md", "head-sound.md"]),
+    skill!(
+        "sproutyard-make-vr",
+        None,
+        ["gestures.md", "hands.md", "head-sound.md"]
+    ),
     skill!(
         "sproutyard-multiplayer",
         Some("netplay"),
