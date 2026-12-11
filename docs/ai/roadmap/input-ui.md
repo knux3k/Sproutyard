@@ -207,7 +207,7 @@ camera positions.
 
 ## UI-8 Containers, more widgets and themes
 
-- Status (UI-8): open
+- Status (UI-8): in progress (claimed by the draft pull request "UI-8: ...")
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: UI-3; TWO-2 for nine-slice images in the theme.
 - Decisions: 0532, 0533.
