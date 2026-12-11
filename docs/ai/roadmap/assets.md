@@ -387,7 +387,7 @@ state hashes, screenshots and start time of the proof games are unchanged.
 
 ## AST-16 Asset bench: measure, view, compare and review a model
 
-- Status (AST-16): open
+- Status (AST-16): open; claimed by its draft pull request
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: AST-7; AST-1 for hot reload in the window.
 - Decisions: 0564, 0628.
