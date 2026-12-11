@@ -1,0 +1,31 @@
+{
+  "format": "marionette.brief/1",
+  "title": "Slime Keep",
+  "pitch": "Play as a stone watchtower with a glowing blue orb: hold off every wave and earn the gold coins, avoid a green slime blob. From the prompt: \"a tower defence game: stone watchtowers guard a crystal from waves of slime, earning gold coins\"",
+  "template": "tower",
+  "view": "3d",
+  "style": "bright friendly cartoon, clean shapes",
+  "difficulty": "normal",
+  "size": "medium",
+  "seed": 4777,
+  "words": {
+    "pickups": "gold coins",
+    "win": "YOU MADE IT",
+    "lose": "GAME OVER"
+  },
+  "colors": {
+    "background": "#141a2e",
+    "accent": "#ffd166"
+  },
+  "assets": {
+    "enemy": {
+      "describe": "a green slime blob"
+    },
+    "pickup": {
+      "describe": "a gold coin"
+    },
+    "player": {
+      "describe": "a stone watchtower with a glowing blue orb"
+    }
+  }
+}
