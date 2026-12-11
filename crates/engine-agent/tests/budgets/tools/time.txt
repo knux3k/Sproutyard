@@ -1,0 +1,4 @@
+# Listing bytes of the `time_*` tools per preset (decision 0725). A `#` line per raise says why.
+# CORE-11 (decision 0357): new group, the `time_info` operation.
+all 1500
+all_lean 1000

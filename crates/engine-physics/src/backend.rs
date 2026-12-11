@@ -407,6 +407,30 @@ macro_rules! backend {
             Ok(state)
         }
 
+        /// A paused tick (decision 0357): every dynamic or kinematic body whose `Transform`
+        /// was moved (a live hand carries it) is put there now, turned as well, without a
+        /// step and with its velocities kept. Untouched bodies compare equal bit for bit and
+        /// are left alone, so a pause that moves nothing changes nothing.
+        pub fn place_moved(state: &mut State, world: &World, ids: &BTreeMap<u64, Entity>) {
+            for (&id, h) in &state.entities {
+                if h.kind != 0 && h.kind != 2 {
+                    continue;
+                }
+                let Some(&e) = ids.get(&id) else { continue };
+                let Some(t) = world.get::<Transform>(e) else { continue };
+                let want = conv::pose(
+                    [t.translation.x, t.translation.y, t.translation.z],
+                    [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w],
+                );
+                let body = &mut state.world.bodies[h.body];
+                let (tr, rot) = conv::from_pose(body.position());
+                let now = conv::pose(tr, rot);
+                if now != want {
+                    body.set_position(want, true);
+                }
+            }
+        }
+
         /// Follows entities spawned or despawned since the last tick (scripts do this):
         /// bodies of entities that are gone are removed, new entities with a `Collider` get
         /// a body, both in id order, and colliders built from a game mesh that was stored

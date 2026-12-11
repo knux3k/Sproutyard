@@ -1963,6 +1963,16 @@ Rust type: `engine_ui3d::components::UiAnchor`.
 | `smoothing` | number | yes |  |
 | `target` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
 
+### `UiBind`
+
+Ties widgets of this panel to a value, both ways (decision 0529). A binding names the item by its `id` and a source `to`: `state:<key>` (a `GameState` value), `c:<entity>.<Component>.<field>` (a number or switch of a component; `<entity>` is a scene id or a name) or `setting:<key>` (a player setting, widget to setting only). The widget is a `Slider`, `Toggle`, `Progress` or `List` (its selected row). A switch is 0 or 1. The first tick takes the source's value into the widget (the widget's own value goes to the source when the source has none). Afterwards a widget the player moved writes to the source, and a source that changed moves the widget; the widget wins when both changed in one tick. `seen` and `live` are the sync's own memory and are saved and hashed with the rest.
+
+Rust type: `engine_ui3d::components::UiBind`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `binds` | array of object {item, live, seen, to} | yes |  |
+
 ### `UiButton`
 
 Clicking the node sets input `action` to 1 for one tick.
@@ -2299,7 +2309,7 @@ Rust type: `engine_weather::WeatherWatch`.
 
 ### `WhilePaused`
 
-Put on an entity whose script keeps running while the game is paused (a pause menu). Its `engine.tick` and timers count every tick (the tick counter), not game time. Animation and particles on it stay frozen with the rest of the game.
+Put on an entity that stays alive while the game is paused (a pause menu, a player's hands). Its script runs, and its `engine.tick` and timers count every tick (the tick counter), not game time. Its animation, particles, world panel, `Hand` and headset tracking keep going too (decision 0357). What it holds moves with it; forces it gives (a throw) wait until the world runs again.
 
 Rust type: `engine_core::time::WhilePaused`.
 
@@ -3036,7 +3046,7 @@ Rust type: `engine_core::spatial::TextureCompression`.
 
 ### `TimeControl`
 
-Pause, slow motion and fast forward for the whole game (decision 0340). Opt-in: add it to the scene (`{"paused": false, "scale": 1.0, "paused_ticks": 0}`), then scripts pause with `engine.setResource("TimeControl", {...engine.resource("TimeControl"), paused: true})`. - `paused`: logic, physics and effects stop from the next tick; only scripts on [`WhilePaused`] entities (a pause menu) run. - `scale`: ticks per real second relative to normal (0.5 is half speed), 0.05 to 8. Changes how often the window loop steps, never `dt`. - `paused_ticks`: written by the engine (one per paused tick). Game time is `tick - paused_ticks`; keep it as read when writing the resource.
+Pause, slow motion and fast forward for the whole game (decision 0340). Opt-in: add it to the scene (`{"paused": false, "scale": 1.0, "paused_ticks": 0}`), then scripts pause with `engine.setResource("TimeControl", {...engine.resource("TimeControl"), paused: true})`. - `paused`: logic, physics and effects stop from the next tick; only scripts on [`WhilePaused`] entities (a pause menu) run. - `scale`: ticks per real second relative to normal (0.5 is half speed), 0.05 to 8, or to [`TimeLimits::max_scale`] (at most 64) with that resource. Changes how often the window loop steps, never `dt`. - `paused_ticks`: written by the engine (one per paused tick). Game time is `tick - paused_ticks`; keep it as read when writing the resource.
 
 Rust type: `engine_core::time::TimeControl`.
 
@@ -3045,6 +3055,16 @@ Rust type: `engine_core::time::TimeControl`.
 | `paused` | boolean | yes |  |
 | `paused_ticks` | integer | yes |  |
 | `scale` | number | yes |  |
+
+### `TimeLimits`
+
+How fast fast forward may go (decision 0357). Opt-in: without it `TimeControl.scale` stops at [`SCALE_MAX`] (8). `max_scale` is 1 to [`SCALE_LIMIT`] (64). A machine that cannot run that many ticks in real time runs as many as fit its share of each frame and reports the speed it reached (`time_info`); the ticks themselves are the same either way.
+
+Rust type: `engine_core::time::TimeLimits`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `max_scale` | number | yes |  |
 
 ### `TimeOfDay`
 

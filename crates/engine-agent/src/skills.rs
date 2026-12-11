@@ -117,7 +117,11 @@ pub const ALL: &[Skill] = &[
     ),
     skill!("sproutyard-test-game", None, ["playtests.md"]),
     skill!("sproutyard-tune-render-cost", None, ["edges.md"]),
-    skill!("sproutyard-world-ui", Some("ui3d"), ["focus.md", "motion.md"]),
+    skill!(
+        "sproutyard-world-ui",
+        Some("ui3d"),
+        ["focus.md", "hud.md", "motion.md"]
+    ),
     skill!("sproutyard-write-job", Some("jobs-ts")),
     skill!(
         "sproutyard-write-script",
@@ -127,6 +131,7 @@ pub const ALL: &[Skill] = &[
             "noise.md",
             "shared-code.md",
             "slow-systems.md",
+            "time.md",
             "tweens.md"
         ]
     ),

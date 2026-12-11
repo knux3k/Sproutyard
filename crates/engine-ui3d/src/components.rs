@@ -491,3 +491,31 @@ mod tests {
         }
     }
 }
+
+/// Ties widgets of this panel to a value, both ways (decision 0529). A binding names the item by
+/// its `id` and a source `to`: `state:<key>` (a `GameState` value), `c:<entity>.<Component>.<field>`
+/// (a number or switch of a component; `<entity>` is a scene id or a name) or `setting:<key>`
+/// (a player setting, widget to setting only). The widget is a `Slider`, `Toggle`, `Progress`
+/// or `List` (its selected row). A switch is 0 or 1.
+///
+/// The first tick takes the source's value into the widget (the widget's own value goes to the
+/// source when the source has none). Afterwards a widget the player moved writes to the source,
+/// and a source that changed moves the widget; the widget wins when both changed in one tick.
+/// `seen` and `live` are the sync's own memory and are saved and hashed with the rest.
+#[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct UiBind {
+    pub binds: Vec<UiBinding>,
+}
+
+/// One binding of [`UiBind`].
+#[derive(Reflect, Debug, Clone, PartialEq, Default)]
+pub struct UiBinding {
+    /// The item's `id` in this panel's `UiContent`.
+    pub item: String,
+    /// The source: `state:<key>`, `c:<entity>.<Component>.<field>` or `setting:<key>`.
+    pub to: String,
+    /// The value both sides last agreed on. Leave at 0.
+    pub seen: f32,
+    /// True once the first tick has synced it. Leave false.
+    pub live: bool,
+}

@@ -1039,6 +1039,7 @@ type GraphItem = (
     &'static mut Animator,
     Option<&'static mut BlendSpaces>,
     Option<&'static mut AnimOverlays>,
+    Has<engine_core::time::WhilePaused>,
 );
 
 /// Graph entities still missing a component that `prepare` adds.
@@ -1060,6 +1061,8 @@ pub(crate) fn step(
     mut graph_q: Local<Option<GraphQuery>>,
 ) {
     let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt);
+    // In a paused tick only `WhilePaused` entities move on (decision 0357).
+    let live_only = engine_core::time::LiveOnly::of(world).0;
     // Graph-driven entities added since load (a script, an operation) get their components.
     let q = missing_q.get_or_insert_with(|| world.query_filtered());
     // The file name is cloned because `prepare` needs `&mut World` while the query borrows it;
@@ -1078,9 +1081,12 @@ pub(crate) fn step(
     world.resource_scope::<Graphs, _>(|world, graphs| {
         world.resource_scope::<Rigs, _>(|world, rigs| {
             let q = graph_q.get_or_insert_with(|| world.query_filtered());
-            for (id, g, model, mut params, mut state, mut animator, mut spaces, mut overlays) in
+            for (id, g, model, mut params, mut state, mut animator, mut spaces, mut overlays, live) in
                 q.iter_mut(world)
             {
+                if live_only && !live {
+                    continue;
+                }
                 let (Some(graph), Some(rig)) = (graphs.0.get(&g.file), rigs.0.get(&model.asset)) else {
                     continue;
                 };

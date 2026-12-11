@@ -893,6 +893,8 @@ component UiAnchor.relative: boolean
 component UiAnchor.smoothing: number
 component UiAnchor.target: integer
 component UiAnchor: fields
+component UiBind.binds: array of object {item, live, seen, to}
+component UiBind: fields
 component UiButton.action: string
 component UiButton: fields
 component UiCanvas.interactive: boolean
@@ -1345,6 +1347,7 @@ error terrain.tile_unloaded
 error tilemap.map
 error tilemap.snapshot
 error tilemap.tileset
+error ui.bad_state
 error ui.off_screen
 error ui.too_many_sizes
 error ui.zero_size
@@ -3505,6 +3508,19 @@ op tilemap_set in.y?: integer
 op tilemap_set out.changed: integer
 op tilemap_set out.target: string
 op tilemap_set: mutating
+op time_info in.input?: string | null
+op time_info in.scene?: string | null
+op time_info in.seed?: integer
+op time_info in.session?: string | null
+op time_info in.ticks?: integer
+op time_info out.asked: number
+op time_info out.game_seconds: number
+op time_info out.game_tick: integer
+op time_info out.max_scale: number
+op time_info out.paused: boolean
+op time_info out.reached: number | null
+op time_info out.tick: integer
+op time_info: read-only
 op ui3d_panels in.input?: string | null
 op ui3d_panels in.scene?: string | null
 op ui3d_panels in.seed?: integer
@@ -3538,6 +3554,21 @@ op ui_layout out.tick: integer
 op ui_layout out.warning_count: integer
 op ui_layout out.warnings: array of LayoutWarning
 op ui_layout: read-only
+op ui_preview in.limit?: integer | null
+op ui_preview in.offset?: integer
+op ui_preview in.out_dir?: string | null
+op ui_preview in.player_scale?: number | null
+op ui_preview in.prefab: string
+op ui_preview in.sizes?: array of string
+op ui_preview in.state?: any
+op ui_preview in.ticks?: integer | null
+op ui_preview out.entities: integer
+op ui_preview out.gpu: string
+op ui_preview out.images: array of PreviewImage
+op ui_preview out.layout: UiLayoutOutput
+op ui_preview out.state_hash: string
+op ui_preview out.tick: integer
+op ui_preview: read-only
 op weather_read in.input?: string | null
 op weather_read in.points?: array of array of number
 op weather_read in.quantity?: string | null
@@ -3785,6 +3816,8 @@ resource TimeControl.paused: boolean
 resource TimeControl.paused_ticks: integer
 resource TimeControl.scale: number
 resource TimeControl: fields
+resource TimeLimits.max_scale: number
+resource TimeLimits: fields
 resource TimeOfDay.day_length_seconds: number
 resource TimeOfDay.hours: number
 resource TimeOfDay.latitude: number
@@ -4008,6 +4041,7 @@ script engine.stopSound: stopSound(entity: Entity | number, fade?: number): void
 script engine.tagged: tagged(tag: string): Entity[]
 script engine.tick: readonly tick: number
 script engine.tile: tile(map: Entity | number, x: number, y: number, layer?: number): string
+script engine.time: readonly time: {
 script engine.tween: tween(entity: Entity | number, path: string, to: number, seconds: number, options?: { from?: number; ease?: Easing; delay?: number; repeat?: number; yoyo?: boolean }): void
 script engine.unlisten: unlisten(kind: string): void
 script engine.weatherRead: weatherRead(quantity: "wind_x" | "wind_z" | "cloud" | "rain" | "temperature" | "humidity", x: number, z: number, cellM: number, nx: number, nz: number, out?: number[]): number[]
