@@ -2311,6 +2311,25 @@ Rust type: `engine_core::frame::ViewScale`.
 | --- | --- | --- | --- |
 | `scale` | number | yes |  |
 
+### `Water`
+
+How a water surface looks (decision 0433). - `shallow`: tint of the light that comes up through shallow water (alpha unused). - `deep`: colour of deep water, lit by the sun and the sky; also the fog colour under the surface (alpha unused). - `clarity`: metres of water after which a little over a third of the light from below is left (more is clearer). 0.01 to 1000. - `refraction`: index of refraction, 1 to 3 (water 1.33). - `waves`: strength of the moving ripples in the normals, 0 (still) to 1. - `wave_size`: length of the longest ripple in metres, 0.01 to 1000. - `wave_speed`: how fast the ripples travel, metres per second, 0 to 50. - `foam`: metres from geometry below the surface within which foam shows; 0 is none. - `under_fog`: fog density per metre while the camera is under the surface (decision 0434), 0 to 10; 0 keeps the scene's fog. - `depth`: metres the body reaches below the surface, for the under-the-surface test.
+
+Rust type: `engine_core::water::Water`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `clarity` | number | yes |  |
+| `deep` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `depth` | number | yes |  |
+| `foam` | number | yes |  |
+| `refraction` | number | yes |  |
+| `shallow` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `under_fog` | number | yes |  |
+| `wave_size` | number | yes |  |
+| `wave_speed` | number | yes |  |
+| `waves` | number | yes |  |
+
 ### `WeatherWatch`
 
 Raises `weather_above` when the cell under the entity rises to `above` or past it at the end of a pass, and `weather_below` when it falls under it again. `quantity` is one of `wind_x`, `wind_z`, `cloud`, `rain`, `temperature`, `humidity`, in grid units.

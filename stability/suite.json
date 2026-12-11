@@ -715,6 +715,17 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-water",
+      "description": "Water (WLD-5, decisions 0433, 0434): a pool with colour by depth, moving normals, sky reflections, refraction of tiles on its floor and foam at a shore, a rock and a post, a crate floating in a FluidVolume; both eyes of an emulated headset, each its own pass while the scene is read.",
+      "kind": "render",
+      "scene": "examples/water.scene.json",
+      "views": 2,
+      "size": "640x360",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-primitives",
       "description": "Built-in cylinder, cone and capsule meshes (decision 0425) sized by scale and by capsule radius and half height.",
       "kind": "render",

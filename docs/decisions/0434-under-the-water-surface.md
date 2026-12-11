@@ -25,17 +25,21 @@ Option 3.
 
 - The body of a `Water` is the box under its model: the `plane` primitive's unit square in
   the entity's own space, scaled and turned by its transform, from the surface down `depth`
-  metres. The extraction tests the first camera's eye against each body, in entity id
-  order; the first that holds it sets the frame's fog to (`deep`, `under_fog`) and drops the
-  height fog (decision 0397) for that frame. Nothing else changes: lights, sky and post are
-  as above the surface.
+  metres. When a frame is recorded (only then is the drawn camera known), the eye of its
+  first view is tested against each body, in entity id order; the first that holds it sets
+  the frame's fog to (`deep`, `under_fog`) and drops the height fog (decision 0397) for that
+  frame. Nothing else changes: lights, sky and post are as above the surface. The background
+  (clear colour or sky) is not fogged, so a scene that can be seen from below should have
+  the water plane cover it.
 - Presentation only: the test reads transforms, writes nothing to the world, and a scene
   without `Water` keeps its fog.
-- Several cameras share one fog per frame (the lights uniform is per frame): a split screen
-  with one player under water and one above fogs both. Listed as unchecked.
+- Several views share one fog per frame (the lights uniform is per frame): the first view
+  decides, so a split screen with one player under water and one above fogs both, and both
+  eyes of a headset follow the first. Listed as unchecked.
 - Buoyancy is not part of `Water`: a game puts PHY-11's `FluidVolume` (or a simulated field)
   where its water is, so that what floats and what is drawn are each one component a game
-  can use alone. The `water` example does both on one entity.
+  can use alone. The `water` example puts the `FluidVolume` on its own entity, since the box
+  is centred on its entity and its top is the surface.
 
 ## Focuses
 

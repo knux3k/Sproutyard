@@ -36,13 +36,26 @@ const REVEAL: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
 struct SettingsGpu {
     bend: [f32; 4],
     tint: [f32; 4],
+    /// Water (WLD-5): zero for other surfaces; see `water_settings`.
+    water: [[f32; 4]; 3],
 }
 
 fn settings_of(s: &engine_core::see_through::SeeThrough) -> SettingsGpu {
     SettingsGpu {
         bend: [s.refraction, s.thickness, s.blur, s.fade],
         tint: [s.tint.r, s.tint.g, s.tint.b, f32::from(u8::from(s.crossing))],
+        water: [[0.0; 4]; 3],
     }
+}
+
+/// The settings of entity `id`: its water's when it has `Water` (decision 0433), else its
+/// `SeeThrough`'s.
+fn settings_for(frame: &FrameData, id: u64, s: &engine_core::see_through::SeeThrough) -> SettingsGpu {
+    let mut out = settings_of(s);
+    if let Some(w) = crate::water::water_of(frame, id) {
+        out.water = crate::water::gpu_words(w);
+    }
+    out
 }
 
 /// The slot an instance of `entity` carries in its emissive w: 1 and up for an entity with
@@ -51,6 +64,23 @@ pub(crate) fn slot(frame: &FrameData, entity: u64) -> f32 {
     match frame.see_through.binary_search_by_key(&entity, |(id, _)| *id) {
         Ok(i) => (i + 1) as f32,
         Err(_) => 0.0,
+    }
+}
+
+/// Slot `slot` (1 and up) belongs to an entity with `Water`.
+fn is_water(frame: &FrameData, slot: u32) -> bool {
+    (slot as usize)
+        .checked_sub(1)
+        .and_then(|i| frame.see_through.get(i))
+        .is_some_and(|(id, _)| crate::water::water_of(frame, *id).is_some())
+}
+
+/// The sidedness index of a draw's scene pipeline: its material's, or both sides for water.
+fn sides_of(call: &DrawCall, water: bool) -> usize {
+    if water {
+        variants::DOUBLE_SIDED
+    } else {
+        call.look.variant as usize & variants::DOUBLE_SIDED
     }
 }
 
@@ -63,8 +93,11 @@ pub(super) struct Plan {
     crossing: Range<usize>,
     /// See-through draw calls, farthest first (one instance each) ...
     sorted: Range<usize>,
-    /// ... and the slot of each (0: plain alpha).
+    /// ... and the slot of each (0: plain alpha) ...
     slots: Vec<u32>,
+    /// ... and whether it is water, drawn from both sides whatever its material says, so
+    /// the surface shows from below (WLD-5, decision 0433).
+    water: Vec<bool>,
     /// Blended game shaders follow from here.
     first_game: usize,
     /// The images are those of this target (`variants::FINAL` or `variants::HDR`).
@@ -228,6 +261,7 @@ pub(super) fn prepare(
         crossing: first_crossing..first_sorted,
         sorted: first_sorted..first_game,
         slots: sorted.iter().map(|(_, s, _)| *s).collect(),
+        water: sorted.iter().map(|(_, s, _)| is_water(frame, *s)).collect(),
         first_game,
         target: if post.hdr() {
             variants::HDR
@@ -254,7 +288,11 @@ pub(super) fn prepare(
     let gpu = copies
         .gpu
         .get_or_insert_with(|| Gpu::new(shared, deform_layout, color_format, samples));
-    let settings: Vec<SettingsGpu> = frame.see_through.iter().map(|(_, s)| settings_of(s)).collect();
+    let settings: Vec<SettingsGpu> = frame
+        .see_through
+        .iter()
+        .map(|(id, s)| settings_for(frame, *id, s))
+        .collect();
     if gpu.settings.size() < (settings.len() * size_of::<SettingsGpu>()) as u64 {
         // Grown: every group binds the buffer, so the images are made again with it.
         gpu.settings = settings_buffer(&shared.device, settings.len());
@@ -268,7 +306,7 @@ pub(super) fn prepare(
     let target = plan.target;
     for (j, call) in calls[plan.sorted.clone()].iter().enumerate() {
         if plan.slots[j] > 0 {
-            let sides = call.look.variant as usize & variants::DOUBLE_SIDED;
+            let sides = sides_of(call, plan.water[j]);
             gpu.make_scene(sides, target);
         }
     }
@@ -311,7 +349,11 @@ impl Gpu {
     ) -> Self {
         let device = &shared.device;
         let pbr_source = include_str!("../shaders/pbr.wgsl");
-        let source = format!("{pbr_source}\n{}", include_str!("../shaders/see_through.wgsl"));
+        let source = format!(
+            "{pbr_source}\n{}\n{}",
+            include_str!("../shaders/see_through.wgsl"),
+            include_str!("../shaders/water.wgsl")
+        );
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("pbr (see-through)"),
             source: wgpu::ShaderSource::Wgsl(source.into()),
@@ -894,11 +936,11 @@ fn draw_blended(
         pass.set_bind_group(0, at.group, &[at.offset]);
         pass.set_vertex_buffer(1, ib.slice(..));
         let calls = &plan.meshes.calls[st.sorted.clone()];
-        for (call, slot) in calls.iter().zip(&st.slots) {
+        for ((call, slot), water) in calls.iter().zip(&st.slots).zip(&st.water) {
             if call.layers & at.layers == 0 || call.seen == 0 {
                 continue;
             }
-            let sides = call.look.variant as usize & variants::DOUBLE_SIDED;
+            let sides = sides_of(call, *water);
             // A surface reading the scene: its own pipeline, the standard lights group (which
             // its pipeline is built against, also in ray-traced frames) and the copies.
             let reads = scene

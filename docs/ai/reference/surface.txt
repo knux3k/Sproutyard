@@ -1017,6 +1017,17 @@ component Velocity.z: number
 component Velocity: fields
 component ViewScale.scale: number
 component ViewScale: fields
+component Water.clarity: number
+component Water.deep: object {a, b, g, r}
+component Water.depth: number
+component Water.foam: number
+component Water.refraction: number
+component Water.shallow: object {a, b, g, r}
+component Water.under_fog: number
+component Water.wave_size: number
+component Water.wave_speed: number
+component Water.waves: number
+component Water: fields
 component WeatherWatch.above: integer
 component WeatherWatch.quantity: string
 component WeatherWatch: fields
