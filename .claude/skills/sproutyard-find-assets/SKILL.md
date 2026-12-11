@@ -35,6 +35,9 @@ or triangles, how many files use each; `kind`, `unused`); `asset_info` goes deep
 `colour_space`, `max_size`, `filter`, `compression`, `scale`, `up_axis` or `streaming` for
 that asset (docs/ai/ASSETS-AND-LICENSES.md has the table).
 
+`bench.md`: measure one model (`asset_stats`), look at it alone (`asset_view`, `sproutyard
+view`), compare two versions (`asset_compare`) and record a verdict (`asset_verdict`).
+
 ## Importing what the user owns
 
 `library_import` takes a Unity package, a Unity or Unreal project folder, or plain files.

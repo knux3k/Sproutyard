@@ -12,6 +12,7 @@ Commands:
   validate        Check a scene file against the schema
   run             Simulate a scene. With --headless, run N ticks and print a hash of the final state; otherwise open a window (closes after --ticks if given, or on Escape)
   edit            Open the scene editor window: fly around (right mouse + WASD), click things to inspect them, play, pause and step, and move, copy or delete entities (written through the edit operations, with undo). Keys are listed in the window's bottom bar
+  view            Open one glTF model in the asset bench's studio (decision 0564): drag to turn, wheel to zoom; 1-6 modes, L detail level, F/S/T/Q shots, R reload; Y approve, N reject, U needs work. The model reloads when its file changes; `asset_view_control` drives it
   studio          Open Sproutyard Studio (decision 0131): chat with a coding AI on the left, the scene running on the right. Each AI change shows what moved, the test result, Keep and Undo. The AI is Claude Code over `sproutyard mcp` unless SPROUTYARD_STUDIO_AI names another
   screenshot      Simulate N ticks, then render one image with no window and save it as PNG
   bench           Measure frame time offscreen: each frame runs one tick, renders and waits for the GPU
@@ -258,6 +259,47 @@ Options:
 
       --watch
           Reload changed asset files (images, models, sounds, fonts, action maps, shaders) about once a second (decision 0540)
+
+  -h, --help
+          Print help
+
+```
+
+## `sproutyard view`
+
+```text
+Open one glTF model in the asset bench's studio (decision 0564): drag to turn, wheel to zoom; 1-6 modes, L detail level, F/S/T/Q shots, R reload; Y approve, N reject, U needs work. The model reloads when its file changes; `asset_view_control` drives it
+
+Usage: view [OPTIONS] <FILE>
+
+Arguments:
+  <FILE>
+          The model, relative to the project root (`--project`)
+
+Options:
+      --json
+          Print a single JSON object on stdout instead of human-readable text
+
+      --size <SIZE>
+          Window size in pixels
+          
+          [default: 1280x900]
+
+      --msaa <MSAA>
+          1 or 4
+          
+          [default: 4]
+
+      --project <PROJECT>
+          Project root; relative paths in operations resolve against it
+          
+          [default: .]
+
+      --frames <FRAMES>
+          Close after this many frames (for scripted checks)
+
+      --read-only
+          Refuse every operation that changes files or sessions
 
   -h, --help
           Print help

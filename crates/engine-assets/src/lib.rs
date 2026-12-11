@@ -16,6 +16,7 @@ pub mod hdr;
 pub mod import_settings;
 pub mod inspect;
 pub mod mips;
+pub mod model_detail;
 pub mod piece;
 pub mod rig;
 #[cfg(feature = "text")]

@@ -61,9 +61,14 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `ui_layout` | no | Lay out screen UI at window sizes as the renderer does (ScreenUiScale, a player's `player_scale`, UiClip, UiRotate): each node's rectangle per size (paged) and warnings ui.text_overflow, ui.outside_window, ui.buttons_overlap, ui.panel_* (0522, 0532). |
 | `ui_preview` | no | Draw a UI prefab (`*.prefab.json`) alone at window sizes to PNG files (default folder `.sproutyard/ui-preview`) and return each file's hash and the `ui_layout` rectangles and warnings. `state` seeds `GameState` for `{state:..}` text and bound widgets. |
 | `assets_reload` | yes | Re-read changed asset files of a live session (images, models with skins and clips, sounds, fonts, action maps, .wgsl shaders) and replace every copy in use: GPU textures and meshes, colliders built from a model, animation rigs. `paths` (relative to the scene) or, when omitted, every file under the scene folder that changed on disk. World state is kept; a file that fails keeps its old version and is listed in `failed`. |
-| `asset_list` | no | The project's textures, models, sounds and fonts, paged: size on disk, pixels or triangles, files using it. Read-only. |
+| `asset_list` | no | The project's textures, models, sounds and fonts, paged: size on disk, pixels or triangles, files using it, verdict (filter `verdict`). Read-only. |
 | `asset_info` | no | One asset in depth: size, pixel size or triangle, material, image, skin and clip counts, sound length, who uses it, its import settings (`<file>.import.json`: colour_space, max_size, filter, compression, scale, up_axis, streaming) and its provenance. Read-only. |
 | `asset_check` | no | Problems in the project's art under stable `asset.*` codes (skill sproutyard-find-assets): counts, then a page of findings. Read-only. |
+| `asset_stats` | no | Measure one glTF model as the renderer holds it: triangles and vertices per part and per detail level, materials with texture sizes, bounds in metres, vertex colours, bones and clips, draws, a GPU memory estimate, its verdict, and faults under stable `asset.*` codes. Read-only. |
+| `asset_compare` | no | Compare two glTF models (or two versions of one): statistics side by side, what changed under stable `compare.*` codes, and a difference image per shot (folder `.sproutyard/asset-compare`; `images: false` skips drawing). |
+| `asset_verdict` | yes | Write `rejected` or `needs_work` with a note on the current version of an asset (`<file>.verdict.json`). Only a person approves, in `sproutyard view`; a person's verdict on the same version is kept. `asset_list` filters by verdict. |
+| `asset_view` | no | Draw one glTF model alone in a fixed studio (sun, ground grid of 1 m squares, an orange 1 m bar) to PNG files under `.sproutyard/asset-view`: a named shot (front, side, top, three_quarter), the turntable strip or one sheet of them all (default), in a mode (lit, unlit, wireframe, normals, vertex_colours, uv_checker) or at a detail level (`lod`). `orbit` reproduces an open `sproutyard view` window. |
+| `asset_view_control` | no | Set what an open `sproutyard view` window shows (model, shot, mode, lod, orbit) and read back what it shows (model, version, mode, orbit, verdict). With no fields it only reads. Draw the same picture with `asset_view` and the returned `orbit`. |
 | `project_overview` | no | The project in one answer: scenes with entity counts, scripts, assets by kind and size, input actions, tests, settings and open problems. Read-only; call it first. |
 | `scene_summary` | no | One scene in counts: entities by set of components, named entities, cameras, lights, position bounds, scripts in use and resources. Bounded; use scene_find for details. |
 | `scene_find` | no | Find entities by `name` pattern (`*` matches any text, case ignored), `component`, `script` path or `region` box; one line each, paged. Needs at least one filter. |
@@ -120,7 +125,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `crowd_info` | no | A Crowd in numbers: rows per status, band and goal, the busiest `cells` with rows per goal, flow fields built, events; `row` gives one row. |
 | `hand_state` | no | Each Hand: source, grip, what it holds and points at. |
 | `hand_grab` | yes | Session: hand takes Grabbable `entity` next step and holds it; `entity` 0 lets go (throws). |
-| `input_script` | yes | Hand steps (aim at a point, grip, trigger, depth) to an input events file. |
+| `input_script` | yes | Hand steps (aim, grip, trigger, depth, or a named gesture) to an input events file. |
 | `atlas_pack` | yes | Pack PNG files into an atlas PNG and `<name>.atlas.json` (regions named by file stem) for `SpriteFrame`. |
 | `sprite_sheet_import` | yes | Read a sprite-sheet JSON export (frames, ms durations, `meta.frameTags`) into a `SpriteAnim` on `id`, or return it. |
 | `mesh_sweep` | yes | Sweep a 2D `outline` ([[x, y]]: x right, y up, looking along the path; edges face left, so list a road left to right, a `closed` outline clockwise) along the `Path` of `entity`: a PathSweep and Model `mesh:<mesh>`, or the file `glb`. `banks`: degrees per path point, + right side down. `collider`: TriMesh. |
@@ -1640,7 +1645,7 @@ Output:
 
 ## `asset_list`
 
-The project's textures, models, sounds and fonts, paged: size on disk, pixels or triangles, files using it. Read-only.
+The project's textures, models, sounds and fonts, paged: size on disk, pixels or triangles, files using it, verdict (filter `verdict`). Read-only.
 
 Mutating: no.
 
@@ -1652,6 +1657,7 @@ Input:
 | `limit` | integer \| null |  | Rows per page. |
 | `offset` | integer |  | Where the page starts (`next_offset` of the page before). |
 | `unused` | boolean |  | Only files nothing refers to. |
+| `verdict` | VerdictFilter \| null |  | Only assets whose current version has this verdict (`none`: no verdict, or one given on an older version). Verdicts: `asset_verdict`, `sproutyard view`. |
 
 Output:
 
@@ -1714,6 +1720,145 @@ Output:
 | `next_offset` | integer \| null |  |  |
 | `ok` | boolean | yes |  |
 | `total` | integer | yes |  |
+
+## `asset_stats`
+
+Measure one glTF model as the renderer holds it: triangles and vertices per part and per detail level, materials with texture sizes, bounds in metres, vertex colours, bones and clips, draws, a GPU memory estimate, its verdict, and faults under stable `asset.*` codes. Read-only.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `path` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bones` | integer | yes |  |
+| `bounds` | Bounds \| null |  |  |
+| `bytes` | integer | yes |  |
+| `clip_names` | array of string | yes |  |
+| `clips` | integer | yes |  |
+| `draws` | integer | yes |  |
+| `findings` | array of Finding | yes |  |
+| `largest` | array of PartRow | yes |  |
+| `levels` | array of LevelRow | yes |  |
+| `material_list` | array of MaterialRow | yes |  |
+| `materials` | integer | yes |  |
+| `memory_bytes` | integer | yes |  |
+| `parts` | integer | yes |  |
+| `path` | string | yes |  |
+| `triangles` | integer | yes |  |
+| `verdict` | VerdictRow \| null |  |  |
+| `version` | string | yes |  |
+| `vertex_colours` | boolean | yes |  |
+| `vertices` | integer | yes |  |
+
+## `asset_compare`
+
+Compare two glTF models (or two versions of one): statistics side by side, what changed under stable `compare.*` codes, and a difference image per shot (folder `.sproutyard/asset-compare`; `images: false` skips drawing).
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `a` | string | yes | Older model. |
+| `b` | string | yes |  |
+| `images` | boolean \| null |  | Difference images (default true). |
+| `mode` | Mode |  |  |
+| `size` | string \| null |  | Per shot (default 320x320). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `a` | Side | yes |  |
+| `b` | Side | yes |  |
+| `changes` | array of Change | yes |  |
+| `same` | boolean | yes |  |
+| `shots` | array of ShotDiff | yes |  |
+
+## `asset_verdict`
+
+Write `rejected` or `needs_work` with a note on the current version of an asset (`<file>.verdict.json`). Only a person approves, in `sproutyard view`; a person's verdict on the same version is kept. `asset_list` filters by verdict.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `note` | string |  | Why, in a sentence (280 characters kept). |
+| `path` | string | yes |  |
+| `verdict` | AgentVerdict | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `by` | By | yes |  |
+| `file` | string | yes |  |
+| `note` | string | yes |  |
+| `path` | string | yes |  |
+| `stale` | boolean | yes |  |
+| `verdict` | Verdict | yes |  |
+
+## `asset_view`
+
+Draw one glTF model alone in a fixed studio (sun, ground grid of 1 m squares, an orange 1 m bar) to PNG files under `.sproutyard/asset-view`: a named shot (front, side, top, three_quarter), the turntable strip or one sheet of them all (default), in a mode (lit, unlit, wireframe, normals, vertex_colours, uv_checker) or at a detail level (`lod`). `orbit` reproduces an open `sproutyard view` window.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `lod` | integer \| null |  | Detail level: `_LOD<n>` nodes, else the renderer's (1 half, 2 a quarter). |
+| `mode` | Mode |  |  |
+| `msaa` | integer \| null |  |  |
+| `orbit` | Orbit \| null |  | Instead of the shot (as `asset_view_control` reads back). |
+| `out_dir` | string \| null |  |  |
+| `path` | string | yes |  |
+| `shot` | ViewShot |  | Default sheet: four shots, then the turntable. |
+| `size` | string \| null |  | Picture or tile size (default 640x480, tiles 256x256). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `gpu` | string | yes |  |
+| `picture` | Picture | yes |  |
+| `size_m` | array of number | yes | Framed size in metres (grid squares and the bar are 1 m). |
+| `tiles` | array of string | yes | Tile names in reading order. |
+
+## `asset_view_control`
+
+Set what an open `sproutyard view` window shows (model, shot, mode, lod, orbit) and read back what it shows (model, version, mode, orbit, verdict). With no fields it only reads. Draw the same picture with `asset_view` and the returned `orbit`.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `lod` | integer \| null |  | Negative: full detail. |
+| `mode` | Mode \| null |  |  |
+| `model` | string \| null |  |  |
+| `orbit` | Orbit \| null |  |  |
+| `shot` | Shot \| null |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `open` | boolean | yes | A window wrote its state in the last 5 s. |
+| `sent` | integer \| null |  | Request number; the window's `applied` reaches it within a second. |
+| `window` | any |  | The window's state: model, version, mode, lod, orbit, verdict, applied, written. |
 
 ## `project_overview`
 
@@ -3200,7 +3345,7 @@ Output:
 
 ## `input_script`
 
-Hand steps (aim at a point, grip, trigger, depth) to an input events file.
+Hand steps (aim, grip, trigger, depth, or a named gesture) to an input events file.
 
 Mutating: yes.
 

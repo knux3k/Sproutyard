@@ -10,7 +10,10 @@
 
 #[cfg(feature = "anim")]
 pub mod anim;
+pub mod asset_bench;
 pub mod asset_list;
+pub mod asset_verdict;
+pub mod asset_view;
 pub mod assets_reload;
 #[cfg(feature = "audio")]
 pub mod audio;
@@ -297,6 +300,9 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         ui_preview::ops(),
         assets_reload::ops(),
         asset_list::ops(),
+        asset_bench::ops(),
+        asset_verdict::ops(),
+        asset_view::ops(),
         orient::ops(),
         #[cfg(feature = "editor")]
         editor::ops(),
@@ -716,6 +722,13 @@ pub(crate) fn write_atomic(path: &Path, shown: &str, bytes: &[u8]) -> Result<(),
     if let Some(refusal) = path
         .file_name()
         .and_then(|n| engine_core::person_only::refuse_write(&n.to_string_lossy(), shown))
+    {
+        return Err(refusal.into());
+    }
+    // Only a person approves an asset (decision 0628); tools may write the other verdicts.
+    if let Some(refusal) = path
+        .file_name()
+        .and_then(|n| engine_core::person_only::refuse_content(&n.to_string_lossy(), bytes, shown))
     {
         return Err(refusal.into());
     }

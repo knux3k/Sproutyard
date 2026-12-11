@@ -354,3 +354,20 @@ fn the_generate_cache_key_derivation_is_unchanged() {
         "{doc}"
     );
 }
+
+/// A verdict file of version 1 still reads (decision 0628), and a version 1 verdict for an
+/// older file is stale, not an error.
+#[test]
+fn a_frozen_verdict_still_reads() {
+    let dir = engine_host::temp_dir("frozen-verdict").unwrap();
+    let asset = dir.path().join("crate.gltf");
+    std::fs::write(&asset, b"{}").unwrap();
+    std::fs::write(
+        engine_agent::asset_verdict::verdict_path(&asset),
+        bytes(&file_of("sproutyard.verdict")),
+    )
+    .unwrap();
+    let v = engine_agent::asset_verdict::read(&asset).unwrap().unwrap();
+    assert_eq!(v.verdict, engine_agent::asset_verdict::Verdict::NeedsWork);
+    assert!(engine_agent::asset_verdict::current(&asset).unwrap().stale);
+}

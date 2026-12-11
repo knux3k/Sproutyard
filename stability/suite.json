@@ -1143,6 +1143,17 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "hand-gestures",
+      "description": "Hand gestures (decision 0609): a scripted mouse hand makes all twelve gestures of the first set and a template, random mouse and key input on top, headless.",
+      "kind": "sim",
+      "scene": "examples/hand-gestures.scene.json",
+      "input": "examples/hand-gestures.inputs.json",
+      "random_input": true,
+      "fast_ticks": 2000,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "job-swarm",
       "description": "Job TypeScript from scene data and scripts: 4,096 particles stepped by a JobSchedule every tick, seeded and summed through engine.jobs, headless.",
       "kind": "sim",
@@ -1622,6 +1633,27 @@
       "memory_growth_mib": 64
     },
     {
+      "name": "starter-puzzle",
+      "description": "Game starter, grid puzzle template (crates pushed one tile at a time onto targets, with undo; no physics): played with random input, headless.",
+      "kind": "sim",
+      "scene": "examples/starter-puzzle/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "starter-puzzle-render",
+      "description": "Game starter, grid puzzle template (crates pushed one tile at a time onto targets, with undo; no physics): played with random input and rendered every tick.",
+      "kind": "render",
+      "scene": "examples/starter-puzzle/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1,
+      "memory_growth_mib": 64
+    },
+    {
       "name": "proof-gearbug-garden",
       "description": "Game starter demo, maze template in 3D (models, shadows, bloom): played with random input, headless.",
       "kind": "sim",
@@ -1677,6 +1709,7 @@
     "examples/starter-physics/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-arena/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-tower/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
+    "examples/starter-puzzle/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-runner/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/rust-module/spring.scene.json": "needs the example game's own binary (Spring is its component, decision 0062); examples/rust-module/tests/spring.rs checks determinism"
   }

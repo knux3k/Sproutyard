@@ -17,6 +17,7 @@ pub const DEFAULT_EXCLUDES: &[&str] = &[
     "README.md",
     "**/*.recipe.json",
     "**/*.approval.json",
+    "**/*.verdict.json",
     "**/.*",
     "**/.*/**",
 ];
