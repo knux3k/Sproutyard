@@ -79,6 +79,35 @@ fn to_screen(mesh: &[Quad]) -> Vec<ScreenQuad> {
         .collect()
 }
 
+/// What one panel shows as a screen drawing. The screen hook and world canvases both build
+/// their panels here (decision 0534), so a panel draws the same quads in both places.
+#[allow(clippy::too_many_arguments)]
+fn drawing(
+    rt: &UiRuntime,
+    id: u64,
+    panel: &UiPanel,
+    content: &UiContent,
+    node: &UiNode,
+    clip: Option<&UiClip>,
+    rotate: Option<&UiRotate>,
+    quads: bool,
+) -> ScreenQuads {
+    ScreenQuads {
+        entity: id,
+        node: *node,
+        clip: clip.copied(),
+        rotate: rotate.copied(),
+        image: rt.font.image_name.clone(),
+        units: panel.size,
+        quads: if quads {
+            to_screen(&rt.quads(id, panel, content))
+        } else {
+            Vec::new()
+        },
+        pointer: panel.interactive,
+    }
+}
+
 /// The `ScreenDrawHook`: every screen panel, with its quads when asked.
 pub(crate) fn screen_hook(world: &World, quads: bool, out: &mut Vec<ScreenQuads>) {
     let Some(rt) = world.get_resource::<UiRuntime>() else {
@@ -95,21 +124,33 @@ pub(crate) fn screen_hook(world: &World, quads: bool, out: &mut Vec<ScreenQuads>
         return;
     };
     for (id, panel, content, node, clip, rotate) in q.iter(world) {
-        out.push(ScreenQuads {
-            entity: id.0,
-            node: *node,
-            clip: clip.copied(),
-            rotate: rotate.copied(),
-            image: rt.font.image_name.clone(),
-            units: panel.size,
-            quads: if quads {
-                to_screen(&rt.quads(id.0, panel, content))
-            } else {
-                Vec::new()
-            },
-            pointer: panel.interactive,
-        });
+        out.push(drawing(rt, id.0, panel, content, node, clip, rotate, quads));
     }
+}
+
+/// The panels on world canvas `canvas` as screen drawings (decision 0534), in screen draw order
+/// (layer, then scene id). Empty for a scene without such panels. The runtime is passed in
+/// because the widget tick holds it outside the world while it runs.
+pub(crate) fn canvas_drawings(world: &World, rt: &UiRuntime, canvas: u64, quads: bool) -> Vec<ScreenQuads> {
+    let mut out = Vec::new();
+    let Some(mut q) = world.try_query_filtered::<(
+        &SceneId,
+        &UiOnCanvas,
+        &UiPanel,
+        &UiContent,
+        &UiNode,
+        Option<&UiClip>,
+        Option<&UiRotate>,
+    ), Without<Off>>() else {
+        return out;
+    };
+    for (id, on, panel, content, node, clip, rotate) in q.iter(world) {
+        if on.canvas == canvas {
+            out.push(drawing(rt, id.0, panel, content, node, clip, rotate, quads));
+        }
+    }
+    out.sort_by_key(|d| (d.node.layer, d.entity));
+    out
 }
 
 #[cfg(test)]

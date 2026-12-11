@@ -881,6 +881,15 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-ui-canvas",
+      "description": "UI-3's widget panel, a title and a turned button on a world canvas, laid out, drawn and pressed by the screen's code (decision 0534).",
+      "kind": "render",
+      "scene": "examples/ui-canvas.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-ui-focus",
       "description": "A settings screen, a second panel and a dialog walked with navigation actions alone: focus ring, geometry neighbours, tabs, slider steps, list selection, held repeats and a focus trap, random player input (decisions 0526, 0527).",
       "kind": "render",
