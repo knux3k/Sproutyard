@@ -68,7 +68,8 @@ The scene is not kept: a game shows one box. No release build was measured.
 
 - Translated lines: waits for L10N-1 (string tables). The file keeps words apart from
   links and effects so a table can replace them by node and line later.
-- Values inside a line (`{coins}`), portraits, voice, a text log, per-letter sound.
+- Values inside a line: the labels of a panel do not resolve text tokens yet (decision
+  0528), and the kit adds none of its own. Portraits, voice, a text log, per-letter sound.
 - A long line wraps as it is typed, so a word can jump to the next row while it grows;
   long choice texts are not wrapped. The file format has no escape for a line that starts
   with one of its marks (`#`, `~`, `*`, `->`, `==`, `[`) or for a backtick.
