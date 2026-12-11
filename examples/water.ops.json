@@ -1,0 +1,776 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/water.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "resource": "PhysicsSettings",
+    "value": {
+     "mode": "Dim3",
+     "gravity": {
+      "x": 0,
+      "y": -9.81,
+      "z": 0
+     }
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "resource": "AmbientLight",
+    "value": {
+     "color": {
+      "r": 0.7,
+      "g": 0.8,
+      "b": 1.0,
+      "a": 1.0
+     },
+     "intensity": 0.25
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "resource": "SkyLight",
+    "value": {
+     "sky": {
+      "r": 0.55,
+      "g": 0.7,
+      "b": 0.95,
+      "a": 1.0
+     },
+     "ground": {
+      "r": 0.3,
+      "g": 0.27,
+      "b": 0.22,
+      "a": 1.0
+     },
+     "intensity": 0.45
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "resource": "ToneMapping",
+    "value": {
+     "exposure": 1.0
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "name": "camera above",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.5,
+       "g": 0.68,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 120.0,
+        "fov_y_degrees": 50.0,
+        "near": 0.1
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0,
+       "y": -0.6,
+       "z": 0
+      },
+      "up": {
+       "x": 0,
+       "y": 1,
+       "z": 0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 3.0,
+       "z": 8.5
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "name": "camera below",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.5,
+       "g": 0.68,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 120.0,
+        "fov_y_degrees": 50.0,
+        "near": 0.1
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0.5,
+       "y": -0.4,
+       "z": -1.0
+      },
+      "up": {
+       "x": 0,
+       "y": 1,
+       "z": 0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": -0.5,
+       "y": -1.6,
+       "z": 5.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 1.0,
+       "g": 0.96,
+       "b": 0.88,
+       "a": 1.0
+      },
+      "direction": {
+       "x": -0.4,
+       "y": -0.8,
+       "z": -0.45
+      },
+      "illuminance": 1.6
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "name": "pool floor",
+    "components": {
+     "Material": {
+      "base_color": {
+       "r": 0.62,
+       "g": 0.55,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.8
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": -3.25,
+       "z": 0
+      },
+      "scale": {
+       "x": 16,
+       "y": 0.5,
+       "z": 12
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "name": "shore",
+    "components": {
+     "Material": {
+      "base_color": {
+       "r": 0.55,
+       "g": 0.5,
+       "b": 0.38,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.8
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": -0.9,
+       "z": -4.6
+      },
+      "scale": {
+       "x": 16,
+       "y": 0.5,
+       "z": 6
+      },
+      "rotation": {
+       "x": 0.258819,
+       "y": 0,
+       "z": 0,
+       "w": 0.9659258
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "name": "bank west",
+    "components": {
+     "Material": {
+      "base_color": {
+       "r": 0.55,
+       "g": 0.5,
+       "b": 0.38,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.8
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "translation": {
+       "x": -8.5,
+       "y": -1.25,
+       "z": 0
+      },
+      "scale": {
+       "x": 1.2,
+       "y": 4.0,
+       "z": 12
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "name": "bank east",
+    "components": {
+     "Material": {
+      "base_color": {
+       "r": 0.55,
+       "g": 0.5,
+       "b": 0.38,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.8
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "translation": {
+       "x": 8.5,
+       "y": -1.25,
+       "z": 0
+      },
+      "scale": {
+       "x": 1.2,
+       "y": 4.0,
+       "z": 12
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "name": "rock",
+    "components": {
+     "Material": {
+      "base_color": {
+       "r": 0.42,
+       "g": 0.42,
+       "b": 0.45,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Transform": {
+      "translation": {
+       "x": 2.6,
+       "y": -0.4,
+       "z": 0.2
+      },
+      "scale": {
+       "x": 1.6,
+       "y": 1.6,
+       "z": 1.6
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "name": "post",
+    "components": {
+     "Material": {
+      "base_color": {
+       "r": 0.85,
+       "g": 0.82,
+       "b": 0.75,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.6
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "translation": {
+       "x": -2.8,
+       "y": -1.2,
+       "z": 1.2
+      },
+      "scale": {
+       "x": 0.5,
+       "y": 3.6,
+       "z": 0.5
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "name": "tile 0",
+    "components": {
+     "Material": {
+      "base_color": {
+       "r": 0.85,
+       "g": 0.2,
+       "b": 0.15,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.7
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "translation": {
+       "x": -1.5,
+       "y": -2.95,
+       "z": 2.0
+      },
+      "scale": {
+       "x": 0.8,
+       "y": 0.1,
+       "z": 2.5
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "name": "tile 1",
+    "components": {
+     "Material": {
+      "base_color": {
+       "r": 0.95,
+       "g": 0.8,
+       "b": 0.2,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.7
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "translation": {
+       "x": -0.5,
+       "y": -2.95,
+       "z": 2.0
+      },
+      "scale": {
+       "x": 0.8,
+       "y": 0.1,
+       "z": 2.5
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "name": "tile 2",
+    "components": {
+     "Material": {
+      "base_color": {
+       "r": 0.2,
+       "g": 0.6,
+       "b": 0.25,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.7
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.5,
+       "y": -2.95,
+       "z": 2.0
+      },
+      "scale": {
+       "x": 0.8,
+       "y": 0.1,
+       "z": 2.5
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "name": "tile 3",
+    "components": {
+     "Material": {
+      "base_color": {
+       "r": 0.2,
+       "g": 0.35,
+       "b": 0.85,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.7
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "translation": {
+       "x": 1.5,
+       "y": -2.95,
+       "z": 2.0
+      },
+      "scale": {
+       "x": 0.8,
+       "y": 0.1,
+       "z": 2.5
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "name": "water",
+    "components": {
+     "Material": {
+      "base_color": {
+       "r": 0.01,
+       "g": 0.03,
+       "b": 0.035,
+       "a": 0.5
+      },
+      "metallic": 0.0,
+      "roughness": 0.04
+     },
+     "Model": {
+      "asset": "primitive:plane"
+     },
+     "Water": {
+      "shallow": {
+       "r": 0.75,
+       "g": 0.95,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "deep": {
+       "r": 0.01,
+       "g": 0.05,
+       "b": 0.07,
+       "a": 1.0
+      },
+      "clarity": 3.0,
+      "refraction": 1.33,
+      "waves": 0.4,
+      "wave_size": 4.0,
+      "wave_speed": 0.8,
+      "foam": 0.3,
+      "under_fog": 0.25,
+      "depth": 4.0
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "scale": {
+       "x": 16,
+       "y": 1,
+       "z": 12
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "name": "pool volume",
+    "components": {
+     "FluidVolume": {
+      "size": {
+       "x": 16,
+       "y": 3,
+       "z": 12
+      },
+      "density": 1000.0,
+      "drag": 1.0,
+      "flow": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": -1.5,
+       "z": 0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/water.scene.json",
+    "name": "crate",
+    "components": {
+     "Material": {
+      "base_color": {
+       "r": 0.6,
+       "g": 0.42,
+       "b": 0.25,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.85
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "RigidBody": {
+      "kind": "Dynamic",
+      "linear_damping": 0.0,
+      "angular_damping": 0.0,
+      "gravity_scale": 1.0,
+      "lock_rotations": false
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.5,
+         "y": 0.5,
+         "z": 0.5
+        }
+       }
+      },
+      "friction": 0.5,
+      "restitution": 0.0,
+      "density": 500.0,
+      "sensor": false
+     },
+     "Velocity": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.2,
+       "y": 1.5,
+       "z": 1.0
+      },
+      "scale": {
+       "x": 0.8,
+       "y": 0.8,
+       "z": 0.8
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      }
+     }
+    }
+   }
+  }
+ ]
+}

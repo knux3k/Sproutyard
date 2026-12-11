@@ -148,6 +148,12 @@ pub fn builtin() -> Vec<Key> {
         Key::new("window.size", Kind::Size, s("")),
         Key::new("sync", words(&["vsync", "mailbox", "immediate"]), s("vsync")),
         Key::new("frame_cap", num(0.0, 1000.0), Value::from(0)),
+        // Automatic render scale (decision 0421): between `min` and `max` times the scale the
+        // game and `render_scale` give, to hold `fps` (0: the frame cap, else the display).
+        Key::new("auto_scale", Kind::Bool, Value::Bool(false)),
+        Key::new("auto_scale.min", num(0.5, 1.0), Value::from(0.6)),
+        Key::new("auto_scale.max", num(1.0, 2.0), one()),
+        Key::new("auto_scale.fps", num(0.0, 1000.0), Value::from(0)),
         Key::new("quality", words(&engine_core::quality::PRESETS), s("high")),
         Key::new("render_scale", num(0.5, 2.0), one()),
         Key::new("brightness", num(0.5, 2.0), one()),

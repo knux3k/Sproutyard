@@ -13,6 +13,7 @@ pub mod bodies;
 pub mod brand;
 pub mod builtin;
 pub mod cells;
+pub mod clouds;
 pub mod compat;
 pub mod compose;
 pub mod copy;
@@ -68,6 +69,7 @@ pub mod ui;
 pub mod ui_motion;
 pub mod ui_screen;
 pub mod vmath;
+pub mod water;
 pub mod weather;
 pub mod wind;
 

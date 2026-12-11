@@ -1021,6 +1021,17 @@ component Velocity.z: number
 component Velocity: fields
 component ViewScale.scale: number
 component ViewScale: fields
+component Water.clarity: number
+component Water.deep: object {a, b, g, r}
+component Water.depth: number
+component Water.foam: number
+component Water.refraction: number
+component Water.shallow: object {a, b, g, r}
+component Water.under_fog: number
+component Water.wave_size: number
+component Water.wave_speed: number
+component Water.waves: number
+component Water: fields
 component WeatherWatch.above: integer
 component WeatherWatch.quantity: string
 component WeatherWatch: fields
@@ -3678,6 +3689,11 @@ resource Bloom.threshold: number
 resource Bloom: fields
 resource ChromaticAberration.intensity: number
 resource ChromaticAberration: fields
+resource Clouds.cover: number
+resource Clouds.height: number
+resource Clouds.speed: number
+resource Clouds.thickness: number
+resource Clouds: fields
 resource ColorGrading.contrast: number
 resource ColorGrading.exposure: number
 resource ColorGrading.lookup: string
@@ -3743,6 +3759,9 @@ resource PixelArt: fields
 resource PostShader.params: array of number
 resource PostShader.shader: string
 resource PostShader: fields
+resource Precipitation.kind: "Rain" | "Snow"
+resource Precipitation.rate: number
+resource Precipitation: fields
 resource PrefabSet.files: array of string
 resource PrefabSet: fields
 resource RayTracing.max_roughness: number

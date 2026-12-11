@@ -33,6 +33,8 @@ compress = ["engine-assets/compress"]
 
 [dev-dependencies]
 png = "0.18.1"
+# Clouds and rain read a weather field (REN-14): the tests run the real module.
+engine-weather = { path = "../engine-weather" }
 # Same sine and cosine on every platform, so generated test models match byte for byte.
 libm = "0.2"
 

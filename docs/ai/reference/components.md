@@ -2321,6 +2321,25 @@ Rust type: `engine_core::frame::ViewScale`.
 | --- | --- | --- | --- |
 | `scale` | number | yes |  |
 
+### `Water`
+
+How a water surface looks (decision 0433). - `shallow`: tint of the light that comes up through shallow water (alpha unused). - `deep`: colour of deep water, lit by the sun and the sky; also the fog colour under the surface (alpha unused). - `clarity`: metres of water after which a little over a third of the light from below is left (more is clearer). 0.01 to 1000. - `refraction`: index of refraction, 1 to 3 (water 1.33). - `waves`: strength of the moving ripples in the normals, 0 (still) to 1. - `wave_size`: length of the longest ripple in metres, 0.01 to 1000. - `wave_speed`: how fast the ripples travel, metres per second, 0 to 50. - `foam`: metres from geometry below the surface within which foam shows; 0 is none. - `under_fog`: fog density per metre while the camera is under the surface (decision 0434), 0 to 10; 0 keeps the scene's fog. - `depth`: metres the body reaches below the surface, for the under-the-surface test.
+
+Rust type: `engine_core::water::Water`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `clarity` | number | yes |  |
+| `deep` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `depth` | number | yes |  |
+| `foam` | number | yes |  |
+| `refraction` | number | yes |  |
+| `shallow` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `under_fog` | number | yes |  |
+| `wave_size` | number | yes |  |
+| `wave_speed` | number | yes |  |
+| `waves` | number | yes |  |
+
 ### `WeatherWatch`
 
 Raises `weather_above` when the cell under the entity rises to `above` or past it at the end of a pass, and `weather_below` when it falls under it again. `quantity` is one of `wind_x`, `wind_z`, `cloud`, `rain`, `temperature`, `humidity`, in grid units.
@@ -2580,6 +2599,19 @@ Rust type: `engine_core::post::ChromaticAberration`.
 | --- | --- | --- | --- |
 | `intensity` | number | yes | 0 (none) to 1 (strong: about 1% of the image width at the corners). |
 
+### `Clouds`
+
+A layer of cloud over the whole sky (REN-14, decision 0408). Drawn by the `Sky` pass, so it needs a `Sky`; the ground under a cloud is shaded from the first `DirectionalLight`. With a `Weather` field in the scene, its cloud cover is read per place and `cover` is used only off the field's map.
+
+Rust type: `engine_core::clouds::Clouds`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cover` | number | yes | Share of the sky covered, 0 (clear) to 1 (overcast). |
+| `height` | number | yes | Height of the layer's base above y = 0, metres (1,500 is usual). |
+| `speed` | number | yes | How fast the layer drifts, m/s, along `Wind` (along +X without one). With a `Weather` field the drift follows the weather's wind instead. |
+| `thickness` | number | yes | Depth of the layer, metres (thin wisps 100, heavy cloud 1,500). |
+
 ### `ColorGrading`
 
 Colour grading of the scene, before and after the tone curve. Neutral: `exposure` 0, `contrast` 1, `saturation` 1, `temperature` 0, `tint` 0, `lookup` empty.
@@ -2804,6 +2836,17 @@ Rust type: `engine_core::post::PostShader`.
 | --- | --- | --- | --- |
 | `params` | array of number | yes | Up to 16 numbers, read in the shader as `post_params.values[i / 4][i % 4]`; missing ones are zero. |
 | `shader` | string | yes | A name stored in `GameShaders`, or a `.wgsl` file relative to the scene file. |
+
+### `Precipitation`
+
+Rain or snow round every view (REN-14, decision 0409): streaks or flakes in a box that follows the camera, denser with `rate`, slanted by `Wind`, hidden under whatever casts a shadow above them (a roof, a tree). A shader can read how wet things look through `weather_wetness()` (SHADERS.md). With a `Weather` field in the scene, the kind and rate at the camera's cell are used in place of these.
+
+Rust type: `engine_core::clouds::Precipitation`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `kind` | "Rain" \| "Snow" | yes | What falls in a [`Precipitation`]. |
+| `rate` | number | yes | Liquid water falling, mm per hour: 1 light, 4 steady, 15 heavy, 50 a downpour. Snow counts its melted water (1 mm/h is steady snow). |
 
 ### `PrefabSet`
 

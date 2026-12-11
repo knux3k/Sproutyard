@@ -43,11 +43,13 @@ mod shared;
 mod staging;
 // Passes, in the order the pass list runs them.
 mod ambient_occlusion;
+mod clouds;
 mod depth_of_field;
 mod opaque;
 mod panels;
 mod particles_pass;
 mod post_chain;
+mod precipitation;
 mod prepass;
 mod see_through;
 mod shadows;
@@ -164,6 +166,10 @@ pub struct Renderer {
     lighting: lights::Lighting,
     /// The `Sky` background (REN-8); made when a scene first has one.
     sky_dome: sky_dome::SkyDome,
+    /// How far the cloud layer has drifted (REN-14); the sky pass draws the layer.
+    cloud_drift: clouds::CloudDrift,
+    /// Rain and snow (REN-14); made when a scene first has `Precipitation`.
+    precipitation: precipitation::Precipitation,
     shadows: shadows::Shadows,
     /// Lit model and sky pipelines into the final and the HDR target.
     lit: LitPipelines,
@@ -470,6 +476,8 @@ impl Renderer {
             game: None,
             lighting,
             sky_dome: sky_dome::SkyDome::default(),
+            cloud_drift: clouds::CloudDrift::default(),
+            precipitation: precipitation::Precipitation::default(),
             shadows,
             rt: None,
             probes,
@@ -908,10 +916,16 @@ impl Renderer {
         let rt_cfg = traced::prepare(self, frame);
         let traced = rt_cfg.is_some();
         let mut lu = lights::prepare(frame);
+        lights::under_water(frame, views, &mut lu);
+        clouds::prepare(&mut self.cloud_drift, frame, &mut lu);
+        let capturing = self.capturing;
+        precipitation::prepare(self, frame, views, capturing, &mut lu);
         lu.count[2] |= self.debug.map_or(0, |d| d.code() << lights::DEBUG_SHIFT);
         let rt_shadows = rt_cfg.is_some_and(|r| r.shadows);
-        let (shadow_plan, mut replaced) =
+        let (mut shadow_plan, mut replaced) =
             shadows::prepare(&mut self.shadows, &self.shared, frame, views, rt_shadows, &mut lu);
+        // What may stand over the rain is kept for the roof map like a lamp's casters.
+        shadow_plan.lamps.extend(precipitation::roof_sphere(frame, views));
         let images = &self.lighting.decal_images;
         self.decal_lists.collect(&frame.decals, |name| images.layer(name));
         replaced |= light_lists::prepare(
@@ -1066,6 +1080,7 @@ impl Renderer {
                 layout,
             };
             shadows::draw(r, &plan, encoder, &mut stats);
+            precipitation::draw_roof(r, &plan, encoder, &mut stats);
             let one_pass = stereo::draw(r, &plan, encoder, (views, both), &mut stats);
             let views = if one_pass { &views[..0] } else { views };
             let mut costs = Vec::new();
@@ -1187,6 +1202,7 @@ fn draw_world_after_see_through(
     stats: &mut RenderStats,
 ) {
     particles_pass::draw(r, plan, pass, at, soft, stats);
+    precipitation::draw(r, plan, pass, at, stats);
     debug_pass::draw(r, plan, pass, at, stats);
     #[cfg(test)]
     test_pass::draw(r, plan, pass, at, stats);

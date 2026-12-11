@@ -155,6 +155,8 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
         "characters",
         "checkpoints",
         "daynight",
+        "dialogue",
+        "effects",
         "enemies",
         "grid",
         "health",
@@ -176,8 +178,8 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     let results = run_tests(&mut agent, &game);
     assert_eq!(
         results.len(),
-        1 + 49 + 9,
-        "the project's own test, forty-nine of the other kits and nine of the platformer kit"
+        1 + 57 + 9,
+        "the project's own test, fifty-seven of the other kits and nine of the platformer kit"
     );
     let valid = call(&mut agent, "project_validate", json!({}));
     assert_eq!(valid["ok"], true, "{valid}");
@@ -582,7 +584,7 @@ fn a_third_person_knight_runs_the_course_with_an_orbit_camera() {
             c.insert("Model".into(), json!({ "asset": "kits/locomotion/knight.glb" }));
             let graph = "kits/locomotion/locomotion.animgraph.json";
             c.insert("AnimGraph".into(), json!({ "file": graph }));
-            c["ChildOf"]["translation"]["y"] = json!(-0.55);
+            c["ChildOf"]["translation"]["y"] = json!(-0.9);
             c["ChildOf"]["rotation"] = json!({ "x": 0.0, "y": 1.0, "z": 0.0, "w": 0.0 });
         }
     }
@@ -604,8 +606,8 @@ fn a_third_person_knight_runs_the_course_with_an_orbit_camera() {
             .map(|(op, v)| json!({ "field": { "entity": 30, "path": p, "op": op, "value": v } }))
     };
     let mut assertions: Vec<Value> = Vec::new();
-    assertions.extend(near("Transform.translation.x", 2.4615));
-    assertions.extend(near("Transform.translation.z", -18.9159));
+    assertions.extend(near("Transform.translation.x", 2.4608));
+    assertions.extend(near("Transform.translation.z", -19.0318));
     // Turned 90 degrees to the right: a quarter turn about +Y.
     assertions.extend(near("Transform.rotation.y", -std::f64::consts::FRAC_1_SQRT_2));
     for (kind, tick, entity) in [
@@ -745,5 +747,165 @@ fn the_clock_saved_in_the_night_runs_the_same_day_after_a_load() {
     let end = clock(&mut agent, &b);
     assert_eq!(end["day"], 1, "{end}");
     assert_eq!(end["phase"], "night", "{end}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+fn dialogue_game(tag: &str) -> (PathBuf, PathBuf, Agent) {
+    let root = temp_dir(tag);
+    let mut agent = Agent::new(&root, false);
+    call(&mut agent, "project_init", json!({ "path": "game" }));
+    let game = root.join("game");
+    let mut agent = Agent::new(&game, false);
+    call(&mut agent, "kit_add", json!({ "name": "dialogue" }));
+    (root, game, agent)
+}
+
+#[test]
+fn a_dialogue_file_with_a_broken_link_is_refused_with_its_file_and_line() {
+    let (root, game, mut agent) = dialogue_game("dialogue-link");
+    let file = "scenes/kits/dialogue/guard.dialogue.ts";
+    let scene = json!({ "scene": "scenes/kit-dialogue.scene.json", "seed": 1 });
+    let good = std::fs::read_to_string(game.join(file)).unwrap();
+    let refusal = |agent: &mut Agent, text: &str| {
+        std::fs::write(game.join(file), text).unwrap();
+        let err = agent.call("session_start", scene.clone()).unwrap_err();
+        assert_eq!(err.0[0].code, "script.load", "{:?}", err.0);
+        err.0[0].message.clone()
+    };
+
+    // One choice of the example now points at a node the file does not have.
+    let choice = "* Tell a joke instead. -> joke";
+    let line = good.lines().position(|l| l == choice).unwrap() + 1;
+    let broken = good.replace(choice, "* Tell a joke instead. -> jokes");
+    let message = refusal(&mut agent, &broken);
+    let want = format!("dialogue.bad_link: {file}:{line}: \"jokes\" is not a node of this file");
+    assert!(message.starts_with(&want), "{message}");
+    // The scenario tests refuse it the same way, before any tick runs.
+    let run = call(
+        &mut agent,
+        "test_run",
+        json!({ "path": "tests/kit-dialogue.test.json" }),
+    );
+    assert_eq!(run["failed"], 1, "{run}");
+    let error = run["results"][0]["errors"][0]["message"].as_str().unwrap();
+    assert!(error.starts_with(&want), "{run}");
+
+    // Every problem of a file is listed, in line order, each with its own line.
+    let header = good.lines().take(2).collect::<Vec<_>>().join("\n");
+    let text = [
+        header.as_str(),           // lines 1 and 2: the import and the call
+        "== start",                // 3
+        "Guard: Halt.",            // 4
+        "~ take coins",            // 5: not an effect
+        "-> gate",                 // 6: no such node
+        "== start",                // 7: a second `start`
+        "[coins >] * Pay. -> END", // 8: half a condition
+        "* Leave. -> END",         // 9
+        "Guard: Too late.",        // 10: after the choices
+        "`);",
+        "",
+    ]
+    .join("\n");
+    let message = refusal(&mut agent, &text);
+    let codes: Vec<String> = message
+        .lines()
+        .filter(|l| l.starts_with("dialogue."))
+        .map(|l| l.split(": ").take(2).collect::<Vec<_>>().join(": "))
+        .collect();
+    assert_eq!(
+        codes,
+        [
+            format!("dialogue.syntax: {file}:5"),
+            format!("dialogue.bad_link: {file}:6"),
+            format!("dialogue.duplicate_node: {file}:7"),
+            format!("dialogue.syntax: {file}:8"),
+            format!("dialogue.syntax: {file}:10"),
+        ],
+        "{message}"
+    );
+
+    // The file as shipped loads.
+    std::fs::write(game.join(file), &good).unwrap();
+    call(&mut agent, "session_start", scene);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[cfg(feature = "save")]
+#[test]
+fn a_conversation_saved_at_its_choices_goes_on_the_same_after_a_load() {
+    let (root, _game, mut agent) = dialogue_game("dialogue-save");
+    let saves = root.join("saves").to_string_lossy().into_owned();
+    let start = |agent: &mut Agent| {
+        let input = json!({ "scene": "scenes/kit-dialogue.scene.json", "seed": 1 });
+        call(agent, "session_start", input)["session"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let press = |events: &mut Vec<Value>, tick: u64, input: &str| {
+        events.push(json!({ "tick": tick, "input": input, "value": 1.0 }));
+        events.push(json!({ "tick": tick + 1, "input": input, "value": 0.0 }));
+    };
+    let part = |agent: &mut Agent, s: &str, id: u64, component: &str| {
+        call(agent, "observe_entity", json!({ "session": s, "id": id }))["components"][component].clone()
+    };
+    let state = |agent: &mut Agent, s: &str| -> Value {
+        serde_json::from_str(part(agent, s, 2, "ScriptState")["data"].as_str().unwrap()).unwrap()
+    };
+
+    // Two presses show the first two lines whole and one goes on between them: the choices are up.
+    let a = start(&mut agent);
+    let mut events = Vec::new();
+    for tick in [5, 10, 15] {
+        press(&mut events, tick, "key:Space");
+    }
+    call(
+        &mut agent,
+        "session_step",
+        json!({ "session": a, "ticks": 20, "events": events }),
+    );
+    let mid = state(&mut agent, &a);
+    assert_eq!(mid["dialogue"]["mode"], "choices", "{mid}");
+    assert_eq!(mid["dialogue"]["listed"], json!([0, 2]), "{mid}");
+    call(
+        &mut agent,
+        "save_write",
+        json!({ "session": a, "slot": "kit", "dir": saves }),
+    );
+    let b = start(&mut agent);
+    let l = call(
+        &mut agent,
+        "save_load",
+        json!({ "session": b, "slot": "kit", "dir": saves }),
+    );
+    assert_eq!(l["exact"], true, "{l}");
+    assert_eq!(state(&mut agent, &b), mid);
+    for (id, component) in [(3, "UiContent"), (4, "UiContent"), (4, "UiPanel"), (4, "UiNode")] {
+        assert_eq!(
+            part(&mut agent, &b, id, component),
+            part(&mut agent, &a, id, component)
+        );
+    }
+
+    // Down and accept take the second choice in both; the last line is shown and closed.
+    let mut events = Vec::new();
+    press(&mut events, 22, "key:ArrowDown");
+    press(&mut events, 27, "key:Enter");
+    press(&mut events, 32, "key:Space");
+    press(&mut events, 37, "key:Space");
+    let step = |agent: &mut Agent, s: &str| {
+        call(
+            agent,
+            "session_step",
+            json!({ "session": s, "ticks": 30, "events": events }),
+        )["state_hash"]
+            .clone()
+    };
+    let ha = step(&mut agent, &a);
+    let hb = step(&mut agent, &b);
+    assert_eq!(ha, hb);
+    let end = state(&mut agent, &b);
+    assert_eq!(end["dialogue"]["mode"], "off", "{end}");
+    assert_eq!(end["dialogue"]["ended"], "left", "{end}");
     let _ = std::fs::remove_dir_all(&root);
 }
