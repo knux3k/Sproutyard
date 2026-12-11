@@ -26,6 +26,7 @@ layer that can run a dedicated server. Feature levels are in `docs/ai/STATUS.md`
 - `brand.toml` holds the names; `tools/rename-brand.sh` renames in one pass.
 - Characters walk on kinematic and child floors as on fixed ones, and no longer sink into floors
   (decisions 0718, 0737). A game that leaned on the old sinking may see a different state hash.
+- A character's shape follows its collider (PHY-17).
 - Packages always carry the world UI module so a `UiPanel` game passes `package.smoke`.
 
 ### Added
@@ -75,6 +76,8 @@ layer that can run a dedicated server. Feature levels are in `docs/ai/STATUS.md`
 - Ambient occlusion, depth of field, decals, lines and trails, camera views in the window and
   render layers, edge quality (alpha to coverage, FXAA), less CPU time per frame (REN-4, REN-6,
   REN-7, FRM-4, FRM-3, REN-2, FRM-5).
+- Clouds, rain and snow (REN-14); frame pacing with automatic resolution (FRM-8); hidden things
+  are not drawn (FRM-6).
 - Debug views and a labelled screenshot (`observe_frame`), debug shapes (FRM-7, TLS-2).
 - A native Steam Frame controller profile and a SteamVR manifest in Windows VR packages.
 - Create from prompts in the headset (`xr --create`).
@@ -84,9 +87,11 @@ layer that can run a dedicated server. Feature levels are in `docs/ai/STATUS.md`
 - New starter templates: twin-stick arena shooter, physics toy, tower defence, endless
   runner (TPL-1, TPL-11, TPL-5, TPL-7); kits for checkpoints, spawners, scoreboard, weapons,
   enemies, platformer and top-down movement, menus, cameras, arcade cars, grid games, quests and
-  mechanisms (KIT-3, 5, 14, 11, 10, 7, 8, UI-6, KIT-6, KIT-19, KIT-18, KIT-13, KIT-4).
+  mechanisms, first- and third-person characters, dialogue and choices, interact prompts and world
+  labels, an effects pack (KIT-3, 5, 14, 11, 10, 7, 8, UI-6, KIT-6, KIT-19, KIT-18, KIT-13, KIT-4,
+  KIT-9, KIT-12, KIT-16, KIT-15).
 - Gamepads with dead zones, local players and rumble, hands that point, grab and throw with any
-  device (INP-4, INP-6).
+  device, action sets, text entry (INP-4, INP-6, INP-5, INP-3).
 - Game-defined components and events, scene composition with carried state, curves and tweens,
   imports in job TypeScript, noise helpers, scripts that load a save (SCR-5, CORE-5, CORE-7,
   SCR-6, CORE-8, SCR-7).
