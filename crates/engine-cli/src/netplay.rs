@@ -244,12 +244,29 @@ pub struct HostRun<'a> {
     /// File that gets this host's address once the socket is open.
     pub addr_file: Option<&'a str>,
     pub flags: &'a SessionFlags,
+    /// Run as a dedicated server (`sproutyard serve`, decision 0572); `None` is the soak host.
+    pub serve: Option<ServeRun<'a>>,
+}
+
+/// What a dedicated server adds to the host loop: it has no player of its own (no random
+/// input), waits for its first players without a time-out, runs until told to stop, and
+/// prints a status line now and then.
+pub struct ServeRun<'a> {
+    /// Set from a signal handler (like a `volatile sig_atomic_t`); read once per wake-up.
+    pub stop: &'a std::sync::atomic::AtomicBool,
+    /// Ticks to run before leaving by itself (`None`: until stopped).
+    pub max_ticks: Option<u64>,
+    /// Microseconds between status lines (0: none).
+    pub status_every_us: Micros,
+    /// Receives each status line; the caller prints it, so nothing piles up here.
+    pub log: &'a mut dyn FnMut(Value),
 }
 
 /// Runs the host until the last tick, then until every client left (or the time-out plus
 /// ten seconds passed), and reports.
 pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
     let flags = run.flags;
+    let mut serve = run.serve;
     let mut sim = agent.load_sim(run.scene, flags.seed)?;
     let cfg = flags.config(&sim)?;
     let (mut t, local) = open(run.bind, flags.link()?, flags.seed ^ 0x686f_7374)?;
@@ -259,13 +276,25 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
             .map_err(|e| err(format!("--addr-file {file}: {e}")))?;
     }
     let start = sim.tick();
-    let end = start + flags.ticks;
+    let end = match &serve {
+        Some(s) => s.max_ticks.map_or(u64::MAX, |m| start + m),
+        None => start + flags.ticks,
+    };
+    let stopped = |serve: &Option<ServeRun>| {
+        serve
+            .as_ref()
+            .is_some_and(|s| s.stop.load(std::sync::atomic::Ordering::Relaxed))
+    };
     let mut host = Host::new(cfg.clone(), t.local(), start, &[]);
     let clock = Instant::now();
 
     // Gather: answer hellos (they queue as joins) until enough players are waiting.
-    let wait_us = (run.wait_s.max(0.0) * 1e6) as Micros;
-    while host.pending_joins() < usize::from(run.wait_for) {
+    let wait_us = if serve.is_some() {
+        Micros::MAX // a server waits for its players until it is told to stop
+    } else {
+        (run.wait_s.max(0.0) * 1e6) as Micros
+    };
+    while host.pending_joins() < usize::from(run.wait_for) && !stopped(&serve) {
         let now = micros(clock);
         if now > wait_us {
             return Err(err(format!(
@@ -295,6 +324,9 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
     let mut next_flush: Micros = 0;
     let grace = cfg.timeout_us + 10_000_000;
     let mut last_slowest: Option<u64> = None;
+    let mut next_status: Micros = serve.as_ref().map_or(0, |s| s.status_every_us);
+    let mut desync_count = 0u64;
+    let mut stop_reason = "ticks";
     let mut recorder = flags.recorder();
     if let Some(r) = recorder.as_mut() {
         r.start(&mut sim);
@@ -304,11 +336,17 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
     let mut bundled: Vec<u64> = Vec::new();
     loop {
         let now = micros(clock);
+        if stopped(&serve) {
+            stop_reason = "signal";
+            break;
+        }
         t.socket_mut().set_now(now);
         host.poll(&mut t, now);
         let mut stepped = 0;
         while host.next_tick() < end && now >= next_due && stepped < MAX_CATCH_UP {
-            rng.input(&cfg.actions, flags.input_change, &mut values);
+            if serve.is_none() {
+                rng.input(&cfg.actions, flags.input_change, &mut values);
+            }
             host.set_local(&values);
             let frame = host.next_frame();
             for r in &frame.roster {
@@ -356,6 +394,7 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
         while let Some(e) = host.event() {
             match e {
                 SessionEvent::Desync { slot, tick } => {
+                    desync_count += 1;
                     events.push(json!({"tick": tick, "desync": slot}));
                     if recorder.is_some()
                         && !bundled.contains(&tick)
@@ -373,7 +412,30 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
                 _ => {}
             }
         }
+        if let Some(s) = serve.as_mut()
+            && s.status_every_us > 0
+            && now >= next_status
+        {
+            next_status = now + s.status_every_us;
+            (s.log)(json!({
+                "status": "serving",
+                "addr": local.to_string(),
+                "tick": host.next_tick(),
+                "players": host.slots().len() - 1,
+                "players_joined": joined,
+                "players_gone": gone,
+                "snapshots_sent": snapshots,
+                "desyncs": desync_count,
+                "uptime_s": now / 1_000_000,
+                "live_bytes": engine_host::alloc::stats().live_bytes,
+                "bytes_sent": t.stats().bytes_sent,
+                "bytes_received": t.stats().bytes_received,
+            }));
+        }
         if host.next_tick() >= end {
+            if serve.is_some() {
+                stop_reason = "max_ticks";
+            }
             // The grace counts from the last time the slowest client got further, not from
             // the host's last tick: a client on a slower machine than the host may still be
             // well behind it, playing, when the host finishes. One that stops getting further
@@ -392,7 +454,8 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
     }
     let desyncs = events.kept.iter().filter(|e| e.get("desync").is_some()).count();
     Ok(json!({
-        "role": "host",
+        "role": if serve.is_some() { "server" } else { "host" },
+        "stopped_by": stop_reason,
         "addr": local.to_string(),
         "final_tick": sim.tick(),
         "final_hash": sim.state_hash(),

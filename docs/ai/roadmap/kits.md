@@ -183,7 +183,10 @@ Done when: a contact sheet of all effects is the reference image.
 picture; highlight of the nearest usable thing. Done when: rebinding changes the prompt.
 
 ### KIT-17 Day and night
-- Status (KIT-17): open
+- Status (KIT-17): done 2026-12-11, PR 368, level usable
+- Proof (KIT-17): `kits/daynight/tests`: images at 06:30, 12:00, 17:30, 22:00 (lamp lit at night); a 1500-tick day passes dawn, noon, dusk and night once each and counts day 1 (hash pinned); jump scene (`set_hour` makes no events for skipped hours); `--test kits` `the_clock_saved_in_the_night_runs_the_same_day_after_a_load`; stability `kit-daynight`, `-jump`, `-crowd`; 100 lamps and a clock 1.0 ms p50 a tick (`kit.json`). Cloud Linux, llvmpipe.
+- Unchecked (KIT-17): a real desktop GPU look (OWN-4); Windows hashes (CI). Decision 0704.
+- Decisions: 0704.
 - Size: S. Wave: 2. Needs: AI-5, REN-8.
 A clock in game state that drives sun, sky and light colour, with events at set hours.
 Done when: reference images at four hours; the clock survives a save.
@@ -199,10 +202,25 @@ pointer or pad, undo. Done when: a small two-side game plays a recorded match to
 end and undo returns each earlier hash.
 
 ### KIT-19 Arcade car
-- Status (KIT-19): open
+- Status (KIT-19): done 2026-12-11, PR 366, level usable, OWN-4 pending
+- Proof (KIT-19): `kits/car/tests`: `kit-car-lap` (bot driver, 3 laps of an oval of 10 gates, finish at 2,106 ticks, pinned within 2,090 to 2,120, hash pinned); `kit-car-drift` (handbrake with full lock: 80 ticks of drift, 14 degrees of slip, grip restored); `kit-car-grip` (same turn without the handbrake: no drift); `kit-car` draws the chase view (llvmpipe). Stability `kit-car`, `kit-car-bot`, `kit-car-crowd` (50 cars) release, 3 seeds of 3,600 ticks; 100 cars 6.4 ms p50 once (`kit.json`). Cloud Linux, 4 cores. Decision 0685.
+- Unchecked (KIT-19): feel by hand on keys and a pad (OWN-4); the lap is the bot's, no lap by a person's keys is recorded; Windows hashes (CI); open question: 100 cars, or 20 with their own `CollisionLayers`, fail the snapshot hash check (0685).
+- Decisions: 0685.
 - Size: S. Wave: 2. Needs: AI-5, PHY-3.
 One tuned car with drift, a chase camera and lap timing along a path. Done when: a
 recorded lap ends within a pinned time.
+
+### KIT-20 Workers: needs, jobs and hauling
+- Status (KIT-20): open
+- Size: M. Wave: 2. Needs: AI-5, NAV-5, CORE-10; KIT-10 for its state helper.
+For games with many small workers, as crowd rows (NAV-5) and not entities. Each worker has
+needs the game names that run down (food, rest); game code posts work at places on a job
+board (fetch, carry, build, tend) with a priority; a matcher gives the nearest free worker a
+job and a goal. Hauling between two stores is the job that comes built in. Matching runs as
+a slow system (CORE-10), in slices. A worker taken out as an entity keeps its job and its
+needs. Done when: 2,000 workers empty one store into another round a wall in a pinned number
+of ticks, hash pinned; a worker whose need runs out leaves its job and comes back to it;
+2,000 workers meet a stated tick budget.
 
 ## Starter templates
 
@@ -230,8 +248,11 @@ Rooms to walk through, things to read and use, one puzzle chain.
 Push blocks onto targets; a solver proves each generated level and gives its move count.
 
 ### TPL-5 Tower defence
-- Status (TPL-5): open
+- Status (TPL-5): done 2026-12-11, PR 358, level usable, OWN-4 pending
+- Proof (TPL-5): cloud Linux: `cargo test -p engine-starter` (maps: one gate, one base, one unbroken path, room to build, same seed same map; the stated placement on open ground); `-p engine-cli --test starter` (made from a prompt, autopilot wins, 4 tests pass; digest moved only by the fifth genre; flow 429 sent, 5,948 read); test 11 draws `examples/reference/starter-tower.png` (llvmpipe). Autopilot won 15 of 15 levels (every size and difficulty, hard on seeds 1 to 3); nobody playing loses. Release stability: `starter-tower` 3,600 ticks seeds 1 to 3, tick p99 0.64 to 0.93 ms (budget 2.0), memory +0.2 MiB; `starter-tower-render` passes. Decision 0691.
+- Unchecked (TPL-5): feel with a real pad, keys and the cursor repeat by a person (OWN-4); frame budget on a hardware GPU; long (216,000 tick) run and the Windows hash of the example on main; no pointer placement.
 - Size: M. Wave: 2. Needs: AI-6, NAV-1, KIT-5, KIT-10.
+- Decisions: 0691.
 Enemies follow paths, towers are bought and placed; the proof is a stated placement.
 
 ### TPL-6 Racing

@@ -1,0 +1,68 @@
+{
+  "scene": "scenes/kit-car-bot.scene.json",
+  "seed": 1,
+  "ticks": 2200,
+  "assertions": [
+    {
+      "event": {
+        "kind": "car.lap",
+        "at_least": 3,
+        "at_most": 3
+      }
+    },
+    {
+      "event": {
+        "kind": "car.finish",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "physics_error",
+        "at_most": 0
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "ScriptState.data.car.total",
+        "op": "gt",
+        "value": 2090
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "ScriptState.data.car.total",
+        "op": "lt",
+        "value": 2120
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "ScriptState.data.car.best",
+        "op": "lt",
+        "value": 700
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "ScriptState.data.car.passed",
+        "op": "eq",
+        "value": 31
+      }
+    },
+    {
+      "state_hash": "8ab265b69cc4a6f5327bfe1d0188ccd3f42b289321f2bf30cda3496d021db733"
+    }
+  ]
+}

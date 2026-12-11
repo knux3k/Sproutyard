@@ -19,8 +19,13 @@
 //! JavaScript engine runs with bit-identical results (`Float32Array` rounding included),
 //! which the tests check against the script interpreter.
 //!
+//! A job file may import functions and constants from other job files by relative path
+//! (decision 0369, the rules of script imports): [`compile_in`] compiles them into the job's
+//! one module, so a job stays one module with the same exports.
+//!
 //! Hot reload: [`JobLibrary`] keeps compiled files by path and recompiles the ones whose
-//! text changed; a file that no longer compiles keeps its last good version.
+//! text, or the text of a file they import, changed; a file that no longer compiles keeps
+//! its last good version.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 // Errors are `Diagnostic`s returned by value, as elsewhere in the engine; they are rare and
@@ -28,10 +33,14 @@
 #![allow(clippy::result_large_err)]
 
 pub mod compile;
+pub mod imports;
 mod runtime;
 pub mod scene;
 
-pub use compile::{Compiled, Elem, FunctionInfo, ParamType, Safety, codes, compile, compile_with};
+pub use compile::{
+    Compiled, Elem, FunctionInfo, ParamType, Safety, SourceFile, codes, compile, compile_in, compile_with,
+};
+pub use imports::Project;
 pub use runtime::{Arg, DEFAULT_TIME_LIMIT_MS, JobProgram, signature};
 pub use scene::{JobSchedule, JobStep, JobsModule};
 
@@ -49,10 +58,14 @@ pub const PRELUDE_DTS: &str = include_str!("jobs.d.ts");
 #[derive(Resource, Default)]
 pub struct JobLibrary {
     root: PathBuf,
+    /// Where imported files are found (the project around `root`).
+    project: Project,
     entries: BTreeMap<String, Entry>,
 }
 
 struct Entry {
+    /// The job file's text the program was compiled from; the texts of its imported files
+    /// are in the program ([`JobProgram::imported`]). Together they are the compile key.
     source: String,
     program: Arc<JobProgram>,
     /// Problems of the newest text, when it did not compile (the old program still runs).
@@ -72,10 +85,28 @@ pub struct Reloaded {
 impl JobLibrary {
     /// Paths are resolved against `root` (usually the scene's directory).
     pub fn new(root: impl Into<PathBuf>) -> Self {
+        let root = root.into();
         Self {
-            root: root.into(),
+            project: Project::find(&root),
+            root,
             entries: BTreeMap::new(),
         }
+    }
+
+    fn compile(&self, source: &str, path: &str) -> Result<JobProgram, Vec<Diagnostic>> {
+        JobProgram::compile_in(source, path, Safety::Checked, &self.project)
+    }
+
+    /// True when the job file and every file it imported still have the texts `entry` was
+    /// compiled from. An imported file that cannot be read counts as changed (the compile
+    /// then reports it).
+    fn current(&self, entry: &Entry, source: &str) -> bool {
+        source == entry.source
+            && entry
+                .program
+                .imported()
+                .iter()
+                .all(|f| self.project.read(&f.name).is_ok_and(|text| text == f.text))
     }
 
     fn read(&self, path: &str) -> Result<String, Vec<Diagnostic>> {
@@ -94,7 +125,7 @@ impl JobLibrary {
             return Ok(Arc::clone(&e.program));
         }
         let source = self.read(path)?;
-        let program = Arc::new(JobProgram::compile(&source, path)?);
+        let program = Arc::new(self.compile(&source, path)?);
         self.entries.insert(
             path.to_string(),
             Entry {
@@ -106,17 +137,19 @@ impl JobLibrary {
         Ok(program)
     }
 
-    /// Re-reads every loaded file and recompiles the changed ones. A file that fails keeps
-    /// its previous program; its errors are reported here and by [`JobLibrary::pending`].
+    /// Re-reads every loaded file and the files it imports, and recompiles each job whose
+    /// text or any imported text changed, so editing a shared helper recompiles every job
+    /// that reaches it. A file that fails keeps its previous program; its errors are
+    /// reported here and by [`JobLibrary::pending`].
     pub fn reload(&mut self) -> Vec<Reloaded> {
         let paths: Vec<String> = self.entries.keys().cloned().collect();
         let mut out = Vec::new();
         for path in paths {
             let result = self.read(&path).and_then(|source| {
-                if source == self.entries[&path].source {
+                if self.entries.get(&path).is_some_and(|e| self.current(e, &source)) {
                     return Ok(None);
                 }
-                let program = JobProgram::compile(&source, &path)?;
+                let program = self.compile(&source, &path)?;
                 Ok(Some((source, program)))
             });
             let Some(entry) = self.entries.get_mut(&path) else {

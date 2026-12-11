@@ -17,6 +17,7 @@ Commands:
   bench           Measure frame time offscreen: each frame runs one tick, renders and waits for the GPU
   xr              Run a scene on a headset through OpenXR (SteamVR, Monado, ...): both eyes rendered, head, controllers and hands fed in as input (engine-xr). With --probe, only report the runtime and headset. Ends when the runtime ends the session, or after --frames or --ticks
   netplay         One peer of a co-op lockstep session over real UDP, one process per peer (decision 0565): `netplay host` gathers players and runs the session; `netplay join` follows it. Every peer plays seeded random input; each prints its state hash at the last tick, so equal hashes mean the copies stayed in step. The link flags put a bad network (delay, jitter, loss, duplicates) in front of the peer's own socket
+  serve           A dedicated server (decision 0572): hosts a co-op lockstep session from a config file (scene, port, players), with no player and no window, until Ctrl-C or SIGTERM. Prints a JSON status line every `status_every_s` seconds and a report on exit
   stability       Stability suite (operation `stability_run`): run every game mode with seeded random input and check no panic, no hang, replay and snapshot determinism, time budgets and memory growth. Writes `report.json` and, per failure, `<mode>-seed<N>.crash.json` and a replayable `<mode>-seed<N>.inputs.json` to --out. Exit code 1 if any mode failed
   stability-join  Join the reports of stability shards (every `report.json` below --in) into a table for a job summary and, when something is red or missing, the text of the nightly issue. Exit code 1 if red
   scene           Scene file tools
@@ -544,6 +545,34 @@ Commands:
   host  Host a session: gather --wait-for players, run --ticks ticks, wait for everyone to leave, print the report
   join  Join a session and follow it to its last tick
   help  Print this message or the help of the given subcommand(s)
+
+Options:
+      --json
+          Print a single JSON object on stdout instead of human-readable text
+
+      --project <PROJECT>
+          Project root; relative paths in operations resolve against it
+          
+          [default: .]
+
+      --read-only
+          Refuse every operation that changes files or sessions
+
+  -h, --help
+          Print help
+
+```
+
+## `sproutyard serve`
+
+```text
+A dedicated server (decision 0572): hosts a co-op lockstep session from a config file (scene, port, players), with no player and no window, until Ctrl-C or SIGTERM. Prints a JSON status line every `status_every_s` seconds and a report on exit
+
+Usage: serve [OPTIONS] <CONFIG>
+
+Arguments:
+  <CONFIG>
+          Config file, e.g. server.json: {"scene": "scenes/main.scene.json", "bind": "0.0.0.0:27015", "players": 2}
 
 Options:
       --json

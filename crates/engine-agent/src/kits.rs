@@ -77,6 +77,25 @@ pub const ALL: &[Kit] = &[
         ]
     ),
     kit!(
+        "car",
+        [
+            "scenes/kit-car-bot.scene.json",
+            "scenes/kit-car-crowd.scene.json",
+            "scenes/kit-car.scene.json",
+            "scenes/kits/car/car.actions.json",
+            "scenes/kits/car/car.prefab.json",
+            "scenes/kits/car/car.ts",
+            "scenes/kits/car/gate.prefab.json",
+            "tests/kit-car-drift.inputs.json",
+            "tests/kit-car-drift.test.json",
+            "tests/kit-car-grip.inputs.json",
+            "tests/kit-car-grip.test.json",
+            "tests/kit-car-lap.test.json",
+            "tests/kit-car.png",
+            "tests/kit-car.test.json",
+        ]
+    ),
+    kit!(
         "checkpoints",
         [
             "scenes/kit-checkpoints.scene.json",
@@ -86,6 +105,28 @@ pub const ALL: &[Kit] = &[
             "scenes/kits/checkpoints/runner.ts",
             "tests/kit-checkpoints.png",
             "tests/kit-checkpoints.test.json",
+        ]
+    ),
+    kit!(
+        "daynight",
+        [
+            "scenes/kit-daynight-crowd.scene.json",
+            "scenes/kit-daynight-jump.scene.json",
+            "scenes/kit-daynight.scene.json",
+            "scenes/kits/daynight/clock.ts",
+            "scenes/kits/daynight/daynight.ts",
+            "scenes/kits/daynight/demo.ts",
+            "scenes/kits/daynight/lamp.ts",
+            "tests/kit-daynight-dawn.png",
+            "tests/kit-daynight-dawn.test.json",
+            "tests/kit-daynight-dusk.png",
+            "tests/kit-daynight-dusk.test.json",
+            "tests/kit-daynight-jump.test.json",
+            "tests/kit-daynight-night.png",
+            "tests/kit-daynight-night.test.json",
+            "tests/kit-daynight-noon.png",
+            "tests/kit-daynight-noon.test.json",
+            "tests/kit-daynight.test.json",
         ]
     ),
     kit!(

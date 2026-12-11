@@ -1,8 +1,9 @@
 # Roadmap: platforms and headsets (PLT, XR)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers: PLT 0585 to 0599 (spare 0596 to 0599); XR 0600 to 0609
-(spare 0605 to 0609).
+your package only. Decision numbers: PLT 0585 to 0599 (spare 0599; 0596 to 0598 are lent to
+REN-15 and REN-16); XR 0600 to 0609 (no spare: 0605 to 0609 are lent to WLD-15, PHY-15 and
+INP-7). Both by decision 0334.
 
 ## Area rules
 
