@@ -1963,6 +1963,16 @@ Rust type: `engine_ui3d::components::UiAnchor`.
 | `smoothing` | number | yes |  |
 | `target` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
 
+### `UiBind`
+
+Ties widgets of this panel to a value, both ways (decision 0529). A binding names the item by its `id` and a source `to`: `state:<key>` (a `GameState` value), `c:<entity>.<Component>.<field>` (a number or switch of a component; `<entity>` is a scene id or a name) or `setting:<key>` (a player setting, widget to setting only). The widget is a `Slider`, `Toggle`, `Progress` or `List` (its selected row). A switch is 0 or 1. The first tick takes the source's value into the widget (the widget's own value goes to the source when the source has none). Afterwards a widget the player moved writes to the source, and a source that changed moves the widget; the widget wins when both changed in one tick. `seen` and `live` are the sync's own memory and are saved and hashed with the rest.
+
+Rust type: `engine_ui3d::components::UiBind`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `binds` | array of object {item, live, seen, to} | yes |  |
+
 ### `UiButton`
 
 Clicking the node sets input `action` to 1 for one tick.

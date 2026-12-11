@@ -5,7 +5,13 @@
 //! the player's settings file, the save folder), so they differ per machine: [`BindingLabels`],
 //! [`SettingLabels`] and [`SaveLabels`] are never registered, saved or hashed, and no system
 //! reads them. [`TextLabels`] draws all three.
+//!
+//! Two more tokens read the simulation itself, at draw time and never into the state (decision
+//! 0528): `{state:<key>}` is a [`GameState`] value and `{c:<entity>.<Component>.<field>}` a number
+//! of a component (see [`crate::fields`]). Either takes a number format after `|`:
+//! `{state:score|000000}` pads to six digits, `{c:7.Health.value|0.0}` shows one decimal.
 
+use crate::compose::GameState;
 use bevy_ecs::prelude::*;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -29,9 +35,11 @@ pub struct SaveLabels {
     pub labels: BTreeMap<String, String>,
 }
 
-/// The three label sets of a world, looked up once for drawing many texts.
+/// The label sets of a world, looked up once for drawing many texts.
 #[derive(Clone, Copy, Default)]
 pub struct TextLabels<'w> {
+    /// The world itself, for `{state:..}` and `{c:..}`.
+    pub world: Option<&'w World>,
     pub bind: Option<&'w BindingLabels>,
     pub settings: Option<&'w SettingLabels>,
     pub saves: Option<&'w SaveLabels>,
@@ -40,18 +48,31 @@ pub struct TextLabels<'w> {
 impl<'w> TextLabels<'w> {
     pub fn of(world: &'w World) -> Self {
         Self {
+            world: Some(world),
             bind: world.get_resource::<BindingLabels>(),
             settings: world.get_resource::<SettingLabels>(),
             saves: world.get_resource::<SaveLabels>(),
         }
     }
 
-    /// [`resolve_all`], then every `{save:<slot>}` and `{save:<slot>.<field>}`.
+    /// [`resolve_all`], then every `{save:<slot>}` and `{save:<slot>.<field>}`, then the
+    /// simulation's `{state:..}` and `{c:..}`. Borrows when `text` has no token at all.
     pub fn resolve<'a>(&self, text: &'a str) -> Cow<'a, str> {
-        match resolve_all(text, self.bind, self.settings) {
-            Cow::Borrowed(t) => replace(t, "{save:", self.saves.map(|l| &l.labels)),
-            Cow::Owned(t) => Cow::Owned(replace(&t, "{save:", self.saves.map(|l| &l.labels)).into_owned()),
+        if !text.contains('{') {
+            return Cow::Borrowed(text);
         }
+        let saves = self.saves.map(|l| &l.labels);
+        let text = match resolve_all(text, self.bind, self.settings) {
+            Cow::Borrowed(t) => replace(t, "{save:", saves),
+            Cow::Owned(t) => Cow::Owned(replace(&t, "{save:", saves).into_owned()),
+        };
+        let Some(world) = self.world else { return text };
+        if !text.contains("{state:") && !text.contains("{c:") {
+            return text;
+        }
+        let text = replace_with(&text, "{state:", |key| state_text(world, key));
+        let text = replace_with(&text, "{c:", |key| field_text(world, key));
+        Cow::Owned(text.into_owned())
     }
 }
 
@@ -103,6 +124,81 @@ fn replace<'a>(text: &'a str, open: &str, labels: Option<&BTreeMap<String, Strin
     Cow::Owned(out)
 }
 
+/// Like [`replace`], but each token's text comes from `text_of(<between the name and })`.
+fn replace_with<'a>(text: &'a str, open: &str, text_of: impl Fn(&str) -> Option<String>) -> Cow<'a, str> {
+    if !text.contains(open) {
+        return Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find(open) {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + open.len()..];
+        match after
+            .find('}')
+            .and_then(|end| Some((text_of(&after[..end])?, end)))
+        {
+            Some((label, end)) => {
+                out.push_str(&label);
+                rest = &after[end + 1..];
+            }
+            None => {
+                out.push_str(open);
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    Cow::Owned(out)
+}
+
+/// A `GameState` value as text (`<key>` or `<key>|<format>`); `None` when the key is unset.
+fn state_text(world: &World, token: &str) -> Option<String> {
+    let (key, fmt) = token.split_once('|').map_or((token, ""), |(k, f)| (k, f));
+    let value = world.get_resource::<GameState>()?.get(key)?;
+    Some(match value {
+        serde_json::Value::Number(n) => number_text(n.as_f64()?, fmt),
+        serde_json::Value::String(s) => s,
+        serde_json::Value::Bool(b) => b.to_string(),
+        other => other.to_string(),
+    })
+}
+
+/// A component number as text (`<entity>.<Component>.<field>` or the same `|<format>`).
+fn field_text(world: &World, token: &str) -> Option<String> {
+    let (path, fmt) = token.split_once('|').map_or((token, ""), |(p, f)| (p, f));
+    Some(number_text(crate::fields::read_number(world, path)?, fmt))
+}
+
+/// `value` as text. `fmt` is zeros with at most one point: the zeros before it are the least
+/// digits (`000000` pads to six) and those after it the places kept (`0.00`). Anything else,
+/// or no format, draws a whole number plain and others with the shortest `f32` text.
+pub fn number_text(value: f64, fmt: &str) -> String {
+    let (whole, places) = match fmt.split_once('.') {
+        Some((w, p)) => (w, Some(p)),
+        None => (fmt, None),
+    };
+    let zeros = |s: &str| s.bytes().all(|b| b == b'0');
+    if fmt.is_empty() || !zeros(whole) || places.is_some_and(|p| p.is_empty() || !zeros(p)) {
+        return if value.fract() == 0.0 && value.abs() < 1e15 {
+            format!("{value:.0}")
+        } else {
+            (value as f32).to_string()
+        };
+    }
+    let places = places.map_or(0, str::len);
+    let digits = format!("{:.places$}", value.abs());
+    // The width counts the whole part's digits only: `0.00` is at least one digit then two.
+    let have = digits.find('.').unwrap_or(digits.len());
+    let pad = whole.len().saturating_sub(have);
+    let sign = if value < 0.0 && digits.bytes().any(|b| b.is_ascii_digit() && b != b'0') {
+        "-"
+    } else {
+        ""
+    };
+    format!("{sign}{}{digits}", "0".repeat(pad))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,6 +248,33 @@ mod tests {
         assert_eq!(
             l.resolve("{save:slot-1} at {save:slot-1.tick} {save:slot-2}"),
             "Gate at 600 {save:slot-2}"
+        );
+        assert!(matches!(l.resolve("plain"), Cow::Borrowed(_)));
+    }
+
+    #[test]
+    fn numbers_take_a_format() {
+        assert_eq!(number_text(42.0, "000000"), "000042");
+        assert_eq!(number_text(1.23456, "0.00"), "1.23");
+        assert_eq!(number_text(0.5, "0.0"), "0.5");
+        assert_eq!(number_text(-7.0, "000"), "-007");
+        assert_eq!(number_text(12.0, ""), "12");
+        assert_eq!(number_text(0.25, ""), "0.25");
+        assert_eq!(number_text(5.0, "x"), "5");
+    }
+
+    #[test]
+    fn state_tokens_read_the_game_state() {
+        let mut w = World::new();
+        let mut g = GameState::default();
+        g.set("score", serde_json::json!(42)).unwrap();
+        g.set("name", serde_json::json!("Ada")).unwrap();
+        g.set("ratio", serde_json::json!(0.5)).unwrap();
+        w.insert_resource(g);
+        let l = TextLabels::of(&w);
+        assert_eq!(
+            l.resolve("{state:name}: {state:score|000000} {state:ratio|0.00} {state:gone}"),
+            "Ada: 000042 0.50 {state:gone}"
         );
         assert!(matches!(l.resolve("plain"), Cow::Borrowed(_)));
     }
