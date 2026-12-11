@@ -1,0 +1,12 @@
+{
+  "scene": "scenes/kit-effects.scene.json",
+  "seed": 1,
+  "ticks": 240,
+  "assertions": [
+    { "event": { "kind": "effect.played", "at_least": 6, "at_most": 6 } },
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "count": { "with": ["ParticleBursts"], "equals": 0 } },
+    { "count": { "with": ["Script"], "equals": 1 } },
+    { "state_hash": "22b11785f36494c36493047d1d5ed170cef0de0d5ade1dcad6f2ed61015048a4" }
+  ]
+}

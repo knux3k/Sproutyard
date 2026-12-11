@@ -1,0 +1,27 @@
+{
+  "scene": "scenes/kit-effects.scene.json",
+  "seed": 1,
+  "ticks": 60,
+  "assertions": [
+    { "event": { "kind": "effect.played", "tick": 11, "entity": 21 } },
+    { "event": { "kind": "effect.played", "tick": 41, "entity": 23 } },
+    { "event": { "kind": "effect.played", "tick": 45, "entity": 25 } },
+    { "event": { "kind": "effect.played", "tick": 47, "entity": 29 } },
+    { "event": { "kind": "effect.played", "tick": 49, "entity": 32 } },
+    { "event": { "kind": "effect.played", "tick": 57, "entity": 34 } },
+    { "event": { "kind": "sound", "tick": 11, "sound": "kits/effects/sfx/smoke.wav" } },
+    { "event": { "kind": "sound", "tick": 41, "sound": "kits/effects/sfx/dust.wav" } },
+    { "event": { "kind": "sound", "tick": 45, "sound": "kits/effects/sfx/explosion.wav" } },
+    { "event": { "kind": "sound", "tick": 47, "sound": "kits/effects/sfx/sparkle.wav" } },
+    { "event": { "kind": "sound", "tick": 49, "sound": "kits/effects/sfx/sparks.wav" } },
+    { "event": { "kind": "sound", "tick": 57, "sound": "kits/effects/sfx/hit_flash.wav" } },
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "audio": { "onset_tick": 11, "clipped_at_most": 0 } },
+    { "audio": { "onset_tick": 45 } },
+    { "count": { "with": ["ParticleBursts"], "equals": 10 } },
+    { "count": { "with": ["Inactive"], "equals": 0 } },
+    { "field": { "entity": 27, "path": "ParticleBursts.bursts.0.tick", "op": "eq", "value": 49 } },
+    { "state_hash": "4a5c68fb460c07678798090e147938dae5cb629bfa11d68a9fd5b8fa5c292845" }
+  ],
+  "image": { "reference": "tests/kit-effects.png", "camera": 1, "size": "640x360" }
+}

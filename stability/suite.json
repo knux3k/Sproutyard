@@ -299,6 +299,24 @@
       "tick_budget_ms": 10.0
     },
     {
+      "name": "kit-effects",
+      "description": "Effects kit: the contact sheet, six effect prefabs (hit flash, dust, sparks, smoke, explosion, pickup sparkle) spawned with their sounds, then removed when their particles are gone.",
+      "kind": "sim",
+      "scene": "kits/effects/scenes/kit-effects.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-effects-crowd",
+      "description": "Effects kit at scale: 100 kept effects, each played again every half second by a message, their old bursts dropped as they end.",
+      "kind": "sim",
+      "scene": "kits/effects/scenes/kit-effects-crowd.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 20.0
+    },
+    {
       "name": "kit-enemies",
       "description": "Enemies kit: patrol, see and chase, shoot from a distance, flee when hurt and give up and return, four enemies on one flat navigation area.",
       "kind": "sim",
@@ -422,6 +440,16 @@
       "description": "Top-down movement kit: random moves, stick aim and dodges for a twin-stick character (free moves, aim by stick or pointer, dodge) and an eight-way one that aims where it moves, in a walled arena with a pillar.",
       "kind": "sim",
       "scene": "kits/topdown/scenes/kit-topdown.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-characters",
+      "description": "Characters kit: a first-person and a third-person character on a course of stairs, a slope, a gap and a low gap, driven by random move, look, run, crouch, jump and interact input.",
+      "kind": "sim",
+      "scene": "kits/characters/scenes/kit-characters.scene.json",
       "random_input": true,
       "fast_ticks": 600,
       "long_ticks": 216000,
@@ -765,6 +793,17 @@
       "description": "Crossing see-through panes (REN-9, decision 0396): two panes in an X through the order-independent blend.",
       "kind": "render",
       "scene": "examples/see-through-crossing.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-3d-water",
+      "description": "Water (WLD-5, decisions 0433, 0434): a pool with colour by depth, moving normals, sky reflections, refraction of tiles on its floor and foam at a shore, a rock and a post, a crate floating in a FluidVolume; both eyes of an emulated headset, each its own pass while the scene is read.",
+      "kind": "render",
+      "scene": "examples/water.scene.json",
+      "views": 2,
+      "size": "640x360",
       "fast_ticks": 120,
       "long_ticks": 18000,
       "frame_budget_ms": 11.1
@@ -1493,6 +1532,27 @@
       "memory_growth_mib": 64
     },
     {
+      "name": "starter-runner",
+      "description": "Game starter, endless runner template (the hero runs by itself and speeds up, one jump control, ground columns streamed in and out near the camera): played with random input, headless.",
+      "kind": "sim",
+      "scene": "examples/starter-runner/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "starter-runner-render",
+      "description": "Game starter, endless runner template (the hero runs by itself and speeds up, one jump control, ground columns streamed in and out near the camera): played with random input and rendered every tick.",
+      "kind": "render",
+      "scene": "examples/starter-runner/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1,
+      "memory_growth_mib": 64
+    },
+    {
       "name": "proof-gearbug-garden",
       "description": "Game starter demo, maze template in 3D (models, shadows, bloom): played with random input, headless.",
       "kind": "sim",
@@ -1548,6 +1608,7 @@
     "examples/starter-physics/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-arena/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-tower/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
+    "examples/starter-runner/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/rust-module/spring.scene.json": "needs the example game's own binary (Spring is its component, decision 0062); examples/rust-module/tests/spring.rs checks determinism"
   }
 }

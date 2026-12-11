@@ -1,0 +1,156 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Script": {
+          "path": "kits/effects/effect.ts"
+        },
+        "SoundCues": {
+          "cues": [
+            {
+              "sound": "kits/effects/sfx/smoke.wav",
+              "volume": 0.7,
+              "when": {
+                "OnEvent": {
+                  "anywhere": false,
+                  "kind": "effect.played"
+                }
+              }
+            }
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.3,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "smoke"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "Inactive": {},
+        "ParticleBursts": {
+          "bursts": [
+            {
+              "count": 10,
+              "offset": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "tick": 0
+            },
+            {
+              "count": 8,
+              "offset": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "tick": 6
+            },
+            {
+              "count": 6,
+              "offset": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "tick": 12
+            }
+          ]
+        },
+        "ParticleEmitter": {
+          "blend": "Alpha",
+          "end_color": {
+            "a": 0.0,
+            "b": 0.52,
+            "g": 0.5,
+            "r": 0.5
+          },
+          "end_size": 1.1,
+          "gravity": -0.35,
+          "image": "builtin:soft",
+          "lifetime": 2.4,
+          "radius": 0.15,
+          "rate": 0.0,
+          "seed": 61,
+          "speed": 0.7,
+          "spread_degrees": 25.0,
+          "start_color": {
+            "a": 0.75,
+            "b": 0.37,
+            "g": 0.35,
+            "r": 0.35
+          },
+          "start_size": 0.35
+        },
+        "ParticleLit": {
+          "amount": 1.0
+        },
+        "ParticleMotion": {
+          "drag": 1.0,
+          "gravity_along_emitter": false,
+          "noise": 0.15,
+          "noise_frequency": 0.5
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.3,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "smoke"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}

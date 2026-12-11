@@ -1,0 +1,20 @@
+{
+  "format": "marionette.kit",
+  "name": "effects",
+  "version": 1,
+  "purpose": "One-shot effects, each one prefab with its sound: hit flash, dust, sparks, smoke, explosion, pickup sparkle.",
+  "parameters": {
+    "effect": { "count": 1, "keep": false, "play": true, "life": "until the last particle is gone" }
+  },
+  "set_parameters": "spawnPrefab's state, e.g. { state: { effect: { keep: true, play: false } } }; count scales every burst; a kept copy waits for effect.play",
+  "files": {
+    "<effect>.prefab.json": "hit_flash dust sparks smoke explosion sparkle: a root with effect.ts and SoundCues, parts as children (emitters switched off; a burst's tick is its delay in ticks)",
+    "effect.ts": "the root's whole script",
+    "sfx/": "the sounds, made by sfx_make (sfx/asset.json: recipe, seed, CC0)"
+  },
+  "messages": { "in": ["effect.play: play again (a kept copy)"], "out": [] },
+  "events": ["effect.played {effect, plays}"],
+  "needs": { "components": ["Script", "SoundCues", "ParticleEmitter", "ParticleBursts"], "resources": ["PrefabSet"], "actions": [], "kits": [] },
+  "example": "list kits/effects/explosion.prefab.json in the scene's PrefabSet; in a script: engine.spawnPrefab(\"kits/effects/explosion.prefab.json\", { at: transform })",
+  "cost": "100 kept effects, each played again every 0.5 s (2,000 plays in 600 ticks): 4.3 ms p50, 6.3 ms p99 a tick (debug build, 4-core cloud CPU); particles cost no tick time"
+}

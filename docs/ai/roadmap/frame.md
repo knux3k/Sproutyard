@@ -209,7 +209,9 @@ numbers match a hand-counted scene; skills `sproutyard-find-slowdown` and
 
 ## FRM-8 Frame pacing and automatic resolution
 
-- Status (FRM-8): open
+- Status (FRM-8): done 2026-12-11, PR 370, level slice, OWN-1 pending
+- Proof (FRM-8): `cargo test -p engine-render --test frame_pacing` (supplied clock: scale within one step of the best under a load changing six times, free-running and 60 Hz vsync; cap at 30 to 240 fps within 0.5 ms with sleeps 0.9 ms late; scale stepped on one renderer; equal `state_hash`); `cargo test -p engine-settings pacing_settings_survive_a_restart`; drift hash unchanged. Cloud Linux, 4 cores, lavapipe.
+- Unchecked (FRM-8): the window loop's calls never ran in a real window or on a GPU (OWN-1); release budgets not run here (headless paths unchanged); settings apply at window start (UI-6). Decision 0421.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: FRM-1, SHP-1.
 - Decisions: 0421.

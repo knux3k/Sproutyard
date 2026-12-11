@@ -96,6 +96,22 @@ pub const ALL: &[Kit] = &[
         ]
     ),
     kit!(
+        "characters",
+        [
+            "scenes/kit-characters.scene.json",
+            "scenes/kits/characters/character.ts",
+            "scenes/kits/characters/characters.actions.json",
+            "scenes/kits/characters/first.prefab.json",
+            "scenes/kits/characters/third.prefab.json",
+            "scenes/kits/characters/usable.ts",
+            "tests/kit-characters-blocked.inputs.json",
+            "tests/kit-characters-blocked.test.json",
+            "tests/kit-characters-crouch.test.json",
+            "tests/kit-characters.inputs.json",
+            "tests/kit-characters.test.json",
+        ]
+    ),
+    kit!(
         "checkpoints",
         [
             "scenes/kit-checkpoints.scene.json",
@@ -127,6 +143,33 @@ pub const ALL: &[Kit] = &[
             "tests/kit-daynight-noon.png",
             "tests/kit-daynight-noon.test.json",
             "tests/kit-daynight.test.json",
+        ]
+    ),
+    kit!(
+        "effects",
+        [
+            "scenes/kit-effects-crowd.scene.json",
+            "scenes/kit-effects.scene.json",
+            "scenes/kits/effects/crowd.ts",
+            "scenes/kits/effects/demo.ts",
+            "scenes/kits/effects/dust.prefab.json",
+            "scenes/kits/effects/effect.ts",
+            "scenes/kits/effects/explosion.prefab.json",
+            "scenes/kits/effects/hit_flash.prefab.json",
+            "scenes/kits/effects/sfx/asset.json",
+            "scenes/kits/effects/sfx/dust.wav",
+            "scenes/kits/effects/sfx/explosion.wav",
+            "scenes/kits/effects/sfx/hit_flash.wav",
+            "scenes/kits/effects/sfx/smoke.wav",
+            "scenes/kits/effects/sfx/sparkle.wav",
+            "scenes/kits/effects/sfx/sparks.wav",
+            "scenes/kits/effects/smoke.prefab.json",
+            "scenes/kits/effects/sparkle.prefab.json",
+            "scenes/kits/effects/sparks.prefab.json",
+            "tests/kit-effects-crowd.test.json",
+            "tests/kit-effects-gone.test.json",
+            "tests/kit-effects.png",
+            "tests/kit-effects.test.json",
         ]
     ),
     kit!(

@@ -911,6 +911,7 @@ impl Renderer {
         let rt_cfg = traced::prepare(self, frame);
         let traced = rt_cfg.is_some();
         let mut lu = lights::prepare(frame);
+        lights::under_water(frame, views, &mut lu);
         lu.count[2] |= self.debug.map_or(0, |d| d.code() << lights::DEBUG_SHIFT);
         let rt_shadows = rt_cfg.is_some_and(|r| r.shadows);
         let (shadow_plan, mut replaced) =

@@ -206,15 +206,25 @@ impl<'a> LiveWorld<'a> {
         })
     }
 
-    /// Puts `e` back to `before` after `replace` changed it towards `wanted`.
+    /// Puts `e` back to `before` after `replace` changed it towards `wanted`. What the entity
+    /// gained is read from the world, not only from `wanted`: settling can add saved
+    /// components of its own (a new child without a `Transform` gets one placed).
     fn restore(&mut self, e: Entity, before: &SceneEntity, wanted: &SceneEntity) {
+        let now = self.entity(before.id);
         let added: Vec<String> = wanted
             .components
             .keys()
+            .chain(now.iter().flat_map(|n| n.components.keys()))
             .filter(|k| !before.components.contains_key(*k))
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
             .cloned()
             .collect();
-        self.remove_all(e, &added);
+        // One at a time: `remove_all` stops at the first name that is not there (an insert
+        // that failed part way).
+        for name in &added {
+            self.remove_all(e, std::slice::from_ref(name));
+        }
         // `before` was read from this world, so every value is valid and goes back in.
         if let Some(ready) = self.ready(before, before.components.keys()) {
             self.insert_all(e, ready);
