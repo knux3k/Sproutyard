@@ -1,0 +1,23 @@
+{
+  "scene": "scenes/kit-interact.scene.json",
+  "seed": 1,
+  "ticks": 360,
+  "input": "tests/kit-interact.inputs.json",
+  "assertions": [
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "event": { "kind": "interact.used", "at_least": 4, "at_most": 4 } },
+    { "event": { "kind": "usable.used", "entity": 10, "tick": 61 } },
+    { "event": { "kind": "usable.used", "entity": 11, "at_least": 2, "at_most": 2 } },
+    { "event": { "kind": "usable.used", "entity": 12, "tick": 281 } },
+    { "event": { "kind": "interact.near", "at_least": 6, "at_most": 6 } },
+    { "field": { "entity": 10, "path": "ScriptState.data.usable.enabled", "op": "eq", "value": false } },
+    { "field": { "entity": 11, "path": "ScriptState.data.usable.uses", "op": "eq", "value": 2 } },
+    { "field": { "entity": 12, "path": "Inactive", "op": "exists" } },
+    { "field": { "entity": 20, "path": "ScriptState.data.interact.near", "op": "eq", "value": 11 } },
+    { "field": { "entity": 13, "path": "UiText.text", "op": "eq", "value": "Press {bind:interact} to pull" } },
+    { "field": { "entity": 13, "path": "UiFollow.target", "op": "eq", "value": 11 } },
+    { "field": { "entity": 14, "path": "Transform.translation.x", "op": "eq", "value": 0.5 } },
+    { "count": { "with": ["Inactive"], "equals": 1 } },
+    { "state_hash": "d63dd552d3336e2b8e2835e834c0558fb7c66b3eb6f0542b8b553214b6c21945" }
+  ]
+}
