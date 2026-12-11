@@ -162,6 +162,7 @@ fn every_example_is_valid_and_canonical() {
         "world-cells/world",
         "terrain-tiles/world",
         "round-world/world",
+        "round-world/whole",
         "far-walk",
         "far-scale",
         "game-data/scenes/pickups",

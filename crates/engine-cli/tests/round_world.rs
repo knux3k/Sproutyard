@@ -27,6 +27,20 @@ fn the_round_world_walk_repeats() {
     assert_eq!(hashes[0], hashes[1]);
 }
 
+/// The whole planet at view scale 1 from 260 m and at view scale 10,000 from 3 km (near
+/// plane 2 km): both match their references (decision 0447).
+#[test]
+fn the_whole_planet_at_two_view_scales() {
+    let mut agent = Agent::new(repo(), false);
+    for path in [
+        "examples/round-world/whole.test.json",
+        "examples/round-world/whole-far.test.json",
+    ] {
+        let out = agent.call("test_run", json!({ "path": path })).unwrap();
+        assert_eq!(out["failed"], 0, "{path}: {out}");
+    }
+}
+
 #[test]
 fn operations_take_a_face() {
     let dir = std::env::temp_dir().join(format!("sproutyard-round-ops-{}", std::process::id()));

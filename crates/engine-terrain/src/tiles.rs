@@ -776,6 +776,15 @@ pub(crate) struct Report {
     pub moves: Vec<Move>,
 }
 
+/// A tiled entity as a refresh finds it: entity, scene id, position, off, its round world.
+type Found = (
+    Entity,
+    u64,
+    [f32; 3],
+    bool,
+    Option<engine_core::round::RoundWorld>,
+);
+
 /// Brings every tiled terrain up to date: builds a set again when its fields changed, loads
 /// and unloads tiles (by cells only when `ticking`, so a load happens in the fixed step),
 /// rebuilds touched colliders, and builds up to [`MESH_CAP`] waiting chunk meshes.
@@ -795,13 +804,7 @@ pub(crate) fn refresh(
         Has<engine_core::active::Off>,
         Option<&engine_core::round::RoundWorld>,
     )>();
-    let mut list: Vec<(
-        Entity,
-        u64,
-        [f32; 3],
-        bool,
-        Option<engine_core::round::RoundWorld>,
-    )> = q
+    let mut list: Vec<Found> = q
         .iter(world)
         .map(|(e, id, _, t, off, rw)| {
             let p = t.map_or([0.0; 3], |t| [t.translation.x, t.translation.y, t.translation.z]);

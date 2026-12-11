@@ -219,11 +219,14 @@ pub fn across_cell(face: usize, i: i64, j: i64, n: i64) -> (usize, i64, i64) {
     (f, (pu + n - 1).div_euclid(2), (pv + n - 1).div_euclid(2))
 }
 
+/// The copies of one grid vertex, `(face, i, j)` each, and how many of the three are used.
+pub type VertexCopies = ([(usize, i64, i64); 3], usize);
+
 /// Every copy of grid vertex `(i, j)` of a face whose grid has `n` cells a side (vertices
 /// `0..=n`): the vertex itself first, then the same point on each other face it lies on (one
 /// on an edge, two at a corner). Integer arithmetic: exact. Returns the copies and how many
 /// there are.
-pub fn shared_vertices(face: usize, i: i64, j: i64, n: i64) -> ([(usize, i64, i64); 3], usize) {
+pub fn shared_vertices(face: usize, i: i64, j: i64, n: i64) -> VertexCopies {
     let f = face % FACES;
     let mut out = [(f, i, j); 3];
     let mut count = 1;

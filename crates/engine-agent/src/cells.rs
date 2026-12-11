@@ -17,8 +17,7 @@ pub(crate) fn ops() -> Vec<Op> {
         op(
             "world_cells_info",
             "Cells around the anchors after `ticks`: settings, live and arriving counts, live per \
-             band (and per face on a round world), members, kept cells, counters; `x`,`z` adds \
-             one cell's state (`face` makes `x` a column of that face).",
+             band and face, members, kept cells, counters; `x`,`z` (`face`) adds one cell's state.",
             false,
             info,
         ),
@@ -38,7 +37,7 @@ pub struct InfoInput {
     pub target: WorldTarget,
     pub x: Option<i32>,
     pub z: Option<i32>,
-    /// Round world: the face (0 to 5) `x` counts on.
+    /// Round world: `x` is a column of this face.
     pub face: Option<u8>,
     pub limit: Option<usize>,
 }
@@ -62,7 +61,6 @@ pub struct InfoOutput {
     pub live: usize,
     pub arriving: usize,
     pub live_per_band: Vec<usize>,
-    /// Round world: live cells per face (0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub live_per_face: Option<[usize; 6]>,
     pub members: usize,

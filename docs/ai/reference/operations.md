@@ -138,7 +138,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `fluid_create` | yes | Add a fluid field: `cells` [x, z] of `cell_mm` from `position` (XZ plane) on flat, image or terrain ground; types from a `*.fluids.json` (none: water). |
 | `fluid_edit` | yes | Change fluid in an area (`at` + `radius`, `rect`, or the whole field): `add` `volume` m3 of `kind`, `remove` up to `volume` (all) of `kind` (every type), or `fill` to world height `level`. |
 | `fluid_read` | no | A field's size, chunks awake, per type m3 stored/added/removed and `conserved`; m3 per type in an area; at `points` [x, z] ground, surface, depth per type, flow m/s. |
-| `world_cells_info` | no | Cells around the anchors after `ticks`: settings, live and arriving counts, live per band (and per face on a round world), members, kept cells, counters; `x`,`z` adds one cell's state (`face` makes `x` a column of that face). |
+| `world_cells_info` | no | Cells around the anchors after `ticks`: settings, live and arriving counts, live per band and face, members, kept cells, counters; `x`,`z` (`face`) adds one cell's state. |
 | `world_cells_bake` | yes | Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`. |
 | `weather_read` | no | Weather after `ticks`: size, passes, totals; at `points` wind m/s, cloud, rain mm/h, C, humidity, snow; `rect` cells of one `quantity` in grid units (rain mm3/s summed, others means: mm/s, thousandths, C/100). |
 | `weather_set` | yes | Paint weather into a circle (`at`, `radius`), a `rect`, a front (`line`, `width`) or everywhere: `wind` [x, z] m/s, `cloud` 0-1, `rain` mm/h, `temperature` C, `humidity` 0-1. |
@@ -3730,7 +3730,7 @@ Output:
 
 ## `world_cells_info`
 
-Cells around the anchors after `ticks`: settings, live and arriving counts, live per band (and per face on a round world), members, kept cells, counters; `x`,`z` adds one cell's state (`face` makes `x` a column of that face).
+Cells around the anchors after `ticks`: settings, live and arriving counts, live per band and face, members, kept cells, counters; `x`,`z` (`face`) adds one cell's state.
 
 Mutating: no.
 
@@ -3738,7 +3738,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `face` | integer \| null |  | Round world: the face (0 to 5) `x` counts on. |
+| `face` | integer \| null |  | Round world: `x` is a column of this face. |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
 | `limit` | integer \| null |  |  |
 | `scene` | string \| null |  |  |
@@ -3762,7 +3762,7 @@ Output:
 | `lead` | integer | yes |  |
 | `live` | integer | yes |  |
 | `live_per_band` | array of integer | yes |  |
-| `live_per_face` | array \| null |  | Round world: live cells per face (0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z). |
+| `live_per_face` | array \| null |  |  |
 | `members` | integer | yes |  |
 | `per_tick` | integer | yes |  |
 | `stats` | any | yes |  |

@@ -24,7 +24,9 @@
 use crate::grid::{CHUNK, Grid};
 use crate::tiles::TerrainTiles;
 use engine_core::mesh::GameMesh;
-use engine_core::round::{FACES, RoundWorld, SIDE_TOLERANCE, Sphere, canonical_vertex, shared_vertices};
+use engine_core::round::{
+    FACES, RoundWorld, SIDE_TOLERANCE, Sphere, VertexCopies, canonical_vertex, shared_vertices,
+};
 
 /// A tiled terrain's sphere: the round world's sizes and the strip layout.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -244,7 +246,7 @@ pub(crate) fn stroke_faces(
 
 /// Every edge vertex of face `f` inside the face-grid vertex rectangle `[i0, i1] x [j0, j1]`,
 /// with its copies: `(copies, count)` as `shared_vertices` gives them.
-pub(crate) fn edge_vertices(round: &Round, f: usize, rect: [i64; 4]) -> Vec<([(usize, i64, i64); 3], usize)> {
+pub(crate) fn edge_vertices(round: &Round, f: usize, rect: [i64; 4]) -> Vec<VertexCopies> {
     let n = round.cells;
     let [i0, j0, i1, j1] = rect;
     let mut out = Vec::new();
