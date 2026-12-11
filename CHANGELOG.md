@@ -1,11 +1,17 @@
 # Changelog
 
-Notable changes to Marionette, newest first. The format follows
+Notable changes to Sproutyard (called Marionette before 0.2.0), newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/). Before 1.0, a minor version (0.x) may break scenes,
 operations or the Rust API; such changes are listed under **Changed** with what to do.
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-11
+
+The engine is now called Sproutyard, and most of the work since 0.1.0 adds optional world
+modules (fluids, terrain, water, weather, crowds), more starter games and kits, and a network
+layer that can run a dedicated server. Feature levels are in `docs/ai/STATUS.md`.
 
 ### Changed
 
@@ -18,6 +24,10 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   their spelling (`marionette.scene`, `marionette.json` and the other format tags), so every
   scene, project and save made before still loads and hashes the same.
 - `brand.toml` holds the names; `tools/rename-brand.sh` renames in one pass.
+- Characters walk on kinematic and child floors as on fixed ones, and no longer sink into floors
+  (decisions 0718, 0737). A game that leaned on the old sinking may see a different state hash.
+- A character's shape follows its collider (PHY-17).
+- Packages always carry the world UI module so a `UiPanel` game passes `package.smoke`.
 
 ### Added
 
@@ -26,6 +36,83 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   their own renamed types. `project_upgrade` rewrites a project's files and reports validation
   and tests before and after; `engine_changes` lists the breaks between two versions that the
   project uses (decision 0697). New projects record their engine version in `marionette.json`.
+
+#### World modules
+
+- Fluids as an optional module: a fluid simulation core at two scales, mixing and dissolved
+  fluids, fluid over changing ground, fluid fronts that keep their momentum, bodies floating in
+  fluid, wind on water and gases carried by the wind, with surfaces you can see (PHY-5 to PHY-14,
+  WLD-10).
+- Water, and see-through glass and other surfaces that cross each other correctly (WLD-5, REN-9),
+  soft particles (REN-13).
+- Terrain: a terrain crate, paths and swept meshes, terrain in tiles that stream in and can be
+  dug and painted while the game runs (WLD-3, WLD-2, WLD-9); world cells, positions that stay
+  exact far from the origin, views at any scale (WLD-11, WLD-12).
+- Scatter for many props, grass and wind (WLD-4); a weather field with wind, cloud, rain and
+  warmth, and a global wind that blasts and wind zones push on (WLD-14, PHY-7).
+- Sky, atmosphere and time of day, fog with height, and a day and night kit (REN-8, REN-10,
+  KIT-17).
+- Crowds: crowds that pass each other, crowds in the thousands, many characters from baked poses,
+  and navigation links, costs and levels (NAV-4, NAV-5, ANI-8, NAV-2).
+
+#### Network
+
+- A dedicated server: `serve` command and a `server-linux-x64` package target (NET-5).
+- Host migration and rejoining, desync reports, two processes over real sockets with a bad
+  network, long replays, ghosts and spectators (NET-9, NET-8, NET-1, NET-10, NET-6).
+- Saves for large worlds, written in parts (SHP-10).
+
+#### Animation, physics and audio
+
+- Hand poses and reacting bodies, inverse kinematics chains, animation graphs, clip events and
+  root motion, locomotion kit (ANI-9, ANI-4, ANI-2, ANI-3).
+- Compound bodies, height fields and convex parts, vehicles, and world-wide time groups for a
+  paused world with live hands (PHY-4, PHY-3, CORE-11).
+- Sound effects from recipes, reverb zones and occlusion, sound placed round the head for
+  headsets, and only what is heard is played (AUD-5, AUD-4, AUD-9, AUD-8).
+
+#### Rendering
+
+- Ambient occlusion, depth of field, decals, lines and trails, camera views in the window and
+  render layers, edge quality (alpha to coverage, FXAA), less CPU time per frame (REN-4, REN-6,
+  REN-7, FRM-4, FRM-3, REN-2, FRM-5).
+- Clouds, rain and snow (REN-14); frame pacing with automatic resolution (FRM-8); hidden things
+  are not drawn (FRM-6).
+- Debug views and a labelled screenshot (`observe_frame`), debug shapes (FRM-7, TLS-2).
+- A native Steam Frame controller profile and a SteamVR manifest in Windows VR packages.
+- Create from prompts in the headset (`xr --create`).
+
+#### Making games
+
+- New starter templates: twin-stick arena shooter, physics toy, tower defence, endless
+  runner (TPL-1, TPL-11, TPL-5, TPL-7); kits for checkpoints, spawners, scoreboard, weapons,
+  enemies, platformer and top-down movement, menus, cameras, arcade cars, grid games, quests and
+  mechanisms, first- and third-person characters, dialogue and choices, interact prompts and world
+  labels, an effects pack (KIT-3, 5, 14, 11, 10, 7, 8, UI-6, KIT-6, KIT-19, KIT-18, KIT-13, KIT-4,
+  KIT-9, KIT-12, KIT-16, KIT-15).
+- Gamepads with dead zones, local players and rumble, hands that point, grab and throw with any
+  device, action sets, text entry (INP-4, INP-6, INP-5, INP-3).
+- Game-defined components and events, scene composition with carried state, curves and tweens,
+  imports in job TypeScript, noise helpers, scripts that load a save (SCR-5, CORE-5, CORE-7,
+  SCR-6, CORE-8, SCR-7).
+- Text tokens, value binding and UI preview, UI motion and HUD helpers, world canvases that match
+  the screen, pointer clicks in the world (UI-5, UI-7, UI-9, INP-2).
+- 2D sprite animation, glTF files as scenes, loading without freezing, an asset list with import
+  settings, fonts, input prompts and icons in the pool, assets placed without hand measuring
+  (TWO-2, AST-5, AST-8, AST-7, AST-10, AST-9).
+- Package credits made from the license records (SHP-8).
+
+#### Tools
+
+- Fourteen scene lints with stable codes, `observe_explain` for why an entity does not show,
+  move or sound, MCP resources, prompts, progress and cancel (TLS-4, AI-9).
+- Automatic playtests, profiles as data, performance history, a weekly mutation run, determinism
+  checked on every axis (TLS-7, TLS-3, TLS-11, TLS-10, TLS-12).
+- Slow systems run in slices on a budget (CORE-10).
+
+### Security
+
+- Yanked and vulnerable crates in `Cargo.lock` updated before the release.
 
 ## [0.1.0] - 2026-12-06
 
@@ -87,4 +174,5 @@ First public release. Feature levels (slice, usable, proven) are in `docs/ai/STA
 - VR, networking, ray tracing, the Unreal importer and world-space UI are first slices.
 - "AI while playing" is not built yet.
 
+[0.2.0]: https://github.com/knux3k/sproutyard/releases/tag/v0.2.0
 [0.1.0]: https://github.com/knux3k/marionette/releases/tag/v0.1.0
