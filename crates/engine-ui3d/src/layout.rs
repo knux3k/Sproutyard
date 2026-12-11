@@ -1411,4 +1411,170 @@ mod tests {
             assert!(!inside, "{q:?} {r:?}");
         }
     }
+
+    fn one(widget: UiWidget) -> UiContent {
+        UiContent {
+            items: vec![UiItem::new("w", widget)],
+        }
+    }
+
+    /// Without a theme every quad reads the font atlas (decision 0533); a theme's radius turns
+    /// fills into the round image, a skin into nine tinted image quads, and an image widget
+    /// draws its image's own colours (negative alpha).
+    #[test]
+    fn themes_round_and_skin_fills_and_images_keep_their_colours() {
+        let font = FontData::builtin();
+        let panel = UiPanel::default();
+        let button = one(UiWidget::Button {
+            text: "OK".into(),
+            action: String::new(),
+        });
+        let lay = compute(&panel, &button, &font);
+        let plain = mesh(&panel, &button, &lay, &font, PanelState::default(), None);
+        assert!(plain.one_image() && plain.quads.iter().all(|q| q.image == 0));
+
+        let round = UiTheme {
+            radius: 0.4,
+            ..UiTheme::default()
+        };
+        let drawn = themed(&panel, Some(&round));
+        let m = mesh(&drawn, &button, &lay, &font, PanelState::default(), Some(&round));
+        assert_eq!(m.images, vec![font.image_name.clone(), ROUND_IMAGE.to_string()]);
+        // Panel background and button fill: nine quads each from the round image.
+        assert_eq!(m.quads.iter().filter(|q| q.image == 1).count(), 18);
+
+        let skinned = UiTheme {
+            widget_image: UiSkin {
+                image: "skin.png".into(),
+                border: 0.25,
+                thickness: 0.3,
+            },
+            ..UiTheme::default()
+        };
+        let m = mesh(
+            &drawn,
+            &button,
+            &lay,
+            &font,
+            PanelState::default(),
+            Some(&skinned),
+        );
+        let skin: Vec<&Quad> = m
+            .quads
+            .iter()
+            .filter(|q| m.images[q.image as usize] == "skin.png")
+            .collect();
+        assert_eq!(skin.len(), 9);
+        assert!(
+            skin.iter().all(|q| q.color[3] < 0.0),
+            "skins draw their own colours"
+        );
+        // The corners keep their drawn size: thickness times the text size.
+        let t = 0.3 * panel.text_size;
+        assert!(
+            skin.iter()
+                .any(|q| (q.rect.w - t).abs() < 1e-6 && (q.rect.h - t).abs() < 1e-6)
+        );
+
+        let image = one(UiWidget::Image {
+            image: "picture.png".into(),
+            color: Color {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 0.5,
+            },
+        });
+        // Tall enough for a square as wide as the panel.
+        let panel = UiPanel {
+            size: engine_core::spatial::Vec2 { x: 0.3, y: 0.4 },
+            ..UiPanel::default()
+        };
+        let lay = compute(&panel, &image, &font);
+        let m = mesh(&panel, &image, &lay, &font, PanelState::default(), None);
+        let q = m.quads.iter().find(|q| q.image == 1).unwrap();
+        assert_eq!(m.images[1], "picture.png");
+        assert_eq!(
+            (q.rect, q.color[3], q.uv),
+            (lay.rects[0], -0.5, [0.0, 1.0, 1.0, 0.0])
+        );
+        // Square without a height.
+        assert!((lay.rects[0].w - lay.rects[0].h).abs() < 1e-6);
+    }
+
+    /// Cutting a quad to a scroll area keeps its texture where it was: the visible half of a
+    /// glyph shows the same half of its texture.
+    #[test]
+    fn cutting_keeps_texture_coordinates_in_place() {
+        let font = FontData::builtin();
+        let mut b = Builder::new(&font);
+        b.out.push(Quad {
+            rect: Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 2.0,
+                h: 2.0,
+            },
+            uv: [0.2, 0.6, 0.4, 0.2],
+            color: [1.0; 4],
+            layer: 2,
+            image: 0,
+        });
+        b.cut(
+            0,
+            Rect {
+                x: 1.0,
+                y: 1.0,
+                w: 5.0,
+                h: 5.0,
+            },
+        );
+        let q = b.out[0];
+        assert_eq!(
+            q.rect,
+            Rect {
+                x: 1.0,
+                y: 1.0,
+                w: 1.0,
+                h: 1.0
+            }
+        );
+        // Right half across (u 0.3 to 0.4), bottom half down (v from 0.4 at the top to 0.6).
+        let want = [0.3, 0.6, 0.4, 0.4];
+        assert!(
+            q.uv.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-6),
+            "{:?}",
+            q.uv
+        );
+        b.cut(
+            0,
+            Rect {
+                x: 9.0,
+                y: 9.0,
+                w: 1.0,
+                h: 1.0,
+            },
+        );
+        assert!(b.out.is_empty());
+    }
+
+    #[test]
+    fn line_count_agrees_with_wrap() {
+        let font = FontData::builtin();
+        for text in [
+            "",
+            "ONE",
+            "A LONG LINE OF WORDS THAT WRAPS",
+            "TWO\nPARAS HERE",
+            "X  Y",
+        ] {
+            for w in [0.05, 0.2, 1.0] {
+                assert_eq!(
+                    line_count(&font, text, 0.03, w),
+                    wrap(&font, text, 0.03, w).len(),
+                    "{text} {w}"
+                );
+            }
+        }
+    }
 }
