@@ -244,6 +244,33 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-daynight",
+      "description": "Day and night kit: a 24 second day on a sky, a sun and a lamp that lights at dusk, marks and the day count reported again and again.",
+      "kind": "sim",
+      "scene": "kits/daynight/scenes/kit-daynight.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-daynight-jump",
+      "description": "Day and night kit: the game sets the clock to 17:30 in the middle of the night; no marks are reported for the skipped hours.",
+      "kind": "sim",
+      "scene": "kits/daynight/scenes/kit-daynight-jump.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-daynight-crowd",
+      "description": "Day and night kit at scale: 100 lamps and one clock.",
+      "kind": "sim",
+      "scene": "kits/daynight/scenes/kit-daynight-crowd.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 10.0
+    },
+    {
       "name": "kit-enemies",
       "description": "Enemies kit: patrol, see and chase, shoot from a distance, flee when hurt and give up and return, four enemies on one flat navigation area.",
       "kind": "sim",
