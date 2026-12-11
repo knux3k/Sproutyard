@@ -324,3 +324,166 @@ fn bad_round_tiles_are_refused() {
     let text = scene(ground, Vec::new(), false);
     assert!(Sim::with_modules(&text, None, 1, modules(), std::env::temp_dir()).is_err());
 }
+
+fn quat_from(right: [f64; 3], up: [f64; 3], back: [f64; 3]) -> [f64; 4] {
+    // Rotation matrix with columns right, up, back (x, y, z) to a quaternion.
+    let (m00, m11, m22) = (right[0], up[1], back[2]);
+    let tr = m00 + m11 + m22;
+    if tr > 0.0 {
+        let s = (tr + 1.0).sqrt() * 2.0;
+        [
+            (up[2] - back[1]) / s,
+            (back[0] - right[2]) / s,
+            (right[1] - up[0]) / s,
+            0.25 * s,
+        ]
+    } else if m00 > m11 && m00 > m22 {
+        let s = (1.0 + m00 - m11 - m22).sqrt() * 2.0;
+        [
+            0.25 * s,
+            (up[0] + right[1]) / s,
+            (back[0] + right[2]) / s,
+            (up[2] - back[1]) / s,
+        ]
+    } else if m11 > m22 {
+        let s = (1.0 + m11 - m00 - m22).sqrt() * 2.0;
+        [
+            (up[0] + right[1]) / s,
+            0.25 * s,
+            (back[1] + up[2]) / s,
+            (back[0] - right[2]) / s,
+        ]
+    } else {
+        let s = (1.0 + m22 - m00 - m11).sqrt() * 2.0;
+        [
+            (back[0] + right[2]) / s,
+            (back[1] + up[2]) / s,
+            0.25 * s,
+            (right[1] - up[0]) / s,
+        ]
+    }
+}
+
+fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn unit(a: [f64; 3]) -> [f64; 3] {
+    let l = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
+    a.map(|v| v / l)
+}
+
+/// Distance from point `p` to the segment `a`-`b`.
+fn to_segment(p: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f64 {
+    let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+    let l2: f64 = ab.iter().map(|v| v * v).sum();
+    let t = if l2 > 0.0 {
+        (ap.iter().zip(&ab).map(|(x, y)| x * y).sum::<f64>() / l2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (0..3)
+        .map(|i| (a[i] + ab[i] * t - p[i]).powi(2))
+        .sum::<f64>()
+        .sqrt()
+}
+
+/// Walks the great circle through a corner; on the round tiles, or (`ball`) on a smooth
+/// sphere collider of the same radius. Returns how close the path comes back to its start,
+/// the faces it crossed, how close it passed the corner, and the end hash.
+fn walk_round(ball: bool) -> (f64, std::collections::BTreeSet<usize>, f64, String) {
+    let sp = sphere();
+    // A great circle through the corner (+X, +Y, +Z): plane normal (1, 2, -3).
+    let n = unit([1.0, 2.0, -3.0]);
+    let up = unit([3.0, 0.0, 1.0]);
+    let fwd = unit(cross(n, up));
+    let right = cross(fwd, up);
+    let back = fwd.map(|v| -v);
+    let q = quat_from(right, up, back);
+    let start = up.map(|v| v * (RADIUS + 0.85));
+    let walker = json!({"id": 3, "name": "walker", "components": {
+        "Transform": {
+            "translation": {"x": start[0], "y": start[1], "z": start[2]},
+            "rotation": {"x": q[0], "y": q[1], "z": q[2], "w": q[3]},
+            "scale": {"x": 1.0, "y": 1.0, "z": 1.0}
+        },
+        "RigidBody": {"kind": "Kinematic", "linear_damping": 0.0, "angular_damping": 0.0, "gravity_scale": 1.0, "lock_rotations": true},
+        "Collider": {"shape": {"Capsule": {"half_height": 0.5, "radius": 0.3}}, "friction": 0.7, "restitution": 0.0, "density": 1.0, "sensor": false},
+        "CharacterController": {"speed": 4.0, "jump_speed": 5.0, "gravity": 9.81, "mass": 70.0, "move_x": "", "move_forward": "", "jump": ""},
+        "CharacterInput": {"move_x": 0.0, "move_forward": 1.0, "jump": false},
+        "PlanetCharacter": {"align_speed": 0.0, "thrust": 0.0, "climb_speed": 0.0, "thrust_action": "", "face_movement": false}
+    }});
+    // Half-metre cells, streamed with world cells round the walker (its anchor).
+    let mut ground = planet(0.0, true);
+    ground["TerrainTiles"]["cell_mm"] = json!(500);
+    ground["TerrainTiles"]["tiles_x"] = json!(24);
+    ground["TerrainTiles"]["tiles_z"] = json!(4);
+    let mut walker = walker;
+    walker["components"]["StreamAnchor"] = json!({"radius": 20.0, "keep": 8.0});
+    let mut s = if ball {
+        let mut g = planet(0.0, false);
+        if let Some(o) = g.as_object_mut() {
+            o.remove("TerrainTiles");
+        }
+        g["Collider"] = json!({"shape": {"Ball": {"radius": RADIUS}}, "friction": 0.7, "restitution": 0.0, "density": 1.0, "sensor": false});
+        sim(&scene(g, vec![walker], false))
+    } else {
+        sim(&scene(ground, vec![walker], true))
+    };
+    let e = entity(&mut s, 3);
+    let place = |s: &Sim| {
+        let t = s.world.get::<Transform>(e).unwrap().translation;
+        [f64::from(t.x), f64::from(t.y), f64::from(t.z)]
+    };
+    // Settle onto the ground first; the start is where it stands then.
+    s.run(120);
+    let start = place(&s);
+    let mut faces = std::collections::BTreeSet::new();
+    let corner = unit([1.0, 1.0, 1.0]).map(|v| v * RADIUS);
+    let mut near_corner = f64::MAX;
+    let mut closest_back = f64::MAX;
+    let mut last = start;
+    let mut gone = 0.0;
+    // One lap is about 517 m at 4 m/s: 130 s. Walk until the path has come back past the start.
+    for _ in 0..60 * 140 {
+        s.step();
+        let p = place(&s);
+        faces.insert(sp.locate(p).0);
+        let surface = unit(p).map(|v| v * RADIUS);
+        near_corner = near_corner.min(
+            (0..3)
+                .map(|i| (surface[i] - corner[i]).powi(2))
+                .sum::<f64>()
+                .sqrt(),
+        );
+        gone += (0..3).map(|i| (p[i] - last[i]).powi(2)).sum::<f64>().sqrt();
+        if gone > 400.0 {
+            closest_back = closest_back.min(to_segment(start, last, p));
+        }
+        last = p;
+    }
+    (closest_back, faces, near_corner, s.state_hash())
+}
+
+#[test]
+fn a_character_walks_round_the_world_through_a_corner() {
+    let (back, faces, corner, hash) = walk_round(false);
+    assert!(faces.len() >= 4, "through four faces: {faces:?}");
+    assert!(corner < 2.0, "passes the corner: {corner} m from it");
+    // The character's heading is turned in 32-bit floats every tick, so after a 517 m lap
+    // its path is a few millimetres out of its plane on any ground. The faces, edges and
+    // the corner add nothing to that: the same walk on a smooth sphere collider comes back
+    // as close, within 1 mm.
+    let (smooth, _, _, _) = walk_round(true);
+    assert!(back < 0.01, "comes back within 1 cm of its start: {back} m");
+    assert!(
+        (back - smooth).abs() < 1e-3,
+        "round tiles {back} m, smooth sphere {smooth} m"
+    );
+    assert_eq!(walk_round(false).3, hash, "the walk repeats bit for bit");
+}
