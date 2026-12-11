@@ -454,6 +454,7 @@ macro_rules! backend {
                     unbuild(&mut state.world, &h);
                 }
                 track.meshes.remove(&id);
+                track.shapes.remove(&id);
             }
             relink(state, world, ids, track);
             track.failed.retain(|id| ids.contains_key(id));
@@ -518,6 +519,7 @@ macro_rules! backend {
                     unbuild(&mut state.world, &h);
                 }
                 track.meshes.remove(id);
+                track.shapes.remove(id);
                 track.failed.remove(id);
             }
             // Parts of a body built again lost their colliders with it: they join again too.
@@ -725,6 +727,130 @@ macro_rules! backend {
             errors
         }
 
+        /// Characters whose `Collider` shape differs from the one their body has take the new
+        /// shape now, in place (decision 0358): the collider keeps its handle (`set_shape`),
+        /// so no contact pair is removed or reordered, and the body moves along the shape's
+        /// own up by the change of its lowest point, so the feet stay where they were. A
+        /// shape that reaches out of the old one's box is refused while it would overlap a
+        /// solid collider on the character's layers (one-way colliders and sensors do not
+        /// count): the body keeps its shape, the component is set back to it and
+        /// `SHAPE_REFUSED` is logged. A shape that cannot be built is set back with a
+        /// `physics_error`. An unchanged character costs one comparison.
+        pub fn follow_shapes(
+            state: &mut State,
+            world: &mut World,
+            ids: &BTreeMap<u64, Entity>,
+            scene_dir: &Path,
+            track: &mut BodyTracking,
+            tick: u64,
+        ) {
+            let State {
+                world: pw, entities, ..
+            } = state;
+            let mut log: Vec<(&'static str, u64, Option<u64>, serde_json::Value)> = Vec::new();
+            for (&id, h) in entities.iter() {
+                if h.kind != 3 {
+                    continue;
+                }
+                let Some(&e) = ids.get(&id) else { continue };
+                let Some(c) = world.get::<ColliderComp>(e) else {
+                    continue;
+                };
+                let want = match track.shapes.get(&id) {
+                    // Not followed yet (restored, or a new group's world): the component is
+                    // what the body has, since every step leaves them equal.
+                    None => {
+                        track.shapes.insert(id, c.shape.clone());
+                        continue;
+                    }
+                    Some(built) if *built == c.shape => continue,
+                    // Kept as the built shape below, or as the shape to set back.
+                    Some(_) => c.shape.clone(),
+                };
+                let t = world.get::<Transform>(e).copied().unwrap_or_default();
+                let made = conv::shape(
+                    &want,
+                    [t.scale.x, t.scale.y, t.scale.z],
+                    scene_dir,
+                    world.get_resource::<GameMeshes>(),
+                );
+                let shape = match made {
+                    Ok(b) => b.shape,
+                    Err(m) => {
+                        let fix = serde_json::json!({ "code": crate::codes::SHAPE, "message": m });
+                        log.push(("physics_error", id, None, fix));
+                        set_back(world, e, track.shapes.get(&id));
+                        continue;
+                    }
+                };
+                let Some(col) = pw.colliders.get(h.collider) else {
+                    continue;
+                };
+                let body = *pw.bodies[h.body].position();
+                let local = col.position_wrt_parent().copied();
+                let at = |p: Pose| match &local {
+                    Some(l) => p * *l,
+                    None => p,
+                };
+                let old_pose = at(body);
+                let low = col.shape().compute_local_aabb().mins.y - shape.compute_local_aabb().mins.y;
+                let lift = (old_pose.rotation * Vector::Y) * low;
+                let moved = Pose::from_translation(lift) * body;
+                let new_pose = at(moved);
+                let grows = !col
+                    .shape()
+                    .compute_aabb(&old_pose)
+                    .contains(&shape.compute_aabb(&new_pose));
+                if grows {
+                    let layers = world.get::<CollisionLayers>(e).copied();
+                    let solid = |_: ColliderHandle, c: &Collider| c.user_data & ONE_WAY_BIT == 0;
+                    let mut hit = false;
+                    let mut first: Option<u64> = None;
+                    for (_, c) in pw.intersect_shape(new_pose, shape.as_ref(), char_filter(h.body, layers, &solid)) {
+                        hit = true;
+                        if let Target::Entity(o) = crate::game::target(c.user_data) {
+                            first = Some(first.map_or(o, |f| f.min(o)));
+                        }
+                    }
+                    if hit {
+                        log.push((crate::SHAPE_REFUSED, id, first, serde_json::Value::Null));
+                        set_back(world, e, track.shapes.get(&id));
+                        continue;
+                    }
+                }
+                let col = &mut pw.colliders[h.collider];
+                col.set_shape(shape);
+                // Queries before the step (other characters' moves) see it where it is now.
+                col.set_position(new_pose);
+                pw.bodies[h.body].set_translation(moved.translation, true);
+                // The body's Transform follows, so the step does not take the move for a
+                // script's teleport.
+                if let Some(mut tf) = world.get_mut::<Transform>(e) {
+                    let p = conv::to3(moved.translation);
+                    tf.translation.x = p[0];
+                    tf.translation.y = p[1];
+                    if conv::DIM == 3 {
+                        tf.translation.z = p[2];
+                    }
+                }
+                track.shapes.insert(id, want);
+            }
+            if !log.is_empty()
+                && let Some(mut events) = world.get_resource_mut::<EventLog>()
+            {
+                for (kind, a, b, detail) in log {
+                    events.push(tick, kind, Some(a), b, detail);
+                }
+            }
+        }
+
+        /// Sets a character's `Collider` shape back to the one its body has (decision 0358).
+        fn set_back(world: &mut World, e: Entity, built: Option<&ColliderShape>) {
+            if let (Some(b), Some(mut c)) = (built, world.get_mut::<ColliderComp>(e)) {
+                c.shape = b.clone();
+            }
+        }
+
         /// Adds the body and collider of one entity, if it has a `Collider` (and, for a game
         /// mesh shape, once the mesh exists).
         fn add(
@@ -842,6 +968,10 @@ macro_rules! backend {
                 // one the builder is left exactly as before.
                 if let Some(at) = crate::shapes::offset_only(world, e, t.scale) {
                     c = c.position(conv::pose(at.translation, at.rotation));
+                }
+                // A character's shape follows its `Collider` from here (decision 0358).
+                if character {
+                    track.shapes.insert(id, collider.shape);
                 }
                 let (body, collider) = state.world.insert(b, c);
                 if let Some(v) = mesh_version {
