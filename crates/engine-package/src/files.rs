@@ -227,6 +227,16 @@ pub(crate) fn readme(game: &Game, target: &Target, bin: &str) -> String {
         "{title}\n\nMade with the Sproutyard engine. Package target: {} ({}).\n\n",
         target.name, target.summary
     );
+    if target.server {
+        s += &format!(
+            "Serve: run ./{bin} (it reads server.json beside it), or `./{bin} serve <config>`.\n\
+             server.json: scene, bind (default 0.0.0.0:27015, a UDP port to open), players to wait for,\n\
+             optional max_ticks, tick_us, timeout_s, status_every_s. It prints one JSON status line every\n\
+             status_every_s seconds and stops cleanly on Ctrl-C or SIGTERM. Players join with the same game\n\
+             package: `./<game> netplay join --host <address>`. It opens no GPU, window, audio or headset device.\n"
+        );
+        return s;
+    }
     match target.name {
         "windows-x64" => s += &format!("Play: double-click {bin}.\n"),
         _ => s += &format!("Play: run ./{bin} (or double-click it in a file manager).\n"),
