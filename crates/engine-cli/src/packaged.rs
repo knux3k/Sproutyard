@@ -132,10 +132,10 @@ pub(crate) fn play(engine: &Engine, game: &Packaged) -> ExitCode {
             window: crate::render::WindowFlags {
                 present: "vsync".into(),
                 frame_latency: 2,
-                face: engine_render::face::Face {
+                face: Some(Box::new(engine_render::face::Face {
                     icon: game.icon.as_ref().map(|f| game.dir.join(f)),
                     splash: game.splash.as_ref().map(|f| game.dir.join(f)),
-                },
+                })),
                 ..Default::default()
             },
         })
