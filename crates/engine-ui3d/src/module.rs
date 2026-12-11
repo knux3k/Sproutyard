@@ -52,6 +52,8 @@ impl Module for Ui3dModule {
         r.register_component::<UiTooltips>();
         r.register_component::<UiFaceAxis>();
         r.register_resource::<UiScrollStick>();
+        r.register_component::<UiBind>();
+        r.set_check("UiBind", crate::bind::check);
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -62,7 +64,7 @@ impl Module for Ui3dModule {
         // `Stage::Logic` is stopped (decision 0535). Chained so the order of the two
         // `ActionState` writers is fixed.
         schedule.add_systems(
-            (ui_rays, canvas_taps, ui_step)
+            (ui_rays, canvas_taps, ui_step, crate::bind::ui_bind)
                 .chain()
                 .in_set(Stage::Input)
                 .after(engine_input::InputApplied),

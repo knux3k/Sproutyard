@@ -1977,6 +1977,7 @@ dependencies = [
  "engine-host",
  "engine-input",
  "engine-render",
+ "engine-settings",
  "glam 0.34.3",
  "serde",
  "serde_json",

@@ -335,6 +335,14 @@ impl Registry {
                 .filter_map(|e| e.get_mut.map(|f| (e.name, f)))
                 .collect(),
         ));
+        // The table text tokens and `UiBind` read through (decision 0528); not a registered type.
+        world.insert_resource(crate::fields::ComponentRead(
+            self.entries
+                .values()
+                .filter(|e| e.kind == Kind::Component)
+                .map(|e| (e.name, e.get))
+                .collect(),
+        ));
     }
 
     /// Looks a type up by scene name.
