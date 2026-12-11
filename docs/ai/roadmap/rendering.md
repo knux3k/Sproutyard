@@ -275,13 +275,13 @@ mode; a game sky shader example.
 
 ## REN-9 See-through surfaces
 
-- Status (REN-9): done 2026-12-11, PR 360, level usable, OWN-1 pending
+- Status (REN-9): done 2026-12-11, PR 360, level usable
 - Proof (REN-9): `tests/see_through.rs` (references `see-through`, `see-through-crossing`; neutral
   settings equal plain alpha at 1x, with fog and bloom; order-free crossing; stereo, scale) and
   lib test `copies_exist_only_while_a_frame_reads_the_scene` (unused: no images, same draws and
   pixels); stability `render-3d-see-through(-crossing)`. 1080p p50, lavapipe: copies +15.9 ms
   at 4x, +8.1 ms at 1x, of which the depth copy 2.0-2.4 ms (software, not hardware).
-- Unchecked (REN-9): hardware cost and headsets (OWN-1); skinned and game-shader glass keep
+- Unchecked (REN-9): OWN-1 of 2026-12-11: copies 0.14 ms (1080p), 0.27 ms (headset) on the desktop GPU; a worn headset (OWN-3); skinned and game-shader glass keep
   plain alpha; cut-outs and crowds are not in the depth copy; crossing edges single-sampled.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: none. Unlocks: WLD-5, REN-13 soft particles.
@@ -389,13 +389,13 @@ the same image; 100,000 particles cost is recorded.
 
 ## REN-14 Clouds, rain and snow
 
-- Status (REN-14): done 2026-12-11, PR 383, level usable, OWN-1 pending
+- Status (REN-14): done 2026-12-11, PR 383, level usable
 - Proof (REN-14): `tests/clouds.rs` (clouds-clear/broken/overcast/rain/snow/rain-shelter
   references; clear equals no `Clouds`; no drop between the eye and a roof; a weather field
   sets cover by place and snow at the camera; stereo one pass equals two, bloom, `RenderScale`);
   every other reference unchanged; stability `render-3d-clouds`. Lavapipe 1080p, MSAA 1, p50
   over 66 ms: broken cloud +21 ms, rain 25 mm/h +12, snow 4 mm/h +16 (about 10 and 7 ms/Mpx).
-- Unchecked (REN-14): hardware cost and the 1 ms headset target (OWN-1); no half-resolution
+- Unchecked (REN-14): OWN-1 of 2026-12-11: main pass 0.92 ms in the headset (under 1 ms), p99 4 to 4.5x p50 (look at it); snow not timed; no half-resolution
   pass; the standard material does not read `weather_wetness()`.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: REN-8; WLD-14 for weather that varies by place (without it one global setting).

@@ -30,7 +30,7 @@ Read your area before building on it.
   on Mesa lavapipe is unchecked. (OWN-1)
 - Game meshes, shaders and images (0180 to 0182, 0184), the renderer work of 0280 to 0285
   and the roadmap's REN, FRM and UI looks: software GPU and one desktop GPU, offscreen
-  (OWN-1 of 2026-12-06, proofs/hardware-gpu.md). `surfaces` and the `edges-*` images were
+  (OWN-1 of 2026-12-06 and 2026-12-11, proofs/hardware-gpu.md). `surfaces` and the `edges-*` images were
   just over tolerance on the desktop GPU (2026-12-10); they are now compared softened
   (decision 0734), not yet rerun there.
 - Opt-in looks (0063), bloom, local light shadows, environment, glTF emissive (0064 to
