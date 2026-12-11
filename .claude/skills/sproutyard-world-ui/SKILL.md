@@ -30,8 +30,7 @@ and the wheel arrive as the recorded `ui.screen.*` actions, so they replay (0525
 press it with `ui3d_point` `screen: {node, at: [x, y] panel meters, pressed}`.
 The engine repository has an example scene, `ui-panels`. Pad or keyboard menus with a
 focus ring, dialogs and tabs: page `focus.md`. Fades, bars over entities,
-slots, tooltips: page `motion.md`. Score and health text, widgets bound to game values,
-menu previews: page `hud.md`.
+slots, tips: `motion.md`. HUD text, bound widgets: `hud.md`.
 
 ## A screen menu in the world: `UiCanvas`
 

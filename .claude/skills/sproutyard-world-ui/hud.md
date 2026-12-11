@@ -22,7 +22,7 @@ On the panel entity, beside `UiContent`:
 - Both ways: the first tick the source's value goes into the widget (a source with none takes
   the widget's); then the one that moved wins. A `setting:` goes one way, to the host.
 - Leave `seen` and `live` as written; they are the sync's memory.
-- A wrong `to` is refused at load. A missing item gives one `ui_bind_failed` event.
+- A wrong `to` is refused at load. A missing item gives one failure event.
 
 ## See a menu without a game: `ui_preview`
 
