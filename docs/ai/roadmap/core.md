@@ -378,7 +378,13 @@ unchanged; stability mode.
 
 ## CORE-11 Time groups: a paused world with live hands, and faster fast forward
 
-- Status (CORE-11): open
+- Status (CORE-11): done 2026-12-10, PR 311, level usable, OWN-1 pending
+- Proof (CORE-11): engine-cli tests `time_groups` (held box follows a scripted grip, live
+  walker equals an unpaused one, rest bit for bit; speed 64 fast vs slow loop: same hash),
+  `xr` `fast_forward_keeps_the_headset_rate` (simulated headset, CI); render `particles`
+  frozen emitters; `time.rs` units. Drift hash unchanged. Cloud container, software Vulkan.
+- Unchecked (CORE-11): the headset test ran only in CI's simulated headset; a real screen or
+  headset at speed 64; a held body's broad phase stays stale until the world runs (queries).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-1.
 - Decisions: 0357.

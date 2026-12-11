@@ -271,6 +271,18 @@ impl Module for XrModule {
                 .in_set(Stage::Effects)
                 .in_set(XrSystems::Follow),
         );
+        // A paused tick: `WhilePaused` rigs, tracked entities and hands go on (decision 0357).
+        schedule.add_systems(
+            systems::xr_tick
+                .in_set(engine_core::time::LivePass::Move)
+                .before(engine_hands::HandSystems::Live),
+        );
+        schedule.add_systems(
+            systems::hand_haptics
+                .in_set(engine_core::time::LivePass::Move)
+                .after(engine_hands::HandSystems::Live),
+        );
+        schedule.add_systems(systems::xr_follow.in_set(engine_core::time::LivePass::Effects));
     }
 
     fn init(&self, world: &mut World) -> engine_core::Result<()> {

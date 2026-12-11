@@ -11,6 +11,7 @@ use engine_core::builtin::{DEFAULT_DT, FixedStep, MoveIntent};
 use engine_core::module::{RayCaster, RayFilter};
 use engine_core::scene::SceneId;
 use engine_core::spatial::Transform;
+use engine_core::time::LiveOnly;
 use engine_hands::carry;
 use engine_physics::PlanetState;
 use engine_physics::components::{Collider, ColliderShape};
@@ -28,12 +29,24 @@ fn ids_of<C: Component>(world: &mut World) -> Vec<(u64, Entity)> {
     v
 }
 
+/// [`ids_of`], without what a paused tick leaves alone (decision 0357).
+fn live_ids_of<C: Component>(world: &mut World, live: LiveOnly) -> Vec<(u64, Entity)> {
+    let mut v = ids_of::<C>(world);
+    if live.0 {
+        v.retain(|&(_, e)| !live.skips(world, e));
+    }
+    v
+}
+
 fn was_pressed(a: &ActionState, action: &str) -> bool {
     a.previous.get(action).copied().unwrap_or(0.0) > PRESSED
 }
 
 pub(crate) fn xr_tick(world: &mut World) {
-    let rigs = ids_of::<XrRig>(world);
+    // In a paused tick only `WhilePaused` rigs, tracked entities and hands go on; a rig that
+    // rides a body stays with it (decision 0357).
+    let live = LiveOnly::of(world);
+    let rigs = live_ids_of::<XrRig>(world, live);
     if rigs.is_empty() {
         return;
     }
@@ -46,6 +59,7 @@ pub(crate) fn xr_tick(world: &mut World) {
     for &(id, e) in &rigs {
         if world.get::<XrLocomotion>(e).is_some() {
             let (v, jumped) = match body_of(world, e) {
+                Some(_) if live.0 => (0.0, false),
                 Some(body) => ride(world, e, body, &actions, dt),
                 None => locomotion(world, e, &actions, dt),
             };
@@ -56,9 +70,9 @@ pub(crate) fn xr_tick(world: &mut World) {
         }
     }
     let rig_of: BTreeMap<u64, Entity> = rigs.into_iter().collect();
-    track(world, &rig_of, &actions);
-    hand_motion(world, &teleported, dt);
-    grab(world, &actions, dt);
+    track(world, &rig_of, &actions, live);
+    hand_motion(world, &teleported, dt, live);
+    grab(world, &actions, dt, live);
     if let Some(mut c) = world.get_resource_mut::<XrComfort>() {
         c.vignette = vignette.clamp(0.0, 1.0);
     }
@@ -67,7 +81,8 @@ pub(crate) fn xr_tick(world: &mut World) {
 /// After physics: rigs riding a body follow it, then tracked entities and held objects are
 /// placed again from the moved rigs.
 pub(crate) fn xr_follow(world: &mut World) {
-    let rigs = ids_of::<XrCharacter>(world);
+    let live = LiveOnly::of(world);
+    let rigs = live_ids_of::<XrCharacter>(world, live);
     if rigs.is_empty() {
         return;
     }
@@ -81,9 +96,9 @@ pub(crate) fn xr_follow(world: &mut World) {
         }
     }
     if moved {
-        let all: BTreeMap<u64, Entity> = ids_of::<XrRig>(world).into_iter().collect();
-        track(world, &all, &actions);
-        carry_held(world);
+        let all: BTreeMap<u64, Entity> = live_ids_of::<XrRig>(world, live).into_iter().collect();
+        track(world, &all, &actions, live);
+        carry_held(world, live);
     }
 }
 
@@ -246,8 +261,8 @@ fn teleport_point(
     (down.normal[1] >= TELEPORT_MIN_UP).then(|| from3(down.point))
 }
 
-fn track(world: &mut World, rigs: &BTreeMap<u64, Entity>, a: &ActionState) {
-    for (_, e) in ids_of::<XrTracked>(world) {
+fn track(world: &mut World, rigs: &BTreeMap<u64, Entity>, a: &ActionState, live: LiveOnly) {
+    for (_, e) in live_ids_of::<XrTracked>(world, live) {
         let Some(&tracked) = world.get::<XrTracked>(e) else {
             continue;
         };
@@ -283,8 +298,8 @@ fn track(world: &mut World, rigs: &BTreeMap<u64, Entity>, a: &ActionState) {
     }
 }
 
-fn hand_motion(world: &mut World, teleported: &BTreeSet<u64>, dt: f32) {
-    for (_, e) in ids_of::<XrHand>(world) {
+fn hand_motion(world: &mut World, teleported: &BTreeSet<u64>, dt: f32, live: LiveOnly) {
+    for (_, e) in live_ids_of::<XrHand>(world, live) {
         let Some(t) = world.get::<Transform>(e).copied() else {
             continue;
         };
@@ -317,8 +332,8 @@ fn hand_motion(world: &mut World, teleported: &BTreeSet<u64>, dt: f32) {
     }
 }
 
-fn grab(world: &mut World, a: &ActionState, dt: f32) {
-    let hands = ids_of::<XrHand>(world);
+fn grab(world: &mut World, a: &ActionState, dt: f32, live: LiveOnly) {
+    let hands = live_ids_of::<XrHand>(world, live);
     if hands.is_empty() {
         return;
     }
@@ -365,7 +380,12 @@ fn grab(world: &mut World, a: &ActionState, dt: f32) {
                     continue;
                 };
                 let (pos, rot) = carry::target_pose(&ht, &h);
-                carry::move_to(world, ge, pos, rot, dt, None);
+                // A paused world has no step to move a body by velocity (decision 0357).
+                if live.0 {
+                    carry::place(world, ge, pos, rot);
+                } else {
+                    carry::move_to(world, ge, pos, rot, dt, None);
+                }
             }
         }
     }
@@ -670,8 +690,8 @@ fn follow(world: &mut World, e: Entity, body: Entity, a: &ActionState) -> bool {
 }
 
 /// Objects held without a dynamic body follow their hand again after the hands moved.
-fn carry_held(world: &mut World) {
-    let hands: BTreeMap<u64, Entity> = ids_of::<XrHand>(world).into_iter().collect();
+fn carry_held(world: &mut World, live: LiveOnly) {
+    let hands: BTreeMap<u64, Entity> = live_ids_of::<XrHand>(world, live).into_iter().collect();
     for (_, ge) in ids_of::<Held>(world) {
         let Some(&h) = world.get::<Held>(ge) else {
             continue;

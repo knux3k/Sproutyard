@@ -48,6 +48,8 @@ pub fn run(editor: Editor, opts: EditorOptions, host: &mut dyn Host) -> Result<E
         mouse: (0.0, 0.0),
         last: None,
         accumulator: 0.0,
+        share: engine_core::time::FrameShare::new(engine_core::time::SHARE_SCREEN),
+        real_since_tick: 0.0,
         frames: 0,
     };
     event_loop
@@ -76,6 +78,10 @@ struct App<'h> {
     mouse: (f32, f32),
     last: Option<Instant>,
     accumulator: f64,
+    /// Fast forward's share of each frame and the speed reached (decision 0357).
+    share: engine_core::time::FrameShare,
+    /// Real seconds since the last tick ran, for the speed reached.
+    real_since_tick: f64,
     frames: u64,
 }
 
@@ -168,9 +174,24 @@ impl App<'_> {
             self.accumulator =
                 engine_core::time::accumulate(self.accumulator, dt_real, dt, &self.editor.sim.world);
             let before = self.editor.entities().len();
+            // Fast forward stops at the frame's share and reports the speed reached (0357).
+            let start = std::time::Instant::now();
+            self.real_since_tick += dt_real.max(0.0);
             while self.accumulator >= dt {
                 self.editor.sim.step();
                 self.accumulator -= dt;
+                self.share.note(
+                    &mut self.editor.sim.world,
+                    std::mem::take(&mut self.real_since_tick),
+                    1,
+                    dt,
+                );
+                if self
+                    .share
+                    .spent(start.elapsed().as_secs_f64(), &self.editor.sim.world)
+                {
+                    self.accumulator = self.accumulator.max(0.0) % dt;
+                }
             }
             self.host.after_ticks(&mut self.editor.sim);
             // Spawns and removals change the list; a count check keeps this cheap.
