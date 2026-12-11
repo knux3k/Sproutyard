@@ -664,6 +664,8 @@ component ParticleShape: fields
 component ParticleSizeRange.max: number
 component ParticleSizeRange.min: number
 component ParticleSizeRange: fields
+component ParticleSoft.distance: number
+component ParticleSoft: fields
 component ParticleStretch.seconds: number
 component ParticleStretch: fields
 component ParticleTrail.end_width: number

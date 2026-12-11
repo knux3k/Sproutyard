@@ -1642,7 +1642,7 @@ pub struct FogHeightData {
 }
 
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 67] = [
+pub const READS: [(&str, Kind); 68] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),

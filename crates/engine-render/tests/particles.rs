@@ -302,6 +302,95 @@ fn every_part_draws_and_repeats() {
     }
 }
 
+/// A camera at (0, 0, 4) facing -Z and one large white particle cloud at (0, 0, 0.1), drawn
+/// with `samples`; `wall` puts a black wall whose face is at z = 0 just behind it, `soft`
+/// adds `ParticleSoft` with that distance; `resources` is the scene's resources object.
+fn soft_scene(gpu: &Gpu, (wall, soft): (bool, Option<f32>), samples: u32, resources: &str) -> Vec<u8> {
+    let wall = if wall {
+        r#", {"id": 3, "name": "wall", "components": {
+            "Material": {"base_color": {"r": 0, "g": 0, "b": 0, "a": 1}, "metallic": 0.0, "roughness": 1.0},
+            "Model": {"asset": "primitive:cube"},
+            "Transform": {"translation": {"x": 0, "y": 0, "z": -0.5}, "rotation": {"x": 0, "y": 0, "z": 0, "w": 1}, "scale": {"x": 6, "y": 6, "z": 1}}}}"#
+    } else {
+        ""
+    };
+    let soft = soft.map_or(String::new(), |d| {
+        format!(r#", "ParticleSoft": {{"distance": {d}}}"#)
+    });
+    let text = format!(
+        r#"{{"format": "marionette.scene", "version": 1, "resources": {resources},
+        "entities": [
+          {{"id": 1, "name": "camera", "components": {{
+            "Camera": {{"clear_color": {{"r": 0, "g": 0, "b": 0, "a": 1}},
+              "projection": {{"Perspective": {{"far": 100.0, "fov_y_degrees": 60.0, "near": 0.1}}}}}},
+            "Transform": {{"translation": {{"x": 0, "y": 0, "z": 4}}, "rotation": {{"x": 0, "y": 0, "z": 0, "w": 1}}, "scale": {{"x": 1, "y": 1, "z": 1}}}}}}}},
+          {{"id": 2, "name": "cloud", "components": {{
+            "ParticleEmitter": {{"rate": 4.0, "lifetime": 1.0, "speed": 0.0, "spread_degrees": 0.0,
+              "radius": 0.0, "gravity": 0.0, "start_size": 1.5, "end_size": 1.5,
+              "start_color": {{"r": 1, "g": 1, "b": 1, "a": 0.5}}, "end_color": {{"r": 1, "g": 1, "b": 1, "a": 0.5}},
+              "image": "builtin:white", "blend": "Alpha", "seed": 7}}{soft},
+            "Transform": {{"translation": {{"x": 0, "y": 0, "z": 0.1}}, "rotation": {{"x": 0, "y": 0, "z": 0, "w": 1}}, "scale": {{"x": 1, "y": 1, "z": 1}}}}}}}}{wall}
+        ]}}"#
+    );
+    let mut sim = Sim::from_text(&text, None, default_registry(), 1).unwrap();
+    sim.run(60);
+    let mut off = Offscreen::new(gpu, W, H, samples, repo().join("examples"));
+    off.render(gpu, &extract(&sim.world), None).unwrap();
+    off.read_pixels(gpu).unwrap()
+}
+
+/// Soft particles (REN-13): a cloud 0.1 m in front of a wall fades more the longer its soft
+/// distance, multisampled or not, and is whole when the wall is beyond that distance; with
+/// nothing behind it (sky) a soft cloud draws exactly as a hard one; the same frame draws the
+/// same picture. (The picture is display-encoded, so brightness is not linear in the fade.)
+#[test]
+fn soft_particles_fade_before_surfaces() {
+    let Some(gpu) = gpu() else { return };
+    let mid = |p: &[u8]| band(p, W / 3, 2 * W / 3);
+    for samples in [4, 1] {
+        let hard = mid(&soft_scene(&gpu, (true, None), samples, "{}"));
+        assert!(
+            hard > 100_000,
+            "{samples}x: the hard cloud shows over the wall ({hard})"
+        );
+        // 0.1 m in front of a 0.05 m fade: whole.
+        let short = mid(&soft_scene(&gpu, (true, Some(0.05)), samples, "{}"));
+        assert_eq!(short, hard, "{samples}x: beyond its distance a particle is whole");
+        let mut last = hard;
+        for d in [0.2, 1.0, 10.0] {
+            let soft = soft_scene(&gpu, (true, Some(d)), samples, "{}");
+            let s = mid(&soft);
+            assert!(
+                s < last && s > 0,
+                "{samples}x, {d} m: fades more ({s} after {last})"
+            );
+            assert!(
+                soft == soft_scene(&gpu, (true, Some(d)), samples, "{}"),
+                "{samples}x: same picture"
+            );
+            last = s;
+        }
+        let open_hard = soft_scene(&gpu, (false, None), samples, "{}");
+        let open_soft = soft_scene(&gpu, (false, Some(1.0)), samples, "{}");
+        assert!(
+            open_hard == open_soft,
+            "{samples}x: nothing behind, nothing changes"
+        );
+    }
+    // Into the floating-point target of bloom, and at a scaled-down world image.
+    for resources in [
+        r#"{"Bloom": {"threshold": 1.0, "intensity": 0.1}}"#,
+        r#"{"RenderScale": {"scale": 0.5, "sharpness": 0.0}}"#,
+    ] {
+        let hard = mid(&soft_scene(&gpu, (true, None), 4, resources));
+        let soft = mid(&soft_scene(&gpu, (true, Some(1.0)), 4, resources));
+        assert!(
+            soft * 10 < hard * 8 && soft > 0,
+            "{resources}: fades ({soft} vs {hard})"
+        );
+    }
+}
+
 /// Decision 0357: while the game is paused an emitter stands at the end of the last tick that
 /// ran, and one on a `WhilePaused` entity goes on with the tick counter. Extraction only.
 #[test]

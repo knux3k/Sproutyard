@@ -66,6 +66,7 @@ fn same_inputs_give_identical_images() {
         "particles.scene.json",
         "particles-weather.scene.json",
         "particles-effects.scene.json",
+        "particles-soft.scene.json",
         "cameras-split.scene.json",
         "cameras-monitor.scene.json",
     ] {
@@ -117,6 +118,7 @@ fn matches_reference_images() {
         ("surfaces", "surfaces"),
         ("particles-weather", "particles-weather"),
         ("particles-effects", "particles-effects"),
+        ("particles-soft", "particles-soft"),
         ("cameras-split", "cameras-split"),
         ("cameras-monitor", "cameras-monitor"),
     ] {

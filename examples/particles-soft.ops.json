@@ -1,0 +1,336 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/particles-soft.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/particles-soft.scene.json",
+    "resource": "AmbientLight",
+    "value": {
+     "color": {
+      "r": 0.6,
+      "g": 0.65,
+      "b": 0.8,
+      "a": 1.0
+     },
+     "intensity": 0.35
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-soft.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.35,
+       "g": 0.45,
+       "b": 0.6,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 100.0,
+        "fov_y_degrees": 50.0,
+        "near": 0.1
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0,
+       "y": 0.45,
+       "z": 0
+      },
+      "up": {
+       "x": 0,
+       "y": 1,
+       "z": 0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0.9,
+       "z": 4.2
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-soft.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 1.0,
+       "g": 0.95,
+       "b": 0.88,
+       "a": 1.0
+      },
+      "direction": {
+       "x": -0.4,
+       "y": -0.8,
+       "z": -0.45
+      },
+      "illuminance": 2.2
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-soft.scene.json",
+    "name": "ground",
+    "components": {
+     "Model": {
+      "asset": "primitive:plane"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.07,
+       "g": 0.07,
+       "b": 0.08,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 12,
+       "y": 1,
+       "z": 12
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-soft.scene.json",
+    "name": "wall",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.12,
+       "g": 0.1,
+       "b": 0.1,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.8
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 1.0,
+       "z": -0.75
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 8,
+       "y": 2,
+       "z": 0.4
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-soft.scene.json",
+    "name": "smoke hard",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": -1.5,
+       "y": 0.05,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "ParticleEmitter": {
+      "rate": 14.0,
+      "lifetime": 3.0,
+      "speed": 0.25,
+      "spread_degrees": 70.0,
+      "radius": 0.0,
+      "gravity": -0.05,
+      "start_size": 0.8,
+      "end_size": 1.4,
+      "start_color": {
+       "r": 0.7,
+       "g": 0.7,
+       "b": 0.75,
+       "a": 0.45
+      },
+      "end_color": {
+       "r": 0.7,
+       "g": 0.7,
+       "b": 0.75,
+       "a": 0.0
+      },
+      "image": "builtin:circle",
+      "blend": "Alpha",
+      "seed": 11
+     },
+     "ParticleShape": {
+      "kind": "Box",
+      "size": {
+       "x": 0.7,
+       "y": 0.05,
+       "z": 0.5
+      },
+      "wrap": false
+     },
+     "ParticleMotion": {
+      "drag": 0.6,
+      "noise": 0.15,
+      "noise_frequency": 0.4,
+      "gravity_along_emitter": false
+     },
+     "ParticleSizeRange": {
+      "min": 0.7,
+      "max": 1.3
+     },
+     "ParticleLit": {
+      "amount": 0.6
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/particles-soft.scene.json",
+    "name": "smoke soft",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 1.5,
+       "y": 0.05,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "ParticleEmitter": {
+      "rate": 14.0,
+      "lifetime": 3.0,
+      "speed": 0.25,
+      "spread_degrees": 70.0,
+      "radius": 0.0,
+      "gravity": -0.05,
+      "start_size": 0.8,
+      "end_size": 1.4,
+      "start_color": {
+       "r": 0.7,
+       "g": 0.7,
+       "b": 0.75,
+       "a": 0.45
+      },
+      "end_color": {
+       "r": 0.7,
+       "g": 0.7,
+       "b": 0.75,
+       "a": 0.0
+      },
+      "image": "builtin:circle",
+      "blend": "Alpha",
+      "seed": 11
+     },
+     "ParticleShape": {
+      "kind": "Box",
+      "size": {
+       "x": 0.7,
+       "y": 0.05,
+       "z": 0.5
+      },
+      "wrap": false
+     },
+     "ParticleMotion": {
+      "drag": 0.6,
+      "noise": 0.15,
+      "noise_frequency": 0.4,
+      "gravity_along_emitter": false
+     },
+     "ParticleSizeRange": {
+      "min": 0.7,
+      "max": 1.3
+     },
+     "ParticleLit": {
+      "amount": 0.6
+     },
+     "ParticleSoft": {
+      "distance": 0.6
+     }
+    }
+   }
+  }
+ ]
+}
