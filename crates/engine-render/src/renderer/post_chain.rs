@@ -15,6 +15,7 @@
 //! sizes and uses them.
 
 use super::lights::{FLAG_FOG, FLAG_HDR, LightsUniform};
+use super::see_through::WorldTargets;
 use super::shared::VIEW_STRIDE;
 use super::{At, FramePlan, RenderStats, Renderer, Target, View, ui, variants};
 use crate::extract::FrameData;
@@ -261,35 +262,24 @@ pub(super) fn draw_view(
                 target.depth,
             ),
         };
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("hdr"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: color,
-                depth_slice: None,
-                resolve_target: resolve,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(clear(post.hdr_color(rgb), c[3])),
-                    store: if resolve.is_some() {
-                        wgpu::StoreOp::Discard
-                    } else {
-                        wgpu::StoreOp::Store
-                    },
-                },
-            })],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(1.0),
-                    store: wgpu::StoreOp::Store,
-                }),
-                stencil_ops: None,
-            }),
-            timestamp_writes: r.pass_timer.as_ref().and_then(|t| t.writes("hdr")),
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-        super::draw_world(r, plan, &mut pass, &world(variants::HDR), stats);
-        drop(pass);
+        let targets = WorldTargets {
+            label: "hdr",
+            color,
+            resolve,
+            clear: clear(post.hdr_color(rgb), c[3]),
+            depth,
+            depth_load: wgpu::LoadOp::Clear(1.0),
+            depth_store: wgpu::StoreOp::Store,
+            size,
+        };
+        drop(super::see_through::world_pass(
+            r,
+            plan,
+            encoder,
+            targets,
+            &world(variants::HDR),
+            stats,
+        ));
         if let (Some(fx), true) = (fx, shader.is_some()) {
             let out = dof.map_or(&t.hdr, |d| d.scene());
             stats.draw_calls += fx.draw_shader(&t.extra, out, encoder);
@@ -319,43 +309,41 @@ pub(super) fn draw_view(
         None => (target.color, target.resolve),
     };
     let depth = hdr.map_or(target.depth, |(_, depth)| depth);
-    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some("main"),
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view: world_color,
-            depth_slice: None,
-            resolve_target: world_resolve,
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(clear(if post.capture { post.hdr_color(rgb) } else { rgb }, c[3])),
-                store: if world_resolve.is_some() {
-                    wgpu::StoreOp::Discard
-                } else {
-                    wgpu::StoreOp::Store
-                },
-            },
-        })],
-        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-            view: depth,
-            depth_ops: Some(wgpu::Operations {
-                load: if hdr.is_some() {
-                    wgpu::LoadOp::Load
-                } else {
-                    wgpu::LoadOp::Clear(1.0)
-                },
-                store: if fxaa.is_some() {
-                    wgpu::StoreOp::Store
-                } else {
-                    wgpu::StoreOp::Discard
-                },
-            }),
-            stencil_ops: None,
-        }),
-        timestamp_writes: r.pass_timer.as_ref().and_then(|t| t.writes("main")),
-        occlusion_query_set: None,
-        multiview_mask: None,
-    });
-    match hdr {
+    let depth_store = if fxaa.is_some() {
+        wgpu::StoreOp::Store
+    } else {
+        wgpu::StoreOp::Discard
+    };
+    let color_store = if world_resolve.is_some() {
+        wgpu::StoreOp::Discard
+    } else {
+        wgpu::StoreOp::Store
+    };
+    let pass = match hdr {
         Some((t, _)) => {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("main"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: world_color,
+                    depth_slice: None,
+                    resolve_target: world_resolve,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(clear(rgb, c[3])),
+                        store: color_store,
+                    },
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: depth,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: depth_store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: r.pass_timer.as_ref().and_then(|t| t.writes("main")),
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
             match fx {
                 Some(fx) => fx.composite(
                     &t.extra,
@@ -365,10 +353,24 @@ pub(super) fn draw_view(
                 None => r.post.composite(t, &mut pass),
             }
             stats.draw_calls += 1;
+            pass
         }
         // A probe capture draws into the floating-point target.
-        None => super::draw_world(r, plan, &mut pass, &world(usize::from(post.capture)), stats),
-    }
+        None => {
+            let targets = WorldTargets {
+                label: "main",
+                color: world_color,
+                resolve: world_resolve,
+                clear: clear(if post.capture { post.hdr_color(rgb) } else { rgb }, c[3]),
+                depth,
+                depth_load: wgpu::LoadOp::Clear(1.0),
+                depth_store,
+                size,
+            };
+            let at = world(usize::from(post.capture));
+            super::see_through::world_pass(r, plan, encoder, targets, &at, stats)
+        }
+    };
     // Post anti-aliasing (REN-2): the FXAA pass writes the world into the target, then the
     // overlay and UI are drawn over it, sharp, in a pass that keeps the world's depth.
     let mut pass = match fxaa {
