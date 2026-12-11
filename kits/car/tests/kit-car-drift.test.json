@@ -1,0 +1,63 @@
+{
+  "scene": "scenes/kit-car.scene.json",
+  "seed": 1,
+  "ticks": 300,
+  "input": "tests/kit-car-drift.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "car.drift",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "car.drift_end",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "ScriptState.data.car.drift_total",
+        "op": "eq",
+        "value": 80
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "ScriptState.data.car.drift_slip",
+        "op": "gt",
+        "value": 10
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "ScriptState.data.car.drifting",
+        "op": "eq",
+        "value": false
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "Transform.translation.y",
+        "op": "gt",
+        "value": 0.2
+      }
+    },
+    {
+      "state_hash": "c43be7726dd046198f9a1a9dafcd391d040de7d040aa1f92a17a5c203f91b352"
+    }
+  ]
+}

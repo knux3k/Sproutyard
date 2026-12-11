@@ -53,6 +53,9 @@ pub enum UiEventKind {
     Drop,
     /// Focus moved onto the item (decision 0526); `value` is its index.
     Focus,
+    /// A pointer came onto a `UiButton` node of a world canvas (decision 0534): `panel` is the
+    /// canvas, `item` the button's action, `value` its scene id.
+    Hover,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -111,6 +114,8 @@ pub struct UiRuntime {
     pub(crate) down: BTreeMap<u32, bool>,
     /// Canvas button clicks of this tick, pressed at the start of the next one.
     pub(crate) taps: Vec<String>,
+    /// The canvas button each world pointer was on last tick, by pointer id (decision 0534).
+    pub(crate) hovers: BTreeMap<u32, u64>,
     /// Pointer ids `UiRay` entities wrote last tick, taken out again when the entity goes.
     pub(crate) rays: Vec<u32>,
     cache: Mutex<BTreeMap<u64, Cached>>,
@@ -130,6 +135,7 @@ impl UiRuntime {
             grabs: BTreeMap::new(),
             down: BTreeMap::new(),
             taps: Vec::new(),
+            hovers: BTreeMap::new(),
             rays: Vec::new(),
             cache: Mutex::new(BTreeMap::new()),
             drags: BTreeMap::new(),

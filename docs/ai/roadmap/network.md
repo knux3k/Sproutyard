@@ -1,7 +1,8 @@
 # Roadmap: networking and platform services (NET)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0565 to 0584 (spare: 0579 to 0584).
+your package only. Decision numbers for this area: 0565 to 0584 (spare: 0583, 0584; 0579
+to 0582 are lent to WLD-16, WLD-17 and WLD-18, decision 0334).
 
 ## Area rules
 
@@ -112,7 +113,9 @@ dropped; the relay holds 1,000 idle rooms within a stated memory bound.
 
 ## NET-5 Dedicated server build
 
-- Status (NET-5): open
+- Status (NET-5): done 2026-12-11, PR 363, level slice, relay pending
+- Proof (NET-5): cloud Linux. `cargo test -p engine-cli --test serve_e2e` (3): a `serve` process, two `netplay join` clients over UDP on 127.0.0.1, 600 ticks, equal hashes, exits by itself; SIGTERM stops it cleanly with bounded status lines; bad configs refused. `engine-package --lib server_target_*`. Lean release binary 83.5 MB without audio/xr (not `dist`), idle RSS 43 MB, heap 8 MB on the co-op scene; CI records the final size. CI: `package.yml` builds `server-linux-x64` and runs the packaged server with two clients.
+- Unchecked (NET-5): the packaged target on this container (needs zigbuild; CI runs it); Windows `serve` (SIGTERM test is Unix only); the renderer crate is still linked, never started; `relay` waits for NET-4.
 - Tier: Sonnet. Size: M. Wave: 2.
 - Needs: none.
 - Decisions: 0572.

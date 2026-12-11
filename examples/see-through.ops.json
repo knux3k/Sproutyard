@@ -1,0 +1,607 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/see-through.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/see-through.scene.json",
+    "resource": "AmbientLight",
+    "value": {
+     "color": {
+      "a": 1.0,
+      "b": 1.0,
+      "g": 0.8,
+      "r": 0.7
+     },
+     "intensity": 0.2
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/see-through.scene.json",
+    "resource": "ToneMapping",
+    "value": {
+     "exposure": 1.0
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "a": 1.0,
+       "b": 0.6,
+       "g": 0.45,
+       "r": 0.35
+      },
+      "projection": {
+       "Perspective": {
+        "far": 100.0,
+        "fov_y_degrees": 45.0,
+        "near": 0.1
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0,
+       "y": 0.9,
+       "z": -1
+      },
+      "up": {
+       "x": 0.0,
+       "y": 1.0,
+       "z": 0.0
+      }
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      },
+      "translation": {
+       "x": 0,
+       "y": 1.4,
+       "z": 4.2
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "a": 1.0,
+       "b": 0.9,
+       "g": 0.97,
+       "r": 1.0
+      },
+      "direction": {
+       "x": -0.4,
+       "y": -0.8,
+       "z": -0.45
+      },
+      "illuminance": 1.4
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through.scene.json",
+    "name": "ground",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.18,
+       "g": 0.2,
+       "r": 0.22
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Model": {
+      "asset": "primitive:plane"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 20,
+       "y": 1,
+       "z": 20
+      },
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through.scene.json",
+    "name": "stripe 0",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.1,
+       "g": 0.15,
+       "r": 0.85
+      },
+      "metallic": 0.0,
+      "roughness": 0.6
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 0.5,
+       "y": 2.0,
+       "z": 0.3
+      },
+      "translation": {
+       "x": -2.0,
+       "y": 1.0,
+       "z": -2.5
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through.scene.json",
+    "name": "stripe 1",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.1,
+       "g": 0.8,
+       "r": 0.95
+      },
+      "metallic": 0.0,
+      "roughness": 0.6
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 0.5,
+       "y": 2.0,
+       "z": 0.3
+      },
+      "translation": {
+       "x": -1.0,
+       "y": 1.0,
+       "z": -2.5
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through.scene.json",
+    "name": "stripe 2",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.2,
+       "g": 0.65,
+       "r": 0.15
+      },
+      "metallic": 0.0,
+      "roughness": 0.6
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 0.5,
+       "y": 2.0,
+       "z": 0.3
+      },
+      "translation": {
+       "x": 0.0,
+       "y": 1.0,
+       "z": -2.5
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through.scene.json",
+    "name": "stripe 3",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.85,
+       "g": 0.35,
+       "r": 0.1
+      },
+      "metallic": 0.0,
+      "roughness": 0.6
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 0.5,
+       "y": 2.0,
+       "z": 0.3
+      },
+      "translation": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": -2.5
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through.scene.json",
+    "name": "stripe 4",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.7,
+       "g": 0.15,
+       "r": 0.6
+      },
+      "metallic": 0.0,
+      "roughness": 0.6
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 0.5,
+       "y": 2.0,
+       "z": 0.3
+      },
+      "translation": {
+       "x": 2.0,
+       "y": 1.0,
+       "z": -2.5
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through.scene.json",
+    "name": "clear pane",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 0.12,
+       "b": 1,
+       "g": 1,
+       "r": 1
+      },
+      "metallic": 0.0,
+      "roughness": 0.05
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "SeeThrough": {
+      "blur": 0.0,
+      "crossing": false,
+      "fade": 0.0,
+      "refraction": 1.5,
+      "thickness": 0.4,
+      "tint": {
+       "a": 1.0,
+       "b": 1,
+       "g": 1,
+       "r": 1
+      }
+     },
+     "Transform": {
+      "rotation": {
+       "w": 0.991445,
+       "x": 0.0,
+       "y": -0.130526,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.6,
+       "z": 0.12
+      },
+      "translation": {
+       "x": -1.4,
+       "y": 1.0,
+       "z": 0.2
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through.scene.json",
+    "name": "frosted pane",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 0.2,
+       "b": 1,
+       "g": 0.97,
+       "r": 0.95
+      },
+      "metallic": 0.0,
+      "roughness": 0.3
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "SeeThrough": {
+      "blur": 0.7,
+      "crossing": false,
+      "fade": 0.0,
+      "refraction": 1.2,
+      "thickness": 0.1,
+      "tint": {
+       "a": 1.0,
+       "b": 1,
+       "g": 1,
+       "r": 1
+      }
+     },
+     "Transform": {
+      "rotation": {
+       "w": 0.996195,
+       "x": 0.0,
+       "y": 0.087156,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 0.9,
+       "y": 1.6,
+       "z": 0.06
+      },
+      "translation": {
+       "x": 0.0,
+       "y": 1.0,
+       "z": 0.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through.scene.json",
+    "name": "glass ball",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 0.08,
+       "b": 0.95,
+       "g": 1.0,
+       "r": 0.9
+      },
+      "metallic": 0.0,
+      "roughness": 0.05
+     },
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "SeeThrough": {
+      "blur": 0.0,
+      "crossing": false,
+      "fade": 0.0,
+      "refraction": 1.45,
+      "thickness": 0.8,
+      "tint": {
+       "a": 1.0,
+       "b": 0.8,
+       "g": 0.95,
+       "r": 0.6
+      }
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 0.9,
+       "y": 0.9,
+       "z": 0.9
+      },
+      "translation": {
+       "x": 1.25,
+       "y": 0.95,
+       "z": -0.6
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through.scene.json",
+    "name": "block",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.6,
+       "g": 0.7,
+       "r": 0.75
+      },
+      "metallic": 0.0,
+      "roughness": 0.6
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 0.6,
+       "y": 0.6,
+       "z": 0.6
+      },
+      "translation": {
+       "x": -0.4,
+       "y": 0.1,
+       "z": 1.6
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through.scene.json",
+    "name": "water",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 0.55,
+       "b": 0.55,
+       "g": 0.45,
+       "r": 0.2
+      },
+      "metallic": 0.0,
+      "roughness": 0.1
+     },
+     "Model": {
+      "asset": "primitive:plane"
+     },
+     "SeeThrough": {
+      "blur": 0.0,
+      "crossing": false,
+      "fade": 0.6,
+      "refraction": 1.33,
+      "thickness": 0.2,
+      "tint": {
+       "a": 1.0,
+       "b": 0.85,
+       "g": 0.8,
+       "r": 0.5
+      }
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 2.4,
+       "y": 1,
+       "z": 1.2
+      },
+      "translation": {
+       "x": -0.4,
+       "y": 0.18,
+       "z": 1.6
+      }
+     }
+    }
+   }
+  }
+ ]
+}

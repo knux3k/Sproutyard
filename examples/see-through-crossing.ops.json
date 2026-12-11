@@ -1,0 +1,461 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/see-through-crossing.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/see-through-crossing.scene.json",
+    "resource": "AmbientLight",
+    "value": {
+     "color": {
+      "a": 1.0,
+      "b": 1.0,
+      "g": 0.8,
+      "r": 0.7
+     },
+     "intensity": 0.2
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/see-through-crossing.scene.json",
+    "resource": "ToneMapping",
+    "value": {
+     "exposure": 1.0
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through-crossing.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "a": 1.0,
+       "b": 0.6,
+       "g": 0.45,
+       "r": 0.35
+      },
+      "projection": {
+       "Perspective": {
+        "far": 100.0,
+        "fov_y_degrees": 45.0,
+        "near": 0.1
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0,
+       "y": 0.9,
+       "z": -0.5
+      },
+      "up": {
+       "x": 0.0,
+       "y": 1.0,
+       "z": 0.0
+      }
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      },
+      "translation": {
+       "x": 0,
+       "y": 1.5,
+       "z": 3.4
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through-crossing.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "a": 1.0,
+       "b": 0.9,
+       "g": 0.97,
+       "r": 1.0
+      },
+      "direction": {
+       "x": -0.4,
+       "y": -0.8,
+       "z": -0.45
+      },
+      "illuminance": 1.4
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through-crossing.scene.json",
+    "name": "ground",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.18,
+       "g": 0.2,
+       "r": 0.22
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Model": {
+      "asset": "primitive:plane"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 20,
+       "y": 1,
+       "z": 20
+      },
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through-crossing.scene.json",
+    "name": "stripe 0",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.1,
+       "g": 0.15,
+       "r": 0.85
+      },
+      "metallic": 0.0,
+      "roughness": 0.6
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 0.5,
+       "y": 2.0,
+       "z": 0.3
+      },
+      "translation": {
+       "x": -2.0,
+       "y": 1.0,
+       "z": -2.5
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through-crossing.scene.json",
+    "name": "stripe 1",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.1,
+       "g": 0.8,
+       "r": 0.95
+      },
+      "metallic": 0.0,
+      "roughness": 0.6
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 0.5,
+       "y": 2.0,
+       "z": 0.3
+      },
+      "translation": {
+       "x": -1.0,
+       "y": 1.0,
+       "z": -2.5
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through-crossing.scene.json",
+    "name": "stripe 2",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.2,
+       "g": 0.65,
+       "r": 0.15
+      },
+      "metallic": 0.0,
+      "roughness": 0.6
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 0.5,
+       "y": 2.0,
+       "z": 0.3
+      },
+      "translation": {
+       "x": 0.0,
+       "y": 1.0,
+       "z": -2.5
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through-crossing.scene.json",
+    "name": "stripe 3",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.85,
+       "g": 0.35,
+       "r": 0.1
+      },
+      "metallic": 0.0,
+      "roughness": 0.6
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 0.5,
+       "y": 2.0,
+       "z": 0.3
+      },
+      "translation": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": -2.5
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through-crossing.scene.json",
+    "name": "stripe 4",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 1.0,
+       "b": 0.7,
+       "g": 0.15,
+       "r": 0.6
+      },
+      "metallic": 0.0,
+      "roughness": 0.6
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Transform": {
+      "rotation": {
+       "w": 1.0,
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 0.5,
+       "y": 2.0,
+       "z": 0.3
+      },
+      "translation": {
+       "x": 2.0,
+       "y": 1.0,
+       "z": -2.5
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through-crossing.scene.json",
+    "name": "red pane",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 0.45,
+       "b": 0.15,
+       "g": 0.2,
+       "r": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.2
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "SeeThrough": {
+      "blur": 0.0,
+      "crossing": true,
+      "fade": 0.0,
+      "refraction": 1.0,
+      "thickness": 0.1,
+      "tint": {
+       "a": 1.0,
+       "b": 1,
+       "g": 1,
+       "r": 1
+      }
+     },
+     "Transform": {
+      "rotation": {
+       "w": 0.939693,
+       "x": 0.0,
+       "y": 0.34202,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 2.0,
+       "y": 1.4,
+       "z": 0.04
+      },
+      "translation": {
+       "x": 0,
+       "y": 1.0,
+       "z": 0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/see-through-crossing.scene.json",
+    "name": "blue pane",
+    "components": {
+     "Material": {
+      "base_color": {
+       "a": 0.45,
+       "b": 1.0,
+       "g": 0.35,
+       "r": 0.15
+      },
+      "metallic": 0.0,
+      "roughness": 0.2
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "SeeThrough": {
+      "blur": 0.0,
+      "crossing": true,
+      "fade": 0.0,
+      "refraction": 1.0,
+      "thickness": 0.1,
+      "tint": {
+       "a": 1.0,
+       "b": 1,
+       "g": 1,
+       "r": 1
+      }
+     },
+     "Transform": {
+      "rotation": {
+       "w": 0.939693,
+       "x": 0.0,
+       "y": -0.34202,
+       "z": 0.0
+      },
+      "scale": {
+       "x": 2.0,
+       "y": 1.4,
+       "z": 0.04
+      },
+      "translation": {
+       "x": 0,
+       "y": 1.0,
+       "z": 0
+      }
+     }
+    }
+   }
+  }
+ ]
+}

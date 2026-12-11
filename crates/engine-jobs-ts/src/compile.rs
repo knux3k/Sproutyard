@@ -21,9 +21,11 @@
 //! fraction in it, the compiler widens that variable to `number` and compiles the function
 //! again (at most once per variable), so `let sum = 0; sum += a[i];` just works.
 
+use crate::imports::Project;
 use engine_core::Diagnostic;
 use oxc::allocator::Allocator;
 use oxc::ast::ast::*;
+use oxc::ast_visit::Visit;
 use oxc::parser::Parser;
 use oxc::span::{GetSpan, SourceType, Span};
 use oxc::syntax::operator::{
@@ -62,6 +64,17 @@ pub mod codes {
     pub const TIMEOUT: &str = "jobts.timeout";
     /// The WebAssembly runtime refused the compiled module (a compiler bug: please report).
     pub const INTERNAL: &str = "jobts.internal";
+    /// An imported file does not exist or cannot be read; the diagnostic names the importing
+    /// file and line. SCR-2's code for scripts, with the same meaning (decision 0369).
+    pub const IMPORT_MISSING: &str = "script.import_missing";
+    /// An import leaves the project folder (the folder with `marionette.json`, or the scene's
+    /// folder when there is none). SCR-2's code.
+    pub const IMPORT_OUTSIDE: &str = "script.import_outside";
+    /// An import names a package or an absolute path; only `./` and `../` paths work. SCR-2's
+    /// code.
+    pub const IMPORT_BARE: &str = "script.import_bare";
+    /// A job file calls `import()`; only static imports work. SCR-2's code.
+    pub const IMPORT_DYNAMIC: &str = "script.import_dynamic";
 }
 
 /// Element type of a typed array.
@@ -185,9 +198,24 @@ pub struct FunctionInfo {
 #[derive(Debug, Clone)]
 pub struct Compiled {
     pub wasm: Vec<u8>,
+    /// The job file's own functions (exported ones are the module's exports).
     pub functions: Vec<FunctionInfo>,
     pub file: String,
     pub safety: Safety,
+    /// Every file the job imports, directly or not, in the order they were read; file `k`
+    /// of a trap line is `imported[k - 1]` (decision 0369). Empty without imports.
+    pub imported: Vec<SourceFile>,
+}
+
+impl Compiled {
+    /// The file and line a trap line points at (see [`FILE_SHIFT`]).
+    pub(crate) fn trap_place(&self, line: i32) -> (&str, i32) {
+        let k = (line >> FILE_SHIFT) as usize;
+        match k.checked_sub(1).and_then(|i| self.imported.get(i)) {
+            Some(f) => (f.name.as_str(), line & LINE_MASK),
+            None => (self.file.as_str(), line),
+        }
+    }
 }
 
 /// Unary math functions the host provides (pure-Rust `libm`, the same ones scripts use).
@@ -287,102 +315,430 @@ impl Safety {
     }
 }
 
+/// One file a job imports: its name (the path from the scene's folder, as diagnostics show
+/// it) and the text it was compiled from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceFile {
+    pub name: String,
+    pub text: String,
+}
+
 /// Compiles a job file with safety checks. On failure every problem found is returned (one
 /// per function at most, plus top-level problems), each with a line, column and a fix.
+///
+/// The job is compiled from text alone, so a value import fails with
+/// `script.import_missing`; [`compile_in`] reads imported files from the project.
 pub fn compile(source: &str, file: &str) -> Result<Compiled, Vec<Diagnostic>> {
     compile_with(source, file, Safety::Checked)
 }
 
 /// [`compile`] with a choice of [`Safety`].
 pub fn compile_with(source: &str, file: &str, safety: Safety) -> Result<Compiled, Vec<Diagnostic>> {
-    let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, source, SourceType::ts().with_module(true)).parse();
-    let diag = |e: CErr| {
-        let mut d = Diagnostic::error(e.code, e.message)
-            .file(file)
-            .at_pos(Some(line_col(source, e.span.start)));
-        if let Some(f) = e.fix {
-            d = d.fix(f);
-        }
-        d
-    };
+    compile_in(source, file, safety, &Project::none())
+}
+
+/// Compiles the job `file` (its path from the project's scene folder) together with every
+/// file it imports (decision 0369). Imported functions and constants are compiled into the
+/// job's own module: the module's exports are the job file's exported functions, exactly
+/// as without imports. The import rules and refusal codes are SCR-2's ([`crate::imports`]).
+pub fn compile_in(
+    source: &str,
+    file: &str,
+    safety: Safety,
+    project: &Project,
+) -> Result<Compiled, Vec<Diagnostic>> {
+    compile_job(source, file, &project.entry_name(file), safety, project)
+}
+
+/// Trap lines carry the index of the file they are in: `file << FILE_SHIFT | line`. File 0
+/// (the job itself) keeps the plain line, so a job without imports compiles to the same bytes
+/// as before imports existed.
+pub(crate) const FILE_SHIFT: u32 = 20;
+pub(crate) const LINE_MASK: i32 = (1 << FILE_SHIFT) - 1;
+/// The most files one job may reach (the file index must fit in a trap line).
+const MAX_FILES: usize = 1 << (31 - FILE_SHIFT);
+
+/// One parsed file of a job.
+struct Unit<'a> {
+    /// The name imports resolve from (path from the scene folder).
+    name: String,
+    /// The name diagnostics show.
+    shown: String,
+    text: &'a str,
+    program: Program<'a>,
+    /// The imported file of each value import declaration, by the declaration's start.
+    targets: Vec<(u32, usize)>,
+}
+
+/// Parses one file; syntax errors name the file and, for an imported file, its importer.
+fn parse_unit<'a>(
+    allocator: &'a Allocator,
+    text: &'a str,
+    name: String,
+    shown: String,
+    by: Option<(&str, usize)>,
+) -> Result<Unit<'a>, Vec<Diagnostic>> {
+    let parsed = Parser::new(allocator, text, SourceType::ts().with_module(true)).parse();
     if !parsed.diagnostics.is_empty() {
+        let from = by
+            .map(|(importer, line)| format!(" (imported by `{importer}` line {line})"))
+            .unwrap_or_default();
         return Err(parsed
             .diagnostics
             .iter()
             .map(|d| {
                 let offset = d.labels.first().map(|l| l.offset());
-                Diagnostic::error(codes::SYNTAX, d.message.to_string())
-                    .file(file)
-                    .at_pos(offset.map(|o| line_col(source, o)))
+                Diagnostic::error(codes::SYNTAX, format!("{}{from}", d.message))
+                    .file(&shown)
+                    .at_pos(offset.map(|o| line_col(text, o)))
             })
             .collect());
     }
-    let program = parsed.program;
-    let mut errors = Vec::new();
-    let mut consts: HashMap<String, Const> = HashMap::new();
-    let mut funcs: Vec<(&Function, bool)> = Vec::new();
-    for stmt in &program.body {
-        match top_level(stmt, &mut consts, &mut funcs) {
-            Ok(()) => {}
-            Err(Fail::Err(e)) => errors.push(diag(e)),
-            Err(Fail::Widen(_)) => unreachable!("no widening at top level"),
+    Ok(Unit {
+        name,
+        shown,
+        text,
+        program: parsed.program,
+        targets: Vec::new(),
+    })
+}
+
+/// True for an import that only brings types (`import type`, or every name marked `type`):
+/// it disappears from the JavaScript and its file is never read, as in SCR-2.
+fn type_only(i: &ImportDeclaration) -> bool {
+    i.import_kind.is_type()
+        || i.specifiers.as_ref().is_some_and(|s| {
+            !s.is_empty()
+            && s.iter().all(
+                |s| matches!(s, ImportDeclarationSpecifier::ImportSpecifier(s) if s.import_kind.is_type()),
+            )
+        })
+}
+
+/// The first `import()` of a file, by offset.
+struct DynamicImport(Option<u32>);
+
+impl<'a> Visit<'a> for DynamicImport {
+    fn visit_import_expression(&mut self, it: &ImportExpression<'a>) {
+        if self.0.is_none() {
+            self.0 = Some(it.span.start);
         }
     }
-    // Signatures first, so functions may call functions declared later.
-    let mut infos = Vec::new();
-    let mut by_name: HashMap<String, usize> = HashMap::new();
-    for (f, exported) in &funcs {
-        match signature(f, *exported) {
-            Ok(mut info) => {
-                if by_name.contains_key(&info.name) || consts.contains_key(&info.name) {
-                    errors.push(diag(CErr {
-                        code: codes::TOP_LEVEL,
-                        message: format!("`{}` is declared twice", info.name),
-                        span: f.span,
-                        fix: Some("rename one of the two declarations".into()),
-                    }));
+}
+
+/// A name a file can import from another.
+#[derive(Clone, Copy)]
+enum Binding {
+    /// A function, by its index in the job's function list.
+    Func(usize),
+    Const(Const),
+}
+
+/// What the top level of one file declares.
+#[derive(Default)]
+struct Top<'a> {
+    consts: HashMap<String, Const>,
+    exported_consts: Vec<String>,
+    funcs: Vec<(&'a Function<'a>, bool)>,
+    imports: Vec<&'a ImportDeclaration<'a>>,
+}
+
+/// [`compile_in`] with the name the diagnostics show for the job (`label`) apart from the
+/// name its imports resolve from (`name`).
+pub(crate) fn compile_job(
+    source: &str,
+    label: &str,
+    name: &str,
+    safety: Safety,
+    project: &Project,
+) -> Result<Compiled, Vec<Diagnostic>> {
+    let allocator = Allocator::default();
+    let mut units = vec![parse_unit(
+        &allocator,
+        allocator.alloc_str(source),
+        name.to_string(),
+        label.to_string(),
+        None,
+    )?];
+    let mut errors = Vec::new();
+    // Read every file the job reaches before compiling any (breadth first, each file once,
+    // so a cycle simply ends at a file already read).
+    let mut next = 0;
+    while next < units.len() {
+        let unit = &units[next];
+        let mut dynamic = DynamicImport(None);
+        dynamic.visit_program(&unit.program);
+        if let Some(at) = dynamic.0 {
+            errors.push(
+                Diagnostic::error(codes::IMPORT_DYNAMIC, "`import()` is not supported in job files")
+                    .file(&unit.shown)
+                    .at_pos(Some(line_col(unit.text, at)))
+                    .fix("use a static `import { name } from \"./file\"` at the top of the file"),
+            );
+        }
+        let wanted: Vec<(u32, String)> = unit
+            .program
+            .body
+            .iter()
+            .filter_map(|s| match s {
+                Statement::ImportDeclaration(i) if !type_only(i) => {
+                    Some((i.span.start, i.source.value.display().to_string()))
+                }
+                _ => None,
+            })
+            .collect();
+        for (at, spec) in wanted {
+            let unit = &units[next];
+            let (line, column) = line_col(unit.text, at);
+            let target = match project.resolve(&unit.name, &spec) {
+                Ok(t) => t,
+                Err((code, why)) => {
+                    errors.push(
+                        Diagnostic::error(code, why)
+                            .file(&unit.shown)
+                            .at(Some(line), Some(column))
+                            .fix("import another job file with `./file` or `../file` inside the project folder"),
+                    );
                     continue;
                 }
-                info.index = F_USER_BASE + infos.len() as u32;
-                by_name.insert(info.name.clone(), infos.len());
-                infos.push(info);
+            };
+            let index = match units.iter().position(|u| u.name == target) {
+                Some(index) => index,
+                None => {
+                    let text = match project.read(&target) {
+                        Ok(text) => text,
+                        Err(e) => {
+                            errors.push(
+                                Diagnostic::error(
+                                    codes::IMPORT_MISSING,
+                                    format!("cannot read `{target}` (imported as `{spec}`): {e}"),
+                                )
+                                .file(&unit.shown)
+                                .at(Some(line), Some(column))
+                                .fix("check the path; imports are relative to the importing file"),
+                            );
+                            continue;
+                        }
+                    };
+                    if units.len() == MAX_FILES {
+                        errors.push(
+                            Diagnostic::error(
+                                codes::TOP_LEVEL,
+                                format!("the job imports more than {} files", MAX_FILES - 1),
+                            )
+                            .file(&unit.shown)
+                            .at(Some(line), Some(column)),
+                        );
+                        continue;
+                    }
+                    match parse_unit(
+                        &allocator,
+                        allocator.alloc_str(&text),
+                        target.clone(),
+                        target,
+                        Some((unit.shown.as_str(), line)),
+                    ) {
+                        Ok(u) => units.push(u),
+                        Err(found) => {
+                            errors.extend(found);
+                            continue;
+                        }
+                    }
+                    units.len() - 1
+                }
+            };
+            units[next].targets.push((at, index));
+        }
+        next += 1;
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+
+    let diag = |k: usize, e: CErr| {
+        let mut d = Diagnostic::error(e.code, e.message)
+            .file(&units[k].shown)
+            .at_pos(Some(line_col(units[k].text, e.span.start)));
+        if let Some(f) = e.fix {
+            d = d.fix(f);
+        }
+        d
+    };
+    let mut tops: Vec<Top> = Vec::with_capacity(units.len());
+    for (k, unit) in units.iter().enumerate() {
+        let mut top = Top::default();
+        for stmt in &unit.program.body {
+            match top_level(stmt, &mut top) {
+                Ok(()) => {}
+                Err(Fail::Err(e)) => errors.push(diag(k, e)),
+                Err(Fail::Widen(_)) => unreachable!("no widening at top level"),
             }
-            Err(Fail::Err(e)) => errors.push(diag(e)),
-            Err(Fail::Widen(_)) => unreachable!(),
+        }
+        tops.push(top);
+    }
+    // Signatures first, so functions may call functions declared later or in another file.
+    // The job's own functions come first, so their indexes are those of a job without imports.
+    let mut infos: Vec<FunctionInfo> = Vec::new();
+    let mut owners: Vec<(usize, &Function)> = Vec::new();
+    let mut scopes: Vec<HashMap<String, usize>> = (0..units.len()).map(|_| HashMap::new()).collect();
+    for (k, top) in tops.iter().enumerate() {
+        for (f, exported) in &top.funcs {
+            match signature(f, *exported) {
+                Ok(mut info) => {
+                    if scopes[k].contains_key(&info.name) || top.consts.contains_key(&info.name) {
+                        errors.push(diag(
+                            k,
+                            CErr {
+                                code: codes::TOP_LEVEL,
+                                message: format!("`{}` is declared twice", info.name),
+                                span: f.span,
+                                fix: Some("rename one of the two declarations".into()),
+                            },
+                        ));
+                        continue;
+                    }
+                    info.index = F_USER_BASE + infos.len() as u32;
+                    scopes[k].insert(info.name.clone(), infos.len());
+                    infos.push(info);
+                    owners.push((k, f));
+                }
+                Err(Fail::Err(e)) => errors.push(diag(k, e)),
+                Err(Fail::Widen(_)) => unreachable!(),
+            }
+        }
+    }
+    let exports: Vec<HashMap<String, Binding>> = scopes
+        .iter()
+        .zip(&tops)
+        .map(|(scope, top)| {
+            let mut out: HashMap<String, Binding> = scope
+                .iter()
+                .filter(|(_, g)| infos[**g].exported)
+                .map(|(n, g)| (n.clone(), Binding::Func(*g)))
+                .collect();
+            for n in &top.exported_consts {
+                if let Some(c) = top.consts.get(n) {
+                    out.insert(n.clone(), Binding::Const(*c));
+                }
+            }
+            out
+        })
+        .collect();
+    // An imported file's exports are for other files of the job, not for the engine.
+    for (info, (k, _)) in infos.iter_mut().zip(&owners) {
+        if *k != 0 {
+            info.exported = false;
+        }
+    }
+    for k in 0..units.len() {
+        for d in 0..tops[k].imports.len() {
+            let decl = tops[k].imports[d];
+            let Some(&(_, j)) = units[k].targets.iter().find(|(at, _)| *at == decl.span.start) else {
+                continue;
+            };
+            for s in decl.specifiers.iter().flatten() {
+                let s = match s {
+                    ImportDeclarationSpecifier::ImportSpecifier(s) => s,
+                    other => {
+                        errors.push(diag(
+                            k,
+                            CErr {
+                                code: codes::UNSUPPORTED,
+                                message: "job files import names one by one".into(),
+                                span: other.span(),
+                                fix: Some(format!(
+                                    "write `import {{ name }} from \"{}\"`",
+                                    decl.source.value.display()
+                                )),
+                            },
+                        ));
+                        continue;
+                    }
+                };
+                if s.import_kind.is_type() {
+                    continue;
+                }
+                let imported = s.imported.name();
+                let local = s.local.name.as_str();
+                let Some(binding) = exports[j].get(imported.as_str()).copied() else {
+                    errors.push(diag(
+                        k,
+                        CErr {
+                            code: codes::UNKNOWN_NAME,
+                            message: format!("`{}` does not export `{}`", units[j].shown, imported.as_str()),
+                            span: s.span,
+                            fix: Some(
+                                "export it there with `export function` or `export const`, or check the name"
+                                    .into(),
+                            ),
+                        },
+                    ));
+                    continue;
+                };
+                if scopes[k].contains_key(local) || tops[k].consts.contains_key(local) {
+                    errors.push(diag(
+                        k,
+                        CErr {
+                            code: codes::TOP_LEVEL,
+                            message: format!("`{local}` is declared twice"),
+                            span: s.span,
+                            fix: Some("rename the import (`import { a as b }`) or the declaration".into()),
+                        },
+                    ));
+                    continue;
+                }
+                match binding {
+                    Binding::Func(g) => {
+                        scopes[k].insert(local.to_string(), g);
+                    }
+                    Binding::Const(c) => {
+                        tops[k].consts.insert(local.to_string(), c);
+                    }
+                }
+            }
         }
     }
     if !errors.is_empty() {
         return Err(errors);
     }
-    let module = ModuleCtx {
-        safety,
-        consts: &consts,
-        infos: &infos,
-        by_name: &by_name,
-        source,
-    };
+    let modules: Vec<ModuleCtx> = units
+        .iter()
+        .zip(&tops)
+        .zip(&scopes)
+        .enumerate()
+        .map(|(k, ((unit, top), scope))| ModuleCtx {
+            safety,
+            consts: &top.consts,
+            infos: &infos,
+            by_name: scope,
+            source: unit.text,
+            file: k as i32,
+        })
+        .collect();
     let mut bodies = Vec::new();
-    for ((f, _), info) in funcs.iter().zip(&infos) {
+    for ((k, f), info) in owners.iter().zip(&infos) {
         let mut widen = HashSet::new();
         loop {
-            match FnCtx::compile(&module, f, info, &widen) {
+            match FnCtx::compile(&modules[*k], f, info, &widen) {
                 Ok(body) => {
                     bodies.push(body);
                     break;
                 }
                 Err(Fail::Widen(at)) if widen.insert(at) => continue,
                 Err(Fail::Widen(_)) => {
-                    errors.push(diag(CErr {
-                        code: codes::INTERNAL,
-                        message: "type inference did not settle".into(),
-                        span: f.span,
-                        fix: Some("annotate the function's variables with `: number` or `: i32`".into()),
-                    }));
+                    errors.push(diag(
+                        *k,
+                        CErr {
+                            code: codes::INTERNAL,
+                            message: "type inference did not settle".into(),
+                            span: f.span,
+                            fix: Some("annotate the function's variables with `: number` or `: i32`".into()),
+                        },
+                    ));
                     break;
                 }
                 Err(Fail::Err(e)) => {
-                    errors.push(diag(e));
+                    errors.push(diag(*k, e));
                     break;
                 }
             }
@@ -391,11 +747,22 @@ pub fn compile_with(source: &str, file: &str, safety: Safety) -> Result<Compiled
     if !errors.is_empty() {
         return Err(errors);
     }
+    let wasm = assemble(&infos, bodies);
+    let job_functions = owners.iter().take_while(|(k, _)| *k == 0).count();
+    infos.truncate(job_functions);
     Ok(Compiled {
-        wasm: assemble(&infos, bodies),
+        wasm,
         functions: infos,
-        file: file.to_string(),
+        file: label.to_string(),
         safety,
+        // The texts outlive the parse: the library compares them on reload.
+        imported: units[1..]
+            .iter()
+            .map(|u| SourceFile {
+                name: u.shown.clone(),
+                text: u.text.to_string(),
+            })
+            .collect(),
     })
 }
 
@@ -464,13 +831,9 @@ fn const_value(e: &Expression) -> Option<Const> {
     }
 }
 
-const TOP_FIX: &str = "a job file holds only `function` declarations (exported ones are callable from the engine), `const NAME = <number>` constants, `type i32 = number` and `import type` lines";
+const TOP_FIX: &str = "a job file holds only `function` declarations (exported ones are callable from the engine), `const NAME = <number>` constants, `type i32 = number`, `import type` lines and `import { name } from \"./file\"`";
 
-fn top_level<'a>(
-    stmt: &'a Statement<'a>,
-    consts: &mut HashMap<String, Const>,
-    funcs: &mut Vec<(&'a Function<'a>, bool)>,
-) -> R<()> {
+fn top_level<'a>(stmt: &'a Statement<'a>, top: &mut Top<'a>) -> R<()> {
     let decl: &Declaration = match stmt {
         Statement::ExportNamedDeclaration(_) | Statement::ExportDefaultDeclaration(_) => {
             return err(
@@ -483,20 +846,16 @@ fn top_level<'a>(
         Statement::ExportDeclaration(d) => {
             return match &d.declaration {
                 Declaration::FunctionDeclaration(f) => {
-                    funcs.push((f, true));
+                    top.funcs.push((f, true));
                     Ok(())
                 }
-                other => top_level_decl(other, consts, funcs, true),
+                other => top_level_decl(other, top, true),
             };
         }
-        Statement::ImportDeclaration(i) if i.import_kind.is_type() => return Ok(()),
+        Statement::ImportDeclaration(i) if type_only(i) => return Ok(()),
         Statement::ImportDeclaration(i) => {
-            return err(
-                codes::TOP_LEVEL,
-                i.span,
-                "job files cannot import code",
-                "put every function the job needs in the same file (`import type` is allowed)",
-            );
+            top.imports.push(i);
+            return Ok(());
         }
         Statement::EmptyStatement(_) => return Ok(()),
         Statement::VariableDeclaration(_)
@@ -519,21 +878,16 @@ fn top_level<'a>(
             );
         }
     };
-    top_level_decl(decl, consts, funcs, false)
+    top_level_decl(decl, top, false)
 }
 
-fn top_level_decl<'a>(
-    decl: &'a Declaration<'a>,
-    consts: &mut HashMap<String, Const>,
-    funcs: &mut Vec<(&'a Function<'a>, bool)>,
-    exported: bool,
-) -> R<()> {
+fn top_level_decl<'a>(decl: &'a Declaration<'a>, top: &mut Top<'a>, exported: bool) -> R<()> {
     match decl {
         Declaration::FunctionDeclaration(f) => {
-            funcs.push((f, exported));
+            top.funcs.push((f, exported));
             Ok(())
         }
-        Declaration::VariableDeclaration(v) if v.kind == VariableDeclarationKind::Const && !exported => {
+        Declaration::VariableDeclaration(v) if v.kind == VariableDeclarationKind::Const => {
             for d in &v.declarations {
                 let BindingPattern::BindingIdentifier(id) = &d.id else {
                     return err(
@@ -551,7 +905,10 @@ fn top_level_decl<'a>(
                         "write `const NAME = 1.5;` (a number, `-number` or `Math.PI`); arrays come in as parameters",
                     );
                 };
-                consts.insert(id.name.to_string(), c);
+                top.consts.insert(id.name.to_string(), c);
+                if exported {
+                    top.exported_consts.push(id.name.to_string());
+                }
             }
             Ok(())
         }
@@ -739,12 +1096,16 @@ fn signature(f: &Function, exported: bool) -> R<FunctionInfo> {
     })
 }
 
+/// One file of the job while its functions compile: its own names (functions, constants,
+/// imports) over the job's function list.
 struct ModuleCtx<'m> {
     safety: Safety,
     consts: &'m HashMap<String, Const>,
     infos: &'m [FunctionInfo],
     by_name: &'m HashMap<String, usize>,
     source: &'m str,
+    /// The file's index (0 is the job itself), carried in trap lines.
+    file: i32,
 }
 
 #[derive(Clone, Copy)]
@@ -845,8 +1206,15 @@ impl<'m, 'w> FnCtx<'m, 'w> {
         })
     }
 
+    /// The line of `offset` as a trap reports it: the plain line in the job file, the file's
+    /// index and the line in an imported file.
     fn line(&self, offset: u32) -> i32 {
-        line_col(self.m.source, offset).0 as i32
+        let line = line_col(self.m.source, offset).0 as i32;
+        if self.m.file == 0 {
+            line
+        } else {
+            (self.m.file << FILE_SHIFT) | line.min(LINE_MASK)
+        }
     }
 
     fn new_local(&mut self, t: ValType) -> u32 {

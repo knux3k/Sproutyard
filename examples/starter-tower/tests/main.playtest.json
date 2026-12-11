@@ -1,0 +1,86 @@
+{
+  "actions": [
+    {
+      "action": "move_x",
+      "values": [
+        -1,
+        0,
+        1
+      ]
+    },
+    {
+      "action": "move_y",
+      "values": [
+        -1,
+        0,
+        1
+      ]
+    },
+    {
+      "action": "place",
+      "values": [
+        0,
+        1
+      ]
+    },
+    {
+      "action": "sell",
+      "values": [
+        0,
+        1
+      ]
+    },
+    {
+      "action": "switch",
+      "values": [
+        0,
+        1
+      ]
+    },
+    {
+      "action": "call",
+      "values": [
+        0,
+        1
+      ]
+    }
+  ],
+  "budget": 94560,
+  "deaths": [
+    "leak"
+  ],
+  "every": 6,
+  "lose": {
+    "field": {
+      "entity": 3,
+      "op": "eq",
+      "path": "ScriptState.data.result",
+      "value": "lost"
+    }
+  },
+  "pickups": "pickup",
+  "players": [
+    {
+      "kind": "input",
+      "path": "tests/autoplay.inputs.json"
+    },
+    {
+      "kind": "explorer"
+    },
+    {
+      "kind": "random"
+    }
+  ],
+  "scene": "scenes/main.scene.json",
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "ticks": 11820,
+  "toward": "goal",
+  "track": "player",
+  "win": {
+    "event": "won"
+  }
+}
