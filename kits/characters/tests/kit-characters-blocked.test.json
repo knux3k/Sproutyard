@@ -1,0 +1,85 @@
+{
+  "scene": "scenes/kit-characters.scene.json",
+  "seed": 1,
+  "ticks": 330,
+  "input": "tests/kit-characters-blocked.inputs.json",
+  "assertions": [
+    {
+      "field": {
+        "entity": 20,
+        "path": "Transform.translation.z",
+        "op": "gt",
+        "value": -14.75
+      }
+    },
+    {
+      "field": {
+        "entity": 20,
+        "path": "Transform.translation.z",
+        "op": "lt",
+        "value": -14.6
+      }
+    },
+    {
+      "event": {
+        "kind": "character.jump",
+        "tick": 250,
+        "entity": 20
+      }
+    },
+    {
+      "event": {
+        "kind": "character.land",
+        "tick": 296,
+        "entity": 20
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.z",
+        "op": "gt",
+        "value": -14.75
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.z",
+        "op": "lt",
+        "value": -14.6
+      }
+    },
+    {
+      "event": {
+        "kind": "character.jump",
+        "tick": 250,
+        "entity": 30
+      }
+    },
+    {
+      "event": {
+        "kind": "character.land",
+        "tick": 296,
+        "entity": 30
+      }
+    },
+    {
+      "event": {
+        "kind": "character.crouch",
+        "at_least": 0,
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_least": 0,
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "fffd106699753923608d2250fd78475a53b234122883f8343b0d7f6116de5d99"
+    }
+  ]
+}
