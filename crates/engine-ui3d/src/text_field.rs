@@ -449,7 +449,9 @@ pub(crate) fn step(
         panel,
         item,
     });
-    if stored != Some(now) {
+    // Only a scene that had a text field edited holds the (hashed) resource: focus moving in a
+    // menu without fields must not add it.
+    if stored.is_some_and(|s| s != now) || (stored.is_none() && target.is_some()) {
         world.insert_resource(now);
     }
     let entry = TextEntry {
