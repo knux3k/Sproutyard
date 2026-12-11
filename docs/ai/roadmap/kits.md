@@ -124,14 +124,16 @@ for pad and for pointer aim end at the same place.
 Walk, run, crouch, jump, look with mouse and stick, steps and slopes, interact ray. Done
 when: both run a test course (stairs, slope, gap, low gap) with pinned replays.
 
-**Open question (KIT-9).** A script cannot change a character's collider: physics builds the
-controller's shape once and builds it again only after a live edit. The kit therefore keeps
-the crouched capsule as the body and holds the standing head out of the world with its own
-shape casts (decision 0686), so a ray or trigger above the crouch height misses a standing
-character, and a lift or a step up under a low ceiling is not guarded. No package owns the
-gap; it belongs to the physics area. Choices: physics rebuilds a character's shape when its
-`Collider` changes, a standing height on `CharacterOptions`' side as a new optional
-component, or leave it. Default until decided: the kit as built.
+**Open question (KIT-9), answered 2026-12-11 by the project owner: physics rebuilds it.** A
+script cannot change a character's collider: physics builds the controller's shape once and
+builds it again only after a live edit. The kit therefore keeps the crouched capsule as the
+body and holds the standing head out of the world with its own shape casts (decision 0686), so
+a ray or trigger above the crouch height misses a standing character, and a lift or a step up
+under a low ceiling is not guarded. No package owns the gap; it belongs to the physics area.
+Choices: physics rebuilds a character's shape when its `Collider` changes, a standing height on
+`CharacterOptions`' side as a new optional component, or leave it. The owner chose the first:
+physics rebuilds a character's shape when its `Collider` changes. PHY-17 builds
+it ([physics-nav.md](physics-nav.md)); until it lands the kit stays as built.
 
 ### KIT-10 Enemies
 - Status (KIT-10): done 2026-12-09, PR 282, level usable
@@ -154,7 +156,10 @@ reload, knock-back. Done when: fast projectiles do not pass through thin walls i
 and damage arrives on pinned ticks.
 
 ### KIT-12 Dialogue and choices
-- Status (KIT-12): open
+- Status (KIT-12): done 2026-12-11, PR 355, level usable, translated lines pending, OWN-4 pending
+- Proof (KIT-12): `kits/dialogue/tests/kit-dialogue*.test.json`: the guard example reaches `pay`, `joke` and `left` by recorded pad, keys and pointer, hashes pinned, 640x360 image of the choices; `--test kits` `a_dialogue_file_with_a_broken_link_is_refused_with_its_file_and_line` and `a_conversation_saved_at_its_choices_goes_on_the_same_after_a_load`; stability mode `kit-dialogue` (3 seeds, 30000 ticks); 100 boxes 9 ms a tick, debug build (`kit.json`). Cloud Linux, lavapipe. Decision 0694.
+- Unchecked (KIT-12): a real window, mouse and pad; long lines and choice texts (choices do not wrap); the cost in a release build; Windows hashes (CI).
+- Decisions: 0694.
 - Size: M. Wave: 2. Needs: AI-5, UI-3, UI-4; L10N-1 for translated lines.
 A dialogue file (lines, speakers, choices, conditions on game state, effects), a text box
 that types out and can be skipped, a choice list driven by pad or pointer. Done when: a
