@@ -1,0 +1,51 @@
+{
+  "format": "marionette.kit",
+  "name": "daynight",
+  "version": 1,
+  "purpose": "Named hours and a day count on the TimeOfDay clock (it turns sun and sky), and lamps lit at night.",
+  "parameters": {
+    "TimeOfDay": {
+      "hours": 8,
+      "day_length_seconds": 24,
+      "latitude": 40
+    },
+    "daynight": {
+      "marks": "[{hour, name}], default dawn 6, noon 12, dusk 18, night 21"
+    },
+    "lamp": {
+      "on": 18.5,
+      "off": 5.5,
+      "intensity": "the light's own"
+    }
+  },
+  "set_parameters": "marks in the clock entity's ScriptInit, e.g. {\"data\":\"{\\\"daynight\\\":{\\\"marks\\\":[{\\\"hour\\\":7,\\\"name\\\":\\\"morning\\\"}]}}\"}",
+  "files": {
+    "daynight.ts": "import into your own script: init, onMessage, update, phaseAt",
+    "clock.ts": "whole script for the clock entity (tag it `daynight`)",
+    "lamp.ts": "whole script on an entity with a PointLight: lit from `on` to `off`"
+  },
+  "messages": {
+    "in": [
+      "set_hour {hours}",
+      "set_day_length {seconds} (0 stops)"
+    ],
+    "out": []
+  },
+  "events": [
+    "daynight.<mark name>",
+    "daynight.day",
+    "daynight.lamp_on",
+    "daynight.lamp_off"
+  ],
+  "needs": {
+    "components": [
+      "Script",
+      "Tags",
+      "PointLight"
+    ],
+    "actions": [],
+    "kits": []
+  },
+  "example": "resources TimeOfDay, Sky {kind: Atmosphere}, a DirectionalLight; an entity with clock.ts and tag daynight; lamps with lamp.ts. Phase: the clock's state daynight.phase",
+  "cost": "100 lamps and a clock: 1.0 ms p50 a tick, P99 1.3 ms (release, 4-core cloud CPU)"
+}
