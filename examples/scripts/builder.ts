@@ -10,7 +10,7 @@ const PERIOD = 480;
 
 export function update(self: Entity): void {
   const t = engine.tick % PERIOD;
-  const s = self.get("Structure");
+  const s = self.get("Structure")!;
   const stage = t < 60 ? 0 : t < 120 ? 1 : t < 180 ? 2 : 3;
   if (s.stage !== stage) self.set("Structure", { ...s, stage });
   if (t === 300) engine.structureBreak(self, { at: { x: -2.85, y: 0.5, z: 2.35 }, radius: 0.6, strength: 10 });
