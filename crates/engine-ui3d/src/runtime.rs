@@ -2,9 +2,9 @@
 //! panel, what each pointer is doing, and the events produced. None of it is saved or hashed;
 //! the scene's components hold everything that matters.
 
-use crate::components::{UiContent, UiPanel};
+use crate::components::{UiContent, UiPanel, UiTheme};
 use crate::font::FontData;
-use crate::layout::{self, Layout, PanelState, Quad};
+use crate::layout::{self, Layout, Mesh, PanelState};
 use bevy_ecs::prelude::*;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -61,6 +61,8 @@ pub enum UiEventKind {
     Text,
     /// Enter in a one-line text field; `value` is its length in characters.
     Submit,
+    /// A dropdown opened (`value` 1) or closed (0) (decision 0532).
+    Open,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -105,10 +107,12 @@ pub(crate) struct Rest {
 }
 
 struct Cached {
+    /// The panel as the scene has it (compared to see a change) and as drawn under the theme.
     panel: UiPanel,
+    drawn: UiPanel,
     content: UiContent,
     layout: Arc<Layout>,
-    mesh: Option<(PanelState, Arc<Vec<Quad>>)>,
+    mesh: Option<(PanelState, Arc<Mesh>)>,
 }
 
 #[derive(Resource)]
@@ -130,6 +134,8 @@ pub struct UiRuntime {
     pub(crate) rests: BTreeMap<u32, Rest>,
     /// What each panel draws over its items this tick (tooltip, drag ghost).
     pub(crate) overlays: BTreeMap<u64, layout::Overlay>,
+    /// The scene's `UiTheme` as last seen (decision 0533); layouts and meshes are made under it.
+    theme: Option<UiTheme>,
 }
 
 impl UiRuntime {
@@ -146,7 +152,32 @@ impl UiRuntime {
             drags: BTreeMap::new(),
             rests: BTreeMap::new(),
             overlays: BTreeMap::new(),
+            theme: None,
         }
+    }
+
+    /// Draws under `theme` from now on (decision 0533); a changed theme drops cached layouts,
+    /// because its text scale moves items. Called by the widget tick and at start.
+    pub fn set_theme(&mut self, theme: Option<&UiTheme>) {
+        if self.theme.as_ref() != theme {
+            self.theme = theme.cloned();
+            self.cache.get_mut().unwrap_or_else(|e| e.into_inner()).clear();
+        }
+    }
+
+    /// The theme in use.
+    pub fn theme(&self) -> Option<&UiTheme> {
+        self.theme.as_ref()
+    }
+
+    /// The text size panel `panel` is laid out with: its own, times the theme's text scale.
+    pub fn text_size(&self, panel: &UiPanel) -> f32 {
+        layout::themed(panel, self.theme.as_ref()).text_size
+    }
+
+    /// `panel` as drawn under the theme.
+    pub fn drawn(&self, panel: &UiPanel) -> UiPanel {
+        layout::themed(panel, self.theme.as_ref())
     }
 
     /// Uses `font` from now on (asset hot reload, decision 0540); cached layouts are dropped
@@ -170,11 +201,15 @@ impl UiRuntime {
         if fresh {
             cache.remove(&id);
         }
-        let cached = cache.entry(id).or_insert_with(|| Cached {
-            panel: panel.clone(),
-            content: content.clone(),
-            layout: Arc::new(layout::compute(panel, content, &self.font)),
-            mesh: None,
+        let cached = cache.entry(id).or_insert_with(|| {
+            let drawn = layout::themed(panel, self.theme.as_ref());
+            Cached {
+                panel: panel.clone(),
+                layout: Arc::new(layout::compute(&drawn, content, &self.font)),
+                drawn,
+                content: content.clone(),
+                mesh: None,
+            }
         });
         f(cached, &self.font)
     }
@@ -185,19 +220,20 @@ impl UiRuntime {
     }
 
     /// Mesh of a panel, rebuilt only when its components or pointer state changed.
-    pub fn quads(&self, id: u64, panel: &UiPanel, content: &UiContent) -> Arc<Vec<Quad>> {
+    pub fn quads(&self, id: u64, panel: &UiPanel, content: &UiContent) -> Arc<Mesh> {
         let mut state = self.states.get(&id).copied().unwrap_or_default();
         let overlay = self.overlays.get(&id);
         state.overlay = overlay.map_or(0, layout::Overlay::key);
+        let theme = self.theme.as_ref();
         self.entry(id, panel, content, |c, font| {
             if let Some((s, q)) = &c.mesh
                 && *s == state
             {
                 return Arc::clone(q);
             }
-            let mut mesh = layout::mesh(panel, content, &c.layout, font, state);
+            let mut mesh = layout::mesh(&c.drawn, content, &c.layout, font, state, theme);
             if let Some(o) = overlay {
-                mesh.extend(layout::overlay_quads(panel, font, o));
+                mesh.quads.extend(layout::overlay_quads(&c.drawn, font, o));
             }
             let q = Arc::new(mesh);
             c.mesh = Some((state, Arc::clone(&q)));

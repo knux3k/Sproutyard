@@ -299,6 +299,7 @@ fn fields_clip_their_text_and_wrap_to_their_rows() {
     for item in [NAME, NOTES] {
         let inner = engine_ui3d::text_field::inner(lay.rects[item], s0);
         let glyphs: Vec<_> = quads
+            .quads
             .iter()
             .filter(|q| {
                 q.layer == 3
