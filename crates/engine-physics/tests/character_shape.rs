@@ -304,3 +304,39 @@ fn a_shape_that_cannot_be_built_is_set_back() {
             .any(|e| e.kind == "physics_error" && e.entity == Some(ME))
     );
 }
+
+/// On terrain (a flat `HeightField` 1 m up) a character crouches and stands like on a slab:
+/// the ground under its feet does not refuse the taller shape.
+#[test]
+fn a_character_stands_up_on_a_height_field() {
+    let rgba = [128u8, 128, 128, 255].repeat(25);
+    let img = engine_assets::Image {
+        width: 5,
+        height: 5,
+        rgba,
+        srgb: false,
+    };
+    engine_assets::generated::put("phy17-flat", Arc::new(img));
+    let field = json!({ "shape": { "HeightField": { "heights": "generated:phy17-flat",
+                            "size": { "x": 20.0, "y": 2.0, "z": 20.0 } } },
+                        "friction": 0.7, "restitution": 0, "density": 1, "sensor": false });
+    let mut v: Value = serde_json::from_str(&scene(false, [1.0, 1.0], STAND)).unwrap();
+    let list = v["entities"].as_array_mut().unwrap();
+    list.retain(|e| e["id"] == ME);
+    list.push(json!({ "id": 1, "name": "terrain", "components": {
+        "Transform": t([0.0, 0.0, 0.0]), "Collider": field } }));
+    list[0]["components"]["Transform"]["translation"]["y"] = json!(1.1 + STAND + R);
+    let mut s = sim(&v.to_string());
+    s.run(40);
+    let ground = feet(&mut s);
+    assert!((ground - 1.0).abs() < 0.1, "standing on the terrain: {ground}");
+    set_half(&mut s, CROUCH);
+    s.run(30);
+    assert_eq!(half(&mut s), CROUCH);
+    let ground = feet(&mut s);
+    set_half(&mut s, STAND);
+    s.step();
+    assert_eq!(half(&mut s), STAND, "the terrain under the feet does not refuse");
+    assert!((feet(&mut s) - ground).abs() < 0.01, "the feet stay");
+    assert!(refused(&s, s.tick() - 1).is_empty());
+}
