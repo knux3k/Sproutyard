@@ -1,3 +1,4 @@
 # Listing bytes of the `package_*` tools per preset (decision 0725). A `#` line per raise says why.
-all 7500
+# 0614 (SHP-3): three optional settings (icon, splash, version_name) in the package schema, about 80 bytes over.
+all 8000
 all_lean 2500

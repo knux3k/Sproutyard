@@ -343,15 +343,14 @@ pub struct GameSettings {
     /// leave them out and list them in `left_out`).
     #[serde(default)]
     pub keep_unreferenced: bool,
-    /// Icon: a square PNG, 64 to 256 pixels a side, relative to the game folder (SHP-3). It
-    /// becomes the window icon, the Windows executable's icon and the Linux desktop entry's.
+    // Icon PNG, square, 64 to 256 px (SHP-3). Plain comments: the budget of the tool listing
+    // counts doc comments, and PACKAGING.md describes these three keys.
     #[serde(default)]
     pub icon: Option<String>,
-    /// Splash image: a PNG shown in the window until the first frame is ready (SHP-3).
+    // Splash PNG.
     #[serde(default)]
     pub splash: Option<String>,
-    /// Version text such as `1.2.0` for the executable's properties (default: the game's
-    /// `version` number as `N.0.0`).
+    // Version text such as `1.2.0`; the default is the game's `version` as `N.0.0`.
     #[serde(default)]
     pub version_name: Option<String>,
 }
