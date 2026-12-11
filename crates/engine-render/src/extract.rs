@@ -1710,4 +1710,5 @@ pub const READS: [(&str, Kind); 67] = [
     ("ParticleBursts", Kind::Component),
     ("ParticleDensity", Kind::Component),
     ("ParticleLit", Kind::Component),
+    ("ParticleSoft", Kind::Component),
 ];
