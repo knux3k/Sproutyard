@@ -65,6 +65,10 @@ pub struct FrameOutput {
     pub triangles: u64,
     pub instances_drawn: u32,
     pub instances_culled: u32,
+    // Of `instances_culled`, hidden behind occluders (`OcclusionCulling`); left out when 0.
+    // A plain comment: a doc comment would grow the tool listing.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub instances_occluded: u32,
     pub shadow_instances: u32,
     pub local_lights: u32,
     pub textures: u32,
@@ -138,6 +142,7 @@ fn frame(agent: &mut Agent, input: FrameInput) -> Result<FrameOutput, Errors> {
         triangles: d.stats.triangles,
         instances_drawn: d.stats.instances,
         instances_culled: d.stats.culled,
+        instances_occluded: d.stats.occluded,
         shadow_instances: d.stats.shadow_instances,
         local_lights: d.stats.local_lights,
         textures: d.textures.iter().map(|t| t.textures).sum(),
@@ -175,6 +180,10 @@ fn merge_passes(passes: &[(&'static str, f64)]) -> Vec<PassTime> {
         }
     }
     out
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 #[cfg(test)]

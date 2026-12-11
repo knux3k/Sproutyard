@@ -1,0 +1,86 @@
+{
+  "events": [
+    {
+      "input": "key:KeyD",
+      "tick": 5,
+      "value": 1
+    },
+    {
+      "input": "key:KeyD",
+      "tick": 45,
+      "value": 0
+    },
+    {
+      "input": "key:KeyE",
+      "tick": 60,
+      "value": 1
+    },
+    {
+      "input": "key:KeyE",
+      "tick": 62,
+      "value": 0
+    },
+    {
+      "input": "key:KeyD",
+      "tick": 80,
+      "value": 1
+    },
+    {
+      "input": "key:KeyD",
+      "tick": 140,
+      "value": 0
+    },
+    {
+      "input": "key:KeyE",
+      "tick": 160,
+      "value": 1
+    },
+    {
+      "input": "key:KeyE",
+      "tick": 162,
+      "value": 0
+    },
+    {
+      "input": "key:KeyE",
+      "tick": 180,
+      "value": 1
+    },
+    {
+      "input": "key:KeyE",
+      "tick": 182,
+      "value": 0
+    },
+    {
+      "input": "key:KeyD",
+      "tick": 200,
+      "value": 1
+    },
+    {
+      "input": "key:KeyD",
+      "tick": 260,
+      "value": 0
+    },
+    {
+      "input": "key:KeyE",
+      "tick": 280,
+      "value": 1
+    },
+    {
+      "input": "key:KeyE",
+      "tick": 282,
+      "value": 0
+    },
+    {
+      "input": "key:KeyA",
+      "tick": 300,
+      "value": 1
+    },
+    {
+      "input": "key:KeyA",
+      "tick": 330,
+      "value": 0
+    }
+  ],
+  "format": "marionette.input-events",
+  "version": 1
+}

@@ -152,6 +152,8 @@ struct Spec {
     /// Resolved folder, or `None`.
     folder: Option<PathBuf>,
     follow: bool,
+    /// On the entity that has `RoundWorld`: the sphere (decision 0606).
+    round: Option<crate::round::Round>,
 }
 
 impl Spec {
@@ -199,6 +201,8 @@ pub struct TilesInfo {
     /// Lowest and highest ground of the loaded tiles in metres (world); 0 with none loaded.
     pub low_m: f64,
     pub high_m: f64,
+    /// On a round world: tiles loaded per face (decision 0606).
+    pub loaded_per_face: Option<[usize; 6]>,
     /// Loaded tiles in (x, z) order, at most 64: column, row, edits since load, content hash.
     pub tiles: Vec<TileInfo>,
 }
@@ -262,7 +266,13 @@ fn look_hash(t: &TerrainTiles, p: [f32; 3], off: bool) -> u64 {
     h | 1
 }
 
-fn check(t: &TerrainTiles, id: u64, dir: &Path) -> Result<Spec, String> {
+fn check(
+    t: &TerrainTiles,
+    id: u64,
+    dir: &Path,
+    rw: Option<&engine_core::round::RoundWorld>,
+    p: [f32; 3],
+) -> Result<Spec, String> {
     if t.tiles_x == 0 || t.tiles_z == 0 || t.tiles_x > 65_536 || t.tiles_z > 65_536 {
         return Err(format!(
             "tiles_x and tiles_z are {} and {}; each must be 1 to 65536",
@@ -303,6 +313,10 @@ fn check(t: &TerrainTiles, id: u64, dir: &Path) -> Result<Spec, String> {
             chunks * chunks
         ));
     }
+    let round = match rw {
+        Some(rw) => Some(crate::round::check(t, rw, p)?),
+        None => None,
+    };
     if !t.follow_cells && all > MAX_ALL_TILES {
         return Err(format!(
             "{all} tiles all loaded at once; at most {MAX_ALL_TILES} without follow_cells"
@@ -327,6 +341,7 @@ fn check(t: &TerrainTiles, id: u64, dir: &Path) -> Result<Spec, String> {
         noise: t.noise,
         folder,
         follow: t.follow_cells,
+        round,
     })
 }
 
@@ -391,6 +406,9 @@ pub fn decode_tile(bytes: &[u8], side: usize) -> Result<(Vec<u16>, Vec<[u8; 4]>)
 
 /// Heights a noise recipe gives one tile, at world vertex positions.
 fn noise_heights(spec: &Spec, x: u32, z: u32) -> Vec<u16> {
+    if let Some(r) = &spec.round {
+        return crate::round::noise_heights(r, &spec.noise, spec.tile_cells, spec.step_mm, (x, z));
+    }
     let side = spec.tile_cells + 1;
     let nz = spec.noise;
     if nz.amplitude_m <= 0.0 {
@@ -477,7 +495,7 @@ fn build_tile(spec: &Spec, key: (u32, u32), edits: &[String]) -> Result<Built, S
     for cz in 0..n {
         for cx in 0..n {
             versions.push(grid.chunk_version(cx, cz));
-            colliders.push(mesh::collider_grid(&grid, cx, cz));
+            colliders.push(collider_of(spec, &grid, key, cx, cz));
         }
     }
     Ok(Built {
@@ -489,6 +507,16 @@ fn build_tile(spec: &Spec, key: (u32, u32), edits: &[String]) -> Result<Built, S
     })
 }
 
+/// A chunk's collider data: the height grid on flat ground, the bent triangle mesh on a
+/// round world.
+fn collider_of(spec: &Spec, grid: &Grid, key: (u32, u32), cx: usize, cz: usize) -> GameMesh {
+    match &spec.round {
+        Some(r) => crate::round::collider(grid, r, key, spec.tile_cells, cx, cz),
+        None => mesh::collider_grid(grid, cx, cz),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn new_set(
     t: &TerrainTiles,
     id: u64,
@@ -497,8 +525,9 @@ fn new_set(
     off: bool,
     look: u64,
     dir: &Path,
+    rw: Option<&engine_core::round::RoundWorld>,
 ) -> Result<TileSet, String> {
-    let spec = check(t, id, dir)?;
+    let spec = check(t, id, dir, rw, p)?;
     let origin_mm = [
         to_mm(f64::from(p[0])),
         to_mm(f64::from(p[1])),
@@ -628,6 +657,21 @@ fn add_body(
     let tx = f64::from(k.0) * s + f64::from(corner[0]);
     let tz = f64::from(k.1) * s + f64::from(corner[1]);
     let key = body_key(id, &set.spec, k, c);
+    if let Some(r) = &set.spec.round {
+        // A round world (decision 0606): the bent chunk as a triangle mesh at its anchor.
+        let at = r.chunk_anchor(k, set.spec.tile_cells, c % nc, c / nc);
+        let body = GameBody {
+            kind: BodyKind::Fixed,
+            shape: ColliderShape::TriMesh {
+                model: format!("mesh:{}", collider_name(id, k, c)),
+            },
+            position: at.map(|v| v as f32),
+            ..GameBody::default()
+        };
+        engine_physics::add_body(world, key, &body)?;
+        tile.bodies.insert(c, key);
+        return Ok(());
+    }
     let body = GameBody {
         kind: BodyKind::Fixed,
         shape: ColliderShape::HeightField {
@@ -655,6 +699,9 @@ fn edits_of(list: &[TileEdits], k: (u32, u32)) -> &[String] {
 
 /// Tiles a cell list asks for: every tile a cell overlaps, in (x, z) order.
 fn tiles_of_cells(set: &TileSet, cells: &[(i32, i32)], cell_m: f32) -> BTreeSet<(u32, u32)> {
+    if let Some(r) = &set.spec.round {
+        return round_tiles_of_cells(set, r, cells, cell_m);
+    }
     let mut out = BTreeSet::new();
     let cmm = to_mm(f64::from(cell_m)).max(1);
     let tmm = set.spec.tile_mm();
@@ -680,6 +727,43 @@ fn tiles_of_cells(set: &TileSet, cells: &[(i32, i32)], cell_m: f32) -> BTreeSet<
     out
 }
 
+/// [`tiles_of_cells`] on a round world: both strips are cut per face, so a cell of face `f`
+/// asks for tiles of face `f` only.
+fn round_tiles_of_cells(
+    set: &TileSet,
+    r: &crate::round::Round,
+    cells: &[(i32, i32)],
+    cell_m: f32,
+) -> BTreeSet<(u32, u32)> {
+    let mut out = BTreeSet::new();
+    let cmm = to_mm(f64::from(cell_m)).max(1);
+    let tmm = set.spec.tile_mm();
+    let face_mm = i64::from(r.n) * tmm;
+    // Cells along a face side: the face side over the cell side, rounded.
+    let per_face = ((face_mm + cmm / 2) / cmm).max(1);
+    let n = i64::from(r.n);
+    for &(cx, cz) in cells {
+        let (cx, cz) = (i64::from(cx), i64::from(cz));
+        let Some((f, i)) = engine_core::round::strip_face(cx, per_face) else {
+            continue;
+        };
+        let span = |c: i64| -> Option<(i64, i64)> {
+            let lo = (c * cmm).div_euclid(tmm).max(0);
+            let hi = ((c + 1) * cmm - 1).div_euclid(tmm).min(n - 1);
+            (lo <= hi).then_some((lo, hi))
+        };
+        let (Some((x0, x1)), Some((z0, z1))) = (span(i), span(cz)) else {
+            continue;
+        };
+        for x in x0..=x1 {
+            for z in z0..=z1 {
+                out.insert(((f as i64 * n + x) as u32, z as u32));
+            }
+        }
+    }
+    out
+}
+
 /// A tile load (true) or unload (false) of the tiled terrain with a scene id.
 pub(crate) type Move = (u64, bool, (u32, u32));
 
@@ -691,6 +775,15 @@ pub(crate) struct Report {
     /// (scene id, loaded or not, tile).
     pub moves: Vec<Move>,
 }
+
+/// A tiled entity as a refresh finds it: entity, scene id, position, off, its round world.
+type Found = (
+    Entity,
+    u64,
+    [f32; 3],
+    bool,
+    Option<engine_core::round::RoundWorld>,
+);
 
 /// Brings every tiled terrain up to date: builds a set again when its fields changed, loads
 /// and unloads tiles (by cells only when `ticking`, so a load happens in the fixed step),
@@ -709,12 +802,13 @@ pub(crate) fn refresh(
         &TerrainTiles,
         Option<&engine_core::spatial::Transform>,
         Has<engine_core::active::Off>,
+        Option<&engine_core::round::RoundWorld>,
     )>();
-    let mut list: Vec<(Entity, u64, [f32; 3], bool)> = q
+    let mut list: Vec<Found> = q
         .iter(world)
-        .map(|(e, id, _, t, off)| {
+        .map(|(e, id, _, t, off, rw)| {
             let p = t.map_or([0.0; 3], |t| [t.translation.x, t.translation.y, t.translation.z]);
-            (e, id.0, p, off)
+            (e, id.0, p, off, rw.copied())
         })
         .collect();
     list.sort_by_key(|t| t.1);
@@ -727,7 +821,7 @@ pub(crate) fn refresh(
     for id in gone {
         drop_set(world, tw, id);
     }
-    for (e, id, p, off) in list {
+    for (e, id, p, off, rw) in list {
         let changed = match tw.last {
             None => true,
             Some(last) => world
@@ -735,7 +829,10 @@ pub(crate) fn refresh(
                 .get_change_ticks::<TerrainTiles>()
                 .is_none_or(|c| c.is_changed(last, this_run)),
         };
-        let Some(look) = world.get::<TerrainTiles>(e).map(|t| look_hash(t, p, off)) else {
+        let Some(look) = world
+            .get::<TerrainTiles>(e)
+            .map(|t| look_hash(t, p, off) ^ round_look(rw.as_ref()))
+        else {
             continue;
         };
         if tw.tiles.get(&id).is_none_or(|s| s.look != look) {
@@ -743,7 +840,7 @@ pub(crate) fn refresh(
             let Some(t) = world.get::<TerrainTiles>(e) else {
                 continue;
             };
-            let made = new_set(t, id, e, p, off, look, dir).map(|set| {
+            let made = new_set(t, id, e, p, off, look, dir, rw.as_ref()).map(|set| {
                 // At load: the tiles the component says were loaded (a restored world loads
                 // what it had), or every tile of a small world.
                 let first: BTreeSet<(u32, u32)> = if set.spec.follow {
@@ -807,6 +904,15 @@ pub(crate) fn refresh(
     }
     rebuild_dirty(world, tw, report);
     build_meshes(world, tw);
+}
+
+/// What a `RoundWorld` beside the tiles adds to their look: 0 without one, so flat tiles
+/// keep their look hash.
+fn round_look(rw: Option<&engine_core::round::RoundWorld>) -> u64 {
+    rw.map_or(0, |r| {
+        (u64::from(r.radius_m.to_bits()) << 32 | u64::from(r.face_cells)).wrapping_mul(0x9e37_79b9_7f4a_7c15)
+            | 2
+    })
 }
 
 fn all_tiles(spec: &Spec) -> BTreeSet<(u32, u32)> {
@@ -990,7 +1096,7 @@ fn rebuild_dirty(world: &mut World, tw: &mut TerrainWorld, report: &mut Report) 
             let dirty = std::mem::take(&mut tile.dirty);
             for c in dirty {
                 tile.versions[c] = tile.grid.chunk_version(c % nc, c / nc);
-                let grid = mesh::collider_grid(&tile.grid, c % nc, c / nc);
+                let grid = collider_of(&set.spec, &tile.grid, k, c % nc, c / nc);
                 world
                     .get_resource_or_insert_with(GameMeshes::default)
                     .set_shared(&collider_name(id, k, c), Arc::new(grid));
@@ -1037,7 +1143,11 @@ fn build_meshes(world: &mut World, tw: &mut TerrainWorld) {
             let tile = set.tiles.get(&k)?;
             let nc = set.spec.chunks();
             Some(std::array::from_fn(|l| {
-                mesh::chunk_mesh(&tile.grid, c % nc, c / nc, l)
+                let mut m = mesh::chunk_mesh(&tile.grid, c % nc, c / nc, l);
+                if let Some(r) = &set.spec.round {
+                    crate::round::bend(&mut m, r, k, set.spec.tile_cells, c % nc, c / nc);
+                }
+                m
             }))
         });
     let mut meshes = world.get_resource_or_insert_with(GameMeshes::default);
@@ -1186,29 +1296,63 @@ fn tiles_along(a: usize, b: usize, tc: usize, n: u32) -> std::ops::RangeInclusiv
     lo as u32..=hi as u32
 }
 
-fn edit_in(world: &mut World, tw: &mut TerrainWorld, id: u64, e: &GroundEdit) -> Result<usize, String> {
-    let Some(set) = tw.tiles.get_mut(&id) else {
-        return Err(format!("tiled terrain {id} could not be built"));
+/// Tile columns `r` (inclusive) whose vertices meet the vertex range `a..=b`: [`tiles_along`]
+/// kept inside one face's columns on a round world (the whole strip on flat ground).
+fn tiles_in(a: usize, b: usize, tc: usize, r: (u32, u32)) -> std::ops::RangeInclusive<u32> {
+    let lo = (a.div_ceil(tc).saturating_sub(1) as u32).max(r.0);
+    let hi = ((b / tc) as u32).min(r.1);
+    lo..=hi
+}
+
+/// One stroke over a vertex window: its centre in mm from the set's corner (on a round
+/// world, in the strip, possibly past its face's edge), the window, and the tile columns it
+/// may touch (a face's, on a round world).
+struct Stroke {
+    cx: i64,
+    cz: i64,
+    win: [usize; 4],
+    tiles: (u32, u32),
+}
+
+/// The strokes one edit makes: one on flat ground; on a round world one per face the stroke
+/// reaches, each kept inside its face's vertex columns.
+fn strokes_of(spec: &Spec, cx: i64, cz: i64, radius: i64) -> Vec<Stroke> {
+    let Some(r) = &spec.round else {
+        return window(spec, cx, cz, radius)
+            .map(|win| Stroke {
+                cx,
+                cz,
+                win,
+                tiles: (0, spec.tiles_x - 1),
+            })
+            .into_iter()
+            .collect();
     };
-    if !(e.x.is_finite() && e.z.is_finite() && e.radius.is_finite()) {
-        return Err("the position and radius must be finite numbers".into());
-    }
-    let cx = to_mm(e.x) - set.origin_mm[0];
-    let cz = to_mm(e.z) - set.origin_mm[2];
-    let radius = to_mm(e.radius);
-    if radius < 1 {
-        return Err("the radius must be at least 1 mm".into());
-    }
-    let Some([x0, z0, x1, z1]) = window(&set.spec, cx, cz, radius) else {
-        return Ok(0);
-    };
+    let face_mm = i64::from(r.n) * spec.tile_mm();
+    let face = cx.div_euclid(face_mm).clamp(0, 5) as usize;
+    let verts = r.cells as usize;
+    crate::round::stroke_faces(r, face, cx - face as i64 * face_mm, cz, radius)
+        .into_iter()
+        .filter_map(|(g, s, t)| {
+            let sx = g as i64 * face_mm + s;
+            let [x0, z0, x1, z1] = window(spec, sx, t, radius)?;
+            let (x0, x1) = (x0.max(g * verts), x1.min((g + 1) * verts));
+            (x0 <= x1).then_some(Stroke {
+                cx: sx,
+                cz: t,
+                win: [x0, z0, x1, z1],
+                tiles: r.face_tiles(g),
+            })
+        })
+        .collect()
+}
+
+/// Refuses a stroke that reaches a tile that is not loaded.
+fn check_loaded(set: &TileSet, s: &Stroke) -> Result<(), String> {
     let tc = set.spec.tile_cells;
-    let (txs, tzs) = (
-        tiles_along(x0, x1, tc, set.spec.tiles_x),
-        tiles_along(z0, z1, tc, set.spec.tiles_z),
-    );
-    for tz in tzs.clone() {
-        for tx in txs.clone() {
+    let [x0, z0, x1, z1] = s.win;
+    for tz in tiles_along(z0, z1, tc, set.spec.tiles_z) {
+        for tx in tiles_in(x0, x1, tc, s.tiles) {
             if !set.tiles.contains_key(&(tx, tz)) {
                 return Err(format!(
                     "{}: the stroke reaches tile {tx}, {tz}, which is not loaded; nothing changed",
@@ -1217,7 +1361,50 @@ fn edit_in(world: &mut World, tw: &mut TerrainWorld, id: u64, e: &GroundEdit) ->
             }
         }
     }
-    // Copy the window out of the tiles into one grid, stroke it there, copy changes back.
+    Ok(())
+}
+
+/// After a tile's vertices in `local` changed: its version, the chunks to rebuild, and its
+/// edit strings in the component.
+fn sync_tile(comp: &mut TerrainTiles, tile: &mut Tile, k: (u32, u32), local: crate::grid::Touched) {
+    tile.edits += 1;
+    for ch in crate::chunks_near(&tile.grid, &local) {
+        tile.dirty.insert(ch);
+    }
+    let blocks = codec::blocks_of(&tile.grid, local.x0, local.z0, local.x1, local.z1);
+    let at = comp.edited.partition_point(|x| (x.x, x.z) < k);
+    if comp.edited.get(at).is_none_or(|x| (x.x, x.z) != k) {
+        comp.edited.insert(
+            at,
+            TileEdits {
+                x: k.0,
+                z: k.1,
+                blocks: Vec::new(),
+            },
+        );
+    }
+    codec::sync(
+        &tile.grid,
+        &blocks,
+        &mut comp.edited[at].blocks,
+        &mut tile.encoded,
+    );
+    if comp.edited[at].blocks.is_empty() {
+        comp.edited.remove(at);
+    }
+}
+
+/// Copies a stroke's window out of the tiles into one grid, strokes it there and copies the
+/// changes back. Returns the vertices changed and the touched rectangle in set vertices.
+fn apply(
+    set: &mut TileSet,
+    comp: &mut Mut<TerrainTiles>,
+    e: &GroundEdit,
+    s: &Stroke,
+    radius: i64,
+) -> Result<(usize, Option<[usize; 4]>), String> {
+    let tc = set.spec.tile_cells;
+    let [x0, z0, x1, z1] = s.win;
     let (w, d) = (x1 - x0 + 1, z1 - z0 + 1);
     let mut g = Grid {
         columns: w - 1,
@@ -1233,7 +1420,7 @@ fn edit_in(world: &mut World, tw: &mut TerrainWorld, id: u64, e: &GroundEdit) ->
         for i in 0..w {
             let (gx, gz) = (x0 + i, z0 + j);
             let (tx, tz) = (
-                (gx / tc).min(set.spec.tiles_x as usize - 1),
+                (gx / tc).clamp(s.tiles.0 as usize, s.tiles.1 as usize),
                 (gz / tc).min(set.spec.tiles_z as usize - 1),
             );
             let Some(tile) = set.tiles.get(&(tx as u32, tz as u32)) else {
@@ -1247,20 +1434,17 @@ fn edit_in(world: &mut World, tw: &mut TerrainWorld, id: u64, e: &GroundEdit) ->
     let before_h = g.heights.clone(); // compared after the stroke to find what changed
     let before_w = g.weights.clone();
     let c = set.spec.cell_mm;
-    let (changed, touched) = g.edit(e, cx - x0 as i64 * c, cz - z0 as i64 * c, radius)?;
+    let (changed, touched) = g.edit(e, s.cx - x0 as i64 * c, s.cz - z0 as i64 * c, radius)?;
     let Some(t) = touched else {
-        return Ok(0);
+        return Ok((0, None));
     };
     if changed == 0 {
-        return Ok(0);
+        return Ok((0, None));
     }
-    let Some(mut comp) = world.get_mut::<TerrainTiles>(set.entity) else {
-        return Err("the tiled terrain's entity is gone".into());
-    };
-    // The touched rectangle in world vertices.
+    // The touched rectangle in set vertices.
     let (rx0, rz0, rx1, rz1) = (x0 + t.x0, z0 + t.z0, x0 + t.x1, z0 + t.z1);
     for tz in tiles_along(rz0, rz1, tc, set.spec.tiles_z) {
-        for tx in tiles_along(rx0, rx1, tc, set.spec.tiles_x) {
+        for tx in tiles_in(rx0, rx1, tc, s.tiles) {
             let k = (tx, tz);
             let Some(tile) = set.tiles.get_mut(&k) else {
                 continue;
@@ -1281,49 +1465,162 @@ fn edit_in(world: &mut World, tw: &mut TerrainWorld, id: u64, e: &GroundEdit) ->
                     any = true;
                 }
             }
-            if !any {
-                continue;
-            }
-            tile.edits += 1;
-            let local = crate::grid::Touched {
-                x0: lx0,
-                z0: lz0,
-                x1: lx1,
-                z1: lz1,
-            };
-            for ch in crate::chunks_near(&tile.grid, &local) {
-                tile.dirty.insert(ch);
-            }
-            let blocks = codec::blocks_of(&tile.grid, lx0, lz0, lx1, lz1);
-            let at = comp.edited.partition_point(|x| (x.x, x.z) < k);
-            if comp.edited.get(at).is_none_or(|x| (x.x, x.z) != k) {
-                comp.edited.insert(
-                    at,
-                    TileEdits {
-                        x: k.0,
-                        z: k.1,
-                        blocks: Vec::new(),
-                    },
-                );
-            }
-            codec::sync(
-                &tile.grid,
-                &blocks,
-                &mut comp.edited[at].blocks,
-                &mut tile.encoded,
-            );
-            if comp.edited[at].blocks.is_empty() {
-                comp.edited.remove(at);
+            if any {
+                let local = crate::grid::Touched {
+                    x0: lx0,
+                    z0: lz0,
+                    x1: lx1,
+                    z1: lz1,
+                };
+                sync_tile(comp, tile, k, local);
             }
         }
     }
-    tw.changed.push(GroundRect {
-        x_mm: set.origin_mm[0] + rx0 as i64 * c,
-        z_mm: set.origin_mm[2] + rz0 as i64 * c,
-        width_mm: (rx1 - rx0) as i64 * c,
-        depth_mm: (rz1 - rz0) as i64 * c,
-    });
+    Ok((changed, Some([rx0, rz0, rx1, rz1])))
+}
+
+/// The tiles holding vertex `(i, j)` of face `f` and the vertex in each (a vertex on a tile
+/// border is in two or four tiles of the face).
+fn face_vertex_tiles(
+    spec: &Spec,
+    r: &crate::round::Round,
+    f: usize,
+    i: i64,
+    j: i64,
+) -> Vec<((u32, u32), usize)> {
+    let tc = spec.tile_cells as i64;
+    let n = i64::from(r.n);
+    let along = |v: i64| -> Vec<i64> {
+        let t = (v / tc).min(n - 1);
+        if v % tc == 0 && v > 0 && t == v / tc {
+            vec![t - 1, t]
+        } else {
+            vec![t]
+        }
+    };
+    let mut out = Vec::new();
+    for tz in along(j) {
+        for tx in along(i) {
+            let k = ((f as i64 * n + tx) as u32, tz as u32);
+            let v = ((j - tz * tc) * (tc + 1) + (i - tx * tc)) as usize;
+            out.push((k, v));
+        }
+    }
+    out
+}
+
+/// Round worlds: every vertex on a face edge inside the touched rectangles takes the height
+/// and weights of its copy on the lowest face, in every tile that holds a copy, so faces
+/// meet bit for bit after a stroke.
+fn stitch(set: &mut TileSet, comp: &mut Mut<TerrainTiles>, touched: &[((u32, u32), [usize; 4])]) {
+    let Some(r) = set.spec.round else {
+        return;
+    };
+    let verts = r.cells;
+    // Per tile: the local rectangle its stitched vertices span.
+    let mut spans: BTreeMap<(u32, u32), [usize; 4]> = BTreeMap::new();
+    let tc = set.spec.tile_cells;
+    for (tiles, rect) in touched {
+        let f = (tiles.0 / r.n) as usize;
+        let base = f as i64 * verts;
+        let face_rect = [
+            rect[0] as i64 - base,
+            rect[1] as i64,
+            rect[2] as i64 - base,
+            rect[3] as i64,
+        ];
+        for (copies, count) in crate::round::edge_vertices(&r, f, face_rect) {
+            let copies = &copies[..count];
+            let Some(&(cf, ci, cj)) = copies.iter().min_by_key(|c| c.0) else {
+                continue;
+            };
+            let Some((h, w)) = face_vertex_tiles(&set.spec, &r, cf, ci, cj)
+                .into_iter()
+                .find_map(|(k, v)| set.tiles.get(&k).map(|t| (t.grid.heights[v], t.grid.weights[v])))
+            else {
+                continue;
+            };
+            for &(f2, i2, j2) in copies {
+                for (k, v) in face_vertex_tiles(&set.spec, &r, f2, i2, j2) {
+                    let Some(tile) = set.tiles.get_mut(&k) else {
+                        continue;
+                    };
+                    if tile.grid.heights[v] == h && tile.grid.weights[v] == w {
+                        continue;
+                    }
+                    tile.grid.heights[v] = h;
+                    tile.grid.weights[v] = w;
+                    let (lx, lz) = (v % (tc + 1), v / (tc + 1));
+                    let e = spans.entry(k).or_insert([lx, lz, lx, lz]);
+                    *e = [e[0].min(lx), e[1].min(lz), e[2].max(lx), e[3].max(lz)];
+                }
+            }
+        }
+    }
+    for (k, [x0, z0, x1, z1]) in spans {
+        if let Some(tile) = set.tiles.get_mut(&k) {
+            sync_tile(comp, tile, k, crate::grid::Touched { x0, z0, x1, z1 });
+        }
+    }
+}
+
+fn edit_in(world: &mut World, tw: &mut TerrainWorld, id: u64, e: &GroundEdit) -> Result<usize, String> {
+    let Some(set) = tw.tiles.get_mut(&id) else {
+        return Err(format!("tiled terrain {id} could not be built"));
+    };
+    if !(e.x.is_finite() && e.z.is_finite() && e.radius.is_finite()) {
+        return Err("the position and radius must be finite numbers".into());
+    }
+    let cx = to_mm(e.x) - set.origin_mm[0];
+    let cz = to_mm(e.z) - set.origin_mm[2];
+    let radius = to_mm(e.radius);
+    if radius < 1 {
+        return Err("the radius must be at least 1 mm".into());
+    }
+    let strokes = strokes_of(&set.spec, cx, cz, radius);
+    if strokes.is_empty() {
+        return Ok(0);
+    }
+    for s in &strokes {
+        check_loaded(set, s)?;
+    }
+    let Some(mut comp) = world.get_mut::<TerrainTiles>(set.entity) else {
+        return Err("the tiled terrain's entity is gone".into());
+    };
+    let mut changed = 0;
+    let mut touched = Vec::new();
+    for s in &strokes {
+        let (n, rect) = apply(set, &mut comp, e, s, radius)?;
+        changed += n;
+        if let Some(rect) = rect {
+            touched.push((s.tiles, rect));
+        }
+    }
+    stitch(set, &mut comp, &touched);
+    let c = set.spec.cell_mm;
+    for (_, [rx0, rz0, rx1, rz1]) in touched {
+        tw.changed.push(GroundRect {
+            x_mm: set.origin_mm[0] + rx0 as i64 * c,
+            z_mm: set.origin_mm[2] + rz0 as i64 * c,
+            width_mm: (rx1 - rx0) as i64 * c,
+            depth_mm: (rz1 - rz0) as i64 * c,
+        });
+    }
     Ok(changed)
+}
+
+/// On a round world, whether a ground read's rectangle spans more than one face (refused
+/// with `terrain.crosses_face`: the reader asks each face). False on flat ground.
+pub(crate) fn crosses_face(tw: &TerrainWorld, read: &engine_core::ground::GroundRead) -> bool {
+    tw.tiles.values().any(|set| {
+        let Some(r) = &set.spec.round else {
+            return false;
+        };
+        let face_mm = i64::from(r.n) * set.spec.tile_mm();
+        let x0 = read.x_mm - set.origin_mm[0];
+        let x1 = x0 + read.cell_mm.max(1) * read.columns as i64 - 1;
+        x0.div_euclid(face_mm) != x1.div_euclid(face_mm) && x1 >= 0 && x0 < 6 * face_mm
+    })
 }
 
 /// Loads, outside the fixed step, the tiles a stroke at `(x, z)` with `radius` reaches, so a
@@ -1341,17 +1638,19 @@ pub fn load_around(world: &mut World, entity: Entity, x: f64, z: f64, radius: f6
     let Some(mut tw) = world.remove_resource::<TerrainWorld>() else {
         return Err("the terrain module is not running".into());
     };
-    let wanted = tw.tiles.get(&id).and_then(|set| {
+    let wanted = tw.tiles.get(&id).map(|set| {
         let (cx, cz) = (to_mm(x) - set.origin_mm[0], to_mm(z) - set.origin_mm[2]);
-        let [x0, z0, x1, z1] = window(&set.spec, cx, cz, to_mm(radius).max(1))?;
         let tc = set.spec.tile_cells;
         let mut out: BTreeSet<(u32, u32)> = set.tiles.keys().copied().collect();
-        for tz in tiles_along(z0, z1, tc, set.spec.tiles_z) {
-            for tx in tiles_along(x0, x1, tc, set.spec.tiles_x) {
-                out.insert((tx, tz));
+        for s in strokes_of(&set.spec, cx, cz, to_mm(radius).max(1)) {
+            let [x0, z0, x1, z1] = s.win;
+            for tz in tiles_along(z0, z1, tc, set.spec.tiles_z) {
+                for tx in tiles_in(x0, x1, tc, s.tiles) {
+                    out.insert((tx, tz));
+                }
             }
         }
-        Some(out)
+        out
     });
     let before = tw.tiles.get(&id).map_or(0, |s| s.tiles.len());
     let mut report = Report::default();
@@ -1390,9 +1689,17 @@ pub fn info(world: &World, id: u64) -> Option<TilesInfo> {
             (i64::from(h) * set.spec.step_mm + set.origin_mm[1]) as f64 / 1000.0
         })
     };
+    let loaded_per_face = set.spec.round.map(|r| {
+        let mut per = [0usize; 6];
+        for k in set.tiles.keys() {
+            per[((k.0 / r.n) as usize).min(5)] += 1;
+        }
+        per
+    });
     Some(TilesInfo {
         low_m: m(lo),
         high_m: m(hi),
+        loaded_per_face,
         tiles_x: set.spec.tiles_x,
         tiles_z: set.spec.tiles_z,
         tile_m: set.spec.tile_mm() as f64 / 1000.0,
@@ -1464,6 +1771,10 @@ pub(crate) fn draw(world: &World, tw: &TerrainWorld, ctx: &BulkDrawContext, out:
                     continue;
                 }
                 let (corner, w, d) = mesh::chunk_span(&tile.grid, c % nc, c / nc);
+                if let Some(r) = &set.spec.round {
+                    out.push(round_draw(r, &set.spec, *k, c, w, side, ctx, names, &set.shader));
+                    continue;
+                }
                 let at = [
                     (f64::from(set.origin[0]) + f64::from(k.0) * s + f64::from(corner[0])) as f32,
                     set.origin[1],
@@ -1490,6 +1801,48 @@ pub(crate) fn draw(world: &World, tw: &TerrainWorld, ctx: &BulkDrawContext, out:
                 });
             }
         }
+    }
+}
+
+/// One chunk's draw on a round world: placed at its anchor, its detail level from the eye's
+/// straight-line distance to the chunk's middle on the sphere.
+#[allow(clippy::too_many_arguments)]
+fn round_draw(
+    r: &crate::round::Round,
+    spec: &Spec,
+    k: (u32, u32),
+    c: usize,
+    w: usize,
+    side: f32,
+    ctx: &BulkDrawContext,
+    names: &[Arc<str>; mesh::LEVELS],
+    shader: &ShaderMaterial,
+) -> BulkDraw {
+    let nc = spec.chunks();
+    let at = r.chunk_anchor(k, spec.tile_cells, c % nc, c / nc);
+    let level = match ctx.eye {
+        Some(eye) => {
+            let (f, i0, j0) = r.tile_origin(k, spec.tile_cells);
+            let half = w as f64 * 0.5;
+            let mid = r.sphere.point_at(
+                f,
+                ((i0 + ((c % nc) * CHUNK) as i64) as f64 + half) * r.cell_m,
+                ((j0 + ((c / nc) * CHUNK) as i64) as f64 + half) * r.cell_m,
+                0.0,
+            );
+            let d2: f64 = (0..3).map(|i| (f64::from(eye[i]) - mid[i]).powi(2)).sum();
+            crate::level_for(libm::sqrt(d2) as f32, side)
+        }
+        None => 0,
+    };
+    let at = at.map(|v| v as f32);
+    BulkDraw {
+        asset: names[level].to_string(),
+        material: None,
+        transforms: vec![[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, at[0], at[1], at[2]]],
+        shader: Some(shader.clone()), // the frame owns its draws
+        palettes: Vec::new(),
+        values: Vec::new(),
     }
 }
 
@@ -1629,6 +1982,7 @@ mod tests {
             },
             folder: None,
             follow: true,
+            round: None,
         }
     }
 

@@ -1,0 +1,10 @@
+{
+  "scene": "examples/round-world/whole.scene.json",
+  "seed": 1,
+  "ticks": 2,
+  "assertions": [
+    { "count": { "with": ["RoundWorld"], "equals": 1 } },
+    { "state_hash": "ac337b1b6cb9c09eee58dab9b86bf21044f21b99f3fdaebffd72841ef457718c" }
+  ],
+  "image": { "reference": "examples/reference/round-world-whole-far.png", "camera": 4, "size": "480x270" }
+}

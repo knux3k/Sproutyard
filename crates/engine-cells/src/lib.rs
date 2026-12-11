@@ -46,6 +46,7 @@ use std::path::Path;
 
 pub mod bake;
 pub mod parts;
+pub mod round;
 mod stream;
 
 pub use stream::{ReadResult, cell_path, read_file};
@@ -60,6 +61,9 @@ pub mod codes {
     pub const CELL_FILE: &str = "cells.cell_file";
     /// An entity has a `CellPosition` in a scene without `WorldCells` (decision 0379).
     pub const NO_CELLS: &str = "cells.position_without_cells";
+    /// A `RoundWorld` with world cells cannot run: more than one, not at the origin, or a
+    /// face side that is not a quarter great circle (decision 0605).
+    pub const ROUND: &str = "cells.round";
 }
 
 /// Most cells one anchor may keep loaded (a square of 64 by 64). Memory is bounded by anchors,
@@ -213,6 +217,10 @@ pub struct CellView {
     pub anchors: Vec<[f64; 2]>,
     pub live: BTreeSet<(i32, i32)>,
     pub arriving: BTreeSet<(i32, i32)>,
+    /// On a round world (decision 0605): the face grids, and the anchors in metres from the
+    /// planet's centre, in id order. Bands then count straight-line distance.
+    pub faces: Option<round::Faces>,
+    pub points: Vec<[f64; 3]>,
 }
 
 impl CellView {
@@ -230,15 +238,22 @@ impl CellView {
     /// nearest anchor; `bands.len()` beyond them all. `None` without anchors.
     pub fn band(&self, p: [f32; 3]) -> Option<u32> {
         let (x, z) = (f64::from(p[0]), f64::from(p[2]));
-        let d2 = self
-            .anchors
-            .iter()
-            .map(|a| {
-                let dx = x - a[0];
-                let dz = z - a[1];
-                dx * dx + dz * dz
-            })
-            .reduce(f64::min)?;
+        let d2 = if self.faces.is_some() {
+            let y = f64::from(p[1]);
+            self.points
+                .iter()
+                .map(|a| (x - a[0]).powi(2) + (y - a[1]).powi(2) + (z - a[2]).powi(2))
+                .reduce(f64::min)?
+        } else {
+            self.anchors
+                .iter()
+                .map(|a| {
+                    let dx = x - a[0];
+                    let dz = z - a[1];
+                    dx * dx + dz * dz
+                })
+                .reduce(f64::min)?
+        };
         let band = self
             .bands
             .iter()
@@ -259,6 +274,9 @@ fn access_state(world: &World, x: i32, z: i32) -> CellState {
 
 fn access_cell_of(world: &World, p: [f32; 3]) -> Option<(i32, i32)> {
     let v = world.get_resource::<CellView>()?;
+    if let Some(f) = v.faces {
+        return Some(f.cell_of(p.map(f64::from)));
+    }
     Some(cell_of(p[0], p[2], v.cell_m))
 }
 
@@ -364,6 +382,7 @@ impl Module for CellsModule {
         };
         check_settings(&cells)?;
         check_anchors(world, &cells)?;
+        round::check_round(world, &cells)?;
         world.insert_resource(CellStreamer(stream::run));
         world.insert_resource(CellAccess {
             state: access_state,
@@ -384,7 +403,10 @@ impl Module for CellsModule {
     /// Anchors and cell positions added by a live edit are checked like a loaded scene's.
     fn edited(&self, world: &mut World, _ids: &[u64]) -> Result<()> {
         match world.get_resource::<WorldCells>().cloned() {
-            Some(cells) => check_anchors(world, &cells),
+            Some(cells) => {
+                check_anchors(world, &cells)?;
+                round::check_round(world, &cells)
+            }
             None => check_no_positions(world),
         }
     }

@@ -1,0 +1,16 @@
+{
+  "scene": "scenes/kit-interact.scene.json",
+  "seed": 1,
+  "ticks": 60,
+  "input": "tests/kit-interact-far.inputs.json",
+  "assertions": [
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "event": { "kind": "interact.used", "at_most": 0 } },
+    { "event": { "kind": "usable.used", "at_most": 0 } },
+    { "event": { "kind": "interact.near", "at_most": 0 } },
+    { "field": { "entity": 13, "path": "UiText.text", "op": "eq", "value": "" } },
+    { "field": { "entity": 14, "path": "Inactive", "op": "exists" } },
+    { "field": { "entity": 20, "path": "ScriptState.data.interact.near", "op": "eq", "value": 0 } },
+    { "state_hash": "eaacbba10238ab280ebff9a6ffd0da9177e9fc808a3cfd91745bc2c100932cc5" }
+  ]
+}

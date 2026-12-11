@@ -24,6 +24,7 @@
 pub mod codec;
 pub mod grid;
 pub mod mesh;
+mod round;
 pub mod tiles;
 
 pub use tiles::{TerrainTiles, TileEdits, TileKey};
@@ -59,6 +60,9 @@ pub mod codes {
     pub const TILE_UNLOADED: &str = "terrain.tile_unloaded";
     /// A save's terrain part does not fit the tiles it was saved with.
     pub const PART: &str = "terrain.part";
+    /// A ground read on a round world spans two faces; read each face (WLD-15, decision
+    /// 0606).
+    pub const CROSSES_FACE: &str = "terrain.crosses_face";
 }
 
 /// Game body keys with this bit set belong to terrains. Bits 24..62 hold the terrain's
@@ -833,12 +837,22 @@ fn covering(tw: &TerrainWorld, x_mm: i64, z_mm: i64) -> Option<(u64, &State)> {
     })
 }
 
+/// Why the ground seam refuses a read, as a stable code: [`codes::CROSSES_FACE`] for a
+/// rectangle that spans two faces of a round world. `None` when it answers.
+pub fn read_refused(world: &World, read: &GroundRead) -> Option<&'static str> {
+    let tw = world.get_resource::<TerrainWorld>()?;
+    tiles::crosses_face(tw, read).then_some(codes::CROSSES_FACE)
+}
+
 fn seam_heights(world: &World, read: &GroundRead, out: &mut [i64]) -> usize {
     let n = read.len().min(out.len());
     out[..n].fill(NO_GROUND);
     let Some(tw) = world.get_resource::<TerrainWorld>() else {
         return 0;
     };
+    if tiles::crosses_face(tw, read) {
+        return 0;
+    }
     let mut on = 0;
     let c = read.cell_mm.max(1);
     for j in 0..read.rows {
@@ -871,6 +885,9 @@ fn seam_weights(world: &World, read: &GroundRead, out: &mut [[u8; 4]]) -> usize 
     let Some(tw) = world.get_resource::<TerrainWorld>() else {
         return 0;
     };
+    if tiles::crosses_face(tw, read) {
+        return 0;
+    }
     let mut on = 0;
     let c = read.cell_mm.max(1);
     for j in 0..read.rows {

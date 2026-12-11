@@ -106,6 +106,7 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<spatial::CameraTarget>();
     // The viewer's size against the world (decision 0447).
     registry.register_component::<crate::frame::ViewScale>();
+    registry.register_component::<crate::round::RoundWorld>();
     registry.register_component::<spatial::RenderLayers>();
     registry.register_component::<spatial::Model>();
     registry.register_component::<spatial::Material>();
@@ -217,6 +218,7 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_resource::<spatial::Environment>();
     // Rendering cost controls (decision 0080).
     registry.register_resource::<spatial::LevelOfDetail>();
+    registry.register_resource::<spatial::OcclusionCulling>();
     registry.register_resource::<spatial::TextureCompression>();
     registry.register_resource::<spatial::RenderScale>();
     registry.register_resource::<spatial::Foveation>();

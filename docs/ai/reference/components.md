@@ -1521,6 +1521,17 @@ Rust type: `engine_anim::root_motion::RootMotion`.
 | `bone` | string | yes | The bone whose travel moves the entity (usually the hips or a root bone). |
 | `mode` | "Transform" \| "MoveIntent" | yes | How [`RootMotion`] moves the entity. |
 
+### `RoundWorld`
+
+A round world: the planet entity (its `Transform` at the origin) is a sphere of `radius_m`, its ground six square faces of `face_cells` by `face_cells` world cells (`WorldCells.cell_m`), pushed out from a cube. Faces: 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z. A face's side (`face_cells * cell_m`) is within 2% of a quarter great circle (`radius_m * pi / 2`). Terrain tiles and world cells put the faces side by side along X.
+
+Rust type: `engine_core::round::RoundWorld`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `face_cells` | integer | yes |  |
+| `radius_m` | number | yes |  |
+
 ### `Scatter`
 
 Many copies on a surface, placed from a seed (decision 0431). The area is `size_x` by `size_z` metres centred on the entity's position; only the position of the `Transform` is used.
@@ -2804,6 +2815,18 @@ Rust type: `engine_net::sim::NetPlayers`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `slots` | array of integer | yes | Occupied slots, ascending. |
+
+### `OcclusionCulling`
+
+Turns on occlusion culling (decision 0418): large opaque models are drawn into a small depth image on the CPU each frame, and a model part whose bounds lie behind it is not drawn in the view. Conservative, so the picture is the same as without it; it pays off indoors and in towns, where walls hide most of the scene. Occluders are parts of at most 512 triangles with an opaque material, no game shader and default render layers, at full detail. Shadow maps are not occlusion culled. Good start: 128, 0.1, 64.
+
+Rust type: `engine_core::spatial::OcclusionCulling`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `max_occluders` | integer | yes | Most occluders drawn per frame, the largest on screen first (1 to 1024). |
+| `min_size` | number | yes | Smallest occluder: bounding sphere diameter as a share of the screen height. |
+| `resolution` | integer | yes | Width of the depth image in pixels, 32 to 512; the height follows the view. |
 
 ### `PhysicsSettings`
 

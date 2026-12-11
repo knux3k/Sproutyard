@@ -165,7 +165,9 @@ bind less (fewer commands); (d) far cascades every few frames (changes images wh
 
 ## FRM-6 Not drawing what is hidden
 
-- Status (FRM-6): open
+- Status (FRM-6): done 2026-12-11, PR 378, level usable, OWN-1 pending
+- Proof (FRM-6): `cargo test -p engine-render --test occlusion` (3 x 3 room building, 26 recorded camera frames, each pixel-equal on and off, at most 30.8% of 185 instances drawn, shadow-map draws unchanged, equal `state_hash`); `occlusion` and `cull` unit tests; ignored `measure_occlusion_cost_and_saving` in release: culling 0.09 ms a frame, frame 12.3 to 9.8 ms at 320x180, 57.2 to 52.5 ms at 720p; reference images and drift hash unchanged. Linux cloud machine, software GPU.
+- Unchecked (FRM-6): hardware GPU timing (OWN-1); dense imported models rarely occlude (over 512 triangles); shadow maps not occlusion culled (0419).
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: none.
 - Decisions: 0418, 0419.
