@@ -42,8 +42,7 @@ A game's own components (`components.json`) and events (`engine.listen`): `game-
 - Scenes: `SceneChange` replaces the scene; `engine.game.set(key, v)` / `get(key)` outlive
   it. `engine.addScene(path, tag)` / `engine.removeScene(tag)`: a shared HUD.
 - Time: `engine.dt`, `engine.tick`. No wall clock.
-- Pause: set `paused` in the scene's `TimeControl` (keep the other fields); from the next
-  tick only `WhilePaused` entities' scripts run. `scale: 0.5` is half speed.
+- Pause, slow motion, fast forward, live hands in a pause: `time.md`.
 - Random: `engine.rand()` (no `Math.random`).
 - Input: `engine.action(name)`, `engine.pressed(name)`, `engine.justPressed(name)`.
 - Pointer (recorded, 0 to 1 from the top-left): `engine.pointer` (`x`, `y`, `inside`, `hover`).

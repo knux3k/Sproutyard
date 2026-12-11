@@ -17,7 +17,6 @@ use crate::spatial;
 use crate::ui;
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
-use std::collections::BTreeMap;
 
 /// Default tick length when the scene has no `FixedStep` resource.
 pub const DEFAULT_DT: f32 = 1.0 / 60.0;
@@ -248,6 +247,8 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_resource::<crate::time::TimeControl>();
     registry.set_check("TimeControl", crate::time::check);
     registry.register_component::<crate::time::WhilePaused>();
+    registry.register_resource::<crate::time::TimeLimits>();
+    registry.set_check("TimeLimits", crate::time::check_limits);
     // Slow systems in slices (decisions 0355 and 0356): the budget and the cursors.
     registry.register_resource::<crate::slow::SlowSystems>();
     registry.set_check("SlowSystems", crate::slow::check);
@@ -287,6 +288,8 @@ pub fn add_builtin_systems(schedule: &mut Schedule) {
             .after(crate::frame::rehome)
             .before(Stage::Effects),
     );
+    // In a paused tick, children of what live entities moved (decision 0357).
+    schedule.add_systems(place.in_set(crate::time::LivePass::Effects));
     // Time control (decision 0340): a paused tick is counted before the clock advances.
     schedule.add_systems((crate::time::count, advance_clock).chain().in_set(Stage::End));
     crate::time::add_systems(schedule);
@@ -322,9 +325,16 @@ fn follow(
     step: Option<Res<FixedStep>>,
     targets: Query<(&SceneId, &Position)>,
     mut followers: Query<(&Follow, &Position, &mut Velocity), Without<Off>>,
+    // Kept from tick to tick (decision 0416): a map built fresh each tick allocated a node
+    // per few entities. Only looked up, never walked, so its order cannot reach the state.
+    mut positions: Local<std::collections::HashMap<u64, Position>>,
 ) {
+    if followers.is_empty() {
+        return;
+    }
     let dt = dt(&step);
-    let positions: BTreeMap<u64, Position> = targets.iter().map(|(id, p)| (id.0, *p)).collect();
+    positions.clear();
+    positions.extend(targets.iter().map(|(id, p)| (id.0, *p)));
     for (follow, pos, mut vel) in &mut followers {
         let Some(target) = positions.get(&follow.target.0) else {
             continue; // dangling refs are reported by the validator

@@ -8,7 +8,7 @@ in the `sproutyard` tool; a game adds it to its engine features). It is not draw
   {x, z} cells (up to 1024 each), `origin` {x, z} whole metres (corner of cell 0, 0),
   `recipe` (a `*.weather.json` beside the scene, "" built-in), `seed`, `period` (ticks one
   pass over every row takes; 16 on a 256-row grid is 16 rows a tick, about 0.25 ms).
-- Recipe keys, every one optional: `time_scale` (weather seconds per game second), `wind`
+- Recipe keys, every one optional: "time_scale" (weather seconds per game second), `wind`
   [x, z] m/s (prevailing; it moves the pressure centres), `centres` (0 to 64), `centre_hpa`,
   `centre_radius_m`, `centre_life_s`, `turn`, `temperature`, `day_swing` (needs
   `TimeOfDay`), `cloud_shade`, `humidity`, `humidity_noise`, `noise_m`, `condense`, `lift`
