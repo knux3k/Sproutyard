@@ -253,7 +253,9 @@ impl Module for PhysicsModule {
             world.remove_resource::<Physics>();
             world.remove_resource::<PhysicsPlane>();
             // Structures still stand and draw without physics; nothing breaks loose.
-            return structure::init(world);
+            structure::load(world)?;
+            structure::stand(world);
+            return Ok(());
         };
         world.insert_resource(PhysicsPlane {
             two_d: settings.mode == PhysicsMode::Dim2,
@@ -262,6 +264,8 @@ impl Module for PhysicsModule {
             .get_resource::<SceneDir>()
             .map(|d| d.0.clone())
             .unwrap_or_default();
+        // Structure files first: freed pieces' colliders read the game meshes they store.
+        structure::load(world)?;
         let ids = scene_ids(world);
         let mut track = BodyTracking::default();
         let physics = match settings.mode {
@@ -271,7 +275,8 @@ impl Module for PhysicsModule {
         world.insert_resource(physics);
         world.insert_resource(track);
         // Structures' standing bodies join the world just built (decision 0626).
-        structure::init(world)
+        structure::stand(world);
+        Ok(())
     }
 
     /// Colliders built from changed model files take the new shape (decision 0540).

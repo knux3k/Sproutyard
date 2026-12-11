@@ -80,6 +80,10 @@ pub(crate) struct Piece {
     pub rotation: [f32; 4],
     pub scale: [f32; 3],
     pub points: Vec<[f32; 3]>,
+    /// The piece in its node's own space (before the node's scale), and its triangles: the
+    /// game mesh a freed piece's hull is built from.
+    pub local: Vec<[f32; 3]>,
+    pub indices: Vec<u32>,
     pub lo: [f32; 3],
     pub hi: [f32; 3],
     /// The hull's volume in m3 at scale 1.
@@ -119,6 +123,8 @@ pub(crate) struct StructurePlans {
     pub plans: BTreeMap<String, Plan>,
     /// Files that failed, with the message, so a bad file is reported once.
     pub failed: BTreeMap<String, String>,
+    /// Bodies in the physics world when the structure pass last ran (`None`: no 3D physics).
+    pub bodies_seen: Option<usize>,
     hulls: Vec<(HullKey, Vec<Option<SharedShape>>)>,
 }
 
@@ -272,10 +278,15 @@ pub(crate) fn load_plan(file: &str, dir: &Path) -> Result<Plan, String> {
         // The piece in its node's own space, then placed where the node sits.
         let model_data = engine_assets::load_model(&asset, dir).map_err(&piece_err)?;
         let mut points = Vec::new();
+        let (mut local, mut indices) = (Vec::new(), Vec::new());
         let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
         for part in &model_data.parts {
+            let base = local.len() as u32;
+            indices.extend(part.mesh.indices.iter().map(|i| base + i));
             for v in &part.mesh.positions {
-                let q = mat.transform_point3(part.transform.transform_point3(GVec3::from(*v)));
+                let n = part.transform.transform_point3(GVec3::from(*v));
+                local.push([n.x, n.y, n.z]);
+                let q = mat.transform_point3(n);
                 let q = [q.x, q.y, q.z];
                 for k in 0..3 {
                     lo[k] = lo[k].min(q[k]);
@@ -307,6 +318,8 @@ pub(crate) fn load_plan(file: &str, dir: &Path) -> Result<Plan, String> {
             rotation: r.to_array(),
             scale: s.to_array(),
             points,
+            local,
+            indices,
             lo,
             hi,
             volume,

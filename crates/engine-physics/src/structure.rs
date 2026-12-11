@@ -169,15 +169,27 @@ pub fn check_structure(value: &mut dyn Reflect) -> Result<(), String> {
     Ok(())
 }
 
-/// Loads every structure file the scene names, installs the draw hook and builds the
-/// standing bodies (from `PhysicsModule::init`, after the physics world exists). A file that
-/// fails stops the load with its code, naming the entity.
-pub(crate) fn init(world: &mut World) -> Result<(), Errors> {
+/// Loads every structure file the scene names (and those its freed pieces came from),
+/// stores each piece's shape as a game mesh for freed pieces' colliders, and installs the
+/// draw hook. From `PhysicsModule::init`, before the physics world is built, so freed pieces
+/// in a loaded scene get their bodies at once. A file that fails stops the load with its
+/// code, naming the entity.
+pub(crate) fn load(world: &mut World) -> Result<(), Errors> {
     let mut found: Vec<(u64, String)> = {
         let mut q = world.query_filtered::<(&SceneId, &Structure), Without<Off>>();
         // The names are copied out once at load so the files can be read with the world free.
         q.iter(world).map(|(id, s)| (id.0, s.pieces.clone())).collect()
     };
+    {
+        let mut q = world.query::<(&SceneId, &StructurePiece, &Collider)>();
+        for (id, _, c) in q.iter(world) {
+            if let ColliderShape::ConvexHull { model } = &c.shape
+                && let Some(file) = file_of_mesh(model)
+            {
+                found.push((id.0, file.to_string()));
+            }
+        }
+    }
     world.remove_resource::<StructurePlans>();
     if found.is_empty() {
         return Ok(());
@@ -187,13 +199,16 @@ pub(crate) fn init(world: &mut World) -> Result<(), Errors> {
     let mut plans = StructurePlans::default();
     let mut errors = Vec::new();
     for (id, file) in &found {
-        if let Err(m) = plans.load(file, &dir) {
-            errors.push(
+        let fresh = !plans.plans.contains_key(file);
+        match plans.load(file, &dir) {
+            Ok(()) if fresh => store_meshes(world, &plans, file),
+            Ok(()) => {}
+            Err(m) => errors.push(
                 Diagnostic::error(codes::FILE, m)
                     .entity(*id)
                     .component("Structure")
                     .fix("check the structure file and the model it names (`structure_info` lists what loaded)"),
-            );
+            ),
         }
     }
     if !errors.is_empty() {
@@ -201,27 +216,91 @@ pub(crate) fn init(world: &mut World) -> Result<(), Errors> {
     }
     world.insert_resource(plans);
     BulkDrawHooks::add(world, draw);
-    let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
-    follow(world, Vec::new(), tick);
     Ok(())
 }
 
+/// Builds the standing structures' bodies in the physics world just built.
+pub(crate) fn stand(world: &mut World) {
+    if world.contains_resource::<StructurePlans>() {
+        let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+        follow(world, Vec::new(), tick, None);
+    }
+}
+
+/// Prefix of the game meshes that hold freed pieces' shapes: `structure:<file>#<piece>`.
+const MESH_PREFIX: &str = "structure:";
+
+/// The game mesh of piece `name` of structure file `file`.
+fn mesh_of(file: &str, name: &str) -> String {
+    format!("{MESH_PREFIX}{file}#{name}")
+}
+
+/// The structure file a freed piece's collider model (`mesh:structure:<file>#<piece>`) names.
+fn file_of_mesh(model: &str) -> Option<&str> {
+    let name = engine_core::mesh::mesh_name(model)?.strip_prefix(MESH_PREFIX)?;
+    name.rsplit_once('#').map(|(file, _)| file)
+}
+
+/// Stores every piece of `file` as a game mesh in its node's own space, so a freed piece's
+/// hull is built from memory, not by reading its model file again.
+fn store_meshes(world: &mut World, plans: &StructurePlans, file: &str) {
+    let Some(plan) = plans.plans.get(file) else { return };
+    for p in &plan.pieces {
+        // The mesh owns its arrays; the plan keeps its own for the standing hulls.
+        let mesh = engine_core::mesh::GameMesh::new(p.local.clone(), p.indices.clone());
+        if let Err(m) = engine_core::mesh::GameMeshes::set_in(world, &mesh_of(file, &p.name), mesh) {
+            let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+            if let Some(mut log) = world.get_resource_mut::<EventLog>() {
+                log.push(tick, ERROR, None, None, json!({ "code": codes::PIECE, "message": m }));
+            }
+        }
+    }
+}
+
+/// Structures whose component or place changed since the pass last ran.
+pub(crate) type ChangedStructures =
+    QueryState<Entity, (With<Structure>, Or<(Changed<Structure>, Changed<Transform>)>, Without<Off>)>;
+
 /// The structure pass of a tick: in `Stage::Logic`, after scripts and before physics, so
 /// freed pieces get their bodies and standing ones their collider in this tick's step.
-pub(crate) fn structure_tick(world: &mut World) {
+/// A tick with no request looks only at structures whose component or `Transform` changed,
+/// unless the physics world lost or gained bodies since the last pass (a structure switched
+/// off and on, a live edit): then it checks every structure, so standing ones cost nothing
+/// while nothing changes.
+pub(crate) fn structure_tick(world: &mut World, changed: &mut ChangedStructures) {
     let requests = world
         .get_resource_mut::<StructureRequests>()
         .map(|mut r| std::mem::take(&mut r.list))
         .unwrap_or_default();
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
-    follow(world, requests, tick);
+    let bodies = match world.get_resource::<Physics>() {
+        Some(Physics::D3(s)) => Some(s.entities.len()),
+        _ => None,
+    };
+    let seen = world.get_resource::<StructurePlans>().map(|p| p.bodies_seen);
+    let only: Option<Vec<Entity>> = match seen {
+        _ if !requests.is_empty() => None,
+        // No structure loaded yet: only a new one can need the pass.
+        None => Some(changed.iter(world).collect()),
+        Some(n) if n == bodies => Some(changed.iter(world).collect()),
+        Some(_) => None,
+    };
+    if only.as_ref().is_some_and(Vec::is_empty) {
+        return;
+    }
+    follow(world, requests, tick, only);
 }
 
 /// Applies waiting [`StructureRequests`] and stage changes now, between ticks, as the next
 /// tick would (the `structure_*` operations, so their answer shows the result). Freed pieces
 /// get their bodies in the next step.
 pub fn apply_requests(world: &mut World) {
-    structure_tick(world);
+    let requests = world
+        .get_resource_mut::<StructureRequests>()
+        .map(|mut r| std::mem::take(&mut r.list))
+        .unwrap_or_default();
+    let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+    follow(world, requests, tick, None);
 }
 
 /// One structure's pieces as the pass changes them.
@@ -238,6 +317,7 @@ struct Freed {
     transform: Transform,
     density: f32,
     asset: String,
+    mesh: String,
     name: String,
     material: String,
 }
@@ -247,7 +327,7 @@ type Pending = (&'static str, u64, Option<u64>, serde_json::Value);
 
 /// Applies stages and requests to every structure that needs it, frees and caps pieces, and
 /// keeps each standing body's collider equal to its standing pieces.
-fn follow(world: &mut World, requests: Vec<StructureRequest>, tick: u64) {
+fn follow(world: &mut World, requests: Vec<StructureRequest>, tick: u64, only: Option<Vec<Entity>>) {
     let asked: BTreeSet<u64> = requests.iter().map(|r| r.structure).collect();
     let mut todo: Vec<Work> = Vec::new();
     {
@@ -256,7 +336,7 @@ fn follow(world: &mut World, requests: Vec<StructureRequest>, tick: u64) {
             Some(Physics::D3(s)) => Some(&**s),
             _ => None,
         };
-        for (e, id, s, st, t) in q.iter(world) {
+        let mut look = |(e, id, s, st, t): (Entity, &SceneId, &Structure, Option<&StructureState>, &Transform)| {
             let needs = match st {
                 None => true,
                 Some(st) => {
@@ -268,9 +348,14 @@ fn follow(world: &mut World, requests: Vec<StructureRequest>, tick: u64) {
             if needs {
                 todo.push(Work { id: id.0, entity: e });
             }
+        };
+        match &only {
+            Some(list) => list.iter().filter_map(|&e| q.get(world, e).ok()).for_each(&mut look),
+            None => q.iter(world).for_each(&mut look),
         }
     }
     if todo.is_empty() && requests.is_empty() {
+        note_bodies(world);
         return;
     }
     todo.sort_by_key(|w| w.id);
@@ -278,7 +363,7 @@ fn follow(world: &mut World, requests: Vec<StructureRequest>, tick: u64) {
         // A structure added while the game runs, in a scene that had none at load.
         world.insert_resource(StructurePlans::default());
         BulkDrawHooks::add(world, draw);
-        return follow(world, requests, tick);
+        return follow(world, requests, tick, None);
     };
     let mut physics = world.remove_resource::<Physics>();
     let dir = world.get_resource::<SceneDir>().map(|d| d.0.clone()).unwrap_or_default();
@@ -293,7 +378,12 @@ fn follow(world: &mut World, requests: Vec<StructureRequest>, tick: u64) {
         let t = *t;
         let (file, stage, support) = (s.pieces.clone(), s.stage, s.support); // the name is a key below while the world changes
         let known = plans.failed.contains_key(&file);
-        if let Err(m) = plans.load(&file, &dir) {
+        let fresh = !plans.plans.contains_key(&file);
+        let loaded = plans.load(&file, &dir);
+        if fresh && loaded.is_ok() {
+            store_meshes(world, &plans, &file);
+        }
+        if let Err(m) = loaded {
             // Reported once per file, and again for each request that names the structure.
             if !known || asked.contains(&w.id) {
                 events.push((ERROR, w.id, None, json!({ "code": codes::FILE, "message": m })));
@@ -356,6 +446,7 @@ fn follow(world: &mut World, requests: Vec<StructureRequest>, tick: u64) {
                     density: p.mass / (p.volume * k).max(1e-9),
                     // The new entity owns these; copied once per freed piece.
                     asset: p.asset.clone(),
+                    mesh: format!("mesh:{}", mesh_of(&file, &p.name)),
                     name: p.name.clone(),
                     material: p.material.clone(),
                 });
@@ -380,12 +471,25 @@ fn follow(world: &mut World, requests: Vec<StructureRequest>, tick: u64) {
         world.insert_resource(p);
     }
     world.insert_resource(plans);
+    note_bodies(world);
     if !events.is_empty()
         && let Some(mut log) = world.get_resource_mut::<EventLog>()
     {
         for (kind, a, b, detail) in events {
             log.push(tick, kind, Some(a), b, detail);
         }
+    }
+}
+
+/// Remembers how many bodies the physics world has, so the next pass knows whether any came
+/// or went without a structure changing.
+fn note_bodies(world: &mut World) {
+    let n = match world.get_resource::<Physics>() {
+        Some(Physics::D3(s)) => Some(s.entities.len()),
+        _ => None,
+    };
+    if let Some(mut p) = world.get_resource_mut::<StructurePlans>() {
+        p.bodies_seen = n;
     }
 }
 
@@ -605,8 +709,7 @@ fn spawn_freed(world: &mut World, freed: Vec<Freed>, events: &mut Vec<Pending>) 
                 lock_rotations: false,
             },
             Collider {
-                // The collider and the model name the same piece: one copy for each.
-                shape: ColliderShape::ConvexHull { model: f.asset.clone() },
+                shape: ColliderShape::ConvexHull { model: f.mesh },
                 friction: FRICTION,
                 restitution: 0.0,
                 density: f.density,

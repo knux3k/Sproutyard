@@ -2133,6 +2133,95 @@ fn compound_body_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package PHY-16 (decision 0627): what 1,000 standing houses of 21 pieces add to a tick in
+/// which nothing changes, over the same 1,000 entities as plain fixed boxes (median of 300
+/// ticks; the boxes take 0.27 ms, the engine's own cost of 1,000 bodies), and the tick that
+/// frees 100 pieces (five houses brought down at once, the default cap of 64 a tick raised
+/// to 100), median of 9 runs. Measured on 4 cloud cores: 0.001 ms added, 2.5 ms (9 ms while each freed piece's hull
+/// read its model file; now from a game mesh stored at load).
+const STRUCTURES_1000_ADDED_MS: f64 = 0.05;
+const STRUCTURES_FREE_100_MS: f64 = 6.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn structure_budgets() {
+    let examples = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let place = |x: f32, z: f32| {
+        json!({ "translation": { "x": x, "y": 0, "z": z },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } })
+    };
+    let scene = |houses: u32, extra: Value| {
+        let mut entities = vec![json!({ "id": 1, "components": { "Transform": place(0.0, 0.0),
+            "Collider": { "shape": { "Cuboid": { "half_extents": { "x": 400, "y": 0.01, "z": 400 } } },
+                "friction": 0.7, "restitution": 0, "density": 1, "sensor": false } } })];
+        for k in 0..houses {
+            let (x, z) = ((k % 40) as f32 * 10.0 - 200.0, (k / 40) as f32 * 10.0 - 125.0);
+            entities.push(json!({ "id": 10 + k, "components": { "Transform": place(x, z),
+                "Structure": { "pieces": "assets/house.structure.json", "stage": 3, "support": true } } }));
+        }
+        let mut resources = json!({ "PhysicsSettings": { "mode": "Dim3", "gravity": { "x": 0, "y": -9.81, "z": 0 } } });
+        if let (Some(r), Some(e)) = (resources.as_object_mut(), extra.as_object()) {
+            r.extend(e.clone());
+        }
+        json!({ "format": "marionette.scene", "version": 1, "resources": resources, "entities": entities })
+            .to_string()
+    };
+    let sim = |text: &str| {
+        let modules = std::sync::Arc::new(vec![
+            Box::new(engine_physics::PhysicsModule) as Box<dyn engine_core::Module>
+        ]);
+        engine_core::Sim::with_modules(text, None, 1, modules, examples.clone()).unwrap_or_else(|e| panic!("{e}"))
+    };
+    let median = |mut v: Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    let ticks = |s: &mut engine_core::Sim, n: usize| {
+        (0..n)
+            .map(|_| {
+                let t = Instant::now();
+                s.step();
+                t.elapsed().as_secs_f64() * 1000.0
+            })
+            .collect::<Vec<f64>>()
+    };
+    // The same 1,000 entities, each a plain fixed box instead of a house: what any 1,000
+    // fixed bodies cost a tick. The houses must add nothing measurable to it.
+    let houses = scene(1000, json!({}));
+    let boxes = houses.replace(
+        r#""Structure":{"pieces":"assets/house.structure.json","stage":3,"support":true}"#,
+        r#""Collider":{"density":1,"friction":0.7,"restitution":0,"sensor":false,"shape":{"Cuboid":{"half_extents":{"x":3,"y":2,"z":3}}}}"#,
+    );
+    assert_ne!(houses, boxes);
+    let mut plain = sim(&boxes);
+    let mut many = sim(&houses);
+    ticks(&mut plain, 30);
+    ticks(&mut many, 30);
+    let (a, b) = (median(ticks(&mut plain, 300)), median(ticks(&mut many, 300)));
+    println!("a tick with 1,000 fixed boxes {a:.4} ms, with 1,000 standing houses {b:.4} ms");
+    check("1,000 standing houses over 1,000 fixed boxes", (b - a).max(0.0), STRUCTURES_1000_ADDED_MS);
+    let mut runs = Vec::new();
+    for _ in 0..9 {
+        let mut s = sim(&scene(5, json!({ "StructureLimits": { "freed_per_tick": 100, "freed_max": 512 } })));
+        s.step();
+        let list = (0..5)
+            .map(|k| engine_physics::StructureRequest {
+                structure: 10 + k,
+                free: vec!["Foundation".into()],
+                ..Default::default()
+            })
+            .collect();
+        s.world.insert_resource(engine_physics::StructureRequests { list });
+        // The tick that frees them: the structure pass spawns the bodies, the step builds them.
+        let t = Instant::now();
+        s.step();
+        runs.push(t.elapsed().as_secs_f64() * 1000.0);
+        let freed = s.world.query::<&engine_physics::StructurePiece>().iter(&s.world).count();
+        assert_eq!(freed, 100, "five houses of 21 pieces, 100 a tick");
+    }
+    check("the tick that frees 100 pieces", median(runs), STRUCTURES_FREE_100_MS);
+}
+
 /// Decision 0473 (PHY-3): a tick of 50 cars driving circles on a floor, each a dynamic body
 /// on four ray-cast wheels driven through `VehicleInput` (200 wheel rays a tick). Measured
 /// 0.29 ms on a 4-core cloud container.
