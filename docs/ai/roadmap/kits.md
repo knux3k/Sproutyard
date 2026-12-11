@@ -234,7 +234,7 @@ One tuned car with drift, a chase camera and lap timing along a path. Done when:
 recorded lap ends within a pinned time.
 
 ### KIT-20 Workers: needs, jobs and hauling
-- Status (KIT-20): done 2026-12-11, PR 0, level usable
+- Status (KIT-20): done 2026-12-11, PR 401, level usable
 - Proof (KIT-20): `kits/workers/tests`: `kit-workers` (10 workers haul 100 units round a wall, rest runs down, 29 trips to the mess and 24 back, done at tick 3,734, hash pinned); `-out` (row taken out at tick 300, put back at 600, job, load and need unchanged); `-crowd` (2,000 workers empty a store round a wall, done at tick 2,398, hash pinned); `--test kits`; `engine-nav --test crowd` one_row test. Stability `kit-workers`, `kit-workers-crowd` p99 5.8 ms over 600 ticks, 3.4 ms over 12,000 (budget 10), release, 4-core cloud CPU. Decision 0703.
 - Unchecked (KIT-20): drawing the workers (no `CrowdDraw` in the scenes) and a reference image; Windows hashes (CI); feel and balance of needs by hand (OWN-4); long (216,000 tick) soak; a worker removed with a load leaks that load. Adds `engine.crowdGoalRow` and `engine.crowdSetData` to NAV-5 (0703).
 - Decisions: 0703.
