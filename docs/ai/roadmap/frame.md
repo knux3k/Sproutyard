@@ -134,7 +134,7 @@ restore; 1,000 lines meet a stated budget.
 
 ## FRM-5 Less CPU time per frame
 
-- Status (FRM-5): open; CPU frame 18% lower on the cloud machine (decisions 0416, 0417), 30% needs the hardware run, see the open question
+- Status (FRM-5): done 2026-12-11, PR 353, level slice, OWN-1 pending
 - Proof (FRM-5): `proofs/performance.md` (FRM-5); reference images and drift hash unchanged; `draw_bundles_leave_the_image_unchanged` in `engine-render/tests/render.rs`
 - Unchecked (FRM-5): OWN-1 pending: desktop GPU before and after, with and without `SPROUTYARD_BUNDLES=1`
 - Tier: Opus. Size: L. Wave: 2.
@@ -155,7 +155,7 @@ Each step keeps images identical.
 same machine, with before and after in the proofs file; all reference images pass; the
 change is listed for a hardware run.
 
-**Open question (FRM-5).** On the 4-core cloud VM with lavapipe the CPU frame fell 18%, not
+**Settled (FRM-5), 2026-12-11: (a), the owner took the slice.** On the 4-core cloud VM with lavapipe the CPU frame fell 18%, not
 30%: the driver allocates per recorded command, a share nothing above touches. Done: instance
 upload filled on the pool beside recording, grouping memo, one cascade sweep, fewer per-tick
 allocations; bundles opt-in (no gain here); two-thread finish dropped (no gain). Choices:
