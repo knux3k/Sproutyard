@@ -1,0 +1,12 @@
+{
+  "scene": "examples/water.scene.json",
+  "seed": 1,
+  "ticks": 600,
+  "assertions": [
+    { "count": { "with": ["Water"], "equals": 1 } },
+    { "field": { "entity": 16, "path": "Transform.translation.y", "op": "gt", "value": -0.05 } },
+    { "field": { "entity": 16, "path": "Transform.translation.y", "op": "lt", "value": 0.05 } },
+    { "state_hash": "7a827988fa026cd782862ae1e063d78037dfe76b328ee084a41e374fda3ce431" }
+  ],
+  "image": { "reference": "examples/reference/water-below.png", "camera": 2, "size": "480x270" }
+}

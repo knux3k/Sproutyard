@@ -144,7 +144,9 @@ for an owner session (`OWN-8 pending`).
 
 ## INP-5 Action sets
 
-- Status (INP-5): open
+- Status (INP-5): done 2026-12-11, PR 372, level usable
+- Proof (INP-5): `cargo test -p engine-input --lib sets` (one key drives two actions in two sets, one at a time; a switch mid-press releases the old action; no resource reads as before; player copies; replay), `cargo test -p engine-cli --test action_sets` (a script switches sets while Space is held; the recording replays to its hash). Linux x64 cloud VM.
+- Unchecked (INP-5): no proof game or kit uses sets yet. A player copy (`p2.jump`) that first appears at 0 is missed by the recorder (INP-4), not fixed here. The conflict check inside a set was already on main (decision 0510).
 - Tier: Sonnet. Size: S. Wave: 2.
 - Needs: INP-1.
 - Decisions: 0516.

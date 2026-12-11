@@ -107,6 +107,7 @@ fn every_example_is_valid_and_canonical() {
         "decals",
         "see-through",
         "see-through-crossing",
+        "water",
         "nav-room",
         "nav-topdown2d",
         "nav-flat-crowd",

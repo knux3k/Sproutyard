@@ -17,6 +17,7 @@ pub mod device_lost;
 pub mod effects;
 mod environment;
 pub mod extract;
+pub mod frame_pacing;
 pub mod frame_stats;
 mod fxaa;
 pub mod gpu;
@@ -38,6 +39,7 @@ mod skinning;
 mod spritebatch;
 pub mod text_keys;
 mod ui_text;
+pub mod water;
 pub mod window;
 mod worldquads;
 
