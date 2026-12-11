@@ -792,6 +792,8 @@ impl Module for FluidModule {
             volume: access_volume,
             add: access_add,
             remove: access_remove,
+            add_cm3: access_add_cm3,
+            remove_cm3: access_remove_cm3,
         });
         BeforeExtract::add(world, "fluid", flush);
         BulkDrawHooks::add(world, draw_hook);
@@ -2084,6 +2086,19 @@ fn access_remove(world: &mut World, kind: &str, a: [f32; 3], m3: f64) -> std::re
     let want = (m3 > 0.0).then(|| m3_to_cm3(m3));
     remove(world, None, kind_opt(kind), area(a), want)
         .map(|v| v.iter().map(|x| x.1 as f64).sum::<f64>() / 1e6)
+}
+
+fn access_add_cm3(world: &mut World, kind: &str, a: [f32; 3], cm3: u64) -> std::result::Result<u64, String> {
+    add(world, None, kind, area(a), cm3)
+}
+
+fn access_remove_cm3(
+    world: &mut World,
+    kind: &str,
+    a: [f32; 3],
+    cm3: u64,
+) -> std::result::Result<u64, String> {
+    remove(world, None, kind_opt(kind), area(a), Some(cm3)).map(|v| v.iter().map(|x| x.1).sum())
 }
 
 /// Rebuilds the surface meshes of fields with `FluidSurface` whose cells changed (WLD-10,

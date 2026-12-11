@@ -2005,6 +2005,7 @@ dependencies = [
  "engine-assets",
  "engine-cells",
  "engine-core",
+ "engine-fluid",
  "engine-host",
  "engine-input",
  "engine-jobs",
