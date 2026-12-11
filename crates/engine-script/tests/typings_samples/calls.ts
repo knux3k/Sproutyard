@@ -45,6 +45,9 @@ export function update(self: Entity): void {
   const at = { x: 0, y: 0, z: 0 };
   const hits: Entity[] = engine.overlap({ Ball: { radius: 1 } }, at, { skipSensors: true });
   engine.blast(at, 6, 150, { falloff: "sharp", lift: 0.5 });
+  engine.structurePieces(self, { add: ["Chimney"], remove: ["Door"] });
+  engine.structureBreak(self, { at, radius: 2, strength: 10 });
+  engine.structureBreak(7, { pieces: ["WallN1"] });
   const cast = engine.shapeCast({ Cuboid: { half_extents: [1, 1, 1] } }, at, { x: 0, y: -1, z: 0 }, 10, { exclude: self });
   const all = engine.raycastAll(at, { x: 0, y: -1, z: 0 }, 5, { layers: 1 });
   const ray = engine.raycast(at, { x: 0, y: -1, z: 0 }, 5, self);

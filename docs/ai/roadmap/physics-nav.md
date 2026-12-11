@@ -420,7 +420,11 @@ weather recipe). Air between worlds.
 
 ## PHY-16 Structures built in stages that break into pieces
 
-- Status (PHY-16): open
+- Status (PHY-16): done 2026-12-11, PR 387, level usable
+- Proof (PHY-16): decisions 0626/0627; `engine-physics --test structures` (support, caps,
+  hash after save mid-fall), `engine-cli --test structures` (5 stage images), `engine-fluid
+  --test structure_pieces` (plank floats); `structure_budgets`; stability `structures`.
+- Unchecked (PHY-16): GPU frame with 100 freed pieces; Windows hashes (CI).
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: PHY-4 (`ConvexParts`); PHY-11 for pieces that float.
 - Decisions: 0626, 0627.

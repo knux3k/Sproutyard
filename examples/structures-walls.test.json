@@ -1,0 +1,11 @@
+{
+  "scene": "examples/structures.scene.json",
+  "seed": 1,
+  "ticks": 150,
+  "assertions": [
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "event": { "kind": "structure_error", "at_most": 0 } },
+    { "state_hash": "5cd5dd7cad31e1a1968b180039b57e2a29f1f2622689e19b9d0d1ef39f9f08c8" }
+  ],
+  "image": { "reference": "examples/reference/structures-walls.png", "camera": 1, "size": "480x270" }
+}

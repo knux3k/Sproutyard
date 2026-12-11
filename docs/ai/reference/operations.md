@@ -143,6 +143,9 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `terrain_store_info` | no | Read a ground's stores: cells, caps, ledgers, loaded sum, tiles, bytes. |
 | `scatter_preview` | no | Counts of a Scatter (or the first 4): grid points, copies per item, candidates dropped (no surface, height, slope, mask), colliders, copies per block of cells, and a hash of the placement. Counts only, never positions. |
 | `physics_blast` | yes | Push dynamic bodies within `radius` m of `at` away from it in the next step: `impulse` N s at the centre, falling to 0 at the edge. |
+| `structure_set_stage` | yes | Set a Structure's `stage` (its pieces and earlier stages' stand), or put pieces up (`add`) and take them away (`remove`) by name. |
+| `structure_break` | yes | Break a Structure's pieces loose into bodies: named `pieces`, or a blow (`at`, `radius` m, `strength` falling to 0 at the radius); support rule frees what rested on them. |
+| `structure_info` | no | A Structure's stages, standing pieces and freed bodies (`entity`), or a short row per structure. |
 | `fluid_create` | yes | Add a fluid field: `cells` [x, z] of `cell_mm` from `position` (XZ plane) on flat, image or terrain ground; types from a `*.fluids.json` (none: water). |
 | `fluid_edit` | yes | Change fluid in an area (`at` + `radius`, `rect`, or the whole field): `add` `volume` m3 of `kind`, `remove` up to `volume` (all) of `kind` (every type), or `fill` to world height `level`. |
 | `fluid_read` | no | A field's size, chunks awake, per type m3 stored/added/removed and `conserved`; m3 per type in an area; at `points` [x, z] ground, surface, depth per type, flow m/s. |
@@ -3853,6 +3856,73 @@ Output:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `waiting` | integer | yes | Blasts waiting for the next step, this one included. |
+
+## `structure_set_stage`
+
+Set a Structure's `stage` (its pieces and earlier stages' stand), or put pieces up (`add`) and take them away (`remove`) by name.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `add` | array of string |  |  |
+| `entity` | integer | yes |  |
+| `remove` | array of string |  |  |
+| `session` | string | yes |  |
+| `stage` | integer \| null |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `structures` | array of Row | yes |  |
+| `total` | integer | yes | Structures in the session. |
+
+## `structure_break`
+
+Break a Structure's pieces loose into bodies: named `pieces`, or a blow (`at`, `radius` m, `strength` falling to 0 at the radius); support rule frees what rested on them.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `at` | array \| null |  |  |
+| `entity` | integer | yes |  |
+| `pieces` | array of string |  |  |
+| `radius` | number |  |  |
+| `session` | string | yes |  |
+| `strength` | number |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `structures` | array of Row | yes |  |
+| `total` | integer | yes | Structures in the session. |
+
+## `structure_info`
+
+A Structure's stages, standing pieces and freed bodies (`entity`), or a short row per structure.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer \| null |  |  |
+| `session` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `structures` | array of Row | yes |  |
+| `total` | integer | yes | Structures in the session. |
 
 ## `fluid_create`
 

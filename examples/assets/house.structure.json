@@ -1,0 +1,27 @@
+{
+  "model": "house.glb",
+  "stages": ["foundation", "frame", "walls", "roof"],
+  "pieces": [
+    { "name": "Foundation", "stage": 0, "material": "stone", "mass": 21600, "strength": 50 },
+    { "name": "PostNW", "stage": 1, "material": "wood", "mass": 108, "rests_on": ["Foundation"], "strength": 6 },
+    { "name": "PostNE", "stage": 1, "material": "wood", "mass": 108, "rests_on": ["Foundation"], "strength": 6 },
+    { "name": "PostSW", "stage": 1, "material": "wood", "mass": 108, "rests_on": ["Foundation"], "strength": 6 },
+    { "name": "PostSE", "stage": 1, "material": "wood", "mass": 108, "rests_on": ["Foundation"], "strength": 6 },
+    { "name": "BeamN", "stage": 1, "material": "wood", "mass": 270, "rests_on": ["PostNW", "PostNE"], "strength": 6 },
+    { "name": "BeamS", "stage": 1, "material": "wood", "mass": 270, "rests_on": ["PostSW", "PostSE"], "strength": 6 },
+    { "name": "WallN1", "stage": 2, "material": "wood", "mass": 194, "rests_on": ["Foundation"], "strength": 3 },
+    { "name": "WallS1", "stage": 2, "material": "wood", "mass": 194, "rests_on": ["Foundation"], "strength": 3 },
+    { "name": "WallE1", "stage": 2, "material": "wood", "mass": 158, "rests_on": ["Foundation"], "strength": 3 },
+    { "name": "WallW1", "stage": 2, "material": "wood", "mass": 158, "rests_on": ["Foundation"], "strength": 3 },
+    { "name": "WallN2", "stage": 2, "material": "wood", "mass": 194, "rests_on": ["WallN1"], "strength": 3 },
+    { "name": "WallS2", "stage": 2, "material": "wood", "mass": 194, "rests_on": ["WallS1"], "strength": 3 },
+    { "name": "WallE2", "stage": 2, "material": "wood", "mass": 158, "rests_on": ["WallE1"], "strength": 3 },
+    { "name": "WallW2", "stage": 2, "material": "wood", "mass": 158, "rests_on": ["WallW1"], "strength": 3 },
+    { "name": "WallN3", "stage": 2, "material": "wood", "mass": 194, "rests_on": ["WallN2"], "strength": 3 },
+    { "name": "WallS3", "stage": 2, "material": "wood", "mass": 194, "rests_on": ["WallS2"], "strength": 3 },
+    { "name": "WallE3", "stage": 2, "material": "wood", "mass": 158, "rests_on": ["WallE2"], "strength": 3 },
+    { "name": "WallW3", "stage": 2, "material": "wood", "mass": 158, "rests_on": ["WallW2"], "strength": 3 },
+    { "name": "RoofN", "stage": 3, "material": "tile", "mass": 1843, "rests_on": ["BeamN"], "strength": 4 },
+    { "name": "RoofS", "stage": 3, "material": "tile", "mass": 1843, "rests_on": ["BeamS"], "strength": 4 }
+  ]
+}

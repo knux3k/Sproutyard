@@ -17,6 +17,8 @@ pub mod game;
 pub mod groups;
 pub mod planet;
 mod shapes;
+pub mod structure;
+pub mod structure_plan;
 pub mod vehicle;
 pub mod wind;
 
@@ -37,6 +39,9 @@ pub use game::{
 pub use planet::{GravityWell, GravityZone, PlanetCharacter, PlanetState, SphereFluid};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+pub use structure::{
+    Structure, StructureLimits, StructurePiece, StructureRequest, StructureRequests, StructureState,
+};
 pub use vehicle::{Vehicle, VehicleInput, VehicleState, VehicleWheel, VehicleWheelPose, WheelState};
 pub use wind::WindZone;
 
@@ -216,6 +221,13 @@ impl Module for PhysicsModule {
         r.set_check("VehicleWheelPose", vehicle::check_wheel_pose);
         r.register_component::<wind::WindZone>();
         r.set_check("WindZone", wind::check_wind_zone);
+        r.register_component::<structure::Structure>();
+        r.set_check("Structure", structure::check_structure);
+        r.register_component::<structure::StructureState>();
+        r.register_component::<structure::StructurePiece>();
+        r.register_resource::<structure::StructureLimits>();
+        r.register_resource::<structure::StructureRequests>();
+        r.set_check("StructureRequests", structure::check_requests);
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -224,6 +236,12 @@ impl Module for PhysicsModule {
         schedule.add_systems(place_moved.in_set(engine_core::time::LivePass::Bodies));
         // Wind and blasts become forces and impulses for this tick's step (decision 0479).
         schedule.add_systems(wind::wind_tick.in_set(Stage::Logic));
+        // Stages, breaks and freed pieces, before the step that moves them (decision 0626).
+        schedule.add_systems(
+            structure::structure_tick
+                .in_set(Stage::Logic)
+                .before(wind::wind_tick),
+        );
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
@@ -240,6 +258,9 @@ impl Module for PhysicsModule {
         let Some(settings) = world.get_resource::<PhysicsSettings>().copied() else {
             world.remove_resource::<Physics>();
             world.remove_resource::<PhysicsPlane>();
+            // Structures still stand and draw without physics; nothing breaks loose.
+            structure::load(world);
+            structure::stand(world);
             return Ok(());
         };
         world.insert_resource(PhysicsPlane {
@@ -249,6 +270,8 @@ impl Module for PhysicsModule {
             .get_resource::<SceneDir>()
             .map(|d| d.0.clone())
             .unwrap_or_default();
+        // Structure files first: freed pieces' colliders read the game meshes they store.
+        structure::load(world);
         let ids = scene_ids(world);
         let mut track = BodyTracking::default();
         let physics = match settings.mode {
@@ -257,6 +280,8 @@ impl Module for PhysicsModule {
         };
         world.insert_resource(physics);
         world.insert_resource(track);
+        // Structures' standing bodies join the world just built (decision 0626).
+        structure::stand(world);
         Ok(())
     }
 

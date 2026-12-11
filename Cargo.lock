@@ -1805,6 +1805,7 @@ dependencies = [
  "bevy_reflect",
  "engine-assets",
  "engine-core",
+ "engine-host",
  "libm",
  "postcard",
  "rapier2d",

@@ -102,6 +102,8 @@ pub mod stability;
 #[cfg(feature = "starter")]
 pub mod starter;
 pub mod state;
+#[cfg(feature = "physics")]
+pub mod structure;
 #[cfg(feature = "audio")]
 pub mod synth;
 #[cfg(feature = "terrain")]
@@ -348,6 +350,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         scatter::ops(),
         #[cfg(feature = "physics")]
         blast::ops(),
+        #[cfg(feature = "physics")]
+        structure::ops(),
         #[cfg(feature = "fluid")]
         fluid::ops(),
         #[cfg(feature = "cells")]

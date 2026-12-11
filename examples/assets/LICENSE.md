@@ -19,6 +19,7 @@
 | `knight.glb` | "Knight" of the KayKit Adventurers Character Pack 1.0 by Kay Lousberg (https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0), from the CC0 pool (`knight-kaykit-adventurers-character-pack-93200f94732a`); 8 of its 76 clips kept and unused buffer data dropped by `tools/slim_glb.py` | CC0 1.0 (public domain) |
 | `knight.crowd` | Made from `knight.glb` by this repository's `anim_bake_crowd` operation (its clips sampled into a pose image, decision 0465) | CC0 1.0 (public domain) |
 | `level-kit.gltf` | Made for this project by a short script: a sample level of boxes, a ramp, three lights and a camera, with collider names (AST-5, decision 0549); `level-kit.prefab.json` is made from it by `gltf_instantiate` | CC0 1.0 (public domain) |
+| `house.glb`, `house.structure.json` | Made for this project by `tools/make_house_glb.py`: a house of 21 named box pieces (foundation, posts, beams, wall planks, roof) in three materials, and the structure file that lists them (PHY-16, decision 0626) | CC0 1.0 (public domain) |
 
 FBX test fixtures in `crates/engine-import/tests/fixtures/fbx/` (`*.fbx`, `*.glb`,
 `checker.png`) were made for this project with Blender and Assimp by `make_fixtures.py` in that
