@@ -12,6 +12,10 @@
 struct SeeThroughU {
     bend: vec4<f32>, // refraction index, thickness (m), blur 0..1, fade (m)
     tint: vec4<f32>, // rgb = light passing through, w = 1 for the crossing blend
+    // Water (WLD-5, water.wgsl): zero for every other surface.
+    water_a: vec4<f32>, // rgb = shallow tint, w = clarity (m)
+    water_b: vec4<f32>, // rgb = deep colour, w = foam (m)
+    water_c: vec4<f32>, // waves 0..1, wave size (m), wave speed (m/s), 1 for water
 };
 
 @group(3) @binding(0) var scene_color: texture_2d<f32>;
@@ -55,8 +59,15 @@ fn st_fade(st: SeeThroughU, distance: f32, uv: vec2<f32>) -> f32 {
 
 @fragment
 fn fs_see_through(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    let surface = lit_pixel(in, front, false);
     let st = st_settings(in);
+    // Water lights its surface with moving normals (water.wgsl); lit here, outside any
+    // branch, because lighting takes screen-space derivatives.
+    var lit_in = in;
+    lit_in.normal = water_normal(in, st);
+    let surface = lit_pixel(lit_in, front, false);
+    if (st.water_c.w > 0.5) {
+        return water_pixel(lit_in, front, st, surface, in.normal);
+    }
     let to_eye = view.eye.xyz - in.world_pos;
     let distance = length(to_eye);
     let dims = vec2<f32>(textureDimensions(scene_color));
