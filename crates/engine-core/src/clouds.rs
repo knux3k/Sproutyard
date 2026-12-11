@@ -63,7 +63,10 @@ pub fn check_clouds(value: &mut dyn Reflect) -> Result<(), String> {
         return Err(format!("cover is {}; give 0 (clear) to 1 (overcast)", c.cover));
     }
     if !(c.height.is_finite() && (1.0..=20_000.0).contains(&c.height)) {
-        return Err(format!("height is {}; give 1 to 20000 m (1500 is usual)", c.height));
+        return Err(format!(
+            "height is {}; give 1 to 20000 m (1500 is usual)",
+            c.height
+        ));
     }
     if !(c.thickness.is_finite() && (1.0..=10_000.0).contains(&c.thickness)) {
         return Err(format!("thickness is {}; give 1 to 10000 m", c.thickness));

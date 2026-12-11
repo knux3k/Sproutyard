@@ -174,8 +174,9 @@ fn fs_sky_dome(in: SkyOut) -> @location(0) vec4<f32> {
 // ---- cloud layer (REN-14, decision 0408) ----
 // The sky's entry point while the scene has `Clouds`: the layer of `cloud_density` (pbr.wgsl)
 // over the sky behind it, seen from below or from inside it. From above it is left out (that
-// view is package REN-16). One density read where the eye's ray meets the layer's base, one
-// toward the sun for the light that crosses it; no marching, so the cost per pixel is fixed.
+// view is package REN-16). One density read where the eye's ray meets the layer's base, a
+// coarser one toward the sun for the light that crosses it; no marching, so the cost per pixel
+// is fixed.
 const CLOUD_FADE: f32 = 20000.0; // metres over which far cloud melts into the sky behind it
 
 // Henyey-Greenstein phase with g = 0.6, divided by its value for light that scatters evenly:
@@ -198,7 +199,7 @@ fn sky_clouds(d: vec3<f32>, behind: vec3<f32>) -> vec3<f32> {
         return behind;
     }
     let hit = eye.xz + d.xz * t;
-    let density = cloud_density(hit);
+    let density = cloud_density(hit, 4);
     if (density <= 0.0) {
         return behind;
     }
@@ -209,7 +210,7 @@ fn sky_clouds(d: vec3<f32>, behind: vec3<f32>) -> vec3<f32> {
     let l = main_light_direction();
     var sun = vec3<f32>(0.0);
     if (l.y > 0.0) {
-        let toward = cloud_density(hit + l.xz * (0.5 * depth / max(l.y, 0.15)));
+        let toward = cloud_density(hit + l.xz * (0.5 * depth / max(l.y, 0.15)), 2);
         let self_shade = exp(-toward * depth * CLOUD_SIGMA * 0.6);
         let thick = exp(-density * depth * CLOUD_SIGMA * 0.5);
         sun = main_light_color() * (0.2 + 0.8 * self_shade) * mix(0.3, 1.0, thick)

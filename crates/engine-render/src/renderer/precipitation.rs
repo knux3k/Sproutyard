@@ -111,9 +111,11 @@ pub(super) fn prepare(
     let drops = (max * (p.rate / full).clamp(0.0, 1.0).sqrt()).round() as u32;
     let roof = roof_view_proj(view.eye);
     r.shared.write_views(ROOF_SLOT, &[roof], frame.time);
-    r.shared
-        .queue
-        .write_buffer(&gpu.buffer, 0, bytemuck::bytes_of(&uniform(p, drops, roof, frame.time_f64)));
+    r.shared.queue.write_buffer(
+        &gpu.buffer,
+        0,
+        bytemuck::bytes_of(&uniform(p, drops, roof, frame.time_f64)),
+    );
     r.precipitation.drops = drops;
 }
 
@@ -243,7 +245,8 @@ fn new_gpu(r: &Renderer) -> PrecipGpu {
         label: Some("precipitation"),
         source: wgpu::ShaderSource::Wgsl(format!("{PBR}\n{SOURCE}").into()),
     });
-    let pipelines = [r.color_format, crate::post::HDR_FORMAT].map(|format| pipeline(r, &layout, &module, format));
+    let pipelines =
+        [r.color_format, crate::post::HDR_FORMAT].map(|format| pipeline(r, &layout, &module, format));
     PrecipGpu {
         buffer,
         group,
@@ -291,7 +294,12 @@ fn pipeline(
 }
 
 /// Draws the roof map: depth of every caster from straight above, before any view.
-pub(super) fn draw_roof(r: &Renderer, plan: &FramePlan, encoder: &mut wgpu::CommandEncoder, stats: &mut RenderStats) {
+pub(super) fn draw_roof(
+    r: &Renderer,
+    plan: &FramePlan,
+    encoder: &mut wgpu::CommandEncoder,
+    stats: &mut RenderStats,
+) {
     let Some(gpu) = r.precipitation.gpu.as_ref().filter(|_| r.precipitation.drops > 0) else {
         return;
     };
@@ -324,7 +332,13 @@ pub(super) fn draw_roof(r: &Renderer, plan: &FramePlan, encoder: &mut wgpu::Comm
 }
 
 /// The drops into a view; not into probe captures or the one-pass stereo target.
-pub(super) fn draw(r: &Renderer, plan: &FramePlan, pass: &mut wgpu::RenderPass, at: &At, stats: &mut RenderStats) {
+pub(super) fn draw(
+    r: &Renderer,
+    plan: &FramePlan,
+    pass: &mut wgpu::RenderPass,
+    at: &At,
+    stats: &mut RenderStats,
+) {
     let drops = r.precipitation.drops;
     let Some(gpu) = r.precipitation.gpu.as_ref() else {
         return;

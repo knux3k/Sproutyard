@@ -30,6 +30,7 @@ pub(super) fn prepare(drift: &mut CloudDrift, frame: &FrameData, lu: &mut Lights
         drift.last = None;
         return;
     };
+    // The drift goes on under a clear sky, so cloud that comes back is where it would be.
     let now = frame.time_f64;
     // Time going back (a load, a replay) starts the drift again from that time.
     let dt = match drift.last {
@@ -43,6 +44,9 @@ pub(super) fn prepare(drift: &mut CloudDrift, frame: &FrameData, lu: &mut Lights
     drift.offset = (drift.offset + c.velocity.as_dvec2() * dt).rem_euclid(DVec2::splat(PERIOD));
     // The noise is pinned to cell zero's frame, so it does not jump when the view's cell does.
     let at = (c.origin.as_dvec2() - drift.offset).rem_euclid(DVec2::splat(PERIOD));
+    if !c.any() {
+        return;
+    }
     lu.count[2] |= FLAG_CLOUDS;
     lu.cloud = [c.height, c.thickness, at.x as f32, at.y as f32];
     lu.cloud_grid = [c.corner.x, c.corner.y, CLOUD_CELL_M as f32, CLOUD_CELLS as f32];

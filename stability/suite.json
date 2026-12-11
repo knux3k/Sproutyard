@@ -666,6 +666,17 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-clouds",
+      "description": "Clouds, rain and snow (REN-14, decisions 0408, 0409): broken cloud drifting over a village in steady rain and a light wind, the ground shaded under the layer, a shelter keeping the rain off what is under it, both eyes of an emulated headset.",
+      "kind": "render",
+      "scene": "examples/clouds.scene.json",
+      "views": 2,
+      "size": "640x360",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-sky-shader",
       "description": "A game's own WGSL sky (REN-8, decision 0394): painted bands, a ringed sun and drifting clouds behind pillars and a mirror ball, lighting them through the environment.",
       "kind": "render",

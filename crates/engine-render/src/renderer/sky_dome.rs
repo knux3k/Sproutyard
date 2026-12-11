@@ -133,7 +133,7 @@ pub(super) fn draw(
             None => return,
         }
     };
-    let clouds = plan.frame.clouds.is_some();
+    let clouds = plan.frame.clouds.as_ref().is_some_and(|c| c.any());
     let pipeline = match (at.target == variants::STEREO, clouds) {
         (true, false) => pipelines.stereo.get_or_init(|| {
             let module = pipelines.stereo_module.get(&r.shared.device);

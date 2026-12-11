@@ -49,9 +49,11 @@ fn no_rain(s: &mut Sim) {
 
 /// The camera (scene id 1) moved to `at`, looking at `target`.
 fn place_camera(s: &mut Sim, at: [f32; 3], target: [f32; 3]) {
-    let mut q = s
-        .world
-        .query::<(&engine_core::scene::SceneId, &mut Transform, &mut engine_core::spatial::LookAt)>();
+    let mut q = s.world.query::<(
+        &engine_core::scene::SceneId,
+        &mut Transform,
+        &mut engine_core::spatial::LookAt,
+    )>();
     for (id, mut t, mut look) in q.iter_mut(&mut s.world) {
         if id.0 == 1 {
             t.translation = engine_core::spatial::Vec3::new(at[0], at[1], at[2]);
@@ -76,7 +78,11 @@ fn check_reference(name: &str, pixels: &[u8], gpu: &Gpu) {
     assert_eq!((reference.width, reference.height), REF_SIZE);
     let d = diff(pixels, &reference.rgba, REFERENCE_THRESHOLD);
     eprintln!("{name} on {}: {d:?}", gpu.describe());
-    assert!(within_reference_tolerance(&d), "{name}: {d:?} on {}", gpu.describe());
+    assert!(
+        within_reference_tolerance(&d),
+        "{name}: {d:?} on {}",
+        gpu.describe()
+    );
 }
 
 /// Mean colour of rows `rows` of the image, 0 to 255.
@@ -112,7 +118,11 @@ fn clear_broken_and_overcast_match_their_references() {
         render(&gpu, &s)
     };
     let mut shots = Vec::new();
-    for (name, cover) in [("clouds-clear", 0.0), ("clouds-broken", 0.45), ("clouds-overcast", 1.0)] {
+    for (name, cover) in [
+        ("clouds-clear", 0.0),
+        ("clouds-broken", 0.45),
+        ("clouds-overcast", 1.0),
+    ] {
         let mut s = scene();
         no_rain(&mut s);
         set_cover(&mut s, cover);
@@ -121,7 +131,11 @@ fn clear_broken_and_overcast_match_their_references() {
         shots.push(px);
     }
     // No cover draws the sky and ground of a scene without `Clouds`, pixel for pixel.
-    assert_eq!(changed(&shots[0], &without), 0, "clear sky differs from no clouds");
+    assert_eq!(
+        changed(&shots[0], &without),
+        0,
+        "clear sky differs from no clouds"
+    );
     // Overcast: a grey sky (less blue over red) and shaded ground.
     let sky = |px: &[u8]| mean(px, 0..30);
     let (clear, overcast) = (sky(&shots[0]), sky(&shots[2]));
@@ -131,10 +145,16 @@ fn clear_broken_and_overcast_match_their_references() {
     );
     let ground = |px: &[u8]| mean(px, 150..180);
     let (lit, shaded) = (ground(&shots[0]), ground(&shots[2]));
-    assert!(shaded[1] < lit[1] * 0.9, "ground under overcast {shaded:?} against clear {lit:?}");
+    assert!(
+        shaded[1] < lit[1] * 0.9,
+        "ground under overcast {shaded:?} against clear {lit:?}"
+    );
     // Broken cloud: part of the sky changed, part not.
     let n = changed(&shots[1][..30 * 320 * 4], &shots[0][..30 * 320 * 4]);
-    assert!((500..9000).contains(&n), "broken cloud changed {n} of 9600 sky pixels");
+    assert!(
+        (500..9000).contains(&n),
+        "broken cloud changed {n} of 9600 sky pixels"
+    );
 }
 
 #[test]
@@ -164,7 +184,10 @@ fn rain_and_snow_match_their_references_and_repeat() {
     check_reference("clouds-snow", &white, &gpu);
     // Flakes are white and many: the lower half of the picture gets lighter.
     let (a, b) = (mean(&white, 90..180), mean(&dry, 90..180));
-    assert!(a.iter().sum::<f32>() > b.iter().sum::<f32>() + 3.0, "snow {a:?} against dry {b:?}");
+    assert!(
+        a.iter().sum::<f32>() > b.iter().sum::<f32>() + 3.0,
+        "snow {a:?} against dry {b:?}"
+    );
 }
 
 #[test]
@@ -205,7 +228,7 @@ fn the_shelter_keeps_rain_off_what_is_under_it() {
 fn a_weather_field_sets_cover_and_rain_by_place() {
     use engine_core::weather::WeatherArea;
     let modules: engine_core::Modules = std::sync::Arc::new(vec![
-        Box::new(engine_weather::WeatherModule) as Box<dyn engine_core::Module>,
+        Box::new(engine_weather::WeatherModule) as Box<dyn engine_core::Module>
     ]);
     // A 64 km map of 1 km cells from the origin; the camera 2 km in from its west edge.
     let text = r#"{"format":"marionette.scene","version":1,"entities":[
@@ -255,4 +278,57 @@ fn a_weather_field_sets_cover_and_rain_by_place() {
     let p = frame.precipitation.expect("snow at the camera");
     assert!(p.snow);
     assert!((p.rate - 10.0).abs() < 0.01, "rate {}", p.rate);
+}
+
+/// The example with `edit` applied to its JSON, after one tick.
+fn scene_with(edit: impl Fn(&mut serde_json::Value)) -> Sim {
+    let text = std::fs::read_to_string(repo().join("examples/clouds.scene.json")).unwrap();
+    let mut json: serde_json::Value = serde_json::from_str(&text).unwrap();
+    edit(&mut json);
+    let mut s = Sim::from_text(&json.to_string(), None, default_registry(), 1).unwrap();
+    s.run(1);
+    s
+}
+
+#[test]
+fn clouds_and_rain_draw_in_stereo_into_bloom_and_at_render_scale() {
+    let Some(gpu) = gpu() else { return };
+    // Both eyes: one pass with clouds alone (the sky's stereo pipeline), and the same pictures
+    // drawn eye by eye; with rain the one-pass path steps aside, so both ways agree exactly.
+    for rain in [false, true] {
+        let s = scene_with(|j| {
+            if !rain {
+                j["resources"].as_object_mut().unwrap().remove("Precipitation");
+            }
+        });
+        let frame = extract(&s.world);
+        let mut pictures = Vec::new();
+        for single in [false, true] {
+            let mut off = Offscreen::new(&gpu, REF_SIZE.0 / 2, REF_SIZE.1, 4, repo().join("examples"));
+            if !off.set_single_pass_stereo(&gpu, single) && single {
+                eprintln!("skipping the multiview half: none on {}", gpu.describe());
+                return;
+            }
+            off.render_eyes(&gpu, &frame, None, 2, 0.064).unwrap();
+            pictures.push(off.read_pixels(&gpu).unwrap());
+        }
+        let d = diff(&pictures[0], &pictures[1], REFERENCE_THRESHOLD);
+        assert!(d.max <= 2, "rain {rain}: single-pass stereo differs: {d:?}");
+    }
+    // Into the floating-point target of bloom, and at a scaled-down world image: the weather
+    // still changes the picture.
+    for (name, value) in [
+        ("Bloom", serde_json::json!({"threshold": 1.0, "intensity": 0.1})),
+        ("RenderScale", serde_json::json!({"scale": 0.5, "sharpness": 0.0})),
+    ] {
+        let wet = scene_with(|j| j["resources"][name] = value.clone());
+        let dry = scene_with(|j| {
+            j["resources"][name] = value.clone();
+            let r = j["resources"].as_object_mut().unwrap();
+            r.remove("Precipitation");
+            r.remove("Clouds");
+        });
+        let n = changed(&render(&gpu, &wet), &render(&gpu, &dry));
+        assert!(n > 2000, "{name}: clouds and rain changed only {n} pixels");
+    }
 }

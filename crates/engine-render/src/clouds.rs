@@ -41,6 +41,13 @@ pub struct CloudsData {
     pub cover: [f32; CLOUD_CELLS * CLOUD_CELLS],
 }
 
+impl CloudsData {
+    /// True when some cell has cloud: a clear square draws and shades nothing.
+    pub fn any(&self) -> bool {
+        self.cover.iter().any(|c| *c > 0.0)
+    }
+}
+
 /// Rain or snow of one frame (decision 0409).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PrecipitationData {
@@ -87,7 +94,9 @@ pub(crate) fn extract(world: &World, frame: &mut FrameData, shift: Option<&ViewS
             snow = s.snow;
             rate = (f64::from(s.rain.max(0)) / NM_S_PER_MM_H) as f32;
         }
-        let wind = wind.map_or(Vec3::ZERO, |w| Vec3::new(w.direction.x, w.direction.y, w.direction.z) * w.strength);
+        let wind = wind.map_or(Vec3::ZERO, |w| {
+            Vec3::new(w.direction.x, w.direction.y, w.direction.z) * w.strength
+        });
         if rate > 0.0 {
             frame.precipitation = Some(PrecipitationData {
                 snow,

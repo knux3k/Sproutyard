@@ -750,20 +750,23 @@ fn cloud_value(p: vec2<f32>, wrap: i32) -> f32 {
     return mix(a, b, u.y);
 }
 
-// The layer's shape at a place on the XZ plane, 0 to 1.
-fn cloud_noise(xz: vec2<f32>) -> f32 {
+// The layer's shape at a place on the XZ plane, 0 to 1, from the first `octaves` octaves
+// (4 for what is seen, 2 where only the broad shape matters: shade and light through it).
+fn cloud_noise(xz: vec2<f32>, octaves: i32) -> f32 {
     var p = (xz + lights.cloud.zw) / CLOUD_FEATURE;
     var wrap = CLOUD_WRAP;
     var amp = 0.5;
     var sum = 0.0;
-    for (var o = 0; o < 4; o = o + 1) {
+    var total = 0.0;
+    for (var o = 0; o < octaves; o = o + 1) {
+        total = total + amp;
         sum = sum + amp * cloud_value(p, wrap);
         // Whole-cell shifts keep each octave tiling with the same period.
         p = p * 2.0 + vec2<f32>(17.0, 29.0);
         wrap = wrap * 2;
         amp = amp * 0.5;
     }
-    return sum / 0.9375;
+    return sum / total;
 }
 
 fn cloud_cover_cell(x: i32, y: i32) -> f32 {
@@ -784,15 +787,16 @@ fn cloud_cover_at(xz: vec2<f32>) -> f32 {
     return mix(a, b, f.y);
 }
 
-// How much cloud is over a place, 0 (clear) to 1 (full depth of the layer).
-fn cloud_density(xz: vec2<f32>) -> f32 {
+// How much cloud is over a place, 0 (clear) to 1 (full depth of the layer), from
+// `octaves` octaves of the shape.
+fn cloud_density(xz: vec2<f32>, octaves: i32) -> f32 {
     let c = cloud_cover_at(xz);
     if (c <= 0.0) {
         return 0.0;
     }
     // More cover lowers the bar the noise must pass; full cover fills the whole sky.
     let edge = mix(0.75, 0.2, c);
-    let shape = smoothstep(edge - 0.06, edge + 0.1, cloud_noise(xz));
+    let shape = smoothstep(edge - 0.06, edge + 0.1, cloud_noise(xz, octaves));
     return max(shape * smoothstep(0.0, 0.1, c), smoothstep(0.9, 1.0, c));
 }
 
@@ -807,7 +811,7 @@ fn cloud_shade(p: vec3<f32>, l: vec3<f32>) -> f32 {
     if (p.y >= mid) {
         return 1.0;
     }
-    let d = cloud_density(p.xz + l.xz * ((mid - p.y) / l.y));
+    let d = cloud_density(p.xz + l.xz * ((mid - p.y) / l.y), 2);
     let through = exp(-d * lights.cloud.y * CLOUD_SIGMA / max(l.y, 0.25));
     return 1.0 - 0.8 * (1.0 - through);
 }
