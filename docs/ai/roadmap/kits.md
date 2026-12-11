@@ -242,6 +242,7 @@ A generated track from a path, laps, rivals that follow the racing line.
 ### TPL-7 Endless runner
 - Status (TPL-7): open
 - Size: S. Wave: 2. Needs: AI-6, KIT-7.
+- Decisions: 0690.
 Seeded obstacles at rising speed; the proof reaches a stated distance.
 
 ### TPL-8 Story game
