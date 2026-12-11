@@ -3084,6 +3084,11 @@ type Scatter = {
   turn_degrees: number;
 };
 
+/** Places a [`Scatter`]'s copies only where the world recipe's scatter rule `rule` holds (package WLD-18, decision 0582): by layer, climate, height and slope as the recipe made the ground. Without a recipe that has the rule, no copy stands. */
+type ScatterClimate = {
+  rule: string;
+};
+
 /** A game's request to add scenes to the running one (decision 0349), honoured in order right after the tick that leaves it, then emptied. Resources in an added file are ignored (one `scene_add_resources_ignored` event names them). Scripts: `engine.addScene(path, tag)`. */
 type SceneAdd = {
   list: Array<{
@@ -4714,6 +4719,14 @@ type WorldCells = {
   per_tick: number;
 };
 
+/** Names a world recipe file for the `TerrainTiles` on the same entity. */
+type WorldRecipe = {
+  /** `<name>.world.json`, relative to the scene (or absolute). */
+  file: string;
+  /** Written by the module: the hash of the file the world was made from (16 hex digits). Leave it empty. */
+  hash: string;
+};
+
 /** Textures repeat by world size instead of the mesh's texture coordinates: one repeat every `metres` along the surface, projected along the world axis the surface faces most (decision 0401). A stretched blockout box keeps square bricks. Works with the model's own textures and with `MaterialTextures` (whose `tiling` and `offset` apply on top). */
 type WorldTiling = {
   /** Size of one texture repeat in metres (greater than 0). */
@@ -4979,6 +4992,7 @@ interface Components {
   RootMotion: RootMotion;
   RoundWorld: RoundWorld;
   Scatter: Scatter;
+  ScatterClimate: ScatterClimate;
   Script: Script;
   ScriptInbox: ScriptInbox;
   ScriptInit: ScriptInit;
@@ -5049,6 +5063,7 @@ interface Components {
   WeatherWatch: WeatherWatch;
   WhilePaused: WhilePaused;
   WindZone: WindZone;
+  WorldRecipe: WorldRecipe;
   WorldTiling: WorldTiling;
   XrCharacter: XrCharacter;
   XrCharacterState: XrCharacterState;
