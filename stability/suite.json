@@ -235,6 +235,34 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-car",
+      "description": "Car kit: a car driven by random keys, pad and handbrake presses on an oval of ten gates, with the chase camera and the lap readout running.",
+      "kind": "sim",
+      "scene": "kits/car/scenes/kit-car.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-car-bot",
+      "description": "Car kit: the bot driver runs three laps of the oval, finishes and holds the brakes.",
+      "kind": "sim",
+      "scene": "kits/car/scenes/kit-car-bot.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-car-crowd",
+      "description": "Car kit at scale: 50 cars driven by the kit's own bot round the oval at once, laps counted and the race ended for each.",
+      "kind": "sim",
+      "scene": "kits/car/scenes/kit-car-crowd.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 20.0
+    },
+    {
       "name": "kit-checkpoints",
       "description": "Checkpoints kit: a falling runner touches two checkpoints, falls out of the world and comes back at the last one, again and again.",
       "kind": "sim",
@@ -690,6 +718,26 @@
       "scene": "examples/decals.scene.json",
       "views": 2,
       "size": "640x360",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-3d-see-through",
+      "description": "See-through surfaces (REN-9, decision 0395): a pane bending coloured posts, a frosted pane, a tinted glass ball and water fading in at a block, read from copies of the scene; both eyes of an emulated headset, each its own pass while the scene is read.",
+      "kind": "render",
+      "scene": "examples/see-through.scene.json",
+      "views": 2,
+      "size": "640x360",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-3d-see-through-crossing",
+      "description": "Crossing see-through panes (REN-9, decision 0396): two panes in an X through the order-independent blend.",
+      "kind": "render",
+      "scene": "examples/see-through-crossing.scene.json",
       "fast_ticks": 120,
       "long_ticks": 18000,
       "frame_budget_ms": 11.1
@@ -1379,6 +1427,27 @@
       "memory_growth_mib": 64
     },
     {
+      "name": "starter-tower",
+      "description": "Game starter, tower defence template (enemies walking a path by distance, towers bought on open tiles and firing at what is in range; no physics): played with random input, headless.",
+      "kind": "sim",
+      "scene": "examples/starter-tower/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "starter-tower-render",
+      "description": "Game starter, tower defence template (enemies walking a path by distance, towers bought on open tiles and firing at what is in range; no physics): played with random input and rendered every tick.",
+      "kind": "render",
+      "scene": "examples/starter-tower/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1,
+      "memory_growth_mib": 64
+    },
+    {
       "name": "starter-runner",
       "description": "Game starter, endless runner template (the hero runs by itself and speeds up, one jump control, ground columns streamed in and out near the camera): played with random input, headless.",
       "kind": "sim",
@@ -1454,6 +1523,7 @@
     "bench/spawn-bug/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
     "examples/starter-physics/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-arena/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
+    "examples/starter-tower/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-runner/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/rust-module/spring.scene.json": "needs the example game's own binary (Spring is its component, decision 0062); examples/rust-module/tests/spring.rs checks determinism"
   }

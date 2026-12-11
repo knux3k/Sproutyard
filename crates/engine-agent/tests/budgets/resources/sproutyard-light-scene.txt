@@ -1,2 +1,3 @@
 # resources/list bytes of `sproutyard-light-scene` and its pages (decision 0725). A `#` line per raise says why.
-resources 1000
+# REN-9 (decision 0395): page glass.md for see-through surfaces that read the scene.
+resources 1500

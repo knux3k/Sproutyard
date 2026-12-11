@@ -42,13 +42,13 @@ title scene is rebuilt by refresh together with `main`; change the look in
 
 ## Brief (`brief.json`)
 
-`template` `maze` | `runner` | `platformer` | `physics` | `arena`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
+`template` `maze` | `runner` | `platformer` | `physics` | `tower` | `arena`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
 hard; `size` small | medium | large; `seed`; `style` (added to every art prompt); `words`
 {`pickups`, `win`, `lose`}; `colors` {`background`, `accent`} as `#rrggbb`; `assets.<slot>`
 {`describe`, `use` (path or `pool:<id>`), `search` (lookup words)}. Slots: maze 2D player,
 enemy, pickup, goal, wall, floor; maze 3D player, enemy, pickup, goal, wall (models); platformer
 player, enemy, pickup, goal, spikes, ground, background; physics player, pickup, goal, plank,
-spring, background; arena player, enemy, pickup, wall (models); runner as the platformer.
+spring, background; tower player (the tower), enemy, pickup (coin) (models); arena player, enemy, pickup, wall (models); runner as the platformer.
 
 ## Physics toy (decision 0672)
 
@@ -76,6 +76,13 @@ hang where only a needless jump meets them. The finish banner stands at the stat
 repeats at top speed until the lives are gone, with entities only for the columns near the
 camera. "endless", "runner" or "infinite" in a prompt pick it before the platformer. Example:
 `examples/starter-runner`.
+
+## Tower defence (decision 0691)
+
+Template `tower`: 3D, seen from above, no physics and no kit but the menus. Enemies walk the path
+(`=`, from `S` to `B`) by distance; the player moves a cursor, buys `dart` or `cannon` towers on open
+ground (`.`), sells, calls waves early. `plan` in CONFIG is the autopilot's stated placement (the
+proof); `waves` lists grunts, runners and brutes. Example: `examples/starter-tower`.
 
 ## A made game
 

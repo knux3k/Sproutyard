@@ -199,7 +199,10 @@ pointer or pad, undo. Done when: a small two-side game plays a recorded match to
 end and undo returns each earlier hash.
 
 ### KIT-19 Arcade car
-- Status (KIT-19): open
+- Status (KIT-19): done 2026-12-11, PR 366, level usable, OWN-4 pending
+- Proof (KIT-19): `kits/car/tests`: `kit-car-lap` (bot driver, 3 laps of an oval of 10 gates, finish at 2,106 ticks, pinned within 2,090 to 2,120, hash pinned); `kit-car-drift` (handbrake with full lock: 80 ticks of drift, 14 degrees of slip, grip restored); `kit-car-grip` (same turn without the handbrake: no drift); `kit-car` draws the chase view (llvmpipe). Stability `kit-car`, `kit-car-bot`, `kit-car-crowd` (50 cars) release, 3 seeds of 3,600 ticks; 100 cars 6.4 ms p50 once (`kit.json`). Cloud Linux, 4 cores. Decision 0685.
+- Unchecked (KIT-19): feel by hand on keys and a pad (OWN-4); the lap is the bot's, no lap by a person's keys is recorded; Windows hashes (CI); open question: 100 cars, or 20 with their own `CollisionLayers`, fail the snapshot hash check (0685).
+- Decisions: 0685.
 - Size: S. Wave: 2. Needs: AI-5, PHY-3.
 One tuned car with drift, a chase camera and lap timing along a path. Done when: a
 recorded lap ends within a pinned time.
@@ -230,8 +233,11 @@ Rooms to walk through, things to read and use, one puzzle chain.
 Push blocks onto targets; a solver proves each generated level and gives its move count.
 
 ### TPL-5 Tower defence
-- Status (TPL-5): open
+- Status (TPL-5): done 2026-12-11, PR 358, level usable, OWN-4 pending
+- Proof (TPL-5): cloud Linux: `cargo test -p engine-starter` (maps: one gate, one base, one unbroken path, room to build, same seed same map; the stated placement on open ground); `-p engine-cli --test starter` (made from a prompt, autopilot wins, 4 tests pass; digest moved only by the fifth genre; flow 429 sent, 5,948 read); test 11 draws `examples/reference/starter-tower.png` (llvmpipe). Autopilot won 15 of 15 levels (every size and difficulty, hard on seeds 1 to 3); nobody playing loses. Release stability: `starter-tower` 3,600 ticks seeds 1 to 3, tick p99 0.64 to 0.93 ms (budget 2.0), memory +0.2 MiB; `starter-tower-render` passes. Decision 0691.
+- Unchecked (TPL-5): feel with a real pad, keys and the cursor repeat by a person (OWN-4); frame budget on a hardware GPU; long (216,000 tick) run and the Windows hash of the example on main; no pointer placement.
 - Size: M. Wave: 2. Needs: AI-6, NAV-1, KIT-5, KIT-10.
+- Decisions: 0691.
 Enemies follow paths, towers are bought and placed; the proof is a stated placement.
 
 ### TPL-6 Racing
