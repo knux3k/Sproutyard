@@ -230,8 +230,11 @@ Rooms to walk through, things to read and use, one puzzle chain.
 Push blocks onto targets; a solver proves each generated level and gives its move count.
 
 ### TPL-5 Tower defence
-- Status (TPL-5): open
+- Status (TPL-5): done 2026-12-11, PR 358, level usable, OWN-4 pending
+- Proof (TPL-5): cloud Linux: `cargo test -p engine-starter` (maps: one gate, one base, one unbroken path, room to build, same seed same map; the stated placement on open ground); `-p engine-cli --test starter` (made from a prompt, autopilot wins, 4 tests pass; digest moved only by the fifth genre; flow 429 sent, 5,948 read); test 11 draws `examples/reference/starter-tower.png` (llvmpipe). Autopilot won 15 of 15 levels (every size and difficulty, hard on seeds 1 to 3); nobody playing loses. Release stability: `starter-tower` 3,600 ticks seeds 1 to 3, tick p99 0.64 to 0.93 ms (budget 2.0), memory +0.2 MiB; `starter-tower-render` passes. Decision 0691.
+- Unchecked (TPL-5): feel with a real pad, keys and the cursor repeat by a person (OWN-4); frame budget on a hardware GPU; long (216,000 tick) run and the Windows hash of the example on main; no pointer placement.
 - Size: M. Wave: 2. Needs: AI-6, NAV-1, KIT-5, KIT-10.
+- Decisions: 0691.
 Enemies follow paths, towers are bought and placed; the proof is a stated placement.
 
 ### TPL-6 Racing
