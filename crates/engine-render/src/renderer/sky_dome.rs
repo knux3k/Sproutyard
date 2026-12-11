@@ -4,7 +4,10 @@
 //!
 //! The shader is `pbr.wgsl` with `sky.wgsl` and one `sky_scene` function appended: the
 //! engine's gradient and atmosphere, or a game's `sky` function from its source. Nothing here
-//! exists until a scene has a `Sky`: the GPU state is made on first use. Ownership: the
+//! exists until a scene has a `Sky`: the GPU state is made on first use. With `Clouds`
+//! (REN-14, decision 0408) the same shader module draws through its other entry point,
+//! `fs_sky_clouds`, whose pipelines are made the first frame that asks; without them the
+//! pipelines and pixels are those of REN-8. Ownership: the
 //! `Renderer` owns one [`SkyDome`]; the pipelines and the 112-byte uniform buffer live in it,
 //! and `draw` only borrows them.
 
@@ -43,12 +46,19 @@ struct SkyUniform {
 }
 
 /// The sky's pipelines into the final and HDR targets, and the one-pass stereo pipeline made
-/// the first time a stereo frame asks.
+/// the first time a stereo frame asks; the same with the cloud layer, each made on first use.
 struct DomePipelines {
+    module: wgpu::ShaderModule,
     targets: [wgpu::RenderPipeline; 2],
     stereo_module: multiview::LazyModule,
     stereo: OnceLock<wgpu::RenderPipeline>,
+    clouds: [OnceLock<wgpu::RenderPipeline>; 2],
+    stereo_clouds: OnceLock<wgpu::RenderPipeline>,
 }
+
+/// Fragment entry points: the plain sky, and the sky with the cloud layer over it.
+const PLAIN: &str = "fs_sky_dome";
+const CLOUDS: &str = "fs_sky_clouds";
 
 /// GPU state of the sky, made when a scene first has a `Sky`.
 struct DomeGpu {
@@ -123,13 +133,21 @@ pub(super) fn draw(
             None => return,
         }
     };
-    let pipeline = if at.target == variants::STEREO {
-        pipelines.stereo.get_or_init(|| {
+    let clouds = plan.frame.clouds.is_some();
+    let pipeline = match (at.target == variants::STEREO, clouds) {
+        (true, false) => pipelines.stereo.get_or_init(|| {
             let module = pipelines.stereo_module.get(&r.shared.device);
-            pipeline(r, &gpu.layout, module, r.color_format, multiview::MASK)
-        })
-    } else {
-        &pipelines.targets[at.target]
+            pipeline(r, &gpu.layout, module, r.color_format, multiview::MASK, PLAIN)
+        }),
+        (true, true) => pipelines.stereo_clouds.get_or_init(|| {
+            let module = pipelines.stereo_module.get(&r.shared.device);
+            pipeline(r, &gpu.layout, module, r.color_format, multiview::MASK, CLOUDS)
+        }),
+        (false, false) => &pipelines.targets[at.target],
+        (false, true) => pipelines.clouds[at.target].get_or_init(|| {
+            let format = [r.color_format, crate::post::HDR_FORMAT][at.target];
+            pipeline(r, &gpu.layout, &pipelines.module, format, None, CLOUDS)
+        }),
     };
     pass.set_pipeline(pipeline);
     pass.set_bind_group(0, at.group, &[at.offset]);
@@ -286,16 +304,19 @@ fn build(r: &Renderer, layout: &wgpu::PipelineLayout, source: &str) -> Result<Do
         source: wgpu::ShaderSource::Wgsl(source.into()),
     });
     let targets = [
-        pipeline(r, layout, &module, r.color_format, None),
-        pipeline(r, layout, &module, crate::post::HDR_FORMAT, None),
+        pipeline(r, layout, &module, r.color_format, None, PLAIN),
+        pipeline(r, layout, &module, crate::post::HDR_FORMAT, None, PLAIN),
     ];
     if let Some(err) = pollster::block_on(scope.pop()) {
         return Err(err.to_string());
     }
     Ok(DomePipelines {
+        module,
         targets,
         stereo_module: multiview::LazyModule::new(source, "sky dome (stereo)"),
         stereo: OnceLock::new(),
+        clouds: [OnceLock::new(), OnceLock::new()],
+        stereo_clouds: OnceLock::new(),
     })
 }
 
@@ -305,6 +326,7 @@ fn pipeline(
     module: &wgpu::ShaderModule,
     format: wgpu::TextureFormat,
     multiview_mask: Option<std::num::NonZeroU32>,
+    fragment: &str,
 ) -> wgpu::RenderPipeline {
     r.shared.pipes.render(&wgpu::RenderPipelineDescriptor {
         label: Some("sky dome"),
@@ -325,7 +347,7 @@ fn pipeline(
         },
         fragment: Some(wgpu::FragmentState {
             module,
-            entry_point: Some("fs_sky_dome"),
+            entry_point: Some(fragment),
             compilation_options: Default::default(),
             targets: &[Some(wgpu::ColorTargetState {
                 format,

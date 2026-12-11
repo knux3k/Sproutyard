@@ -36,6 +36,9 @@ const FLAG_SPECULAR_AA: u32 = 2048;
 pub(super) const FLAG_AO: u32 = 4096;
 /// Decals (REN-7, decision 0391): the lit shader walks its cell's decal list.
 pub(super) const FLAG_DECALS: u32 = 8192;
+/// A cloud layer (REN-14, decision 0408): the sun's light is shaded by it, and the sky pass
+/// draws it; `cloud`, `cloud_grid` and `cloud_cover` hold it.
+pub(super) const FLAG_CLOUDS: u32 = 16384;
 /// Bits from here hold the debug view's code (decision 0420; `DEBUG_SHIFT` in `pbr.wgsl`).
 pub(super) const DEBUG_SHIFT: u32 = 16;
 
@@ -78,6 +81,14 @@ pub(crate) struct LightsUniform {
     pub fog_height: [f32; 4],
     /// Fog color toward the sun (rgb), mapped like `fog` under bloom.
     pub fog_sun: [f32; 4],
+    /// Cloud layer (REN-14): base height, thickness (m), noise offset along X and Z (m).
+    pub cloud: [f32; 4],
+    /// Cover square: corner X and Z (view frame), cell side (m), cells per side.
+    pub cloud_grid: [f32; 4],
+    /// Cover per cell, four to a vector, rows along +X.
+    pub cloud_cover: [[f32; 4]; crate::clouds::CLOUD_CELLS * crate::clouds::CLOUD_CELLS / 4],
+    /// Weather looks (REN-14): x = how wet surfaces look (0 to 1).
+    pub weather: [f32; 4],
 }
 
 /// The environment texture (prefiltered mips) and its irradiance.

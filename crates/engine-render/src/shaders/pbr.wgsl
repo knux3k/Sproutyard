@@ -41,6 +41,8 @@ const FLAG_SPECULAR_AA: u32 = 2048u;
 const FLAG_AO: u32 = 4096u;
 // Decals (REN-7, decision 0391): walk the cell's decal list before lighting.
 const FLAG_DECALS: u32 = 8192u;
+// A cloud layer (REN-14, decision 0408): it shades the main light, and the sky draws it.
+const FLAG_CLOUDS: u32 = 16384u;
 // Light grid per view: tiles across, tiles down (slices are in `ViewU::cluster`).
 const TILES_X: u32 = 16u;
 const TILES_Y: u32 = 9u;
@@ -72,6 +74,10 @@ struct LightsU {
     clusters: vec4<u32>,                 // lights in `cluster_lights`
     fog_height: vec4<f32>,               // base height (m), falloff per meter (FLAG_FOG_HEIGHT)
     fog_sun: vec4<f32>,                  // rgb = fog color toward the sun (FLAG_FOG_HEIGHT)
+    cloud: vec4<f32>,                    // base height, thickness (m), noise offset x, z (FLAG_CLOUDS)
+    cloud_grid: vec4<f32>,               // cover square corner x, z, cell side (m), cells per side
+    cloud_cover: array<vec4<f32>, 64>,   // cover 0 to 1 per cell, four per vector, rows along +x
+    weather: vec4<f32>,                  // x = how wet surfaces look, 0 to 1 (REN-14)
 };
 
 // One point or spot light, from the uniform arrays or the clustered list.
@@ -714,6 +720,105 @@ fn local_light_lambert(lt: LocalLight, p: vec3<f32>, n: vec3<f32>, n_geo: vec3<f
     return vec3<f32>(0.0);
 }
 
+// ---- clouds (REN-14, decision 0408) ----
+// One layer from `lights.cloud.x` up `lights.cloud.y` metres. Its cover per place is the
+// square `cloud_cover` (bilinear, clamped at its edges); its shape is value noise in four
+// octaves that tiles every CLOUD_FEATURE * CLOUD_WRAP metres, so the offset in `cloud.zw`
+// (absolute place plus drift) is kept below that on the CPU and f32 never loses the detail.
+const CLOUD_FEATURE: f32 = 3000.0; // metres per lattice cell of the first octave
+const CLOUD_WRAP: i32 = 64;        // lattice cells per period of the first octave
+const CLOUD_SIGMA: f32 = 0.004;    // light lost per metre through full cloud
+
+fn cloud_hash(x: i32, y: i32) -> f32 {
+    var h = u32(x) * 374761393u + u32(y) * 668265263u;
+    h = (h ^ (h >> 13u)) * 1274126177u;
+    h = h ^ (h >> 16u);
+    return f32(h & 0xffffu) / 65535.0;
+}
+
+// Value noise 0 to 1 at lattice place `p`, repeating every `wrap` cells.
+fn cloud_value(p: vec2<f32>, wrap: i32) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (3.0 - 2.0 * f);
+    let x0 = ((i32(i.x) % wrap) + wrap) % wrap;
+    let y0 = ((i32(i.y) % wrap) + wrap) % wrap;
+    let x1 = (x0 + 1) % wrap;
+    let y1 = (y0 + 1) % wrap;
+    let a = mix(cloud_hash(x0, y0), cloud_hash(x1, y0), u.x);
+    let b = mix(cloud_hash(x0, y1), cloud_hash(x1, y1), u.x);
+    return mix(a, b, u.y);
+}
+
+// The layer's shape at a place on the XZ plane, 0 to 1.
+fn cloud_noise(xz: vec2<f32>) -> f32 {
+    var p = (xz + lights.cloud.zw) / CLOUD_FEATURE;
+    var wrap = CLOUD_WRAP;
+    var amp = 0.5;
+    var sum = 0.0;
+    for (var o = 0; o < 4; o = o + 1) {
+        sum = sum + amp * cloud_value(p, wrap);
+        // Whole-cell shifts keep each octave tiling with the same period.
+        p = p * 2.0 + vec2<f32>(17.0, 29.0);
+        wrap = wrap * 2;
+        amp = amp * 0.5;
+    }
+    return sum / 0.9375;
+}
+
+fn cloud_cover_cell(x: i32, y: i32) -> f32 {
+    let n = i32(lights.cloud_grid.w);
+    let k = u32(clamp(y, 0, n - 1) * n + clamp(x, 0, n - 1));
+    return lights.cloud_cover[k / 4u][k % 4u];
+}
+
+// Cover at a place, 0 to 1, between the cells' centres.
+fn cloud_cover_at(xz: vec2<f32>) -> f32 {
+    let g = (xz - lights.cloud_grid.xy) / lights.cloud_grid.z - 0.5;
+    let i = floor(g);
+    let f = g - i;
+    let x = i32(i.x);
+    let y = i32(i.y);
+    let a = mix(cloud_cover_cell(x, y), cloud_cover_cell(x + 1, y), f.x);
+    let b = mix(cloud_cover_cell(x, y + 1), cloud_cover_cell(x + 1, y + 1), f.x);
+    return mix(a, b, f.y);
+}
+
+// How much cloud is over a place, 0 (clear) to 1 (full depth of the layer).
+fn cloud_density(xz: vec2<f32>) -> f32 {
+    let c = cloud_cover_at(xz);
+    if (c <= 0.0) {
+        return 0.0;
+    }
+    // More cover lowers the bar the noise must pass; full cover fills the whole sky.
+    let edge = mix(0.75, 0.2, c);
+    let shape = smoothstep(edge - 0.06, edge + 0.1, cloud_noise(xz));
+    return max(shape * smoothstep(0.0, 0.1, c), smoothstep(0.9, 1.0, c));
+}
+
+// Share of the main light, travelling toward `l` (normalized, toward the light), that comes
+// through the cloud layer to world point `p`: 1 without clouds, above the layer's middle or
+// with the light at the horizon. Scattered light keeps a shaded place from going black.
+fn cloud_shade(p: vec3<f32>, l: vec3<f32>) -> f32 {
+    if ((lights.count.z & FLAG_CLOUDS) == 0u || l.y <= 0.02) {
+        return 1.0;
+    }
+    let mid = lights.cloud.x + 0.5 * lights.cloud.y;
+    if (p.y >= mid) {
+        return 1.0;
+    }
+    let d = cloud_density(p.xz + l.xz * ((mid - p.y) / l.y));
+    let through = exp(-d * lights.cloud.y * CLOUD_SIGMA / max(l.y, 0.25));
+    return 1.0 - 0.8 * (1.0 - through);
+}
+
+// How wet surfaces look under rain, 0 (dry) to 1 (soaked), for shaders that darken or gloss
+// what is wet (REN-14, decision 0409). 0 without `Precipitation`, under snow, and indoors
+// too: it is the weather's, not the place's.
+fn weather_wetness() -> f32 {
+    return lights.weather.x;
+}
+
 // Lights for a game's own lighting model (decision 0706). A `surface` function that sets
 // `unlit` reads the scene's lights through these and nothing else, so a change to how the
 // engine stores lights changes these functions, not the games. Fragment stage only.
@@ -736,12 +841,17 @@ fn main_light_color() -> vec3<f32> {
 }
 
 // Fraction of the main light reaching world point `p` with geometric normal `n` (1 = lit):
-// its shadow map when shadows are on, else 1. Ray-traced shadows are not included.
+// its shadow map when shadows are on, times the shade of a cloud layer (REN-14), else 1.
+// Ray-traced shadows are not included.
 fn main_light_shadow(p: vec3<f32>, n: vec3<f32>) -> f32 {
-    if ((lights.count.z & FLAG_SHADOWS) == 0u || lights.count.x == 0u) {
+    if (lights.count.x == 0u) {
         return 1.0;
     }
-    return shadow_factor(p, n, main_light_direction());
+    var s = cloud_shade(p, main_light_direction());
+    if ((lights.count.z & FLAG_SHADOWS) != 0u) {
+        s = s * shadow_factor(p, n, main_light_direction());
+    }
+    return s;
 }
 
 // Light from the sky and surroundings arriving on a surface facing `n` (no shadowing), as the
@@ -956,6 +1066,9 @@ fn lit_pixel(in: VsOut, front: bool, coverage: bool) -> vec4<f32> {
         var lit = (diffuse + d * vis * f) * lights.radiance[i].rgb * n_dot_l * PI;
         if (i == 0u && (flags & FLAG_SHADOWS) != 0u) {
             lit = lit * shadow_factor(in.world_pos, normalize(in.normal), l);
+        }
+        if (i == 0u && (flags & FLAG_CLOUDS) != 0u) {
+            lit = lit * cloud_shade(in.world_pos, l);
         }
         if ((flags & FLAG_RT_SHADOWS) != 0u) {
             lit = lit * rt_sun(in.world_pos, ng, l, in.clip.xy);

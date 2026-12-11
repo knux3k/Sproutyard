@@ -85,6 +85,10 @@ pub struct FrameData {
     /// The `Sky` background (REN-8, decision 0393); with `environment` and its image empty,
     /// also the environment light (decision 0394).
     pub sky_dome: Option<SkyDomeData>,
+    /// `Clouds` with a `Sky` (REN-14, decision 0408): the layer and its cover by place.
+    pub clouds: Option<crate::clouds::CloudsData>,
+    /// `Precipitation` falling at the camera (REN-14, decision 0409); `None` at rate 0.
+    pub precipitation: Option<crate::clouds::PrecipitationData>,
     /// Reduced levels of detail and hiding of small far things (decision 0080).
     pub lod: Option<crate::cull::Lod>,
     /// Block-compressed model textures (decision 0283): `Some(normal maps too)`.
@@ -601,7 +605,7 @@ impl ViewShift {
     }
 
     /// A point in cell zero's frame, in the view's.
-    fn to_view(&self, p: [f32; 3]) -> [f32; 3] {
+    pub(crate) fn to_view(&self, p: [f32; 3]) -> [f32; 3] {
         engine_core::frame::CellPoint::zero(p).minus(
             &engine_core::frame::CellPoint::new(self.origin, [0.0; 3]),
             self.cell_m,
@@ -609,7 +613,7 @@ impl ViewShift {
     }
 
     /// A point in the view's frame, in cell zero's.
-    fn view_to_cell_zero(&self, p: [f32; 3]) -> [f32; 3] {
+    pub(crate) fn view_to_cell_zero(&self, p: [f32; 3]) -> [f32; 3] {
         engine_core::frame::CellPoint::new(self.origin, p)
             .minus(&engine_core::frame::CellPoint::zero([0.0; 3]), self.cell_m)
     }
@@ -1286,6 +1290,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         frame.game_frame = Some(values.values);
     }
     frame.sky_dome = sky_dome(world, &frame.lights);
+    crate::clouds::extract(world, &mut frame, shift);
     // Hooks draw in cell zero's frame: they get the eye there, and what they add is moved into
     // the view's frame (decision 0379).
     let to_hooks = |p: [f32; 3]| shift.map_or(p, |s| s.view_to_cell_zero(p));
@@ -1642,7 +1647,7 @@ pub struct FogHeightData {
 }
 
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 68] = [
+pub const READS: [(&str, Kind); 71] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
@@ -1672,6 +1677,9 @@ pub const READS: [(&str, Kind); 68] = [
     ("SkyLight", Kind::Resource),
     ("Sky", Kind::Resource),
     ("TimeOfDay", Kind::Resource),
+    ("Clouds", Kind::Resource),
+    ("Precipitation", Kind::Resource),
+    ("Wind", Kind::Resource),
     ("Bloom", Kind::Resource),
     ("ColorGrading", Kind::Resource),
     ("Vignette", Kind::Resource),
