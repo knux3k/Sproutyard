@@ -134,7 +134,10 @@ fn replace_with<'a>(text: &'a str, open: &str, text_of: impl Fn(&str) -> Option<
     while let Some(start) = rest.find(open) {
         out.push_str(&rest[..start]);
         let after = &rest[start + open.len()..];
-        match after.find('}').and_then(|end| Some((text_of(&after[..end])?, end))) {
+        match after
+            .find('}')
+            .and_then(|end| Some((text_of(&after[..end])?, end)))
+        {
             Some((label, end)) => {
                 out.push_str(&label);
                 rest = &after[end + 1..];
@@ -252,7 +255,7 @@ mod tests {
     #[test]
     fn numbers_take_a_format() {
         assert_eq!(number_text(42.0, "000000"), "000042");
-        assert_eq!(number_text(3.14159, "0.00"), "3.14");
+        assert_eq!(number_text(1.23456, "0.00"), "1.23");
         assert_eq!(number_text(0.5, "0.0"), "0.5");
         assert_eq!(number_text(-7.0, "000"), "-007");
         assert_eq!(number_text(12.0, ""), "12");

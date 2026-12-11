@@ -136,7 +136,10 @@ pub(crate) fn ui_bind(world: &mut World) {
         .collect();
     order.sort_unstable();
     for (scene_id, e) in order {
-        let Some(mut binds) = world.get_mut::<UiBind>(e).map(|mut b| std::mem::take(&mut b.binds)) else {
+        let Some(mut binds) = world
+            .get_mut::<UiBind>(e)
+            .map(|mut b| std::mem::take(&mut b.binds))
+        else {
             continue;
         };
         for b in &mut binds {
@@ -171,6 +174,13 @@ fn sync(world: &mut World, e: Entity, scene_id: u64, b: &mut UiBinding) {
             Some(s) => {
                 put(world, e, item, s);
                 b.seen = s;
+                b.live = true;
+                return;
+            }
+            // A setting is not the simulation's to read: the scene's value stands until the
+            // player moves the widget.
+            None if matches!(src, Source::Setting(_)) => {
+                b.seen = wv;
                 b.live = true;
                 return;
             }

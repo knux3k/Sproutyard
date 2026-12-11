@@ -114,7 +114,10 @@ mod tests {
     #[test]
     fn paths_split_into_three_parts() {
         assert_eq!(split("7.Health.value"), Some(("7", "Health", "value")));
-        assert_eq!(split("hero.Transform.translation.y"), Some(("hero", "Transform", "translation.y")));
+        assert_eq!(
+            split("hero.Transform.translation.y"),
+            Some(("hero", "Transform", "translation.y"))
+        );
         assert_eq!(split("7.Health"), None);
         assert_eq!(split(".A.b"), None);
     }
