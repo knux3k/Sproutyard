@@ -1,7 +1,8 @@
 # Roadmap: shipping a game to players (SHP)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0610 to 0629 (spare: 0626 to 0629).
+your package only. Decision numbers for this area: 0610 to 0629 (spare: 0629; 0626 to 0628
+are lent to PHY-16 and AST-16, decision 0334).
 
 ## Area rules
 

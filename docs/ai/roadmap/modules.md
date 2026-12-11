@@ -5,7 +5,8 @@ Part of [ROADMAP.md](../ROADMAP.md). Written 2026-12-06 by the third plan refres
 need (many kinds of game: strategy, building, survival, open worlds), says which package
 owns each part, fixes the seams between them and with the fluid packages (PHY-5 and PHY-7
 to PHY-12, decision 0719), and gives the order. A thread doing one of these packages reads
-"Rules for these modules" and its own row of "Seams" here, besides its package.
+"Rules for these modules" and its own row of "Seams" here, besides its package. The fourth
+refresh (decision 0334) added the section "Fourth refresh" and answered open question 1.
 
 ## Rules for these modules
 
@@ -113,6 +114,51 @@ in one row do not wait for each other.
 The longest chain is CORE-8, WLD-3, WLD-9, WLD-13. Terrain is on it and so is the fluid
 coupling, so CORE-8 and WLD-3 start first.
 
+## Fourth refresh: round worlds, and worlds shaped by hand
+
+Written 2026-12-11 (decision 0334). Most of the ten capabilities above are on main. Read
+against two kinds of game that lean on them hardest (a world a player shapes by hand, and a
+large factory game played in a headset), eleven gaps were left. The rules at the top of this
+page hold for each. A thread doing one of these packages reads those rules and its row of
+"Seams added".
+
+| Gap | On main | Package |
+| --- | --- | --- |
+| Terrain, cells and exact positions on a round world | flat tiles, cells and `CellPosition`; point gravity and navigation on a sphere; the design (decision 0447) | WLD-15 |
+| Fluids, weather and crowd bands across the faces; more than one world in a scene | flat fields that end at an edge; one `Weather` per scene | PHY-15 |
+| Amounts in the ground (deposits, soil water, snow) | heights, four layers, numbers per layer | WLD-16 |
+| Plants and rocks that are taken, felled, planted and grown | scatter computed from a seed, nothing stored per copy | WLD-17 |
+| A whole world from one seed file | separate recipes for terrain noise, weather and scatter | WLD-18 |
+| What a hand is doing (press, stroke, scoop, strike and more) from any device | point, grab, carry and throw (INP-6); finger poses (ANI-9) | INP-7 |
+| Things built in stages that break into pieces | whole bodies; compound colliders (PHY-4) | PHY-16 |
+| Many workers with needs, jobs and hauling | crowd rows with numbers the game owns (NAV-5); slow systems (CORE-10) | KIT-20 |
+| Game shaders: cut-out shadows, data images, sorted blending, smaller image levels, a choice of tone curve | the limits list in SHADERS.md | REN-15 |
+| Weather seen from above | REN-14 (open) draws it from below | REN-16 |
+| Looking at, comparing and judging a model without building a scene | `asset_info`, `asset_check` (AST-7) | AST-16 |
+
+### Seams added
+
+| Module (package) | Operations | Queries for game code | Data | Needs from others |
+| --- | --- | --- | --- | --- |
+| Round worlds (WLD-15, PHY-15) | a face wherever a cell is taken; `terrain_tiles_info` and `world_cells_info` per face | the edge table in core: the neighbour cell and the quarter turn across a face edge | `RoundWorld` on the planet entity; tiles and cells per face | tiles (WLD-9), cells (WLD-11), exact positions (WLD-12); fluids, weather and crowds read the edge table and run without it on flat worlds |
+| Ground stores (WLD-16) | `terrain_store_read`, `terrain_store_edit`, `terrain_store_info` | take, give and move with exact counts; a rectangle read through the ground seam; threshold events | `GroundStores` beside the terrain; amounts in tiles and in save parts | tiles (WLD-9); slices (CORE-10); parts (SHP-10); the exchange with fluids (PHY-10) |
+| Scatter as state (WLD-17) | `scatter_take`, `scatter_put`, `scatter_find`, `scatter_count`, `scatter_set_stage` | a copy as a row with an id that lasts; take out and put back as an entity | `ScatterState` beside `Scatter` | scatter (WLD-4); the ray hook for hands (INP-6); parts (SHP-10) |
+| World recipes (WLD-18) | `world_recipe_preview`, `world_recipe_check` | none: terrain, stores, weather and scatter read the recipe | a recipe file with a version; its hash in the scene and the save | terrain (WLD-9), scatter (WLD-4), weather (WLD-14), ground stores (WLD-16) |
+| Gestures (INP-7) | gestures in `hand_state`; gesture steps in `input_script` | `HandGesture` events; grip bands; templates a game adds | nothing new in recordings: gestures are worked out from recorded hand input | hands (INP-6); poses (ANI-9); tracked joints (XR-3) |
+| Structures (PHY-16) | `structure_set_stage`, `structure_break`, `structure_info` | events: piece added, piece freed, fallen | `Structure` in the scene; freed pieces as bodies | compound colliders (PHY-4); bodies in fluid (PHY-11) |
+
+REN-15, REN-16, AST-16 and KIT-20 add no seam between modules: the first three follow their
+area rules, the kit follows the kits page.
+
+### Order added
+
+| Step | Packages | Waits for |
+| --- | --- | --- |
+| 5 | WLD-15 (WLD-9, WLD-11, WLD-12); WLD-16 (WLD-9, SHP-10, PHY-10); WLD-17 (WLD-4, SHP-10); INP-7 (INP-6, ANI-9); PHY-16 (PHY-4, PHY-11); KIT-20 (NAV-5, CORE-10); REN-15; AST-16 (AST-7) | all on main on 2026-12-11 |
+| 6 | PHY-15 (WLD-15); WLD-18 (WLD-16; WLD-15 for a round world); REN-16 (REN-14) | step 5, and REN-14 |
+
+The longest new chain is WLD-15, then PHY-15: round ground first.
+
 ## Open questions for the owner
 
 Each has the default the packages are written for. An answer that differs changes the
@@ -120,7 +166,7 @@ package named, by a refresh or an open question under it.
 
 | # | Question | Default |
 | --- | --- | --- |
-| 1 | Is the large world flat, or a round planet you can stand anywhere on? | Flat tiles first, to about 1,000 km a side. Round terrain is designed in WLD-12 and built only on request |
+| 1 | Is the large world flat, or a round planet you can stand anywhere on? | Answered 2026-12-11: round as well. Flat tiles stay the default and the cheaper path, to about 1,000 km a side; round terrain, designed in WLD-12, is built by WLD-15, and fluids, weather and crowds on it by PHY-15 |
 | 2 | Far from every anchor, does anything move? | Rigid bodies sleep outside anchors; grid modules (terrain, fluids, weather, crowds in far bands) keep running wherever cells are loaded, in slices. A game keeps a town live by putting an anchor on it |
 | 3 | Terrain with caves and overhangs? | No: heights only, with tunnels as separate meshes. Volume terrain would be a different, costlier module |
 | 4 | Crowd members as full entities? | No: rows in arrays, with one taken out as an entity while a hand or a script needs it |

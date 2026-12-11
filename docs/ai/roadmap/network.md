@@ -1,7 +1,8 @@
 # Roadmap: networking and platform services (NET)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0565 to 0584 (spare: 0579 to 0584).
+your package only. Decision numbers for this area: 0565 to 0584 (spare: 0583, 0584; 0579
+to 0582 are lent to WLD-16, WLD-17 and WLD-18, decision 0334).
 
 ## Area rules
 

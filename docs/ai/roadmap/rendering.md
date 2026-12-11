@@ -2,7 +2,8 @@
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
 your package only. Frame delivery and frame cost are in [frame.md](frame.md). Decision
-numbers for this area: 0380 to 0409 (spare: none; REN-14 took the last).
+numbers for this area: 0380 to 0409 (spare: none; REN-14 took the last, and REN-15 and
+REN-16 hold numbers lent by PLT, decision 0334).
 
 ## Area rules
 
@@ -401,6 +402,89 @@ both together, with a half-resolution cloud pass as the quality setting.
 **Done when.** Reference images: clear, broken cloud, overcast, rain, snow, and under a
 roof; a scene without the resources is pixel-equal to today; cost recorded on the
 software renderer and listed for a hardware run.
+
+## REN-15 Game shaders: the gaps a real game meets
+
+- Status (REN-15): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: none. After REN-9 in the same chain (both change the blended phase).
+- Decisions: 0596, 0597.
+- Touches: `crates/engine-render/src/renderer/game_shader.rs`,
+  `crates/engine-render/src/renderer/game_image.rs`,
+  `crates/engine-render/src/renderer/shadows.rs`, `crates/engine-core/src/image.rs`,
+  SHADERS.md.
+
+**Why.** SHADERS.md, "Limits", lists what a game shader cannot do. A game that draws most of
+its world with its own shaders meets five gaps at once. Leaves cut out with `discard` cast
+solid shadows. A shader reads 8-bit colour only, never numbers. Blended game-shaded draws
+are not sorted between objects. An image made in code has no smaller levels, so it shimmers
+far away. And the tone curve is one filmic fit, which shifts the colours a stylised game
+chose.
+
+**Build.**
+1. Shadows from cut-out pixels: a material may ask the shadow pass to run its shader's cut,
+   so the shadow has the shape of what is drawn. Opaque materials keep today's pass.
+2. Data images: a `GameImage` may hold 8-bit colour (today), or 16-bit or 32-bit floats with
+   one, two or four channels, read as numbers and never as colour; and it may be an array of
+   layers of one size. Limits per format are stated and checked when the image is stored.
+3. Blended game-shaded draws are sorted back to front between objects by view depth, with
+   the entity id as the tie, together with the standard blended draws.
+4. Smaller levels for a game image on request, made on the GPU when it is stored.
+5. `ToneMapping` gains a choice of curve: filmic (today's, the default), neutral (no hue
+   shift) and none after exposure.
+
+**Cost.** Each part is opt-in: a scene that uses none draws the same pixels at the same
+cost. State the cost of a cut-out shadow pass per thousand casters and of smaller levels per
+megapixel stored.
+
+**Done when.** Reference images: a cut-out tree with a leaf-shaped shadow; a slope coloured
+from a 32-bit height image, checked against values worked out in the test; two crossing
+blended game-shaded objects in the right order from both sides; a striped game image at a
+grazing angle with and without smaller levels; one scene under each curve. Every existing
+reference image is unchanged; mono, stereo and `RenderScale` are covered; SHADERS.md
+"Limits" loses the lines this closes.
+
+**Not in this package.** Textures of their own for post shaders. Shadows of skinned parts
+from a game shader's `vertex` function.
+
+## REN-16 Clouds and weather seen from above
+
+- Status (REN-16): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: REN-14, WLD-14; WLD-12 for the view scale. WLD-15 for a round world (without it
+  that image is left pending).
+- Decisions: 0598.
+- Touches: the cloud pass of REN-14 (a file of its own),
+  `crates/engine-render/src/extract.rs`.
+
+**Today.** REN-14 draws cloud as a layer over the viewer's head and rain round the camera. A
+view from far above (a map view, an eye at `ViewScale` 1,000, a world held in a hand) is
+over the layer and sees none of it: the weather field has fronts and storms, and from above
+the land is clear.
+
+**Build.**
+1. The cloud layer drawn from outside: a shell at cloud height over flat terrain or over a
+   round world, shaded from the weather field's cover (the rectangle read REN-14 uses), with
+   thickness, the sun's light on its top and the shadow it casts on the ground, so a front
+   is seen crossing a land.
+2. One look from below, inside and above: a camera that climbs through the layer sees fog,
+   then the top, with no jump at a set height.
+3. Rain and snow seen from afar: shafts under cloud where the field says it falls, drawn in
+   the cloud pass, not as particles.
+4. Detail by distance: the field's coarse cells from far off, noise added only near. The
+   cost follows the pixels covered, never the size of the world.
+
+**Cost.** Stated per megapixel, as REN-14 does: a target of 1 ms of GPU time per eye at
+headset size with cloud filling the view, and a half-resolution pass as the quality setting.
+
+**Done when.** Reference images: a front over a coast from 50 km up; the same front from the
+ground (REN-14's image unchanged); a climb through the layer at three heights; a round world
+with weather, seen whole, once WLD-15 is on main. A scene without `Clouds` is pixel-equal to
+today; cost recorded on the software renderer and listed for a hardware run
+(`OWN-1 pending`).
+
+**Not in this package.** Lightning and other effects a game draws itself. The glow of air
+round a world seen from outside it: say what `Sky` lacks for that in an open question.
 
 **Later, not planned now.** Temporal anti-aliasing and motion blur (need motion vectors),
 light shafts through fog, virtual geometry, dynamic global illumination, vendor upscalers.
