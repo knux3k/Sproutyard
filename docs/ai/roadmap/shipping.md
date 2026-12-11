@@ -96,7 +96,7 @@ respect their bounds after 1,000 runs; no absolute path or user name appears in 
 
 ## SHP-3 The game's own face: icon, version, splash
 
-- Status (SHP-3): done 2026-12-11, PR 377, level slice, OWN-1 pending
+- Status (SHP-3): done 2026-12-11, PR 379, level slice, OWN-1 pending
 - Proof (SHP-3): `cargo test -p engine-package --test face` (5 pass, Linux): a Windows executable fixture written with icon and version is read back with the PNG, ProductName, versions and file name; bad icon, splash and version are refused; the desktop entry names its icon. `cargo test -p engine-render --test face` (2 pass, lavapipe, SPROUTYARD_REQUIRE_GPU=1): the window icon decodes; the splash drawn into a 64x64 target is centred, keeps its 2:1 shape, black around. Decision 0614.
 - Unchecked (SHP-3): the splash and icon in a real window and on a real GPU; a real Windows executable in Explorer; the `.desktop` entry in a launcher.
 - Tier: Sonnet. Size: M. Wave: 2. Escalate if embedding needs `unsafe` or a C tool.
