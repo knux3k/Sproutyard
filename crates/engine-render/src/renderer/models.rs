@@ -717,7 +717,14 @@ impl Renderer {
             .map(|d| &*d.asset)
             .chain(frame.bulk.iter().map(|b| b.asset.as_str()))
             .chain(crowds.iter().map(String::as_str));
+        // A repeat of the name just marked (draws of one model share one name, decision 0416)
+        // changes nothing.
+        let mut last: Option<&str> = None;
         for name in names {
+            if last.is_some_and(|l| std::ptr::eq(l, name)) {
+                continue;
+            }
+            last = Some(name);
             match self.model_used.get_mut(name) {
                 Some(at) => *at = now,
                 None => {
