@@ -156,6 +156,7 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
         "enemies",
         "grid",
         "health",
+        "interact",
         "locomotion",
         "mechanisms",
         "menus",
@@ -174,8 +175,8 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     let results = run_tests(&mut agent, &game);
     assert_eq!(
         results.len(),
-        1 + 40 + 9,
-        "the project's own test, forty of the other kits and nine of the platformer kit"
+        1 + 42 + 9,
+        "the project's own test, forty-two of the other kits and nine of the platformer kit"
     );
     let valid = call(&mut agent, "project_validate", json!({}));
     assert_eq!(valid["ok"], true, "{valid}");
@@ -289,6 +290,96 @@ fn collected_items_count_the_same_after_save_and_load() {
     let hb = call(&mut agent, "session_step", json!({ "session": b, "ticks": 30 }))["state_hash"].clone();
     assert_eq!(ha, hb);
     let _ = std::fs::remove_dir_all(&root);
+}
+/// Interact kit (KIT-16, "rebinding changes the prompt"): at the end of the kit's recorded
+/// walk the player stands by the lever. With the shipped binding its prompt reads
+/// `Press E to pull`; after `input_rebind` puts `interact` on F it reads `Press F to pull`,
+/// as resolved text and as drawn (both images pinned in `kits/interact/tests/`). The state
+/// hash is the same: a binding is presentation.
+#[test]
+fn rebinding_changes_the_interact_prompt() {
+    use engine_core::scene::SceneId;
+    use engine_core::tokens::TextLabels;
+    use engine_core::ui::UiText;
+    let root = temp_dir("interact");
+    let mut agent = Agent::new(&root, false);
+    call(&mut agent, "project_init", json!({ "path": "game" }));
+    let game = root.join("game");
+    let mut agent = Agent::new(&game, false);
+    call(&mut agent, "kit_add", json!({ "name": "interact" }));
+    let scene = "scenes/kit-interact.scene.json";
+    let inputs = "tests/kit-interact.inputs.json";
+    let bindings = "player/input-bindings.json";
+    let at_lever = |agent: &Agent, file: Option<&str>| {
+        let mut sim = agent.load_sim(scene, 1).unwrap();
+        engine_agent::engine::feed_file(&mut sim, &game.join(inputs), inputs).unwrap();
+        sim.run(360);
+        let mut host = engine_input::host::HostBindings::new(file.map(|b| game.join(b)));
+        host.attach(&mut sim.world);
+        assert!(host.problems.is_empty(), "{:?}", host.problems);
+        let mut q = sim.world.query::<(&SceneId, &UiText)>();
+        let text = q
+            .iter(&sim.world)
+            .find(|(id, _)| id.0 == 13)
+            .unwrap()
+            .1
+            .text
+            .clone();
+        let shown = TextLabels::of(&sim.world).resolve(&text).into_owned();
+        (sim, host, text, shown)
+    };
+    let shown = |sim: &engine_core::Sim, text: &str| TextLabels::of(&sim.world).resolve(text).into_owned();
+    let (mut shipped, mut host, text, before) = at_lever(&agent, None);
+    assert_eq!(text, "Press {bind:interact} to pull");
+    assert_eq!(before, "Press E to pull");
+    call(
+        &mut agent,
+        "input_rebind",
+        json!({ "scene": scene, "bindings": bindings, "action": "interact", "input": "key:KeyF" }),
+    );
+    let (mut rebound, _, _, after) = at_lever(&agent, Some(bindings));
+    assert_eq!(after, "Press F to pull");
+    assert_eq!(shipped.state_hash(), rebound.state_hash());
+
+    match engine_render::Gpu::headless() {
+        Ok(gpu) => interact_images(&gpu, &game, &shipped, &rebound),
+        Err(e) if !gpu_required() => eprintln!("skipping the interact prompt images: {e}"),
+        Err(e) => panic!("GPU required but unavailable: {e}"),
+    }
+    // A pad used last names its button (text until pad pictures land, AST-10).
+    host.device(&mut shipped.world, 360, "pad:West", 1.0);
+    assert_eq!(shown(&shipped, &text), "Press X to pull");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Draws the two runs of [`rebinding_changes_the_interact_prompt`], checks each against its
+/// reference image and that the prompt's pixels differ between them.
+fn interact_images(
+    gpu: &engine_render::Gpu,
+    game: &Path,
+    shipped: &engine_core::Sim,
+    rebound: &engine_core::Sim,
+) {
+    use engine_render::assets::{decode_png, encode_png};
+    use engine_render::compare::{REFERENCE_THRESHOLD, diff, within_reference_tolerance};
+    let draw = |sim: &engine_core::Sim| {
+        let mut off = engine_render::Offscreen::new(gpu, 320, 180, 4, game.join("scenes"));
+        off.render(gpu, &engine_render::extract(&sim.world), None)
+            .unwrap();
+        off.read_pixels(gpu).unwrap()
+    };
+    let (a, b) = (draw(shipped), draw(rebound));
+    for (pixels, name) in [(&a, "kit-interact-prompt.png"), (&b, "kit-interact-rebound.png")] {
+        let path = repo().join("kits/interact/tests").join(name);
+        if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+            std::fs::write(&path, encode_png(320, 180, pixels)).unwrap();
+        }
+        let expected = decode_png(&std::fs::read(&path).unwrap()).unwrap();
+        let d = diff(pixels, &expected.rgba, REFERENCE_THRESHOLD);
+        assert!(within_reference_tolerance(&d), "{name}: {d:?}");
+    }
+    let changed = diff(&a, &b, REFERENCE_THRESHOLD);
+    assert!(changed.over_threshold > 0.0002, "the prompt changed: {changed:?}");
 }
 
 /// Grid kit (KIT-18): after every move of a recorded 13-move match, taking back the moves
