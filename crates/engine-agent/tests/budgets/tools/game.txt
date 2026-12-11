@@ -1,3 +1,4 @@
 # Listing bytes of the `game_*` tools per preset (decision 0725). A `#` line per raise says why.
-all 25000
-all_lean 15000
+# TPL-7: the fifth starter template (`runner`) adds its name and one line to the three tools (decision 0690).
+all 25500
+all_lean 15500

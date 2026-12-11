@@ -240,7 +240,9 @@ Enemies follow paths, towers are bought and placed; the proof is a stated placem
 A generated track from a path, laps, rivals that follow the racing line.
 
 ### TPL-7 Endless runner
-- Status (TPL-7): open
+- Status (TPL-7): done 2026-12-11, PR 357, level usable, OWN-4 pending
+- Proof (TPL-7): cloud Linux, debug, software Vulkan: `cargo test -p engine-starter` (351 levels: every gap and spike row can be jumped at its speed, fliers clear of needed jumps, banner at the stated distance); `-p engine-cli --test starter` (a runner the autopilot wins, digest `5743da94551ff52c`, `examples/reference/starter-runner.png`); stability `starter-runner` 108,000 ticks, no memory growth. Decision 0690.
+- Unchecked (TPL-7): feel on a real pad and keyboard by a person (OWN-4); tick time in a release build and frame budget on a hardware GPU; Windows hash of the example on main; runs of many hours (32-bit positions).
 - Size: S. Wave: 2. Needs: AI-6, KIT-7.
 - Decisions: 0690.
 Seeded obstacles at rising speed; the proof reaches a stated distance.

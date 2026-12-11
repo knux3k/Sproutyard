@@ -1,6 +1,6 @@
 # 0690: The endless runner template
 
-Date: 2026-12-11. Status: proposed (package TPL-7). Focuses 1 (modularity), 2 (limited
+Date: 2026-12-11. Status: accepted (package TPL-7). Focuses 1 (modularity), 2 (limited
 context), 3 (performance), 4 (graphics).
 
 ## Context
@@ -27,7 +27,7 @@ view, kits `platformer` and `menus`:
 - The level is a text map of 12 rows (one tile is one metre): flat ground, `P` the start, `G`
   the finish banner exactly `distance` columns on (200, 300 or 450 by size), gaps in the
   ground, `^` spikes, `e` fliers and `*` pickups. Option 1 would put the obstacles outside
-  what the level tests can check; here they are data, and four unit tests read them.
+  what the level tests can check; here they are data, and five unit tests read them.
 - The hero runs by itself. The speed rises in a straight line from `speedStart` to `speedTop`
   over the first `ramp` metres (six tenths of the distance) and stays there: 5 to 9 m/s
   easy, 6 to 11 normal, 7 to 13 hard. The one control is the jump of the platformer kit
@@ -78,8 +78,16 @@ What "one folder and one line" did not cover:
 - AI-11's scale test asked twelve times today's templates to stay under 1.5 KB. That was 24,
   36 and then 48 templates; with five it is 60, whose names alone come to about 1.1 KB beside
   the 800 bytes of meanings. The test now asks 40 templates (eight times five) with the same
-  1,536 bytes. The list passes that size at 44 templates. This loosens a shared test: a plan
-  refresh should say how many templates the question has to hold.
+  1,536 bytes. The list passes that size at 44 templates. This loosens a shared test.
+- Two listing limits made for four templates go up, as decision 0679 raised them for the
+  fourth: the biggest single tool from 10,750 to 11,000 bytes (`game_brief` is 10,953; the room
+  left was 119 bytes for two entries, so no wording fits), and the `game` group's budget
+  from 25,000 to 25,500 bytes (15,000 to 15,500 lean). The default (`core`) listing does not
+  hold the `game_*` tools and its ceiling is unchanged.
+
+The owner agreed to these three loosened checks for this package. They do not settle how the
+sixth template fits: a plan refresh should say how templates are listed (the tool schemas and
+the genre question) and how many the question has to hold.
 
 ## Consequences
 
