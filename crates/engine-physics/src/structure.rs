@@ -198,7 +198,7 @@ pub(crate) fn load(world: &mut World) {
     found.sort();
     let dir = world
         .get_resource::<SceneDir>()
-        .map(|d| d.0.clone())
+        .map(|d| d.0.clone()) // the folder is held while the world changes
         .unwrap_or_default();
     let mut plans = StructurePlans::default();
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
@@ -396,7 +396,7 @@ fn follow(world: &mut World, requests: Vec<StructureRequest>, tick: u64, only: O
     let mut physics = world.remove_resource::<Physics>();
     let dir = world
         .get_resource::<SceneDir>()
-        .map(|d| d.0.clone())
+        .map(|d| d.0.clone()) // the folder is held while the world changes
         .unwrap_or_default();
     let limits = world
         .get_resource::<StructureLimits>()
@@ -902,7 +902,7 @@ pub struct StructureInfo {
 pub fn info(world: &mut World, only: Option<u64>) -> Result<Vec<StructureInfo>, String> {
     let dir = world
         .get_resource::<SceneDir>()
-        .map(|d| d.0.clone())
+        .map(|d| d.0.clone()) // the folder is held while the world changes
         .unwrap_or_default();
     let mut rows: Vec<(u64, String, u32, Vec<u32>, u32)> = world
         .query::<(&SceneId, &Structure, Option<&StructureState>)>()
