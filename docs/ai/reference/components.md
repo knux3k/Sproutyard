@@ -78,6 +78,26 @@ Rust type: `engine_anim::graph::AnimParams`.
 | --- | --- | --- | --- |
 | `values` | array of object {name, value} | yes |  |
 
+### `AnimReact`
+
+Additive reacting layers on an animated character (decision 0467). A model without it animates as before.
+
+Rust type: `engine_anim::react::AnimReact`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `layers` | array of object {amount, axis, bones, kind, limit, param, time} | yes |  |
+
+### `AnimReactState`
+
+Flinches in progress: written by the engine.
+
+Rust type: `engine_anim::react::AnimReactState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `flinches` | array of object {away, layer, strength, tick} | yes |  |
+
 ### `Animator`
 
 Plays skeletal animation clips of the entity's `Model` (a glTF file with animations), blended by layer weight. Change it through the `anim_play`, `anim_blend` and `anim_stop` operations or by editing the layers directly. An empty list shows the rest pose.
@@ -697,6 +717,50 @@ Rust type: `engine_hands::HandCommand`.
 | --- | --- | --- | --- |
 | `grab` | integer | yes | Scene id of what to take, 0 for nothing. |
 | `release` | boolean | yes |  |
+
+### `HandGrip`
+
+On a thing a hand can hold: the grip pose (one of the holding [`HandPose`]'s `grips`) the fingers close to round it, for example a ball grip or a handle grip.
+
+Rust type: `engine_anim::hand_pose::HandGrip`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `pose` | string | yes |  |
+
+### `HandPose`
+
+Fingers of a hand model shaped from named poses by its hand's state (decision 0467). Each pose is a clip of the model, read at its start; an empty name is the rest pose. Put it beside an `Animator` (an empty one shows the rest pose).
+
+Rust type: `engine_anim::hand_pose::HandPose`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `fade` | number | yes | Seconds a full change from one shape to another takes; 0 means [`DEFAULT_FADE`]. |
+| `fingers` | array of object {bones, name} | yes |  |
+| `fist` | string | yes |  |
+| `grips` | array of string | yes | Grip poses that a held thing may name with [`HandGrip`]. |
+| `hand` | integer \| null | yes | The hands module's `Hand` that drives it (`null`: parameters `grip` and `trigger` of this entity's `AnimParams`). |
+| `open` | string | yes |  |
+| `pad` | number | yes | Metres from a finger bone to its skin: a closing finger stops this far from what it holds. 0 means [`DEFAULT_PAD`]. |
+| `pinch` | string | yes |  |
+| `point` | string | yes |  |
+
+### `HandPoseState`
+
+Where a [`HandPose`] is: written by the engine every tick.
+
+Rust type: `engine_anim::hand_pose::HandPoseState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `curl` | array of number | yes | Per finger, how far its bones closed toward the shape before they met what the hand holds, on average (1: all the way). |
+| `fist` | number | yes |  |
+| `grip` | number | yes |  |
+| `open` | number | yes | Weights now of the open, fist, point and pinch poses and of the grip shape. |
+| `pinch` | number | yes |  |
+| `point` | number | yes |  |
+| `shape` | string | yes | The clip of the grip shape: what the held or nearby thing names, else `fist`. |
 
 ### `HandState`
 

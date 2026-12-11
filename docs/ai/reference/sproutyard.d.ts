@@ -691,6 +691,47 @@ type AnimParams = {
   }>;
 };
 
+/** Additive reacting layers on an animated character (decision 0467). A model without it animates as before. */
+type AnimReact = {
+  layers: Array<{
+    /** Degrees: per m/s² (`Lean`), at strength 1 (`Flinch`), the most turn (`Look`), per breath (`Breathe`). */
+    amount: number;
+    /** `Look`: the last bone's forward in its own axes. `Breathe`: the axis each bone turns about, in its own axes. */
+    axis: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** Bones that share the turn, root first (spine and chest; neck and head). */
+    bones: Array<string>;
+    /** What a [`ReactLayer`] does. */
+    kind: "Lean" | "Flinch" | "Look" | "Breathe";
+    /** `Lean`: the most degrees. */
+    limit: number;
+    /** Base name of the parameters it reads (`lean` reads `lean_x` and `lean_z`). */
+    param: string;
+    /** Seconds: a flinch's decay (`Flinch`), one breath (`Breathe`). */
+    time: number;
+  }>;
+};
+
+/** Flinches in progress: written by the engine. */
+type AnimReactState = {
+  flinches: Array<{
+    /** Direction away from the point, in the model's axes, horizontal, length 1. */
+    away: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** Index of its layer in the `AnimReact`. */
+    layer: number;
+    strength: number;
+    /** Tick it started. */
+    tick: number;
+  }>;
+};
+
 /** Plays skeletal animation clips of the entity's `Model` (a glTF file with animations), blended by layer weight. Change it through the `anim_play`, `anim_blend` and `anim_stop` operations or by editing the layers directly. An empty list shows the rest pose. */
 type Animator = {
   layers: Array<{
@@ -1607,6 +1648,45 @@ type HandCommand = {
   /** Scene id of what to take, 0 for nothing. */
   grab: number;
   release: boolean;
+};
+
+/** On a thing a hand can hold: the grip pose (one of the holding [`HandPose`]'s `grips`) the fingers close to round it, for example a ball grip or a handle grip. */
+type HandGrip = {
+  pose: string;
+};
+
+/** Fingers of a hand model shaped from named poses by its hand's state (decision 0467). Each pose is a clip of the model, read at its start; an empty name is the rest pose. Put it beside an `Animator` (an empty one shows the rest pose). */
+type HandPose = {
+  /** Seconds a full change from one shape to another takes; 0 means [`DEFAULT_FADE`]. */
+  fade: number;
+  fingers: Array<{
+    bones: Array<string>;
+    name: string;
+  }>;
+  fist: string;
+  /** Grip poses that a held thing may name with [`HandGrip`]. */
+  grips: Array<string>;
+  /** The hands module's `Hand` that drives it (`null`: parameters `grip` and `trigger` of this entity's `AnimParams`). */
+  hand: number | null;
+  open: string;
+  /** Metres from a finger bone to its skin: a closing finger stops this far from what it holds. 0 means [`DEFAULT_PAD`]. */
+  pad: number;
+  pinch: string;
+  point: string;
+};
+
+/** Where a [`HandPose`] is: written by the engine every tick. */
+type HandPoseState = {
+  /** Per finger, how far its bones closed toward the shape before they met what the hand holds, on average (1: all the way). */
+  curl: Array<number>;
+  fist: number;
+  grip: number;
+  /** Weights now of the open, fist, point and pinch poses and of the grip shape. */
+  open: number;
+  pinch: number;
+  point: number;
+  /** The clip of the grip shape: what the held or nearby thing names, else `fist`. */
+  shape: string;
 };
 
 /** A hand's pose, motion and hold. Written by the hands module every tick. */
@@ -4138,6 +4218,8 @@ interface Components {
   AnimIk: AnimIk;
   AnimOverlays: AnimOverlays;
   AnimParams: AnimParams;
+  AnimReact: AnimReact;
+  AnimReactState: AnimReactState;
   Animator: Animator;
   AudioListener: AudioListener;
   AudioSource: AudioSource;
@@ -4190,6 +4272,9 @@ interface Components {
   GravityZone: GravityZone;
   Hand: Hand;
   HandCommand: HandCommand;
+  HandGrip: HandGrip;
+  HandPose: HandPose;
+  HandPoseState: HandPoseState;
   HandState: HandState;
   HandTarget: HandTarget;
   Held: Held;

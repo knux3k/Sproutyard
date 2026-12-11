@@ -888,6 +888,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "hand-poses",
+      "description": "Hand poses and reacting bodies: two tracked hands hold a ball and a handle with fingers closed round each collider (one ray per moving finger point and step), and a puppet leans, flinches, looks and breathes.",
+      "kind": "sim",
+      "scene": "examples/hand-poses.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 18000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "knight-crowd",
       "description": "Crowd from baked poses: 51 CC0 knights drawn from a pose image (five near blending walk into run, ten mid, 36 far on reduced meshes), shadows, offscreen frame every tick.",
       "kind": "render",

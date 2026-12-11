@@ -182,14 +182,14 @@ fn is_ancestor(rig: &Rig, a: usize, b: usize) -> bool {
     false
 }
 
-fn v3(v: Vec3) -> [f32; 3] {
+pub(crate) fn v3(v: Vec3) -> [f32; 3] {
     [v.x, v.y, v.z]
 }
 
 /// Model-space matrix and rotation of every node, kept up to date as chains turn bones.
 /// Rotations are composed as quaternions, which equals the matrices' rotation for the
 /// uniform scales rigs use.
-struct Globals<'a> {
+pub(crate) struct Globals<'a> {
     rig: &'a Rig,
     /// Parents before children (from `Rig::order`).
     order: Vec<usize>,
@@ -200,7 +200,7 @@ struct Globals<'a> {
 }
 
 impl<'a> Globals<'a> {
-    fn new(rig: &'a Rig, local: &LocalPose) -> Self {
+    pub(crate) fn new(rig: &'a Rig, local: &LocalPose) -> Self {
         let n = local.translation.len().min(rig.nodes.len());
         let mut g = Self {
             rig,
@@ -214,7 +214,7 @@ impl<'a> Globals<'a> {
     }
 
     /// Recomputes every node marked dirty and its descendants, then clears the marks.
-    fn recompute(&mut self, local: &LocalPose) {
+    pub(crate) fn recompute(&mut self, local: &LocalPose) {
         for k in 0..self.order.len() {
             let i = self.order[k];
             let parent = self.rig.nodes[i].parent.filter(|&p| p < self.m.len());
@@ -241,12 +241,12 @@ impl<'a> Globals<'a> {
         self.dirty.iter_mut().for_each(|d| *d = false);
     }
 
-    fn pos(&self, i: usize) -> [f32; 3] {
+    pub(crate) fn pos(&self, i: usize) -> [f32; 3] {
         [self.m[i][12], self.m[i][13], self.m[i][14]]
     }
 
     /// Turns node `i` by `delta` in model space (its children follow).
-    fn turn(&mut self, local: &mut LocalPose, i: usize, delta: [f32; 4]) {
+    pub(crate) fn turn(&mut self, local: &mut LocalPose, i: usize, delta: [f32; 4]) {
         let new_global = qnorm(qmul(delta, self.q[i]));
         local.rotation[i] = match self.rig.nodes[i].parent.filter(|&p| p < self.q.len()) {
             Some(p) => qnorm(qmul(qconj(self.q[p]), new_global)),
@@ -282,14 +282,14 @@ fn to_parent_axes(m: &[f32; 16], v: [f32; 3]) -> [f32; 3] {
 /// Where the model sits in the world: the entity's `Transform` with `Position` as the
 /// translation, as the renderer and `anim_pose` place it.
 #[derive(Clone, Copy)]
-struct Root {
+pub(crate) struct Root {
     t: [f32; 3],
     q: [f32; 4],
     s: [f32; 3],
 }
 
 impl Root {
-    fn of(world: &World, e: Entity) -> Self {
+    pub(crate) fn of(world: &World, e: Entity) -> Self {
         let tr = world.get::<Transform>(e).copied().unwrap_or_default();
         let t = world
             .get::<Position>(e)
@@ -301,21 +301,21 @@ impl Root {
             s: v3(tr.scale),
         }
     }
-    fn to_model(self, p: [f32; 3]) -> [f32; 3] {
+    pub(crate) fn to_model(self, p: [f32; 3]) -> [f32; 3] {
         let l = qrot(qconj(self.q), sub(p, self.t));
         [div(l[0], self.s[0]), div(l[1], self.s[1]), div(l[2], self.s[2])]
     }
-    fn dir_to_model(self, d: [f32; 3]) -> [f32; 3] {
+    pub(crate) fn dir_to_model(self, d: [f32; 3]) -> [f32; 3] {
         let l = qrot(qconj(self.q), d);
         [div(l[0], self.s[0]), div(l[1], self.s[1]), div(l[2], self.s[2])]
     }
-    fn to_world(self, p: [f32; 3]) -> [f32; 3] {
+    pub(crate) fn to_world(self, p: [f32; 3]) -> [f32; 3] {
         add(
             self.t,
             qrot(self.q, [p[0] * self.s[0], p[1] * self.s[1], p[2] * self.s[2]]),
         )
     }
-    fn up(self) -> [f32; 3] {
+    pub(crate) fn up(self) -> [f32; 3] {
         qrot(self.q, [0.0, 1.0, 0.0])
     }
 }
@@ -337,7 +337,7 @@ fn entity_pos(world: &World, e: Entity) -> Option<[f32; 3]> {
 pub struct Targets(Option<BTreeMap<u64, Entity>>);
 
 impl Targets {
-    fn get(&mut self, world: &World, id: u64) -> Option<Entity> {
+    pub(crate) fn get(&mut self, world: &World, id: u64) -> Option<Entity> {
         let map = self.0.get_or_insert_with(|| {
             let mut m = BTreeMap::new();
             // `World::iter_entities` needs no query state, so this works on `&World`.
@@ -363,7 +363,7 @@ fn perpendicular(u: [f32; 3]) -> [f32; 3] {
 }
 
 /// Normalized linear interpolation between unit quaternions (short way round).
-fn nlerp(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
+pub(crate) fn nlerp(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
     let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
     let s = if d < 0.0 { -1.0 } else { 1.0 };
     qnorm([
@@ -557,7 +557,7 @@ fn reach(g: &mut Globals, local: &mut LocalPose, idx: &[usize], target: [f32; 3]
 
 /// Look-at shared by `idx` (root first): the last bone's `axis` ends within `max_deg` of the
 /// clip's direction, as near the target as that allows.
-fn look(
+pub(crate) fn look(
     g: &mut Globals,
     local: &mut LocalPose,
     idx: &[usize],

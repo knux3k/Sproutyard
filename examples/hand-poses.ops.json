@@ -1,0 +1,701 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/hand-poses.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/hand-poses.scene.json",
+    "resource": "AmbientLight",
+    "value": {
+     "color": {
+      "r": 0.6,
+      "g": 0.7,
+      "b": 1.0,
+      "a": 1.0
+     },
+     "intensity": 0.35
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/hand-poses.scene.json",
+    "resource": "FixedStep",
+    "value": {
+     "dt": 0.016666668
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/hand-poses.scene.json",
+    "resource": "PhysicsSettings",
+    "value": {
+     "gravity": {
+      "x": 0.0,
+      "y": -9.81,
+      "z": 0.0
+     },
+     "mode": "Dim3"
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/hand-poses.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.55,
+       "g": 0.68,
+       "b": 0.85,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "fov_y_degrees": 30.0,
+        "near": 0.05,
+        "far": 50.0
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0.0,
+       "y": 1.08,
+       "z": 0.03
+      },
+      "up": {
+       "x": 0.0,
+       "y": 1.0,
+       "z": 0.0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.85,
+       "y": 1.22,
+       "z": 0.55
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/hand-poses.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 1.0,
+       "g": 0.96,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "direction": {
+       "x": -0.4,
+       "y": -1.0,
+       "z": -0.7
+      },
+      "illuminance": 1.1
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/hand-poses.scene.json",
+    "name": "grip A",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": -0.2,
+       "y": 1.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/hand-poses.scene.json",
+    "name": "ball",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": -0.2,
+       "y": 1.075,
+       "z": 0.06
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 0.08,
+       "y": 0.08,
+       "z": 0.08
+      }
+     },
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.85,
+       "g": 0.2,
+       "b": 0.15,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.6
+     },
+     "Collider": {
+      "shape": {
+       "Ball": {
+        "radius": 0.5
+       }
+      },
+      "friction": 0.6,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     },
+     "RigidBody": {
+      "kind": "Dynamic",
+      "linear_damping": 0.0,
+      "angular_damping": 0.5,
+      "gravity_scale": 0.0,
+      "lock_rotations": false
+     },
+     "Grabbable": {
+      "snap": false
+     },
+     "HandGrip": {
+      "pose": "grip_ball"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/hand-poses.scene.json",
+    "name": "hand A",
+    "components": {
+     "Hand": {
+      "source": {
+       "Tracked": {
+        "follow": 3,
+        "grip": "",
+        "trigger": ""
+       }
+      },
+      "reach": 0.0,
+      "strength": 0.0
+     },
+     "HandCommand": {
+      "grab": 4,
+      "release": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/hand-poses.scene.json",
+    "name": "hand model A",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": -0.2,
+       "y": 1.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "assets/hand.glb"
+     },
+     "Animator": {
+      "layers": []
+     },
+     "HandPose": {
+      "hand": 5,
+      "open": "open",
+      "fist": "fist",
+      "point": "point",
+      "pinch": "pinch",
+      "grips": [
+       "grip_ball",
+       "grip_handle"
+      ],
+      "fingers": [
+       {
+        "name": "thumb",
+        "bones": [
+         "thumb_1",
+         "thumb_2",
+         "thumb_3",
+         "thumb_tip"
+        ]
+       },
+       {
+        "name": "index",
+        "bones": [
+         "index_1",
+         "index_2",
+         "index_3",
+         "index_tip"
+        ]
+       },
+       {
+        "name": "middle",
+        "bones": [
+         "middle_1",
+         "middle_2",
+         "middle_3",
+         "middle_tip"
+        ]
+       },
+       {
+        "name": "ring",
+        "bones": [
+         "ring_1",
+         "ring_2",
+         "ring_3",
+         "ring_tip"
+        ]
+       },
+       {
+        "name": "little",
+        "bones": [
+         "little_1",
+         "little_2",
+         "little_3",
+         "little_tip"
+        ]
+       }
+      ],
+      "fade": 0.1,
+      "pad": 0.0
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/hand-poses.scene.json",
+    "name": "grip B",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.2,
+       "y": 1.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/hand-poses.scene.json",
+    "name": "handle",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.2,
+       "y": 1.11,
+       "z": 0.035
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0.7071067811865476,
+       "w": 0.7071067811865476
+      },
+      "scale": {
+       "x": 0.034,
+       "y": 0.14,
+       "z": 0.034
+      }
+     },
+     "Model": {
+      "asset": "primitive:cylinder"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.3,
+       "g": 0.3,
+       "b": 0.35,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.6
+     },
+     "Collider": {
+      "shape": {
+       "Cylinder": {
+        "half_height": 0.5,
+        "radius": 0.5
+       }
+      },
+      "friction": 0.6,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     },
+     "RigidBody": {
+      "kind": "Dynamic",
+      "linear_damping": 0.0,
+      "angular_damping": 0.5,
+      "gravity_scale": 0.0,
+      "lock_rotations": false
+     },
+     "Grabbable": {
+      "snap": false
+     },
+     "HandGrip": {
+      "pose": "grip_handle"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/hand-poses.scene.json",
+    "name": "hand B",
+    "components": {
+     "Hand": {
+      "source": {
+       "Tracked": {
+        "follow": 7,
+        "grip": "",
+        "trigger": ""
+       }
+      },
+      "reach": 0.0,
+      "strength": 0.0
+     },
+     "HandCommand": {
+      "grab": 8,
+      "release": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/hand-poses.scene.json",
+    "name": "hand model B",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.2,
+       "y": 1.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "assets/hand.glb"
+     },
+     "Animator": {
+      "layers": []
+     },
+     "HandPose": {
+      "hand": 9,
+      "open": "open",
+      "fist": "fist",
+      "point": "point",
+      "pinch": "pinch",
+      "grips": [
+       "grip_ball",
+       "grip_handle"
+      ],
+      "fingers": [
+       {
+        "name": "thumb",
+        "bones": [
+         "thumb_1",
+         "thumb_2",
+         "thumb_3",
+         "thumb_tip"
+        ]
+       },
+       {
+        "name": "index",
+        "bones": [
+         "index_1",
+         "index_2",
+         "index_3",
+         "index_tip"
+        ]
+       },
+       {
+        "name": "middle",
+        "bones": [
+         "middle_1",
+         "middle_2",
+         "middle_3",
+         "middle_tip"
+        ]
+       },
+       {
+        "name": "ring",
+        "bones": [
+         "ring_1",
+         "ring_2",
+         "ring_3",
+         "ring_tip"
+        ]
+       },
+       {
+        "name": "little",
+        "bones": [
+         "little_1",
+         "little_2",
+         "little_3",
+         "little_tip"
+        ]
+       }
+      ],
+      "fade": 0.1,
+      "pad": 0.0
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/hand-poses.scene.json",
+    "name": "reacting puppet",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 3.0,
+       "y": 0.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "assets/puppet.glb"
+     },
+     "Animator": {
+      "layers": [
+       {
+        "clip": "idle",
+        "time": 0.0,
+        "speed": 1.0,
+        "looping": true,
+        "weight": 1.0,
+        "target_weight": 1.0,
+        "fade": 0.0
+       }
+      ]
+     },
+     "AnimParams": {
+      "values": [
+       {
+        "name": "lean_x",
+        "value": 3.0
+       },
+       {
+        "name": "lean_z",
+        "value": 0.0
+       },
+       {
+        "name": "hit",
+        "value": 1.0
+       },
+       {
+        "name": "hit_x",
+        "value": 3.0
+       },
+       {
+        "name": "hit_y",
+        "value": 1.3
+       },
+       {
+        "name": "hit_z",
+        "value": 1.0
+       },
+       {
+        "name": "look",
+        "value": 1.0
+       },
+       {
+        "name": "look_x",
+        "value": 2.0
+       },
+       {
+        "name": "look_y",
+        "value": 1.6
+       },
+       {
+        "name": "look_z",
+        "value": 1.5
+       }
+      ]
+     },
+     "AnimReact": {
+      "layers": [
+       {
+        "kind": "Lean",
+        "bones": [
+         "spine",
+         "chest"
+        ],
+        "param": "lean",
+        "amount": 2.0,
+        "limit": 15.0,
+        "time": 0.0,
+        "axis": {
+         "x": 0,
+         "y": 0,
+         "z": 0
+        }
+       },
+       {
+        "kind": "Flinch",
+        "bones": [
+         "spine",
+         "chest"
+        ],
+        "param": "hit",
+        "amount": 25.0,
+        "limit": 0.0,
+        "time": 0.5,
+        "axis": {
+         "x": 0,
+         "y": 0,
+         "z": 0
+        }
+       },
+       {
+        "kind": "Look",
+        "bones": [
+         "neck",
+         "head"
+        ],
+        "param": "look",
+        "amount": 60.0,
+        "limit": 0.0,
+        "time": 0.0,
+        "axis": {
+         "x": 0,
+         "y": 0,
+         "z": 1
+        }
+       },
+       {
+        "kind": "Breathe",
+        "bones": [
+         "chest"
+        ],
+        "param": "",
+        "amount": 2.0,
+        "limit": 0.0,
+        "time": 4.0,
+        "axis": {
+         "x": 1,
+         "y": 0,
+         "z": 0
+        }
+       }
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

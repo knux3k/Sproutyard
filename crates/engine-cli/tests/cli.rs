@@ -149,6 +149,7 @@ fn every_example_is_valid_and_canonical() {
         "knight",
         "knight-ik",
         "puppet-stride",
+        "hand-poses",
         "knight-crowd",
         "levels/level1",
         "levels/level2",

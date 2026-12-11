@@ -700,6 +700,157 @@ fn animation_ik_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package ANI-9 (decision 0467): hand poses and reacting layers. Hands: 20 copies of the
+/// example's two tracked hands, each holding its ball or handle with fingers closed round the
+/// collider (rays every tick), against the same scene without `HandPose`; the cost of 2 hands
+/// is a tenth of the difference. Characters: 100 idling knights with four reacting layers
+/// (lean, flinch, look, breathe) against the same knights without. Measured on 4 cloud cores:
+/// 2 hands 0.1 ms (0.05 ms a hand, nearly all of it the finger rays), 100 reacting knights
+/// 0.69 ms over plain animation (7 microseconds each).
+const HANDS_2_MS: f64 = 0.3;
+const REACT_100_EXTRA_MS: f64 = 2.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn animation_hand_pose_budgets() {
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let d = dir().join("hand-poses");
+    std::fs::create_dir_all(d.join("assets")).unwrap();
+    for f in ["hand.glb", "knight.glb"] {
+        std::fs::copy(repo.join("examples/assets").join(f), d.join("assets").join(f)).unwrap();
+    }
+    let example: Value =
+        serde_json::from_str(&std::fs::read_to_string(repo.join("examples/hand-poses.scene.json")).unwrap())
+            .unwrap();
+    // Entities 3 to 10 are the two hands, their grips, models and held things; copy them 10
+    // times, 1 m apart along z, with ids moved by 100 per copy.
+    let mut tick_ms = Vec::new();
+    for posed in [false, true] {
+        let mut scene = example.clone();
+        let hands: Vec<Value> = scene["entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| (3..=10).contains(&e["id"].as_u64().unwrap()))
+            .cloned()
+            .collect();
+        let mut entities: Vec<Value> = scene["entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["id"].as_u64().unwrap() <= 2)
+            .cloned()
+            .collect();
+        for k in 0..10u64 {
+            let text = serde_json::to_string(&hands).unwrap();
+            let mut copy: Vec<Value> = serde_json::from_str(&text).unwrap();
+            for e in &mut copy {
+                let id = e["id"].as_u64().unwrap();
+                e["id"] = json!(id + 100 * k);
+                let c = &mut e["components"];
+                if let Some(t) = c.get_mut("Transform") {
+                    let z = t["translation"]["z"].as_f64().unwrap();
+                    t["translation"]["z"] = json!(z + k as f64);
+                }
+                for (comp, field) in [
+                    ("Hand", None),
+                    ("HandCommand", Some("grab")),
+                    ("HandPose", Some("hand")),
+                ] {
+                    if let (Some(v), Some(f)) = (c.get_mut(comp), field) {
+                        v[f] = json!(v[f].as_u64().unwrap() + 100 * k);
+                    }
+                }
+                if let Some(h) = c.get_mut("Hand") {
+                    let f = &mut h["source"]["Tracked"]["follow"];
+                    *f = json!(f.as_u64().unwrap() + 100 * k);
+                }
+                if !posed && let Some(o) = c.as_object_mut() {
+                    o.remove("HandPose");
+                }
+            }
+            entities.extend(copy);
+        }
+        scene["entities"] = json!(entities);
+        let name = if posed {
+            "posed.scene.json"
+        } else {
+            "plain.scene.json"
+        };
+        std::fs::write(d.join(name), serde_json::to_string_pretty(&scene).unwrap()).unwrap();
+        let mut agent = Agent::new(&d, false);
+        let r = call(
+            &mut agent,
+            "perf_sim",
+            json!({ "scene": name, "ticks": 600, "warmup": 60 }),
+        );
+        tick_ms.push(r["avg_ms"].as_f64().unwrap());
+        if posed {
+            // The fingers really stop on the collider in every copy.
+            let state = call(
+                &mut agent,
+                "observe_entity",
+                json!({ "scene": name, "seed": 1, "ticks": 10, "id": 910 }),
+            );
+            let curls = &state["components"]["HandPoseState"]["curl"];
+            assert!(
+                curls.as_array().unwrap()[1..]
+                    .iter()
+                    .all(|c| c.as_f64().unwrap() < 1.0),
+                "{state}"
+            );
+        }
+    }
+    let hands_2 = (tick_ms[1] - tick_ms[0]).max(0.0) / 10.0;
+
+    let v = |x: f32, y: f32, z: f32| json!({ "x": x, "y": y, "z": z });
+    let layer = |kind: &str, bones: &[&str], param: &str, amount: f32, limit: f32, time: f32, axis: Value| json!({ "kind": kind, "bones": bones, "param": param, "amount": amount, "limit": limit, "time": time, "axis": axis });
+    let mut agent = Agent::new(&d, false);
+    let mut react_ms = Vec::new();
+    for react in [false, true] {
+        let scene = if react {
+            "react.scene.json"
+        } else {
+            "still.scene.json"
+        };
+        let mut ops = vec![json!({ "op": "scene_create", "input": { "scene": scene } })];
+        for i in 0..100u32 {
+            let (x, z) = ((i % 10) as f32 * 3.0, (i / 10) as f32 * 3.0);
+            let mut c = json!({
+                "Transform": { "translation": v(x, 0.0, z), "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": v(1.0, 1.0, 1.0) },
+                "Model": { "asset": "assets/knight.glb" },
+                "Animator": { "layers": [ { "clip": "Idle", "time": (i as f32) * 0.01, "speed": 1, "looping": true, "weight": 1, "target_weight": 1, "fade": 0 } ] } });
+            if react {
+                c["AnimParams"] = json!({ "values": [
+                    { "name": "lean_x", "value": 2.0 }, { "name": "lean_z", "value": 1.0 },
+                    { "name": "hit", "value": 1.0 }, { "name": "hit_x", "value": x }, { "name": "hit_y", "value": 1.2 }, { "name": "hit_z", "value": z + 1.0 },
+                    { "name": "look", "value": 1.0 }, { "name": "look_x", "value": x + 1.0 }, { "name": "look_y", "value": 1.6 }, { "name": "look_z", "value": z + 2.0 } ] });
+                c["AnimReact"] = json!({ "layers": [
+                    layer("Lean", &["spine", "chest"], "lean", 2.0, 15.0, 0.0, v(0.0, 0.0, 0.0)),
+                    // A long flinch, so it decays through the whole timed run.
+                    layer("Flinch", &["spine", "chest"], "hit", 20.0, 0.0, 30.0, v(0.0, 0.0, 0.0)),
+                    layer("Look", &["head"], "look", 60.0, 0.0, 0.0, v(0.0, 0.0, 1.0)),
+                    layer("Breathe", &["chest"], "", 2.0, 0.0, 4.0, v(1.0, 0.0, 0.0)) ] });
+            }
+            ops.push(json!({ "op": "entity_create", "input": { "scene": scene, "components": c } }));
+        }
+        call(&mut agent, "batch_run", json!({ "ops": ops }));
+        let r = call(
+            &mut agent,
+            "perf_sim",
+            json!({ "scene": scene, "ticks": 300, "warmup": 60 }),
+        );
+        react_ms.push(r["avg_ms"].as_f64().unwrap());
+    }
+    check("2 hands holding, fingers on the collider", hands_2, HANDS_2_MS);
+    check(
+        "reacting layers over plain animation, 100 knights",
+        (react_ms[1] - react_ms[0]).max(0.0),
+        REACT_100_EXTRA_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Package ANI-8 (decision 0466): 10,000 knights drawn from the crowd bake, both eyes of a
 /// headset. The CPU writes one 52-byte instance per copy and records one draw per part and
 /// level; the vertex stage reads the poses. Budget: the render CPU a frame spends over the

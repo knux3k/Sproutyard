@@ -17,14 +17,18 @@ pub mod blend;
 pub mod crowd;
 pub mod events;
 pub mod graph;
+pub mod hand_pose;
 pub mod ik;
+pub mod react;
 pub mod root_motion;
 pub mod sample;
 
 pub use blend::{AnimOverlay, AnimOverlays, BlendPoint, BlendSpace, BlendSpaces};
 pub use events::{AnimEvent, AnimEvents, ClipMarks};
 pub use graph::{AnimGraph, AnimGraphLayer, AnimGraphState, AnimParam, AnimParams, Graphs};
+pub use hand_pose::{HandFinger, HandGrip, HandPose, HandPoseState};
 pub use ik::{AnimIk, IkChain, IkKind};
+pub use react::{AnimReact, AnimReactState, ReactFlinch, ReactKind, ReactLayer};
 pub use root_motion::{RootMotion, RootMotionMode};
 
 use bevy_ecs::prelude::*;
@@ -51,6 +55,11 @@ pub mod codes {
     pub const IK_CHAIN: &str = "anim.ik_chain";
     /// `RootMotion` names a bone the model lacks.
     pub const ROOT_BONE: &str = "anim.root_bone";
+    /// A `HandPose` names a clip the model lacks, a finger whose bones are missing or not
+    /// parent and child, or a value out of range.
+    pub const HAND_POSE: &str = "anim.hand_pose";
+    /// An `AnimReact` layer names a bone the model lacks, lacks its parameter, time or axis.
+    pub const REACT: &str = "anim.react";
 }
 
 /// One clip playing on an `Animator`.
@@ -217,6 +226,11 @@ impl Module for AnimModule {
         r.register_component::<AnimParams>();
         r.register_component::<AnimGraphState>();
         r.register_component::<AnimIk>();
+        r.register_component::<HandPose>();
+        r.register_component::<HandPoseState>();
+        r.register_component::<HandGrip>();
+        r.register_component::<AnimReact>();
+        r.register_component::<AnimReactState>();
         r.register_component::<RootMotion>();
         r.register_component::<AnimEvents>();
         r.register_component::<engine_core::spatial::CrowdDraw>();
@@ -487,6 +501,30 @@ fn check(
                     .field("hips")
                     .fix("name a bone from anim_clips, or leave it empty"),
             );
+        }
+    }
+    if let Some(hp) = world.get::<HandPose>(entity)
+        && let Some((msg, field)) = hand_pose::problem(rig, hp)
+    {
+        errors.push(
+            Diagnostic::error(codes::HAND_POSE, format!("`{asset}`: {msg}"))
+                .entity(id)
+                .component("HandPose")
+                .field(field)
+                .fix("anim_clips lists the model's clips and bones; a finger lists its bones knuckle first, tip last"),
+        );
+    }
+    if let Some(react) = world.get::<AnimReact>(entity) {
+        for (k, layer) in react.layers.iter().enumerate() {
+            if let Some((msg, field)) = react::layer_problem(rig, layer) {
+                errors.push(
+                    Diagnostic::error(codes::REACT, format!("`{asset}`: layer {k}: {msg}"))
+                        .entity(id)
+                        .component("AnimReact")
+                        .field(format!("layers/{k}/{field}"))
+                        .fix("anim_clips lists the model's bones; Flinch and Breathe need time above 0, Look and Breathe an axis"),
+                );
+            }
         }
     }
     if let Some(rm) = world.get::<RootMotion>(entity)
@@ -772,13 +810,28 @@ fn write_poses(world: &mut World, dt: Option<f32>) {
                 );
             }
         }
-        // Inverse kinematics last, on the blended pose (decision 0456).
-        let nodes = match world.get::<AnimIk>(entity) {
+        // Reacting layers on the blended pose, before IK so a reach still lands (decision 0467).
+        if let Some(react) = world.get::<AnimReact>(entity).cloned() {
+            react_step(world, entity, &rig, &react, &mut local, tick, dt);
+        }
+        // Inverse kinematics on the blended pose (decision 0456).
+        let mut nodes = match world.get::<AnimIk>(entity) {
             Some(chains) if !chains.chains.is_empty() => {
                 ik::solve(world, entity, &rig, chains, &mut local, &mut targets)
             }
-            _ => local.model_space(&rig),
+            _ => Vec::new(),
         };
+        // Fingers last, on the arm IK placed, so they close round what the hand holds.
+        if let Some(hp) = world.get::<HandPose>(entity) {
+            let state = hand_pose::apply(world, entity, &rig, hp, &mut local, &mut targets, dt);
+            if world.get::<HandPoseState>(entity) != Some(&state) {
+                world.entity_mut(entity).insert(state);
+            }
+            nodes.clear();
+        }
+        if nodes.is_empty() {
+            nodes = local.model_space(&rig);
+        }
         let pose = Pose {
             nodes,
             morph_weights: local.morph_weights,
@@ -795,6 +848,41 @@ fn write_poses(world: &mut World, dt: Option<f32>) {
         for (id, detail) in fired_log {
             log.push(tick, "anim_event", Some(id), None, detail);
         }
+    }
+}
+
+/// One tick of an entity's reacting layers: flinches whose parameter is set start (and the
+/// parameter goes back to 0), the layers bend `local`, ended flinches are dropped. Without
+/// `dt` (posing at load) nothing starts or ends.
+fn react_step(
+    world: &mut World,
+    entity: Entity,
+    rig: &Rig,
+    react: &AnimReact,
+    local: &mut sample::LocalPose,
+    tick: u64,
+    dt: Option<f32>,
+) {
+    let step = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt);
+    if dt.is_some() {
+        let (started, reset) = react::start_flinches(world, entity, rig, react, local, tick);
+        if let Some(s) = started {
+            world.entity_mut(entity).insert(s);
+        }
+        if !reset.is_empty()
+            && let Some(mut p) = world.get_mut::<AnimParams>(entity)
+        {
+            for v in p.values.iter_mut().filter(|v| reset.contains(&v.name)) {
+                v.value = 0.0;
+            }
+        }
+    }
+    react::apply(world, entity, rig, react, local, tick, step);
+    if dt.is_some()
+        && let Some(s) = world.get::<AnimReactState>(entity)
+        && let Some(next) = react::ended(react, s, tick, step)
+    {
+        world.entity_mut(entity).insert(next);
     }
 }
 
