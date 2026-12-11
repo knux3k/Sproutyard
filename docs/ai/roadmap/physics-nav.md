@@ -374,7 +374,7 @@ a pool still sleeps; every PHY-5 test passes; the moving 256 x 256 budget holds.
 
 ## PHY-15 Round worlds: fluids, weather and crowds across the faces
 
-- Status (PHY-15): open
+- Status (PHY-15): open; claimed 2026-12-11
 - Tier: Opus. Size: L. Wave: 2. Escalate before changing a grid's cell order or a saved
   format.
 - Needs: WLD-15; PHY-10, WLD-14 and NAV-5 for their parts (a module that is not in the build
