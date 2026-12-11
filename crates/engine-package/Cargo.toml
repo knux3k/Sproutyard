@@ -14,6 +14,8 @@ serde_json.workspace = true
 sha2.workspace = true
 schemars = "1.2"
 flate2 = "1.1"
+# Writes the icon and version into a Windows executable, in safe Rust (decision 0614).
+editpe = { version = "0.2.4", default-features = false, features = ["std"] }
 
 [lints]
 workspace = true

@@ -22,6 +22,9 @@ pub(crate) struct Packaged {
     title: String,
     entry: String,
     window: String,
+    /// Icon and splash PNGs named in the manifest, relative to the package folder (SHP-3).
+    icon: Option<String>,
+    splash: Option<String>,
     /// The game has an `XrRig`: try the headset first (decision 0190).
     vr: bool,
     /// A dedicated server package (decision 0572): started with no arguments it serves
@@ -49,6 +52,8 @@ pub(crate) fn read(dir: &Path) -> Option<Packaged> {
         title: v["title"].as_str().unwrap_or("Sproutyard").to_string(),
         entry: v["entry"].as_str()?.to_string(),
         window: v["window"].as_str().unwrap_or("1280x720").to_string(),
+        icon: v["icon"].as_str().map(str::to_string),
+        splash: v["splash"].as_str().map(str::to_string),
         vr: v["vr"] == true,
         #[cfg(feature = "netplay")]
         server: v["server"] == true,
@@ -127,6 +132,10 @@ pub(crate) fn play(engine: &Engine, game: &Packaged) -> ExitCode {
             window: crate::render::WindowFlags {
                 present: "vsync".into(),
                 frame_latency: 2,
+                face: Some(Box::new(engine_render::face::Face {
+                    icon: game.icon.as_ref().map(|f| game.dir.join(f)),
+                    splash: game.splash.as_ref().map(|f| game.dir.join(f)),
+                })),
                 ..Default::default()
             },
         })
