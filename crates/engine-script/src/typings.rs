@@ -484,6 +484,13 @@ declare const engine: {
    *  steps), paint (`layer` 0-3, 1-255); `x`, `z`, `radius` in metres. Returns the vertices
    *  changed; drawing and colliders follow before this tick's physics step. */
   groundEdit(edit: { mode: "raise" | "lower" | "smooth" | "flatten" | "paint"; x: number; z: number; radius: number; amount: number; layer?: number; height?: number }): number;
+  /** Amount of ground store `store` (a `GroundStores` store) in the cell under world `x`,
+   *  `z`; 0 off the stores or without them. */
+  groundStore(store: string, x: number, z: number): number;
+  /** Changes a ground store exactly, as `terrain_store_edit` does: give, take, move (to store
+   *  `to`), soak (fluid `kind` into the store) or spring (store into fluid) up to `amount`
+   *  units per cell of a circle (`radius` 0: one cell). Returns the units moved. */
+  groundStoreEdit(edit: { mode: "give" | "take" | "move" | "soak" | "spring"; store: string; x: number; z: number; radius?: number; amount: number; to?: string; kind?: string }): number;
   /** Fluid depth in metres at world `x`, `z` (all layers; 0 outside a `FluidField`). */
   fluidDepth(x: number, z: number): number;
   /** World height of the fluid surface (the ground where dry), or null outside a field. */

@@ -2349,6 +2349,77 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             },
         )?,
     )?;
+    // `engine.groundStore` and `engine.groundStoreEdit` (WLD-16, decision 0580): offered by the
+    // terrain module through `GroundStoreAccess`. A read off the stores or without them is 0.
+    let b = Arc::clone(bridge);
+    h.set(
+        "ground_store",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, store: String, x: f64, z: f64| -> rquickjs::Result<f64> {
+                in_world(&ctx, &b, |world, _| {
+                    use engine_core::ground::{GroundRead, GroundStoreAccess, to_mm};
+                    let Some(access) = world.get_resource::<GroundStoreAccess>().copied() else {
+                        return 0.0;
+                    };
+                    let read = GroundRead {
+                        x_mm: to_mm(x),
+                        z_mm: to_mm(z),
+                        cell_mm: 1,
+                        columns: 1,
+                        rows: 1,
+                    };
+                    let mut out = [0u64];
+                    (access.read)(world, &store, &read, &mut out);
+                    out[0] as f64
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "ground_store_edit",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, mode: String, names: Vec<String>, n: Vec<f64>| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    use engine_core::ground::{GroundStoreAccess, StoreEdit, StoreEditMode};
+                    let Some(access) = world.get_resource::<GroundStoreAccess>().copied() else {
+                        return Err(throw(&ctx, "script.no_module: groundStoreEdit needs GroundStores".into()));
+                    };
+                    let mode = match mode.as_str() {
+                        "give" => StoreEditMode::Give,
+                        "take" => StoreEditMode::Take,
+                        "move" => StoreEditMode::Move,
+                        "soak" => StoreEditMode::Soak,
+                        "spring" => StoreEditMode::Spring,
+                        other => {
+                            return Err(throw(
+                                &ctx,
+                                format!("script.bad_value: groundStoreEdit mode {other:?}; use give, take, move, soak or spring"),
+                            ));
+                        }
+                    };
+                    // store, to, kind; x, z, radius, amount.
+                    let name = |i: usize| names.get(i).cloned().unwrap_or_default();
+                    let v = |i: usize| n.get(i).copied().unwrap_or(0.0);
+                    let edit = StoreEdit {
+                        mode,
+                        store: name(0),
+                        to: name(1),
+                        kind: name(2),
+                        x: v(0),
+                        z: v(1),
+                        radius: v(2),
+                        amount: v(3).max(0.0) as u64,
+                    };
+                    (access.edit)(world, &edit)
+                        .map(|n| n as f64)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: groundStoreEdit: {m}")))
+                })
+            },
+        )?,
+    )?;
     // `engine.setResource`: the registry checks the value as the `resource_set` operation
     // does; the new value is what later reads in this tick see.
     let b = Arc::clone(bridge);

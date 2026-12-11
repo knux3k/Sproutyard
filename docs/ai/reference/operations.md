@@ -133,6 +133,9 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `terrain_sample` | no | Read a Terrain or TerrainTiles: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights (`face` as in terrain_edit; heights above the sphere). Use it to place things on the ground. |
 | `terrain_tiles_create` | yes | Add a TerrainTiles entity: a world of `tiles` [x, z] tiles, each `tile_cells` cells (multiple of 64, default 256) of `cell_mm` mm (default 1000); a tile side is a multiple of 8 m. Tiles come from `folder` files or the `noise` recipe; `heights` (a greyscale PNG) is cut into tile files in `folder`. `follow_cells` (default true) loads tiles with WorldCells. Strokes and samples use terrain_edit and terrain_sample. |
 | `terrain_tiles_info` | no | Read a TerrainTiles: tiles loaded (and per face), edited, bodies, meshes waiting, and each loaded tile's edit count and content hash (64 at most). |
+| `terrain_store_edit` | yes | Define ground stores on a Terrain or TerrainTiles (`define`: [{name, unit, cell_mm, cap, spread, cm3_per_unit, thresholds, start}]), then apply `edits`: give, take, move (`to`), soak or spring (fluid `kind`) `amount` per cell in a circle (`x`, `z`, `radius` m). Returns the units each edit moved. |
+| `terrain_store_read` | no | Read a ground store over up to 32 x 32 samples of `cell_m` (default its cell) from `x`, `z`: amounts, sum, version. |
+| `terrain_store_info` | no | Read a ground's stores: cells, caps, ledgers, loaded sum, tiles, bytes. |
 | `scatter_preview` | no | Counts of a Scatter (or the first 4): grid points, copies per item, candidates dropped (no surface, height, slope, mask), colliders, copies per block of cells, and a hash of the placement. Counts only, never positions. |
 | `physics_blast` | yes | Push dynamic bodies within `radius` m of `at` away from it in the next step: `impulse` N s at the centre, falling to 0 at the edge. |
 | `fluid_create` | yes | Add a fluid field: `cells` [x, z] of `cell_mm` from `position` (XZ plane) on flat, image or terrain ground; types from a `*.fluids.json` (none: water). |
@@ -3576,6 +3579,88 @@ Output:
 | `tiles_x` | integer | yes |  |
 | `tiles_z` | integer | yes |  |
 | `waiting_meshes` | integer | yes |  |
+
+## `terrain_store_edit`
+
+Define ground stores on a Terrain or TerrainTiles (`define`: [{name, unit, cell_mm, cap, spread, cm3_per_unit, thresholds, start}]), then apply `edits`: give, take, move (`to`), soak or spring (fluid `kind`) `amount` per cell in a circle (`x`, `z`, `radius` m). Returns the units each edit moved.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `define` | array of any |  |  |
+| `edits` | array of EditRow |  |  |
+| `entity` | integer | yes |  |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `moved` | array of integer | yes |  |
+| `target` | string | yes |  |
+
+## `terrain_store_read`
+
+Read a ground store over up to 32 x 32 samples of `cell_m` (default its cell) from `x`, `z`: amounts, sum, version.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell_m` | number \| null |  |  |
+| `columns` | integer | yes |  |
+| `entity` | integer | yes |  |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `rows` | integer | yes |  |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `store` | string | yes |  |
+| `ticks` | integer |  |  |
+| `x` | number | yes |  |
+| `z` | number | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `on` | integer | yes |  |
+| `sum` | integer | yes |  |
+| `values` | array of integer | yes |  |
+| `version` | integer | yes |  |
+
+## `terrain_store_info`
+
+Read a ground's stores: cells, caps, ledgers, loaded sum, tiles, bytes.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer | yes |  |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bytes` | integer | yes |  |
+| `dropped_events` | integer | yes |  |
+| `stores` | array of StoreRow | yes |  |
+| `tiles_loaded` | integer | yes |  |
+| `tiles_made` | integer | yes |  |
 
 ## `scatter_preview`
 

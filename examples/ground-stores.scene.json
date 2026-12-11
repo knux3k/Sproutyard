@@ -1,0 +1,222 @@
+{
+  "entities": [
+    {
+      "components": {
+        "GroundStores": {
+          "ledgers": [
+            {
+              "given": 0,
+              "started": 103097,
+              "store": "ore",
+              "taken": 0
+            },
+            {
+              "given": 0,
+              "started": 0,
+              "store": "spoil",
+              "taken": 0
+            },
+            {
+              "given": 0,
+              "started": 5120,
+              "store": "soil",
+              "taken": 0
+            }
+          ],
+          "stores": [
+            {
+              "cap": 1000,
+              "cell_mm": 4000,
+              "cm3_per_unit": 0,
+              "name": "ore",
+              "spread": 0,
+              "start": {
+                "amount": 800,
+                "high_m": 6.0,
+                "layer": 0,
+                "low_m": 1.5,
+                "max_slope_deg": 30.0,
+                "min_weight": 0,
+                "noise": 2,
+                "octaves": 3,
+                "seed": 5,
+                "wavelength_m": 24.0
+              },
+              "thresholds": [],
+              "unit": "kg"
+            },
+            {
+              "cap": 1000,
+              "cell_mm": 4000,
+              "cm3_per_unit": 0,
+              "name": "spoil",
+              "spread": 0,
+              "start": {
+                "amount": 0,
+                "high_m": 0.0,
+                "layer": 0,
+                "low_m": 0.0,
+                "max_slope_deg": 0.0,
+                "min_weight": 0,
+                "noise": 0,
+                "octaves": 0,
+                "seed": 0,
+                "wavelength_m": 0.0
+              },
+              "thresholds": [],
+              "unit": "kg"
+            },
+            {
+              "cap": 1000,
+              "cell_mm": 4000,
+              "cm3_per_unit": 1000,
+              "name": "soil",
+              "spread": 64,
+              "start": {
+                "amount": 20,
+                "high_m": 0.0,
+                "layer": 0,
+                "low_m": 0.0,
+                "max_slope_deg": 0.0,
+                "min_weight": 0,
+                "noise": 0,
+                "octaves": 0,
+                "seed": 0,
+                "wavelength_m": 0.0
+              },
+              "thresholds": [
+                60
+              ],
+              "unit": "litre"
+            }
+          ],
+          "tiles": [
+            {
+              "amounts": [],
+              "x": 0,
+              "z": 0
+            }
+          ]
+        },
+        "Terrain": {
+          "cell_mm": 1000,
+          "columns": 64,
+          "edits": [],
+          "heights": "",
+          "layers": [
+            {
+              "color": {
+                "a": 1.0,
+                "b": 0.2,
+                "g": 0.45,
+                "r": 0.3
+              },
+              "numbers": [],
+              "roughness": 0.95,
+              "texture": "builtin:soft",
+              "tiling_m": 3.0
+            }
+          ],
+          "noise": {
+            "amplitude_m": 5.0,
+            "kind": 1,
+            "octaves": 4,
+            "seed": 11,
+            "wavelength_m": 40.0
+          },
+          "rows": 64,
+          "splat": "",
+          "step_mm": 5
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "ground"
+    },
+    {
+      "components": {
+        "FluidField": {
+          "cell_mm": 2000,
+          "cells": {
+            "x": 32,
+            "z": 32
+          },
+          "chunks": [],
+          "edges": "Closed",
+          "every": 2,
+          "ground": {
+            "Ground": {
+              "detail": 1
+            }
+          },
+          "layers": 1,
+          "types": ""
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "water"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "scripts/ground-stores-keeper.ts"
+        }
+      },
+      "id": 11,
+      "name": "keeper"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "FluidLedger": {
+      "fields": [
+        {
+          "field": 10,
+          "types": [
+            {
+              "added": 0,
+              "kind": "water",
+              "removed": 0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "version": 1
+}

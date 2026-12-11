@@ -47,7 +47,7 @@ pub const SLOW_NAME: &str = "terrain.stores";
 pub const MAX_EVENTS: usize = 32;
 
 /// Named amounts in the ground beside a `Terrain` or `TerrainTiles` on the same entity.
-#[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
+#[derive(Component, Reflect, Debug, Clone, PartialEq, Default, serde::Serialize)]
 pub struct GroundStores {
     /// Up to eight stores.
     pub stores: Vec<GroundStore>,
@@ -58,8 +58,9 @@ pub struct GroundStores {
     pub ledgers: Vec<StoreLedger>,
 }
 
-/// One store.
-#[derive(Reflect, Debug, Clone, PartialEq)]
+/// One store. Operations read it with every field optional but `name`.
+#[derive(Reflect, Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct GroundStore {
     /// 1 to 32 of `a-z 0-9 _ -`, unique on the ground.
     pub name: String,
@@ -98,7 +99,8 @@ impl Default for GroundStore {
 
 /// A store's start: `amount` everywhere (times layered noise when `wavelength_m` is above 0)
 /// where the ground passes the mask, read from the ground's source (not its edits).
-#[derive(Reflect, Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Reflect, Debug, Clone, Copy, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct StoreStart {
     pub amount: u32,
     /// Noise kind: 0 value, 1 gradient, 2 simplex.
@@ -118,7 +120,7 @@ pub struct StoreStart {
 }
 
 /// One made tile's amounts.
-#[derive(Reflect, Debug, Clone, PartialEq, Default)]
+#[derive(Reflect, Debug, Clone, PartialEq, Default, serde::Serialize)]
 pub struct StoreTile {
     pub x: u32,
     pub z: u32,
@@ -128,7 +130,7 @@ pub struct StoreTile {
 
 /// What a store started with, was given and gave up, in units. The amount held over every
 /// made tile is `started + given - taken`.
-#[derive(Reflect, Debug, Clone, PartialEq, Default)]
+#[derive(Reflect, Debug, Clone, PartialEq, Default, serde::Serialize)]
 pub struct StoreLedger {
     pub store: String,
     pub started: u64,
@@ -267,6 +269,15 @@ pub struct StoreWorld {
     last: Option<Tick>,
 }
 
+/// Installs the stores when `GroundStores` was added to a running world that had none
+/// (operations on a live session), then brings them up to date.
+pub fn ensure(world: &mut World) {
+    if !world.contains_resource::<StoreWorld>() {
+        install(world);
+    }
+    sync(world);
+}
+
 /// Inserts the stores' resource, seam and hooks when a scene has `GroundStores`.
 pub(crate) fn install(world: &mut World) {
     let any = world
@@ -291,10 +302,10 @@ pub(crate) fn install(world: &mut World) {
         units: spread_units,
         run: spread_slice,
     };
-    if let Err(m) = engine_core::slow::SlowRegistry::add(world, slow) {
-        if let Some(mut sw) = world.get_resource_mut::<StoreWorld>() {
-            sw.errors.push(Diagnostic::error(codes::STORE, m));
-        }
+    if let Err(m) = engine_core::slow::SlowRegistry::add(world, slow)
+        && let Some(mut sw) = world.get_resource_mut::<StoreWorld>()
+    {
+        sw.errors.push(Diagnostic::error(codes::STORE, m));
     }
 }
 
@@ -1265,44 +1276,109 @@ fn neighbour(en: &Entry, k: (u32, u32), dx: u32, dz: u32) -> Option<(u32, u32)> 
 
 /// Evens row `j` of store `s` in tile `k` with its right and lower neighbours, pair by pair
 /// in order: a share of the difference moves to the lower cell, at most what it has room for.
+/// Pairs inside the tile work on its array directly; the few across a tile edge go through
+/// [`even`].
 fn spread_row(cr: &mut Crossings, id: u64, en: &mut Entry, k: (u32, u32), s: usize, j: usize) {
     let (nx, nz) = (en.defs[s].n[0], en.defs[s].n[1]);
+    let (spread, cap) = (u64::from(en.defs[s].spread), en.defs[s].cap);
+    let watch = !en.defs[s].thresholds.is_empty();
     let right_tile = neighbour(en, k, 1, 0);
     let down_tile = neighbour(en, k, 0, 1);
-    for i in 0..nx {
+    // Cells whose old and new amounts must be checked against the thresholds.
+    let mut seen: Vec<(usize, u32, u32)> = Vec::new();
+    let mut any = false;
+    if let Some(rt) = en.tiles.get_mut(&k) {
+        let cells = &mut rt.cells[s];
+        let mut pair = |a: usize, b: usize, seen: &mut Vec<(usize, u32, u32)>| {
+            let (va, vb) = (cells.get(a), cells.get(b));
+            if va == vb {
+                return false;
+            }
+            let (hi, lo, vh, vl) = if va > vb { (a, b, va, vb) } else { (b, a, vb, va) };
+            let m = (u64::from(vh - vl) * spread / 512).min(u64::from(cap - vl)) as u32;
+            if m == 0 {
+                return false;
+            }
+            cells.set(hi, vh - m);
+            cells.set(lo, vl + m);
+            if watch {
+                seen.push((hi, vh, vh - m));
+                seen.push((lo, vl, vl + m));
+            }
+            true
+        };
+        for i in 0..nx {
+            let a = j * nx + i;
+            if i + 1 < nx {
+                any |= pair(a, a + 1, &mut seen);
+            }
+            if j + 1 < nz {
+                any |= pair(a, a + nx, &mut seen);
+            }
+        }
+        if any {
+            rt.versions[s] += 1;
+            rt.dirty = true;
+            let r = [0, j, nx - 1, (j + 1).min(nz - 1)];
+            rt.changed[s] = Some(match rt.changed[s] {
+                None => r,
+                Some(c) => [0, c[1].min(r[1]), nx - 1, c[3].max(r[3])],
+            });
+        }
+    }
+    for (i, old, new) in seen {
         let a = At {
             tile: k,
-            i: j * nx + i,
+            i,
             g: [0, 0],
         };
-        let right = if i + 1 < nx {
-            Some(At {
-                tile: k,
-                i: j * nx + i + 1,
-                g: [0, 0],
-            })
-        } else {
-            right_tile.map(|t| At {
+        for t in en.defs[s].thresholds.iter().copied() {
+            if (old < t) != (new < t) {
+                cr.push(id, s, centre(en, &en.defs[s], &a), t, new >= t);
+            }
+        }
+    }
+    // Pairs across the tile's right and lower edges.
+    if let Some(t) = right_tile {
+        let a = At {
+            tile: k,
+            i: j * nx + nx - 1,
+            g: [0, 0],
+        };
+        even(
+            cr,
+            id,
+            en,
+            s,
+            &a,
+            &At {
                 tile: t,
                 i: j * nx,
                 g: [0, 0],
-            })
-        };
-        let down = if j + 1 < nz {
-            Some(At {
+            },
+        );
+    }
+    if j + 1 == nz
+        && let Some(t) = down_tile
+    {
+        for i in 0..nx {
+            let a = At {
                 tile: k,
-                i: (j + 1) * nx + i,
+                i: j * nx + i,
                 g: [0, 0],
-            })
-        } else {
-            down_tile.map(|t| At {
-                tile: t,
-                i,
-                g: [0, 0],
-            })
-        };
-        for b in [right, down].into_iter().flatten() {
-            even(cr, id, en, s, &a, &b);
+            };
+            even(
+                cr,
+                id,
+                en,
+                s,
+                &a,
+                &At {
+                    tile: t,
+                    i,
+                    g: [0, 0],
+                },
+            );
         }
     }
 }
