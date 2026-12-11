@@ -205,7 +205,6 @@ pub(crate) fn other_genres(prompt: &str) -> Vec<&'static str> {
         "rhythm",
         "survival",
         "sandbox",
-        "tower",
         "farming",
         "sports",
         "golf",

@@ -77,6 +77,25 @@ pub const ALL: &[Kit] = &[
         ]
     ),
     kit!(
+        "car",
+        [
+            "scenes/kit-car-bot.scene.json",
+            "scenes/kit-car-crowd.scene.json",
+            "scenes/kit-car.scene.json",
+            "scenes/kits/car/car.actions.json",
+            "scenes/kits/car/car.prefab.json",
+            "scenes/kits/car/car.ts",
+            "scenes/kits/car/gate.prefab.json",
+            "tests/kit-car-drift.inputs.json",
+            "tests/kit-car-drift.test.json",
+            "tests/kit-car-grip.inputs.json",
+            "tests/kit-car-grip.test.json",
+            "tests/kit-car-lap.test.json",
+            "tests/kit-car.png",
+            "tests/kit-car.test.json",
+        ]
+    ),
+    kit!(
         "characters",
         [
             "scenes/kit-characters.scene.json",

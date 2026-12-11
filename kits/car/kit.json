@@ -1,0 +1,21 @@
+{
+  "format": "marionette.kit",
+  "name": "car",
+  "version": 1,
+  "purpose": "One arcade car on a Vehicle: throttle, steer, handbrake drift, chase camera, laps timed through numbered gates; a bot driver for rivals and tests.",
+  "parameters": {
+    "car": { "laps": 3, "drift_grip": 0.04, "drift_traction": 0.3, "drift_speed": 7, "drift_steer": 0.3, "camera": "camera", "distance": 8, "height": 3.2, "hud": "hud", "bot": false, "bot_speed": 22 }
+  },
+  "set_parameters": "ScriptInit {\"data\":\"{\\\"car\\\":{\\\"laps\\\":5}}\"}",
+  "files": {
+    "car.ts": "whole script on the car",
+    "car.prefab.json": "the car (Vehicle, 4 wheels, tag player)",
+    "gate.prefab.json": "a gate: sensor strip; name them gate0, gate1, ... in driving order, gate0 is the line",
+    "car.actions.json": "throttle, steer, handbrake"
+  },
+  "messages": { "in": [], "out": [] },
+  "events": ["car.gate {car, gate}", "car.lap {car, lap, ticks, seconds, best}", "car.finish {car, ticks, seconds, laps}", "car.drift {car}", "car.drift_end {car, ticks, slip}"],
+  "needs": { "components": ["Vehicle", "RigidBody", "Collider", "Script"], "actions": ["throttle", "steer", "handbrake"], "kits": [] },
+  "example": "prefab_instantiate the car, a gate per corner (gate0 first, turned across the track), a Camera named camera and a UiText named hud; laps in `ScriptState.data.car.lap_ticks`",
+  "cost": "100 bot cars on one oval: 6.4 ms p50, 9.3 ms p99 a tick (one-off scene); 50: see suite; release, 4-core cloud CPU"
+}

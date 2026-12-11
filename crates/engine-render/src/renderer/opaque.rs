@@ -337,7 +337,11 @@ pub(super) fn prepare<'a>(
                     model: mat(model_m),
                     base_color,
                     params,
-                    emissive: draw.emissive.extend(0.0).to_array(),
+                    // w: the `SeeThrough` slot (REN-9), 0 for most instances.
+                    emissive: draw
+                        .emissive
+                        .extend(super::see_through::slot(frame, draw.entity))
+                        .to_array(),
                 });
                 let fast = (
                     model_at,
