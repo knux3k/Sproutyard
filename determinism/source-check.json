@@ -28,6 +28,11 @@
       "reason": "lookup only (scene id to entity); the loop runs over a BTreeMap"
     },
     {
+      "file": "crates/engine-core/src/builtin.rs",
+      "token": "HashMap",
+      "reason": "lookup only (follow targets by entity, kept between ticks to save allocations); the loop runs over the followers query"
+    },
+    {
       "file": "crates/engine-core/src/ui.rs",
       "token": ".exp2(",
       "reason": "screen UI layout for drawing and pointer hit tests (ui_screen.rs): never written to the world; a press enters the simulation as a recorded action with window-independent fractions (decision 0525)"
