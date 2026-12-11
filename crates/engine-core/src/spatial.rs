@@ -891,6 +891,9 @@ pub struct SpriteBatch {
     pub order: u64,
     /// World-space box around every vertex (minimum, maximum), for culling.
     pub bounds: [[f32; 3]; 2],
+    /// Added to every vertex and to `bounds` when the frame is drawn (parallax, decision
+    /// 0446), so the shared `vertices` are never copied. `[0.0; 3]` for none.
+    pub offset: [f32; 3],
     /// Four corners per quad, counter-clockwise seen from the front, `uv` in 0..1 of the
     /// image. Shared (`Arc`) so a module can keep built batches and hand them to every
     /// frame without copying the vertices.

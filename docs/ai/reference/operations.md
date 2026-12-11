@@ -132,6 +132,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `path_sample` | no | A `Path`'s length and world points and directions at up to 64 `distances` or `count` even steps. |
 | `tilemap_set` | yes | Write rows of text into a TileMap layer: `rows[0]` goes to row `y` from column `x`, one ASCII character per cell (characters not in the palette are empty). The rectangle must fit inside the map. A session is edited in place; only touched chunks are rebuilt. |
 | `tilemap_fill` | yes | Fill a rectangle of a TileMap layer with one character (`symbol`; '.' or ' ' clears). The rectangle must fit inside the map. |
+| `tilemap_import` | yes | Read a tile editor's JSON map (orthogonal, one embedded tileset image, CSV tile layers) into entities: a TileMap per run of layers with the same parallax (with Parallax and TileRules for animated tiles) and a named entity per object. Target: `scene` or `session`; without either the entities are returned, not created. |
 | `tilemap_get` | no | Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became. |
 | `terrain_create` | yes | Add a Terrain entity: `columns` x `rows` cells of `cell_mm` mm (default 1000), heights in steps of `step_mm` mm (default 10) from a greyscale PNG (`heights`), a `noise` recipe, or flat; up to four `layers` blended by an RGBA weight image (`splat`). Its corner sits at `position`. Needs PhysicsSettings for colliders. |
 | `terrain_edit` | yes | Apply strokes to a Terrain in order: `raise`/`lower` by `amount` steps, `smooth` (`amount` 0-100 %), `flatten` toward `height` steps by up to `amount`, `paint` layer `layer` by `amount` (1-255). Each stroke has a centre `x`, `z` and a `radius` in metres and falls off to its edge (`face` 0-5: `x` along that round-world face). Edits are scene state (saved, hashed); a session is edited in place. |
@@ -3536,6 +3537,37 @@ Output:
 | --- | --- | --- | --- |
 | `changed` | integer | yes | Cells whose character changed. |
 | `target` | string | yes | What was edited: a scene file or `session <id>`. |
+
+## `tilemap_import`
+
+Read a tile editor's JSON map (orthogonal, one embedded tileset image, CSV tile layers) into entities: a TileMap per run of layers with the same parallax (with Parallax and TileRules for animated tiles) and a named entity per object. Target: `scene` or `session`; without either the entities are returned, not created.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `at` | array \| null |  | World position of the map's top-left corner (default 0, 0, 0). |
+| `cell` | array \| null |  | World units per cell, x and y (default 1, 1). |
+| `file` | string | yes | The map's JSON file, relative to the project root. |
+| `name` | string \| null |  | Name of the first map entity (default: the file's name without extensions). |
+| `scene` | string \| null |  |  |
+| `session` | string \| null |  |  |
+| `ticks_per_second` | number \| null |  | Ticks per second that animation durations become (default 60). |
+| `tileset` | string \| null |  | The tileset image as the scene names it, relative to the scene file (default: as the map file names it, relative to the map file). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `created` | array of integer | yes | Entities created; empty when no target was given. |
+| `entities` | any |  | The entities that would be created, when no target was given and the answer is small. |
+| `height` | integer | yes |  |
+| `layers` | integer | yes |  |
+| `notes` | array of string | yes | What was read differently. |
+| `objects` | integer | yes |  |
+| `width` | integer | yes |  |
 
 ## `tilemap_get`
 

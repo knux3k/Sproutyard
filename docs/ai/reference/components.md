@@ -1290,6 +1290,16 @@ Rust type: `engine_physics::components::OneWayDrop`.
 | `drop` | boolean | yes |  |
 | `dropping` | boolean | yes |  |
 
+### `Parallax`
+
+Makes a sprite, or a tile map's layers, follow the camera by a fraction when it is drawn (decision 0446): the picture is moved by `factor` times the first camera's position on x and y. `{0, 0}` is no change; `{1, 1}` keeps the picture fixed on the screen; `{0.5, 0.5}` moves it at half the speed of things that are not marked. The entity's own position and everything the simulation reads stay as they are: no system reads this, nothing changes in a tick, and a replay is the same with or without it. Presentation only.
+
+Rust type: `engine_core::sprite::Parallax`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `factor` | object {x, y} | yes |  |
+
 ### `ParticleBursts`
 
 Particles started all at once at chosen ticks, besides (or instead of) the emitter's `rate`: a splash, a spark, a puff. Each burst uses the emitter's shape, speed and look. A burst ends when its particles die; remove old bursts when convenient (only the newest [`MAX_BURSTS`] are drawn).
@@ -2058,6 +2068,30 @@ Rust type: `engine_tilemap::TileMap`.
 | `palette` | array of object {flip_x, flip_y, one_way, solid, symbol, tile} | yes | What each character means. Characters not listed are empty cells ('.' or ' ' by habit). |
 | `tile_size` | object {height, width} | yes | One tile in pixels. |
 | `tileset` | string | yes | The tileset: an image (as `Sprite.image`) cut into a grid of `tile_size` tiles, numbered left to right, then top to bottom, from 0. |
+
+### `TileObject`
+
+An object of a map editor's object layer, kept by `tilemap_import` (decision 0446): its class, the layer it was on, its size in world units and its custom properties as JSON text. The entity's name and `Transform` carry the rest. Nothing reads it but the game.
+
+Rust type: `engine_tilemap::TileObject`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `class` | string | yes |  |
+| `layer` | string | yes |  |
+| `properties` | string | yes | A JSON object of the editor's custom properties (`{}` for none). |
+| `size` | object {x, y} | yes |  |
+
+### `TileRules`
+
+Animated tiles and edge rules of one map.
+
+Rust type: `engine_tilemap::rules::TileRules`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `animations` | array of object {symbol, ticks, tiles} | yes |  |
+| `edges` | array of object {joins, outside, symbol, tiles} | yes |  |
 
 ### `Tint`
 

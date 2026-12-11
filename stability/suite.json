@@ -1419,6 +1419,33 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "scroll-layers",
+      "description": "Parallax and tile rules (package TWO-4): three layers following the camera by different factors, edge tiles picked from neighbours and an animated pond; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/scroll-layers.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "scroll-layers-render",
+      "description": "The three parallax layers rendered every tick: sky shapes, tinted hills and a ground with edge tiles and animated water.",
+      "kind": "render",
+      "scene": "examples/scroll-layers.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "tile-ray",
+      "description": "A map imported from a tile editor's JSON (package TWO-4) with solid cells that script rays, sweeps and overlaps hit and name; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/tile-ray.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "proof-cloudstep",
       "description": "Proof game cloudstep: played with random input, headless.",
       "kind": "sim",

@@ -691,6 +691,8 @@ component OneWayDrop.action: string
 component OneWayDrop.drop: boolean
 component OneWayDrop.dropping: boolean
 component OneWayDrop: fields
+component Parallax.factor: object {x, y}
+component Parallax: fields
 component ParticleBursts.bursts: array of object {count, offset, tick}
 component ParticleBursts: fields
 component ParticleCurves.colors: array of object {at, color}
@@ -964,6 +966,14 @@ component TileMap.palette: array of object {flip_x, flip_y, one_way, solid, symb
 component TileMap.tile_size: object {height, width}
 component TileMap.tileset: string
 component TileMap: fields
+component TileObject.class: string
+component TileObject.layer: string
+component TileObject.properties: string
+component TileObject.size: object {x, y}
+component TileObject: fields
+component TileRules.animations: array of object {symbol, ticks, tiles}
+component TileRules.edges: array of object {joins, outside, symbol, tiles}
+component TileRules: fields
 component Tint.color: object {a, b, g, r}
 component Tint: fields
 component Trail.color: object {a, b, g, r}
@@ -3739,6 +3749,22 @@ op tilemap_get out.symbols: string
 op tilemap_get out.tileset: string
 op tilemap_get out.width: integer
 op tilemap_get: read-only
+op tilemap_import in.at?: array | null
+op tilemap_import in.cell?: array | null
+op tilemap_import in.file: string
+op tilemap_import in.name?: string | null
+op tilemap_import in.scene?: string | null
+op tilemap_import in.session?: string | null
+op tilemap_import in.ticks_per_second?: number | null
+op tilemap_import in.tileset?: string | null
+op tilemap_import out.created: array of integer
+op tilemap_import out.entities: any
+op tilemap_import out.height: integer
+op tilemap_import out.layers: integer
+op tilemap_import out.notes: array of string
+op tilemap_import out.objects: integer
+op tilemap_import out.width: integer
+op tilemap_import: mutating
 op tilemap_set in.entity: integer
 op tilemap_set in.layer?: integer
 op tilemap_set in.rows: array of string
@@ -4228,6 +4254,7 @@ script RayHit.distance: distance: number
 script RayHit.entity: entity: Entity
 script RayHit.normal: normal: Vec3
 script RayHit.point: point: Vec3
+script RayHit.tile: tile?: { layer: number; x: number; y: number }
 script ScreenPoint.depth: depth: number
 script ScreenPoint.inFront: inFront: boolean
 script ScreenPoint.x: x: number

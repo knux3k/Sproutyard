@@ -1,0 +1,18 @@
+{
+  "scene": "examples/tile-ray.scene.json",
+  "seed": 1,
+  "ticks": 10,
+  "assertions": [
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "event": { "kind": "tilemap_error", "at_most": 0 } },
+    { "event": { "kind": "tile_ray", "at_least": 1, "at_most": 1 } },
+    { "field": { "entity": 5, "path": "ScriptState.data.ray.map", "op": "eq", "value": 1 } },
+    { "field": { "entity": 5, "path": "ScriptState.data.ray.tile.x", "op": "eq", "value": 8 } },
+    { "field": { "entity": 5, "path": "ScriptState.data.ray.tile.y", "op": "eq", "value": 3 } },
+    { "field": { "entity": 5, "path": "ScriptState.data.ray.distance", "op": "eq", "value": 6.5 } },
+    { "field": { "entity": 5, "path": "ScriptState.data.sweep.tile.x", "op": "eq", "value": 8 } },
+    { "field": { "entity": 5, "path": "ScriptState.data.along", "op": "eq", "value": 1 } },
+    { "field": { "entity": 5, "path": "ScriptState.data.overlap", "op": "eq", "value": [1] } },
+    { "state_hash": "7488e60b002282d769dd67c27f5f024d519833ec711e0b2745176ec48826e687" }
+  ]
+}

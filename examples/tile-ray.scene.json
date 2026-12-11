@@ -1,0 +1,236 @@
+{
+  "entities": [
+    {
+      "components": {
+        "TileMap": {
+          "cell_size": {
+            "x": 1.0,
+            "y": 1.0
+          },
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "depth": 0.0,
+          "layers": [
+            {
+              "layer": 0,
+              "rows": [
+                "............",
+                "........#...",
+                "........#...",
+                "...==...#...",
+                "############",
+                "############"
+              ]
+            }
+          ],
+          "palette": [
+            {
+              "flip_x": false,
+              "flip_y": false,
+              "one_way": false,
+              "solid": true,
+              "symbol": "#",
+              "tile": 15
+            },
+            {
+              "flip_x": false,
+              "flip_y": false,
+              "one_way": false,
+              "solid": false,
+              "symbol": "=",
+              "tile": 16
+            }
+          ],
+          "tile_size": {
+            "height": 16,
+            "width": 16
+          },
+          "tileset": "assets/tiles-16.png"
+        },
+        "TileRules": {
+          "animations": [
+            {
+              "symbol": "=",
+              "ticks": 18,
+              "tiles": [
+                16,
+                17,
+                18,
+                19
+              ]
+            }
+          ],
+          "edges": []
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "level"
+    },
+    {
+      "components": {
+        "TileObject": {
+          "class": "spawn",
+          "layer": "markers",
+          "properties": "{\"reach\":50}",
+          "size": {
+            "x": 0.0,
+            "y": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.5,
+            "y": -3.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "shooter"
+    },
+    {
+      "components": {
+        "TileObject": {
+          "class": "goal",
+          "layer": "markers",
+          "properties": "{}",
+          "size": {
+            "x": 1.0,
+            "y": 2.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 10.5,
+            "y": -3.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "flag"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.95,
+            "g": 0.75,
+            "r": 0.55
+          },
+          "projection": {
+            "Orthographic": {
+              "far": 100.0,
+              "height": 8.0,
+              "near": 0.1
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 6.0,
+            "y": -3.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "scripts/tile-ray.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.5,
+            "y": -3.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 5,
+      "name": "ray shooter"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim2"
+    }
+  },
+  "version": 1
+}
